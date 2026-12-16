@@ -53,8 +53,9 @@ import { ModelPicker } from "./ModelPicker";
 import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, skyrimInitialBuild, testedDefault } from "./testedDefaults";
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
-import { EclipseMod, standaloneName } from "./EclipseMod";
-import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
+import { EclipseMod } from "./EclipseMod";
+import { recoverEclipse, standaloneName } from "./eclipseLaunch";
+import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -325,6 +326,10 @@ export const GameView: FC<{
 
   useEffect(() => onAutoRepairFinished((repairedAppid) => {
     if (repairedAppid === appid && mounted.current) void load(true);
+  }), [appid, load]);
+
+  useEffect(() => onUserFileWatch(event => {
+    if (event.appid === appid && event.type === "refresh") void load(true);
   }), [appid, load]);
 
   const [wikiUpdating, setWikiUpdating] = useState(false);
@@ -760,6 +765,18 @@ export const GameView: FC<{
   const installedEngine = installedBuild?.engine ?? "optiscaler";
   const selectedEngine = selected?.engine ?? "optiscaler";
   const optiscalerRecipe = !spatial && !pendingModel && !externalHelix && selectedEngine === "optiscaler";
+  const finishImport = (next: GameDetail) => {
+    if (install || next.install || blocked || gameRunning || running || !optiscalerRecipe || !selected?.available
+      || !selected.supported || buildBlocker(selected, inputs, protonEnv) || !next.analysis.target
+      || next.updating || next.analysis.foreign || pendingInstall(appid) || next.skyrim_upscaling?.install_ready === false
+      || next.recipe_info?.user_files?.some(file => file.state !== "ready")) return;
+    const request = selectedInstallChoice();
+    if (appid === "2186680") request.quality = null;
+    void start(() => interactiveInstall(request));
+  };
+  useEffect(() => {
+    if (detail) updateImportAction(appid, finishImport, !!detail.recipe_info?.needs.includes("mod"));
+  });
   const modCard = !!detail && !detail.native && ((!spatial && selectedEngine === "optiscaler" && !detail.recipe_info?.user_files?.length) || !!detail.mod);
   const gameFsrMako = optiscalerRecipe && detail?.recipe_info?.game_fsr_mako;
   const recommendedInputKey = solution ? solution.recommended_input : detail?.recipe_info?.recommended_input;
@@ -792,6 +809,11 @@ export const GameView: FC<{
   ].filter((line): line is string => !!line);
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
+  const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
+  useEffect(() => {
+    if (!modState || running || gameRunning || foreignBusy) return;
+    void recoverEclipse(appid, modState).catch(() => setMessage(t("up.error.mod_launch_conflict")));
+  }, [appid, modState, running, gameRunning, foreignBusy, t]);
   const subtitle = !detail || standalone ? null
     : detail.native ? null
     : playing ? t("up.sub.playing")
@@ -874,17 +896,20 @@ export const GameView: FC<{
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           {!standalone && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
-          {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={setDetail}
+          {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={next => {
+            setDetail(next);
+            if (appid === "2186680" && next.eclipse?.state === "active") finishImport(next);
+          }}
             disabled={running || foreignBusy || gameRunning || !!detail.updating || (!!standaloneName(appid) && !!install && !standalone)} />}
           {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
-            <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy}
+            <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy} ready={finishImport}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
           )}
           {!standalone && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
               name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
-              onApply={install ? reinstall : undefined} />
+              ready={detail.recipe_info?.needs.includes("mod") ? finishImport : undefined} onApply={install ? reinstall : undefined} />
           )}
           {(detail.native || externalHelix) && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
           {wikiUpdating && (

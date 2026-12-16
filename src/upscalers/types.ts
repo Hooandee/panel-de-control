@@ -237,7 +237,7 @@ export interface GameDetail {
   identity: { steam_appid: number | null; name: string | null; source: string } | null;
   mod?: GameMod | null;
   mod_download?: string | null;
-  eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean } | null;
+  eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
 }
 
 export interface VerifyResult {

@@ -12,6 +12,7 @@ import { readString, writeString } from "../system/pdcStorage";
 import { useRunningGame } from "../tdp/useRunningGame";
 import { theme } from "../theme";
 import { useGameInFront } from "./gameInFront";
+import { standaloneName } from "./eclipseLaunch";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
@@ -646,7 +647,8 @@ export const InGameBadge: FC = () => {
     refreshOverview(() => active).catch(() => {});
     return () => { active = false; };
   }, [running?.liveAppid]);
-  const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge || running?.liveAppid === 12210);
+  const liveAppid = running ? String(running.liveAppid) : null;
+  const live_ = useOverlayLive(liveAppid, !!badge || !!(liveAppid && standaloneName(liveAppid)));
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
   const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";
@@ -656,7 +658,8 @@ export const InGameBadge: FC = () => {
   const observedFamily = live?.provider_family ?? null;
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
   const observedVersion = live?.provider_confidence === "log_provider" ? live.provider_version : null;
-  const observedScaler = live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log"
+  const sparking = live?.provider_source === "dbsz_log";
+  const observedScaler = sparking || live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log"
     || (badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log");
   const observedProvider = observedScaler && observedName
     ? [observedName, observedVersion, observedVersion && live.provider_model].filter(Boolean).join(" ")
@@ -668,6 +671,7 @@ export const InGameBadge: FC = () => {
     : observedProvider ?? (badge?.engine === "optiscaler" && live ? "OptiScaler" : badge?.label);
   const fgLabel = lossless
     ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
+    : sparking && live.fg ? "FSR FG"
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
   // OptiScaler's own FG reading says nothing about the frame generation a mod runs.
   const fgState = badge?.fg && badge.fgRoute === "helixsr-fg" && !lossless
@@ -747,7 +751,7 @@ export const InGameBadge: FC = () => {
         </>,
         host,
       )}
-      {(badge || fgLabel || makoResolutionWarning || makoMultiplier !== null || makoSpatial) && createPortal(
+      {(scalerShown || fgLabel || makoResolutionWarning || makoMultiplier !== null || makoSpatial) && createPortal(
         <div
           style={{
             // Top centre: Steam's performance overlay owns the top-left corner and the Quick Access Menu the right.

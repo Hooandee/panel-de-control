@@ -44,9 +44,14 @@ public static class UserSourceMatch
         return table;
     }
 
-    public static IReadOnlyList<string> ForMod(string appId) => ModPatterns.TryGetValue(appId, out var patterns) ? patterns : Array.Empty<string>();
+    public static IReadOnlyList<string> ForMod(string appId) => ModPatterns.TryGetValue(appId, out var patterns) ? patterns
+        : appId == "1790600" ? new[] { "*DBSZ*Upscaler*.zip", "*Sparking*Upscaler*.zip", "*Upscaler*-1551-*.zip" } : Array.Empty<string>();
 
     public static IReadOnlyList<string> ForDependency(string id) => FilePatterns.TryGetValue(id, out var patterns) ? patterns : Array.Empty<string>();
+
+    public static bool StableDownload(UpscalerCandidate? before, UpscalerCandidate? now, DateTime openedUtc) =>
+        now is { Size: > 0, WrittenUtc: { } stamp } && stamp >= openedUtc.Ticks && stamp <= DateTime.UtcNow.Ticks
+        && before?.Path == now.Path && before.Size == now.Size && before.WrittenUtc == stamp;
 
     /// <summary>A pattern is a case-insensitive substring; one with <c>*</c> or <c>?</c> is a glob over the whole name.</summary>
     public static bool Matches(string filename, IEnumerable<string> patterns) =>

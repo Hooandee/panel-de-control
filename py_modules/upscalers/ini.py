@@ -44,17 +44,15 @@ def apply(text: str, overrides: dict[str, str]) -> str:
 
 
 def read(text: str, dotted: str) -> str | None:
-    section, key = dotted.split(".", 1)
-    inside = False
+    section = None
     for line in text.splitlines():
         match = _SECTION.match(line)
         if match:
-            inside = match.group("name") == section
+            section = match["name"]
             continue
-        if inside:
-            name, sep, value = line.partition("=")
-            if sep and name.strip() == key:
-                return value.strip()
+        name, sep, value = line.partition("=")
+        if section is not None and sep and f"{section}.{name.strip()}" == dotted:
+            return value.strip()
     return None
 
 

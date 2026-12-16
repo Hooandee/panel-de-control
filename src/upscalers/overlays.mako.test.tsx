@@ -43,6 +43,15 @@ it("shows DLSS-IV's actual provider and Mako together without an OptiScaler inst
   expect(screen.getByText("Mako 5.5 ×2")).toBeTruthy();
 });
 
+it("shows Sparking's FSR and live frame generation without OptiScaler", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", provider_source: "dbsz_log", provider_name: "FSR",
+    provider_version: "4.1.2", provider_confidence: "log_provider", fg: true, resolution: { render: [2880, 1620], output: [3840, 2160] } },
+    lossless: null, makoName: null, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("FSR 4.1.2").parentElement?.textContent).toContain("1620p → 2160p");
+  expect(screen.getByText("FSR FG").parentElement?.textContent).toContain("up.overlay.generating");
+});
+
 it("shows confirmed Mako generation without an OptiScaler install", () => {
   vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
   const { rerender } = render(<InGameBadge />);

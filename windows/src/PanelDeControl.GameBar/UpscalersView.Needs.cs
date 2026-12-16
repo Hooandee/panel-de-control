@@ -103,17 +103,17 @@ public sealed partial class UpscalersView
         button.Content = text;
     }
 
-    private Button DownloadButton(Uri page)
+    private Button DownloadButton(Uri page, string? source = null)
     {
-        var open = new Button { Tag = page };
-        Prepare(open, "UpscalersNeedOpen", (sender, _) => OpenPage((Uri)((Button)sender).Tag));
+        var open = new Button { IsEnabled = !gameBusy && !jobRunning && !settingsBusy && !loadingGame };
+        Prepare(open, "UpscalersNeedOpen", (_, _) => OpenPage(page, source));
         return open;
     }
 
     /// <summary>The card of a file only the user can bring, with the same rows as Linux: status, the file found in Downloads, download, choose or change, remove.</summary>
     private UIElement BuildUserFileCard(UpscalerDependencyStatus dependency)
     {
-        var idle = !gameBusy && !jobRunning;
+        var idle = !gameBusy && !jobRunning && !settingsBusy && !loadingGame;
         var state = dependency.UserState ?? "missing";
         var missing = state == "missing";
         var page = PageOf(dependency.Url);
@@ -134,7 +134,7 @@ public sealed partial class UpscalersView
 
         if (state != "ready" && page is not null)
         {
-            rows.Children.Add(DownloadButton(page));
+            rows.Children.Add(DownloadButton(page, dependency.Id));
         }
 
         var browse = new Button { IsEnabled = idle };
@@ -143,7 +143,7 @@ public sealed partial class UpscalersView
         if (!missing)
         {
             var remove = new Button { IsEnabled = idle };
-            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(dependency.Id, client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(dependency.Id, client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental), removing: true));
             remove.Style = Resource<Style>("PdcFormDangerButtonStyle");
             rows.Children.Add(remove);
         }
@@ -187,14 +187,16 @@ public sealed partial class UpscalersView
         return (card, rows);
     }
 
-    private async void OpenPage(Uri? page)
+    private async void OpenPage(Uri? page, string? source = null)
     {
         if (page is null || selectedAppId is not { } appId)
         {
             return;
         }
 
+        var watch = ++downloadGeneration;
         await HideOverlayAsync();
+        var started = DateTime.UtcNow;
         var opened = false;
         try
         {
@@ -215,9 +217,44 @@ public sealed partial class UpscalersView
             }
         }
 
+        if (watch != downloadGeneration || appId != selectedAppId) return;
         if (!opened)
         {
             ShowResult(Localized("UpscalersErrOpenPage"), false);
+        }
+        else if (source is not null && Experimental)
+        {
+            await WatchDownloadAsync(appId, source, started, watch);
+        }
+    }
+
+    private int downloadGeneration;
+
+    private async Task WatchDownloadAsync(string appId, string key, DateTime started, int watch)
+    {
+        UpscalerCandidate? previous = null;
+        bool Watching() => watch == downloadGeneration && selectedAppId == appId && Experimental
+            && !jobRunning && !gameBusy && DateTime.UtcNow - started < TimeSpan.FromMinutes(10);
+        while (Watching())
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (!Watching()) return;
+            var response = await client.SuggestFileAsync(appId, key == ModKey ? null : key);
+            if (!Watching()) return;
+            var file = response.Candidates?.Candidates.FirstOrDefault();
+            if (file is not null && UserSourceMatch.StableDownload(previous, file, started)
+                && !settingsBusy && !loadingGame && detail is { } game)
+            {
+                if (key == ModKey ? !UpscalerModNeed.Missing(game)
+                    : game.Recipe?.Dependencies?.Any(item => item.Id == key && item.State == "user_file" && item.UserState != "ready") != true)
+                {
+                    return;
+                }
+                suggestions[key] = file;
+                UseSuggestion(key);
+                return;
+            }
+            previous = file;
         }
     }
 }

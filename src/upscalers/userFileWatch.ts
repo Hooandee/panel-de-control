@@ -1,6 +1,7 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates, setEclipseMod } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { changeEclipse } from "./eclipseLaunch";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
@@ -12,6 +13,7 @@ const LIMIT_MS = 15 * 60 * 1000;
 export type UserFileWatchEvent =
   | { type: "watching"; appid: string; dependency: string }
   | { type: "stopped"; appid: string; dependency: string }
+  | { type: "refresh"; appid: string; dependency: null }
   | { type: "adopted"; appid: string; dependency: string; detail: GameDetail }
   | { type: "failed"; appid: string; dependency: string; code: string; path?: string };
 
@@ -19,6 +21,7 @@ export type UserFileWatchEvent =
 export const MOD_WATCH = "mod";
 
 interface Found { path: string; size?: number; modified?: string }
+export type AfterImport = (detail: GameDetail) => void;
 
 // Steam may rename a completed duplicate back over the original path.
 const fileKey = ({ path, modified }: Found) => `${path}\0${modified ?? ""}`;
@@ -33,12 +36,19 @@ interface Watch {
   busy: boolean;
   list: () => Promise<Found[]>;
   adopt: (path: string) => Promise<GameDetail>;
+  ready?: AfterImport;
 }
 
 let watch: Watch | null = null;
-let pressed = 0;
+let generation = 0;
 const reinstall = new Set<string>();
 const listeners = new Set<(event: UserFileWatchEvent) => void>();
+
+export function updateImportAction(appid: string, ready: AfterImport, modRequired: boolean) {
+  if (watch?.appid === appid && watch.dependency !== "eclipse") {
+    watch.ready = watch.dependency === MOD_WATCH && !modRequired ? undefined : ready;
+  }
+}
 
 // Steam's browser closes the QAM and unmounts the cards: how a wait failed has to outlive them.
 const failures = new Map<string, string>();
@@ -84,6 +94,7 @@ export function takePendingReinstall(appid: string): boolean {
 }
 
 export function cancelUserFileWatch(): void {
+  generation++;
   const current = stop();
   if (current) emit({ type: "stopped", appid: current.appid, dependency: current.dependency });
 }
@@ -115,13 +126,17 @@ async function tick(): Promise<void> {
       detail = await current.adopt(fresh.path);
     } catch (error) {
       const code = upscalerErrorCode(error);
-      // An install is running: the next tick tries again.
-      if (code === "busy") return;
-      if (watch === current) stop();
+      if (watch !== current || code === "busy") return;
+      stop();
       emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path });
       return;
     }
-    if (watch === current) stop();
+    if (watch !== current) {
+      emit({ type: "refresh", appid: current.appid, dependency: null });
+      return;
+    }
+    stop();
+    current.ready?.(detail);
     if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
@@ -132,36 +147,35 @@ async function tick(): Promise<void> {
 }
 
 /** Opens the file's download page in Steam's browser and picks the archive up as soon as it lands in Downloads. */
-async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"]): Promise<void> {
+async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport): Promise<void> {
   cancelUserFileWatch();
-  const press = ++pressed;
+  const press = generation;
   let known: Set<string>;
   try {
     known = new Set((await list()).map(fileKey));
   } catch (error) {
-    if (press === pressed) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) });
+    if (press === generation) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) });
     return;
   }
-  // A later press owns the watch.
-  if (press !== pressed) return;
-  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt };
+  if (press !== generation) return;
+  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
   emit({ type: "watching", appid, dependency });
   // Steam's browser closes the QAM: the game page comes back with the panel.
   holdPage();
   Navigation.NavigateToExternalWeb(url);
 }
 
-export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">): Promise<void> {
+export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">, ready?: AfterImport): Promise<void> {
   return startWatch(appid, file.id, file.download_url ?? file.page_url,
     async () => (await getUpscalerUserFileCandidates(file.id)).candidates,
-    (path) => addUpscalerUserFile(appid, file.id, path));
+    (path) => addUpscalerUserFile(appid, file.id, path), ready);
 }
 
 /** Opens the mod's download page in Steam's browser and adds the archive once it lands in Downloads. */
-export function downloadMod(appid: string, url: string): Promise<void> {
+export function downloadMod(appid: string, url: string, ready?: AfterImport): Promise<void> {
   return startWatch(appid, MOD_WATCH, url,
     async () => (await getUpscalerModCandidates(appid)).candidates,
-    (path) => addUpscalerMod(appid, path));
+    (path) => addUpscalerMod(appid, path), ready);
 }
 
 export function downloadEclipse(appid: string, url: string): Promise<void> {
@@ -171,5 +185,5 @@ export function downloadEclipse(appid: string, url: string): Promise<void> {
     async () => (await getUpscalerModCandidates(appid)).candidates.filter(candidate => nexus
       ? nexus.test(candidate.filename)
       : candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === filename),
-    (path) => setEclipseMod(appid, path));
+    (path) => changeEclipse(appid, path));
 }

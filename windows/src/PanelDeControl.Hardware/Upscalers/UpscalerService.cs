@@ -104,7 +104,22 @@ public sealed partial class UpscalerService : IUpscalersController
     public async Task<UpscalersResponse> HandleAsync(UpscalersRequest request, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
-        var response = await HandleCoreAsync(request, cancellationToken).ConfigureAwait(false);
+        var sparking = request.AppId == SparkingId && request.Operation is UpscalersOperation.Game
+            or UpscalersOperation.AddMod or UpscalersOperation.PickFile or UpscalersOperation.RemoveMod or UpscalersOperation.Uninstall;
+        if (sparking) await sparkingLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        UpscalersResponse response;
+        try
+        {
+            response = await HandleCoreAsync(request, cancellationToken).ConfigureAwait(false);
+            if (sparking && response.Game is { } game && store.Install(SparkingId) is null)
+            {
+                await SyncSparkingLaunchAsync(game).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (sparking) sparkingLock.Release();
+        }
         LogRequest(request, response, watch.ElapsedMilliseconds);
         return response;
     }
@@ -321,7 +336,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             return new UpscalerGameDetail { Game = Summary(app, null), Install = OriginalInstall(app) is { } original ? InstallEntry(original, null) : null };
         }
-        if (launchOptions is not null && store.AppsWithStrandedArgs.Count > 0 && Interlocked.CompareExchange(ref retrying, 1, 0) == 0)
+        if (launchOptions is not null && (store.AppsWithStrandedArgs.Count > 0 || appId != SparkingId && store.SparkingLaunch == "removing")
+            && Interlocked.CompareExchange(ref retrying, 1, 0) == 0)
         {
             _ = Task.Run(async () =>
             {
@@ -448,7 +464,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     GameConfig = recipe.GameConfig.Count > 0 ? true : null,
                     GameSettings = UpscalerGameSetting.From(recipe.GameSettings),
                     AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
-                    Needs = RecipeNeeds(wiki, Dependencies(recipe)),
+                    Needs = RecipeNeeds(wiki, Dependencies(recipe), recipe.ReframeworkUpscaler),
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
@@ -472,9 +488,14 @@ public sealed partial class UpscalerService : IUpscalersController
         };
     }
 
-    private static string[]? RecipeNeeds(ResolvedRecipe? wiki, UpscalerDependencyStatus[]? dependencies)
+    private static string[]? RecipeNeeds(ResolvedRecipe? wiki, UpscalerDependencyStatus[]? dependencies, bool installsReframework)
     {
-        var needs = wiki?.Needs.Where(need => need != "mod" || dependencies?.Any(dependency => dependency.State == "user_file") != true).ToArray();
+        var needs = wiki?.Needs.Where(need => need switch
+        {
+            "mod" => dependencies?.Any(dependency => dependency.State == "user_file") != true,
+            "reframework" => !installsReframework,
+            _ => true,
+        }).ToArray();
         return needs is { Length: > 0 } ? needs : null;
     }
 
@@ -600,6 +621,10 @@ public sealed partial class UpscalerService : IUpscalersController
     private UpscalersResponse BeginUninstall(string appId)
     {
         var app = steam.Find(appId);
+        if (app is not null && SparkingManifest(app) is not null && store.Install(appId) is null)
+        {
+            return ChangeSparking(null);
+        }
         var stored = store.Install(appId) ?? FromManifest(app) ?? throw new UpscalerException("not_patched");
         EnsureRemovalSafe(app?.Root, stored.Install.Target);
 
@@ -1052,6 +1077,20 @@ public sealed partial class UpscalerService : IUpscalersController
     /// <summary>Takes out arguments a removal left in Steam, once Steam can be reached again.</summary>
     private async Task RetryStrandedArgsAsync()
     {
+        if (store.SparkingLaunch == "removing" && await sparkingLock.WaitAsync(0).ConfigureAwait(false))
+        {
+            try
+            {
+                if (store.Install(SparkingId) is null && steam.Find(SparkingId) is { } app && SparkingManifest(app) is null)
+                {
+                    await SyncSparkingLaunchAsync(null).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                sparkingLock.Release();
+            }
+        }
         foreach (var appId in store.AppsWithStrandedArgs)
         {
             if (store.Install(appId) is not null || jobs.Snapshot()?.State == UpscalerJobStates.Running)
@@ -1710,10 +1749,11 @@ public sealed partial class UpscalerService : IUpscalersController
         var page = UpscalerPages.Accept(url, Game(appId)) ?? throw new UpscalerException("page_not_allowed");
         try
         {
+            var started = DateTimeOffset.FromUnixTimeMilliseconds((long)(clock() * 1000)).UtcDateTime;
             openPage(page);
             lock (pagesOpened)
             {
-                pagesOpened[appId] = DateTimeOffset.FromUnixTimeMilliseconds((long)(clock() * 1000)).UtcDateTime;
+                pagesOpened[appId] = started;
             }
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)

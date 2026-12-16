@@ -291,7 +291,11 @@ public sealed partial class UpscalersView : UserControl
         Content = new Border { Style = Resource<Style>("PdcCardStyle"), Child = stack };
 
         pollTimer.Tick += PollTimer_Tick;
-        Unloaded += (_, _) => pollTimer.Stop();
+        Unloaded += (_, _) =>
+        {
+            pollTimer.Stop();
+            downloadGeneration++;
+        };
     }
 
     private const bool Experimental = true;
@@ -306,7 +310,7 @@ public sealed partial class UpscalersView : UserControl
 
     private async Task RefreshAsync(bool reloadGame)
     {
-        if (refreshing || jobRunning)
+        if (refreshing || jobRunning || gameBusy)
         {
             return;
         }
@@ -374,7 +378,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         RenderGames();
-        if (selectedAppId is not null && reloadGame)
+        if (selectedAppId is not null && reloadGame && !gameBusy)
         {
             await LoadGameAsync();
         }
@@ -1163,7 +1167,7 @@ public sealed partial class UpscalersView : UserControl
         {
             hintText.Text = $"UpscalerBasePlugin: {hintText.Text}";
         }
-        actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
+        actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && !gameBusy && reason is null;
         RenderSettings();
         RenderGameExtras();
         RenderSources();
@@ -1190,13 +1194,21 @@ public sealed partial class UpscalersView : UserControl
 
     private async void ActionButton_Click(object sender, RoutedEventArgs args)
     {
-        if (jobRunning || detail is null || selectedAppId is null)
+        if (jobRunning || gameBusy || detail is null || selectedAppId is null)
         {
             return;
         }
 
-        var appId = selectedAppId;
-        var installing = detail.Install is null;
+        await RunActionAsync(detail.Install is null
+            ? detail.InstallRequest(selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental, AntiCheatConfirmed(), selectedRoute)
+            : null);
+    }
+
+    private async Task RunActionAsync(UpscalersRequest? request)
+    {
+        downloadGeneration++;
+        var appId = selectedAppId!;
+        var installing = request is not null;
         ShowResult(string.Empty, true);
         jobRunning = true;
         jobKind = installing ? "install" : "uninstall";
@@ -1204,8 +1216,7 @@ public sealed partial class UpscalersView : UserControl
         ShowProgress(null);
         UpdateActionState();
         var response = installing
-            ? await client.InstallAsync(detail.InstallRequest(selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental,
-                AntiCheatConfirmed(), selectedRoute))
+            ? await client.InstallAsync(request!)
             : await client.UninstallAsync(appId, Experimental);
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { } job)
         {

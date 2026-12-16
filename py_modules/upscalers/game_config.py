@@ -11,6 +11,8 @@ from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
 RDR2_SETTINGS = "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"
+SPARKING_SETTINGS = "AppData/Local/SparkingZERO/Saved/Config/Windows/GameUserSettings.ini"
+_SPARKING_SCALE = "ScalabilityGroups.sg.ResolutionQuality"
 PROFILE_RECEIPT = "game_config_profile"
 _write_lock = threading.Lock()
 
@@ -248,7 +250,30 @@ def _profile_path(user, entries, saved=None):
 
 def _profile_values(text, keys):
     return {key: value for key in keys if "." in key
-            and (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
+            and (value := ini.read(text, key)) is not None and (CONFIG_TOKEN.fullmatch(value)
+            or (key == _SPARKING_SCALE and re.fullmatch(r"\d{1,3}\.\d{1,8}", value)))}
+
+
+def prepare_sparking(user, journal, pending=None):
+    scale = _SPARKING_SCALE
+    aa = ("ScalabilityGroups.sg.AntiAliasingQuality", "/Script/SS.SSGameUserSettings.Option_AntiAliasingQuality",
+          "/Script/SS.SSGameUserSettings.Option_AntiAliasingQualityVs")
+    path = _setting_path(user, SPARKING_SETTINGS, scale)
+    if path is None or (text := _read(path)) is None:
+        return False
+    current = _profile_values(text, [scale, *aa])
+    if pending:
+        if pending["path"] != str(path):
+            return False
+        changes = {key: value for key, value in pending["managed"].items()
+                   if current.get(key) == pending["before"].get(key)}
+        _write_profile(path, text, current, changes)
+        return True
+    changes = {key: "2" for key in aa if current.get(key) in ("0", "1")}
+    if re.fullmatch(r"100(?:\.0+)?", current.get(scale, "")):
+        changes[scale] = "75"
+    _write_profile(path, text, current, changes, journal)
+    return bool(current)
 
 
 def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:
@@ -291,6 +316,8 @@ def restore_profile(user, entries, profile: ConfigProfile | None, receipt, journ
     recipe_values = {entry.element: entry.value for entry in entries} | managed
     current = _profile_values(text, recipe_values)
     changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
+    if _SPARKING_SCALE in before and managed.get(_SPARKING_SCALE) == "75" and re.fullmatch(r"75\.0+", current.get(_SPARKING_SCALE, "")):
+        changes[_SPARKING_SCALE] = before[_SPARKING_SCALE]
     key = receipt.get("invalid_key") or (profile.invalid_key if profile else None)
     unsafe_value = receipt.get("invalid_value") or (profile.invalid_value if profile else None)
     if key in recipe_values and unsafe_value is not None and current.get(key) == unsafe_value:

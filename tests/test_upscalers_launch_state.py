@@ -24,6 +24,15 @@ def test_restart_roundtrip_is_private_and_isolates_owners(tmp_path):
     assert store.get("42", "mako") is None
 
 
+def test_standalone_mod_only_records_added_tokens(tmp_path):
+    store = LaunchReceipts(tmp_path)
+    mod = {**receipt(), "recipe": {"args": ["-dx12"], "overrides": ["dxgi=n,b"], "command": False}}
+    store.set("1790600", "eclipse", mod)
+    assert LaunchReceipts(tmp_path).get("1790600", "eclipse") == mod
+    with pytest.raises(ValueError):
+        store.set("1790600", "eclipse", {**mod, "recipe": {**mod["recipe"], "args": ["-user"]}})
+
+
 def test_empty_receipt_survives_restart(tmp_path):
     empty = {"version": 1, "env": [], "wrappers": {"before": [], "applied": [], "added": []}}
     LaunchReceipts(tmp_path).set("nonsteam:42", "upscaler", empty)
