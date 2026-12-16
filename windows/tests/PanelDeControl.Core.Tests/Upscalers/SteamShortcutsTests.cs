@@ -7,6 +7,56 @@ namespace PanelDeControl.Core.Tests.Upscalers;
 public sealed class SteamShortcutsTests
 {
     [Fact]
+    public void LongLaunchOptionsDoNotHideOtherGames()
+    {
+        using var data = new MemoryStream();
+        using (var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true))
+        {
+            Object(writer, "shortcuts", () =>
+            {
+                Object(writer, "0", () => Text(writer, "LaunchOptions", new string('x', 5000)));
+                Object(writer, "1", () =>
+                {
+                    Number(writer, "appid", 0xF1234567);
+                    Text(writer, "appname", "Game");
+                    Text(writer, "exe", @"C:\Games\Game\game.exe");
+                });
+            });
+            writer.Write((byte)8);
+        }
+        data.Position = 0;
+        Assert.Equal("Game", Assert.Single(SteamShortcuts.Read(data, _ => true)).Name);
+    }
+
+    [Theory]
+    [InlineData("D:/Games/Game/game.exe", 0)]
+    [InlineData("C:/Games/Game/other.exe", 0)]
+    [InlineData("c:/games/game/GAME.exe", 1)]
+    public void DuplicateIdsRequireTheSameExecutable(string other, int expected)
+    {
+        using var data = new MemoryStream();
+        using (var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true))
+        {
+            Object(writer, "shortcuts", () =>
+            {
+                var index = 0;
+                foreach (var exe in new[] { @"C:\Games\Game\game.exe", other })
+                {
+                    Object(writer, (index++).ToString(), () =>
+                    {
+                        Number(writer, "appid", 0xF1234567);
+                        Text(writer, "appname", "Game");
+                        Text(writer, "exe", exe);
+                    });
+                }
+            });
+            writer.Write((byte)8);
+        }
+        data.Position = 0;
+        Assert.Equal(expected, SteamShortcuts.Read(data, _ => true).Count);
+    }
+
+    [Fact]
     public void ReadsAnInstalledWindowsShortcutAndRejectsAnAbsentTarget()
     {
         using var data = new MemoryStream();

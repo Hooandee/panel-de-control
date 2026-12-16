@@ -25,6 +25,17 @@ it.each(["", "-panel"] as const)("adopts and removes only Panel's Mako options i
   expect(removed.value).toBe("MANGOHUD=1 %command% -dx12");
 });
 
+it.each(["", "-panel"] as const)("recovers a lost Heroic receipt only for the confirmed profile wrapper %s", slot => {
+  const expected = ownLaunch("2627674104", slot);
+  expected.wrappers = [expected.env.MAKO_CONFIG.replace("conf.toml", "mako-launch")];
+  const original = "MANGOHUD=1 %command% --no-gui";
+  const launch = planLaunchOverlay(original, expected)!.value;
+  const recovered = adoptedMakoReceipt(launch, "2627674104", expected);
+  expect(planLaunchOverlay(launch, {}, recovered)?.value).toBe(original);
+  expect(adoptedMakoReceipt(launch, "2627674104", {})).toBeNull();
+  expect(adoptedMakoReceipt(launch, "2627674104", ownLaunch("2627674104", slot))).toBeNull();
+});
+
 it("does not adopt another game's profile or a third-party Mako wrapper", () => {
   const desired = ownLaunch("2050650");
   const otherGame = planLaunchOverlay("%command%", ownLaunch("2050651"))!.value;

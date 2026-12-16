@@ -26,7 +26,6 @@ public static class SteamShortcuts
             }
 
             var games = new List<SteamApp>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var value in shortcuts.Values)
             {
                 if (value is not Dictionary<string, object> item
@@ -44,15 +43,15 @@ public static class SteamShortcuts
                 }
 
                 var appId = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                if (seen.Add(appId))
-                {
-                    var separator = Math.Max(exe.LastIndexOf('\\'), exe.LastIndexOf('/'));
-                    games.Add(new SteamApp(appId, name.Substring(0, Math.Min(name.Length, 128)), exe.Substring(0, separator),
-                        SteamLibrary.StateFullyInstalled, null, exe.Substring(separator + 1)));
-                }
+                var separator = exe.LastIndexOf('\\');
+                games.Add(new SteamApp(appId, name.Substring(0, Math.Min(name.Length, 128)), exe.Substring(0, separator),
+                    SteamLibrary.StateFullyInstalled, null, exe.Substring(separator + 1)));
             }
 
-            return games;
+            return games.GroupBy(game => game.AppId)
+                .Where(group => group.Select(game => game.Root + "\\" + game.ShortcutExe)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+                .Select(group => group.First()).ToArray();
         }
         catch (Exception error) when (error is IOException or EndOfStreamException or InvalidDataException or DecoderFallbackException or ArgumentException)
         {
@@ -128,6 +127,11 @@ public static class SteamShortcuts
             bytes.WriteByte(value);
         }
 
-        throw new InvalidDataException();
+        // Consume an oversized field without treating its prefix as a valid path.
+        while (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            if (reader.ReadByte() == 0) return string.Empty;
+        }
+        throw new EndOfStreamException();
     }
 }
