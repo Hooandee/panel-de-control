@@ -261,22 +261,18 @@ export const GameView: FC<{
   const runningGame = useRunningGame();
   const gameRunning = runningGame?.liveAppid === game.liveAppid;
   const testedProton = detail?.tested_proton;
-  const resetProton = !!testedProton && compat === testedProton.tool && compatPriority === 250 &&
-    assignedProton(game.liveAppid) === compat;
+  const resetProton = compatPriority === 250 && !!compat && assignedProton(game.liveAppid) === compat;
+  const protonTool = resetProton ? compat : testedProton?.available && compat && compat !== testedProton.tool &&
+    compatPriority != null && compatPriority < 250 ? testedProton.tool : null;
   const switchProton = async () => {
-    if (!testedProton || gameRunning || protonBusy) return;
+    if (!protonTool || gameRunning || protonBusy) return;
     setProtonBusy(true);
     try {
-      const after = await changeTestedProton(game.liveAppid, testedProton.tool, resetProton);
-      if (!after) {
-        const fresh = await readAppDetails(game.liveAppid);
-        setCompat(fresh?.compatName ?? "");
-        setCompatPriority(fresh?.compatPriority);
-        return setMessage(t("up.proton.error"));
-      }
-      setCompat(after.compatName);
-      setCompatPriority(after.compatPriority);
-      setMessage(null);
+      const after = await changeTestedProton(game.liveAppid, protonTool, resetProton);
+      const current = after ?? await readAppDetails(game.liveAppid);
+      setCompat(current?.compatName ?? "");
+      setCompatPriority(current?.compatPriority);
+      setMessage(after ? null : t("up.proton.error"));
     } catch {
       setMessage(t("up.proton.error"));
     } finally {
@@ -865,8 +861,7 @@ export const GameView: FC<{
             />
           )}
           {testedProton && <Note>{t("up.proton.tested", { version: testedProton.label })}</Note>}
-          {testedProton && !gameRunning && (resetProton || (testedProton.available && compat && compat !== testedProton.tool &&
-            compatPriority != null && compatPriority < 250)) && (
+          {protonTool && !gameRunning && (
             <Row><ActionButton label={t(resetProton ? "up.proton.reset" : "up.proton.apply")}
               disabled={running || !!detail.updating || protonBusy} busy={protonBusy} onPress={() => void switchProton()} /></Row>
           )}

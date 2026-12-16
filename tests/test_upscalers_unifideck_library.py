@@ -49,7 +49,7 @@ def library(steam, request):
 
 
 def test_ea_shortcuts_require_a_local_install_and_resolve_windows(library, steam, fake_catalog, proc):
-    # 48YT: the launcher itself is a Linux script even for EA's Windows games.
+    # The launcher is a Linux script even for EA's Windows games.
     launcher = library / LAUNCHER
     exe = _write(library / "Games/unifideck/ea/Game/Game.exe", b"MZ" + bytes(64))
     _write(library / ".local/share/unifideck/games.map", f"ea:Origin.OFR.1={exe}\t{exe.parent}\t-1\n")

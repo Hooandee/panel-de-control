@@ -7,7 +7,7 @@ from upscalers.service import UpscalerError
 
 @pytest.fixture
 def world(steam, fake_catalog, proc, monkeypatch):
-    # CBB5: the game's nvngx_dlss.dll is DLSS 1.1.13, not an OptiScaler input.
+    # The bundled DLSS 1.1.13 cannot supply an OptiScaler input.
     root = steam[1].with_name('Monster Hunter World')
     _write(root.parents[1] / 'appmanifest_582010.acf',
            '"AppState" { "appid" "582010" "name" "Monster Hunter: World" "installdir" "Monster Hunter World" '

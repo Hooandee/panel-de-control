@@ -36,7 +36,7 @@ def test_ditto_custom_ffx_is_not_fsr_and_load_is_not_execution(tmp_path):
     path.write_text(loaded + ran)
     os.utime(path, (1, 1))
     assert service.live('292030')['result'] == 'loaded'
-    path.write_text(loaded + '01:33:12.556 dispatch 0: render 852x533 -> 1280x800, jitter -0.4375 0.3889\n' + ran)
+    path.write_text(loaded + 'noise\n' * 180000 + '01:33:12.556 dispatch 0: render 852x533 -> 1280x800, jitter -0.4375 0.3889\n' + ran)
     live = service.live('292030')
     assert (live['result'], live['provider_name'], live['provider_version']) == ('active', 'DittoSR', '0.7.1')
     assert live['resolution'] == {'render': [852, 533], 'output': [1280, 800]}
@@ -64,20 +64,24 @@ def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatc
     assert service.live('12210')['result'] == 'not_patched'
     path.write_text(context)
     assert service.live('12210')['result'] == 'not_patched'
-    path.write_text(context + healthy)
+    padding = ('x' * 1023 + '\n') * 4200
+    path.write_text(context + padding * 2 + healthy)
     live = service.live('12210')
     assert live['result'] == 'active' and live['provider_version'] == '4.1.2'
     assert live['resolution'] == {'render': [2227, 1253], 'output': [3840, 2160]}
     assert not live.get('provider_model')
     for stop in ('  host: FSR dispatch failed 1', '  resolve off', healthy.replace('300 this period', '0 this period')):
-        path.write_text(context + healthy + stop)
+        path.write_text(context + healthy + padding + stop + '\n' + padding)
         assert service.live('12210')['result'] == 'not_patched'
+    path.write_text(context + padding + '  resolve off\n' + padding + healthy)
+    assert service.live('12210')['result'] == 'not_patched'
 
 
 def test_mhw_normal_log_requires_success_after_last_context_and_does_not_infer_lite(tmp_path):
     info = '\n'.join(line for line in MHW_LOG.splitlines() if '[I]' in line)
     service, install = make_service(tmp_path, info, appid='582010')
     path = Path(install['target']) / 'OptiScaler/plugins/MHW-FSR.log'
+    assert service.live('582010')['result'] != 'active'
     path.parent.mkdir(parents=True)
     context = '21:32:11.513 [INF] [  556] FSR upscale context created: 1280x720 -> 1920x1080, flags 0x29 (HDR: ON), version 0xf5a5ca1e01001002 (FSR 4.1.2)\n'
     ok = '21:32:25.123 [INF] [  556] FSR(TAA) evaluate #512 ok (0 resets since #256)\n'
@@ -93,6 +97,7 @@ def test_mhw_normal_log_requires_success_after_last_context_and_does_not_infer_l
     path.write_text(context + ok)
     os.utime(path, (1, 1))
     assert service.live('582010')['resolution'] is None
+    assert service.live('582010')['result'] != 'active'
 
 
 def test_mhw_lite_from_linked_sdk_context(tmp_path):

@@ -1161,7 +1161,7 @@ public sealed partial class UpscalersView : UserControl
             && (!standalone || reason is "running" or "updating") ? ErrorMessage(reason) : string.Empty;
         if (!jobRunning && reason == "user_file_required")
         {
-            hintText.Text = $"UpscalerBasePlugin · {hintText.Text}";
+            hintText.Text = $"UpscalerBasePlugin: {hintText.Text}";
         }
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();

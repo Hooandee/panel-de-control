@@ -7,7 +7,6 @@ from upscalers.service import UpscalerError
 
 @pytest.mark.parametrize('mode', ['0', '2'])
 def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalog, proc, monkeypatch, mode):
-    # GFAD: no native temporal input. ReShade provides FFX, not the injector.
     appid = '1984270'
     name = 'Digimon Story Time Stranger'
     root = steam[1].with_name(name)

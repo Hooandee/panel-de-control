@@ -48,7 +48,7 @@ vi.mock("../components/sectionBack", () => ({ useSectionBack: () => true }));
 vi.mock("../tdp/useRunningGame", () => ({ useRunningGame: () => state.running }));
 vi.mock("./gameHotkey", () => ({ pressUpscalerKeyInGame: vi.fn(async () => ({ pressed: "fps_style" })) }));
 vi.mock("../themes/useThemes", () => ({ useThemes: () => ({ cards: [], snapshot: { themes: [] } }) }));
-vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
+vi.mock("../launch/steamApi", () => ({ assignedProton: vi.fn(), readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
 vi.mock("../launch/useProtonCapabilities", () => ({ useProtonCapabilities: () => ({ status: "loading" }) }));
 vi.mock("./CompareView", () => ({ CompareView: () => null, isComparing: () => false }));
 vi.mock("./IdentityModal", () => ({ openIdentityModal: vi.fn() }));
@@ -86,7 +86,7 @@ import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
 import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
-import { readAppDetails } from "../launch/steamApi";
+import { assignedProton, readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -495,6 +495,19 @@ it("keeps the DX12 instruction without repeating RDR2's game menu option", async
   expect(screen.getByTestId("selected-build").textContent).toBe("fsr-4.0.2c");
   expect(screen.getByText("up.notice.rdr2Dx12")).toBeTruthy();
   expect(screen.getAllByText("up.input.activate")).toHaveLength(1);
+});
+
+it("keeps the automatic Proton reset after the game outgrows its tested build", async () => {
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null };
+  vi.mocked(assignedProton).mockReturnValue("proton_experimental");
+  vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "", compatName: "proton_experimental", compatDisplay: "Proton Experimental", compatPriority: 250 });
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1174180 }} />); });
+    expect(screen.getByText("up.proton.reset")).toBeTruthy();
+    expect(screen.queryByText(/up.proton.tested/)).toBeNull();
+  } finally {
+    vi.mocked(assignedProton).mockReset();
+  }
 });
 
 it("shows the tested Proton on RDR2 but respects a manual selection", async () => {

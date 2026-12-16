@@ -68,6 +68,24 @@ public sealed class SteamShortcutInventoryTests
     }
 
     [Fact]
+    public void XboxMigrationNeverChoosesAnUnconfirmedCopy()
+    {
+        var files = new MemoryWindowsFiles();
+        var volumes = new[] { @"D:\", @"C:\" };
+        foreach (var volume in volumes)
+        {
+            files.Add(volume + @"XboxGames\Game\Content\MicrosoftGame.config", Encoding.UTF8.GetBytes("<Game><Identity Name=\"Publisher.Game\"/><Executable Name=\"game.exe\"/><ShellVisuals DefaultDisplayName=\"Game\"/></Game>"));
+            files.Add(volume + @"XboxGames\Game\Content\game.exe", new byte[] { 1 });
+        }
+        var active = new XboxRegisteredPackage("Publisher.Game", @"D:\XboxGames\Game\Content\", false, false);
+        var game = Assert.Single(XboxGameInventory.Discover(files, volumes, new[] { active }));
+        Assert.Equal(@"D:\XboxGames\Game\Content", game.Root);
+        Assert.False(game.IsProtected);
+        var alias = new XboxRegisteredPackage("Publisher.Game", @"C:\Program Files\WindowsApps\Publisher.Game_1", false, false);
+        Assert.Empty(XboxGameInventory.Discover(files, volumes, new[] { alias }));
+    }
+
+    [Fact]
     public void RegisteredPackageInWindowsAppsIsVisibleButProtected()
     {
         var files = new MemoryWindowsFiles();

@@ -465,7 +465,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Mod = sparking is null ? ModStatus(appId, stored?.Install) : new UpscalerModStatus
             {
                 Filename = "DBSZ Upscaler 1.4.0", Count = sparking.Files.Count,
-                Applied = !sparking.Incomplete && sparking.Files.All(file => File.Exists(Path.Combine(SparkingTarget(app), file.Key))),
+                Applied = !sparking.Incomplete && SparkingFilesMatch(SparkingTarget(app), sparking),
             },
             ModDownload = appId == SparkingId && (sparking is not null || app.BuildId == SparkingRecipe.Value.GetProperty("build").ToString())
                 ? UpscalerModNeed.SparkingDownload : UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,

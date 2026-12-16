@@ -82,6 +82,7 @@ public sealed class XboxGameInventory
             .GroupBy(package => package.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         var found = new Dictionary<string, SteamApp>(StringComparer.OrdinalIgnoreCase);
+        var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var volume in volumes)
         {
             var xboxRoot = Join(volume, "XboxGames");
@@ -98,13 +99,18 @@ public sealed class XboxGameInventory
                 }
                 var game = ReadGame(files, content, known, protectedRoot: false, out var reason);
                 trace?.Invoke("flat_" + reason);
-                if (game is not null)
+                if (game is not null && !found.TryAdd(game.AppId, game))
                 {
-                    found[game.AppId] = game;
+                    ambiguous.Add(game.AppId);
                 }
             }
         }
 
+        foreach (var id in ambiguous)
+        {
+            found.Remove(id);
+            trace?.Invoke("flat_ambiguous");
+        }
         foreach (var package in known.Values)
         {
             if (package.InstallLocation.Length == 0)
@@ -153,9 +159,17 @@ public sealed class XboxGameInventory
             }
 
             var identity = game.Elements().FirstOrDefault(element => element.Name.LocalName == "Identity")?.Attribute("Name")?.Value;
-            if (identity is null || !packages.ContainsKey(identity))
+            if (identity is null || !packages.TryGetValue(identity, out var package))
             {
                 reason = "not_registered";
+                return null;
+            }
+
+            var location = package.InstallLocation.TrimEnd('\\', '/');
+            if (!protectedRoot && location.Contains(@"\XboxGames\", StringComparison.OrdinalIgnoreCase)
+                && !location.Equals(root, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "moved";
                 return null;
             }
 

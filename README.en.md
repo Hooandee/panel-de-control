@@ -76,6 +76,8 @@ if enabled. Choose a shortcut that neither Steam nor the game uses.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
 In your Steam library, open a game's menu to go straight to **Launch options** or **Upscalers**.
 
+On SteamOS, the game page shows the Proton version tested with your game build. If that version is installed and Steam selects Proton automatically, you can choose it in Panel. **Restore automatic Proton** remains available after game updates.
+
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
 For games with an Eclipse profile, download the mod from Nexus or Steam Deck Base and enable it below FSR. Panel de Control verifies Steam Deck Base packages and selects the files for the Steam edition. Turning Eclipse off restores the original files while keeping Steam updates.
 On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.

@@ -69,7 +69,6 @@ def test_cold_sd_card_install_still_reaches_the_bundle_within_the_wait(tmp_path,
 
 
 def test_rdr2_loaded_without_upscaling_distinguishes_launcher_from_game(tmp_path):
-    # #1683: the injector reached swapchain creation, but reported no provider.
     _, game = _rdr2_on_sd(tmp_path)
     service = _service_with_report_install(tmp_path, game)
     service.state["games"]["1174180"]["install"].update(

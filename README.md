@@ -74,6 +74,8 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
 En la biblioteca de Steam, abre el menú de un juego para acceder directamente a **Parámetros de lanzamiento** o **Escaladores**.
 
+En SteamOS, la ficha indica la versión de Proton probada con tu compilación del juego. Si está instalada y Steam elige Proton automáticamente, puedes seleccionarla desde Panel. **Volver al Proton automático** sigue disponible aunque el juego se actualice.
+
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
 En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel de Control verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.

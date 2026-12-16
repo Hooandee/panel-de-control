@@ -13,21 +13,68 @@ MAX_BYTES = 4 * 1024 * 1024
 HEAD_BYTES = 1024 * 1024
 
 
+_GTA_EVENTS = re.compile(rb" *(DLSS-IV build )|( *host: FSR (?:dispatch failed|provider in use:))|"
+                         rb"( *host: FSR context ready:)|( *resolve (?:on|off))|( *health at frame )")
+_DITTO_EVENTS = re.compile(rb"[\d:.]+ (?:(DittoSR [\d.]+ loaded from )|(DittoSR ran )|(dispatch ))")
+_cursors = {}
+
+
+def _log_chunk(stream, stat, header, key):
+    """Resume only if the file and bytes before the cursor still match."""
+    identity = (stat.st_dev, stat.st_ino, header[:256])
+    start, previous = 0, None
+    cursor = _cursors.get(key)
+    if cursor and cursor[0] == identity and cursor[1] <= stat.st_size:
+        _, position, anchor, modified, saved = cursor
+        stream.seek(position - len(anchor))
+        if (position < stat.st_size or modified == stat.st_mtime_ns) and stream.read(len(anchor)) == anchor:
+            start, previous = position, saved
+    stream.seek(start)
+    remaining = stat.st_size - start
+    data = stream.read(min(remaining, 2 * (HEAD_BYTES + MAX_BYTES)))
+    end = data.rfind(b"\n") + 1
+    checkpoint = identity, start + end, data[max(0, end - 128):end], stat.st_mtime_ns
+    return previous, data[:end], checkpoint, len(data) == remaining
+
+
+def _provider_log(path, pattern, since):
+    """Keep the last event of each kind in order. A skipped restart or 'resolve off' invalidates later frames."""
+    stat = path.stat()
+    if stat.st_mtime < since:
+        return ""
+    with path.open("rb") as stream:
+        if stat.st_size <= HEAD_BYTES:
+            return stream.read(stat.st_size).decode("utf-8", "replace")
+        header = stream.read(256)
+        if pattern is _GTA_EVENTS and not header.startswith(b"DLSS-IV build "):
+            return ""
+        previous, data, checkpoint, current = _log_chunk(stream, stat, header, pattern)
+    events = dict(previous or {})
+    for line in data.splitlines():
+        if match := pattern.match(line):
+            if pattern is _GTA_EVENTS and line.startswith(b"DLSS-IV build "):
+                events.clear()
+            events.pop(match.lastindex, None)
+            events[match.lastindex] = line[:4096]
+    if data:
+        _cursors[pattern] = (*checkpoint, events)
+    return b"\n".join(events.values()).decode("utf-8", "replace") if current else ""
+
+
 def dlss_iv_live(root: Path, since: float) -> dict | None:
     """DLSS-IV runs its own FFX host. The version list and warm-up precede real scene injections."""
     path = root / "GTAIV/DLSS-IV.log"
     try:
-        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_mtime < since:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
             return None
-        with path.open("rb") as stream:
-            data = stream.read(HEAD_BYTES + 1)
+        data = _provider_log(path, _GTA_EVENTS, since)
     except OSError:
         return None
-    if len(data) > HEAD_BYTES or not data.startswith(b"DLSS-IV build "):
+    if not data.startswith("DLSS-IV build "):
         return None
     version = resolution = None
     resolving = healthy = False
-    for raw in data.decode("utf-8", errors="replace").splitlines():
+    for raw in data.splitlines():
         line = raw.strip()
         if line.startswith(("DLSS-IV build ", "host: FSR dispatch failed", "host: FSR provider in use:")):
             match = re.match(r'host: FSR provider in use: "(\d+\.\d+\.\d+)"', line)
@@ -100,33 +147,17 @@ _ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][
 ERROR_SOURCES = 6
 
 
-# The MHW bridge needs debug-level SDK selection. Retain the session's transitions, not
-# the repeated per-frame trace. The cursor is disposable on rotation, gaps or truncation.
-_mhw_cursor = None
 _FRAME_DEBUG = re.compile(rb"\[D\] (?:FFXFeatureDx12::EvaluateInternal |NVSDK_NGX_D3D12_EvaluateFeature |"
                           rb"ColorClamp_Dx12::Dispatch |AE_Dx12::Dispatch |ffxDispatch_Dx12 context:)")
 
 
 def _mhw_events(handle, stat, header: bytes) -> bytes | None:
-    global _mhw_cursor
-    identity = (stat.st_dev, stat.st_ino, header[:256])
-    start, previous, dispatched = 0, b"", False
-    cursor = _mhw_cursor
-    if cursor and cursor[0] == identity and cursor[1] <= stat.st_size:
-        _, position, anchor, saved, last_dispatch = cursor
-        handle.seek(position - len(anchor))
-        if handle.read(len(anchor)) == anchor:
-            start, previous, dispatched = position, saved, last_dispatch
-    # A late first poll can be minutes behind. Make bounded progress on each
-    # poll, but never publish a model until all later backend changes are read.
-    remaining = stat.st_size - start
-    handle.seek(start)
-    data = handle.read(min(remaining, 2 * (HEAD_BYTES + MAX_BYTES)))
-    end = data.rfind(b"\n") + 1
-    if not end:
-        return previous if len(data) == remaining else None
+    saved, data, checkpoint, current = _log_chunk(handle, stat, header, "mhw")
+    previous, dispatched = saved or (b"", False)
+    if not data:
+        return previous if current else None
     events = bytearray(previous)
-    for line in data[:end].splitlines(keepends=True):
+    for line in data.splitlines(keepends=True):
         if _FRAME_DEBUG.search(line) or b"[I] lfx2::ImplicitContext::enqueue LFX2: Reset" in line:
             continue
         if b"[D] ffxDispatch_Dx12 handle:" in line:
@@ -146,8 +177,8 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
         if len(events) + len(line) <= HEAD_BYTES:
             events.extend(line)
     result = bytes(events)
-    _mhw_cursor = identity, start + end, data[max(0, end - 128):end], result, dispatched
-    return result if len(data) == remaining else None
+    _cursors["mhw"] = (*checkpoint, (result, dispatched))
+    return result if current else None
 
 
 _DITTO_LOAD = re.compile(r"CustomProviders::Load Loaded custom DittoSR from .*[\\/]DittoSR[\\/](ffx|ffx_vk|dlss)[\\/]", re.I)
@@ -168,15 +199,9 @@ def _ditto(target, text, facts, since):
     try:
         if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
             return
-        if path.stat().st_mtime < max(since or 0, facts.get("started", 0)):
-            return
-        with path.open("rb") as stream:
-            data = stream.read(HEAD_BYTES + 1)
+        log = _provider_log(path, _DITTO_EVENTS, max(since or 0, facts.get("started", 0)))
     except (OSError, RuntimeError):
         return
-    if len(data) > HEAD_BYTES:
-        return
-    log = data.decode("utf-8", "replace")
     versions = list(_DITTO_VERSION.finditer(log))
     if not versions:
         return
@@ -206,8 +231,11 @@ def _ditto(target, text, facts, since):
             facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
 
 
-def _mhw_evaluation(target: Path, facts: dict, since: float | None) -> None:
-    # Info logs prove the bridge evaluated this context, but not which SDK model won.
+def _mhw_evaluation(target: Path, facts: dict, since: float | None, sdk_ready) -> None:
+    if not sdk_ready:
+        facts.pop("upscaler", None)
+        facts.pop("upscaler_ready", None)
+        facts.pop("fsr4_provider", None)
     path = target / "OptiScaler/plugins/MHW-FSR.log"
     try:
         if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
@@ -229,9 +257,7 @@ def _mhw_evaluation(target: Path, facts: dict, since: float | None) -> None:
         return
     if re.search(r"\[INF\] \[\s*\d+\] FSR\(TAA\) evaluate #[1-9]\d* ok\b", context):
         w, h, ow, oh = map(int, size.groups())
-        facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
-    elif not facts.get("upscaler_ready"):
-        facts.pop("upscaler", None)
+        facts.update(upscaler="FSR 3.X", resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
 
 
 def read(target: Path, since: float | None = None) -> dict:
@@ -248,13 +274,12 @@ def read(target: Path, since: float | None = None) -> dict:
             if events is not None:
                 text = events.decode("utf-8", "replace")
             elif stat.st_size > MAX_BYTES + HEAD_BYTES:
-                # A chatty game buries the startup lines (version, upscaler, resolution) far from the tail.
                 head = handle.read(HEAD_BYTES)
                 head = head[:head.rfind(b"\n") + 1]
                 handle.seek(stat.st_size - MAX_BYTES)
-                text = head.decode("utf-8", "replace") + "\n[log gap]\n" + handle.read().decode("utf-8", "replace")
+                text = head.decode("utf-8", "replace") + "\n[log gap]\n" + handle.read(MAX_BYTES).decode("utf-8", "replace")
             else:
-                text = handle.read().decode("utf-8", "replace")
+                text = handle.read(stat.st_size).decode("utf-8", "replace")
     except OSError:
         return {"present": False}
 
@@ -411,8 +436,8 @@ def read(target: Path, since: float | None = None) -> dict:
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
     if "Loaded custom DittoSR" in text:
         _ditto(target, text, facts, since)
-    elif "MHW-FSR.asi" in text and facts.get("upscaler") == "FSR 3.X" and ffx_input_context:
-        _mhw_evaluation(target, facts, since)
+    elif "MHW-FSR.asi" in text and facts.get("upscaler") == "FSR 3.X":
+        _mhw_evaluation(target, facts, since, sdk_ready)
     facts["errors"] = errors
     if sources:
         facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])

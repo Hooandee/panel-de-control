@@ -346,6 +346,23 @@ class Store:
                 self.disable(game)
                 raise
 
+    def _save_settings(self, path, name):
+        if not path.is_file():
+            return None
+        saved = _safe(self.directory, name)
+        saved.parent.mkdir(exist_ok=True)
+        digest = sha256(path)
+        _replace(path, saved, digest, sha256(saved) if saved.exists() else None)
+        return digest
+
+    def _remove_loader(self, loader, settings, name):
+        digest = self._save_settings(settings, name)
+        loader.unlink()
+        if digest and settings.is_file() and sha256(settings) == digest:
+            settings.unlink()
+            return True
+        return False
+
     def disable(self, game):
         folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
@@ -373,11 +390,7 @@ class Store:
             if plugin.is_file() and sha256(plugin) == files["GTAIV/plugins/DLSS-IV.asi"]["mod"]:
                 for name in _GTA_SETTINGS:
                     settings = _safe(root, name)
-                    if settings.is_file():
-                        saved = _safe(self.directory, "gta-iv-settings/" + settings.name)
-                        saved.parent.mkdir(exist_ok=True)
-                        digest = sha256(settings)
-                        _replace(settings, saved, digest, sha256(saved) if saved.exists() else None)
+                    if digest := self._save_settings(settings, "gta-iv-settings/" + settings.name):
                         files[name]["mod"] = digest
                 for name in _GTA_LOGS:
                     _safe(root, name).unlink(missing_ok=True)
@@ -386,13 +399,7 @@ class Store:
             digest = files[(_ENHANCED / "EnhancedGraphics.dll").as_posix()]["mod"]
             if dll.is_file() and sha256(dll) == digest:
                 settings = _safe(prefix_root, _ENHANCED / "Settings.xml")
-                settings_hash = sha256(settings) if settings.is_file() else None
-                if settings_hash:
-                    saved = _safe(self.directory, "rogue-settings.xml")
-                    _replace(settings, saved, settings_hash, sha256(saved) if saved.exists() else None)
-                dll.unlink()
-                if settings_hash and settings.is_file() and sha256(settings) == settings_hash:
-                    settings.unlink()
+                self._remove_loader(dll, settings, "rogue-settings.xml")
                 for cache in dll.parent.glob("EnhancedGraphics.dll.*.cache"):
                     if not cache.is_symlink() and cache.is_file() and sha256(cache) == digest:
                         cache.unlink()
@@ -403,14 +410,7 @@ class Store:
             if proxy.exists() and sha256(proxy) != files.get(proxy_name, {}).get("mod"):
                 raise user_mods.ModError("conflict")
             settings = _safe(root, directory / _DBSZ_INI)
-            digest = sha256(settings) if settings.is_file() and proxy.is_file() else None
-            if digest:
-                saved = _safe(self.directory, "dbsz-settings.ini")
-                _replace(settings, saved, digest, sha256(saved) if saved.exists() else None)
-            # Stop loading the mod before removing any of its dependencies.
-            proxy.unlink(missing_ok=True)
-            if digest and settings.is_file() and sha256(settings) == digest:
-                settings.unlink()
+            if proxy.is_file() and self._remove_loader(proxy, settings, "dbsz-settings.ini"):
                 for name in ("Upscaler/Upscaler.log", "Upscaler/nvsdk_ngx.log"):
                     _safe(root, directory / name).unlink(missing_ok=True)
         for relative, item in files.items():

@@ -24,6 +24,37 @@ public sealed partial class UpscalerService
         app.AppId == SparkingId && GameFiles.ReadManifest(SparkingTarget(app)) is { Engine: "dll" } manifest
             && manifest.Owned.Contains(SparkingIni) ? manifest : null;
 
+    private bool SparkingFilesMatch(string target, GameManifest manifest, bool removing = false)
+    {
+        try
+        {
+            foreach (var member in SparkingRecipe.Value.GetProperty("files").EnumerateArray())
+            {
+                var name = member.GetString()!;
+                var path = Path.Combine(target, name);
+                var digest = manifest.Files.FirstOrDefault(pair => pair.Key == name).Value;
+                if (HasLink(target, name))
+                {
+                    return false;
+                }
+                if (digest is null || !File.Exists(path))
+                {
+                    if (removing) continue;
+                    return false;
+                }
+                if (GameFiles.Sha256(path) != digest)
+                {
+                    return false;
+                }
+            }
+            return removing || File.Exists(Path.Combine(target, SparkingIni)) && !HasLink(target, SparkingIni);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private UpscalersResponse ChangeSparking(string? archive)
     {
         lock (settingsLock)
@@ -46,100 +77,97 @@ public sealed partial class UpscalerService
             {
                 throw new UpscalerException("unsafe_folder");
             }
-            if (archive is null)
+            try
             {
-                var manifest = SparkingManifest(app) ?? throw new UpscalerException("not_patched");
-                foreach (var member in recipe.GetProperty("files").EnumerateArray())
+                if (archive is null)
                 {
-                    var name = member.GetString()!;
-                    var path = Path.Combine(target, name);
-                    var digest = manifest.Files.FirstOrDefault(pair => pair.Key == name).Value;
-                    if (UserFiles.IsLink(path) || digest is not null && File.Exists(path) && GameFiles.Sha256(path) != digest)
-                    {
-                        throw new UpscalerException("dll_conflict");
-                    }
+                    RemoveSparking(app, target, ini, saved);
                 }
-                if (!manifest.Incomplete && File.Exists(ini))
+                else
                 {
-                    Directory.CreateDirectory(StateFolder);
-                    File.Copy(ini, saved, true);
-                }
-                var logFile = Path.Combine(target, "Upscaler", "Upscaler.log");
-                if (File.Exists(logFile))
-                {
-                    File.Delete(logFile);
-                }
-                try
-                {
-                    if (GameFiles.Remove(target).Count != 0)
-                    {
-                        throw new UpscalerException("dll_conflict");
-                    }
-                }
-                finally
-                {
-                    lock (scanLock)
-                    {
-                        scans.Remove(SparkingId);
-                    }
+                    InstallSparking(app, target, archive, saved);
                 }
             }
-            else
+            finally
             {
-                if (app.BuildId != recipe.GetProperty("build").ToString())
-                {
-                    throw new UpscalerException("mod_layout");
-                }
-                using var input = File.OpenRead(archive);
-                if (!Convert.ToHexString(SHA256.HashData(input)).Equals(recipe.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new UpscalerException("mod_layout");
-                }
-                input.Position = 0;
-                using var zip = new ZipArchive(input);
-                var staging = Directory.CreateTempSubdirectory("pdc-dbsz-");
-                try
-                {
-                    var sources = new List<KeyValuePair<string, string>>();
-                    foreach (var member in recipe.GetProperty("files").EnumerateArray())
-                    {
-                        var name = member.GetString()!;
-                        var path = Path.Combine(staging.FullName, Path.GetFileName(name));
-                        zip.GetEntry(name)!.ExtractToFile(path);
-                        sources.Add(new(name, path));
-                    }
-                    var settings = Path.Combine(staging.FullName, "Upscaler.ini");
-                    if (File.Exists(saved))
-                    {
-                        File.Copy(saved, settings);
-                    }
-                    else
-                    {
-                        File.WriteAllText(settings, "[Upscaler]\r\nEnableUpscaler=1\r\nUpscaler=1\r\nFsrVersion=4\r\nFsr4ForceInt8=1\r\nEnableFrameGen=0\r\nFrameGenBackend=1\r\n");
-                    }
-                    sources.Insert(0, new(SparkingIni, settings));
-                    var current = steam.Find(SparkingId) ?? throw new UpscalerException("not_installed");
-                    GameGuards.EnsureCanInstall(current, runningImages());
-                    if (current.Root != app.Root || current.BuildId != app.BuildId || HasLink(app.Root, anchor)
-                        || store.Install(SparkingId) is not null || userMods.Status(SparkingId) is not null
-                        || Directory.EnumerateFileSystemEntries(target).Select(Path.GetFileName).Any(name =>
-                            name is not null && (ForeignUpscalerIdentity.ProxyNames.Contains(name, StringComparer.OrdinalIgnoreCase)
-                                || name.ToLowerInvariant() is "upscaler" or "optiscaler.ini" or "dinput8.dll" or GameManifest.Folder)))
-                    {
-                        throw new UpscalerException("dll_conflict");
-                    }
-                    GameFiles.Apply(target, sources, null, owned: new[] { SparkingIni });
-                }
-                finally
-                {
-                    staging.Delete(true);
-                    lock (scanLock)
-                    {
-                        scans.Remove(SparkingId);
-                    }
-                }
+                ForgetScan(SparkingId);
             }
         }
         return Ok(game: Game(SparkingId));
+    }
+
+    private void RemoveSparking(SteamApp app, string target, string ini, string saved)
+    {
+        var manifest = SparkingManifest(app) ?? throw new UpscalerException("not_patched");
+        if (!SparkingFilesMatch(target, manifest, removing: true))
+        {
+            throw new UpscalerException("dll_conflict");
+        }
+        if (!manifest.Incomplete && File.Exists(ini))
+        {
+            Directory.CreateDirectory(StateFolder);
+            File.Copy(ini, saved, true);
+        }
+        var log = Path.Combine(target, "Upscaler", "Upscaler.log");
+        if (File.Exists(log))
+        {
+            File.Delete(log);
+        }
+        if (GameFiles.Remove(target).Count != 0)
+        {
+            throw new UpscalerException("dll_conflict");
+        }
+    }
+
+    private void InstallSparking(SteamApp app, string target, string archive, string saved)
+    {
+        var recipe = SparkingRecipe.Value;
+        if (app.BuildId != recipe.GetProperty("build").ToString())
+        {
+            throw new UpscalerException("mod_layout");
+        }
+        using var input = File.OpenRead(archive);
+        if (!Convert.ToHexString(SHA256.HashData(input)).Equals(recipe.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UpscalerException("mod_layout");
+        }
+        input.Position = 0;
+        using var zip = new ZipArchive(input);
+        var staging = Directory.CreateTempSubdirectory("pdc-dbsz-");
+        try
+        {
+            var settings = Path.Combine(staging.FullName, "Upscaler.ini");
+            if (File.Exists(saved))
+            {
+                File.Copy(saved, settings);
+            }
+            else
+            {
+                File.WriteAllText(settings, "[Upscaler]\r\nEnableUpscaler=1\r\nUpscaler=1\r\nFsrVersion=4\r\nFsr4ForceInt8=1\r\nEnableFrameGen=0\r\nFrameGenBackend=1\r\n");
+            }
+            var sources = new List<KeyValuePair<string, string>> { new(SparkingIni, settings) };
+            foreach (var member in recipe.GetProperty("files").EnumerateArray())
+            {
+                var name = member.GetString()!;
+                var path = Path.Combine(staging.FullName, Path.GetFileName(name));
+                zip.GetEntry(name)!.ExtractToFile(path);
+                sources.Add(new(name, path));
+            }
+            var current = steam.Find(SparkingId) ?? throw new UpscalerException("not_installed");
+            GameGuards.EnsureCanInstall(current, runningImages());
+            if (current.Root != app.Root || current.BuildId != app.BuildId || HasLink(app.Root, recipe.GetProperty("anchor").GetString()!)
+                || store.Install(SparkingId) is not null || userMods.Status(SparkingId) is not null
+                || Directory.EnumerateFileSystemEntries(target).Select(Path.GetFileName).Any(name =>
+                    name is not null && (ForeignUpscalerIdentity.ProxyNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+                        || name.ToLowerInvariant() is "upscaler" or "optiscaler.ini" or "dinput8.dll" or GameManifest.Folder)))
+            {
+                throw new UpscalerException("dll_conflict");
+            }
+            GameFiles.Apply(target, sources, null, owned: new[] { SparkingIni });
+        }
+        finally
+        {
+            staging.Delete(true);
+        }
     }
 }

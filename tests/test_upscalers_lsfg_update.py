@@ -208,7 +208,6 @@ def test_partial_restore_never_overwrites_the_users_backup(installed):
 
 
 def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
-    # 48YT: lsfg_restore_foreign followed by lsfg_adopt_foreign, then a fresh config.
     engine, new = installed
     with pytest.raises(lsfg.LsfgError, match='lsfg_no_backup'):
         engine.switch_to_foreign()

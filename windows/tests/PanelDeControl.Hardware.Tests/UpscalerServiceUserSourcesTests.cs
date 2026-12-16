@@ -40,13 +40,17 @@ public sealed partial class UpscalerServiceTests
         var target = Path.Combine(game, "SparkingZERO", "Binaries", "Win64");
         const string ini = "Upscaler/Upscaler.ini";
         Write(Downloads, "seed", "original");
-        GameFiles.Apply(target, new[] { ini, "dxgi.dll" }.Select(name =>
+        using var recipe = System.Text.Json.JsonDocument.Parse(typeof(UpscalerService).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Upscalers.eclipse.json")!);
+        var names = recipe.RootElement.GetProperty("1790600").GetProperty("files").EnumerateArray().Select(file => file.GetString()!);
+        GameFiles.Apply(target, names.Prepend(ini).Select(name =>
             new KeyValuePair<string, string>(name, Path.Combine(Downloads, "seed"))).ToList(), null, owned: new[] { ini });
         var service = Service();
         Assert.True(UpscalerModNeed.Sparking((await Send(service, UpscalersRequest.Game("1790600"))).Game));
         Write(target, ini, "EnableFrameGen=1");
+        Assert.True((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
         Write(target, "Upscaler/Upscaler.log", "log");
         Write(target, "dxgi.dll", "external");
+        Assert.False((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
         var changed = Snapshot(game);
         Assert.Equal("dll_conflict", (await Send(service, UpscalersRequest.RemoveMod("1790600", true))).ErrorCode);
         Assert.Equal(changed, Snapshot(game));
