@@ -192,9 +192,15 @@
   },
   "1245620": {
     "name": "Elden Ring",
-    "modRelease": "erss-fg-4.14.1",
     "profiles": {
+      "legion_go_s": {
+        "modRelease": "erss-6.2.0",
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_machine": {
+        "modRelease": "erss-fg-4.14.1",
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
