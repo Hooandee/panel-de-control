@@ -133,19 +133,20 @@ export type ThemesOperation =
   | { kind: "cleaning" }
   | { kind: "restoring" };
 
+const THEME_RESULTS = {
+  activating: ["theme_activated", "theme_activation_failed"],
+  deactivating: ["theme_deactivated", "theme_deactivation_failed"],
+  uninstalling: ["theme_uninstalled", "theme_uninstall_failed"],
+  saving: ["theme_option_changed", "theme_option_failed"],
+  install: ["theme_installed", "theme_install_failed"],
+  update: ["theme_updated", "theme_update_failed"],
+  import: ["theme_imported", "theme_import_failed"],
+} as const;
+
 function trackThemeResult(operation: ThemesOperation, ok: boolean): void {
   if (!("themeId" in operation)) return;
-  const events = {
-    activating: ["theme_activated", "theme_activation_failed"],
-    deactivating: ["theme_deactivated", "theme_deactivation_failed"],
-    uninstalling: ["theme_uninstalled", "theme_uninstall_failed"],
-    saving: ["theme_option_changed", "theme_option_failed"],
-    install: ["theme_installed", "theme_install_failed"],
-    update: ["theme_updated", "theme_update_failed"],
-    import: ["theme_imported", "theme_import_failed"],
-  };
   const action = operation.kind === "installing" ? operation.intent : operation.kind;
-  trackProductEvent(events[action][ok ? 0 : 1], operation.themeId);
+  trackProductEvent(THEME_RESULTS[action][ok ? 0 : 1], operation.themeId);
 }
 
 export interface ThemesClientSnapshot {
@@ -489,8 +490,9 @@ export class ThemesClient {
     source: ThemeInstallRequest,
     expectedVersion: string | null,
   ): Promise<boolean> {
+    const intent = source.kind === "early-archive" ? "import" : card.installed ? "update" : "install";
     return this.mutate(
-      { kind: "installing", themeId, intent: source.kind === "early-archive" ? "import" : card.installed ? "update" : "install" },
+      { kind: "installing", themeId, intent },
       async (checkpoint) => {
         const before = await this.dependencies.adapter.requireReady();
         this.update({ runtimeInstallHold: card.release.cssLoaderName });

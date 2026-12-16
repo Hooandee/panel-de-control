@@ -9,14 +9,16 @@ import pytest
 import product_analytics as analytics
 
 
-def test_disabled_without_both_opt_in_and_project_token(monkeypatch, tmp_path):
-    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
-    monkeypatch.delenv("PDC_ANALYTICS_OPT_IN", raising=False)
-    assert analytics.start(str(tmp_path)) is None
-    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
-    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phx_personal")
-    assert analytics.start(str(tmp_path)) is None
-    assert not list(tmp_path.iterdir())
+def test_recovers_interrupted_identity_without_following_symlinks(tmp_path):
+    path = tmp_path / "analytics-id"
+    path.touch()
+    identity = analytics._identity(tmp_path)
+    assert uuid.UUID(identity).version == 4
+    assert analytics._identity(tmp_path) == identity
+    path.rename(tmp_path / "saved")
+    path.symlink_to(tmp_path / "saved")
+    with pytest.raises(OSError):
+        analytics._identity(tmp_path)
 
 
 def test_export_contract_and_install_identity(tmp_path):
@@ -55,9 +57,7 @@ def test_transport_posts_json_to_eu_and_rejects_redirects(monkeypatch, tmp_path)
     session.post.return_value.__aenter__.return_value.status = 307
     monkeypatch.setitem(sys.modules, "aiohttp", http)
     monkeypatch.setattr(analytics, "ssl_context", lambda: None)
-    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
-    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
-    client = analytics.start(str(tmp_path))
+    client = analytics.start(str(tmp_path), "phc_test")
     with pytest.raises(OSError):
         asyncio.run(client.deliver([["section_viewed", "power", 0]], 1700000000))
     assert session.post.call_args.args == ("https://eu.i.posthog.com/batch/",)

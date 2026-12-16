@@ -27,25 +27,14 @@ def Plugin(tmp_path, monkeypatch):
     return main.Plugin
 
 
-def test_analytics_unavailable_when_lazy_load_fails(Plugin, monkeypatch):
-    import product_analytics
-
-    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
-    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
-
-    def broken(directory):
-        raise OSError("no access")
-
-    monkeypatch.setattr(product_analytics, "start", broken)
-
-    async def exercise():
-        plugin = Plugin()
-        assert await plugin.record_product_events([["section_viewed", "power", 0]]) == "queued"
-        await plugin._analytics_task
-        assert not await plugin.product_analytics_enabled()
-        assert await plugin.get_version()
-
-    asyncio.run(exercise())
+@pytest.mark.parametrize("consent,token", [("0", "phc_test"), ("1", "phx_personal"), ("1", "")])
+def test_analytics_requires_opt_in_and_project_token(Plugin, monkeypatch, tmp_path, consent, token):
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", consent)
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", token)
+    plugin = Plugin()
+    assert not asyncio.run(plugin.product_analytics_enabled())
+    assert asyncio.run(plugin.record_product_events([["section_viewed", "power", 0]])) == "disabled"
+    assert not (tmp_path / "analytics-id").exists()
 
 
 def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
@@ -58,9 +47,10 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     release = threading.Event()
     started = threading.Event()
 
-    def blocked(directory):
+    def blocked(directory, token):
         started.set()
         assert release.wait(3)
+        raise OSError("no access")
 
     monkeypatch.setattr(product_analytics, "start", blocked)
 
@@ -77,6 +67,8 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
         finally:
             release.set()
         await loading
+        assert not await plugin.product_analytics_enabled()
+        assert await plugin.get_version()
 
     asyncio.run(exercise())
 
@@ -95,7 +87,7 @@ def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monke
             entered.set()
             await asyncio.Event().wait()
 
-        plugin._product_analytics = types.SimpleNamespace(deliver=AsyncMock(side_effect=stalled))
+        plugin._product_analytics = types.SimpleNamespace(deliver=stalled)
         for name in ("_shutdown_hardware", "_stop_journal"):
             monkeypatch.setattr(plugin, name, Mock())
         for name in ("_stop_kiosk", "_stop_pixel", "_stop_remote_access", "_stop_steam_inventory_compat"):

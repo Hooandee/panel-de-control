@@ -1,6 +1,7 @@
 import { notifyPowerOwnershipChanged } from "./tdp/powerOwnershipInvalidation";
 import type { LevelFrequencies, PowerUnit } from "./tdp/unit";
 import { callable } from "@decky/api";
+import type { BatchStatus, ProductEvent } from "./system/productAnalytics";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
@@ -90,7 +91,7 @@ export const recordUiDiagnostic = callable<[
   area: string, code: string, detail: string,
 ], boolean>("record_ui_diagnostic");
 export const productAnalyticsEnabled = callable<[], boolean>("product_analytics_enabled");
-export const recordProductEvents = callable<[events: [string, string, number][]], "queued" | "busy" | "disabled">("record_product_events");
+export const recordProductEvents = callable<[events: ProductEvent[]], BatchStatus>("record_product_events");
 export const recordUiEvent = callable<[
   area: string, action: string, detail: string, ok: boolean,
 ], boolean>("record_ui_event");

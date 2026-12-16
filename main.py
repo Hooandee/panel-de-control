@@ -2511,37 +2511,36 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _ui_diagnostics_snapshot(self) -> list[dict]:
         return [{key: entry[key] for key in ("area", "code", "count")} for entry in self._ui_diagnostics()]
 
+    def _analytics_token(self) -> str | None:
+        if getattr(self, "_analytics_disabled", False) or os.getenv("PDC_ANALYTICS_OPT_IN") != "1":
+            return None
+        token = os.getenv("PDC_POSTHOG_PROJECT_TOKEN", "")
+        return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
+
     async def product_analytics_enabled(self) -> bool:
-        return (not getattr(self, "_analytics_disabled", False)
-                and os.environ.get("PDC_ANALYTICS_OPT_IN") == "1"
-                and bool(re.fullmatch(r"phc_[a-zA-Z0-9_-]+", os.environ.get("PDC_POSTHOG_PROJECT_TOKEN", ""))))
+        return self._analytics_token() is not None
 
     async def record_product_events(self, events: list) -> str:
-        if not await self.product_analytics_enabled() or not isinstance(events, list) or not 0 < len(events) <= 32:
+        token = self._analytics_token()
+        if not token or not isinstance(events, list) or not 0 < len(events) <= 32:
             return "disabled"
         if getattr(self, "_analytics_task", None) is not None:
             return "busy"
-        self._analytics_task = asyncio.create_task(self._deliver_product_events(events, time.time()))
+        self._analytics_task = asyncio.create_task(self._deliver_product_events(token, events, time.time()))
         return "queued"
 
-    async def _deliver_product_events(self, events, now):
+    async def _deliver_product_events(self, token: str, events: list, now: float) -> None:
         def load():
             from product_analytics import start
-            return start(decky.DECKY_PLUGIN_SETTINGS_DIR)
+            return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token)
 
         try:
             if getattr(self, "_product_analytics", None) is None:
-                try:
-                    self._product_analytics = await asyncio.to_thread(load)
-                except Exception:
-                    self._analytics_disabled = True
-                    return
-            if self._product_analytics is None:
-                self._analytics_disabled = True
-                return
+                self._product_analytics = await asyncio.to_thread(load)
             await self._product_analytics.deliver(events, now)
         except Exception:
-            pass
+            if getattr(self, "_product_analytics", None) is None:
+                self._analytics_disabled = True
         finally:
             self._analytics_task = None
 
@@ -3322,38 +3321,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
         Returns {ok, code, issue_url} or {ok:false, error, saved_path}."""
         self._init()
         home, hostname = await asyncio.to_thread(self._redact_ids)
-        report_kind = self._report_kind(context)
         try:
             bundle = await self._build_report_bundle(categories, text, home, hostname, context)
         except Exception as e:  # noqa: BLE001
             decky.logger.error("report bundle failed: %s", e)
-            report_collector = await asyncio.to_thread(importlib.import_module, "pdc_report.collector")
             bundle = await asyncio.to_thread(
-                report_collector.build_bundle,
-                app=_REPORT_APP, categories=categories, text=text,
-                environment={}, capabilities={},
-                state={
-                    "auto_tdp": {
-                        "schema": 1,
-                        "error": "bundle_incomplete",
-                    },
-                },
-                report_ui=context.get("report_ui") if isinstance(context, dict) else None,
-                stores={}, logs=[],
-                kind=report_kind,
-                home=home, hostname=hostname,
+                self._assemble_report, categories, text, home, hostname, context,
             )
             bundle["error"] = "bundle_incomplete"
-        # The POST is a blocking urllib call (up to 20s on a dead network); run it
-        # off the event loop so the auto-TDP loop and other RPCs don't stall.
-        report_client = await asyncio.to_thread(importlib.import_module, "pdc_report.client")
-        res = await asyncio.to_thread(report_client.submit, _REPORT_SERVICE_URL, bundle)
+        return await asyncio.to_thread(self._send_report, bundle)
+
+    @staticmethod
+    def _send_report(bundle: dict) -> dict:
+        from pdc_report import client
+
+        res = client.submit(_REPORT_SERVICE_URL, bundle)
         if res.get("ok"):
             decky.logger.info("report sent: %s", res.get("code"))
             return {"ok": True, "code": res["code"], "issue_url": res.get("issue_url")}
-        path = await asyncio.to_thread(
-            report_client.save_local, getattr(decky, "DECKY_PLUGIN_LOG_DIR", "."), bundle
-        )
+        path = client.save_local(getattr(decky, "DECKY_PLUGIN_LOG_DIR", "."), bundle)
         decky.logger.warning(
             "report send failed (%s); saved to %s", res.get("error"), path
         )
@@ -3501,24 +3487,34 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 hostname=hostname,
             ),
         )
-        diary = await loop.run_in_executor(None, self._journal_report)
         return await asyncio.to_thread(
-            report_collector.build_bundle,
+            self._assemble_report, categories, text, home, hostname, context,
+            states=states, logs=logs, kernel=kernel, sysfs=snapshot,
+        )
+
+    def _assemble_report(self, categories, text, home, hostname, context, *, states=None, **diagnostics) -> dict:
+        from pdc_report import collector
+
+        if states is None:
+            states = {"auto_tdp": {"schema": 1, "error": "bundle_incomplete"}}
+            diagnostics = {"environment": {}, "capabilities": {}, "stores": {}, "logs": []}
+        else:
+            diagnostics.update(
+                environment=self._report_environment(context),
+                capabilities=collector.capabilities_from(states),
+                stores=self._report_stores(),
+                journal=self._journal_report(),
+            )
+        return collector.build_bundle(
             app=_REPORT_APP,
             categories=categories,
             text=text,
             kind=self._report_kind(context),
             report_ui=context.get("report_ui") if isinstance(context, dict) else None,
-            environment=await asyncio.to_thread(self._report_environment, context),
-            capabilities=report_collector.capabilities_from(states),
             state=states,
-            stores=await asyncio.to_thread(self._report_stores),
-            logs=logs,
-            journal=diary,
-            kernel=kernel,
-            sysfs=snapshot,
             home=home,
             hostname=hostname,
+            **diagnostics,
         )
 
     @staticmethod
@@ -3786,8 +3782,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _run_capture(self, cmd) -> str | None:
         """Run a diagnostic command and return its stdout (or None). Root + a clean
         env (the frozen runtime's LD_LIBRARY_PATH breaks system binaries). Guarded."""
-        from pdc_report import collector as report_collector
-        return report_collector.capture_command(cmd, env=controller_detect.clean_env())
+        from decky_diagnostics import capture_command
+        return capture_command(cmd, env=controller_detect.clean_env())
 
     # Steam client settings that change Big Picture's layout (a Home theme broke for
     # many users with Home → «Fondo ampliado» = `library_home_big_art` on, and no
@@ -5428,11 +5424,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         cached = getattr(self, "_ps5_rival_cache", None)
         if cached is not None and now - cached[0] < _PS5_RIVAL_RECHECK_S:
             return cached[1]
-        from pdc_report import collector as report_collector
-        names = {
-            plugin["name"]
-            for plugin in report_collector.decky_plugins(str(self._decky_plugins_root()))["plugins"]
-        }
+        from decky_diagnostics import decky_plugins
+        names = {plugin["name"] for plugin in decky_plugins(str(self._decky_plugins_root()))["plugins"]}
         rival = next((name for name in _PS5_RIVAL_PLUGINS if name in names), None)
         self._ps5_rival_cache = (now, rival)
         return rival

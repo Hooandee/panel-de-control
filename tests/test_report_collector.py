@@ -5,6 +5,7 @@ import types
 from pathlib import Path
 
 from pdc_report import collector as report_collector
+from decky_diagnostics import MAX_DECKY_PLUGINS
 from pdc_report.collector import (
     build_bundle,
     capabilities_from,
@@ -1259,17 +1260,17 @@ def test_decky_plugins_skips_files_and_symlinks(tmp_path):
 
 
 def test_decky_plugins_caps_the_list(tmp_path):
-    for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
+    for index in range(MAX_DECKY_PLUGINS + 3):
         _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
 
     result = decky_plugins(str(tmp_path))
 
-    assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
+    assert len(result["plugins"]) == MAX_DECKY_PLUGINS
     assert result["truncated"] is True
 
 
 def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
-    for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
+    for index in range(MAX_DECKY_PLUGINS + 3):
         _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
     _plugin(tmp_path, "zz-Decky-Framegen", name="Decky-Framegen", version="0.9.1")
     _plugin(tmp_path, "zz-renamed", name="MAKO - Frame Generation", version="1.2.3")
@@ -1277,7 +1278,7 @@ def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
     result = decky_plugins(str(tmp_path))
 
     assert result["related"] == [{"name": "framegen", "version": "0.9.1"}, {"name": "mako", "version": "1.2.3"}]
-    assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
+    assert len(result["plugins"]) == MAX_DECKY_PLUGINS
 
 
 def test_decky_plugins_missing_dir_is_unavailable():

@@ -278,7 +278,7 @@ export default definePlugin(() => {
 
   const stopFrontendErrorReporting = startFrontendErrorReporting(window);
   setUiEventSink((area, action, detail, ok) => recordUiEvent(area, action, detail, ok));
-  const stopAnalytics = startProductAnalytics(() => productAnalyticsEnabled(), (events) => recordProductEvents(events));
+  const stopAnalytics = startProductAnalytics(productAnalyticsEnabled, recordProductEvents);
   setStaleBackendSink((detail) => {
     recordUiDiagnostic("themes", "backend_outdated", detail);
     toaster.toast({
