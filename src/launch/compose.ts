@@ -198,8 +198,23 @@ export function addWrapper(p: Parsed, token: string): Parsed {
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
 }
 
+function wrapperToken(token: string, word: string, previous: string | undefined): boolean {
+  return word === token || (token === "mangohud" && previous === token && word === "--dlsym");
+}
+
+/** Leave assignments inside launchers such as `env -i` in their original position. */
+export function withoutMangoHud(p: Parsed): string {
+  const { tokens } = tokenize(p.raw);
+  const command = tokens.indexOf(COMMAND);
+  const kept = tokens.filter((word, i) => i >= command ||
+    (word !== "MANGOHUD=1" && !wrapperToken("mangohud", word, tokens[i - 1])));
+  if (kept.length === 1 && kept[0] === COMMAND) return "";
+  return kept.join(" ");
+}
+
 export function removeWrapper(p: Parsed, token: string): Parsed {
-  return { ...p, wrappers: p.wrappers.filter((w) => w !== token) };
+  const wrappers = p.wrappers.filter((w, i, all) => !wrapperToken(token, w, all[i - 1]));
+  return { ...p, wrappers };
 }
 
 export function hasArg(p: Parsed, flag: string): boolean {

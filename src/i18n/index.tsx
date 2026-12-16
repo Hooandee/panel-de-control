@@ -1203,6 +1203,8 @@ const es: Record<string, string> = {
   "params.sub.gameArgs": "Opciones del juego",
   // Pills · Común
   "params.pill.mangohud": "MangoHud",
+  "params.duplicateHud": "Si ya usas el HUD de Steam o de Panel, MangoHud puede mostrar otro. El cambio se aplica al volver a abrir el juego.",
+  "params.removeMangoHud": "Quitar MangoHud de este juego",
   "params.pill.mangohud.desc": "Muestra FPS, temperatura y consumo sobre el juego.",
   "params.pill.gamemode": "GameMode",
   "params.pill.gamemode.desc": "Prioriza el rendimiento del sistema mientras juegas.",
@@ -3255,6 +3257,8 @@ const en: Record<string, string> = {
   "params.sub.gameArgs": "Game options",
   // Pills · Common
   "params.pill.mangohud": "MangoHud",
+  "params.duplicateHud": "If you already use the Steam or Panel HUD, MangoHud can show a second one. Changes take effect next launch.",
+  "params.removeMangoHud": "Remove MangoHud from this game",
   "params.pill.mangohud.desc": "Shows FPS, temperature and power draw over the game.",
   "params.pill.gamemode": "GameMode",
   "params.pill.gamemode.desc": "Prioritizes system performance while you play.",

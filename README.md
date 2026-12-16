@@ -75,6 +75,7 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
+Si ves dos HUD, puedes quitar MangoHud de los parámetros de ese juego y volver a abrirlo.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
 En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel de Control verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.

@@ -1161,6 +1161,8 @@ export const de: Record<string, string> = {
   "params.sub.render": "Grafik und Fenster",
   "params.sub.dlls": "Bibliotheken (DLL)",
   "params.sub.gameArgs": "Spieloptionen",
+  "params.duplicateHud": "Wenn du bereits das HUD von Steam oder Panel nutzt, kann MangoHud ein zweites anzeigen. Die Änderung gilt ab dem nächsten Spielstart.",
+  "params.removeMangoHud": "MangoHud für dieses Spiel entfernen",
   "params.pill.mangohud": "MangoHud",
   "params.pill.mangohud.desc": "Zeigt FPS, Temperatur und Verbrauch über dem Spiel an.",
   "params.pill.gamemode": "GameMode",

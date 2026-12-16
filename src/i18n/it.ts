@@ -1030,6 +1030,8 @@ export const it: Record<string, string> = {
   "params.sub.render": "Grafica e finestra",
   "params.sub.dlls": "Librerie (DLL)",
   "params.sub.gameArgs": "Opzioni del gioco",
+  "params.duplicateHud": "Se usi già l’HUD di Steam o del Pannello, MangoHud può mostrarne un secondo. La modifica si applica al prossimo avvio del gioco.",
+  "params.removeMangoHud": "Rimuovi MangoHud da questo gioco",
   "params.pill.mangohud": "MangoHud",
   "params.pill.mangohud.desc": "Mostra FPS, temperatura e consumo sopra il gioco.",
   "params.pill.gamemode": "GameMode",
