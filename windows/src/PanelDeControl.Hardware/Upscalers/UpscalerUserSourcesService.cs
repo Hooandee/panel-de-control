@@ -59,24 +59,33 @@ public sealed partial class UpscalerService
         UpscalerCandidate? suggestion = null;
         if (dependencyId is null)
         {
-            var found = UserSourceMatch.Find(all, UserSourceMatch.ForMod(appId), UserFiles.Archives, since).FirstOrDefault();
-            suggestion = found is null ? null : new UpscalerCandidate { Path = found.Path, Filename = found.Filename, Size = found.Size };
+            var matches = UserSourceMatch.Find(all, UserSourceMatch.ForMod(appId), UserFiles.Archives, since);
+            suggestion = Suggestion(matches, since);
         }
         else
         {
             var dependency = UserDependency(dependencyId);
-            foreach (var found in UserSourceMatch.Find(all, UserSourceMatch.ForDependency(dependencyId), UserFiles.Archives.Concat(new[] { ".dll" }), since))
-            {
-                var inspection = InspectCached(dependency, found.Path);
-                if (inspection.Ok)
-                {
-                    suggestion = new UpscalerCandidate { Path = found.Path, Filename = found.Filename, Size = found.Size, Version = inspection.Version };
-                    break;
-                }
-            }
+            var matches = UserSourceMatch.Find(all, UserSourceMatch.ForDependency(dependencyId), UserFiles.Archives.Concat(new[] { ".dll" }), since);
+            suggestion = Suggestion(matches, since, dependency);
         }
 
         return Ok(candidates: new UpscalerCandidates { Folder = folder, Candidates = suggestion is null ? new UpscalerCandidate[0] : new[] { suggestion } });
+    }
+
+    private UpscalerCandidate? Suggestion(IReadOnlyList<DownloadCandidate> matches, DateTime? since, RecipeDependency? dependency = null)
+    {
+        var ambiguous = since is not null && matches.Count > 1 && File.GetLastWriteTimeUtc(matches[1].Path) >= since;
+        foreach (var found in matches)
+        {
+            var inspection = dependency is null ? null : InspectCached(dependency, found.Path);
+            if (inspection is { Ok: false }) continue;
+            return new UpscalerCandidate
+            {
+                Path = found.Path, Filename = found.Filename, Size = found.Size, Version = inspection?.Version,
+                WrittenUtc = ambiguous ? null : File.GetLastWriteTimeUtc(found.Path).Ticks,
+            };
+        }
+        return null;
     }
 
     /// <summary>The user picks the file in the companion's own dialog; the request never carries a path.</summary>

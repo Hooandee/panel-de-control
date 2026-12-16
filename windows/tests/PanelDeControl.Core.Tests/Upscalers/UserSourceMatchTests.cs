@@ -23,6 +23,21 @@ public sealed class UserSourceMatchTests : IDisposable
     private static readonly string[] Archives = { ".zip", ".7z", ".rar" };
 
     [Fact]
+    public void OnlyAStableDownloadFromThisVisitIsAutomatic()
+    {
+        var opened = DateTime.UtcNow.AddMinutes(-1);
+        UpscalerCandidate FileAt(long size, int seconds) => new()
+        {
+            Path = "ERSS.zip", Size = size, WrittenUtc = opened.AddSeconds(seconds).Ticks,
+        };
+        Assert.False(UserSourceMatch.StableDownload(null, FileAt(4, 1), opened));
+        Assert.False(UserSourceMatch.StableDownload(FileAt(4, -1), FileAt(4, -1), opened));
+        Assert.False(UserSourceMatch.StableDownload(FileAt(4, 1), FileAt(5, 1), opened));
+        Assert.False(UserSourceMatch.StableDownload(FileAt(5, 1), FileAt(5, 2), opened));
+        Assert.True(UserSourceMatch.StableDownload(FileAt(5, 2), FileAt(5, 2), opened));
+    }
+
+    [Fact]
     public void TheEmbeddedPatternsAreTheSharedFile()
     {
         var shared = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "user_file_patterns.json")))!.AsObject();

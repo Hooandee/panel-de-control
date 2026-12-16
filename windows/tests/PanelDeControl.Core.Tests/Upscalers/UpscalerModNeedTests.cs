@@ -7,6 +7,57 @@ namespace PanelDeControl.Core.Tests.Upscalers;
 public sealed class UpscalerModNeedTests
 {
     [Fact]
+    public void StandaloneDownloadNeedsNoOptiScalerRecipeAndNeverStartsAnotherInstall()
+    {
+        var game = new UpscalerGameDetail
+        {
+            Game = new UpscalerGameSummary { AppId = "1790600" },
+            ModDownload = UpscalerModNeed.SparkingDownload,
+            Builds = new[] { new UpscalerBuildEntry { Id = "fsr" } },
+        };
+        Assert.True(UpscalerModNeed.Missing(game));
+        Assert.True(UserSourceMatch.Matches("DBSZ Upscaler-1551-1-4-0.zip", UserSourceMatch.ForMod(game.Game.AppId)));
+        game.Mod = new UpscalerModStatus { Applied = true };
+        Assert.False(UpscalerModNeed.Missing(game));
+        Assert.Null(UpscalerModNeed.Activation(game, "fsr", null, null, null, true, true));
+    }
+
+    [Fact]
+    public void OnlyTheLastSourceCanActivateAndReinstallKeepsThePlayersOptions()
+    {
+        var file = new UpscalerDependencyStatus { Id = "puredark-upscaler-base", State = "user_file", UserState = "missing" };
+        var game = new UpscalerGameDetail
+        {
+            Game = new UpscalerGameSummary { AppId = "2050650" },
+            Recipe = new UpscalerRecipeStatus { Installable = true, Dependencies = new[] { file } },
+            Builds = new[] { new UpscalerBuildEntry { Id = "fsr" } },
+        };
+        UpscalersRequest? Activate() => UpscalerModNeed.Activation(game, "fsr", "quality", "full", null, true, false);
+        Assert.Null(Activate());
+        file.UserState = "ready";
+        Assert.Equal("quality", Activate()!.Quality);
+        game.AntiCheat = true;
+        Assert.Null(Activate());
+        game.AntiCheat = false;
+        game.Game.Running = true;
+        Assert.Null(Activate());
+        game.Game.Running = false;
+        game.Install = new UpscalerInstallEntry
+        {
+            Engine = "optiscaler", Status = UpscalerGameStates.Installed, Build = "previous",
+            Quality = "balanced", Model = "int8", Sharpness = "low", FrameGen = true, FrameGenRoute = "fsr",
+            OptiScalerRelease = "stable",
+        };
+        var request = Activate()!;
+        Assert.Equal(("previous", "balanced", "int8", "low"), (request.Build, request.Quality, request.Model, request.Sharpness));
+        Assert.True(request.FrameGen);
+        Assert.Equal("fsr", request.FrameGenRoute);
+        Assert.Equal("stable", request.OptiScalerRelease);
+        game.Install.Engine = "helixsr";
+        Assert.Null(Activate());
+    }
+
+    [Fact]
     public void TheEmbeddedModPagesAreTheSharedFile()
     {
         var shared = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "user_mods.json")))!.AsObject();

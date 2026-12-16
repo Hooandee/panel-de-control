@@ -29,7 +29,32 @@ public static class UpscalerModNeed
 
     /// <summary>The recipe asks for a mod the user has not stored yet.</summary>
     public static bool Missing(UpscalerGameDetail? detail) =>
-        Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true || detail.Mod.Blocked == true);
+        (Sparking(detail) || Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true)
+        && (detail!.Mod is null || detail.Mod.Removed == true || detail.Mod.Blocked == true);
+
+    public static UpscalersRequest? Activation(UpscalerGameDetail detail, string? build, string? quality, string? model,
+        string? route, bool experimental, bool confirmed)
+    {
+        if (!experimental || Sparking(detail) || Missing(detail) || detail.Game.Running == true || detail.Game.Updating
+            || detail.Foreign is not null || detail.Game.State == UpscalerGameStates.Foreign
+            || detail.AntiCheat && !confirmed || detail.Recipe is { Installable: false }
+            || detail.Recipe?.Dependencies?.Any(item => item.State is "missing" or "outdated"
+                || item.State == "user_file" && item.UserState is not ("ready" or "other_version")) == true)
+        {
+            return null;
+        }
+
+        if (detail.Install is { } installed)
+        {
+            return installed is { Engine: UpscalerEngines.OptiScaler, Status: UpscalerGameStates.Installed, Build.Length: > 0 }
+                ? UpscalersRequest.Install(detail.Game.AppId, installed.Build, installed.Quality, installed.Model, experimental,
+                    installed.Sharpness, installed.FrameGen == true, installed.FrameGenRoute, confirmed, installed.OptiScalerRelease)
+                : null;
+        }
+
+        return build is not null && detail.Builds.Any(item => item.Id == build && UpscalerEngines.Of(item) == UpscalerEngines.OptiScaler)
+            ? detail.InstallRequest(build, quality, model, experimental, confirmed, route) : null;
+    }
 
     public static string? Name(UpscalerGameDetail? detail) => Sparking(detail) ? "DBSZ Upscaler 1.4.0" : Known(detail) ? Name(detail!.Recipe?.Page) : null;
 

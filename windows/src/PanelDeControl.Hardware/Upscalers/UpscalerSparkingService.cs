@@ -9,6 +9,8 @@ namespace PanelDeControl.Hardware.Upscalers;
 public sealed partial class UpscalerService
 {
     private const string SparkingId = "1790600";
+    private const string SparkingFlag = "-dx12";
+    private readonly SemaphoreSlim sparkingLock = new(1, 1);
     private const string SparkingIni = "Upscaler/Upscaler.ini";
     private static readonly Lazy<JsonElement> SparkingRecipe = new(() =>
     {
@@ -52,6 +54,58 @@ public sealed partial class UpscalerService
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    // Standalone mods have no InstalledUpscaler. Migrate once: after confirmation,
+    // reopening the game must not override a graphics API the player chose later.
+    private async Task SyncSparkingLaunchAsync(UpscalerGameDetail? game)
+    {
+        var receipt = store.SparkingLaunch;
+        var active = game?.Mod is { Applied: true } && UpscalerModNeed.Sparking(game)
+            && steam.Find(SparkingId) is { } app && SparkingManifest(app) is not null;
+        if (active && receipt is "owned" or "existing") return;
+        if (!active && (game?.Mod is not null || receipt is null)) return;
+
+        if (game is not null) game.LaunchPending = true;
+        try
+        {
+            if (!active && receipt == "existing")
+            {
+                store.SparkingLaunch = null;
+                if (game is not null) game.LaunchPending = null;
+                return;
+            }
+            if (!active && receipt != "removing") store.SparkingLaunch = "removing";
+            if (launchOptions is null) return;
+            var id = long.Parse(SparkingId, System.Globalization.CultureInfo.InvariantCulture);
+            var read = await launchOptions.ReadAsync(id, CancellationToken.None).ConfigureAwait(false);
+            if (!read.Succeeded || read.Value is not { } current
+                || LaunchOptionsComposer.ToggleFlag(current, SparkingFlag, active) is not { } next)
+            {
+                log("upscalers.launch", $"appid={SparkingId} result=pending step=read");
+                return;
+            }
+            if (next != current)
+            {
+                if (active && receipt != "pending")
+                {
+                    // An unconfirmed write can still have reached Steam.
+                    store.SparkingLaunch = "pending";
+                }
+                var write = await launchOptions.WriteAsync(id, next, false, CancellationToken.None).ConfigureAwait(false);
+                if (write.Outcome != SteamLaunchOptionsOutcome.Written)
+                {
+                    log("upscalers.launch", $"appid={SparkingId} result=pending step=write reason={write.Reason}");
+                    return;
+                }
+            }
+            store.SparkingLaunch = !active ? null : next == current && receipt is null ? "existing" : "owned";
+            if (game is not null) game.LaunchPending = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            log("upscalers.launch", error.GetType().Name);
         }
     }
 

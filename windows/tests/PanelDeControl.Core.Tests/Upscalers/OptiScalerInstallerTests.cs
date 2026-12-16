@@ -440,6 +440,14 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal("2", IniText.Read(config, "Upscale.Provider"));
         Assert.Equal("2", IniText.Read(config, "FrameGen.Provider"));
         Assert.False(File.Exists(Path.Combine(install.Target, "ERSS2", "ERSS-FG.toml")));
+        Write(install.Target, "ERSS/ERSS.toml", "[Upscale]\nProvider=3\nQuality=1\n[FrameGen]\nProvider=0\n");
+        mod.Id = "updated";
+        install = await installer.InstallAsync(Analysis, ResolveRecipe("1245620"),
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, install, folder => folder == install.Target, null, CancellationToken.None, mod: mod);
+        config = File.ReadAllText(Path.Combine(install.Target, "ERSS", "ERSS.toml"));
+        Assert.Equal("3", IniText.Read(config, "Upscale.Provider"));
+        Assert.Equal("1", IniText.Read(config, "Upscale.Quality"));
+        Assert.Equal("0", IniText.Read(config, "FrameGen.Provider"));
         OptiScalerInstaller.Uninstall(install);
         Assert.Equal(before, Snapshot(_game));
     }

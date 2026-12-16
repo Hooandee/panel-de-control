@@ -62,6 +62,39 @@ public static class LaunchOptionsComposer
         return new LaunchOptionsPlan(Serialize(parsed), added);
     }
 
+    /// <summary>Toggle one Steam game flag without reformatting the user's command or deleting later duplicates.</summary>
+    public static string? ToggleFlag(string launch, string flag, bool enable)
+    {
+        if (Parse(launch) is null)
+        {
+            return null;
+        }
+
+        var tokens = Tokenize(launch).Tokens;
+        var suffix = tokens.IndexOf(Command) + 1;
+        if (enable)
+        {
+            return tokens.Skip(suffix).Any(token => string.Equals(token.Trim('"'), flag, StringComparison.OrdinalIgnoreCase))
+                ? launch : launch.Length == 0 ? flag : launch + " " + flag;
+        }
+
+        var offset = 0;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = tokens[index];
+            offset = launch.IndexOf(token, offset, StringComparison.Ordinal);
+            if (index >= suffix && token == flag)
+            {
+                var start = offset > 0 && launch[offset - 1] == ' ' ? offset - 1 : offset;
+                var end = offset + flag.Length;
+                if (start == offset && end < launch.Length && launch[end] == ' ') end++;
+                return launch.Remove(start, end - start);
+            }
+            offset += token.Length;
+        }
+        return launch;
+    }
+
     public static string? Revert(string launch, IReadOnlyList<string> added)
     {
         var parsed = Parse(launch);

@@ -677,6 +677,9 @@ public sealed class UpscalerCandidate
 
     [DataMember(Name = "version", Order = 4, EmitDefaultValue = false)]
     public string? Version { get; set; }
+
+    [DataMember(Name = "written_utc", Order = 5, EmitDefaultValue = false)]
+    public long? WrittenUtc { get; set; }
 }
 
 [DataContract]
@@ -884,6 +887,9 @@ public sealed class UpscalerGameDetail
 
     [DataMember(Name = "auto_correction", Order = 26, EmitDefaultValue = false)]
     public UpscalerAutoCorrection? AutoCorrection { get; set; }
+
+    [DataMember(Name = "launch_pending", Order = 27, EmitDefaultValue = false)]
+    public bool? LaunchPending { get; set; }
 
     public UpscalersRequest InstallRequest(string build, string? quality, string? model, bool experimental, bool confirmAntiCheat,
         string? addon)

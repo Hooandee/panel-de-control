@@ -1111,6 +1111,8 @@ public sealed partial class UpscalerServiceTests : IDisposable
 
         public string Value { get; private set; }
 
+        public bool Unconfirmed { get; set; }
+
         public bool Available { get; set; } = true;
 
         public Task<SteamLaunchOptionsResult> ReadAsync(long appId, CancellationToken cancellationToken) =>
@@ -1121,6 +1123,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         public Task<SteamLaunchOptionsResult> WriteAsync(long appId, string value, bool isNonSteamShortcut, CancellationToken cancellationToken)
         {
             Value = value;
+            if (Unconfirmed) return Task.FromResult(new SteamLaunchOptionsResult(SteamLaunchOptionsOutcome.Failed, Reason: "unconfirmed"));
             return Task.FromResult(new SteamLaunchOptionsResult(SteamLaunchOptionsOutcome.Written, value));
         }
     }
