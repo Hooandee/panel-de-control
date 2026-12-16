@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
+
+
+### Features
+
+* add Steam Deck shortcuts and fix controller, fan, power and display recovery ([#1797](https://github.com/Hooandee/panel-de-control/issues/1797)) ([6f914e6](https://github.com/Hooandee/panel-de-control/commit/6f914e647583f08bb0180b9fae586239efeb552b))
+* amplía el soporte de escaladores y verifica la ejecución por juego ([#1785](https://github.com/Hooandee/panel-de-control/issues/1785)) ([5f25641](https://github.com/Hooandee/panel-de-control/commit/5f256415f88b58c1682123972f3eae80d8ae49da))
+* automatiza la instalación de mods de escalado y sus parámetros de Steam ([#1803](https://github.com/Hooandee/panel-de-control/issues/1803)) ([e5c5cbc](https://github.com/Hooandee/panel-de-control/commit/e5c5cbc332718410ad4b10d19e5947432eaa0bd5))
+
 ## [0.110.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.2...panel-de-control-v0.110.0) (2026-12-15)
 
 
