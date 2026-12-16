@@ -1,4 +1,10 @@
 {
+  "12210": {
+    "build": 14009960,
+    "download_url": "https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/download/v1.3.0/DLSS-IV-1.3.0-FusionFix.zip",
+    "sha256": "7acaf9a72a0caea212700c42ad781339f71775fd53ac6d257dfa162604c161f1",
+    "package_root": ""
+  },
   "2186680": {
     "build": 27392449,
     "download_url": "https://github.com/BradyBrenot/RogueTrader_DLSS/releases/download/v2.2/EnhancedGraphics.zip",

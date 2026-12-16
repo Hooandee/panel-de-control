@@ -1300,7 +1300,7 @@ class UpscalerService:
                 raise UpscalerError("updating")
             if games.running_under(installed.root, self.proc):
                 raise UpscalerError("game_running")
-            if appid == eclipse.DBSZ and path is not None and (
+            if appid in eclipse.STANDALONE and path is not None and (
                     self._game_state(appid).get("install") or self.scaler_transitions.pending(appid)):
                 raise UpscalerError("busy")
             self.eclipse.change(installed, self._local_mod_file(path) if path is not None else None, self.home)
@@ -1837,7 +1837,7 @@ class UpscalerService:
         return None
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:
-        if appid == eclipse.DBSZ and (self.eclipse.directory / appid / "receipt.json").exists():
+        if appid in eclipse.STANDALONE and (self.eclipse.directory / appid / "receipt.json").exists():
             raise UpscalerError("dll_conflict")
         correction = None
         if ticket := choice.get("auto_correction_ticket"):

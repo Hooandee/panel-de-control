@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path, PurePosixPath
 
 from json_store import atomic_json_save
@@ -18,6 +19,12 @@ from .catalog import Asset
 CATALOG = user_mods._shared("eclipse.json")
 PACKS = {".pak", ".ucas", ".utoc"}
 DBSZ = "1790600"
+GTA_IV = "12210"
+STANDALONE = (DBSZ, GTA_IV)
+_GTA_SETTINGS = ("GTAIV/plugins/DLSS-IV.cfg", "GTAIV/plugins/GTAIV.EFLC.FusionFix.ini",
+                 "GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", "GTAIV/d3d9.cfg")
+_GTA_LOGS = ("GTAIV/DLSS-IV.log", "GTAIV/DLSS-IV.prev.log", "GTAIV/DLSSIV/vkd3d-proton.cache",
+             "GTAIV/DLSSIV/vkd3d-proton.cache.write")
 _DBSZ_INI = "Upscaler/Upscaler.ini"
 ROGUE = "2186680"
 _UMM = Path("compatdata/2186680/pfx/drive_c/users/steamuser/AppData/LocalLow/"
@@ -28,6 +35,7 @@ _ROGUE_GAME = Path("common/Warhammer 40,000 Rogue Trader")
 
 def _mutable(appid, name):
     return ((appid == DBSZ and name.endswith("/" + _DBSZ_INI))
+            or (appid == GTA_IV and name in _GTA_SETTINGS)
             or (appid == ROGUE and name == (_ENHANCED / "Settings.xml").as_posix()))
 
 
@@ -35,6 +43,10 @@ def _rogue_dlss(directory):
     asset = Asset("rogue-dlss", "nvngx_dlss.dll", "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
                   58956912, ("https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/"
                              "lib/Windows_x86_64/rel/nvngx_dlss.dll",))
+    return _verified_asset(directory, asset)
+
+
+def _verified_asset(directory, asset):
     try:
         path = AssetCache(directory / "cache").ensure(asset, lambda _: None, lambda: False)
     except AssetError as error:
@@ -42,6 +54,43 @@ def _rogue_dlss(directory):
     if sha256(path) != asset.sha256:
         raise user_mods.ModError("layout")
     return path
+
+
+def _check_gta(root, game):
+    exe = _safe(root, "GTAIV/GTAIV.exe")
+    if game.build_id != str(CATALOG[GTA_IV]["build"]) or not exe.is_file():
+        raise user_mods.ModError("layout")
+    reserved = {"plugins", "update", "dlssiv", "d3d9.cfg", "d3d9.dll", "dinput8.dll", "vulkan.dll",
+                "dlss-iv-readme.txt", "dlss-iv.log", "dlss-iv.prev.log", "optiscaler.ini", *games.PROXY_NAMES}
+    if any(p.name.casefold() in reserved for p in exe.parent.iterdir()):
+        raise user_mods.ModError("conflict")
+
+
+def _stage_gta(directory, snapshot, payload):
+    fusion = Asset("fusionfix", "GTAIV.EFLC.FusionFix.zip",
+                   "138f4067a2d2f09df2df80c4378407ad7c742be0e3b99f090633d50820bb2450", 213539085,
+                   ("https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/download/v5.1.2/GTAIV.EFLC.FusionFix.zip",))
+    mapping = {}
+    for package in (_verified_asset(directory, fusion), snapshot):
+        with zipfile.ZipFile(package) as archive:
+            members = {"GTAIV/" + entry.filename.replace("\\", "/"): entry.filename
+                       for entry in archive.infolist() if not entry.is_dir()}
+        for name in members:
+            _safe(payload, name)
+        if mapping.keys() & members.keys():
+            raise user_mods.ModError("layout")
+        user_deps._extract(package, members, payload, pinned=True, max_member=1024**3)
+        mapping.update(members)
+    cfg = payload / _GTA_SETTINGS[0]
+    cfg.write_bytes(cfg.read_bytes().replace(b"upscaler = -1", b"upscaler = 1", 1))
+    for name, initial in zip(_GTA_SETTINGS[2:], (b"[MAIN]\r\nGraphicsAPI = 1\r\nWindowed = 0", b"[MAIN]\nAPI=1\n")):
+        (payload / name).write_bytes(initial)
+        mapping[name] = ""
+    for name in _GTA_SETTINGS:
+        saved = _safe(directory, "gta-iv-settings/" + Path(name).name)
+        if saved.is_file():
+            shutil.copyfile(saved, payload / name)
+    return mapping
 
 
 def _root(game):
@@ -162,7 +211,7 @@ class Store:
         if not recipe or game.native or game.shortcut:
             return None
         receipt = self.directory / game.appid / "receipt.json"
-        if game.appid in (DBSZ, ROGUE) and game.build_id != str(recipe["build"]) and not receipt.exists():
+        if game.appid in (*STANDALONE, ROGUE) and game.build_id != str(recipe["build"]) and not receipt.exists():
             return None
         state = "off"
         if receipt.is_file():
@@ -190,9 +239,12 @@ class Store:
             raise user_mods.ModError("conflict")
         recipe = CATALOG[game.appid]
         dbsz = game.appid == DBSZ
-        if game.appid in (ROGUE, DBSZ) and (archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE):
+        if game.appid in (*STANDALONE, ROGUE) and (archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE):
             raise user_mods.ModError("layout")
-        if game.appid == ROGUE:
+        if game.appid == GTA_IV:
+            _check_gta(root, game)
+            mapping = {}
+        elif game.appid == ROGUE:
             _check_rogue(root, game)
             mapping = {(_ENHANCED / name).as_posix(): f"EnhancedGraphics/{name}" for name in recipe["files"]}
         elif dbsz:
@@ -218,7 +270,10 @@ class Store:
                 if sha256(snapshot) != recipe["sha256"]:
                     raise user_mods.ModError("layout")
                 try:
-                    user_deps._extract(snapshot, mapping, payload, pinned=True, max_member=1024**3)
+                    if game.appid == GTA_IV:
+                        mapping = _stage_gta(self.directory, snapshot, payload)
+                    else:
+                        user_deps._extract(snapshot, mapping, payload, pinned=True, max_member=1024**3)
                 except user_deps.UserFileError as error:
                     raise user_mods.ModError(error.code) from None
             else:
@@ -254,7 +309,7 @@ class Store:
                 target = _safe(root, relative)
                 original = None
                 if target.exists():
-                    if dbsz or game.appid == ROGUE:
+                    if game.appid in (*STANDALONE, ROGUE):
                         raise user_mods.ModError("conflict")
                     original = sha256(target)
                     _replace(target, journal / str(index), original)
@@ -276,6 +331,8 @@ class Store:
                 _check_rogue(root, game)
             if dbsz:
                 _dbsz_target(root, game)
+            if game.appid == GTA_IV:
+                _check_gta(root, game)
             journal.rename(folder)
             try:
                 for relative, item in files.items():
@@ -311,6 +368,19 @@ class Store:
         if moved and any(location(name) == root and (previous_root / name).is_file() for name in data["files"]):
             raise user_mods.ModError("conflict")
         files = data["files"]
+        if game.appid == GTA_IV and data["complete"]:
+            plugin = _safe(root, "GTAIV/plugins/DLSS-IV.asi")
+            if plugin.is_file() and sha256(plugin) == files["GTAIV/plugins/DLSS-IV.asi"]["mod"]:
+                for name in _GTA_SETTINGS:
+                    settings = _safe(root, name)
+                    if settings.is_file():
+                        saved = _safe(self.directory, "gta-iv-settings/" + settings.name)
+                        saved.parent.mkdir(exist_ok=True)
+                        digest = sha256(settings)
+                        _replace(settings, saved, digest, sha256(saved) if saved.exists() else None)
+                        files[name]["mod"] = digest
+                for name in _GTA_LOGS:
+                    _safe(root, name).unlink(missing_ok=True)
         if game.appid == ROGUE and data["complete"]:
             dll = _safe(prefix_root, _ENHANCED / "EnhancedGraphics.dll")
             digest = files[(_ENHANCED / "EnhancedGraphics.dll").as_posix()]["mod"]

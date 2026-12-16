@@ -7,6 +7,10 @@ import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
 import { cancelUserFileWatch, downloadEclipse, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
 
+export function standaloneName(appid: string) {
+  return appid === "1790600" ? "DBSZ Upscaler 1.4.0" : appid === "12210" ? "DLSS-IV 1.3.0 + FusionFix 5.1.2" : null;
+}
+
 export function EclipseMod({ appid, mod, disabled, onDetail }: {
   appid: string; mod: NonNullable<GameDetail["eclipse"]>; disabled: boolean; onDetail: (next: GameDetail) => void;
 }) {
@@ -54,7 +58,7 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
   const inactive = mod.state === "off";
   const dbsz = appid === "1790600";
   const rogue = appid === "2186680";
-  const name = dbsz ? "DBSZ Upscaler 1.4.0" : rogue ? "EnhancedGraphics 2.2" : null;
+  const name = rogue ? "EnhancedGraphics 2.2" : standaloneName(appid);
   const label = name ? t(inactive ? "up.activate" : "up.deactivate", { name })
     : t(inactive ? "up.eclipse.enable" : "up.eclipse.disable");
   return <ListCard>
@@ -64,6 +68,10 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     {dbsz && <Note>{t("params.contextMenu")}: WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12</Note>}
     {dbsz && <Note>F5: FSR 4 INT8 / {t("up.fg.title")}</Note>}
     {rogue && <Note>Ctrl+F10 → EnhancedGraphics → DLSS</Note>}
+    {appid === "12210" && <>
+      <Note>{t("params.contextMenu")}: WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%</Note>
+      <Note>FusionFix: Vulkan, AA Off. plugins/DLSS-IV.cfg: quality = 1 ({t("up.quality.quality")}) / 2 ({t("up.quality.balanced")})</Note>
+    </>}
     {inactive && (expanded || waiting) && <>
       {waiting
         ? <ListRow label={t("up.userFile.waiting")} detail={t("up.cancel")} spinner onPress={cancelUserFileWatch} />

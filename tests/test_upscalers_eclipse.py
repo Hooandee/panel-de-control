@@ -5,6 +5,50 @@ import pytest
 from upscalers import eclipse, games, user_mods
 
 
+def test_gta_iv_pairs_pinned_archives_and_restores_quality(tmp_path, monkeypatch):
+    root = tmp_path / "game"
+    target = root / "GTAIV"
+    target.mkdir(parents=True)
+    (target / "GTAIV.exe").write_bytes(b"steam")
+    game = games.Installed("12210", "", root, 4, build_id="14009960")
+    store = eclipse.Store(tmp_path / "state")
+    mod = tmp_path / "mod.zip"
+    fusion = tmp_path / "fusion.zip"
+    with zipfile.ZipFile(mod, "w") as out:
+        out.writestr(r"plugins\DLSS-IV.cfg", b"[UPSCALING]\r\nupscaler = -1\r\nquality = 1\r\n")
+        out.writestr(r"plugins\DLSS-IV.asi", b"mod")
+    with zipfile.ZipFile(fusion, "w") as out:
+        out.writestr("plugins/GTAIV.EFLC.FusionFix.asi", b"fusion")
+        out.writestr("dinput8.dll", b"loader")
+        out.writestr("update/texture", b"texture")
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "sha256", eclipse.sha256(mod))
+    monkeypatch.setattr(eclipse, "_verified_asset", lambda directory, asset: fusion)
+    other = target / "Plugins"
+    other.mkdir()
+    with pytest.raises(user_mods.ModError, match="conflict"):
+        store.enable(game, mod)
+    other.rmdir()
+    store.enable(game, mod)
+    settings = target / "plugins/DLSS-IV.cfg"
+    assert b"upscaler = 1\r\n" in settings.read_bytes()
+    assert (target / "d3d9.cfg").read_text().splitlines() == ["[MAIN]", "API=1"]
+    assert (target / "update/texture").read_bytes() == b"texture"
+    settings.write_bytes(settings.read_bytes().replace(b"quality = 1", b"quality = 2"))
+    (target / "DLSS-IV.log").write_text("running")
+    assert store.status(game)["state"] == "active"
+    store.disable(game)
+    assert list(target.iterdir()) == [target / "GTAIV.exe"]
+    store.enable(game, mod)
+    assert b"quality = 2" in settings.read_bytes()
+    (target / "dinput8.dll").write_bytes(b"other loader")
+    (target / "DLSS-IV.prev.log").write_bytes(b"log")
+    (target / "plugins/custom.asi").write_bytes(b"external")
+    store.disable(game)
+    assert (target / "plugins/custom.asi").read_bytes() == b"external"
+    assert (target / "dinput8.dll").read_bytes() == b"other loader"
+    assert not (target / "DLSS-IV.prev.log").exists()
+
+
 def test_rogue_trader_requires_initialized_prefix_and_keeps_user_mod_settings(tmp_path, monkeypatch):
     root = tmp_path / "steamapps/common/Warhammer 40,000 Rogue Trader"
     root.mkdir(parents=True)
