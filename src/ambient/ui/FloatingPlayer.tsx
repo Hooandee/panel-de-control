@@ -26,6 +26,7 @@ import { VideoCard } from "./VideoCard";
 import { useAmbient } from "./useAmbient";
 import { useLibraryDock } from "./libraryDock";
 import { focusLibraryElement } from "./libraryNavigation";
+import { watchFloatingHost } from "./floatingHost";
 
 const HOST_ID = "pdc-ambient-floating";
 const PEEK_MS = 6000;
@@ -277,9 +278,11 @@ export const FloatingPlayer: FC<FloatingPlayerProps> = ({ recordEvent }) => {
   const hasTrack = !!player?.track;
   useEffect(() => {
     const doc = surface?.document;
-    if (!doc || !runtime || !hasTrack || libraryOpen) return;
-    return onQamLeftEdge(doc, () => runtime.startOverlayControl());
-  }, [surface?.document, runtime, hasTrack, libraryOpen]);
+    if (!doc || !runtime || !hasTrack || libraryOpen || !qamOpen || !host?.isConnected || keyboardShown) return;
+    return onQamLeftEdge(doc, () => {
+      if (host.isConnected) runtime.startOverlayControl();
+    });
+  }, [surface?.document, runtime, hasTrack, libraryOpen, qamOpen, host, keyboardShown]);
 
   useEffect(() => {
     if (!controlling || fullscreen || !runtime) return;
@@ -338,9 +341,20 @@ export const FloatingPlayer: FC<FloatingPlayerProps> = ({ recordEvent }) => {
     }
   };
 
+  const wantsInput = controlling && !libraryOpen && !qamOpen && visible;
+  const canCapture = wantsInput && host?.isConnected && !!viewport && cardHeight > 0;
+  useEffect(() => {
+    if (!runtime || !view || !host || !hasTrack) return;
+    return watchFloatingHost(host, view, () => {
+      if (!runtime.getSnapshot().overlayControl) return;
+      runtime.stopOverlayControl();
+      recordEvent?.("floating_control_lost", { fullscreen });
+    });
+  }, [hasTrack, host, runtime, view, recordEvent, fullscreen]);
+
   useEffect(() => {
     const doc = view?.document;
-    if (!controlling || !doc || libraryOpen) return;
+    if (!canCapture || !doc) return;
     const onKey = (event: KeyboardEvent) => {
       const button = keyToButton(event.key);
       if (button === null) return;
@@ -357,9 +371,9 @@ export const FloatingPlayer: FC<FloatingPlayerProps> = ({ recordEvent }) => {
   useEffect(() => {
     // The card never holds Steam's focus (over a game or over Home), so its buttons are taken from
     // Steam's input itself once the QAM has closed.
-    if (!controlling || libraryOpen || qamOpen) return;
+    if (!canCapture) return;
     return captureButtons(CONTROL_BUTTONS, (button) => controlHandler.current(button));
-  }, [controlling, qamOpen, libraryOpen, fullscreen]);
+  }, [canCapture]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     reveal();

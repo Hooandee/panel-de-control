@@ -47,12 +47,18 @@ describe("onQamLeftEdge", () => {
     document.body.append(tab, row);
     const handler = vi.fn();
     const stop = onQamLeftEdge(document, handler);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    press(tab, 11, 5, 50);
+    visibility.mockReturnValue("visible");
     press(row, 11, 67, 280);
     press(tab, 10, 5, 50);
+    press(tab, 11, 0, 0);
+    press(tab, 11, -90, 50);
     expect(handler).not.toHaveBeenCalled();
     press(tab, 11, 5, 50);
     expect(handler).toHaveBeenCalledOnce();
     stop();
+    visibility.mockRestore();
     press(tab, 11, 5, 50);
     expect(handler).toHaveBeenCalledOnce();
   });

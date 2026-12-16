@@ -146,7 +146,8 @@ Panel while keeping your images and settings.
 
 It's also a player for everything: your music, radio from around the world on a map, YouTube,
 Twitch or TV channels from M3U lists. Queue it up, pick repeat or shuffle and take it into your game
-in a mini player you control with the gamepad. And instead of typing links with the D-pad, scan a
+in a mini player you control with the gamepad. If Steam removes the mini player, the gamepad
+returns to Steam and playback continues. Instead of typing links with the D-pad, scan a
 QR code with your phone and send them from there.
 
 It starts off, so Steam stays as it is until you turn it on. The

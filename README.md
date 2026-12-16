@@ -144,7 +144,8 @@ Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo pa
 
 Además es un reproductor para todo: tu música, radios de todo el mundo en un mapa, YouTube, Twitch
 o canales de tele con listas M3U. Lo pones en cola, eliges repetir o aleatorio y te lo llevas a la
-partida en un mini reproductor que manejas con el mando. Y para no escribir enlaces con la
+partida en un mini reproductor que manejas con el mando. Si Steam retira el mini reproductor,
+el mando vuelve a Steam y la reproducción continúa. Y para no escribir enlaces con la
 cruceta, escaneas un QR con el móvil y los mandas desde ahí.
 
 Viene apagado, así que Steam se queda como siempre hasta que lo enciendes. En el
