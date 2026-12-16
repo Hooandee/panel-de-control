@@ -5,7 +5,7 @@
       "schemaVersion": 1,
       "catalogId": "hooandee-cromo",
       "cssLoaderName": "Hooandee Cromo",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "displayName": {
         "es": "Cromo",
         "en": "Cromo",
@@ -19,9 +19,9 @@
       "author": "Hooandee",
       "tags": [],
       "artifact": {
-        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-cromo/0.2.1/theme.zip",
-        "size": 232508,
-        "sha256": "5eae8f38e38fec48c73aef0161e7877b3efdf3bd89d06e0438337fe603e127e0"
+        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-cromo/0.2.2/theme.zip",
+        "size": 232690,
+        "sha256": "2d09328994a8598d842bff1464c058168583b9b05af0477d1da9dff3dab7acdd"
       },
       "minimumVersions": {
         "panel": "0.109.0",
