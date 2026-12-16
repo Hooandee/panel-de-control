@@ -48,6 +48,27 @@ def test_ditto_custom_ffx_is_not_fsr_and_load_is_not_execution(tmp_path):
     assert service.live('292030')['result'] == 'loaded'
 
 
+def test_sparking_reads_current_context_and_frame_generation(tmp_path, monkeypatch):
+    service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
+    game = games.Installed('1790600', 'Sparking', tmp_path, 4)
+    monkeypatch.setattr(service, '_find', lambda appid: game)
+    path = tmp_path / 'SparkingZERO/Binaries/Win64/Upscaler/Upscaler.log'
+    path.parent.mkdir(parents=True)
+    context = ('[18:51:57.0] [info] fsr: Created FSR 4.1.2 context for 2880x1620 -> 3840x2160\n'
+               '[18:51:57.1] [info] ffxfg: frame generation on\n')
+    path.write_text(context)
+    os.utime(path, (1, 1))
+    service.session_started(game.appid)
+    assert service.live(game.appid)['result'] == 'not_patched'
+    path.write_text(context)
+    live = service.live(game.appid)
+    assert live['fg'] and live['resolution']['render'] == [2880, 1620]
+    path.write_text(context + '[18:51:58.1] [info] ffxfg: frame generation off\n')
+    assert service.live(game.appid)['fg'] is False
+    path.write_text(context + '[18:51:59.1] [info] fsr: Destroyed FSR context\n')
+    assert service.live(game.appid)['result'] == 'not_patched'
+
+
 def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatch):
     service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
     game = games.Installed('12210', 'Grand Theft Auto IV', tmp_path, 4)

@@ -308,6 +308,9 @@ def restore_profile(user, entries, profile: ConfigProfile | None, receipt, journ
     recipe_values = {entry.element: entry.value for entry in entries} | managed
     current = _profile_values(text, recipe_values)
     changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
+    scale = "ScalabilityGroups.sg.ResolutionQuality"
+    if scale in before and managed.get(scale) == "75" and re.fullmatch(r"75\.0+", current.get(scale, "")):
+        changes[scale] = before[scale]
     key = receipt.get("invalid_key") or (profile.invalid_key if profile else None)
     unsafe_value = receipt.get("invalid_value") or (profile.invalid_value if profile else None)
     if key in recipe_values and unsafe_value is not None and current.get(key) == unsafe_value:

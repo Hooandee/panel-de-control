@@ -35,9 +35,15 @@ interface Watch {
   busy: boolean;
   list: () => Promise<Found[]>;
   adopt: (path: string) => Promise<GameDetail>;
+  ready?: AfterImport;
 }
 
 let watch: Watch | null = null;
+export function updateImportAction(appid: string, ready: AfterImport, modRequired: boolean) {
+  if (watch?.appid === appid && watch.dependency !== "eclipse") {
+    watch.ready = watch.dependency === MOD_WATCH && !modRequired ? undefined : ready;
+  }
+}
 let pressed = 0;
 const reinstall = new Set<string>();
 const listeners = new Set<(event: UserFileWatchEvent) => void>();
@@ -123,7 +129,10 @@ async function tick(): Promise<void> {
       emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path });
       return;
     }
-    if (watch === current) stop();
+    if (watch === current) {
+      stop();
+      current.ready?.(detail);
+    }
     if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
@@ -134,7 +143,7 @@ async function tick(): Promise<void> {
 }
 
 /** Opens the file's download page in Steam's browser and picks the archive up as soon as it lands in Downloads. */
-async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"]): Promise<void> {
+async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport): Promise<void> {
   cancelUserFileWatch();
   const press = ++pressed;
   let known: Set<string>;
@@ -146,7 +155,7 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   }
   // A later press owns the watch.
   if (press !== pressed) return;
-  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt };
+  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
   emit({ type: "watching", appid, dependency });
   // Steam's browser closes the QAM: the game page comes back with the panel.
   holdPage();
@@ -156,14 +165,14 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
 export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">, ready?: AfterImport): Promise<void> {
   return startWatch(appid, file.id, file.download_url ?? file.page_url,
     async () => (await getUpscalerUserFileCandidates(file.id)).candidates,
-    (path) => addUpscalerUserFile(appid, file.id, path).then(detail => { ready?.(detail); return detail; }));
+    (path) => addUpscalerUserFile(appid, file.id, path), ready);
 }
 
 /** Opens the mod's download page in Steam's browser and adds the archive once it lands in Downloads. */
 export function downloadMod(appid: string, url: string, ready?: AfterImport): Promise<void> {
   return startWatch(appid, MOD_WATCH, url,
     async () => (await getUpscalerModCandidates(appid)).candidates,
-    (path) => addUpscalerMod(appid, path).then(detail => { ready?.(detail); return detail; }));
+    (path) => addUpscalerMod(appid, path), ready);
 }
 
 export function downloadEclipse(appid: string, url: string): Promise<void> {

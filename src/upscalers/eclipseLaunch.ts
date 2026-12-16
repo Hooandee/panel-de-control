@@ -31,7 +31,6 @@ export async function changeEclipse(appid: string, path: string | null) {
   changing.add(appid);
   try {
     await recovering.get(appid)?.catch(() => undefined);
-    if (path !== null && recipes.has(appid)) await sync(appid, false);
     const detail = await setEclipseMod(appid, path);
     try {
       await sync(appid, path !== null);

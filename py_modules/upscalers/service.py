@@ -4012,10 +4012,11 @@ class UpscalerService:
         """Read-only look at the log while the game runs; never touches history."""
         starts = self._session_wall.get(appid)
         since = starts[-1] if starts else None
-        if appid == "12210" and since is not None:
+        if appid in eclipse.STANDALONE and since is not None:
             game = self._find(appid)
             if game and not (game.shortcut or game.native or game.launcher):
-                if observed := logread.dlss_iv_live(game.root, since):
+                reader = logread.sparking_live if appid == eclipse.DBSZ else logread.dlss_iv_live
+                if observed := reader(game.root, since):
                     return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):

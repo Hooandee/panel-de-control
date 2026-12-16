@@ -74,6 +74,12 @@ public static class LaunchOptionsComposer
         var suffix = tokens.IndexOf(Command) + 1;
         if (enable)
         {
+            if (flag == "-dx12" && tokens.Skip(suffix).Any(token =>
+                token.Trim('"').ToLowerInvariant() is "-dx11" or "-d3d11" or "-vulkan"))
+            {
+                return null;
+            }
+
             return tokens.Skip(suffix).Any(token => string.Equals(token.Trim('"'), flag, StringComparison.OrdinalIgnoreCase))
                 ? launch : launch.Length == 0 ? flag : launch + " " + flag;
         }

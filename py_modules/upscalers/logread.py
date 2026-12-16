@@ -64,6 +64,34 @@ def _provider_log(path, pattern, since):
     return b"\n".join((*events.values(), tail)).decode("utf-8", "replace") if current else ""
 
 
+def sparking_live(root: Path, since: float) -> dict | None:
+    path = root / "SparkingZERO/Binaries/Win64/Upscaler/Upscaler.log"
+    try:
+        if path.resolve() != path or not path.is_file() or path.stat().st_mtime < since:
+            return None
+        with path.open("rb") as stream:
+            data = stream.read(HEAD_BYTES + 1)
+    except OSError:
+        return None
+    if len(data) > HEAD_BYTES:
+        return None
+    context = fg = None
+    for line in data.decode("utf-8", "replace").splitlines():
+        if "fsr: Created FSR " in line:
+            context = re.search(r"fsr: Created FSR (\d+\.\d+\.\d+) context for (\d{1,5})x(\d{1,5}) -> (\d{1,5})x(\d{1,5})", line)
+        elif "fsr: Destroy" in line or "fsr: Failed" in line:
+            context = None
+        elif "ffxfg: frame generation " in line or "ffxfg: Destroy" in line:
+            fg = line.endswith("frame generation on")
+    if context:
+        w, h, out_w, out_h = map(int, context.groups()[1:])
+        if 0 < w < out_w <= 32768 and 0 < h < out_h <= 32768:
+            return {"result": "active", "resolution": {"render": [w, h], "output": [out_w, out_h]},
+                    "provider_name": "FSR", "provider_family": "fsr", "provider_source": "dbsz_log",
+                    "provider_version": context[1], "provider_confidence": "log_provider", "fg": fg, "fg_toggle": False}
+    return None
+
+
 def dlss_iv_live(root: Path, since: float) -> dict | None:
     """DLSS-IV runs its own FFX host. The version list and warm-up precede real scene injections."""
     path = root / "GTAIV/DLSS-IV.log"

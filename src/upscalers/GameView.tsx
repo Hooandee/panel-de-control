@@ -54,7 +54,7 @@ import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameC
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { EclipseMod, standaloneName } from "./EclipseMod";
-import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
+import { markPendingReinstall, takePendingReinstall, updateImportAction } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -762,12 +762,16 @@ export const GameView: FC<{
   const optiscalerRecipe = !spatial && !pendingModel && !externalHelix && selectedEngine === "optiscaler";
   const finishImport = (next: GameDetail) => {
     if (install || next.install || blocked || gameRunning || running || !optiscalerRecipe || !selected?.available
+      || !selected.supported || buildBlocker(selected, inputs, protonEnv) || !next.analysis.target
       || next.updating || next.analysis.foreign || pendingInstall(appid) || next.skyrim_upscaling?.install_ready === false
       || next.recipe_info?.user_files?.some(file => file.state !== "ready")) return;
     const request = selectedInstallChoice();
     if (appid === "2186680") request.quality = null;
     void start(() => interactiveInstall(request));
   };
+  useEffect(() => {
+    if (detail) updateImportAction(appid, finishImport, !!detail.recipe_info?.needs.includes("mod"));
+  });
   const modCard = !!detail && !detail.native && ((!spatial && selectedEngine === "optiscaler" && !detail.recipe_info?.user_files?.length) || !!detail.mod);
   const gameFsrMako = optiscalerRecipe && detail?.recipe_info?.game_fsr_mako;
   const recommendedInputKey = solution ? solution.recommended_input : detail?.recipe_info?.recommended_input;

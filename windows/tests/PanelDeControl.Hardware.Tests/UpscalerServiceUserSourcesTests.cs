@@ -12,6 +12,15 @@ public sealed partial class UpscalerServiceTests
 
     private string Desktop => Path.Combine(root, "profile", "Desktop");
 
+    [Theory]
+    [InlineData("-DX11")]
+    [InlineData("%command% \"-vulkan\"")]
+    [InlineData("-novid -d3d11")]
+    public void SparkingRejectsIncompatibleApis(string options)
+    {
+        Assert.Null(LaunchOptionsComposer.ToggleFlag(options, "-dx12", true));
+    }
+
     [Fact]
     public async Task SparkingRejectsUnverifiedModInsteadOfQueuingItForOptiScaler()
     {
