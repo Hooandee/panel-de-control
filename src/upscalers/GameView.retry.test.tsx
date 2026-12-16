@@ -306,6 +306,22 @@ it("allows applying a selected build despite an unresolved recipe warning", asyn
 });
 
 
+it("offers the bridge build when repairing an older DXGI install", async () => {
+  state.job = null;
+  const bridge = { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", models: ["lite", "full"] };
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", proxy: "dxgi.dll", status: "pending", repair_build: bridge.id,
+      options: { quality: "balanced", fg: "off", optiscaler_release: "stable" } } } as unknown as GameDetail;
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 582010 }}
+    overview={{ ...overview, builds: [...overview.builds, bridge] }} />); });
+  expect(screen.getByTestId("selected-build").textContent).toBe(bridge.id);
+  expect(screen.getByText("up.deactivate")).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByText("up.repair")); });
+  const choice = vi.mocked(installUpscaler).mock.calls[0][1];
+  expect(choice).toMatchObject({ build: bridge.id, quality: "balanced" });
+  expect(choice.optiscaler_release).toBeUndefined();
+});
+
 it.each(["MHW-FSR", "DigimonDLSS"])("does not ask for the internal FSR 3.1 input of %s in the game menu", async (bridge) => {
   state.job = null;
   state.detail = { analysis: { target: "/game", inputs: { dlss: ["nvngx_dlss.dll"] }, candidates: [] }, history: [],

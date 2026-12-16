@@ -209,6 +209,7 @@ export interface GameDetail {
   install: {
     archive?: string;
     configured_version?: string | null;
+    repair_build?: string;
     components?: { id: string; version?: string }[];
     build: string;
     proxy: string;

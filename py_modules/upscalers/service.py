@@ -1140,7 +1140,7 @@ class UpscalerService:
         analysis = NATIVE_ANALYSIS if installed.native else _recipe_anti_cheat(_dll_route(games.analyze(
             installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe), recipe), recipe)
         install = entry.get("install")
-        automatic = None
+        automatic = repair_build = None
         recipe_info = _recipe_info(recipe)
         if recipe_info and recipe.game_config:
             recipe_info["game_config_matches"] = game_config.matches(games.prefix_user(self.home, installed), recipe.game_config)
@@ -1155,9 +1155,13 @@ class UpscalerService:
                 automatic = auto_recipes.plan(recipe, installed)
                 recipe_info["automatic"] = ["Luma"] if automatic and any(d.startswith("luma") for d in getattr(automatic, "dependencies", ("luma",))) else []
                 recipe_info["automatic_builds"] = [b.id for b in catalog.BUILDS.values() if b.engine == "optiscaler"] if automatic else []
-                if automatic and {"mhw-fsr", "digimon-dlss"}.intersection(automatic.dependencies):
-                    recipe_info["automatic"] = ["MHW-FSR"] if "mhw-fsr" in automatic.dependencies else ["DigimonDLSS", "ReShade"]
+                bridges = {"mhw-fsr", "digimon-dlss"}.intersection(automatic.dependencies) if automatic else set()
+                if bridges:
+                    recipe_info["automatic"] = ["MHW-FSR"] if "mhw-fsr" in bridges else ["DigimonDLSS", "ReShade"]
                     recipe_info["automatic_builds"] = [automatic.recommended_build]
+                    if (install and install.get("engine", "optiscaler") == "optiscaler"
+                            and bridges.difference(install.get("recipe_dependencies") or ())):
+                        repair_build = automatic.recommended_build
                 recipe_info["user_files"] = auto_recipes.user_files(automatic, self.user_files)
                 verbs = skyrim.proton_dependencies(installed.root) if skyrim.applies_to(installed) else auto_recipes.verbs(automatic)
                 if verbs:
@@ -1167,6 +1171,7 @@ class UpscalerService:
                 # A missing mod is a warning (recipe_info["needs"]), never a reason to refuse: the user may bring it.
                 recipe_info["blocked"] = False
             except auto_recipes.RecipeError:
+                repair_build = None
                 recipe_info["automatic"] = []
                 recipe_info["blocked"] = True
         required, prefer = _signing(recipe, analysis)
@@ -1207,6 +1212,7 @@ class UpscalerService:
             "identity": identity,
             "analysis": analysis,
             "install": {**install, "configured_version": catalog.configured_version(install), "status": status,
+                        **({"repair_build": repair_build} if repair_build else {}),
                         "quality_check": _quality_check(install, _facts(install))} if isinstance(install, dict) else None,
             **({"auto_repair_attempt": attempt} if isinstance(attempt, dict) else {}),
             **({"auto_correction": correction} if correction is not None else {}),

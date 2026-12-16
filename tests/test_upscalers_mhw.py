@@ -92,6 +92,34 @@ def test_world_repair_keeps_custom_plugin_settings(world):
     assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Balanced'
 
 
+def test_world_repairs_legacy_dxgi_and_can_roll_back_before_steam_confirms(world, monkeypatch):
+    service, root, _ = world
+    appid = '582010'
+    choice = {'build': 'fsr-4.1.2-beta', 'quality': 'balanced', 'model': 'lite', 'proxy': 'dxgi.dll'}
+    with monkeypatch.context() as legacy:
+        legacy.setattr(service, '_recipe', lambda *args, **kwargs: None)
+        service.install(appid, choice)
+    old = (root / 'dxgi.dll').read_bytes()
+    graphics = (root / 'graphics_option.ini').read_bytes()
+    assert service.game(appid)['install']['status'] == 'pending'
+    assert service.game(appid)['install']['repair_build'] == choice['build']
+    for rollback in (True, False):
+        token = service.begin_scaler_transition(appid)['token']
+        result = service.install(appid, choice)
+        assert set(result['overrides']) == {'dinput8=n,b', 'd3dcompiler_47=n,b'}
+        assert not (root / 'dxgi.dll').exists()
+        service.finish_scaler_transition(appid, token, rollback=rollback)
+        if rollback:
+            assert (root / 'dxgi.dll').read_bytes() == old
+            assert (root / 'graphics_option.ini').read_bytes() == graphics
+            assert not (root / 'dinput8.dll').exists()
+            assert not (root / 'd3dcompiler_47.dll').exists()
+            assert not list((root / 'OptiScaler/plugins').glob('MHW-FSR*'))
+            assert service.game(appid)['install']['repair_build'] == choice['build']
+    assert 'repair_build' not in service.game(appid)['install']
+    assert ini.read((root / 'OptiScaler/plugins/MHW-FSR.ini').read_text(), 'FSR.QualityPreset') == 'Balanced'
+
+
 def test_world_preserves_existing_loader(world):
     service, root, verbs = world
     loader = _write(root / 'DINPUT8.dll', b'other loader')

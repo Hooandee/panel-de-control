@@ -311,7 +311,9 @@ export const GameView: FC<{
       if (request) setChoice(request);
       else if (next.install && !keepDraft.current && !(background && hasLocalChoice.current)) {
         hasLocalChoice.current = false;
-        setChoice(restoredChoice(next.install.build, next.install.options, overview.builds, next.preferred ?? overview.preferred));
+        const repair = overview.builds.find(b => b.id === next.install?.repair_build && b.available);
+        setChoice(restoredChoice(repair?.id ?? next.install.build, next.install.options,
+          overview.builds, next.preferred ?? overview.preferred));
       }
       if (!background) keepDraft.current = false;
     } catch (error) {
@@ -744,6 +746,7 @@ export const GameView: FC<{
   const coming = builds.filter((b) => !b.available && b.supported);
   const preferredBuild = builds.find((b) => b.id === preferred && b.available && b.supported);
   const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "", install?.configured_version ?? undefined).full;
+  const deactivate = <ActionButton label={t("up.deactivate", { name: runs })} disabled={blocked || gameRunning} onPress={() => start(() => uninstallUpscaler(appid))} />;
   const scaler = install ? runs : detail?.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null;
   const launchNames = detail && launchTools?.appid === game.liveAppid ? launchTools.names : [];
   const combination = [...new Set(scaler ? [scaler, ...launchNames] : launchNames)];
@@ -1002,8 +1005,11 @@ export const GameView: FC<{
 
       {detail && !pendingModel && !spatial && !detail.native && !externalHelix && !running && (status === "broken" || dirty || imageDirty || install) && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, paddingTop: theme.space.sm, borderTop: `1px solid ${theme.color.hairline}` }}>
-          {status === "broken" ? (
-            <Row><ActionButton primary label={t("up.repair")} onPress={reinstall} disabled={blocked} /></Row>
+          {status === "broken" || (install?.repair_build && choice.build === install.repair_build) ? (
+            <Row>
+              {install?.repair_build && deactivate}
+              <ActionButton primary label={t("up.repair")} onPress={reinstall} disabled={blocked || gameRunning} />
+            </Row>
           ) : !install ? (
             <>
               {activationInput && <Note>{t("up.input.activate", { input: guidance?.fixedQuality ? activationInput + " (" + t("up.quality.quality") + ")" : activationInput })}</Note>}
@@ -1022,7 +1028,7 @@ export const GameView: FC<{
               </Row>
             </>
           ) : (
-            <Row><ActionButton label={t("up.deactivate", { name: runs })} disabled={blocked || gameRunning} onPress={() => start(() => uninstallUpscaler(appid))} /></Row>
+            <Row>{deactivate}</Row>
           )}
         </div>
       )}
