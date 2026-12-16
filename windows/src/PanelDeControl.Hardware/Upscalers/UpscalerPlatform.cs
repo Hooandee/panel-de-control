@@ -174,6 +174,20 @@ public sealed class SteamRootSource
     }
 
     public IReadOnlyList<string> Roots() => installation.SteamPath is { } path ? new[] { path } : Array.Empty<string>();
+
+    public string? ActiveProfile()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
+            return key?.GetValue("ActiveUser") is int id && id != 0
+                ? unchecked((uint)id).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>The Steam games installed on this PC, from each library's appmanifests.</summary>
@@ -187,14 +201,17 @@ public sealed class SteamGames
     private readonly IReadOnlyFileSystem fileSystem;
     private readonly Func<IReadOnlyList<string>> roots;
     private readonly Func<IReadOnlyList<SteamApp>> xbox;
+    private readonly Func<string?>? activeProfile;
     private readonly Dictionary<string, string> types = new(StringComparer.Ordinal);
     private readonly object typesLock = new();
 
-    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots, Func<IReadOnlyList<SteamApp>>? xbox = null)
+    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots, Func<IReadOnlyList<SteamApp>>? xbox = null,
+        Func<string?>? activeProfile = null)
     {
         this.fileSystem = fileSystem;
         this.roots = roots;
         this.xbox = xbox ?? (() => Array.Empty<SteamApp>());
+        this.activeProfile = activeProfile;
     }
 
     public IReadOnlyList<string> Libraries() => SteamLibrary.LibraryPaths(fileSystem, roots());
@@ -235,11 +252,15 @@ public sealed class SteamGames
     private IReadOnlyList<SteamApp> Shortcuts()
     {
         var games = new List<SteamApp>();
+        var active = activeProfile?.Invoke();
+        var libraries = Libraries();
         foreach (var root in roots())
         {
-            foreach (var profile in fileSystem.List(Path.Combine(root, "userdata")))
+            var profiles = fileSystem.List(Path.Combine(root, "userdata"))
+                .Where(p => p.IsDirectory && !p.IsSymbolicLink && p.Name.Length > 0 && p.Name.All(char.IsDigit)).ToArray();
+            foreach (var profile in profiles)
             {
-                if (!profile.IsDirectory || !profile.Name.All(char.IsDigit))
+                if (active is null ? profiles.Length != 1 : profile.Name != active)
                 {
                     continue;
                 }
@@ -247,7 +268,10 @@ public sealed class SteamGames
                 using var stream = fileSystem.OpenRead(Path.Combine(root, "userdata", profile.Name, "config", "shortcuts.vdf"));
                 if (stream is not null)
                 {
-                    games.AddRange(SteamShortcuts.Read(stream, fileSystem.IsFile));
+                    var entries = SteamShortcuts.Read(stream, path =>
+                        (fileSystem != PhysicalFileSystem.Instance || !UserFiles.NotPlain(path)) && fileSystem.IsFile(path));
+                    games.AddRange(entries.Where(game => !libraries.Append(root).Any(folder =>
+                        string.Equals(folder.Replace('/', '\\').TrimEnd('\\'), game.Root, StringComparison.OrdinalIgnoreCase))));
                 }
             }
         }

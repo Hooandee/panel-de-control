@@ -23,7 +23,8 @@ public sealed class XboxGameInventory
     private readonly Action<string, string> log;
     private readonly object sync = new();
     private DateTimeOffset cachedAt;
-    private IReadOnlyList<SteamApp> cached = Array.Empty<SteamApp>();
+    private volatile IReadOnlyList<SteamApp> cached = Array.Empty<SteamApp>();
+    private Task? refresh;
 
     public XboxGameInventory(IReadOnlyFileSystem files, Action<string, string>? log = null,
         Func<IReadOnlyList<XboxRegisteredPackage>>? registered = null, Func<IReadOnlyList<string>>? volumes = null)
@@ -38,32 +39,39 @@ public sealed class XboxGameInventory
     {
         lock (sync)
         {
-            if (DateTimeOffset.UtcNow - cachedAt < CacheAge)
+            if (DateTimeOffset.UtcNow - cachedAt >= CacheAge && refresh?.IsCompleted != false)
             {
-                return cached;
+                cachedAt = DateTimeOffset.UtcNow;
+                refresh = Task.Run(Refresh);
             }
-
-            try
-            {
-                var packages = registered();
-                var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
-                cached = Discover(files, volumes(), packages, reason =>
-                {
-                    reasons[reason] = reasons.TryGetValue(reason, out var count) ? count + 1 : 1;
-                });
-                log("upscalers.xbox_inventory", $"status=ok registered={packages.Count} games={cached.Count} protected={cached.Count(game => game.IsProtected)} "
-                    + string.Join(" ", reasons.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}={pair.Value}")));
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException)
-            {
-                cached = Array.Empty<SteamApp>();
-                var reason = error is IOException && error.Message.StartsWith("powershell_", StringComparison.Ordinal)
-                    ? error.Message : error.GetType().Name;
-                log("upscalers.xbox_inventory", $"status=unavailable reason={reason}");
-            }
-
-            cachedAt = DateTimeOffset.UtcNow;
             return cached;
+        }
+    }
+
+    public Task WarmUp()
+    {
+        All();
+        return refresh ?? Task.CompletedTask;
+    }
+
+    private void Refresh()
+    {
+        try
+        {
+            var packages = registered();
+            var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
+            cached = Discover(files, volumes(), packages, reason =>
+            {
+                reasons[reason] = reasons.TryGetValue(reason, out var count) ? count + 1 : 1;
+            });
+            log("upscalers.xbox_inventory", $"status=ok registered={packages.Count} games={cached.Count} protected={cached.Count(game => game.IsProtected)} "
+                + string.Join(" ", reasons.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}={pair.Value}")));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException)
+        {
+            var reason = error is IOException && error.Message.StartsWith("powershell_", StringComparison.Ordinal)
+                ? error.Message : error.GetType().Name;
+            log("upscalers.xbox_inventory", $"status=unavailable reason={reason}");
         }
     }
 
@@ -209,7 +217,7 @@ public sealed class XboxGameInventory
         && value >= FirstAppId && value < FirstAppId + AppIdRange;
 
     private static IReadOnlyList<string> LocalVolumes() => DriveInfo.GetDrives()
-        .Where(drive => drive.DriveType == DriveType.Fixed && drive.IsReady)
+        .Where(drive => drive.DriveType is DriveType.Fixed or DriveType.Removable && drive.IsReady)
         .Select(drive => drive.RootDirectory.FullName).ToArray();
 
     private static IReadOnlyList<XboxRegisteredPackage> ReadRegistered()

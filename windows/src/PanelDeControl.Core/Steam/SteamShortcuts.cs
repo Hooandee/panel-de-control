@@ -37,7 +37,7 @@ public static class SteamShortcuts
                     continue;
                 }
 
-                var exe = raw.Trim().Trim('"');
+                var exe = raw.Trim().Trim('"').Replace('/', '\\');
                 if (!IsLocalExecutable(exe) || !isFile(exe))
                 {
                     continue;
@@ -68,8 +68,13 @@ public static class SteamShortcuts
             return false;
         }
 
-        var normalized = path.Replace('/', '\\');
-        var parts = normalized.Substring(3).Split('\\');
+        var parts = path.Substring(3).Split('\\');
+        if (parts[parts.Length - 1].ToLowerInvariant() is "steam.exe" or "epicgameslauncher.exe" or "galaxyclient.exe"
+            or "eadesktop.exe" or "ubisoftconnect.exe" or "playnite.fullscreenapp.exe" or "playnite.desktopapp.exe"
+            or "heroic.exe" or "chrome.exe" or "msedge.exe" or "firefox.exe" or "discord.exe" or "battle.net.exe")
+        {
+            return false;
+        }
         return parts.Length >= 2 && !parts[0].Equals("Windows", StringComparison.OrdinalIgnoreCase)
             && !parts.Any(part => part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
                 || part.EndsWith(" ", StringComparison.Ordinal) || part.Equals("WindowsApps", StringComparison.OrdinalIgnoreCase));

@@ -512,6 +512,10 @@ public sealed partial class UpscalerService : IUpscalersController
         var recipe = Recipe(app);
         var automatic = build.Engine == "optiscaler" ? AutomaticRecipe.Plan(data.Recipes, recipe) : null;
         var resolved = Resolved(app, build.Engine);
+        if (app.IsXbox && (resolved?.Args.Count > 0 || resolved?.ModLaunchExe is not null))
+        {
+            throw new UpscalerException("engine_unsupported");
+        }
         if (build.Engine == "helixsr" && !OffersHelix(changeExe ? Analyze(app, recipe?.Exe, selectedExe) : Scan(app, recipe)))
         {
             throw new UpscalerException("helixsr_no_fsr");
@@ -599,6 +603,11 @@ public sealed partial class UpscalerService : IUpscalersController
             var plan = catalog.Build(buildId)!;
             var previous = store.Install(appId);
             GameAnalysis AnalyzeSelection() => Analyze(app, recipe?.Exe, selectedExe);
+            if (app.IsShortcut && AnalyzeSelection().Target is { } shortcutTarget
+                && store.InstalledAppIds.Any(other => other != appId && SamePath(store.Install(other)?.Install.Target, shortcutTarget)))
+            {
+                throw new UpscalerException("foreign");
+            }
             var effective = plan;
             var requireSigned = false;
             if (plan.Engine == "optiscaler" && previous is not null)

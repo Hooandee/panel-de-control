@@ -246,7 +246,7 @@ public sealed class UpscalersRequest
 
     public const int MaximumUrlLength = 2048;
 
-    public const int MaximumCompatAppids = 80;
+    public const int MaximumCompatAppids = 100;
     public const int MaximumCompatAppIdLength = MaximumAppIdLength;
     public const int MaximumIniKeyLength = 128;
     public const int MaximumExeLength = 512;
@@ -1232,7 +1232,13 @@ public static class UpscalersWireCodec
     public static string SerializeRequest(UpscalersRequest request)
     {
         request.Validate();
-        return Write(RequestSerializer, request);
+        var payload = Write(RequestSerializer, request);
+        if (request.Operation == UpscalersOperation.Compat && payload.Length > MaximumRequestLength)
+        {
+            throw new InvalidDataException("Compatibility query exceeds the pipe request limit.");
+        }
+
+        return payload;
     }
 
     public static UpscalersRequest DeserializeRequest(string payload)

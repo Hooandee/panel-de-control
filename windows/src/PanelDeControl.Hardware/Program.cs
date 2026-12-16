@@ -100,7 +100,8 @@ public static class Program
             Func<IReadOnlyList<string>> steamRootList = steamRoots.Roots;
             Func<IReadOnlyList<string>> runningImages = RunningImages.Read;
             var xboxInventory = new XboxGameInventory(PhysicalFileSystem.Instance);
-            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All);
+            _ = xboxInventory.WarmUp();
+            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All, steamRoots.ActiveProfile);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
                 upscalerData,
@@ -140,7 +141,8 @@ public static class Program
                 upscalerStore,
                 upscalerData,
                 () => upscalerStore.InstalledAppIds
-                    .Select(appId => (AppId: appId, Root: upscalerGames.Find(appId)?.Root))
+                    .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
+                        ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
                     .Where(game => game.Root is not null)
                     .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal),
                 inGameOverlay,

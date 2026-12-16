@@ -22,6 +22,27 @@ public sealed class SteamShortcutInventoryTests
     }
 
     [Fact]
+    public void ShortcutsUseOnlyTheActiveProfileAndNeverTargetSteamOrAStore()
+    {
+        var files = new MemoryWindowsFiles();
+        foreach (var (profile, exe) in new[] { ("12", @"C:\Games\game.exe"), ("13", @"C:\Games\other.exe") })
+        {
+            files.Add($@"C:\Steam\userdata\{profile}\config\shortcuts.vdf", Shortcut(0xF1234567, "Juego", exe));
+            files.Add(exe, new byte[] { 1 });
+        }
+
+        var games = new SteamGames(files, () => new[] { @"C:\Steam" }, activeProfile: () => "13");
+        Assert.Equal("other.exe", Assert.Single(games.All()).ShortcutExe);
+        foreach (var exe in new[] { @"C:\Steam\steam.exe", @"C:\Steam\other.exe", @"C:\Epic\EpicGamesLauncher.exe" })
+        {
+            files.Add(exe, new byte[] { 1 });
+            files.Add(@"C:\Steam\userdata\13\config\shortcuts.vdf", Shortcut(0xF1234567, "Juego", exe));
+            Assert.Empty(games.All());
+            Assert.Null(games.Find("4045620583"));
+        }
+    }
+
+    [Fact]
     public void XboxInventoryUsesRegisteredIdentityAndRejectsDigitalExtras()
     {
         var files = new MemoryWindowsFiles();
