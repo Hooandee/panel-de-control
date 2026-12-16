@@ -62,7 +62,8 @@ import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiag
 import { setStaleBackendSink } from "./system/staleBackend";
 import { reloadDeckyAfterClosingMenus } from "./system/reloadDecky";
 import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents";
-import { startProductAnalytics } from "./system/productAnalytics";
+import { startProductAnalytics, trackProductEvent } from "./system/productAnalytics";
+import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
@@ -319,9 +320,20 @@ export default definePlugin(() => {
   const releaseArtworkEditor = registerArtworkEditor(openGameArtworkEditor);
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
+  const layout = watchThemeLayout(themeDocument, (code, data) => {
+    queueUiEvent("themes", code, data, code !== "theme_viewport_gap");
+    trackProductEvent("health_signal", code);
+  });
   const stopThemesRuntime = startThemesRuntime({
     log: code => {
+      if (code === "extension_mount_failed" || code === "extension_load_failed" || code === "extension_evaluation_failed") {
+        queueUiEvent("themes", code, {}, false);
+        trackProductEvent("health_signal", code.replace("extension_", "theme_"));
+      }
       if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
+      if (code === "duo_window_missing" || code === "duo_window_restored" || code === "duo_loader_unavailable") {
+        trackProductEvent("health_signal", code);
+      }
       const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry"
         || code === "duo_window_restored";
       void recordUiEvent("themes", code, "", ok).catch(() => {});
@@ -366,7 +378,10 @@ export default definePlugin(() => {
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
     games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
-    subscribeRefreshMoments: subscribeThemeRefreshMoments,
+    subscribeRefreshMoments: listener => subscribeThemeRefreshMoments(() => {
+      layout.schedule();
+      listener();
+    }),
     groups: themeGroups,
     actions: themeActionsChannel,
   });
@@ -378,7 +393,10 @@ export default definePlugin(() => {
     void recordSteamClassBridge({ ...report, ...(coverage ? { classesSeen: coverage.seen, classesKnown: coverage.known, coversSteam: coverage.covers } : {}) }).catch(() => undefined);
   };
   reportClassBridge();
-  const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);
+  const classBridgeReportTimer = setTimeout(() => {
+    layout.schedule();
+    reportClassBridge();
+  }, 15_000);
   const stopUpscalerOverlays = startUpscalerOverlays();
   const stopAmbient = startAmbient({
     gameSessions: createGameSessionPort(),
@@ -426,6 +444,7 @@ export default definePlugin(() => {
       stopListLocalizer();
       stopKioskSteamBridge();
       stopThemesRuntime();
+      layout.stop();
       themeGroups.stop();
       stopCollectionsHeal();
       stopAmbient();

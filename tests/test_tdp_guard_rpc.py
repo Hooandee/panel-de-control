@@ -2234,6 +2234,27 @@ def test_stable_guard_does_not_add_history_or_logs(plugin):
     assert plugin._test_logs["info"] == []
 
 
+def test_tdp_health_only_reports_recovery_in_same_game_and_power_source(plugin, monkeypatch):
+    signals = []
+    monkeypatch.setattr(plugin, "_health_signal", signals.append)
+
+    def transition(game, status, ac=True):
+        plugin._current_appid = game
+        plugin._tdp_status = status
+        plugin._record_tdp_transition("manual", action="apply", on_ac=ac)
+
+    transition("1", "settling")
+    transition("0", "rejected")
+    transition("1", "rejected")
+    transition("2", "in_sync")
+    transition("2", "rejected")
+    transition("2", "in_sync", False)
+    transition("2", "rejected", False)
+    transition("2", "settling", False)
+    transition("2", "in_sync", False)
+    assert signals == ["tdp_rejected"] * 4 + ["tdp_recovered"]
+
+
 def test_rejected_write_warns_and_later_recovery_is_logged(plugin, monkeypatch):
     original = plugin._tdp_backend.set_levels
     monkeypatch.setattr(

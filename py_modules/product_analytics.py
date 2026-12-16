@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from itertools import islice
@@ -59,7 +60,7 @@ def _session_id(now: float) -> str:
 
 
 def _theme_context(root: Path, allowed: frozenset) -> dict:
-    installed, active = set(), set()
+    installed, active, versions = set(), set(), set()
     try:
         with os.scandir(root) as entries:
             for entry in islice(entries, 128):
@@ -75,18 +76,24 @@ def _theme_context(root: Path, allowed: frozenset) -> dict:
                     config = json.loads(head_regular_file(str(folder / "config_USER.json"), 65536))
                     if config.get("active") is True:
                         active.add(theme)
+                        version = json.loads(head_regular_file(str(folder / "theme.json"), 65536)).get("version")
+                        if isinstance(version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version):
+                            versions.add(f"{theme}@{version}")
                 except (OSError, ValueError, TypeError, AttributeError, RecursionError):
                     continue
     except OSError:
         return {}
     return {
         "installed_themes": sorted(installed), "active_themes": sorted(active),
+        "active_theme_versions": sorted(versions),
         "themes_observed_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
 class Analytics:
-    def __init__(self, directory: Path, send, themes: Path | None = None):
+    def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None):
+        from device_profiles import ARM_DEVICE_TABLE, DEVICE_TABLE
+
         contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
         self._keys = contract["events"]
         self._values = {key: frozenset(values) for key, values in contract["values"].items()}
@@ -102,6 +109,7 @@ class Analytics:
             "distinct_id": identity, "support_ref": self.support_ref, "app_version": read_version(),
             "environment": "test" if os.getenv("PDC_ANALYTICS_TEST") == "1" else "production",
             "product": "panel_de_control", "platform": "linux", "surface": "decky",
+            "device_profile": device if any(p.key == device for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE)) else "other",
             "schema_version": contract["schema_version"],
             "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
         }
@@ -110,11 +118,11 @@ class Analytics:
         self._last = self._session_start = 0
 
     def _session_at(self, now: float) -> str:
-        if (not self._session or now < self._last or now - self._last >= self._idle
+        if (not self._session or now < self._last - 120 or now - self._last >= self._idle
                 or now - self._session_start >= self._max_age):
             self._session = _session_id(now)
-            self._session_start = now
-        self._last = now
+            self._session_start = self._last = now
+        self._last = max(self._last, now)
         return self._session
 
     async def deliver(self, items: list, received_at: float) -> None:
@@ -148,7 +156,7 @@ class Analytics:
             await self._send(batch)
 
 
-def start(directory: str, token: str, themes: Path | None = None) -> Analytics:
+def start(directory: str, token: str, themes: Path | None = None, device: str | None = None) -> Analytics:
     import aiohttp
 
     tls = ssl_context()
@@ -179,4 +187,4 @@ def start(directory: str, token: str, themes: Path | None = None) -> Analytics:
                 if not 200 <= response.status < 300:
                     raise OSError("analytics rejected")
 
-    return Analytics(Path(directory), send, themes)
+    return Analytics(Path(directory), send, themes, device)

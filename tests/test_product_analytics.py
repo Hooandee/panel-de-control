@@ -9,6 +9,39 @@ import pytest
 import product_analytics as analytics
 
 
+def test_health_signals_distinguish_runtime_evidence_from_user_visible_outcomes():
+    from upscalers.game_session import runtime_signal
+
+    record = {"start": "launch", "ended_by": "game_stopped", "outcome": "normal",
+              "injections": {"mako": {"spatial": False, "fg": True}},
+              "mako_runtime": {"observed": False, "active": None, "rejections": {"writer_unlocked": 1},
+                               "last_run": {"active": True, "error": False, "writer_lock": "released"}}}
+    assert runtime_signal(record) == "mako_unobserved"
+    assert runtime_signal({**record, "ended_by": "plugin_unload"}) is None
+    assert runtime_signal({**record, "injections": {}}) is None
+    assert runtime_signal({**record, "mako_runtime": {"observed": True, "active": True}}) == "mako_active"
+    short = {**record, "outcome": "short", "process": [{"names": ["game"]}]}
+    assert runtime_signal(short) == "scaler_short_session"
+    assert runtime_signal({**short, "mako_runtime": {"observed": True, "error": "mako_runtime_error"}}) == "mako_error"
+    assert runtime_signal({**record, "injections": {"lossless": {"multiplier": 2}},
+                           "lsfg_log": {"status": "observed", "profile_selected": False}}) == "lsfg_profile_unseen"
+
+
+def test_gpu_clock_needs_two_loaded_samples_from_same_game():
+    from journal_context import StateWatcher
+
+    state = StateWatcher()
+    sample = {"game": "1", "tdp_w": 20, "set_w": 20, "control": "in_sync", "w": 24, "gpu_busy": 100}
+    assert state.gpu_signal(sample) is None
+    assert state.gpu_signal(dict(sample, gpu_mhz=400)) is None
+    loaded = dict(sample, game="2", gpu_mhz=400)
+    assert state.gpu_signal(loaded) is None
+    assert state.gpu_signal(loaded) == "gpu_low_clock_busy"
+    assert state.gpu_signal(loaded) is None
+    assert state.gpu_signal(dict(loaded, gpu_busy=10)) is None
+    assert state.gpu_signal(dict(loaded, gpu_mhz=1200)) == "gpu_clock_recovered"
+
+
 @pytest.mark.parametrize("partial", ["", '"abc123', "00000000-0000-0000-0000-000000000000"])
 def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, partial):
     path = tmp_path / "analytics-id"

@@ -55,12 +55,14 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
         folder = tmp_path / theme
         folder.mkdir()
         (folder / "panel-theme.json").write_text(json.dumps({"catalogId": theme}))
+        (folder / "theme.json").write_text(json.dumps({"version": "0.9.0" if theme == "hooandee-duo" else "private"}))
         (folder / "config_USER.json").write_text(json.dumps({"active": theme != "hooandee-vida"}))
     send = AsyncMock()
     plugin._product_analytics = product_analytics.Analytics(tmp_path, send, tmp_path)
     asyncio.run(plugin._product_analytics.deliver([["section_viewed", "themes", 0]], 1700000000))
     props = send.await_args.args[0][0]["properties"]
     assert props["active_themes"] == ["hooandee-duo"]
+    assert props["active_theme_versions"] == ["hooandee-duo@0.9.0"]
     assert props["installed_themes"] == ["hooandee-duo", "hooandee-vida"]
     assert "private" not in json.dumps(props)
 
@@ -68,6 +70,41 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     assert props["themes_observed_at"] >= send.await_args.args[0][0]["timestamp"]
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "0")
     assert "support_ref" not in report()
+
+
+def test_health_during_send_is_bounded_and_keeps_navigation_session(Plugin, monkeypatch, tmp_path):
+    import product_analytics
+
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    async def exercise():
+        plugin = Plugin()
+        batches = []
+
+        async def send(batch):
+            batches.append(batch)
+            if len(batches) == 1:
+                for _ in range(500):
+                    plugin._queue_health("tdp_rejected")
+                plugin._queue_health("private")
+                plugin._health_timer.cancel()
+                plugin._flush_health()
+
+        plugin._analytics_loop = asyncio.get_running_loop()
+        plugin._product_analytics = product_analytics.Analytics(tmp_path, send, device="legion_go_s")
+        await plugin.record_product_events([["section_viewed", "power", 0]])
+        await plugin._analytics_task
+        if plugin._analytics_task:
+            await plugin._analytics_task
+        await plugin.record_product_events([["section_viewed", "home", 12000]])
+        await plugin._analytics_task
+        assert [len(batch) for batch in batches] == [1, 1, 1]
+        assert batches[1][0]["properties"]["signal"] == "tdp_rejected"
+        assert batches[1][0]["properties"]["device_profile"] == "legion_go_s"
+        assert len({batch[0]["properties"]["$session_id"] for batch in batches}) == 1
+
+    asyncio.run(exercise())
 
 
 def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
@@ -80,7 +117,7 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     release = threading.Event()
     started = threading.Event()
 
-    def blocked(directory, token, themes):
+    def blocked(directory, token, themes, device):
         started.set()
         assert release.wait(3)
         raise OSError("no access")

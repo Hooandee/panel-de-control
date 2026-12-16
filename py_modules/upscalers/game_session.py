@@ -43,6 +43,39 @@ def process_summary(table, appid, game_tree):
     return result
 
 
+def runtime_signal(record: dict) -> str | None:
+    injections = record.get("injections")
+    if record.get("ended_by") != "game_stopped" or not isinstance(injections, dict) or not injections:
+        return None
+    runtime = record.get("mako_runtime")
+    mako = injections.get("mako")
+    if isinstance(mako, dict) and not (mako.get("spatial") or mako.get("fg")):
+        if len(injections) == 1:
+            return None
+        mako = None
+    if isinstance(mako, dict) and isinstance(runtime, dict) and runtime.get("observed") is True:
+        if runtime.get("error") == "mako_runtime_error":
+            return "mako_error"
+        if mako.get("spatial") and runtime.get("scaling_active") is False:
+            if runtime.get("scaling_inactive_reason") == "gamescope-presentation-target-no-headroom":
+                return "mako_no_headroom"
+            return "mako_scaling_inactive"
+    probes = record.get("process")
+    if record.get("outcome") == "short" and isinstance(probes, list) and any(
+        isinstance(p, dict) and p.get("names") for p in probes
+    ):
+        return "scaler_short_session"
+    if isinstance(mako, dict) and isinstance(runtime, dict):
+        if runtime.get("observed") is False:
+            return "mako_unobserved"
+        if runtime.get("observed") is True and mako.get("fg") and isinstance(runtime.get("active"), bool):
+            return "mako_active" if runtime["active"] else "mako_inactive"
+    log = record.get("lsfg_log")
+    if "lossless" in injections and isinstance(log, dict) and log.get("status") == "observed":
+        return "lsfg_profile_seen" if log.get("profile_selected") else "lsfg_profile_unseen"
+    return None
+
+
 class GameSessions:
     def __init__(self, *, injections, runtime, probe, emit, submit, submit_later,
                  on_start=None, on_launch=None, log_cursor=None, log_window=None, clock=time.monotonic, wall=time.time):

@@ -684,6 +684,10 @@ DEFAULTS = {
 
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
+    _analytics_loop = None
+    _health_timer = None
+    _health_pending = None
+    _tdp_alert = None
     _analytics_task: asyncio.Task | None = None
     _product_analytics = None
 
@@ -1556,6 +1560,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             level = "INFO" if job.get("state") == "done" else "WARNING"
             _upscalers_journal(level, kind, appid=appid, state=job.get("state"), error=job.get("error"),
                                job_id=job.get("id"), requested=upscaler_diagnostics.fields(args[0] if args else None, upscaler_diagnostics.REQUEST_KEYS))
+            if job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
+                signal = {"running": "scaler_game_running", "transition_conflict": "scaler_transition_conflict"}.get(
+                    job.get("error"), "scaler_install_failed" if kind == "install" else "scaler_uninstall_failed")
+                self._health_signal(signal)
 
         self._upscaler_executor.submit(work)
         return service.job() or {}
@@ -1695,6 +1703,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def verify_upscaler(self, appid: str) -> dict:
         result = await self._upscalers_call("verify", str(appid))
         _upscalers_journal("INFO", "verify", appid=str(appid), result=result.get("result"))
+        if result.get("result") in ("broken", "loaded", "active"):
+            self._health_signal("scaler_" + result["result"])
         return result
 
     async def capture_upscaler_frame(self, appid: str) -> dict:
@@ -2524,7 +2534,35 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def product_analytics_enabled(self) -> bool:
         return self._analytics_token() is not None
 
+    def _health_signal(self, signal: str) -> None:
+        # Job completions and game sessions run on different worker threads.
+        if self._analytics_loop is not None:
+            try:
+                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal)
+            except RuntimeError:
+                pass
+
+    def _queue_health(self, signal: str) -> None:
+        if self._analytics_disabled or not self._analytics_loop:
+            return
+        if self._health_pending is None:
+            self._health_pending = {}
+            self._health_timer = self._analytics_loop.call_later(2, self._flush_health)
+        self._health_pending.setdefault(signal, time.time())
+
+    def _flush_health(self) -> None:
+        self._health_timer = None
+        if self._analytics_task is not None or not self._health_pending:
+            return
+        now = time.time()
+        events = [["health_signal", key, round((now - at) * 1000)] for key, at in self._health_pending.items()]
+        self._health_pending = None
+        self._queue_product_events(events)
+
     async def record_product_events(self, events: list) -> str:
+        return self._queue_product_events(events)
+
+    def _queue_product_events(self, events: list) -> str:
         token = self._analytics_token()
         if not token or not isinstance(events, list) or not 0 < len(events) <= 32:
             return "disabled"
@@ -2536,7 +2574,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _deliver_product_events(self, token: str, events: list, now: float) -> None:
         def load():
             from product_analytics import start
-            return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token, self._themes_root())
+            return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token, self._themes_root(),
+                         getattr(getattr(self, "_device", None), "key", None))
 
         try:
             if self._product_analytics is None:
@@ -2547,6 +2586,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._analytics_disabled = True
         finally:
             self._analytics_task = None
+            if self._health_pending and not self._health_timer and not self._analytics_disabled:
+                self._flush_health()
 
     async def record_ui_event(self, area: str, action: str, detail: str = "", ok: bool = True) -> bool:
         diary = journal.active
@@ -9958,6 +9999,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return "game_follow_global"
         return "game"
 
+    def _tdp_health(self, event):
+        scope = (self._current_appid, event["scope"], event["on_ac"])
+        if self._tdp_alert and self._tdp_alert[0] != scope:
+            self._tdp_alert = None
+        alert = ("tdp_conflict" if event["conflict_persistent"] else
+                 "tdp_rejected" if event["status"] == "rejected" else None)
+        if alert and (scope, alert) != self._tdp_alert:
+            self._health_signal(alert)
+            self._tdp_alert = (scope, alert)
+        elif self._tdp_alert and not alert and event["status"] == "in_sync":
+            self._health_signal("tdp_recovered")
+            self._tdp_alert = None
+
     def _record_tdp_transition(
         self,
         reason,
@@ -10011,6 +10065,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         }
         if self._gpu_level_available():
             fingerprint["gpu_level"] = self._tdp_backend.split_gpu_level
+        self._tdp_health(fingerprint)
         if self._tdp_history:
             previous_full = self._tdp_history[-1]
             previous = {
@@ -12688,6 +12743,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         def emit(record):
             decky.logger.info("GAME_SESSION %s", json.dumps(record, sort_keys=True, separators=(",", ":"), default=str))
             _upscalers_journal("INFO", "game_session", **record)
+            if signal := upscaler_game_session.runtime_signal(record):
+                self._health_signal(signal)
             service = getattr(self, "_upscaler_service", None)
             if service is not None:
                 try:
@@ -16739,6 +16796,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.info("Startup stopped: plugin is shutting down")
 
     async def _startup(self) -> None:
+        if self._analytics_token():
+            self._analytics_loop = asyncio.get_running_loop()
         self._start_journal()
         self._init()
         # Single-worker executor for subprocess-backed applies (gamescopectl /
@@ -16851,6 +16910,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _unload(self) -> None:
         started = time.monotonic()
         self._analytics_disabled = True
+        self._analytics_loop = None
+        self._health_pending = None
+        if self._health_timer:
+            self._health_timer.cancel()
+            self._health_timer = None
         if self._analytics_task is not None:
             self._analytics_task.cancel()
         self._product_analytics = None
@@ -17030,6 +17094,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def _support_sample(self) -> dict:
         power = await self.get_power_draw()
+        gpu_mhz = None
+        if self._current_appid and power.get("gpu_busy") is not None:
+            gpu_mhz = await asyncio.to_thread(self._power_reader.busy_clock_mhz)
         fans = await self.get_fan_state()
         cpu_c, gpu_c = extract_cpu_gpu_temps(fans)
         rpms = [fan.get("rpm") for fan in (fans.get("fans") or []) if isinstance(fan, dict)]
@@ -17046,6 +17113,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "control": (power.get("ownership") or {}).get("status"),
             "w": round(watts, 1) if isinstance(watts, (int, float)) else None,
             "gpu_busy": power.get("gpu_busy"),
+            "gpu_mhz": gpu_mhz,
             "cpu_c": cpu_c,
             "gpu_c": gpu_c,
             "rpm": rpms[0] if rpms else None,
@@ -17134,6 +17202,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 await self._journal_theme_folders(diary, theme_folders, rescan_themes)
                 rescan_themes = False
                 sample = await self._journal_support_sample(diary)
+                if sample is not None and (signal := watcher.gpu_signal(sample)):
+                    diary.write("INFO", "state", signal, **sample)
+                    self._health_signal(signal)
                 reason = watcher.observe(sample, time.time()) if sample is not None else None
                 if reason is not None:
                     diary.write("INFO", "state", reason, **sample)

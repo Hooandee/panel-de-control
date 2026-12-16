@@ -3,6 +3,7 @@
   "session_idle_seconds": 1800,
   "session_max_seconds": 86400,
   "events": {
+    "health_signal": "signal",
     "product_issue": "issue_area",
     "slow_operation": "issue_area",
     "operation_failed": "operation",
@@ -29,6 +30,16 @@
     "theme_option_failed": "theme"
   },
   "values": {
+    "signal": [
+      "home_host_oversized", "home_host_recovered", "theme_viewport_gap", "theme_layout_recovered",
+      "theme_mount_failed", "theme_load_failed", "theme_evaluation_failed",
+      "duo_window_missing", "duo_window_restored", "duo_loader_unavailable",
+      "tdp_rejected", "tdp_conflict", "tdp_recovered", "gpu_low_clock_busy", "gpu_clock_recovered",
+      "scaler_transition_conflict", "scaler_game_running", "scaler_install_failed", "scaler_uninstall_failed",
+      "scaler_broken", "scaler_loaded", "scaler_active", "scaler_short_session",
+      "mako_unobserved", "mako_active", "mako_error", "mako_inactive", "mako_no_headroom",
+      "mako_scaling_inactive", "lsfg_profile_seen", "lsfg_profile_unseen"
+    ],
     "issue_area": ["frontend", "themes", "cleaner", "proton", "media"],
     "operation": ["launch:set_options", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector"],
     "section": [
