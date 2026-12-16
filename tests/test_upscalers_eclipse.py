@@ -5,6 +5,51 @@ import pytest
 from upscalers import eclipse, games, user_mods
 
 
+def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_path, monkeypatch):
+    root = tmp_path / "game"
+    target = root / "SparkingZERO/Binaries/Win64"
+    target.mkdir(parents=True)
+    (target / "SparkingZERO-Win64-Shipping.exe").write_bytes(b"steam")
+    game = games.Installed("1790600", "", root, 4, build_id="26908194")
+    store = eclipse.Store(tmp_path / "state")
+    archive = tmp_path / "dbsz.zip"
+    recipe = eclipse.CATALOG[game.appid]
+    with zipfile.ZipFile(archive, "w") as out:
+        for member in recipe["files"]:
+            out.writestr(member, b"mod")
+    with pytest.raises(user_mods.ModError, match="layout"):
+        store.enable(game, archive)
+    monkeypatch.setitem(recipe, "sha256", eclipse.sha256(archive))
+    for name in ("DXGI.dll", "upSCALER", "winmm.dll"):
+        other = target / name
+        other.write_bytes(b"external")
+        with pytest.raises(user_mods.ModError, match="conflict"):
+            store.enable(game, archive)
+        assert other.read_bytes() == b"external"
+        other.unlink()
+    store.enable(game, archive)
+    assert (target / "dxgi.dll").read_bytes() == b"mod"
+    assert (target / "Upscaler/amd_fidelityfx_upscaler_dx12.dll").read_bytes() == b"mod"
+    settings = target / "Upscaler/Upscaler.ini"
+    assert "Fsr4ForceInt8=1" in settings.read_text()
+    settings.write_text("[Upscaler]\nEnableFrameGen=1\n")
+    assert store.status(game)["state"] == "active"
+    extra = settings.with_name("custom.ini")
+    extra.write_bytes(b"personal")
+    store.disable(game)
+    assert not (target / "dxgi.dll").exists()
+    assert list(extra.parent.iterdir()) == [extra]
+    assert extra.read_bytes() == b"personal"
+    extra.unlink()
+    extra.parent.rmdir()
+    store.enable(game, archive)
+    assert "EnableFrameGen=1" in settings.read_text()
+    updated = games.Installed("1790600", "", root, 4, build_id="26908195")
+    store.disable(updated)
+    assert not settings.parent.exists()
+    assert store.status(updated) is None
+
+
 @pytest.mark.parametrize("appid,files", [
     ("1091500", ["archive/pc/mod/optimization.archive", "engine/config/platform/pc/rendering.ini"]),
     ("3751260", ["Dawnwalker/Binaries/Win64/Dawnwalker.exe", "Dawnwalker/Content/Paks/Dawnwalker-Windows_0_p.pak"]),

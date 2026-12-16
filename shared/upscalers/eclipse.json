@@ -1,4 +1,19 @@
 {
+  "1790600": {
+    "page": "dragonballsparkingzero/mods/1551",
+    "file_id": 3903,
+    "build": 26908194,
+    "sha256": "62288dea9f7c4c0d0785ee397d8fc7311e2cc9a710604e605a917f1c46159ce3",
+    "package_root": "",
+    "anchor": "SparkingZERO/Binaries/Win64/SparkingZERO-Win64-Shipping.exe",
+    "files": [
+      "Upscaler/nvngx_dlss.dll", "Upscaler/nvngx_dlssg.dll",
+      "Upscaler/sl.interposer.dll", "Upscaler/sl.common.dll", "Upscaler/sl.dlss_g.dll",
+      "Upscaler/sl.reflex.dll", "Upscaler/sl.pcl.dll",
+      "Upscaler/amd_fidelityfx_loader_dx12.dll", "Upscaler/amd_fidelityfx_upscaler_dx12.dll",
+      "Upscaler/amd_fidelityfx_framegeneration_dx12.dll", "dxgi.dll"
+    ]
+  },
   "2277560": {"page": "wuchangfallenfeathers/mods/341", "file_id": 1154, "build": 19447727, "project": "Project_Plague"},
   "1903340": {"page": "clairobscurexpedition33/mods/498", "file_id": 3856, "build": 23765773, "exe": "SandFall-Win64-Shipping.exe"},
   "2101960": {"page": "cronosthenewdawn/mods/57", "file_id": 206, "build": 19916678, "exe": "Cronos-Win64-Shipping.exe", "packs_only_builds": ["27089355"]},

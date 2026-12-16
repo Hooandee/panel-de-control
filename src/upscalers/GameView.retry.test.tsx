@@ -648,6 +648,23 @@ it.each([
 });
 
 
+it("offers removal of standalone DBSZ without claiming OptiScaler is running or offering to replace it", async () => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  state.t = (key, params) => params?.name ? `${key}: ${params.name}` : key;
+  const detail = { analysis: { target: "/game", inputs: {}, foreign: true, candidates: [] }, history: [], install: null,
+    eclipse: { state: "active", older: false, url: "https://www.nexusmods.com/dragonballsparkingzero/mods/1551" } };
+  state.detail = detail;
+  vi.mocked(setEclipseMod).mockResolvedValueOnce({ ...detail, eclipse: { ...detail.eclipse, state: "off" } } as unknown as GameDetail);
+  render(<GameView {...props} game={{ ...game, liveAppid: 1790600 }} />);
+  const remove = await screen.findByText("up.deactivate: DBSZ Upscaler 1.4.0");
+  expect(screen.queryByText("up.foreign.adopt")).toBeNull();
+  expect(screen.queryByText(/up.state.working/)).toBeNull();
+  fireEvent.click(remove);
+  expect(await screen.findByText("up.activate: DBSZ Upscaler 1.4.0")).toBeTruthy();
+  expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+});
+
 it("shows Eclipse enabled when Steam reopens the game before the archive finishes installing", async () => {
   const { setEclipseMod } = await import("../api");
   state.advancedRows = true;

@@ -1,4 +1,4 @@
-"""Reversible per-game Eclipse packs. The receipt is independent of OptiScaler."""
+"""Reversible standalone game mods, independent of OptiScaler."""
 
 import json
 import os
@@ -16,6 +16,19 @@ from .assets import sha256
 
 CATALOG = user_mods._shared("eclipse.json")
 PACKS = {".pak", ".ucas", ".utoc"}
+DBSZ = "1790600"
+_DBSZ_INI = "Upscaler/Upscaler.ini"
+
+
+def _dbsz_target(root, game):
+    recipe = CATALOG[DBSZ]
+    exe = _safe(root, recipe["anchor"])
+    if game.build_id != str(recipe["build"]) or not exe.is_file():
+        raise user_mods.ModError("layout")
+    conflicts = {*games.PROXY_NAMES, "dinput8.dll", "upscaler", "optiscaler.ini"}
+    if any(p.name.casefold() in conflicts for p in exe.parent.iterdir()):
+        raise user_mods.ModError("conflict")
+    return Path(recipe["anchor"]).parent
 
 
 def _stamp(path):
@@ -107,6 +120,8 @@ class Store:
         if not recipe or game.native or game.shortcut:
             return None
         receipt = self.directory / game.appid / "receipt.json"
+        if game.appid == DBSZ and game.build_id != str(recipe["build"]) and not receipt.exists():
+            return None
         state = "off"
         if receipt.is_file():
             state = "changed"
@@ -116,7 +131,8 @@ class Store:
                 compatible = (game.build_id not in recipe.get("packs_only_builds", ())
                               or all(Path(name).suffix.lower() in PACKS for name in data["files"]))
                 if (compatible and data["complete"] and data["build"] == game.build_id and data["root"] == str(root)
-                        and all(_stamp(_safe(root, name)) == item["stamp"] for name, item in data["files"].items())):
+                        and all(_safe(root, name).is_file() if game.appid == DBSZ and name.endswith("/" + _DBSZ_INI)
+                                else _stamp(_safe(root, name)) == item["stamp"] for name, item in data["files"].items())):
                     state = "active"
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
                 pass  # An interrupted install or an externally changed file can still be removed.
@@ -131,7 +147,14 @@ class Store:
         if receipt.exists():
             raise user_mods.ModError("conflict")
         recipe = CATALOG[game.appid]
-        mapping = _layout(root, archive, recipe)
+        dbsz = game.appid == DBSZ
+        if dbsz:
+            target_dir = _dbsz_target(root, game)
+            if archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE:
+                raise user_mods.ModError("layout")
+            mapping = {(target_dir / name).as_posix(): name for name in recipe["files"]}
+        else:
+            mapping = _layout(root, archive, recipe)
         if game.build_id in recipe.get("packs_only_builds", ()):
             # Validate the archive's game executable above, but keep the matching Steam binary.
             mapping = {path: member for path, member in mapping.items() if Path(path).suffix.lower() in PACKS}
@@ -155,11 +178,23 @@ class Store:
                     raise user_mods.ModError(error.code) from None
             else:
                 user_mods._extract_all(archive, mapping, payload)
+            if dbsz:
+                settings = (target_dir / _DBSZ_INI).as_posix()
+                saved = _safe(self.directory, "dbsz-settings.ini")
+                if saved.is_file():
+                    shutil.copyfile(saved, payload / settings)
+                else:
+                    (payload / settings).write_text(
+                        "[Upscaler]\nEnableUpscaler=1\nUpscaler=1\nFsrVersion=4\nFsr4ForceInt8=1\n"
+                        "EnableFrameGen=0\nFrameGenBackend=1\n", encoding="ascii")
+                mapping[settings] = ""
             files = {}
             for index, relative in enumerate(mapping):
                 target = _safe(root, relative)
                 original = None
                 if target.exists():
+                    if dbsz:
+                        raise user_mods.ModError("conflict")
                     original = sha256(target)
                     _replace(target, journal / str(index), original)
                     shutil.copymode(target, payload / relative)
@@ -176,6 +211,8 @@ class Store:
                     raise user_mods.ModError("updating")
             if games.running_under(root):
                 raise user_mods.ModError("game_running")
+            if dbsz:
+                _dbsz_target(root, game)
             journal.rename(folder)
             try:
                 for relative, item in files.items():
@@ -199,7 +236,25 @@ class Store:
         moved = str(root) != data["root"]
         if moved and any((Path(data["root"]) / name).is_file() for name in data["files"]):
             raise user_mods.ModError("conflict")
-        for relative, item in data["files"].items():
+        files = data["files"]
+        if game.appid == DBSZ and data["complete"]:
+            directory = Path(CATALOG[DBSZ]["anchor"]).parent
+            proxy_name = (directory / "dxgi.dll").as_posix()
+            proxy = _safe(root, proxy_name)
+            if proxy.exists() and sha256(proxy) != files.get(proxy_name, {}).get("mod"):
+                raise user_mods.ModError("conflict")
+            settings = _safe(root, directory / _DBSZ_INI)
+            digest = sha256(settings) if settings.is_file() and proxy.is_file() else None
+            if digest:
+                saved = _safe(self.directory, "dbsz-settings.ini")
+                _replace(settings, saved, digest, sha256(saved) if saved.exists() else None)
+            # Stop loading the mod before removing any of its dependencies.
+            proxy.unlink(missing_ok=True)
+            if digest and settings.is_file() and sha256(settings) == digest:
+                settings.unlink()
+                for name in ("Upscaler/Upscaler.log", "Upscaler/nvsdk_ngx.log"):
+                    _safe(root, directory / name).unlink(missing_ok=True)
+        for relative, item in files.items():
             target = _safe(root, relative)
             current = sha256(target) if target.is_file() else None
             if data["build"] != game.build_id and current == item["mod"]:

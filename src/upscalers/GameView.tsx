@@ -793,7 +793,8 @@ export const GameView: FC<{
     modelChanged && !!installedBuild?.models?.length && !!selectedModels?.length && t("up.change.model", { from: t(`up.model.${install.options.model ?? installedBuild.models[0]}`), to: t(`up.model.${choice.model ?? selectedModels?.[0] ?? "lite"}`) }),
   ].filter((line): line is string => !!line);
 
-  const subtitle = !detail ? null
+  const dbsz = appid === "1790600" && detail?.eclipse && detail.eclipse.state !== "off";
+  const subtitle = !detail || dbsz ? null
     : detail.native ? null
     : playing ? t("up.sub.playing")
     : install ? (fallback?.observed ?? runs)
@@ -815,7 +816,9 @@ export const GameView: FC<{
 
       {detail ? (
         <div style={{ ...theme.card, padding: `${theme.space.md}px`, display: "flex", flexDirection: "column", gap: 6 }}>
-          {spatialInstalled && (spatial || !install) ? (
+          {dbsz ? (
+            <StatusLine title={detail.eclipse?.state === "changed" ? t("up.eclipse.changed") : t("up.state.installed", { name: "DBSZ Upscaler 1.4.0" })} />
+          ) : spatialInstalled && (spatial || !install) ? (
             <StatusLine title={t("up.state.installed", { name: "Mako" })} />
           ) : detail.native ? (
             <StatusLine title={t("up.native.title")} sub={t("up.native")} />
@@ -872,15 +875,15 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
+          {!dbsz && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
           {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={setDetail}
-            disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
+            disabled={running || foreignBusy || gameRunning || !!detail.updating || (appid === "1790600" && !!install && !dbsz)} />}
           {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
             <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
           )}
-          {modCard && (
+          {!dbsz && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
               name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
@@ -923,6 +926,7 @@ export const GameView: FC<{
       )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}
 
+      {!dbsz && <>
       {detail && !detail.native && (
         <>
           {detail.analysis.foreign && detail.analysis.foreign_identity?.engine !== "helixsr" && !install && (
@@ -1146,6 +1150,7 @@ export const GameView: FC<{
         />
       )}
 
+      </>}
       {running && job && <JobProgress job={job} />}
       {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
       {message && <InView><Note tone="warn">{message}</Note></InView>}

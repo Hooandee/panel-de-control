@@ -52,10 +52,15 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     }
   };
   const inactive = mod.state === "off";
+  const dbsz = appid === "1790600";
+  const label = dbsz ? t(inactive ? "up.activate" : "up.deactivate", { name: "DBSZ Upscaler 1.4.0" })
+    : t(inactive ? "up.eclipse.enable" : "up.eclipse.disable");
   return <ListCard>
-    <ListRow first label={t(inactive ? "up.eclipse.enable" : "up.eclipse.disable")} on={!inactive} disabled={disabled || busy} busy={busy}
+    <ListRow first label={label} on={!inactive} disabled={disabled || busy} busy={busy}
       caption={mod.state === "changed" ? t("up.eclipse.changed") : inactive && mod.older ? t("up.eclipse.older") : undefined}
       onPress={() => inactive ? setExpanded(!expanded) : void change(false)} />
+    {dbsz && <Note>{t("params.contextMenu")}: WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12</Note>}
+    {dbsz && <Note>F5: FSR 4 INT8 / {t("up.fg.title")}</Note>}
     {inactive && (expanded || waiting) && <>
       {waiting
         ? <ListRow label={t("up.userFile.waiting")} detail={t("up.cancel")} spinner onPress={cancelUserFileWatch} />
