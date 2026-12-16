@@ -299,6 +299,24 @@ describe("ControlCenterShell", () => {
       expect(screen.getByTestId("power-body")).toBeTruthy();
     });
 
+    it("recovers entry focus when late system cards push the slider below the QAM", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      renderShell();
+      const viewport = screen.getByTestId("shell-surface").parentElement!;
+      viewport.id = "quickaccess_content_panel";
+      vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(56, 14, 320, 436));
+      fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));
+      const slider = screen.getByRole("button", { name: "Power control" });
+      flushFrames();
+      slider.classList.add("gpfocus");
+      vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(126, 1381, 180, 20));
+      const first = document.createElement("button");
+      slider.before(first);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(document.activeElement).toBe(first);
+      vi.useRealTimers();
+    });
+
     it("uses the return action when a section has no actionable controls", () => {
       renderShell({ activeId: "settings" });
       fireEvent.click(screen.getByRole("button", { name: /Ajustes/ }));

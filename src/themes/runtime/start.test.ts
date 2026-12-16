@@ -44,6 +44,27 @@ it.each(["reconnected", "offline", "disabled"] as const)(
   },
 );
 
+it("reconnects Duo if Steam's window returns after activation without another CSS update", async () => {
+  vi.useFakeTimers();
+  const active: CssLoaderSnapshot = { status: "ready", themes: [{
+    id: "Hooandee Duo", name: "Hooandee Duo", displayName: "Duo",
+    version: "0.9.0", author: "Hooandee", enabled: true, patches: [],
+  }] };
+  let current: Document | null = null;
+  const reconcile = vi.fn();
+  const stop = startThemesRuntime({
+    client: { getSnapshot: () => ({ snapshot: active }), refresh: async () => {}, subscribe: () => () => {} },
+    getSteamDocument: () => current,
+    createManager: () => ({ reconcile, dispose: vi.fn() }),
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(5000);
+    current = document;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith(active);
+  } finally { stop(); vi.useRealTimers(); }
+});
+
 describe("createSteamRuntimeBridge", () => {
   it("mounts modules in Steam's Big Picture document instead of Decky's shared realm", () => {
     const sharedDocument = { title: "SharedJSContext" } as unknown as Document;

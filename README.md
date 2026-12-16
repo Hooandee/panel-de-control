@@ -38,23 +38,39 @@ portugués de Brasil y francés.
 
 ⚡ **Potencia.** El TDP con el rango real de tu equipo, presets a tu gusto y un perfil distinto
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
-que necesitas sin gastar batería de más.
+que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
+el pico medido en la partida y el límite sostenido que había en ese momento.
+En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
+consumo medido cuando Panel identifica una única fuente de potencia de la APU.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.
 En ventiladores que solo ofrecen porcentaje, se muestra ese dato en lugar de RPM.
+En modo portátil, si Panel distingue la APU de una eGPU AMD con ventilador propio,
+usa los sensores de la portátil para el monitor y la curva.
+En la Legion Go original, si el ventilador sigue a 8500–10 000 RPM durante al menos un minuto con la
+APU fría y la curva al 50 % o menos, Panel devuelve el control al firmware.
+En Steam Deck, Panel comprueba que el ventilador gire tras reiniciarlo si la curva pide
+al menos 3000 RPM o la APU alcanza 85 °C. Si sigue a cero, devuelve el control al sistema.
 La curva personalizada de cada perfil se conserva al cambiar de modo y se recupera al volver a Personalizado.
+Al arrastrar un punto solo se mueve ese punto. Si hay varios superpuestos en la esquina
+superior derecha, arrástralos hacia la izquierda de uno en uno.
 
 🎨 **Pantalla.** Colores de un toque (Nativo, Cine, Vivo, Cómodo) o ajuste fino si te gusta
 trastear, aspecto OLED para pantallas LCD, modo nocturno con horario y HDR donde el panel lo
-permite.
+permite. Si Panel activa el HDR para un juego y confirma el cambio, al salir vuelve a SDR
+cuando el perfil global lo pide.
 
 🎧 **Sonido.** Un ecualizador de verdad para todo el sistema, con presets, diez bandas, curvas
 separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
 
 🔋 **Sistema.** Salud de la batería y límite de carga, CPU, frecuencia de la GPU, brillo y volumen
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
-pantalla apagada hasta que lo tocas.
+pantalla apagada hasta que lo tocas. Si ajustas el brillo en Panel al despertar, el Modo
+Descarga recuerda el nuevo nivel durante esa sesión. Si Steam ofrece brillo adaptativo, puedes
+desactivarlo junto al control de brillo para conservar el nivel manual al reiniciar.
+Si un dispositivo Snapdragon deja de ofrecer el límite de carga tras dos intentos sin confirmar,
+Panel te avisa y permite borrar la preferencia guardada.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
@@ -72,6 +88,7 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
+Si ves dos HUD, puedes quitar MangoHud de los parámetros de ese juego y volver a abrirlo.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
 En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel de Control verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
@@ -107,9 +124,14 @@ el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajo
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+Panel evita una pantalla negra al volver al menú rápido tras activar Duo con Decky. Con Duo 0.9.0 también conserva Inicio mientras aplica los cambios de aspecto.
 
-🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
-beta.
+🎮 **Mandos (beta).** Remapeo con Handheld Daemon e InputPlumber. En Steam Deck con
+InputPlumber instalado pero inactivo, puedes añadir capturas o teclas a L4, L5, R4 y R5
+para todos los juegos o para uno solo. Si Steam Input ya usa ese botón, pueden ejecutarse ambas acciones.
+En Zotac Zone, Panel también reconoce la paleta izquierda a partir del mapa de teclas de InputPlumber 0.78.0 y 0.79.0.
+En Legion Go 2 con SteamOS, si InputPlumber pierde el mando al arrancar y agota sus reintentos,
+Panel puede reiniciar el servicio una vez en modo mando, sin juegos abiertos.
 
 🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
 instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
@@ -131,7 +153,8 @@ Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo pa
 
 Además es un reproductor para todo: tu música, radios de todo el mundo en un mapa, YouTube, Twitch
 o canales de tele con listas M3U. Lo pones en cola, eliges repetir o aleatorio y te lo llevas a la
-partida en un mini reproductor que manejas con el mando. Y para no escribir enlaces con la
+partida en un mini reproductor que manejas con el mando. Si Steam retira el mini reproductor,
+el mando vuelve a Steam y la reproducción continúa. Y para no escribir enlaces con la
 cruceta, escaneas un QR con el móvil y los mandas desde ahí.
 
 Viene apagado, así que Steam se queda como siempre hasta que lo enciendes. En el
@@ -153,7 +176,8 @@ la de arriba.
 
 Panel llega a Windows en early access, como widget de Xbox Game Bar y como app. Los temas ya
 funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se instalan, se activan y
-se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
+se ajustan desde el propio Panel. Los temas de teclado cambian el teclado en pantalla de Steam.
+Windows conserva su propio teclado táctil. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 

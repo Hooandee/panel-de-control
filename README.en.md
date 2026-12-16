@@ -40,22 +40,39 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 
 ⚡ **Power.** TDP across your device's real range, presets your way and a separate profile for
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
-FPS you want without wasting battery.
+FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see
+the peak measured this session and the sustained limit at the time.
+On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
+power when Panel can identify a single APU power source.
 
 🌀 **Fans.** Live temperatures and RPM, and curves you draw with your finger. Over time it learns
 how hot each game runs and suggests a curve made for it.
 Fans that report only a percentage show that reading instead of RPM.
+In handheld mode, when Panel can distinguish the APU from an AMD eGPU with its own fan,
+the monitor and fan curve use the handheld's sensors.
+On the original Legion Go, Panel hands control back to firmware if the fan stays at 8,500–10,000 RPM
+for at least a minute with a cool APU and the curve at 50% or less.
+On Steam Deck, Panel checks for fan rotation after a reset when the curve requests at
+least 3,000 RPM or the APU reaches 85 °C. If the fan stays at zero, Panel returns control to the system.
 Each profile keeps its custom curve when you switch modes and restores it when you return to Custom.
+Dragging one point leaves its neighbors in place. If several points overlap in the upper-right
+corner, drag them to the left one at a time.
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to
 tinker, an OLED look for LCD screens, scheduled night mode and HDR where the panel supports it.
+If Panel enables HDR for a game and confirms the switch, it restores SDR on exit
+when the global profile calls for it.
 
 🎧 **Sound.** A real system-wide equalizer with presets, ten bands, separate curves for speakers
 and headphones, bass boost and volume leveling.
 
 🔋 **System.** Battery health and charge limit, CPU, GPU clock, exact brightness and volume, and a
 Download Mode that keeps your device grabbing games while using as little power as possible, with
-the screen off until you touch it.
+the screen off until you touch it. If you adjust brightness in Panel on wake, Download Mode
+remembers the new level for that session. If Steam supports adaptive brightness, you can turn it
+off next to the brightness slider to keep your manual setting after a restart.
+If a Snapdragon device stops offering a charge limit after two unconfirmed attempts,
+Panel warns you and lets you clear the saved preference.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
@@ -74,6 +91,7 @@ if enabled. Choose a shortcut that neither Steam nor the game uses.
 
 🚀 **Launch options.** Each game's launch options turned into toggles with a plain explanation.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
+If you see two HUDs, you can remove MangoHud from that game's launch options and relaunch it.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
 For games with an Eclipse profile, download the mod from Nexus or Steam Deck Base and enable it below FSR. Panel de Control verifies Steam Deck Base packages and selects the files for the Steam edition. Turning Eclipse off restores the original files while keeping Steam updates.
@@ -108,9 +126,14 @@ that keeps going while you play. More on it below.
 from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
 If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
+Panel prevents a black screen when returning to Quick Access after enabling Duo with Decky. With Duo 0.9.0 it also keeps Home mounted while applying appearance changes.
 
-🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
-in beta.
+🎮 **Controllers (beta).** Button remapping with Handheld Daemon and InputPlumber. On Steam Deck
+with InputPlumber installed but inactive, assign screenshots or keys to L4, L5, R4 and R5
+globally or per game. If Steam Input already uses a button, both actions may run.
+On Zotac Zone, Panel can also identify the left paddle from the InputPlumber 0.78.0 and 0.79.0 key map.
+On Legion Go 2 with SteamOS, if InputPlumber loses the controller at boot and exhausts its retries,
+Panel can restart the service once in gamepad mode while no game is running.
 
 🟪 **Accessories.** If your Steam Machine wears the JSAUX PIXEL faceplate, Panel runs it with
 nothing else to install: clocks, animated art, the cover and stats of the game you're playing,
@@ -132,7 +155,8 @@ Panel while keeping your images and settings.
 
 It's also a player for everything: your music, radio from around the world on a map, YouTube,
 Twitch or TV channels from M3U lists. Queue it up, pick repeat or shuffle and take it into your game
-in a mini player you control with the gamepad. And instead of typing links with the D-pad, scan a
+in a mini player you control with the gamepad. If Steam removes the mini player, the gamepad
+returns to Steam and playback continues. Instead of typing links with the D-pad, scan a
 QR code with your phone and send them from there.
 
 It starts off, so Steam stays as it is until you turn it on. The
@@ -154,7 +178,8 @@ top one.
 
 Panel is coming to Windows in early access, as an Xbox Game Bar widget and as an app. Themes already
 work in Steam Big Picture just like on Linux, with no CSS Loader: install, enable and tweak them from
-Panel itself. The other sections show what your device reports and will open up over time. In
+Panel itself. Keyboard themes style Steam’s on-screen keyboard. Windows keeps its own touch keyboard.
+The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
 

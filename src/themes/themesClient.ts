@@ -982,6 +982,7 @@ export class ThemesClient {
       sectionHandoff: null,
     });
     const observe = operation.kind === "installing" || operation.kind === "activating" || operation.kind === "deactivating"
+      || (operation.kind === "saving" && operation.themeId === "hooandee-duo")
       ? beginThemeObservation(operation.kind, operation.themeId) : undefined;
     try {
       const recovered = await this.reconcilePendingRecovery();

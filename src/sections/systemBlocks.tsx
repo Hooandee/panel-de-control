@@ -4,6 +4,7 @@ import { LuBatteryFull, LuCpu, LuSun, LuVolume2 } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import { ValueBar } from "../components/ValueBar";
+import { AdaptiveBrightness } from "../components/AdaptiveBrightness";
 import { BatteryCard } from "../components/BatteryCard";
 import { CpuCard } from "../components/CpuCard";
 import { GpuClockCard } from "../components/GpuClockCard";
@@ -21,6 +22,7 @@ import { useBrightness, useVolume } from "../system/useScalar";
 import { useBattery } from "../system/useBattery";
 import { useCpu } from "../system/useCpu";
 import { useEco } from "../system/useEco";
+import { noteManualBrightness } from "../system/ecoAmbient";
 import { useColores } from "../system/useColores";
 import { registerBlock } from "../customize/blocks";
 import { useLayout } from "../customize/store";
@@ -92,11 +94,15 @@ const BrightnessBlock: FC = () => {
         icon={<LuSun size={16} />}
         label={t("system.brightness")}
         percent={brightness.percent}
-        onChange={brightness.set}
+        onChange={(pct) => {
+          noteManualBrightness(pct);
+          brightness.set(pct);
+        }}
         disabled={!brightness.supported}
         loading={brightness.loading}
         unavailableLabel={t("system.unavailable")}
       />
+      {brightness.supported && <AdaptiveBrightness />}
     </PanelSectionRow>
   );
 };

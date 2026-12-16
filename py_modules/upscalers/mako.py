@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from controllers.detect import resolve_bin
-from user_session import spawn_for_home
+from user_session import spawn_for_home, x11_displays
 
 from . import games, ownership
 from .assets import sha256
@@ -124,13 +124,9 @@ def _launcher_exposes_hdr(content):
 
 def display_hdr(home):
     """Whether the screen in use is an HDR one with HDR turned on, read from gamescope's X root as the Steam user; False when it cannot be read."""
-    try:
-        sockets = sorted((name for name in os.listdir('/tmp/.X11-unix') if re.fullmatch(r'X[0-9]{1,3}', name)), key=lambda name: int(name[1:]))
-    except OSError:
-        return False
-    for name in sockets[:4]:
+    for display in x11_displays():
         try:
-            spawned = spawn_for_home(home, [resolve_bin('xprop'), '-display', ':' + name[1:], '-root', 'GAMESCOPE_DISPLAY_SUPPORTS_HDR', 'GAMESCOPE_DISPLAY_HDR_ENABLED'])
+            spawned = spawn_for_home(home, [resolve_bin('xprop'), '-display', display, '-root', 'GAMESCOPE_DISPLAY_SUPPORTS_HDR', 'GAMESCOPE_DISPLAY_HDR_ENABLED'])
             if spawned is None:
                 return False
             out = subprocess.run(spawned[0], capture_output=True, text=True, timeout=2, **spawned[1]).stdout

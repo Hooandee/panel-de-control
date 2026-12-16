@@ -172,6 +172,7 @@ from controllers import detect as controller_detect
 from controllers import hhd as controller_hhd
 from controllers import conflict as controller_conflict
 from controllers import factory as controller_factory
+from controllers import legion_boot
 from controllers.store import RemapStore
 from controllers.dbus import IpDbus
 from sysfs import read_int, read_str
@@ -275,7 +276,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("get_audio_state", ("enabled", "preset", "route", "bass", "loudness", "balance", "has_game_profile")),
     ),
     "mandos": (
-        ("_safe_controller_config", ("manager", "manager_version", "buttons", "has_game_profile")),
+        ("_safe_controller_config", ("manager", "manager_version", "buttons", "has_game_profile", "boot_recovery")),
     ),
     "hud": (
         ("get_hud_state", (
@@ -326,7 +327,7 @@ _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
-_SHUTDOWN_DRAIN_TIMEOUT_S = 12.0
+_SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
 _DECKY_SOCKET_GUARD = decky_socket_guard.install(log=decky.logger)
 _RPC_CONTEXT_UNSET = object()
 _monotonic = time.monotonic
@@ -895,8 +896,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # touch the daemon when the effective profile actually changes.
         self._controller_backend = controller_factory.select_controller_backend(
             self._controller,
-            RemapStore(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "controller_remap.json")),
-            IpDbus(event_cb=self._log_controller_event),
+            RemapStore(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR,
+                                    "deck_paddles.json" if self._device.key in ("steam_deck_oled", "steam_deck_lcd")
+                                    else "controller_remap.json")),
+            IpDbus(event_cb=self._log_controller_event, version=self._controller.get("version")),
             self._device,
         )
         self._controller_action_inflight = False
@@ -992,6 +995,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # HDR output on/off (gamescope). State lives in settings (hdr_enabled); gated to
         # HDR-capable panels with gamescope.
         self._hdr_backend = HdrBackend(run_gamescopectl)
+        self._hdr_lock = threading.Lock()
         self._screen_sleep = ScreenSleep()
         self._input_wake = InputWake()
         self._screen_lease_at = 0.0
@@ -1107,6 +1111,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else None
         )
         self._current_appid = None
+        self._game_power_peak = {}
         self._current_game_name = None  # display name of the running game (for the HUD)
         # HUD (MangoHud) plugin-state metrics: the presets.conf path + the shown pdc
         # ids, cached by _apply_hud so the auto loop can re-bake fresh values each tick
@@ -3038,6 +3043,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_device(self) -> dict:
         self._init()
         d = asdict(self._device)
+        if isinstance(getattr(self, "_controller_backend", None), controller_factory.DeckBackend):
+            d["selective_paddles"] = True
         # Show the REAL silicon name (cached in _init) rather than the hardcoded table
         # value, which can drift per unit/variant (e.g. Legion Go 2 = "Ryzen Z2
         # Extreme", not the Ally X's "Ryzen AI Z2 Extreme"). Falls back to the table
@@ -3644,7 +3651,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         "set_available": bool(brightness.get("set_available", False)),
                     },
                 }
+                for key in ("adaptive_available", "adaptive"):
+                    if isinstance(brightness.get(key), bool):
+                        frontend["brightness"][key] = brightness[key]
         screen = self._screen_sleep
+        hdr = getattr(getattr(self, "_hdr_backend", None), "last_transition", None)
+        if hdr:
+            backend = {**backend, "hdr": hdr}
         return {"backend": backend, "frontend": frontend,
                 "screen_off": {"supported": screen.supported, "asleep": screen.asleep,
                                "detail": screen.detail, "gamescope": screen.version}}
@@ -3722,9 +3735,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _safe_controller_config(self) -> dict:
         try:
-            return self._controller_backend.get_config()
+            config = self._controller_backend.get_config()
         except Exception:  # noqa: BLE001
-            return {}
+            config = {}
+        if getattr(self, "_controller_boot_result", None):
+            return {**config, "boot_recovery": self._controller_boot_result}
+        return config
 
     def _run_capture(self, cmd) -> str | None:
         """Run a diagnostic command and return its stdout (or None). Root + a clean
@@ -3834,6 +3850,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "color": _rj("color.json"),
             "audio": _rj("audio.json"),
             "controller_remap": _rj("controller_remap.json"),
+            "deck_paddles": _rj("deck_paddles.json"),
             "telemetry": _rj("telemetry.json"),
         }
 
@@ -3846,15 +3863,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
     # daemon re-grabs the pad would freeze the QAM). All offloaded via _offload_call.
     async def get_controller_config(self) -> dict:
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._offload_controller_action_call(self._sync_deck_paddles)
         return await self._offload_call(
             lambda: self._controller_backend.get_config(self._current_appid))
 
     async def set_controller_button(self, source: str, targets: list,
                                     scope: str = "global", appid=None) -> dict:
-        """Remap one extra button in a scope (global / a game; InputPlumber only,
-        no-op on others). Editing tracks the applied set so the game-change re-apply
-        can tell whether anything changed."""
+        """Remap one extra button in the global or current game profile."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._edit_deck_paddles(scope, appid, source=source, targets=targets)
         scope = self._resolve_scope(scope, appid)  # game+no-appid → global; pins _current_appid
         if scope is None:
             return await self._offload_call(
@@ -3865,11 +3884,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._current_appid)
         return cfg
 
+    async def _edit_deck_paddles(self, scope, appid, **edit):
+        backend = self._controller_backend
+        return await self._offload_controller_action_call(
+            lambda: backend.edit(self._current_appid, scope, appid, **edit)
+            if self._module_enabled("mandos") and scope in ("global", "game")
+            else backend.get_config(self._current_appid))
+
     async def set_controller_follow_global(self, follow: bool, appid) -> dict:
         """Toggle a game between its own remap and following the global one, keeping
         its stored overrides (never deletes). Seeds from global on "use own" if it has
         none, then re-applies the now-effective profile (InputPlumber only)."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._offload_controller_action_call(
+                lambda: self._controller_backend.follow(str(appid), bool(follow))
+                if self._module_enabled("mandos") and appid is not None and str(appid) == self._current_appid
+                else self._controller_backend.get_config(self._current_appid))
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
@@ -3914,8 +3945,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._controller_action_inflight = False
 
     async def reset_controller(self, scope: str = "global", appid=None) -> dict:
-        """Reset a scope's remap to the device default (InputPlumber; no-op on others)."""
+        """Reset a scope's remap to the device default."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._edit_deck_paddles(scope, appid, reset=True)
         scope = self._resolve_scope(scope, appid)
         if scope is None:
             return await self._offload_call(
@@ -3926,12 +3959,54 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._current_appid)
         return cfg
 
+    def _sync_deck_paddles(self):
+        backend = self._controller_backend
+        try:
+            backend.sync(self._current_appid, self._module_enabled("mandos") and not self._shutting_down)
+        except Exception:
+            decky.logger.exception("Could not reconcile Deck shortcuts")
+        return backend.get_config(self._current_appid)
+
+    def _start_legion_controller_recovery(self):
+        if (
+            self._device.key == "legion_go_2" and self._os_id == "steamos"
+            and isinstance(self._controller_backend, controller_factory.IpBackend)
+            and self._module_enabled("mandos") and self._support_clock() < 90
+        ):
+            self._controller_boot_task = asyncio.create_task(self._recover_legion_controller())
+
+    async def _recover_legion_controller(self) -> None:
+        def allowed():
+            return (
+                not self._shutting_down and self._current_appid is None
+                and self._module_enabled("mandos") and self._support_clock() < 90
+            )
+
+        try:
+            await asyncio.sleep(max(0, 30 - self._support_clock()))
+            result = await legion_boot.recover(allowed)
+            if result == "composite_returned" and not self._shutting_down:
+                self._last_controller_overrides = None
+                self._reapply_controller()
+        except Exception as error:  # noqa: BLE001
+            result = type(error).__name__
+        self._controller_boot_result = result
+        self._log_controller_event({
+            "operation": "boot_recovery", "result": result,
+            "ok": result in ("present", "skipped", "composite_returned"),
+        })
+
     def _reapply_controller(self) -> None:
         """On a game change, load the effective InputPlumber profile for the running
         game — but only when it DIFFERS from what's already loaded, so the common case
         (following global, or the same profile) never touches the daemon and can't
         race its own re-grab on game launch. Offloaded (dbus + YAML subprocess). No-op
         on HHD/none (effective_overrides returns None)."""
+        backend = self._controller_backend
+        if isinstance(backend, controller_factory.DeckBackend):
+            if not self._shutting_down:
+                self._submit_offloaded(self._ensure_controller_action_executor(), self._sync_deck_paddles)
+            return
         if not self._module_enabled("mandos"):
             return
         ov = self._controller_backend.effective_overrides(self._current_appid)
@@ -4047,7 +4122,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # HUD first: if its worker is restarting, nothing has been forgotten yet.
         await self._hud_call(lambda: self._hud.forget_game(appid))
         for store in self._scoped_stores():
-            store.forget_game(appid)
+            if isinstance(store, controller_factory.DeckBackend):
+                await self._offload_controller_action_call(lambda store=store: store.forget_game(appid))
+            elif store is self._color:
+                await self._offload_call(lambda: self._color.forget_game(appid))
+            else:
+                store.forget_game(appid)
         if appid == self._current_appid:
             self._reapply_all()
         return await self.list_game_profiles()
@@ -6161,7 +6241,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         failed response is not success."""
         self._init()
         try:
-            res = await self._offload_call(self._fan_ctrl.restore_auto)
+            ctrl = self._fan_ctrl
+            res = await self._offload_call(getattr(ctrl, "release_for_reset", ctrl.restore_auto))
             released = bool(res.get("ok")) if isinstance(res, dict) else False
         except Exception:  # noqa: BLE001
             released = False
@@ -6169,6 +6250,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # reading the state back. reset_ok requires BOTH the release and the re-apply.
         reapplied = await self._offload_call(self._reapply_fans_sync)
         self._ensure_fan_loop()
+        ctrl = self._fan_ctrl
+        confirm = getattr(ctrl, "reset_confirmed", None) if getattr(ctrl, "owns_jupiter", False) else None
+        if released and reapplied and callable(confirm):
+            for attempt in range(5):
+                if await self._offload_call(confirm) and ctrl is self._fan_ctrl:
+                    break
+                if attempt < 4:
+                    await asyncio.sleep(0.5)
+            else:
+                reapplied = False
         state = await self._fan_curve_state_offloop()
         state["reset_ok"] = released and bool(reapplied)
         return state
@@ -7333,8 +7424,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if primary_reading is not None
                 else None
             )
+        peak = self._game_power_peak.get("sample")
         return {
             "watts": pr["watts"],
+            **({"game_peak": peak} if peak else {}),
             "gpu_busy": pr["gpu_busy"],
             "auto_tdp": auto,
             "setpoint": setpoint,
@@ -9382,7 +9475,28 @@ class Plugin(AmbientRpc, HudV2Rpc):
         eligible = self._overshoot_eligible(command, hold, outcome.status)
         if eligible:
             reader = getattr(self, "_power_reader", None)
+            # A game switch replaces the container, so an in-flight sample
+            # cannot leak into the next session (even for the same appid).
+            session = self._game_power_peak
+            game = self._current_appid
+            menu = self._tdp_menu_context()
             watts = reader.read_watts() if reader is not None else None
+            # Reuse the guard's paired readback even when the QAM is closed.
+            pl1 = observation.surfaces.get(command.backend.name, {}).get("pl1")
+            source = getattr(reader, "apu_power_source", None)
+            if (
+                not menu and not self._tdp_menu_context() and command.primary_rail == "pl1"
+                and pl1 and pl1.applied_w is not None and pl1.applied_w > 0
+                and isinstance(watts, (int, float)) and math.isfinite(watts)
+                and watts > session.get("sample", {}).get("watts", 0)
+                and command.generation == self._tdp_generation
+                and callable(source)
+            ):
+                try:
+                    if source():
+                        session["sample"] = {"appid": game, "watts": watts, "pl1": pl1.applied_w}
+                except OSError:
+                    pass  # A disappearing sensor must not interrupt TDP reconciliation.
         method = monitor.observe(
             now,
             self._current_appid,
@@ -10462,7 +10576,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "history": list(getattr(self, "_charge_limit_history", ())),
         }
 
-    def _publish_charge_limit_handoff(self, generation) -> None:
+    def _publish_charge_limit_handoff(self, generation, reason="module_disabled") -> None:
         self._charge_limit_candidate = None
         self._publish_charge_limit_reconciliation(
             generation,
@@ -10471,7 +10585,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             0,
             0,
             None,
-            "module_disabled",
+            reason,
         )
 
     async def _drain_charge_limit_writes(self) -> None:
@@ -10741,6 +10855,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 reason,
             )
 
+    def _charge_limit_unconfirmed(self) -> bool:
+        last = getattr(self, "_charge_limit_last_apply", None) or {}
+        return (
+            not self._charge_limit.supported
+            and getattr(self._charge_limit, "name", None) == "qcom-battmgr"
+            and bool(self._settings.get("charge_limit_enabled"))
+            and last.get("action") == "set" and last.get("ok") is False
+            and last.get("requested") == self._settings.get("charge_limit_percent")
+        )
+
     def _charge_limit_state(self) -> dict:
         lo, hi = self._charge_limit.range()
         supported = bool(self._charge_limit.supported)
@@ -10756,6 +10880,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         firmware_mode = getattr(self._charge_limit, "active", None)
         return {
             "backend": getattr(self._charge_limit, "name", "unsupported"),
+            "limit_unconfirmed": self._charge_limit_unconfirmed() and self._module_enabled("chargeLimit"),
             "firmware_mode": firmware_mode() if callable(firmware_mode) else None,
             "supported": supported,
             "adjustable": self._charge_limit.adjustable,
@@ -12564,6 +12689,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ownership.set_context(current)
             self._advance_tdp_generation()
         previous = getattr(self, "_current_appid", None)
+        self._game_power_peak = {}
         self._current_appid = current
         self._current_appid_at = time.monotonic()
         self._track_game_session(previous, current, launch)
@@ -13732,19 +13858,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Enable/disable the charge cap and set its threshold. Persists, applies via
         readback, and returns the resulting charge_limit block."""
         self._init()
+        forget = not enabled and self._charge_limit_unconfirmed()
         self._clear_charge_limit_full_once()
         generation = self._cancel_charge_limit_reconcile(
             "new_intent",
-            preserve_candidate=not getattr(self, "_shutting_down", False),
+            preserve_candidate=not forget and not getattr(self, "_shutting_down", False),
         )
         lo, hi = self._charge_limit.range()
         percent = max(lo, min(hi, int(percent)))
         self._settings["charge_limit_enabled"] = bool(enabled)
         self._settings["charge_limit_percent"] = percent
-        self._settings["charge_limit_chosen"] = True
+        self._settings["charge_limit_chosen"] = not forget
         self._save()
-        if not self._module_enabled("chargeLimit"):
-            self._publish_charge_limit_handoff(generation)
+        if forget or not self._module_enabled("chargeLimit"):
+            self._publish_charge_limit_handoff(generation, "limit_forgotten" if forget else "module_disabled")
             return self._charge_limit_state()
         apply_task = asyncio.create_task(
             self._apply_charge_limit_intent(generation)
@@ -13990,9 +14117,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
-            if not follow and not self._color.has_game(appid):
-                self._color.create_game_from_global(appid)
-            self._color.set_follow_global(appid, bool(follow))
+
+            def select_profile():
+                if not follow and not self._color.has_game(appid):
+                    self._color.create_game_from_global(appid)
+                else:
+                    self._color.set_follow_global(appid, bool(follow))
+
+            # Serialize profile ownership with the HDR confirmation that can activate it.
+            await self._offload_call(select_profile)
+            self._reapply_hdr()
             self._reapply_color()
         return await self._offload_call(self._color_state)
 
@@ -14213,36 +14347,92 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "follows_global": self._color.is_following_global(self._current_appid),
         }
 
-    def _reapply_hdr(self) -> None:
-        # Gate on the effective per-game HDR (skips a no-op executor hop on the common
-        # path); the supported probe (may spawn gamescopectl) runs off-loop below.
-        if self._color.hdr(self._current_appid):
-            self._offload(self._reapply_hdr_sync)
+    def _schedule_hdr_retry(self, appid, enabled, retries=2):
+        if not retries or appid != self._current_appid:
+            return
 
-    def _reapply_hdr_sync(self) -> None:
-        """Re-assert HDR ON (never force a supported panel OUT of an HDR mode set
-        elsewhere, e.g. Steam's own toggle)."""
+        def retry():
+            if appid == self._current_appid and self._color.hdr(appid) == enabled:
+                self._reapply_hdr(retries - 1)
+                self._reapply_color()
+
+        asyncio.get_running_loop().call_later(2, retry)
+
+    def _reapply_hdr(self, retries=2) -> None:
+        if not self._device.hdr:
+            return
+        current = self._current_appid
+        pending = None
+
+        def apply():
+            nonlocal pending
+            pending = self._reapply_hdr_sync()
+
+        def done():
+            if pending is not None:
+                self._schedule_hdr_retry(current, pending, retries)
+
+        self._offload(apply, done)
+
+    def _reapply_hdr_sync(self, explicit_appid=_RPC_CONTEXT_UNSET) -> bool | None:
+        """Return the requested output mode only if a temporary transition needs retrying."""
         try:
-            if self._hdr_supported() and self._color.hdr(self._current_appid):
-                ok = self._hdr_backend.set_enabled(True)
-                self._log_display_transition("hdr", ok=ok is not False, enabled=True)
+            with self._hdr_lock:
+                current = self._current_appid
+                enabled = self._color.hdr(current)
+                temporary = current is not None and not self._color.hdr(None)
+                ok = None
+                if self._hdr_supported():
+                    ok = self._hdr_backend.reconcile(
+                        enabled, explicit=explicit_appid == current, temporary=temporary,
+                    )
+                    if ok is not None:
+                        self._log_display_transition("hdr", ok=ok, enabled=enabled)
+                if enabled and temporary and not ok:
+                    return True
+                if not enabled and self._hdr_backend.restore_pending:
+                    return False
         except Exception as error:  # noqa: BLE001
             self._log_display_transition("hdr", ok=False, error=type(error).__name__)
+        return None
 
     async def get_hdr_state(self) -> dict:
         self._init()
         return await self._offload_call(self._hdr_state)
 
     async def set_hdr(self, patch: dict, scope: str = "global", appid=None) -> dict:
-        """Turn HDR on/off for a scope and apply at once (an explicit toggle applies both
-        states, unlike the resume re-assert which only re-asserts ON)."""
+        """Apply an explicit HDR choice, even when Panel did not enable HDR."""
         self._init()
         p = patch if isinstance(patch, dict) else {}
-        if "enabled" in p:
-            self._color.set_hdr(scope, bool(p["enabled"]), appid=appid)
-        enabled = self._color.hdr(self._current_appid)
-        # Off-loop: set_enabled spawns gamescopectl (a no-op when gamescope is absent).
-        self._offload(lambda: self._hdr_backend.set_enabled(enabled))
+        current = self._current_appid
+        if "enabled" not in p:
+            return await self._offload_call(self._hdr_state)
+        enabled = bool(p["enabled"])
+
+        def persist_and_apply():
+            if scope == "game" and current is not None and str(appid) == current and enabled:
+                with self._hdr_lock:
+                    if self._current_appid != current or not self._hdr_supported():
+                        return
+                    ok = self._hdr_backend.reconcile(
+                        True, explicit=True, temporary=not self._color.hdr(None),
+                    )
+                    self._log_display_transition("hdr", ok=ok, enabled=True)
+                    if ok:
+                        self._color.set_hdr(scope, True, appid=appid)
+                    elif not self._color.hdr(current):
+                        # The toggle stays off. Cancel a write whose scanout was lost.
+                        self._hdr_backend.reconcile(False)
+                        if self._hdr_backend.restore_pending:
+                            return False
+                return
+            self._color.set_hdr(scope, enabled, appid=appid)
+            if scope != "game" or str(appid) == self._current_appid:
+                return self._reapply_hdr_sync(current)
+
+        pending = await self._offload_call(persist_and_apply)
+        if pending is not None:
+            self._schedule_hdr_retry(current, pending)
         # Then re-assert the color look — gamescope can drop the loaded LUT on a mode switch.
         self._reapply_color()
         return await self._offload_call(self._hdr_state)
@@ -15959,9 +16149,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except Exception:  # noqa: BLE001
             pass
 
+    def _release_game_hdr(self) -> None:
+        lock = getattr(self, "_hdr_lock", None)
+        if lock is not None and lock.acquire(blocking=False):
+            try:
+                self._hdr_backend.reconcile(False)
+            except Exception:
+                decky.logger.warning("Could not release game HDR")
+            finally:
+                lock.release()
+
     def _restore_color_safe(self) -> None:
-        """Clear any applied color LUT (back to the panel's native look) so a
-        disabled/uninstalled plugin leaves no lingering color. Guarded."""
+        """Clear any applied color LUT when Panel is disabled or uninstalled."""
         try:
             cb = getattr(self, "_color_backend", None)
             if cb is not None and cb.supported:
@@ -16582,6 +16781,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._start_auto_loop()
             self._start_audio_loop()
             self._start_support_watch()
+            self._start_legion_controller_recovery()
             self._start_engine_updates()
             # Built off the loop: it reads the catalog, the library and the pet from disk.
             await asyncio.to_thread(self._pixel_runtime)
@@ -16606,12 +16806,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
 
         decky.logger.info("Shutdown stage unload:begin")
-        self._stop_pulse()
-        self._prepare_shutdown()
+        self._shutdown_hardware("unload")
         stage("prepared")
-        # A frozen game never outlives Panel.
-        if getattr(self, "_freezer", None) is not None:
-            self._freezer.resume()
         if getattr(self, "_screen_sleep", None) is not None:
             if self._eco_watch_task is not None:
                 self._eco_watch_task.cancel()
@@ -16623,18 +16819,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         stage("accessories")
         await self._stop_remote_access()
         stage("remote")
-        try:
-            drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
-            if drained:
-                decky.logger.info("Shutdown stage unload:drained")
-                self._perform_shutdown_handoff("unload")
-                self._shutdown_apply_executor()
-            else:
-                decky.logger.warning("Shutdown stage unload:drain-timeout")
-                self._handoff_after_drain_timeout("unload")
-        finally:
-            self._shutdown_controller_action_executor()
-            self._finish_theme_shutdown_sync()
         await self._stop_steam_inventory_compat()
         stage("inventory")
         decky.logger.info("Panel de Control unloaded")
@@ -17044,6 +17228,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._cancel_charge_limit_reconcile("shutdown")
         self._stop_charge_limit_full_once_monitor()
         self._shutting_down = True
+        if task := getattr(self, "_controller_boot_task", None):
+            task.cancel()
         if not getattr(self, "_hud_shutdown", False):
             self._hud_shutdown = True
             self._hud_generation = int(getattr(self, "_hud_generation", 0)) + 1
@@ -17137,6 +17323,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             power_status,
         )
 
+        # HDR readback may stall when Gamescope is exiting. Restore cooling and power first.
+        if not preserve_recovery:
+            self._release_game_hdr()
+
     def _defer_shutdown_handoff(self, stage: str, remove_fan_conf: bool = False) -> bool:
         executor = getattr(self, "_apply_executor", None)
         if executor is None:
@@ -17178,6 +17368,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._apply_executor = None
 
     def _shutdown_controller_action_executor(self) -> None:
+        backend = getattr(self, "_controller_backend", None)
+        if isinstance(backend, controller_factory.DeckBackend):
+            closer = threading.Thread(target=backend.close, daemon=True)
+            closer.start()
+            closer.join(timeout=1.5)
+            if closer.is_alive():
+                decky.logger.warning("Deck shortcut shutdown still pending")
         executor = getattr(self, "_controller_action_executor", None)
         if executor is not None:
             try:
@@ -17210,23 +17407,32 @@ class Plugin(AmbientRpc, HudV2Rpc):
             ex.shutdown(wait=True)
             self._theme_executor = None
 
-    async def _uninstall(self) -> None:
-        decky.logger.info("Shutdown stage uninstall:begin")
+    def _shutdown_hardware(self, stage: str) -> None:
+        """Decky can stop the event loop at the first suspension."""
         self._stop_pulse()
         self._prepare_shutdown()
-        await self._stop_pixel()
+        uninstall = stage == "uninstall"
         try:
+            if getattr(self, "_freezer", None) is not None:
+                self._freezer.resume()
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
-                decky.logger.info("Shutdown stage uninstall:drained")
-                self._perform_shutdown_handoff("uninstall")
-                fan_expose.remove_conf()
+                decky.logger.info("Shutdown stage %s:drained", stage)
+                self._perform_shutdown_handoff(stage)
+                if uninstall:
+                    fan_expose.remove_conf()
                 self._shutdown_apply_executor()
             else:
-                decky.logger.warning("Shutdown stage uninstall:drain-timeout")
-                self._handoff_after_drain_timeout("uninstall", remove_fan_conf=True)
+                decky.logger.warning("Shutdown stage %s:drain-timeout", stage)
+                self._handoff_after_drain_timeout(stage, remove_fan_conf=uninstall)
         finally:
+            self._shutdown_controller_action_executor()
             self._finish_theme_shutdown_sync()
+
+    async def _uninstall(self) -> None:
+        decky.logger.info("Shutdown stage uninstall:begin")
+        self._shutdown_hardware("uninstall")
+        await self._stop_pixel()
         await self._stop_steam_inventory_compat()
         decky.logger.info("Panel de Control uninstalled")
         self._stop_journal()

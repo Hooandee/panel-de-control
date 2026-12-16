@@ -1524,6 +1524,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
                     "brightness": {
                         "subscribe_available": False,
                         "set_available": True,
+                        "adaptive": True,
                     },
                 },
                 "qam": {
@@ -1574,6 +1575,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
         "brightness": {
             "subscribe_available": False,
             "set_available": True,
+            "adaptive": True,
         },
     }
     assert {"supported", "probe_detail", "wayland_display", "last_apply"} <= (
@@ -2497,6 +2499,34 @@ def overshoot_logs(plugin):
         for args in plugin._test_logs["info"]
         if args and args[0] == "TDP overshoot %s"
     ]
+
+
+def test_ally_x_game_peak_survives_opening_panel_but_not_game_exit(plugin):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend, watts=30)
+    plugin._current_appid = "2417610"
+    plugin._power_reader.apu_power_source = lambda: True
+    plugin._power_reader.read_watts = lambda: 47.6
+    plugin._tdp_guard_tick(now=10.0)
+    plugin._ui_active = True
+    plugin._power_reader.read_watts = lambda: 49.5
+    plugin._tdp_guard_tick(now=12.0)
+    plugin._power_reader.read_watts = lambda: 30.1
+    power = asyncio.run(plugin.get_power_draw())
+    assert power["watts"] == 30.1
+    assert power["game_peak"] == {"appid": "2417610", "watts": 47.6, "pl1": 30}
+    plugin._set_current_appid(None)
+    plugin._set_current_appid("2417610")
+    assert "game_peak" not in asyncio.run(plugin.get_power_draw())
+
+
+def test_game_peak_rejects_an_ambiguous_gpu_sensor(plugin):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend, watts=30)
+    plugin._power_reader.apu_power_source = lambda: False
+    plugin._power_reader.read_watts = lambda: 47.6
+    plugin._tdp_guard_tick(now=10.0)
+    assert "game_peak" not in asyncio.run(plugin.get_power_draw())
 
 
 def test_in_sync_rails_with_normal_draw_never_add_writes(plugin):
