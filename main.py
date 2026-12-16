@@ -16793,10 +16793,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         power = await self.get_power_draw()
         fans = await self.get_fan_state()
         cpu_c, gpu_c = extract_cpu_gpu_temps(fans)
-        rpm = next(
-            (fan.get("rpm") for fan in (fans.get("fans") or []) if isinstance(fan, dict)),
-            None,
-        )
+        rpms = [fan.get("rpm") for fan in (fans.get("fans") or []) if isinstance(fan, dict)]
         try:
             battery = await asyncio.to_thread(self._battery.read) or {}
         except Exception:  # noqa: BLE001
@@ -16812,7 +16809,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "gpu_busy": power.get("gpu_busy"),
             "cpu_c": cpu_c,
             "gpu_c": gpu_c,
-            "rpm": rpm,
+            "rpm": rpms[0] if rpms else None,
+            "fan_rpms": rpms,
             "bat": battery.get("percent"),
             "energy_now_mwh": battery.get("energy_now_mwh"),
             "battery_status": battery.get("status"),
