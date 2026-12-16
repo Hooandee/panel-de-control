@@ -476,17 +476,21 @@ class Lsfg:
             if backup.exists() and any(backup.iterdir()):
                 raise LsfgError("lsfg_conflict")
             backup.mkdir(parents=True, exist_ok=True)
-            moved = []
-            for path in [*(() if self.arm else (self.local / f for f in LAYER_FILES)), self.config_path]:
-                if path.is_file():
-                    relative = path.relative_to(self.home).as_posix()
-                    (backup / relative).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(path), str(backup / relative))
-                    moved.append(relative)
-            data["foreign_backup"] = {"dir": str(backup), "items": moved}
-            data["files"] = {name: digest for name, digest in data["files"].items()
-                             if (Path(".local") / name).as_posix() not in moved}
-            self._save(data)
+            paths = [] if self.arm else [self.local / name for name in LAYER_FILES]
+            paths.append(self.config_path)
+            items = [path.relative_to(self.home).as_posix() for path in paths if path.is_file()]
+            retained = {name: digest for name, digest in data["files"].items()
+                        if (Path(".local") / name).as_posix() not in items}
+            self._save({**data, "files": retained, "foreign_backup": {"dir": str(backup), "items": items}})
+            try:
+                for relative in items:
+                    target = backup / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(self.home / relative), str(target))
+            except OSError:
+                if not self.restore_foreign()["foreign_backup"]:
+                    self._save(data)
+                raise
             return self.status()
 
     def switch_to_foreign(self) -> dict:

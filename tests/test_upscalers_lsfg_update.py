@@ -207,6 +207,23 @@ def test_partial_restore_never_overwrites_the_users_backup(installed):
     assert engine.config_path.read_bytes() == original
 
 
+def test_failed_foreign_adoption_restores_originals_and_allows_retry(installed):
+    engine, _ = installed
+    engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
+    before = snapshot(engine)
+    move = lsfg.shutil.move
+
+    def fail_second(source, target):
+        if source == str(engine.local / lsfg.LAYER_FILES[1]):
+            raise OSError('disk error')
+        return move(source, target)
+
+    with patch.object(lsfg.shutil, 'move', side_effect=fail_second), pytest.raises(OSError):
+        engine.adopt_foreign()
+    assert snapshot(engine) == before
+    assert engine.adopt_foreign()['foreign_backup']
+
+
 def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
     engine, new = installed
     with pytest.raises(lsfg.LsfgError, match='lsfg_no_backup'):

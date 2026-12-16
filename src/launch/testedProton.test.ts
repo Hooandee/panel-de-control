@@ -15,13 +15,32 @@ it("confirms a per-game override and restores automatic only while Panel owns it
   try {
     expect(await changeTestedProton(1174180, tool, false)).toMatchObject({ compatName: tool, compatPriority: 250 });
     expect(assignedProton(1174180)).toBe(tool);
-    selected = "GE-Proton";
-    expect(await changeTestedProton(1174180, tool, true)).toBeNull();
-    expect(await changeTestedProton(1174180, tool, false)).toBeNull();
-    expect(specify).toHaveBeenCalledTimes(1);
-    selected = tool;
     expect(await changeTestedProton(1174180, tool, true)).toMatchObject({ compatPriority: 85 });
     expect(specify).toHaveBeenLastCalledWith(1174180, "");
     expect(assignedProton(1174180)).toBeFalsy();
+    await changeTestedProton(1174180, tool, false);
+    selected = "GE-Proton";
+    expect(await changeTestedProton(1174180, tool, true)).toBeNull();
+    expect(await changeTestedProton(1174180, tool, false)).toBeNull();
+    selected = tool;
+    expect(await changeTestedProton(1174180, tool, true)).toBeNull();
+    expect(specify).toHaveBeenCalledTimes(3);
+    expect(assignedProton(1174180)).toBeFalsy();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("never authorizes a Proton change from cached Steam details", async () => {
+  vi.useFakeTimers();
+  const specify = vi.fn();
+  vi.stubGlobal("SteamClient", { Apps: { SpecifyCompatTool: specify } });
+  vi.stubGlobal("appDetailsStore", { GetAppDetails: () => ({ strCompatToolName: "proton_11", nCompatToolPriority: 85 }) });
+  try {
+    const change = changeTestedProton(1174180, "proton_experimental", false);
+    await vi.runAllTimersAsync();
+    expect(await change).toBeNull();
+    expect(specify).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

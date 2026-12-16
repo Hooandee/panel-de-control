@@ -238,7 +238,7 @@ function detailsOf(d: {
 /** Read a game's launch options + compat tool together, preferring the details
  *  callback (fresh) over the often-empty/stale sync cache. Resolves NULL when
  *  nothing real could be read — callers must NOT treat that as an empty string. */
-export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDetails | null> {
+export function readAppDetails(appid: number, timeoutMs = 1200, allowCache = true): Promise<AppDetails | null> {
   return new Promise((resolve) => {
     let done = false;
     let unreg: { unregister?: () => void } | undefined;
@@ -253,14 +253,21 @@ export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDeta
       resolve(v);
     };
     try {
-      unreg = w.SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: Parameters<typeof detailsOf>[0]) =>
-        finish(detailsOf(d)),
-      );
+      unreg = w.SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: Parameters<typeof detailsOf>[0]) => {
+        if (done) return;
+        const details = detailsOf(d);
+        if (details.compatName && details.compatPriority != null) {
+          const assigned = assignedProton(appid);
+          if (assigned && (details.compatPriority !== 250 || details.compatName !== assigned)) rememberProton(appid, "");
+        }
+        finish(details);
+      });
       if (done) unreg?.unregister?.();
     } catch {
       /* ignore */
     }
     setTimeout(() => {
+      if (done || !allowCache) return finish(null);
       try {
         const d = w.appDetailsStore?.GetAppDetails?.(appid);
         finish(d ? detailsOf(d) : null);
@@ -291,14 +298,14 @@ function rememberProton(appid: number, tool: string) {
 export async function changeTestedProton(appid: number, tool: string, reset: boolean): Promise<AppDetails | null> {
   const apps = w.SteamClient?.Apps;
   if (!apps?.SpecifyCompatTool || !["proton_11", "proton_experimental"].includes(tool)) return null;
-  const before = await readAppDetails(appid);
+  const before = await readAppDetails(appid, 1200, false);
   if (!before?.compatName || before.compatPriority == null) return null;
   if (reset ? assignedProton(appid) !== tool || before.compatPriority !== 250 || before.compatName !== tool
     : before.compatPriority >= 250 || before.compatName === tool) return null;
   apps.SpecifyCompatTool(appid, reset ? "" : tool);
   for (const delay of [100, 400, 800, 1200]) {
     await new Promise(resolve => setTimeout(resolve, delay));
-    const after = await readAppDetails(appid);
+    const after = await readAppDetails(appid, 1200, false);
     if (after?.compatPriority != null && (reset ? after.compatPriority < 250
       : after.compatName === tool && after.compatPriority === 250)) {
       rememberProton(appid, reset ? "" : tool);
