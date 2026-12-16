@@ -481,6 +481,19 @@ it("keeps the DX12 instruction without repeating RDR2's game menu option", async
   expect(screen.getAllByText("up.input.activate")).toHaveLength(1);
 });
 
+it("shows the tested Proton on RDR2 but respects a manual selection", async () => {
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    tested_proton: { label: "Proton Experimental · 2026-12-09", tool: "proton_experimental", available: true } };
+  vi.mocked(readAppDetails).mockResolvedValue({ launch: "", compatName: "GE-Proton", compatDisplay: "GE-Proton", compatPriority: 250 });
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1174180 }} />); });
+    expect(screen.getByText(/up.proton.tested/)).toBeTruthy();
+    expect(screen.queryByText("up.proton.apply")).toBeNull();
+  } finally {
+    vi.mocked(readAppDetails).mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
+});
+
 it("guides RDR2 to DirectX 12 when the recipe declares it but the game configuration is unverified", async () => {
   state.detail = { analysis: { target: "/game", inputs: { fsr2: ["ffx_fsr2_api_dx12_x64.dll"] }, candidates: [] },
     history: [], install: null, recipe_info: { needs: [], game_config: true, game_config_matches: false } };

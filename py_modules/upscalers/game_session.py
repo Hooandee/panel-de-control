@@ -7,6 +7,8 @@ when Panel loaded, or a context set by a profile editor, is "attached" with no o
 import threading
 import time
 
+from . import proton_runtime
+
 SHORT_SESSION_S = 90
 PROBE_DELAYS_S = (5, 20)
 LAST_PROBE_EVERY_S = 30
@@ -31,7 +33,14 @@ def process_summary(table, appid, game_tree):
         name = process.name[:32]
         if name not in _QUIET and name not in names and len(names) < MAX_PROCESS_NAMES:
             names.append(name)
-    return {"reaper": reaper, "processes": len(tree), "names": names}
+    result = {"reaper": reaper, "processes": len(tree), "names": names}
+    for process in tree:
+        if process.name in ("python3", "python", "reaper"):
+            runtime = proton_runtime.from_command(process.argv)
+            if runtime:
+                result["proton"] = runtime
+                break
+    return result
 
 
 class GameSessions:

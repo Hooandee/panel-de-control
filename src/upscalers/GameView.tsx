@@ -19,7 +19,7 @@ import { useI18n } from "../i18n";
 import type { GameEntry } from "../launch/steamApi";
 import { activeDisplayResolution } from "../steam/performanceSettingsRuntime";
 import { hasMakoLeftover } from "./makoLeftover";
-import { readAppDetails } from "../launch/steamApi";
+import { assignedProton, changeTestedProton, readAppDetails } from "../launch/steamApi";
 import { getEnv, parse } from "../launch/compose";
 import { CATALOG, pillVisible } from "../launch/catalog";
 import type { GpuGen } from "../launch/proton";
@@ -227,6 +227,8 @@ export const GameView: FC<{
   const [foreignBusy, setForeignBusy] = useState(false);
   const foreignPending = useRef(false);
   const [compat, setCompat] = useState<string | null>(null);
+  const [compatPriority, setCompatPriority] = useState<number>();
+  const [protonBusy, setProtonBusy] = useState(false);
   const [launchTools, setLaunchTools] = useState<{ appid: number; names: string[] } | null>(null);
   useEffect(() => {
     let generation = 0;
@@ -236,6 +238,7 @@ export const GameView: FC<{
         if (current !== generation) return;
         const launch = details?.launch ?? "";
         setCompat(details?.compatName ?? "");
+        setCompatPriority(details?.compatPriority);
         setReshadeRedirected(!!getEnv(parse(launch, steamAppid), "RESHADE_BASE_PATH_OVERRIDE"));
         setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch, steamAppid) });
       }).catch(() => undefined);
@@ -257,6 +260,29 @@ export const GameView: FC<{
   const [compareClosed, setCompareClosed] = useState(false);
   const runningGame = useRunningGame();
   const gameRunning = runningGame?.liveAppid === game.liveAppid;
+  const testedProton = detail?.tested_proton;
+  const resetProton = !!testedProton && compat === testedProton.tool && compatPriority === 250 &&
+    assignedProton(game.liveAppid) === compat;
+  const switchProton = async () => {
+    if (!testedProton || gameRunning || protonBusy) return;
+    setProtonBusy(true);
+    try {
+      const after = await changeTestedProton(game.liveAppid, testedProton.tool, resetProton);
+      if (!after) {
+        const fresh = await readAppDetails(game.liveAppid);
+        setCompat(fresh?.compatName ?? "");
+        setCompatPriority(fresh?.compatPriority);
+        return setMessage(t("up.proton.error"));
+      }
+      setCompat(after.compatName);
+      setCompatPriority(after.compatPriority);
+      setMessage(null);
+    } catch {
+      setMessage(t("up.proton.error"));
+    } finally {
+      setProtonBusy(false);
+    }
+  };
   useEffect(() => {
     if (!gameRunning && savedForNextLaunch.has(appid)) {
       savedForNextLaunch.delete(appid);
@@ -829,6 +855,12 @@ export const GameView: FC<{
             <StatusLine
               title={t("up.state.none")}
             />
+          )}
+          {testedProton && <Note>{t("up.proton.tested", { version: testedProton.label })}</Note>}
+          {testedProton && !gameRunning && (resetProton || (testedProton.available && compat && compat !== testedProton.tool &&
+            compatPriority != null && compatPriority < 250)) && (
+            <Row><ActionButton label={t(resetProton ? "up.proton.reset" : "up.proton.apply")}
+              disabled={running || !!detail.updating || protonBusy} busy={protonBusy} onPress={() => void switchProton()} /></Row>
           )}
           {detail.auto_correction?.state === "exhausted" && <Note tone="warn">
             {t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkanExhausted" : "up.autoCorrection.exhausted")}

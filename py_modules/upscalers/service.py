@@ -1199,6 +1199,7 @@ class UpscalerService:
             **({"builds": catalog.describe(self.gpu, self.device, recipe, require_signed=required)} if required or catalog.has_luma_dependency(recipe) else {}),
             "appid": appid,
             "name": installed.name,
+            "tested_proton": diagnostics.proton_runtime.tested(self.home, installed),
             "updating": games.update_state(installed.state_flags),
             "shortcut": installed.shortcut,
             "native": installed.native,

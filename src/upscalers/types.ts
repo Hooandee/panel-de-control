@@ -178,6 +178,7 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  tested_proton?: { label: string; tool: string; available: boolean } | null;
   skyrim_upscaling?: { install_ready: boolean };
   auto_repair_attempt?: AutoRepairAttempt;
   auto_correction?: AutoCorrection;

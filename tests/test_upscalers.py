@@ -433,6 +433,12 @@ def test_analyze_picks_the_unity_player_over_anti_cheat_and_helper_exes(tmp_path
     assert "AntiCheatExpert/ACE-Service64.exe" not in [c["exe"] for c in result["candidates"]]
 
 
+def test_halo_protected_bootstrap_alone_is_not_a_graphics_target(tmp_path):
+    _write(tmp_path / "start_protected_game.exe", "MZ")
+    result = games.analyze(tmp_path)
+    assert result["anti_cheat"] and not result["target"]
+
+
 def test_analyze_breaks_a_tie_for_the_exe_that_creates_the_device(tmp_path, monkeypatch):
     # Elden Ring ships Unity extras (guide, artbook) whose _Data folder scores as much as the game exe.
     for extra in ("AdvGuide/ELDEN RING Adventure Guide", "ArtbookOST/ELDEN RING Digital Artbook & Soundtrack"):
@@ -946,10 +952,15 @@ def test_report_explains_an_install_from_the_bundle_alone(steam, fake_catalog, p
     future = time.time() + 5
     os.utime(log, (future, future))
     (target / "amdxcffx64.dll").write_bytes(b"tampered")
+    prefix = root / "steamapps/compatdata" / APPID
+    _write(prefix / "version", "11.0-100")
+    _write(prefix / "config_info", "11.0-100\n" + str(root / "steamapps/common/Proton 11.0/files/share/fonts") + "/\n")
+    _write(root / "steamapps/common/Proton 11.0/version", "1795447021 proton-11.0-3-x86_64\n")
 
     report = service.report()
     game_report = report["games"][0]
     assert game_report["steam"]["compat_tool"] == "proton_experimental"
+    assert game_report["proton_prefix"]["runtime"] == {"tool": "Proton 11.0", "build": "proton-11.0-3-x86_64"}
     assert "launch_options" not in game_report["steam"]
     assert game_report["steam"]["launch_diagnostics"]["command_placeholder"] is True
     assert game_report["steam"]["launch_diagnostics"]["dll_overrides"] == [{"name": "dxgi", "mode": "n,b"}]

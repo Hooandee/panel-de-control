@@ -217,18 +217,21 @@ export interface AppDetails {
   /** Proton compat tool id + human label ("" when native / none). */
   compatName: string;
   compatDisplay: string;
+  compatPriority?: number;
 }
 
 function detailsOf(d: {
   strLaunchOptions?: string;
   strCompatToolName?: string;
   strCompatToolDisplayName?: string;
+  nCompatToolPriority?: number;
 }): AppDetails {
   return {
     launch: d?.strLaunchOptions ?? "",
     ...(typeof d?.strLaunchOptions === "string" ? {} : { launchKnown: false as const }),
     compatName: d?.strCompatToolName ?? "",
     compatDisplay: d?.strCompatToolDisplayName ?? "",
+    compatPriority: d?.nCompatToolPriority,
   };
 }
 
@@ -266,6 +269,43 @@ export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDeta
       }
     }, timeoutMs);
   });
+}
+
+const protonAssignments = new Map<number, string>();
+
+export function assignedProton(appid: number): string | null {
+  const cached = protonAssignments.get(appid);
+  if (cached !== undefined) return cached;
+  try { return localStorage.getItem(`pdc.proton.${appid}`); } catch { return null; }
+}
+
+function rememberProton(appid: number, tool: string) {
+  protonAssignments.set(appid, tool);
+  try {
+    if (tool) localStorage.setItem(`pdc.proton.${appid}`, tool);
+    else localStorage.removeItem(`pdc.proton.${appid}`);
+  } catch { /* The in-memory receipt still survives closing the game view. */ }
+}
+
+/** Steam returns void. Only a fresh details callback can confirm the new mapping. */
+export async function changeTestedProton(appid: number, tool: string, reset: boolean): Promise<AppDetails | null> {
+  const apps = w.SteamClient?.Apps;
+  if (!apps?.SpecifyCompatTool || !["proton_11", "proton_experimental"].includes(tool)) return null;
+  const before = await readAppDetails(appid);
+  if (!before?.compatName || before.compatPriority == null) return null;
+  if (reset ? assignedProton(appid) !== tool || before.compatPriority !== 250 || before.compatName !== tool
+    : before.compatPriority >= 250 || before.compatName === tool) return null;
+  apps.SpecifyCompatTool(appid, reset ? "" : tool);
+  for (const delay of [100, 400, 800, 1200]) {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    const after = await readAppDetails(appid);
+    if (after?.compatPriority != null && (reset ? after.compatPriority < 250
+      : after.compatName === tool && after.compatPriority === 250)) {
+      rememberProton(appid, reset ? "" : tool);
+      return after;
+    }
+  }
+  return null;
 }
 
 /** Write a game's launch-options string. Non-Steam shortcuts have their own setter.

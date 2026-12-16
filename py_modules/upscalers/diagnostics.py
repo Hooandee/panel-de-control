@@ -11,7 +11,7 @@ from pathlib import Path
 
 from steam_cleaner import vdf
 
-from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe
+from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe, proton_runtime
 from .assets import sha256
 
 INI_KEYS = (
@@ -175,7 +175,9 @@ _OWNERSHIP = ((1, "subscribed"), (2, "free_license"), (4, "region_restricted"), 
 def steam_facts(facts: dict) -> dict:
     """What Steam said live about one game; launch options keep only their technical parts."""
     flags = facts.get("ownership_flags")
+    priority = facts.get("compat_priority")
     result = {
+        **({"compat_priority": priority} if type(priority) is int and 0 <= priority <= 255 else {}),
         "ownership": [name for bit, name in _OWNERSHIP if isinstance(flags, int) and not isinstance(flags, bool) and flags & bit],
         "owned_by_user": facts.get("owned_by_user") if isinstance(facts.get("owned_by_user"), bool) else None,
         "free": facts.get("free") if isinstance(facts.get("free"), bool) else None,
@@ -933,14 +935,17 @@ def game_files(installed, analysis: dict, owned: list[str]) -> dict:
 
 
 def proton_prefix(home: str, appid: str) -> dict:
-    """The Proton that last ran this game's prefix, as the prefix itself records it."""
+    """Prefix format plus the currently installed runtime at its last recorded location."""
     for library in games.library_paths(home):
         compat = library / "steamapps/compatdata" / str(appid)
         try:
             version = (compat / "version").read_text(encoding="utf-8", errors="replace").strip().splitlines()[0][:60]
         except (OSError, IndexError):
             continue
-        return {"present": (compat / "pfx").is_dir(), "last_proton": version}
+        result = {"present": (compat / "pfx").is_dir(), "last_proton": version}
+        if runtime := proton_runtime.from_prefix(compat):
+            result["runtime"] = runtime
+        return result
     return {"present": False}
 
 

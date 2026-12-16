@@ -359,6 +359,36 @@ def test_the_last_process_sample_before_the_game_ends_is_kept():
     assert len(records) == 1 and pending == []
 
 
+def test_tested_proton_requires_both_game_and_runtime_build(tmp_path):
+    from dataclasses import replace
+
+    from upscalers import games, proton_runtime
+
+    root = tmp_path / '.local/share/Steam/steamapps/common/Proton - Experimental'
+    root.mkdir(parents=True)
+    (root / 'proton').touch()
+    game = games.Installed('1174180', 'RDR2', root.parent / 'RDR2', 4, build_id='13773296')
+    assert not proton_runtime.tested(str(tmp_path), game)['available']
+    (root / 'version').write_text('1796831738 experimental-11.0-20261209-x86_64\n')
+    assert proton_runtime.tested(str(tmp_path), game)['available']
+    assert proton_runtime.tested(str(tmp_path), replace(game, shortcut=True)) is None
+    assert proton_runtime.tested(str(tmp_path), replace(game, build_id='1')) is None
+    (root / 'version').write_text('1796831738 experimental-11.0-20261210-x86_64\n')
+    assert not proton_runtime.tested(str(tmp_path), game)['available']
+
+
+def test_real_proton_build_is_taken_from_the_game_tree_without_launch_arguments(tmp_path):
+    root = tmp_path / 'steamapps/common/Proton - Experimental'
+    root.mkdir(parents=True)
+    (root / 'version').write_text('1796831738 experimental-11.0-20261209-x86_64\n')
+    argv = ('reaper', 'SteamLaunch', 'AppId=1174180', '--', str(root / 'proton'), 'waitforexitandrun', 'private')
+    table = {10: gfc.Process(10, 1, 1000, 'reaper', 'S', 10, argv)}
+    sample = game_session.process_summary(table, '1174180', gfc.game_tree)
+    assert sample['proton'] == {'tool': 'Proton - Experimental', 'build': 'experimental-11.0-20261209-x86_64'}
+    assert 'private' not in str(sample) and str(tmp_path) not in str(sample)
+    assert 'proton' not in game_session.process_summary(table, '582010', gfc.game_tree)
+
+
 def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads():
     def process(pid, ppid, name, argv=()):
         return gfc.Process(pid=pid, ppid=ppid, uid=1000, name=name, state='S', start=pid, argv=tuple(argv))
