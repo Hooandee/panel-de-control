@@ -175,6 +175,11 @@
     "menuName": "AMD FSR 2.0",
     "requiresDx12Config": true,
     "profiles": {
+      "steam_deck_oled": {
+        "gpu": "rdna2",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_machine": {
         "gpu": "rdna3",
         "build": "fsr-4.1.1",
