@@ -685,6 +685,20 @@ it.each([
   vi.mocked(getUpscalerLaunchReceipt).mockResolvedValue(null);
 });
 
+it("clears a pending launch receipt when an update hides the mod card", async () => {
+  const { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } = await import("../api");
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null, eclipse: null };
+  vi.mocked(getUpscalerLaunchReceipt).mockResolvedValueOnce({
+    version: 1, pending: true, env: [], wrappers: { before: [], applied: [], added: [] },
+    recipe: { args: ["-dx12"], overrides: ["dxgi=n,b"], command: false },
+  });
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1790600 }} />); });
+  expect(setUpscalerLaunchReceipt).toHaveBeenCalledWith("1790600", "eclipse", {
+    version: 1, env: [], wrappers: { before: [], applied: [], added: [] },
+  });
+});
+
 it("starts the selected upscaler once EnhancedGraphics is installed from the direct download", async () => {
   const { setEclipseMod } = await import("../api");
   state.advancedRows = true;

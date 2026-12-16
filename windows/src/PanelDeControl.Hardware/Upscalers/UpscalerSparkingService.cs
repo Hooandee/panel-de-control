@@ -57,8 +57,6 @@ public sealed partial class UpscalerService
         }
     }
 
-    // Standalone mods have no InstalledUpscaler. Migrate once: after confirmation,
-    // reopening the game must not override a graphics API the player chose later.
     private async Task SyncSparkingLaunchAsync(UpscalerGameDetail? game)
     {
         var receipt = store.SparkingLaunch;
@@ -88,11 +86,7 @@ public sealed partial class UpscalerService
             }
             if (next != current)
             {
-                if (active && receipt != "pending")
-                {
-                    // An unconfirmed write can still have reached Steam.
-                    store.SparkingLaunch = "pending";
-                }
+                if (active && receipt != "pending") store.SparkingLaunch = "pending";
                 var write = await launchOptions.WriteAsync(id, next, false, CancellationToken.None).ConfigureAwait(false);
                 if (write.Outcome != SteamLaunchOptionsOutcome.Written)
                 {

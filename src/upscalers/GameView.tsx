@@ -53,8 +53,9 @@ import { ModelPicker } from "./ModelPicker";
 import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, skyrimInitialBuild, testedDefault } from "./testedDefaults";
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
-import { EclipseMod, standaloneName } from "./EclipseMod";
-import { markPendingReinstall, takePendingReinstall, updateImportAction } from "./userFileWatch";
+import { EclipseMod } from "./EclipseMod";
+import { recoverEclipse, standaloneName } from "./eclipseLaunch";
+import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -325,6 +326,10 @@ export const GameView: FC<{
 
   useEffect(() => onAutoRepairFinished((repairedAppid) => {
     if (repairedAppid === appid && mounted.current) void load(true);
+  }), [appid, load]);
+
+  useEffect(() => onUserFileWatch(event => {
+    if (event.appid === appid && event.type === "refresh") void load(true);
   }), [appid, load]);
 
   const [wikiUpdating, setWikiUpdating] = useState(false);
@@ -804,6 +809,11 @@ export const GameView: FC<{
   ].filter((line): line is string => !!line);
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
+  const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
+  useEffect(() => {
+    if (!modState || running || gameRunning || foreignBusy) return;
+    void recoverEclipse(appid, modState).catch(() => setMessage(t("up.error.mod_launch_conflict")));
+  }, [appid, modState, running, gameRunning, foreignBusy, t]);
   const subtitle = !detail || standalone ? null
     : detail.native ? null
     : playing ? t("up.sub.playing")

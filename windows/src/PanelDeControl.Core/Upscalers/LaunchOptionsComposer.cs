@@ -62,34 +62,25 @@ public static class LaunchOptionsComposer
         return new LaunchOptionsPlan(Serialize(parsed), added);
     }
 
-    /// <summary>Toggle one Steam game flag without reformatting the user's command or deleting later duplicates.</summary>
     public static string? ToggleFlag(string launch, string flag, bool enable)
     {
-        if (Parse(launch) is null)
-        {
-            return null;
-        }
+        var parsed = Parse(launch);
+        if (parsed is null || parsed.EnvAfter is not null) return null;
 
-        var tokens = Tokenize(launch).Tokens;
-        var suffix = tokens.IndexOf(Command) + 1;
         if (enable)
         {
-            if (flag == "-dx12" && tokens.Skip(suffix).Any(token =>
-                token.Trim('"').ToLowerInvariant() is "-dx11" or "-d3d11" or "-vulkan"))
-            {
-                return null;
-            }
-
-            return tokens.Skip(suffix).Any(token => string.Equals(token.Trim('"'), flag, StringComparison.OrdinalIgnoreCase))
-                ? launch : launch.Length == 0 ? flag : launch + " " + flag;
+            var flags = parsed.Suffix.Select(token => token.Trim('"').ToLowerInvariant()).ToList();
+            if (flag == "-dx12" && flags.Any(token => token is "-dx11" or "-d3d11" or "-vulkan")) return null;
+            if (flags.Contains(flag, StringComparer.OrdinalIgnoreCase)) return launch;
+            return launch.Length == 0 ? flag : launch + " " + flag;
         }
 
-        var offset = 0;
-        for (var index = 0; index < tokens.Count; index++)
+        var command = launch.IndexOf(Command, StringComparison.Ordinal);
+        var offset = command < 0 ? 0 : command + Command.Length;
+        foreach (var token in parsed.Suffix)
         {
-            var token = tokens[index];
             offset = launch.IndexOf(token, offset, StringComparison.Ordinal);
-            if (index >= suffix && token == flag)
+            if (token == flag)
             {
                 var start = offset > 0 && launch[offset - 1] == ' ' ? offset - 1 : offset;
                 var end = offset + flag.Length;

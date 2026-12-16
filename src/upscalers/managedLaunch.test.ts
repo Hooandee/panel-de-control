@@ -53,13 +53,19 @@ describe("managed launch receipt", () => {
     expect(state.launch).toBe('WINEDLLOVERRIDES="dinput8,version=n,b" gamemoderun %command% -windowed -novid');
   });
 
-  it.each(["-windowed", "%command% -dx12", 'WINEDLLOVERRIDES="dxgi=n,b" %command%'])("migrates Sparking once and restores %s", async original => {
+  it.each(["-windowed", "%command%", "%command% -dx12", '%command% "-DX12"', 'WINEDLLOVERRIDES="dxgi=n,b" %command%'])("migrates Sparking once and restores %s", async original => {
     state.launch = original;
     await recoverEclipse("1790600", "active");
     expect(state.launch).toContain('WINEDLLOVERRIDES="dxgi=n,b"');
-    expect(state.launch.match(/-dx12/g)).toHaveLength(1);
+    expect(state.launch.match(/-dx12/gi)).toHaveLength(1);
     await changeEclipse("1790600", null);
     expect(state.launch).toBe(original);
+  });
+
+  it("does not install over a quoted graphics API choice", async () => {
+    state.launch = '%command% "-DX11"';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.zip")).rejects.toThrow();
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
   });
 
   it("leaves a later graphics API choice alone on reopen and removal", async () => {

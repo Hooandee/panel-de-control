@@ -325,6 +325,23 @@ def test_config_write_reuses_stale_temporary_name_and_keeps_file_metadata(tmp_pa
     assert (after.st_uid, after.st_gid, after.st_mode) == (before.st_uid, before.st_gid, before.st_mode)
 
 
+def test_sparking_recovers_only_unmodified_settings_after_interruption(tmp_path):
+    path = tmp_path / game_config.SPARKING_SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text("[ScalabilityGroups]\nsg.ResolutionQuality=100\nsg.AntiAliasingQuality=0\n")
+    receipt = {}
+
+    def interrupt(before, managed):
+        receipt.update(path=before["path"], before=before["values"], managed=managed, pending=True)
+        raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        game_config.prepare_sparking(tmp_path, interrupt)
+    path.write_text(path.read_text().replace("=100", "=58"))
+    assert game_config.prepare_sparking(tmp_path, interrupt, receipt)
+    assert path.read_text() == "[ScalabilityGroups]\nsg.ResolutionQuality=58\nsg.AntiAliasingQuality=2\n"
+
+
 @pytest.mark.parametrize("scale,expected", [("58", "58"), ("75.000000", "100")])
 def test_sparking_only_changes_incompatible_settings_and_respects_later_edits(tmp_path, scale, expected):
     path = tmp_path / game_config.SPARKING_SETTINGS

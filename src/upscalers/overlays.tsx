@@ -12,6 +12,7 @@ import { readString, writeString } from "../system/pdcStorage";
 import { useRunningGame } from "../tdp/useRunningGame";
 import { theme } from "../theme";
 import { useGameInFront } from "./gameInFront";
+import { standaloneName } from "./eclipseLaunch";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
@@ -646,7 +647,8 @@ export const InGameBadge: FC = () => {
     refreshOverview(() => active).catch(() => {});
     return () => { active = false; };
   }, [running?.liveAppid]);
-  const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge || running?.liveAppid === 12210 || running?.liveAppid === 1790600);
+  const liveAppid = running ? String(running.liveAppid) : null;
+  const live_ = useOverlayLive(liveAppid, !!badge || !!(liveAppid && standaloneName(liveAppid)));
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
   const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";

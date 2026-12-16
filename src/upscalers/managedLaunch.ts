@@ -49,17 +49,20 @@ function intentReceipt(previous: LaunchReceipt | null, next: LaunchReceipt): Lau
 function recipePlan(launch: string, desired: LaunchChange | null, previous?: LaunchReceipt["recipe"]) {
   const parsed = parse(launch);
   if (parsed.malformed || parsed.envAfter) return null;
-  if (desired?.args?.length && parsed.suffix.some(arg => /^-(?:dx11|d3d11|vulkan)$/i.test(arg))) return null;
-  const args = previous?.args.filter(arg => parsed.suffix.filter(token => token === arg).length === 1);
+  const flags = parsed.suffix.map(token => token.replace(/^(['"])(.*)\1$/, "$2").toLowerCase());
+  if (desired?.args?.includes("-dx12") && flags.some(flag => ["-dx11", "-d3d11", "-vulkan"].includes(flag))) return null;
+  const removed = previous?.args.filter(arg => parsed.suffix.filter(token => token === arg).length === 1);
+  const args = desired?.args?.filter(arg => removed?.includes(arg) || !flags.includes(arg));
   const next = launchAfterJob(launch, desired
-    ? { ...desired, removed_args: args, removed_overrides: previous?.overrides }
-    : { ...previous, args }, desired ? "install" : "uninstall");
+    ? { ...desired, args, removed_args: removed, removed_overrides: previous?.overrides }
+    : { ...previous, args: removed }, desired ? "install" : "uninstall");
   if (!next) return null;
   const plan = planLaunchOverlay(next.value, {});
   if (!plan) return null;
   const command = previous?.command ?? parsed.hasCommand;
   if (desired) plan.receipt.recipe = { args: next.added, overrides: next.addedOverrides, command };
   else if (!command) plan.value = serialize({ ...parse(plan.value), hasCommand: false });
+  else if (!plan.value && parsed.hasCommand) plan.value = "%command%";
   return plan;
 }
 

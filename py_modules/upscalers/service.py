@@ -1333,15 +1333,15 @@ class UpscalerService:
                 del entry[key]
                 self._save()
             return
-        if receipt is not None:
+        if receipt is not None and not receipt.get("pending"):
             return
 
         def remember(before, changes):
-            entry[key] = {"path": before["path"], "before": before["values"], "managed": changes}
+            entry[key] = {"path": before["path"], "before": before["values"], "managed": changes, "pending": True}
             self._save()
 
-        if game_config.prepare_sparking(games.prefix_user(self.home, installed), remember) and key not in entry:
-            entry[key] = {}
+        if game_config.prepare_sparking(games.prefix_user(self.home, installed), remember, receipt):
+            entry.setdefault(key, {}).pop("pending", None)
             self._save()
 
     def remove_mod(self, appid: str) -> dict:

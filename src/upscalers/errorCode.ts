@@ -1,3 +1,12 @@
+export function modErrorKey(code: string, source: "mod" | "eclipse" = "mod") {
+  if (code === "game_running") return "up.engine.gameRunning";
+  if (["busy", "updating", "watch_expired", "mod_launch_conflict"].includes(code)) return `up.error.${code}`;
+  if (source === "eclipse") return "up.eclipse.failed";
+  if (["mod_unsafe_archive", "mod_too_large", "mod_too_many_files"].includes(code)) return "up.error.mod_unsafe";
+  return ["mod_password", "mod_password_wrong", "mod_conflict", "mod_layout"].includes(code)
+    ? `up.error.${code}` : "up.error.mod_unreadable";
+}
+
 // Decky raises backend errors with an empty message on some versions; the code
 // then only survives as the last line of the Python traceback.
 export function upscalerErrorCode(error: unknown): string {
