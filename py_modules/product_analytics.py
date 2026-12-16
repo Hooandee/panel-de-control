@@ -91,7 +91,8 @@ def _theme_context(root: Path, allowed: frozenset) -> dict:
 
 
 class Analytics:
-    def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None):
+    def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None,
+                 running_version: str | None = None):
         from device_profiles import ARM_DEVICE_TABLE, DEVICE_TABLE
 
         contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
@@ -108,7 +109,7 @@ class Analytics:
         self._theme_properties = {}
         self._refresh_at = 0
         self._properties = {
-            "distinct_id": identity, "support_ref": self.support_ref, "app_version": read_version(),
+            "distinct_id": identity, "support_ref": self.support_ref, "app_version": running_version or read_version(),
             "environment": "test" if os.getenv("PDC_ANALYTICS_TEST") == "1" else "production",
             "product": "panel_de_control", "platform": "linux", "surface": "decky",
             "device_profile": profile.key if profile else "other",
@@ -162,7 +163,8 @@ class Analytics:
             await self._send(batch)
 
 
-def start(directory: str, token: str, themes: Path | None = None, device: str | None = None) -> Analytics:
+def start(directory: str, token: str, themes: Path | None = None, device: str | None = None,
+          running_version: str | None = None) -> Analytics:
     import aiohttp
 
     tls = ssl_context()
@@ -193,4 +195,4 @@ def start(directory: str, token: str, themes: Path | None = None, device: str | 
                 if not 200 <= response.status < 300:
                     raise OSError("analytics rejected")
 
-    return Analytics(Path(directory), send, themes, device)
+    return Analytics(Path(directory), send, themes, device, running_version)

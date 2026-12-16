@@ -2332,11 +2332,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def check_update(self, force: bool = False) -> dict:
         self._init()
-        return await asyncio.to_thread(self_updater.check, force)
+        result = await asyncio.to_thread(self_updater.check, force)
+        if isinstance(result, dict):
+            if result.get("error") and not getattr(self, "_update_check_failed", False):
+                self._health_signal("panel_update_check_failed")
+            self._update_check_failed = bool(result.get("error"))
+        return result
 
     async def install_update(self) -> dict:
         self._init()
-        return await asyncio.to_thread(self_updater.install)
+        result = await asyncio.to_thread(self_updater.install)
+        if isinstance(result, dict) and result.get("message") != "no_asset":
+            self._health_signal("panel_update_staged" if result.get("ok") else "panel_update_install_failed")
+        return result
 
     async def restart_loader(self) -> None:
         # Fire-and-forget: restarts Decky to load the just-installed files.
@@ -2538,24 +2546,27 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Job completions and game sessions run on different worker threads.
         if self._analytics_loop is not None:
             try:
-                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal)
+                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal, time.time())
             except RuntimeError:
                 pass
 
-    def _queue_health(self, signal: str) -> None:
+    def _queue_health(self, signal: str, observed_at: float | None = None) -> None:
         if self._analytics_disabled or not self._analytics_loop:
             return
         if self._health_pending is None:
             self._health_pending = {}
             self._health_timer = self._analytics_loop.call_later(2, self._flush_health)
-        self._health_pending.setdefault(signal, time.time())
+        self._health_pending.setdefault(signal, observed_at if observed_at is not None else time.time())
+        if signal == "panel_update_staged" and self._health_timer:
+            self._health_timer.cancel()
+            self._flush_health()
 
     def _flush_health(self) -> None:
         self._health_timer = None
         if self._analytics_task is not None or not self._health_pending:
             return
         now = time.time()
-        events = [["health_signal", key, round((now - at) * 1000)] for key, at in self._health_pending.items()]
+        events = [["health_signal", key, round((now - at) * 1000)] for key, at in self._health_pending.items()][:32]
         self._health_pending = None
         self._queue_product_events(events)
 
@@ -2575,7 +2586,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         def load():
             from product_analytics import start
             return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token, self._themes_root(),
-                         getattr(getattr(self, "_device", None), "key", None))
+                         getattr(getattr(self, "_device", None), "key", None),
+                         getattr(self, "_running_version", None))
 
         try:
             if self._product_analytics is None:
@@ -2734,6 +2746,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "code": error.code, "theme_id": theme_id, "reason": reason}
         except theme_remote.ThemeRemoteError as error:
             decky.logger.warning("Remote theme prepare rejected (%s)", error.code)
+            if error.code == "publication_changed":
+                self._health_signal("theme_publication_changed")
             return {"ok": False, "code": error.code, "theme_id": theme_id}
         except Exception as error:  # noqa: BLE001
             decky.logger.error("Remote theme prepare failed: %s", type(error).__name__)
@@ -16301,6 +16315,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _record_audio_apply_failure(self, detail) -> None:
+        reason = detail.get("reason")
+        if not self._audio_apply_failures or reason != (self._audio_last_apply or {}).get("reason"):
+            if reason == "target_link_not_confirmed":
+                self._health_signal("audio_eq_link_unconfirmed")
+            elif reason == "target_link_retry_exhausted":
+                self._health_signal("audio_eq_link_exhausted")
+            elif reason != "service_restart_backoff":
+                self._health_signal("audio_eq_apply_failed")
         self._audio_last_apply = dict(detail)
         self._audio_apply_failures += 1
         if (
@@ -16329,6 +16351,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._record_audio_apply_failure(detail)
             else:
                 if self._audio_apply_failures:
+                    self._health_signal("audio_eq_reapplied")
                     self._log_audio_transition("recovered", failures=self._audio_apply_failures)
                 self._audio_apply_failures = 0
                 self._audio_runtime_expected = True
@@ -16960,22 +16983,28 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.error("Journal unavailable: %s", error)
             return
         journal.active = diary
-        self._loop_watchdog = journal.LoopWatchdog(diary)
+        self._loop_watchdog = journal.LoopWatchdog(diary, signal=self._health_signal)
         self._loop_watchdog_task = asyncio.get_running_loop().create_task(self._loop_watchdog.beat())
         self._loop_watchdog.start()
+        self._running_version = read_version()
         diary.write(
             "INFO",
             "session",
             "start",
-            version=read_version(),
+            version=self._running_version,
             decky=os.environ.get("DECKY_VERSION"),
         )
+
+        def on_unclean(end):
+            diary.write("WARNING", "session", "previous_unclean_end", **end)
+            self._health_signal("previous_unclean_reboot" if end.get("system_rebooted") else "previous_unclean_end")
+
         self._pulse = pulse.Pulse(
             diary.directory,
             context=self._pulse_context,
             recent=diary.latest,
             lifecycle=lambda: getattr(self, "_lifecycle_recent", None) or [],
-            on_unclean=lambda end: diary.write("WARNING", "session", "previous_unclean_end", **end),
+            on_unclean=on_unclean,
         )
         self._pulse.start()
 

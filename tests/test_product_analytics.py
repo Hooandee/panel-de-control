@@ -80,6 +80,17 @@ def test_export_contract(tmp_path):
     assert first["$geoip_disable"] is True
 
 
+def test_staged_files_are_not_an_observed_upgrade_until_restart(tmp_path, monkeypatch):
+    send = AsyncMock()
+    monkeypatch.setattr(analytics, "read_version", lambda: "0.111.1")
+    for running in ("0.111.0", "0.111.1"):
+        client = analytics.Analytics(tmp_path, send, running_version=running)
+        asyncio.run(client.deliver([["section_viewed", "home", 0]], 1700000000))
+    before, after = [call.args[0][0]["properties"] for call in send.await_args_list]
+    assert before["app_version"] == "0.111.0" and after["app_version"] == "0.111.1"
+    assert before["support_ref"] == after["support_ref"]
+
+
 def test_installation_survives_idle_and_restart_but_sessions_rotate(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)

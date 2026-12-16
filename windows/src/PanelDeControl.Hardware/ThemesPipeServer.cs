@@ -143,7 +143,9 @@ public sealed class ThemesController : IThemesController
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Response(engine.Status);
+            var response = Response(engine.Status);
+            response.ReadbackTimedOut = true;
+            return response;
         }
     }
 

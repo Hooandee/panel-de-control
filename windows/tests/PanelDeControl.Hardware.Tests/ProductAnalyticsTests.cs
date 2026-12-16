@@ -9,6 +9,38 @@ namespace PanelDeControl.Hardware.Tests;
 public sealed class ProductAnalyticsTests
 {
     [Fact]
+    public async Task AppliedPagesDoNotProveTheRuntimeMounted()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var received = new TaskCompletionSource<string>();
+            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            {
+                received.SetResult(JsonSerializer.Serialize(batch));
+                return Task.CompletedTask;
+            });
+            foreach (var (mounted, timeout) in new[] { (false, false), (true, false), (true, true) })
+            {
+                analytics.Observe(ThemesRequest.Get("themes"), new ThemesResponse
+                {
+                    Connection = ThemesConnection.Connected,
+                    ReadbackTimedOut = timeout,
+                    Themes = [new() { OfficialId = "hooandee-loop", InstalledVersion = "1", Enabled = true,
+                        PagesExpected = 4, PagesApplied = 4, RuntimeExpected = true, RuntimeMounted = mounted }],
+                });
+            }
+            using var batch = JsonDocument.Parse(await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(new[] { "runtime_pending", "applied", "readback_timeout" }, batch.RootElement.EnumerateArray()
+                .Select(e => e.GetProperty("properties").GetProperty("theme_state").GetString()));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task ReusesInstallationIdAndDistinguishesFailedUpdatesFromInstalls()
     {
         var root = Directory.CreateTempSubdirectory();

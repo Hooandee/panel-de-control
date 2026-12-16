@@ -11,7 +11,8 @@ namespace PanelDeControl.Hardware;
 internal sealed class ProductAnalytics(string directory, bool test, Func<List<object>, Task> send,
     Func<DeviceProfile?>? cachedProfile = null)
 {
-    private sealed record Item(DateTimeOffset Time, string Event, string Value, ThemeEntry[] Themes);
+    private sealed record Item(DateTimeOffset Time, string Event, string Value, ThemeEntry[] Themes,
+        ThemesConnection Connection, bool RuntimeError, bool ReadbackTimedOut);
     private readonly ConcurrentQueue<Item> pending = new();
     private ThemeEntry[] previous = [];
     private int draining;
@@ -85,9 +86,29 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
         };
         if (name is not null)
         {
-            pending.Enqueue(new(DateTimeOffset.UtcNow, name, value, response.Themes));
+            pending.Enqueue(new(DateTimeOffset.UtcNow, name, value, response.Themes,
+                response.Connection, response.RuntimeErrors is { Length: > 0 }, response.ReadbackTimedOut));
             Schedule();
         }
+    }
+
+    private static string ThemeState(Item item, ThemeEntry[] active)
+    {
+        if (item.ReadbackTimedOut) return "readback_timeout";
+        if (active.Length == 0) return "none";
+        if (item.Connection != ThemesConnection.Connected)
+        {
+            return item.Connection switch
+            {
+                ThemesConnection.RestartRequired => "restart_required",
+                ThemesConnection.WaitingForBigPicture => "waiting_big_picture",
+                ThemesConnection.DebuggingOff => "debugging_off",
+                _ => "steam_unavailable",
+            };
+        }
+        if (item.RuntimeError) return "host_error";
+        if (active.Any(t => t.PagesExpected == 0 || t.PagesApplied != t.PagesExpected)) return "pages_pending";
+        return active.All(t => t.Applied) ? "applied" : "runtime_pending";
     }
 
     private void Schedule()
@@ -124,6 +145,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 }
 
                 var installed = item.Themes.Where(t => t.Installed && Allowed("theme", t.OfficialId)).ToArray();
+                var active = installed.Where(t => t.Enabled).ToArray();
                 var properties = new Dictionary<string, object?>
                 {
                     ["distinct_id"] = identity, ["support_ref"] = supportRef, ["app_version"] = version,
@@ -134,7 +156,8 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                     ["$session_id"] = SessionAt(item.Time), [key.GetString()!] = item.Value,
                     ["themes_observed_at"] = item.Time,
                     ["installed_themes"] = installed.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
-                    ["active_themes"] = installed.Where(t => t.Enabled).Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
+                    ["active_themes"] = active.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
+                    ["theme_state"] = ThemeState(item, active),
                 };
                 batch.Add(new { @event = item.Event, uuid = Guid.NewGuid(), timestamp = item.Time, properties });
                 latest = properties;

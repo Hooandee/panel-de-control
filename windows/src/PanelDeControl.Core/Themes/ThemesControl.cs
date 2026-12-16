@@ -357,6 +357,9 @@ public sealed class ThemeEntry
 [DataContract]
 public sealed class ThemesResponse
 {
+    [IgnoreDataMember]
+    public bool ReadbackTimedOut { get; set; }
+
     [DataMember(Name = "status", Order = 1, IsRequired = true)]
     public ThemesResponseStatus Status { get; set; }
 

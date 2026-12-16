@@ -72,6 +72,25 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     assert "support_ref" not in report()
 
 
+def test_staged_update_flushes_before_restart_and_keeps_observation_time(Plugin, monkeypatch):
+    import time
+    from unittest.mock import Mock
+
+    async def exercise():
+        plugin = Plugin()
+        plugin._analytics_loop = asyncio.get_running_loop()
+        send = Mock()
+        monkeypatch.setattr(plugin, "_queue_product_events", send)
+        plugin._queue_health("loop_blocked", time.time() - 6)
+        plugin._queue_health("loop_recovered")
+        plugin._queue_health("panel_update_staged")
+        events = send.call_args.args[0]
+        assert [event[1] for event in events] == ["loop_blocked", "loop_recovered", "panel_update_staged"]
+        assert events[0][2] - events[1][2] >= 5999
+
+    asyncio.run(exercise())
+
+
 def test_health_during_send_is_bounded_and_keeps_navigation_session(Plugin, monkeypatch, tmp_path):
     import product_analytics
 
@@ -118,7 +137,7 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     release = threading.Event()
     started = threading.Event()
 
-    def blocked(directory, token, themes, device):
+    def blocked(directory, token, themes, device, running_version):
         started.set()
         assert release.wait(3)
         raise OSError("no access")
