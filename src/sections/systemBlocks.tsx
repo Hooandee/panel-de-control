@@ -21,6 +21,7 @@ import { useBrightness, useVolume } from "../system/useScalar";
 import { useBattery } from "../system/useBattery";
 import { useCpu } from "../system/useCpu";
 import { useEco } from "../system/useEco";
+import { noteManualBrightness } from "../system/ecoAmbient";
 import { useColores } from "../system/useColores";
 import { registerBlock } from "../customize/blocks";
 import { useLayout } from "../customize/store";
@@ -92,7 +93,10 @@ const BrightnessBlock: FC = () => {
         icon={<LuSun size={16} />}
         label={t("system.brightness")}
         percent={brightness.percent}
-        onChange={brightness.set}
+        onChange={(pct) => {
+          noteManualBrightness(pct);
+          brightness.set(pct);
+        }}
         disabled={!brightness.supported}
         loading={brightness.loading}
         unavailableLabel={t("system.unavailable")}

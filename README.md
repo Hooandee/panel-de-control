@@ -57,7 +57,8 @@ separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
 
 🔋 **Sistema.** Salud de la batería y límite de carga, CPU, frecuencia de la GPU, brillo y volumen
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
-pantalla apagada hasta que lo tocas.
+pantalla apagada hasta que lo tocas. Si ajustas el brillo en Panel al despertar, el Modo
+Descarga recuerda el nuevo nivel durante esa sesión.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias

@@ -42,7 +42,7 @@ vi.mock("./display", () => ({
   displayBrightness: { set: h.setBrightness, subscribe: (cb: (f: number) => void) => ((h.brightness = cb), () => {}) },
 }));
 
-import { setEcoActiveHint, startEcoAmbient } from "./ecoAmbient";
+import { noteManualBrightness, setEcoActiveHint, startEcoAmbient } from "./ecoAmbient";
 
 const state = (extra: Record<string, unknown> = {}) => ({
   enabled: true, wake_brightness: 40, screen_off: true, screen_asleep: false, ...extra,
@@ -328,6 +328,22 @@ describe("download mode screen", () => {
     h.steam(true);
     await tick(150);
     expect(h.setBrightness).toHaveBeenLastCalledWith(0.01);
+  });
+
+  it.each([52, 8])("keeps a manual change to %i%% after waking from 8% despite late dimming echoes", async (pct) => {
+    h.getEcoState.mockResolvedValue(state({ screen_off: false, wake_brightness: 8 }));
+    setEcoActiveHint(true, 8, false);
+    await goIdle();
+    h.raw();
+    expect(h.setBrightness).toHaveBeenLastCalledWith(0.08);
+    await tick(300);
+    noteManualBrightness(52);
+    noteManualBrightness(pct);
+    h.brightness(0);
+    h.brightness(0.08);
+    h.brightness(0.04);
+    setEcoActiveHint(false, 8, false);
+    expect(h.setBrightness).toHaveBeenLastCalledWith(pct / 100);
   });
 
   it("switches to panel power once it becomes available", async () => {

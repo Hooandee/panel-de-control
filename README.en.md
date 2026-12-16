@@ -59,7 +59,8 @@ and headphones, bass boost and volume leveling.
 
 🔋 **System.** Battery health and charge limit, CPU, GPU clock, exact brightness and volume, and a
 Download Mode that keeps your device grabbing games while using as little power as possible, with
-the screen off until you touch it.
+the screen off until you touch it. If you adjust brightness in Panel on wake, Download Mode
+remembers the new level for that session.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
