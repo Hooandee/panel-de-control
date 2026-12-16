@@ -835,6 +835,19 @@ def test_sysfs_snapshot_hwmon(tmp_path):
     assert chips["k10temp"] == ["temp1_label"]
 
 
+def test_snapshot_keeps_amd_temperatures_per_card(tmp_path):
+    for idx, values in enumerate(([48000], [53000, 76000, 72000])):
+        chip = tmp_path / "sys/class/hwmon" / f"hwmon{idx}"
+        _mk(str(chip / "name"), "amdgpu\n")
+        for n, value in enumerate(values, 1):
+            _mk(str(chip / f"temp{n}_label"), ("edge", "junction", "mem")[n - 1])
+            _mk(str(chip / f"temp{n}_input"), str(value))
+    chips = sysfs_snapshot(root=str(tmp_path))["hwmon"]
+    assert [c["temperatures_mc"] for c in chips] == [
+        {"edge": 48000}, {"edge": 53000, "junction": 76000, "mem": 72000},
+    ]
+
+
 def test_sysfs_snapshot_captures_deck_ppt_values_and_permissions(tmp_path):
     root = str(tmp_path)
     chip = os.path.join(root, "sys/class/hwmon/hwmon7")

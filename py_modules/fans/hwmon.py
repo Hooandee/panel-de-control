@@ -199,6 +199,8 @@ class FanReader:
         self._driving: list[tuple[str, str]] | None = None
 
     def set_desktop(self, enabled: bool) -> None:
+        if self._desktop != bool(enabled):
+            self.invalidate()
         self._desktop = bool(enabled)
         self._driving = None
 
@@ -235,6 +237,13 @@ class FanReader:
                 label = _read(os.path.join(d, f"temp{n}_label")) or f"{name or 'temp'} {n}".strip()
                 temps.append((inp, label))
             layout.append((name, fans, temps))
+        # A handheld APU exposes edge alone. Don't feed a separately cooled
+        # card's hotspot, memory or tachometer into the handheld's fan loop.
+        if not self._desktop:
+            apus = [row for row in layout if row[0] == "amdgpu" and not row[1]
+                    and len(row[2]) == 1 and row[2][0][1].lower() == "edge"]
+            if len(apus) == 1:
+                layout = [row for row in layout if row[0] != "amdgpu" or not row[1]]
         return layout
 
     def driving_temps(self) -> tuple[float | None, float | None] | None:

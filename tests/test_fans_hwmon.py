@@ -14,6 +14,28 @@ def _mk_chip(root, idx, name, files):
     return d
 
 
+def test_go2_external_gpu_does_not_drive_handheld_fans(tmp_path):
+    # PDC-ZPX2: one AMD sensor plus a second chip with three sensors and its own fan.
+    # Steam showed 48/53; the report only retained the collapsed 76, not its channel.
+    _mk_chip(tmp_path, 8, "k10temp", {"temp1_input": "51200"})
+    _mk_chip(tmp_path, 9, "amdgpu", {"temp1_label": "edge", "temp1_input": "48000"})
+    reader = FanReader(root=str(tmp_path), device_key="legion_go_2")
+    assert reader.driving_temps() == (51.2, 48)
+    _mk_chip(tmp_path, 10, "amdgpu", {
+        "temp1_label": "edge", "temp1_input": "53000",
+        "temp2_label": "junction", "temp2_input": "76000",
+        "temp3_label": "mem", "temp3_input": "72000",
+        "fan1_input": "951", "pwm1": "51",
+    })
+    assert extract_cpu_gpu_temps(reader.read()) == (51.2, 48)
+    assert reader.driving_temps() == (51.2, 48)
+    assert reader.fan_rpms() == []
+    reader.set_desktop(True)
+    assert {t["label"]: t["celsius"] for t in reader.read()["temps"]} == {
+        "CPU": 51.2, "GPU": 53, "GPU junction": 76, "VRAM": 72,
+    }
+
+
 def test_no_hwmon_is_unsupported(tmp_path):
     state = FanReader(root=str(tmp_path)).read()
     assert state["supported"] is False

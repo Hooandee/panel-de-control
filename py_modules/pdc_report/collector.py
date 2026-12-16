@@ -968,6 +968,13 @@ def _snap_hwmon(root: str) -> list[dict]:
             }
             if entry["name"] == "steamdeck_hwmon":
                 entry["battery_temp_c"] = deck_battery_temp_c(chip)
+            if entry["name"] == "amdgpu":
+                entry["temperatures_mc"] = {
+                    label: _read_int(os.path.join(chip, f"temp{n}_input"))
+                    for n in (1, 2, 3)
+                    if (label := read_str(os.path.join(chip, f"temp{n}_label")))
+                    in ("edge", "junction", "mem")
+                }
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes
