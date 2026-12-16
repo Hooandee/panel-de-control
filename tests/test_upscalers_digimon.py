@@ -5,7 +5,8 @@ from upscalers import auto_recipes, catalog, ini, recipe_catalog
 from upscalers.service import UpscalerError
 
 
-def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalog, proc, monkeypatch):
+@pytest.mark.parametrize('mode', ['0', '2'])
+def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalog, proc, monkeypatch, mode):
     # GFAD: no native temporal input. ReShade provides FFX, not the injector.
     appid = '1984270'
     name = 'Digimon Story Time Stranger'
@@ -45,11 +46,11 @@ def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalo
     config = (root / 'ReShade.ini').read_text()
     assert ini.read(config, 'DigimonDLSS.Upscaler') == '2'
     assert ini.read(config, 'DigimonDLSS.Mode') == '1'
-    _write(root / 'ReShade.ini', ini.apply(config, {'DigimonDLSS.Mode': '2', 'INPUT.KeyOverlay': '36,0,0,0'}))
+    _write(root / 'ReShade.ini', ini.apply(config, {'DigimonDLSS.Mode': mode, 'INPUT.KeyOverlay': '36,0,0,0'}))
     checkpoint = service.begin_scaler_transition(appid)
     service.install(appid, choice)
     service.finish_scaler_transition(appid, checkpoint['token'])
-    assert ini.read((root / 'ReShade.ini').read_text(), 'DigimonDLSS.Mode') == '2'
+    assert ini.read((root / 'ReShade.ini').read_text(), 'DigimonDLSS.Mode') == mode
     assert ini.read((root / 'ReShade.ini').read_text(), 'INPUT.KeyOverlay') == '36,0,0,0'
     manifest = root.parents[1] / f'appmanifest_{appid}.acf'
     manifest.write_text(manifest.read_text().replace('23514637', '23514638'))
@@ -58,6 +59,8 @@ def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalo
     assert (root / 'DigimonDLSS.addon64').is_file()
     manifest.write_text(manifest.read_text().replace('23514638', '23514637'))
     _write(root / 'DigimonDLSS.log', 'FSR dispatch 2 returned: ok')
+    with (root / 'ReShade.ini').open('a') as stream:
+        stream.write('\n[GENERAL]\nNoDebugInfo=1\n')
     checkpoint = service.begin_scaler_transition(appid)
     service.uninstall(appid)
     service.finish_scaler_transition(appid, checkpoint['token'])

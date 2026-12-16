@@ -2211,7 +2211,7 @@ class UpscalerService:
         with tempfile.TemporaryDirectory(prefix="recipe-", dir=self.cache.root) as prepared:
             try:
                 sources.update(auto_recipes.configured_sources(automatic, target, Path(prepared)))
-                if digimon_mode in ("2", "3"):
+                if digimon_mode in ("0", "2", "3"):
                     seed = sources["ReShade.ini"]
                     seed.write_text(ini.apply(seed.read_text(encoding="utf-8"), {"DigimonDLSS.Mode": digimon_mode}),
                                     encoding="utf-8")
@@ -3723,6 +3723,10 @@ class UpscalerService:
         except scaler_transition.TransitionError:
             final = False
         self._forget_mark(entry, install)
+        # A standalone removal inside a transition can still roll back from its checkpoint.
+        # Digimon's own ReShade seed otherwise survives once the addon rewrites it.
+        if "digimon-dlss" in (install.get("recipe_dependencies") or ()):
+            final = True
         kept = self._drop(install, installed.root if installed else Path(install["target"]), final,
                           preserve_skyrim=appid == skyrim.APPID and (installed is None or skyrim.applies_to(installed)))
         if install.get("launcher") and installed:
