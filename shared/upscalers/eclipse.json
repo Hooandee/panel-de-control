@@ -53,6 +53,7 @@
   "3751260": {
     "build": 26580083,
     "size": 145456291,
+    "requires_7zip": true,
     "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/The_Blood_of_Dawnwalker_v1.2.0_Graphics_Opt_Mod_22.11.2026.rar",
     "sha256": "49ff7eeb75d5b834240a65391e652837c414fda9adec6b6df3aefd62300b0c33",
     "package_root": "For Licence/Mod-Dyn-Res-On-60FPS/The Blood of Dawnwalker",
