@@ -40,6 +40,8 @@ portugués de Brasil y francés.
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
 que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
 el pico medido en la partida y el límite sostenido que había en ese momento.
+En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
+consumo medido cuando Panel identifica una única fuente de potencia de la APU.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.
