@@ -277,6 +277,22 @@ public sealed partial class UpscalerServiceTests
     }
 
     [Fact]
+    public async Task ResidentEvil4RefusesAnIncompleteUpscalerBeforeCreatingAJob()
+    {
+        AddGame("2050650", "RE4");
+        var service = Service();
+        var response = await Send(service, UpscalersRequest.Install("2050650", "fsr-3.1", null, null, true));
+        Assert.Equal("user_file_required", response.ErrorCode);
+        Assert.Null(service.Job);
+        var added = await Send(service, UpscalersRequest.AddUserFile("2050650", "puredark-upscaler-base",
+            Zip(Downloads, "UpscalerBasePlugin-502-1-1-2-1700000000.zip", ("PDPerfPlugin.dll", "test plugin")), true));
+        Assert.Equal(UpscalersResponseStatus.Ok, added.Status);
+        Assert.False(UpscalerModNeed.NeedsUpscalerBase(added.Game!.Recipe!.Dependencies));
+        Assert.Equal(UpscalersResponseStatus.Ok,
+            (await Send(service, UpscalersRequest.Install("2050650", "fsr-3.1", null, null, true))).Status);
+    }
+
+    [Fact]
     public async Task ResidentEvil4AsksForItsUserFileAndNeverForAMod()
     {
         AddGame("2050650", "RE4");

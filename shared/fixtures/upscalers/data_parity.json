@@ -2814,7 +2814,7 @@
     "name": "Resident Evil 4",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     },
     "anti_cheat": false,
     "signed_only": false
@@ -6750,7 +6750,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "refw-pdup-re4",
      "puredark-upscaler-base"

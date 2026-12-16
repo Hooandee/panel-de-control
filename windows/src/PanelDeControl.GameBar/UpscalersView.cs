@@ -1139,6 +1139,11 @@ public sealed partial class UpscalersView : UserControl
                 {
                     reason = "no_builds";
                 }
+                else if (UpscalerEngines.Current(detail, selectedBuild) == UpscalerEngines.OptiScaler
+                    && UpscalerModNeed.NeedsUpscalerBase(detail.Recipe?.Dependencies))
+                {
+                    reason = "user_file_required";
+                }
             }
         }
 
@@ -1152,6 +1157,10 @@ public sealed partial class UpscalersView : UserControl
         injectText.Text = detail?.Recipe?.Inject is { Length: > 0 } ? Localized("UpscalersInject") : string.Empty;
         inputHintText.Text = ActivationHint();
         hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
+        if (!jobRunning && reason == "user_file_required")
+        {
+            hintText.Text = $"UpscalerBasePlugin · {hintText.Text}";
+        }
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();
         RenderGameExtras();

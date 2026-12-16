@@ -528,6 +528,11 @@ public sealed partial class UpscalerService : IUpscalersController
         CancellationTokenSource cancel;
         lock (settingsLock)
         {
+            if (automatic?.Recipe.ReframeworkUpscaler == true && UpscalerModNeed.NeedsUpscalerBase(Dependencies(automatic.Recipe)))
+            {
+                throw new UpscalerException("user_file_required");
+            }
+
             if (!changeExe)
             {
                 selectedExe = store.Exe(appId);

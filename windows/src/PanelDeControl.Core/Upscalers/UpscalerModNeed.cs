@@ -5,6 +5,9 @@ namespace PanelDeControl.Core.Upscalers;
 /// <summary>The mod a recipe needs the user to bring, as the Linux game page names it.</summary>
 public static class UpscalerModNeed
 {
+    public static bool NeedsUpscalerBase(UpscalerDependencyStatus[]? dependencies) =>
+        dependencies?.Any(item => item.Id == "puredark-upscaler-base" && item.UserState is "missing" or "avoid") == true;
+
     private static readonly Regex Named = new(@"\(([^()]+)\)$", RegexOptions.CultureInvariant);
 
     /// <summary>The OptiScaler wiki names the mod in its page title: «Elden-Ring-(ERSS‐FG)» gives «ERSS-FG».</summary>

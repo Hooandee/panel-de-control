@@ -295,6 +295,11 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
+      },
+      "windows": {
+        "gpu": "rdna35",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
       }
     }
   },
