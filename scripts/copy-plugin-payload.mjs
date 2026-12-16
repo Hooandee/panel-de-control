@@ -51,6 +51,7 @@ function includePayloadPath(sourceRoot, sourcePath) {
     fail(`plugin payload symlink is not allowed: ${path}`);
   }
   const segments = path.split(sep);
+  if (segments[0] === "dist" && segments[1] === "windows") return false;
   if (segments.includes("__pycache__")) return false;
   if (DATA_DIRECTORIES.some((directory) => path === directory || path.startsWith(`${directory}${sep}`))
     && segments.some((segment) => segment.startsWith("."))) return false;
