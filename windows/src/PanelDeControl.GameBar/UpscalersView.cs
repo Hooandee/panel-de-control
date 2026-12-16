@@ -825,6 +825,10 @@ public sealed partial class UpscalersView : UserControl
         var shown = new List<UpscalerBuildEntry>();
         foreach (var build in builds.OrderByDescending(entry => entry.Supported))
         {
+            if (build.Id == "fsr-4.1.2-fp8" && !build.Supported)
+            {
+                continue;
+            }
             if (!build.Supported)
             {
                 if (gpuFamily.StartsWith("rdna", StringComparison.Ordinal))
@@ -845,7 +849,13 @@ public sealed partial class UpscalersView : UserControl
 
         foreach (var build in shown)
         {
-            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
+            var precision = build.Id switch
+            {
+                "fsr-4.1.2-fp8" or "fsr-4.1.2-dll" or "fsr-4.1.1-dll" => " FP8",
+                "fsr-4.1.1" when build.Version == "4.1.2" => " INT8",
+                _ => string.Empty,
+            };
+            var name = FamilyName(build.Family) + " " + build.Version + precision + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
             var note = new List<string>();
             if (build.Id == detail.Preferred)
             {

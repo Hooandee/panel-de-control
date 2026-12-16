@@ -29,7 +29,7 @@
     "rdna2": "fsr-4.1.2-beta",
     "rdna3": "fsr-4.1.1",
     "rdna35": "fsr-4.1.1",
-    "rdna4": "fsr-4.1.1",
+    "rdna4": "fsr-4.1.2-fp8",
     "intel": "xess"
   },
   "quality_ratios": {
@@ -727,6 +727,24 @@
       "legacy_replace": {
         "amd_fidelityfx_loader_dx12.dll": "fsr-4.1.2-dll-loader",
         "amd_fidelityfx_framegeneration_dx12.dll": "fsr-4.1.2-dll-framegeneration"
+      }
+    },
+    {
+      "id": "fsr-4.1.2-fp8",
+      "family": "fsr",
+      "version": "4.1.2",
+      "engine": "optiscaler",
+      "gpus": ["rdna4"],
+      "image": 3,
+      "cost": 2,
+      "archive": "optiscaler-10-nightly",
+      "extra_dir": "OptiScaler",
+      "ini": {
+        "Upscalers.Dx12Upscaler": "ffx",
+        "Upscalers.Dx11Upscaler": "ffx_12",
+        "Upscalers.VulkanUpscaler": "ffx_12",
+        "FSR.Fsr4GpuSupport": "1",
+        "FSR.UpscalerIndex": "0"
       }
     },
     {

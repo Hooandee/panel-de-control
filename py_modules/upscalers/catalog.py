@@ -320,10 +320,7 @@ def _nightly_ini(build: Build, gpu: str) -> dict[str, str]:
         values["FSR.UpscalerIndex"] = "1"
     elif build.id in ("fsr-4.1.1", "fsr-4.0.2c"):
         values["FSR.UpscalerIndex"] = "0"
-        if build.id == "fsr-4.1.1" and gpu == "rdna4":
-            values.pop("FSR.Fsr4GpuSupport", None)
-        else:
-            values["FSR.Fsr4GpuSupport"] = "2"
+        values["FSR.Fsr4GpuSupport"] = "2"
     return values
 
 
@@ -332,7 +329,7 @@ def native_vulkan_selector(build: Build, api: str | None, gpu: str, require_sign
         return None
     if build.id == "fsr-4.1.1" and build.archive == OPTISCALER_ARCHIVE:
         return "fsr31"
-    if build.archive == OPTISCALER_BETA and (build.id == "fsr-4.1.2-beta"
+    if build.archive == OPTISCALER_BETA and (build.id in ("fsr-4.1.2-beta", "fsr-4.1.2-fp8")
                                            or (build.id == "fsr-4.1.1" and build.version == "4.1.2")):
         return "ffx"
     return None

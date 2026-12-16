@@ -216,9 +216,10 @@ describe("per-game notices", () => {
 it("adds INT8 only to the 4.1.2 label of the stable OptiScaler build", () => {
   const stable = { id: "fsr-4.1.1", family: "fsr", version: "4.1.2" } as const;
   expect(buildLabel(stable)).toBe("FSR 4.1.2 INT8");
+  expect(buildLabel({ ...stable, id: "fsr-4.1.2-fp8" })).toBe("FSR 4.1.2 FP8");
   expect(badgeLabel(stable, null, stable.id, "4.1.2").full).toBe("FSR 4.1.2 INT8");
   expect(badgeLabel(stable, null, stable.id, "4.1.1").full).toBe("FSR 4.1.1");
   const dll = { ...stable, id: "fsr-4.1.2-dll" };
-  expect(buildLabel(dll)).toBe("FSR 4.1.2");
+  expect(buildLabel(dll)).toBe("FSR 4.1.2 FP8");
   expect(badgeLabel(dll, null, dll.id).full).toBe("FSR 4.1.2");
 });
