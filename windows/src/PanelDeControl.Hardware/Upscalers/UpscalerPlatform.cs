@@ -199,14 +199,48 @@ public sealed class SteamGames
 
     public IReadOnlyList<string> Roots() => roots();
 
-    public SteamApp? Find(string appId) => SteamLibrary.FindInstalled(fileSystem, Libraries(), appId);
+    public SteamApp? Find(string appId) => SteamLibrary.FindInstalled(fileSystem, Libraries(), appId)
+        ?? Shortcuts().FirstOrDefault(app => app.AppId == appId);
 
     /// <summary>Installed games only, as on Linux: whatever Steam files as a tool (runtimes, redistributables) is left out.</summary>
     public IReadOnlyList<SteamApp> All()
     {
         var apps = AllInstalled().Where(app => app.AppId != SteamworksRedistributablesAppId).ToList();
         var tools = Types(apps.Select(app => app.AppId));
-        return apps.Where(app => !(tools.TryGetValue(app.AppId, out var type) && type == SteamAppInfo.Tool)).ToList();
+        var result = apps.Where(app => !(tools.TryGetValue(app.AppId, out var type) && type == SteamAppInfo.Tool)).ToList();
+        var seen = new HashSet<string>(result.Select(app => app.AppId), StringComparer.Ordinal);
+        foreach (var shortcut in Shortcuts())
+        {
+            if (seen.Add(shortcut.AppId) && result.Count < MaximumGames)
+            {
+                result.Add(shortcut);
+            }
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<SteamApp> Shortcuts()
+    {
+        var games = new List<SteamApp>();
+        foreach (var root in roots())
+        {
+            foreach (var profile in fileSystem.List(Path.Combine(root, "userdata")))
+            {
+                if (!profile.IsDirectory || !profile.Name.All(char.IsDigit))
+                {
+                    continue;
+                }
+
+                using var stream = fileSystem.OpenRead(Path.Combine(root, "userdata", profile.Name, "config", "shortcuts.vdf"));
+                if (stream is not null)
+                {
+                    games.AddRange(SteamShortcuts.Read(stream, fileSystem.IsFile));
+                }
+            }
+        }
+
+        return games;
     }
 
     private IReadOnlyDictionary<string, string> Types(IEnumerable<string> appIds)

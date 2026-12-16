@@ -224,8 +224,14 @@ public sealed partial class UpscalerService : IUpscalersController
         var clockWatch = Stopwatch.StartNew();
         var rows = new List<UpscalerGameSummary>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var shortcutCount = 0;
         foreach (var app in steam.All())
         {
+            if (app.IsShortcut)
+            {
+                shortcutCount++;
+            }
+
             seen.Add(app.AppId);
             var row = Summary(app, images);
             if (row.State == UpscalerGameStates.None)
@@ -269,6 +275,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 Label = UpscalerLabel.Badge(data.Catalog, install),
             });
         }
+
+        log("upscalers.inventory", $"steam_libraries={libraries.Count} steam_games={seen.Count - shortcutCount} shortcuts={shortcutCount} missing_records={rows.Count - seen.Count}");
 
         return new UpscalersOverview
         {
@@ -863,7 +871,7 @@ public sealed partial class UpscalerService : IUpscalersController
             // Saved before Steam is touched: if the companion dies mid-write, a later removal still takes them out.
             install.AddedArgs = before.Union(plan.Added, StringComparer.Ordinal).ToList();
             store.SetInstall(appId, install, installedAt);
-            var written = await launchOptions.WriteAsync(id, plan.Value, false, CancellationToken.None).ConfigureAwait(false);
+            var written = await launchOptions.WriteAsync(id, plan.Value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false);
             if (written.Outcome != SteamLaunchOptionsOutcome.Written)
             {
                 // Unconfirmed may still have reached Steam: the union stays recorded so removal can take it out.
@@ -935,7 +943,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 // Saved with both tokens before Steam is touched, so a failed write still lets a later removal find the old one.
                 install.AddedArgs = added.Union(news, StringComparer.Ordinal).ToList();
                 store.SetInstall(appId, install, installedAt);
-                var written = await launchOptions.WriteAsync(id, plan.Value, false, CancellationToken.None).ConfigureAwait(false);
+                var written = await launchOptions.WriteAsync(id, plan.Value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false);
                 if (written.Outcome == SteamLaunchOptionsOutcome.Written)
                 {
                     install.AddedArgs = added.Where(arg => !olds.Contains(arg)).Union(news, StringComparer.Ordinal).ToList();
@@ -986,7 +994,7 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         return value == current
-            || (await launchOptions.WriteAsync(id, value, false, CancellationToken.None).ConfigureAwait(false)).Outcome == SteamLaunchOptionsOutcome.Written;
+            || (await launchOptions.WriteAsync(id, value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false)).Outcome == SteamLaunchOptionsOutcome.Written;
     }
 
     private UpscalerDependencyStatus[]? Dependencies(GameRecipe recipe)
@@ -1644,14 +1652,14 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private GameAnalysis Analyze(SteamApp app, string? exe, string? selectedExe)
     {
-        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, exe);
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, app.ShortcutExe ?? exe);
         return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
     }
 
     // The scan reads executables: it is kept per game until the folder or Steam's state changes.
     private GameAnalysis Scan(SteamApp app, GameRecipe? recipe, bool force = false)
     {
-        var stamp = Stamp(app) ^ (store.Exe(app.AppId) is { } chosen ? StringComparer.OrdinalIgnoreCase.GetHashCode(chosen) : 0);
+        var stamp = Stamp(app) ^ ((store.Exe(app.AppId) ?? app.ShortcutExe) is { } chosen ? StringComparer.OrdinalIgnoreCase.GetHashCode(chosen) : 0);
         lock (scanLock)
         {
             if (!force && scans.TryGetValue(app.AppId, out var cached) && cached.Stamp == stamp)
