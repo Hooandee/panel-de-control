@@ -5,6 +5,53 @@ import pytest
 from upscalers import eclipse, games, user_mods
 
 
+def test_rogue_trader_requires_initialized_prefix_and_keeps_user_mod_settings(tmp_path, monkeypatch):
+    root = tmp_path / "steamapps/common/Warhammer 40,000 Rogue Trader"
+    root.mkdir(parents=True)
+    (root / "WH40KRT.exe").write_bytes(b"steam")
+    game = games.Installed("2186680", "", root, 4, build_id="27392449")
+    store = eclipse.Store(tmp_path / "state")
+    archive = tmp_path / "EnhancedGraphics.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for member in ("Info.json", "EnhancedGraphics.dll", "EnhancedGraphics_Native.dll"):
+            out.writestr("EnhancedGraphics/" + member, b"mod")
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "sha256", eclipse.sha256(archive))
+    dll = tmp_path / "nvngx_dlss.dll"
+    dll.write_bytes(b"nvidia")
+    monkeypatch.setattr(eclipse, "_rogue_dlss", lambda directory: dll)
+    with pytest.raises(user_mods.ModError, match="layout"):
+        store.enable(game, archive)
+    manager = tmp_path / ("steamapps/compatdata/2186680/pfx/drive_c/users/steamuser/AppData/LocalLow/"
+                          "Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager")
+    manager.mkdir(parents=True)
+    (manager / "UnityModManager.dll").write_bytes(b"game")
+    mod = manager / "EnhancedGraphics"
+    mod.mkdir()
+    with pytest.raises(user_mods.ModError, match="conflict"):
+        store.enable(game, archive)
+    mod.rmdir()
+    store.enable(game, archive)
+    assert (mod / "nvngx_dlss.dll").read_bytes() == (root / "nvngx.dll").read_bytes() == b"nvidia"
+    assert (mod / "EnhancedGraphics.dll").read_bytes() == b"mod"
+    (mod / "Settings.xml").write_bytes(b"balanced")
+    (mod / "EnhancedGraphics.dll.8179.cache").write_bytes(b"mod")
+    assert store.status(game)["state"] == "active"
+    store.disable(game)
+    assert not mod.exists() and not (root / "nvngx.dll").exists()
+    store.enable(game, archive)
+    assert (mod / "Settings.xml").read_bytes() == b"balanced"
+    moved = tmp_path / "sd/steamapps/common" / root.name
+    moved.parent.mkdir(parents=True)
+    root.rename(moved)
+    store.disable(games.Installed("2186680", "", moved, 4, build_id=game.build_id))
+    assert not (moved / "nvngx.dll").exists() and not mod.exists()
+    moved.rename(root)
+    store.enable(game, archive)
+    (mod / "EnhancedGraphics.dll").write_bytes(b"user update")
+    store.disable(game)
+    assert (mod / "EnhancedGraphics.dll").read_bytes() == b"user update"
+
+
 def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_path, monkeypatch):
     root = tmp_path / "game"
     target = root / "SparkingZERO/Binaries/Win64"

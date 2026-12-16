@@ -53,7 +53,9 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
   };
   const inactive = mod.state === "off";
   const dbsz = appid === "1790600";
-  const label = dbsz ? t(inactive ? "up.activate" : "up.deactivate", { name: "DBSZ Upscaler 1.4.0" })
+  const rogue = appid === "2186680";
+  const name = dbsz ? "DBSZ Upscaler 1.4.0" : rogue ? "EnhancedGraphics 2.2" : null;
+  const label = name ? t(inactive ? "up.activate" : "up.deactivate", { name })
     : t(inactive ? "up.eclipse.enable" : "up.eclipse.disable");
   return <ListCard>
     <ListRow first label={label} on={!inactive} disabled={disabled || busy} busy={busy}
@@ -61,6 +63,7 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
       onPress={() => inactive ? setExpanded(!expanded) : void change(false)} />
     {dbsz && <Note>{t("params.contextMenu")}: WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12</Note>}
     {dbsz && <Note>F5: FSR 4 INT8 / {t("up.fg.title")}</Note>}
+    {rogue && <Note>Ctrl+F10 → EnhancedGraphics → DLSS</Note>}
     {inactive && (expanded || waiting) && <>
       {waiting
         ? <ListRow label={t("up.userFile.waiting")} detail={t("up.cancel")} spinner onPress={cancelUserFileWatch} />

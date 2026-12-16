@@ -391,7 +391,9 @@ export const GameView: FC<{
   const nativeVulkanAvailable = !!solution?.vulkan_native_available;
   const nativeVulkan = !!choice.vulkan_native && nativeVulkanAvailable;
   const nativeVulkanChanged = !!install?.options.vulkan_native !== nativeVulkan;
-  const qualityMode = qualityControl(detail, solution, sameBuild);
+  const enhancedGraphics = appid === "2186680" && detail?.eclipse?.state === "active";
+  const modQuality = enhancedGraphics && install?.options.quality == null;
+  const qualityMode: QualityControl = modQuality ? { mode: "game" } : qualityControl(detail, solution, sameBuild);
   const qualityChanged = qualityMode.mode === "panel" && install?.options.quality !== choice.quality;
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
     !== (choice.model ?? builds.find((build) => build.id === choice.build)?.models?.[0] ?? null);
@@ -417,7 +419,7 @@ export const GameView: FC<{
   const { optiscaler_release, ...scalerOptions } = choice;
   const scalerChoice = {
     ...scalerOptions,
-    ...(detail?.recipe_info?.game_fsr_mako ? { quality: null } : {}),
+    ...(detail?.recipe_info?.game_fsr_mako || modQuality ? { quality: null } : {}),
     vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
@@ -934,7 +936,7 @@ export const GameView: FC<{
           )}
           {!detail.analysis.target && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.error.no_exe")}</Notice>}
           {detail.updating && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(detail.updating === "running" ? "up.error.updating" : "up.error.update_pending")}</Notice>}
-          {detail.analysis.target && uses.length === 0 && !solution?.input_reconciled && !detail.recipe_info?.needs.includes("mod") && !detail.recipe_info?.user_files?.length && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.detect.noinputs")}</Notice>}
+          {detail.analysis.target && !enhancedGraphics && uses.length === 0 && !solution?.input_reconciled && !detail.recipe_info?.needs.includes("mod") && !detail.recipe_info?.user_files?.length && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.detect.noinputs")}</Notice>}
           {detail.recipe_info?.broken && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.broken")}</Notice>}
           {detail.recipe_info?.needs.filter((need) => !(need === "mod" && (detail.recipe_info?.user_files?.length || modCard))).filter((need) => need !== "luma" || (optiscalerRecipe && !detail.recipe_info?.luma_detected && !automaticLuma)).map((need) => <Notice key={need} icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.recipe.need.${need}`)}</Notice>)}
           {!spatial && selectedEngine === "optiscaler" && detail.recipe_info?.game_settings?.map((entry) => (

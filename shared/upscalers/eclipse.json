@@ -1,4 +1,11 @@
 {
+  "2186680": {
+    "build": 27392449,
+    "download_url": "https://github.com/BradyBrenot/RogueTrader_DLSS/releases/download/v2.2/EnhancedGraphics.zip",
+    "sha256": "26e2d42816f5b4ebec1b4f2a48b136b301385cb3dfc35b636c636565872c09c3",
+    "package_root": "EnhancedGraphics",
+    "files": ["EnhancedGraphics.dll", "EnhancedGraphics_Native.dll", "Info.json"]
+  },
   "1790600": {
     "page": "dragonballsparkingzero/mods/1551",
     "file_id": 3903,

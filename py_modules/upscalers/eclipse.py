@@ -12,12 +12,54 @@ from pathlib import Path, PurePosixPath
 from json_store import atomic_json_save
 from pdc_platform.host_env import clean_env
 from . import games, user_deps, user_mods
-from .assets import sha256
+from .assets import AssetCache, AssetError, sha256
+from .catalog import Asset
 
 CATALOG = user_mods._shared("eclipse.json")
 PACKS = {".pak", ".ucas", ".utoc"}
 DBSZ = "1790600"
 _DBSZ_INI = "Upscaler/Upscaler.ini"
+ROGUE = "2186680"
+_UMM = Path("compatdata/2186680/pfx/drive_c/users/steamuser/AppData/LocalLow/"
+            "Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager")
+_ENHANCED = _UMM / "EnhancedGraphics"
+_ROGUE_GAME = Path("common/Warhammer 40,000 Rogue Trader")
+
+
+def _mutable(appid, name):
+    return ((appid == DBSZ and name.endswith("/" + _DBSZ_INI))
+            or (appid == ROGUE and name == (_ENHANCED / "Settings.xml").as_posix()))
+
+
+def _rogue_dlss(directory):
+    asset = Asset("rogue-dlss", "nvngx_dlss.dll", "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
+                  58956912, ("https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/"
+                             "lib/Windows_x86_64/rel/nvngx_dlss.dll",))
+    try:
+        path = AssetCache(directory / "cache").ensure(asset, lambda _: None, lambda: False)
+    except AssetError as error:
+        raise user_mods.ModError("download") from error
+    if sha256(path) != asset.sha256:
+        raise user_mods.ModError("layout")
+    return path
+
+
+def _root(game):
+    root = game.root.resolve()
+    if game.appid != ROGUE:
+        return root
+    if game.manual_location or root.parts[-2:] != _ROGUE_GAME.parts or root.parent.parent.name.casefold() != "steamapps":
+        raise user_mods.ModError("layout")
+    return root.parent.parent
+
+
+def _check_rogue(root, game):
+    if (game.build_id != str(CATALOG[ROGUE]["build"]) or not _safe(root, _ROGUE_GAME / "WH40KRT.exe").is_file()
+            or not _safe(root, _UMM / "UnityModManager.dll").is_file()):
+        raise user_mods.ModError("layout")
+    for path in (_ENHANCED, _ROGUE_GAME / "nvngx.dll"):
+        if any(p.name.casefold() == path.name.casefold() for p in (root / path.parent).iterdir()):
+            raise user_mods.ModError("conflict")
 
 
 def _dbsz_target(root, game):
@@ -120,18 +162,18 @@ class Store:
         if not recipe or game.native or game.shortcut:
             return None
         receipt = self.directory / game.appid / "receipt.json"
-        if game.appid == DBSZ and game.build_id != str(recipe["build"]) and not receipt.exists():
+        if game.appid in (DBSZ, ROGUE) and game.build_id != str(recipe["build"]) and not receipt.exists():
             return None
         state = "off"
         if receipt.is_file():
             state = "changed"
             try:
-                root = game.root.resolve()
+                root = _root(game)
                 data = json.loads(receipt.read_text())
                 compatible = (game.build_id not in recipe.get("packs_only_builds", ())
                               or all(Path(name).suffix.lower() in PACKS for name in data["files"]))
                 if (compatible and data["complete"] and data["build"] == game.build_id and data["root"] == str(root)
-                        and all(_safe(root, name).is_file() if game.appid == DBSZ and name.endswith("/" + _DBSZ_INI)
+                        and all(_safe(root, name).is_file() if _mutable(game.appid, name)
                                 else _stamp(_safe(root, name)) == item["stamp"] for name, item in data["files"].items())):
                     state = "active"
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
@@ -141,17 +183,20 @@ class Store:
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
     def enable(self, game, archive, home=None):
-        root = game.root.resolve()
+        root = _root(game)
         folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
         if receipt.exists():
             raise user_mods.ModError("conflict")
         recipe = CATALOG[game.appid]
         dbsz = game.appid == DBSZ
-        if dbsz:
+        if game.appid in (ROGUE, DBSZ) and (archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE):
+            raise user_mods.ModError("layout")
+        if game.appid == ROGUE:
+            _check_rogue(root, game)
+            mapping = {(_ENHANCED / name).as_posix(): f"EnhancedGraphics/{name}" for name in recipe["files"]}
+        elif dbsz:
             target_dir = _dbsz_target(root, game)
-            if archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE:
-                raise user_mods.ModError("layout")
             mapping = {(target_dir / name).as_posix(): name for name in recipe["files"]}
         else:
             mapping = _layout(root, archive, recipe)
@@ -178,6 +223,22 @@ class Store:
                     raise user_mods.ModError(error.code) from None
             else:
                 user_mods._extract_all(archive, mapping, payload)
+            if game.appid == ROGUE:
+                dll = _rogue_dlss(self.directory)
+                for path in (_ROGUE_GAME / "nvngx.dll", _ENHANCED / "nvngx_dlss.dll"):
+                    (payload / path).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(dll, payload / path)
+                    mapping[path.as_posix()] = ""
+                settings = (_ENHANCED / "Settings.xml").as_posix()
+                saved = _safe(self.directory, "rogue-settings.xml")
+                if saved.is_file():
+                    shutil.copyfile(saved, payload / settings)
+                else:
+                    (payload / settings).write_text(
+                        "<EGSettings><SelectedUpscaler>DlssUpscaler</SelectedUpscaler><SelectedPreset><item>"
+                        "<key><string>DlssUpscaler</string></key><value><string>Quality</string></value>"
+                        "</item></SelectedPreset></EGSettings>", encoding="ascii")
+                mapping[settings] = ""
             if dbsz:
                 settings = (target_dir / _DBSZ_INI).as_posix()
                 saved = _safe(self.directory, "dbsz-settings.ini")
@@ -193,7 +254,7 @@ class Store:
                 target = _safe(root, relative)
                 original = None
                 if target.exists():
-                    if dbsz:
+                    if dbsz or game.appid == ROGUE:
                         raise user_mods.ModError("conflict")
                     original = sha256(target)
                     _replace(target, journal / str(index), original)
@@ -209,8 +270,10 @@ class Store:
                 if (not current or current.root != game.root or current.build_id != game.build_id
                         or games.update_state(current.state_flags)):
                     raise user_mods.ModError("updating")
-            if games.running_under(root):
+            if games.running_under(game.root.resolve()):
                 raise user_mods.ModError("game_running")
+            if game.appid == ROGUE:
+                _check_rogue(root, game)
             if dbsz:
                 _dbsz_target(root, game)
             journal.rename(folder)
@@ -232,11 +295,37 @@ class Store:
         if not receipt.exists():
             return
         data = json.loads(receipt.read_text())
-        root = game.root.resolve()
+        root = _root(game)
         moved = str(root) != data["root"]
-        if moved and any((Path(data["root"]) / name).is_file() for name in data["files"]):
+        prefix_root = root
+        previous_root = Path(data["root"])
+        if moved and game.appid == ROGUE and _safe(previous_root, _ENHANCED).is_dir():
+            # Steam can move common/ while leaving compatdata in the original library.
+            if previous_root.name.casefold() != "steamapps" or _safe(root, _ENHANCED).exists():
+                raise user_mods.ModError("conflict")
+            prefix_root = previous_root
+
+        def location(name):
+            return prefix_root if game.appid == ROGUE and Path(name).is_relative_to(_ENHANCED) else root
+
+        if moved and any(location(name) == root and (previous_root / name).is_file() for name in data["files"]):
             raise user_mods.ModError("conflict")
         files = data["files"]
+        if game.appid == ROGUE and data["complete"]:
+            dll = _safe(prefix_root, _ENHANCED / "EnhancedGraphics.dll")
+            digest = files[(_ENHANCED / "EnhancedGraphics.dll").as_posix()]["mod"]
+            if dll.is_file() and sha256(dll) == digest:
+                settings = _safe(prefix_root, _ENHANCED / "Settings.xml")
+                settings_hash = sha256(settings) if settings.is_file() else None
+                if settings_hash:
+                    saved = _safe(self.directory, "rogue-settings.xml")
+                    _replace(settings, saved, settings_hash, sha256(saved) if saved.exists() else None)
+                dll.unlink()
+                if settings_hash and settings.is_file() and sha256(settings) == settings_hash:
+                    settings.unlink()
+                for cache in dll.parent.glob("EnhancedGraphics.dll.*.cache"):
+                    if not cache.is_symlink() and cache.is_file() and sha256(cache) == digest:
+                        cache.unlink()
         if game.appid == DBSZ and data["complete"]:
             directory = Path(CATALOG[DBSZ]["anchor"]).parent
             proxy_name = (directory / "dxgi.dll").as_posix()
@@ -255,7 +344,7 @@ class Store:
                 for name in ("Upscaler/Upscaler.log", "Upscaler/nvsdk_ngx.log"):
                     _safe(root, directory / name).unlink(missing_ok=True)
         for relative, item in files.items():
-            target = _safe(root, relative)
+            target = _safe(location(relative), relative)
             current = sha256(target) if target.is_file() else None
             if data["build"] != game.build_id and current == item["mod"]:
                 stamp = _stamp(target)
@@ -273,7 +362,7 @@ class Store:
             else:
                 target.unlink()
         for relative in reversed(data["dirs"]):
-            directory = _safe(root, relative)
+            directory = _safe(location(relative), relative)
             if directory.is_dir() and not any(directory.iterdir()):
                 directory.rmdir()
         # A crash while deleting retired backups must not block a later installation.
