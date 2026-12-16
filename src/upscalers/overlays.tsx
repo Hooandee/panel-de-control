@@ -30,8 +30,8 @@ const STYLE_ID = "pdc-up-cover-style";
 const HOST_ID = "pdc-up-ingame";
 const COVER_IMAGE = /\/(?:assets|customimages|apps)\/(\d+)(?:\/|p\.|\.)/;
 
-type ProviderFamily = "fsr" | "xess" | "dlss";
-const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS" };
+type ProviderFamily = "fsr" | "xess" | "dlss" | "dittosr";
+const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS", dittosr: "DittoSR" };
 
 const badgePill = {
   background: theme.inGameBadge.surface,
@@ -656,7 +656,7 @@ export const InGameBadge: FC = () => {
   const observedFamily = live?.provider_family ?? null;
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
   const observedVersion = live?.provider_confidence === "log_provider" ? live.provider_version : null;
-  const observedScaler = live?.provider_source === "dlss_iv_log"
+  const observedScaler = live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log"
     || (badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log");
   const observedProvider = observedScaler && observedName
     ? [observedName, observedVersion, observedVersion && live.provider_model].filter(Boolean).join(" ")

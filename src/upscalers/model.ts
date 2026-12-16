@@ -50,6 +50,7 @@ function stableInt8Suffix(build: { id?: string }, version: string): string {
 export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> & { id?: string } | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
   if (!build || !configuredVersion) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
+  if (build.family === "dittosr") return { full: `DittoSR ${build.version}`, short: "DittoSR" };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
   const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
   const major = configuredVersion.split(".")[0];
@@ -66,6 +67,7 @@ export function fallbackLine(fallback: ScalerFallback, t: (key: string, params?:
 export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { id?: string; channel?: BuildInfo["channel"] }): string {
   const name = build.family === "xess" ? `XeSS ${build.version}`
     : build.family === "helixsr" ? `HLX ${build.version}`
+    : build.family === "dittosr" ? `DittoSR ${build.version}`
     : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}${stableInt8Suffix(build, build.version)}`;
   return build.channel === "beta" ? `${name} Beta` : name;
 }

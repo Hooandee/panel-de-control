@@ -70,6 +70,7 @@ describe("withEnv", () => {
 describe("HelixSR builds", () => {
   it("are named after HelixSR's own upscalers", () => {
     expect(buildLabel({ family: "helixsr", version: "FSR 4", channel: "beta" })).toBe("HLX FSR 4 Beta");
+    expect(buildLabel({ family: "dittosr", version: "0.7.1", channel: "beta" })).toBe("DittoSR 0.7.1 Beta");
   });
 
   it("HLX FSR 4 needs the game's FSR 3.1", () => {

@@ -4812,6 +4812,11 @@ def _validate_skyrim_sources(target: Path, sources: dict[str, Path]) -> None:
 
 
 def _generated(files):
+    ditto_logs = [f"OptiScaler/custom/DittoSR/{folder}/dittosr.log"
+                  for folder, dll in (("ffx", "amd_fidelityfx_dx12.dll"), ("ffx_vk", "amd_fidelityfx_vk.dll"), ("dlss", "nvngx.dll"))
+                  if f"OptiScaler/custom/DittoSR/{folder}/{dll}" in files]
+    if ditto_logs:
+        return (*_GENERATED, *ditto_logs)
     if "DigimonDLSS.addon64" in files:
         return (*_GENERATED, "DigimonDLSS.log")
     return (*_GENERATED, "OptiScaler/plugins/MHW-FSR.log") if _MHW_INI in files else _GENERATED

@@ -4,7 +4,7 @@ export type Sharpness = "off" | "soft" | "high";
 
 export interface BuildInfo {
   id: string;
-  family: "fsr" | "xess" | "helixsr" | "proton";
+  family: "fsr" | "xess" | "helixsr" | "proton" | "dittosr";
   version: string;
   image: number;
   cost: number;

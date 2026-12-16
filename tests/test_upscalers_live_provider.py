@@ -21,6 +21,33 @@ def make_service(tmp_path, log_text, engine='optiscaler', appid='292030'):
 MHW_LOG = (Path(__file__).parent / 'fixtures/upscalers/mhw_fsr_lite.txt').read_text()
 
 
+def test_ditto_custom_ffx_is_not_fsr_and_load_is_not_execution(tmp_path):
+    service, install = make_service(tmp_path, (
+        '[01:32:10.707724] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n'
+        '[01:32:10.719936] [I] CustomProviders::Load Loaded custom DittoSR from S:\\game\\OptiScaler\\custom\\DittoSR\\ffx\\amd_fidelityfx_dx12.dll\n'
+        '[01:33:12.556350] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n'))
+    install['build'] = 'dittosr-0.7.1'
+    path = Path(install['target']) / 'OptiScaler/custom/DittoSR/ffx/dittosr.log'
+    path.parent.mkdir(parents=True)
+    loaded = '01:32:10.718 DittoSR 0.7.1 loaded from S:\\game\\OptiScaler\\custom\\DittoSR\\ffx\\\n'
+    ran = '01:33:12.568 DittoSR ran (frame 1)\n'
+    path.write_text(loaded)
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + ran)
+    os.utime(path, (1, 1))
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + '01:33:12.556 dispatch 0: render 852x533 -> 1280x800, jitter -0.4375 0.3889\n' + ran)
+    live = service.live('292030')
+    assert (live['result'], live['provider_name'], live['provider_version']) == ('active', 'DittoSR', '0.7.1')
+    assert live['resolution'] == {'render': [852, 533], 'output': [1280, 800]}
+    path.write_text(loaded + ran + loaded)
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + ran)
+    with (Path(install['target']) / 'OptiScaler.log').open('a') as log:
+        log.write('[01:35:10.123456] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n')
+    assert service.live('292030')['result'] == 'loaded'
+
+
 def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatch):
     service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
     game = games.Installed('12210', 'Grand Theft Auto IV', tmp_path, 4)

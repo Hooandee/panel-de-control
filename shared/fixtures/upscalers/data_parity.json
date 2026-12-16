@@ -388,6 +388,123 @@
     "member": null,
     "generation": 9,
     "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-dx12",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/amd_fidelityfx_dx12.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-vulkan",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/amd_fidelityfx_vk.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-dx11",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/nvngx.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/LICENSE",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-notices",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/THIRD-PARTY-NOTICES.md",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-gsr-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/LICENSE-snapdragon-gsr.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-cortao-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/LICENSE-cortao.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-ffx-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/ffx_api/LICENSE.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-opti-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/optiscaler/LICENSE.txt",
+    "generation": 10,
+    "signed": false
    }
   ],
   "builds": [
@@ -911,6 +1028,49 @@
       "python-3.14.8-embed-amd64"
      ]
     }
+   },
+   {
+    "id": "dittosr-0.7.1",
+    "family": "dittosr",
+    "version": "0.7.1",
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4",
+     "intel",
+     "unknown",
+     "nvidia"
+    ],
+    "image": 2,
+    "cost": 1,
+    "assets": [],
+    "replace": {
+     "custom/DittoSR/ffx/amd_fidelityfx_dx12.dll": "dittosr-0.7.1-dx12",
+     "custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll": "dittosr-0.7.1-vulkan",
+     "custom/DittoSR/dlss/nvngx.dll": "dittosr-0.7.1-dx11",
+     "custom/DittoSR/LICENSE": "dittosr-0.7.1-license",
+     "custom/DittoSR/THIRD-PARTY-NOTICES.md": "dittosr-0.7.1-notices",
+     "custom/DittoSR/licenses/LICENSE-snapdragon-gsr.txt": "dittosr-0.7.1-gsr-license",
+     "custom/DittoSR/licenses/LICENSE-cortao.txt": "dittosr-0.7.1-cortao-license",
+     "custom/DittoSR/licenses/ffx_api/LICENSE.txt": "dittosr-0.7.1-ffx-license",
+     "custom/DittoSR/licenses/optiscaler/LICENSE.txt": "dittosr-0.7.1-opti-license"
+    },
+    "ini": {
+     "Upscalers.Dx12Upscaler": "DittoSR",
+     "Upscalers.Dx11Upscaler": "DittoSR",
+     "Upscalers.VulkanUpscaler": "DittoSR"
+    },
+    "injector": null,
+    "available": true,
+    "archive": "optiscaler-10-nightly",
+    "channel": "beta",
+    "extra_dir": "OptiScaler",
+    "models": [],
+    "engine": "optiscaler",
+    "way": "",
+    "legacy_replace": {},
+    "platform_assets": {}
    }
   ]
  },

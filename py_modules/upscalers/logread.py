@@ -150,6 +150,62 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
     return result if len(data) == remaining else None
 
 
+_DITTO_LOAD = re.compile(r"CustomProviders::Load Loaded custom DittoSR from .*[\\/]DittoSR[\\/](ffx|ffx_vk|dlss)[\\/]", re.I)
+_DITTO_VERSION = re.compile(r"^\d\d:\d\d:\d\d\.\d+ DittoSR (\d+\.\d+\.\d+) loaded from ", re.M)
+
+
+def _ditto(target, text, facts, since):
+    """OptiScaler names the interface (FSR 3.X), even when a custom DLL processes every frame."""
+    loads = list(_DITTO_LOAD.finditer(text))
+    if not loads or facts.get("upscaler") not in ("FSR 3.X", "DittoSR", "DLSS") or facts.get("fsr4_provider"):
+        return
+    folder = loads[-1][1].lower()
+    if (folder == "dlss") != (facts["upscaler"] == "DLSS") and facts["upscaler"] != "DittoSR":
+        return
+    facts.pop("upscaler")
+    facts.pop("upscaler_ready", None)
+    path = target / "OptiScaler/custom/DittoSR" / folder / "dittosr.log"
+    try:
+        if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
+            return
+        if path.stat().st_mtime < max(since or 0, facts.get("started", 0)):
+            return
+        with path.open("rb") as stream:
+            data = stream.read(HEAD_BYTES + 1)
+    except (OSError, RuntimeError):
+        return
+    if len(data) > HEAD_BYTES:
+        return
+    log = data.decode("utf-8", "replace")
+    versions = list(_DITTO_VERSION.finditer(log))
+    if not versions:
+        return
+    session = log[versions[-1].end():]
+    ran = re.findall(r"^(\d\d:\d\d:\d\d\.\d+) DittoSR ran \(frame [1-9]\d*\)", session, re.M)
+    if not ran:
+        return
+    # A cached DLL can be loaded once, then used again after a backend switch.
+    # Require a frame *after* that switch, not just an old success from the same process.
+    switches = re.findall(r"^\[(\d\d:\d\d:\d\d\.\d+)\].*?init successful for .*?, upscaler changed", text, re.M)
+    if switches:
+        try:
+            frame = datetime.strptime(ran[-1], "%H:%M:%S.%f")
+            switch = datetime.strptime(switches[-1], "%H:%M:%S.%f")
+        except ValueError:
+            return
+        if (frame - switch + timedelta(milliseconds=1)) % timedelta(days=1) > timedelta(hours=12):
+            return
+    facts.update(upscaler="DittoSR", ditto_version=versions[-1][1])
+    sizes = re.findall(r"dispatch \d+: render (\d{2,5})x(\d{2,5}) -> (\d{2,5})x(\d{2,5}),", session)
+    if sizes:
+        w, h, ow, oh = map(int, sizes[-1])
+        inputs = re.findall(r"EvaluateInternal Input Resolution: (\d{2,5})x(\d{2,5})", text)
+        if inputs and tuple(map(int, inputs[-1])) != (w, h):
+            return
+        if 0 < w <= ow <= 32768 and 0 < h <= oh <= 32768:
+            facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
+
+
 def read(target: Path, since: float | None = None) -> dict:
     """Facts from the newest log; `stale` when it predates `since` (the install)."""
     path = target / LOG_NAME
@@ -320,6 +376,8 @@ def read(target: Path, since: float | None = None) -> dict:
     if sdk_ready and facts.get("upscaler") == "FSR 3.X" and not facts.get("fsr4_provider"):
         facts["upscaler_ready"] = sdk_ready
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
+    if "Loaded custom DittoSR" in text:
+        _ditto(target, text, facts, since)
     facts["errors"] = errors
     if sources:
         facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])
@@ -349,6 +407,9 @@ def _provider_family(name: str | None) -> str | None:
 
 def provider_observation(facts: dict) -> dict:
     available = bool(facts.get("present") and not facts.get("stale"))
+    if available and facts.get("upscaler") == "DittoSR" and facts.get("ditto_version"):
+        return {"provider_family": "dittosr", "provider_name": "DittoSR", "provider_version": facts["ditto_version"],
+                "provider_model": None, "provider_source": "dittosr_log", "provider_confidence": "log_provider"}
     family = _provider_family(facts.get("upscaler")) if available else None
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
     textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))

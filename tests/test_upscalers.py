@@ -764,6 +764,80 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
         assert catalog.BUILDS[legacy_id].ini[key] == ("fsr31" if api == "Dx12" else "fsr31_12")
 
 
+def test_dittosr_uses_official_zip_and_optiscaler_10_custom_provider():
+    build = catalog.BUILDS["dittosr-0.7.1"]
+    assert build.archive == catalog.OPTISCALER_BETA
+    assert build.extra_dir == "OptiScaler"
+    assert build.ini == {f"Upscalers.{api}Upscaler": "DittoSR" for api in ("Dx12", "Dx11", "Vulkan")}
+    expected = {
+        "custom/DittoSR/ffx/amd_fidelityfx_dx12.dll": "DittoSR/build/amd_fidelityfx_dx12.dll",
+        "custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll": "DittoSR/build/amd_fidelityfx_vk.dll",
+        "custom/DittoSR/dlss/nvngx.dll": "DittoSR/build/nvngx.dll",
+    }
+    for destination, member in expected.items():
+        asset = catalog.ASSETS[build.replace[destination]]
+        assert asset.member == member
+        assert asset.sha256 == "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2"
+    assert "custom/DittoSR/LICENSE" in build.replace
+    assert "custom/DittoSR/THIRD-PARTY-NOTICES.md" in build.replace
+    assert catalog.BUILDS["fsr-3.1"].archive == catalog.OPTISCALER_ARCHIVE
+
+
+def test_dittosr_install_selects_provider_and_removes_only_its_files(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    beta = Asset(catalog.OPTISCALER_BETA, "opti10.7z", hashlib.sha256(b"v10").hexdigest(), 3,
+                 ("http://invalid",), archive=True, generation=10)
+    monkeypatch.setitem(catalog.ASSETS, beta.id, beta)
+    unpacked = fake_catalog / "cache" / beta.sha256 / "unpacked"
+    _write(unpacked / "OptiScaler.dll", b"v10 injector")
+    _write(unpacked / "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\nDx11Upscaler=auto\nVulkanUpscaler=auto\n")
+    _write(unpacked / "OptiScaler/stock.dll", b"stock")
+    _write(unpacked / ".complete", beta.sha256)
+    members = {
+        "dx12": ("custom/DittoSR/ffx/amd_fidelityfx_dx12.dll", "DittoSR/build/amd_fidelityfx_dx12.dll"),
+        "vulkan": ("custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll", "DittoSR/build/amd_fidelityfx_vk.dll"),
+        "dx11": ("custom/DittoSR/dlss/nvngx.dll", "DittoSR/build/nvngx.dll"),
+        "license": ("custom/DittoSR/LICENSE", "DittoSR/LICENSE"),
+        "notices": ("custom/DittoSR/THIRD-PARTY-NOTICES.md", "DittoSR/THIRD-PARTY-NOTICES.md"),
+    }
+    archive_path = fake_catalog / "dittosr.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for key, (_, member) in members.items():
+            archive.writestr(member, key)
+    payload = archive_path.read_bytes()
+    replace = {}
+    for key, (destination, member) in members.items():
+        aid = "dittosr-test-" + key
+        asset = Asset(aid, "dittosr.zip", hashlib.sha256(payload).hexdigest(), len(payload),
+                      ("http://invalid",), member=member, generation=10)
+        monkeypatch.setitem(catalog.ASSETS, aid, asset)
+        _write(fake_catalog / "cache" / asset.sha256 / asset.filename, payload)
+        replace[destination] = aid
+    monkeypatch.setitem(catalog.BUILDS, "dittosr-test", Build(
+        "dittosr-test", "dittosr", "0.7.1", ("rdna2",), 2, 1, archive=beta.id,
+        extra_dir="OptiScaler", replace=replace, ini={
+            "Upscalers.Dx12Upscaler": "DittoSR", "Upscalers.Dx11Upscaler": "DittoSR",
+            "Upscalers.VulkanUpscaler": "DittoSR"}))
+    foreign = _write(target / "OptiScaler/custom/Other/ffx/other.dll", b"foreign")
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "dittosr-test"})
+    for key, (destination, _) in members.items():
+        assert (target / "OptiScaler" / destination).read_text() == key
+    installed_ini = (target / "OptiScaler.ini").read_text()
+    for api in ("Dx12", "Dx11", "Vulkan"):
+        assert ini.read(installed_ini, f"Upscalers.{api}Upscaler") == "DittoSR"
+    runtime_log = _write(target / "OptiScaler/custom/DittoSR/ffx/dittosr.log", b"DittoSR ran (frame 1)")
+    assert foreign.read_bytes() == b"foreign"
+    token = service.begin_scaler_transition(APPID)["token"]
+    service.uninstall(APPID)
+    service.finish_scaler_transition(APPID, token)
+    assert not runtime_log.exists()
+    assert foreign.read_bytes() == b"foreign"
+    for destination, _ in members.values():
+        assert not (target / "OptiScaler" / destination).exists()
+
+
 def test_fsr315_selects_first_provider_without_driver_update():
     build = catalog.BUILDS["fsr-3.1"]
     assert build.version == "3.1.5"

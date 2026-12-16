@@ -982,6 +982,7 @@ public sealed partial class UpscalersView : UserControl
         "xess" => "XeSS",
         "dlss" => "DLSS",
         "helixsr" => "HLX",
+        "dittosr" => "DittoSR",
         _ => family,
     };
 
