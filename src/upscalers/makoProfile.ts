@@ -24,7 +24,8 @@ async function adoptOwnMako(appid: string, liveAppid: number, desired: LaunchOve
   if (!details) return;
   const plan = planLaunchOverlay(details.launch, desired, receipt, [], steamAppid);
   if (!plan || (receipt && !plan.preserved.env.length && !plan.preserved.wrappers.length)) return;
-  if (!plan.preserved.env.every((name) => name.startsWith("MAKO_")) || !plan.preserved.wrappers.every(isMakoWrapper)) return;
+  if (!plan.preserved.env.every((name) => name.startsWith("MAKO_") || (previousLaunch?.env?.VKBASALT_CONFIG_FILE &&
+    ["ENABLE_VKBASALT", "VKBASALT_CONFIG_FILE", "VKBASALT_CONFIG_RELOAD"].includes(name))) || !plan.preserved.wrappers.every(isMakoWrapper)) return;
   const adopted = adoptedMakoReceipt(details.launch, appid, previousLaunch ?? { env: desired.env }, steamAppid);
   if (!adopted) return;
   const ok = await setUpscalerLaunchReceipt(appid, "mako", adopted).catch(() => false);

@@ -4290,7 +4290,7 @@ class UpscalerService:
             raise UpscalerError("mako_options")
         status = self.mako.status()
         line_status = status["v5"] if line == 5 else status
-        if line_status["installed"]:
+        if line_status["installed"] and (line != 5 or line_status.get("shaders_ready", False)):
             origin["build"] = line_status.get("version")
             return status
         try:

@@ -472,6 +472,7 @@ _LAUNCH_FG_ENV = {
     'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch',
     'LSFGVK_PROFILE': 'profile', 'MAKO_PROFILE': 'profile',
     'LSFGVK_CONFIG': 'path', 'MAKO_CONFIG': 'path', 'MAKO_LAUNCH_CONFIG': 'path',
+    'ENABLE_VKBASALT': 'switch', 'VKBASALT_CONFIG_FILE': 'path', 'VKBASALT_CONFIG_RELOAD': 'switch',
 }
 
 

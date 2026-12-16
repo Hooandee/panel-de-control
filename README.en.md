@@ -100,6 +100,8 @@ On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Mon
 
 **GTA IV: The Complete Edition on Proton**. Install [FusionFix 5.1.2](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/tag/v5.1.2), then [DLSS-IV for FusionFix 1.3.0](https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/tag/v1.3.0) beside `GTAIV.exe`. If Steam's launch options are empty, use `WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%`. Select Vulkan and turn off anti-aliasing in FusionFix. In `plugins/DLSS-IV.cfg`, set `upscaler = 1` for FSR and `quality = 1` for Quality or `2` for Balanced. Restart the game. Panel shows the version and resolution once DLSS-IV confirms scene processing. Enable Mako separately for frame generation.
 
+With Mako 5.5 on Linux, choose Vibrance, Clarity, Sepia or Black and white for each game. Close the game before enabling effects for the first time.
+
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 
 With XeFG on Linux, the in-game view shows the limit reported by the runtime when it is below the selected multiplier. Killer Instinct on Windows retains its built-in FSR 2. Panel de Control leaves replacement selection to the player. Diagnostics identify rejected textures and missing motion vectors.

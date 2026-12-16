@@ -98,6 +98,8 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 
 **GTA IV: The Complete Edition en Proton**. Instala [FusionFix 5.1.2](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/tag/v5.1.2) y después [DLSS-IV para FusionFix 1.3.0](https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/tag/v1.3.0) junto a `GTAIV.exe`. En Steam usa `WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%` si las opciones están vacías. Selecciona Vulkan y desactiva el antialiasing en FusionFix. En `plugins/DLSS-IV.cfg`, usa `upscaler = 1` para FSR y `quality = 1` para Calidad o `2` para Equilibrado. Reinicia el juego. Panel muestra la versión y la resolución cuando DLSS-IV confirma que está procesando la escena. Puedes activar Mako por separado.
 
+Con Mako 5.5 en Linux puedes elegir por juego Vibrancia, Claridad, Sepia o Blanco y negro. Cierra el juego antes de activar los efectos por primera vez.
+
 En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
 
 Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.

@@ -62,6 +62,17 @@ it("only counts Mako that Panel did not add as a leftover", () => {
   expect(hasMakoLeftover("%command%", null)).toBe(false);
 });
 
+it("adopts only Panel de Control's shader variables with its Mako profile", () => {
+  const expected = {
+    env: { ...ownLaunch("1").env, VKBASALT_CONFIG_FILE: "/home/deck/.config/panel-de-control/mako/1/vkBasalt.conf", ENABLE_VKBASALT: "1", VKBASALT_CONFIG_RELOAD: "1" },
+    wrappers: ["/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch"],
+  };
+  const launch = planLaunchOverlay("%command%", expected)!.value;
+  expect(adoptedMakoReceipt(launch, "1", expected)?.env.map(entry => entry.name)).toContain("VKBASALT_CONFIG_FILE");
+  expect(adoptedMakoReceipt(launch.replace("vkBasalt.conf", "foreign.conf"), "1", expected)).toBeNull();
+  expect(adoptedMakoReceipt(launch, "1", {})?.env.map(entry => entry.name)).not.toContain("ENABLE_VKBASALT");
+});
+
 it("shows the earlier-setup notice for an external HDR wrapper even when Mako is not picked", () => {
   expect(showMakoLeftover(false, false, true, true)).toBe(true);
   expect(showMakoLeftover(false, false, true, false)).toBe(false);

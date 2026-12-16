@@ -267,12 +267,15 @@ export const FrameGenRow: FC<{
 
   const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false) => {
     restartToken.current += 1;
+    if (next?.engine === 5 && next.shaders_enabled && !mako?.v5?.shaders_ready) setMako(await installMako(5));
     const patch = next ? {
-      enabled: true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
+      enabled: next.enabled ?? true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
       max_multiplier: next.max_multiplier, flow: next.flow, performance: next.performance,
       ...(next.fg_mode ? { fg_mode: next.fg_mode } : {}), ...(next.flow_scale !== undefined ? { flow_scale: next.flow_scale } : {}),
       ...(next.hdr !== undefined ? { hdr: next.hdr } : {}),
-    } : { enabled: false };
+      shaders_enabled: next.engine === 5 && !!next.shaders_enabled,
+      ...(next.shader_effect ? { shader_effect: next.shader_effect } : {}),
+    } : { enabled: false, ...(makoProfile?.shaders_enabled ? { shaders_enabled: false } : {}) };
     const before = storedMako;
     const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim, reclaim);
     restartCheck.current = next && gameRunning ? { before, saved } : null;
@@ -452,7 +455,10 @@ export const FrameGenRow: FC<{
               : fgAddonRoute(current) ? <ExperimentalBadge>{t("up.fg.beta")}</ExperimentalBadge> : undefined}
           /></div>
         )}
-        {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr} profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
+        {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr}
+          shadersSupported={!!mako?.supported && /^5\.(?:[5-9]|[1-9]\d+)\./.test(mako.v5?.version ?? "")}
+          shaderInstallBlocked={gameRunning}
+          profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
         {isMako && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
         {current === "mako" && !mako?.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
         {isMako && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}

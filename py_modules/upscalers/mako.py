@@ -39,15 +39,33 @@ ASSET5 = Asset("mako-render-5.5.0", "MAKO-Renderer-v5.5.0-linux.tar.xz",
                "4f6d8a170738d4b5297fe76f254689ffc8128a6e36306af59a44a55c45737db2", 9711516,
                ("https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-linux.tar.xz",))
 PREPARE_FG_MIN = (5, 5, 0)
-PAYLOAD5 = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
+SHADER_MIN = (5, 5, 0)
+PAYLOAD5_LEGACY = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
+SHADER_EFFECT_FILES = ("Vibrance.fx", "Curves.fx", "Technicolor.fx", "Sepia.fx", "Monochrome.fx",
+                       "Vignette.fx", "FakeHDR.fx", "Colourfulness.fx", "Technicolor2.fx", "DPX.fx",
+                       "BleachBypass.fx", "Noir.fx", "FilmGrain.fx", "Cartoon.fx", "Nostalgia.fx",
+                       "ChromaticAberration.fx", "CropStretch.fx", "Clarity.fx", "LevelsPlus.fx",
+                       "ReShade.fxh", "LICENSE-SweetFX", "LICENSE-Colourfulness", "SOURCE.md")
+SHADER_PAYLOAD = ("lib/vkbasalt/libvkbasalt.so", "lib32/vkbasalt/libvkbasalt.so",
+                  "share/mako-render/vulkan/vkbasalt.d/vkBasalt.json",
+                  "share/mako-render/vulkan/vkbasalt.d/vkBasalt.x86.json",
+                  *("share/doc/mako-render/vkbasalt/" + name for name in
+                    ("LICENSE", "RESHade-LICENSE.md", "SOURCE", "MAKO-PIN.json")),
+                  *("share/mako-render/vkbasalt-shaders/" + name for name in SHADER_EFFECT_FILES))
+PAYLOAD5 = PAYLOAD5_LEGACY + SHADER_PAYLOAD
+SHADER_EFFECTS = {"vibrance": ("makoVibrance", "Vibrance.fx"),
+                  "clarity": ("makoClarity", "Clarity.fx"),
+                  "sepia": ("makoSepia", "Sepia.fx"),
+                  "monochrome": ("makoMonochrome", "Monochrome.fx")}
 FLOW = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
 LAUNCH_RECORDS = 4
 DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "target_fps": 120,
             "max_multiplier": 3, "flow": "quality", "flow_scale": 0.75, "fg_mode": "balanced", "performance": False,
-            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False}
+            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False,
+            "shaders_enabled": False, "shader_effect": "vibrance"}
 LOG = logging.getLogger(__name__)
 MAX_JSON = 128 * 1024
 MAX_PROBE = 64 * 1024
@@ -61,6 +79,12 @@ _LAUNCHER_KEYS = ('disable_hdr_exposure', 'disable_steam_overlay', 'enable_zink'
 _CONSOLE_STAMP = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] ')
 _CONSOLE_MODE = re.compile(r'MAKO Renderer: swapchain colour pipeline: .*?\bmode=([a-z0-9][a-z0-9-]{0,40})')
 _CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_exposure=(allowed|enabled|disabled)\b')
+
+
+def _renderer_version(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{1,6}\.\d{1,6}\.\d{1,6}', value):
+        raise MakoError('mako_conflict')
+    return tuple(map(int, value.split('.')))
 
 
 def line_version(status, line):
@@ -161,7 +185,11 @@ def _options(config):
         raise MakoError("mako_options")
     if result['engine'] not in (4, 5) or type(result['engine']) is not int or result['fg_mode'] not in FG_MODES:
         raise MakoError("mako_options")
-    if type(result['scaling_enabled']) is not bool or type(result['hdr']) is not bool:
+    if type(result['scaling_enabled']) is not bool or type(result['hdr']) is not bool or type(result['shaders_enabled']) is not bool:
+        raise MakoError("mako_options")
+    if not isinstance(result['shader_effect'], str) or result['shader_effect'] not in SHADER_EFFECTS:
+        raise MakoError("mako_options")
+    if result['shaders_enabled'] and result['engine'] != 5:
         raise MakoError("mako_options")
     for key, lo, hi in (("scaling_factor", 1, 2), ("scaling_sharpness", 0, 1), ("flow_scale", 0.25, 1)):
         if type(result[key]) not in (int, float) or not math.isfinite(result[key]) or not lo <= result[key] <= hi:
@@ -294,8 +322,16 @@ class Mako:
     def _installed(self, state, line=4):
         record, prefix, payload, _ = self._line(state, line)
         files = record.get('files', {})
+        if line == 5 and isinstance(files, dict) and set(files) == set(PAYLOAD5_LEGACY):
+            payload = PAYLOAD5_LEGACY
         return isinstance(files, dict) and bool(files) and all(
             (prefix / name).is_file() and not (prefix / name).is_symlink() for name in payload) and set(files) == set(payload)
+
+    def _shaders_installed(self, state):
+        files = state.get('v5', {}).get('files', {})
+        return (isinstance(files, dict) and set(SHADER_PAYLOAD) <= set(files)
+                and all((self.prefix5 / name).is_file() and not (self.prefix5 / name).is_symlink()
+                        for name in SHADER_PAYLOAD))
 
     def status(self):
         screen_hdr = self._display_hdr()
@@ -320,6 +356,7 @@ class Mako:
                     continue
             installed5 = self._installed(state, 5)
             v5 = {'installed': installed5, 'ready': supported and installed5,
+                  'shaders_ready': installed5 and self._shaders_installed(state),
                   'reason': 'mako_arch' if not supported else None if installed5 else 'mako_not_installed',
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
             hdr_source = self._foreign_hdr()
@@ -443,10 +480,21 @@ class Mako:
         cancelled = cancelled or (lambda: False)
         if platform.machine().lower() not in ('x86_64', 'amd64'):
             raise MakoError('mako_arch')
+
+        def satisfied(state, record, default_version):
+            current = record.get('version', default_version)
+            if line == 5 and not self._shaders_installed(state):
+                # Repair an old payload only with the same or a newer release.
+                requested = _renderer_version(version or default_version)
+                if _renderer_version(current) > requested:
+                    raise MakoError('mako_shaders_unavailable')
+                return requested < SHADER_MIN and version == current
+            return version is None or current == version
+
         with self._lock:
             state = self._state()
             record, _, _, default_version = self._line(state, line)
-            if self._installed(state, line) and (version is None or record.get('version', default_version) == version):
+            if self._installed(state, line) and satisfied(state, record, default_version):
                 return self.status()
         # Downloading outside the lock keeps status reads (the UI, support snapshots) answering meanwhile.
         archive = cache.ensure(asset, progress, cancelled)
@@ -461,9 +509,11 @@ class Mako:
             if upgrading:
                 self._verify_install(state, line)
                 # Only a named version replaces an installed line: a plain install racing an update never downgrades it.
-                if version is None or record.get('version', default_version) == version:
+                if satisfied(state, record, default_version):
                     return self.status()
             version = version or default_version
+            if line == 5 and _renderer_version(version) < SHADER_MIN:
+                payload = PAYLOAD5_LEGACY
             self._safe(prefix)
             # A prefix with no valid install record is a leftover of an interrupted install or of wiped plugin data:
             # it lives in Panel's own namespace, so it is replaced instead of refusing every later install.
@@ -579,6 +629,8 @@ class Mako:
         if not self._installed(state, line):
             raise MakoError('mako_not_installed')
         record, prefix, payload, _ = self._line(state, line)
+        if line == 5 and set(record['files']) == set(PAYLOAD5_LEGACY):
+            payload = PAYLOAD5_LEGACY
         for name in payload:
             self._safe(prefix / name)
             if sha256(prefix / name) != record['files'][name]:
@@ -618,11 +670,13 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
-    def _launch_overlay(self, appid, path, engine):
+    def _launch_overlay(self, appid, path, engine, shaders):
         prefix = self.prefix5 if engine == 5 else self.prefix
-        return {'env': {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
-                        'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))},
-                'wrappers': [str(prefix / 'bin/mako-launch')]}
+        env = {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
+               'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))}
+        if shaders:
+            env.update(ENABLE_VKBASALT='1', VKBASALT_CONFIG_FILE=str(path.with_name('vkBasalt.conf')), VKBASALT_CONFIG_RELOAD='1')
+        return {'env': env, 'wrappers': [str(prefix / 'bin/mako-launch')]}
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
@@ -632,6 +686,7 @@ class Mako:
             state = self._state()
             path = self.config_root / appid / 'conf.toml'
             launcher_config = path.parent / 'launcher.conf'
+            shader_config = path.parent / 'vkBasalt.conf'
             try:
                 self._safe(self.config_root)
                 paused = state.get('paused', {})
@@ -646,23 +701,27 @@ class Mako:
                 if not previous and config is None:
                     return {'env': {}, 'wrappers': [], 'profile': None}
                 occupied = (path.parent if path.parent.is_symlink() else
-                            path if path.is_symlink() or path.exists() else
-                            launcher_config if launcher_config.is_symlink() or launcher_config.exists() else None)
+                            next((f for f in (path, launcher_config, shader_config) if f.is_symlink() or f.exists()), None))
                 if not previous and occupied is not None:
                     LOG.warning('MAKO action=isolate appid=%s file=%s reason=%s', appid, occupied.name,
                                 'unowned_symlink' if occupied.is_symlink() else 'unowned')
                     previous = {'slot': 'panel'}
                 path = self._profile_dir(appid, previous) / 'conf.toml'
                 launcher_config = path.parent / 'launcher.conf'
+                shader_config = path.parent / 'vkBasalt.conf'
                 self._safe(path)
                 self._safe(launcher_config)
                 kept = {key: current[key] for key in DEFAULTS if key in current}
                 if 'hdr' not in kept and isinstance(paused.get(appid), dict) and 'hdr' in paused[appid]:
                     kept['hdr'] = paused[appid]['hdr']
                 options = _options(kept | config) if config is not None else None
-                if options and not options['enabled'] and not options['scaling_enabled']:
+                if options and not options['enabled'] and not options['scaling_enabled'] and not options['shaders_enabled']:
                     options = None
-                for owned, key in ((path, 'hash'), (launcher_config, 'launcher_hash')):
+                managed_files = [(path, 'hash'), (launcher_config, 'launcher_hash')]
+                if options and options['shaders_enabled']:
+                    self._safe(shader_config)
+                    managed_files.append((shader_config, 'shader_hash'))
+                for owned, key in managed_files:
                     if owned.exists():
                         if owned.stat().st_size > MAX_JSON:
                             self._profile_conflict(appid, owned, 'oversize')
@@ -672,14 +731,16 @@ class Mako:
                             self._profile_conflict(appid, owned, 'modified')
                 result = {}
                 if previous.get('hash') or previous.get('launcher_hash'):
-                    result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous))
+                    result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous),
+                                                                     previous.get('shaders_enabled', False))
                 if options is None:
                     changes = {}
                     if path.exists():
                         content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
-                    if changes or launcher_config.exists():
+                    if changes or launcher_config.exists() or previous.get('shader_hash'):
                         paused[appid] = {
+                            'shader_hash': previous.get('shader_hash'),
                             'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
                             'launcher_hash': previous.get('launcher_hash'),
                             'slot': previous.get('slot'),
@@ -698,6 +759,8 @@ class Mako:
                 line = options['engine']
                 self._verify_install(state, line)
                 _, prefix, _, _ = self._line(state, line)
+                if options['shaders_enabled'] and not self._shaders_installed(state):
+                    raise MakoError('mako_shaders_unavailable')
                 dll = self._dll() if options['enabled'] else None
                 if options['enabled'] and line == 4:
                     self._inspect(state, dll)
@@ -720,14 +783,24 @@ class Mako:
                                 f'scaling_sharpness = {options["scaling_sharpness"]}\n')
                 self._validate(content, prefix=prefix)
                 launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
+                changes = {path: content, launcher_config: launcher_content}
+                shader_hash = previous.get('shader_hash')
+                if options['shaders_enabled']:
+                    shader_name, shader_file = SHADER_EFFECTS[options['shader_effect']]
+                    effect_path = str(prefix / 'share/mako-render/vkbasalt-shaders' / shader_file)
+                    if any(c in effect_path for c in '"\\#\r\n'):
+                        raise MakoError('mako_shaders_unavailable')
+                    shader_content = f'effects = {shader_name}\nenableOnLaunch = True\n{shader_name} = "{effect_path}"\n'
+                    changes[shader_config] = shader_content
+                    shader_hash = hashlib.sha256(shader_content.encode()).hexdigest()
                 state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
-                                                     'slot': previous.get('slot')}
+                                                     'slot': previous.get('slot'), 'shader_hash': shader_hash}
                 paused.pop(appid, None)
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
-                self._persist_files({path: content, launcher_config: launcher_content}, state)
-                return {**result, **self._launch_overlay(appid, path, line), 'profile': options}
+                self._persist_files(changes, state)
+                return {**result, **self._launch_overlay(appid, path, line, options['shaders_enabled']), 'profile': options}
             except (OSError, MakoError) as error:
                 code = error.code if isinstance(error, MakoError) else 'mako_write_failed'
                 state = self._state()

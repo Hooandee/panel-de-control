@@ -60,6 +60,15 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
   if (unquote(env.find((entry) => entry.name === "MAKO_PROFILE")?.value ?? "") !== profile ||
       !env.every((entry) => entry.name === "MAKO_CONFIG" || entry.name === "MAKO_PROFILE" ||
         entry.name === "MAKO_LAUNCH_CONFIG" && unquote(entry.value) === launcher)) return null;
+  if (desired.env?.VKBASALT_CONFIG_FILE) {
+    const shader = `${home}/.config/panel-de-control/mako/${id}${slot}/vkBasalt.conf`;
+    if (unquote(desired.env.VKBASALT_CONFIG_FILE) !== shader) return null;
+    for (const name of ["ENABLE_VKBASALT", "VKBASALT_CONFIG_FILE", "VKBASALT_CONFIG_RELOAD"]) {
+      const entries = parsed.envs.filter(entry => entry.name === name);
+      if (entries.length !== 1 || unquote(entries[0].value) !== (name === "VKBASALT_CONFIG_FILE" ? shader : "1")) return null;
+      env.push(entries[0]);
+    }
+  }
   return {
     version: 1,
     env: env.map((entry) => ({ name: entry.name, before: null, applied: entry.value })),
