@@ -898,7 +898,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             RemapStore(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR,
                                     "deck_paddles.json" if self._device.key in ("steam_deck_oled", "steam_deck_lcd")
                                     else "controller_remap.json")),
-            IpDbus(event_cb=self._log_controller_event),
+            IpDbus(event_cb=self._log_controller_event, version=self._controller.get("version")),
             self._device,
         )
         self._controller_action_inflight = False

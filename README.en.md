@@ -118,6 +118,7 @@ If Cromo's covers change without sliding or Duo's menus or loading screen appear
 🎮 **Controllers (beta).** Button remapping with Handheld Daemon and InputPlumber. On Steam Deck
 with InputPlumber installed but inactive, assign screenshots or keys to L4, L5, R4 and R5
 globally or per game. If Steam Input already uses a button, both actions may run.
+On Zotac Zone, Panel can also identify the left paddle from the InputPlumber 0.78.0 and 0.79.0 key map.
 
 🟪 **Accessories.** If your Steam Machine wears the JSAUX PIXEL faceplate, Panel runs it with
 nothing else to install: clocks, animated art, the cover and stats of the game you're playing,

@@ -171,7 +171,7 @@ class IpBackend(ProfileBackend):
             "mapped_buttons": [
                 {"source": source, "label": label}
                 for source, label in ip_profile.buttons_for(
-                    self._device_key, capabilities
+                    self._device_key, capabilities, version=self._version
                 )
             ],
             "dbus": dbus_state,

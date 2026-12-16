@@ -116,6 +116,7 @@ Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la
 🎮 **Mandos (beta).** Remapeo con Handheld Daemon e InputPlumber. En Steam Deck con
 InputPlumber instalado pero inactivo, puedes añadir capturas o teclas a L4, L5, R4 y R5
 para todos los juegos o para uno solo. Si Steam Input ya usa ese botón, pueden ejecutarse ambas acciones.
+En Zotac Zone, Panel también reconoce la paleta izquierda a partir del mapa de teclas de InputPlumber 0.78.0 y 0.79.0.
 
 🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
 instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
