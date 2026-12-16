@@ -167,7 +167,7 @@
       "schemaVersion": 1,
       "catalogId": "hooandee-loop",
       "cssLoaderName": "Hooandee Loop",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "displayName": {
         "es": "Loop",
         "en": "Loop",
@@ -181,15 +181,16 @@
       "author": "Hooandee",
       "tags": [],
       "artifact": {
-        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.1.7/theme.zip",
-        "size": 58567,
-        "sha256": "e7b874c7b9808e6d2b0a5f22a8fcb06aed13e0a4aca91220c2eab7bf097a73b4"
+        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.1.8/theme.zip",
+        "size": 59536,
+        "sha256": "82dddcdfab6fb6e990b1e1109520addef3b320d0fa701f3431b6a311d068b6f7"
       },
       "minimumVersions": {
         "panel": "0.97.0",
         "cssLoader": "2.1.2",
         "cssLoaderBackend": 9
       },
+      "exclusiveGroup": "launcher",
       "notes": {
         "es": "Funciona en la beta de Steam (Steam Preview), además de en la versión estable. Para la beta necesitas Panel de Control 0.106.0 o posterior y, en Linux, Decky 4.",
         "en": "Works on the Steam beta (Steam Preview) as well as on the stable client. The beta needs Panel de Control 0.106.0 or later and, on Linux, Decky 4.",
