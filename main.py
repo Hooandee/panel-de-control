@@ -2511,6 +2511,54 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _ui_diagnostics_snapshot(self) -> list[dict]:
         return [{key: entry[key] for key in ("area", "code", "count")} for entry in self._ui_diagnostics()]
 
+    async def product_analytics_enabled(self) -> bool:
+        if os.environ.get("PDC_ANALYTICS_OPT_IN") != "1":
+            return False
+        if not hasattr(self, "_product_analytics"):
+            self._product_analytics = None
+            loop = asyncio.get_running_loop()
+            ready = loop.create_future()
+            self._analytics_loading = ready
+
+            def finish(client):
+                if ready.done():
+                    if client is not None:
+                        client.close()
+                    return
+                self._product_analytics = client
+                ready.set_result(None)
+
+            def load():
+                try:
+                    from product_analytics import start
+                    client = start(decky.DECKY_PLUGIN_SETTINGS_DIR)
+                except Exception:
+                    client = None
+                try:
+                    loop.call_soon_threadsafe(finish, client)
+                except RuntimeError:
+                    if client is not None:
+                        client.close()
+
+            try:
+                threading.Thread(target=load, daemon=True, name="analytics-init").start()
+                await asyncio.wait_for(ready, timeout=2)
+            except Exception:
+                return False
+            finally:
+                self._analytics_loading = None
+        return self._product_analytics is not None and self._product_analytics.active
+
+    async def record_product_events(self, events: list) -> bool:
+        client = getattr(self, "_product_analytics", None)
+        if client is not None:
+            try:
+                client.record(events)
+                return client.active
+            except Exception:
+                pass
+        return False
+
     async def record_ui_event(self, area: str, action: str, detail: str = "", ok: bool = True) -> bool:
         diary = journal.active
         if diary is None:
@@ -16802,6 +16850,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def _unload(self) -> None:
         started = time.monotonic()
+        loading = getattr(self, "_analytics_loading", None)
+        if loading is not None and not loading.done():
+            loading.set_result(None)
+        client = getattr(self, "_product_analytics", None)
+        self._product_analytics = None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
 
         def stage(name):
             decky.logger.info(

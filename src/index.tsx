@@ -44,6 +44,8 @@ import {
   getThemeProtonDb,
   prepareEarlyThemeInstall,
   prepareRemoteThemeInstall,
+  productAnalyticsEnabled,
+  recordProductEvents,
   recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
@@ -60,6 +62,7 @@ import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiag
 import { setStaleBackendSink } from "./system/staleBackend";
 import { reloadDeckyAfterClosingMenus } from "./system/reloadDecky";
 import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents";
+import { startProductAnalytics } from "./system/productAnalytics";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
@@ -275,6 +278,7 @@ export default definePlugin(() => {
 
   const stopFrontendErrorReporting = startFrontendErrorReporting(window);
   setUiEventSink((area, action, detail, ok) => recordUiEvent(area, action, detail, ok));
+  const stopAnalytics = startProductAnalytics(() => productAnalyticsEnabled(), (events) => recordProductEvents(events));
   setStaleBackendSink((detail) => {
     recordUiDiagnostic("themes", "backend_outdated", detail);
     toaster.toast({
@@ -415,6 +419,7 @@ export default definePlugin(() => {
       stopFrontendErrorReporting();
       setStaleBackendSink(null);
       setUiEventSink(null);
+      stopAnalytics();
       stopEcoAmbient();
       stopValueToast();
       stopContextMenu();

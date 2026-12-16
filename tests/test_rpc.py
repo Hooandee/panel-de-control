@@ -27,6 +27,45 @@ def Plugin(tmp_path, monkeypatch):
     return main.Plugin
 
 
+def test_analytics_unavailable_with_invalid_identity(Plugin, tmp_path, monkeypatch):
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    (tmp_path / "analytics-id").write_text("invalid")
+    plugin = Plugin()
+    assert not asyncio.run(plugin.product_analytics_enabled())
+    assert not asyncio.run(plugin.record_product_events([["section_viewed", "power"]]))
+    assert asyncio.run(plugin.get_version())
+
+
+def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
+    import threading
+
+    import product_analytics
+
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    release = threading.Event()
+    started = threading.Event()
+
+    def blocked(directory):
+        started.set()
+        assert release.wait(3)
+
+    monkeypatch.setattr(product_analytics, "start", blocked)
+
+    async def exercise():
+        plugin = Plugin()
+        loading = asyncio.create_task(plugin.product_analytics_enabled())
+        try:
+            assert await asyncio.to_thread(started.wait, 1)
+            assert not loading.done()
+            assert await plugin.get_version()
+        finally:
+            release.set()
+        assert not await loading
+
+    asyncio.run(exercise())
+
+
 def test_get_version_returns_package_version(Plugin):
     import json
     pkg = json.loads((ROOT / "package.json").read_text())

@@ -19,6 +19,7 @@ const PAYLOAD_ENTRIES = [
   "py_modules",
   "game-recipes",
   "shared/upscalers",
+  "shared/contracts/analytics/v1.json",
   "data/steam-classes",
   "assets",
   "bin",

@@ -1,4 +1,5 @@
 import { beginThemeObservation, type ThemeInstallCheckpoint } from "./themeInteractionJournal";
+import { trackProductEvent } from "../system/productAnalytics";
 import { ThemeActivationError, ThemeActivator } from "./activation";
 import {
   CssLoaderAdapter,
@@ -124,13 +125,28 @@ export interface ThemeInstallConfirmation {
 
 export type ThemesOperation =
   | { kind: "recovering" }
-  | { kind: "installing"; themeId: string }
+  | { kind: "installing"; themeId: string; intent: "install" | "update" | "import" }
   | { kind: "uninstalling"; themeId: string }
   | { kind: "activating"; themeId: string }
   | { kind: "deactivating"; themeId: string }
   | { kind: "saving"; themeId: string; patchNames: readonly string[] }
   | { kind: "cleaning" }
   | { kind: "restoring" };
+
+function trackThemeResult(operation: ThemesOperation, ok: boolean): void {
+  if (!("themeId" in operation)) return;
+  const events = {
+    activating: ["theme_activated", "theme_activation_failed"],
+    deactivating: ["theme_deactivated", "theme_deactivation_failed"],
+    uninstalling: ["theme_uninstalled", "theme_uninstall_failed"],
+    saving: ["theme_option_changed", "theme_option_failed"],
+    install: ["theme_installed", "theme_install_failed"],
+    update: ["theme_updated", "theme_update_failed"],
+    import: ["theme_imported", "theme_import_failed"],
+  };
+  const action = operation.kind === "installing" ? operation.intent : operation.kind;
+  trackProductEvent(events[action][ok ? 0 : 1], operation.themeId);
+}
 
 export interface ThemesClientSnapshot {
   loading: boolean;
@@ -474,7 +490,7 @@ export class ThemesClient {
     expectedVersion: string | null,
   ): Promise<boolean> {
     return this.mutate(
-      { kind: "installing", themeId },
+      { kind: "installing", themeId, intent: source.kind === "early-archive" ? "import" : card.installed ? "update" : "install" },
       async (checkpoint) => {
         const before = await this.dependencies.adapter.requireReady();
         this.update({ runtimeInstallHold: card.release.cssLoaderName });
@@ -499,6 +515,7 @@ export class ThemesClient {
               "Installed theme package does not match the catalog",
             );
           }
+          if (source.kind === "official-remote") trackProductEvent("theme_download_completed", themeId);
           checkpoint?.("reloading_css");
           const verified = await this.dependencies.adapter.reloadTheme(
             card.release.cssLoaderName,
@@ -981,6 +998,7 @@ export class ThemesClient {
       recoveryKeptCurrent: false,
       sectionHandoff: null,
     });
+    if (operation.kind === "installing") trackProductEvent(`theme_${operation.intent}_started`, operation.themeId);
     const observe = operation.kind === "installing" || operation.kind === "activating" || operation.kind === "deactivating"
       || (operation.kind === "saving" && operation.themeId === "hooandee-duo")
       ? beginThemeObservation(operation.kind, operation.themeId) : undefined;
@@ -991,6 +1009,7 @@ export class ThemesClient {
       }
       this.publishSnapshot(request, await run(observe?.checkpoint), operation.kind === "installing");
       observe?.(true);
+      trackThemeResult(operation, true);
       return true;
     } catch (failure) {
       const verified = failure instanceof VerifiedThemeInstallFailure ? failure : undefined;
@@ -1015,6 +1034,7 @@ export class ThemesClient {
         });
       }
       observe?.(false);
+      trackThemeResult(operation, false);
       return false;
     } finally {
       this.operationLocked = false;

@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceInfo, LearningStatus } from "../api";
 import type { SectionDef } from "../sections/types";
+import { startProductAnalytics } from "../system/productAnalytics";
 
 type CancelEvent = { stopPropagation(): void };
 type ControllerInputCallback = (
@@ -258,6 +259,26 @@ describe("ControlCenterShell", () => {
     const detailPill = screen.getByTestId("device-pill");
     expect(within(detailPill).queryByText("Test APU")).toBeNull();
     expect(within(screen.getByTestId("detail-back-row")).getByTestId("device-pill")).toBe(detailPill);
+  });
+
+  it("keeps navigating while the metrics bridge is stalled", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn(() => new Promise<boolean>(() => {}));
+    const stop = startProductAnalytics(async () => true, send);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      renderShell();
+      fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(send).toHaveBeenCalledWith([["section_viewed", "home"], ["section_viewed", "power"]]);
+      fireEvent.click(screen.getByRole("button", { name: "Inicio" }));
+      expect(screen.getByRole("button", { name: /Potencia/ })).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(send).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it("opens exactly one full-screen section from a card", () => {

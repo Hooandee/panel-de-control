@@ -6,10 +6,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { DeviceInfo, LearningStatus, UpdateInfo } from "../api";
 import { PINNED_TAB } from "../customize/manifest";
+import { isViewTabId } from "../customize/views";
 import { useI18n } from "../i18n";
 import { focusState } from "../navigation/refocusWhenRemoved";
 import { resolveShellState } from "../sections/shellNavigation";
 import { setShellMode, type ShellMode, useShellMode } from "../sections/shellMode";
+import { trackProductEvent } from "../system/productAnalytics";
 import type { SectionDef } from "../sections/types";
 import { useShoulderNav } from "../sections/useShoulderNav";
 import { theme } from "../theme";
@@ -122,6 +124,11 @@ export function ControlCenterShell({
   useEffect(() => {
     onViewChange?.(resolved.mode, resolved.activeId);
   }, [onViewChange, resolved.mode, resolved.activeId]);
+
+  const viewed = resolved.mode === "home" ? "home" : resolved.activeId;
+  useEffect(() => {
+    if (viewed) trackProductEvent("section_viewed", isViewTabId(viewed) ? "custom" : viewed);
+  }, [viewed]);
 
   const sectionViewKey = resolved.mode === "home"
     ? null
