@@ -529,11 +529,26 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
     p._release_gpu_clock_sync = lambda _trigger, **_kwargs: events.append("gpu-handoff") or True
     p._restore_power_handoff = lambda **_kwargs: events.append("power-handoff") or True
 
-    before = time.monotonic()
-    asyncio.run(p._unload())
-    elapsed = time.monotonic() - before
+    # Measure the wait requested of the blocked queue, not host scheduling
+    # delays or teardown of unrelated services in asyncio.run().
+    submit = executor.submit
+    waits = []
 
-    assert elapsed < 0.15
+    def tracked_submit(*args, **kwargs):
+        future = submit(*args, **kwargs)
+        result = future.result
+
+        def wait(timeout=None):
+            waits.append(timeout)
+            return result(timeout=timeout)
+
+        future.result = wait
+        return future
+
+    monkeypatch.setattr(executor, "submit", tracked_submit)
+    asyncio.run(p._unload())
+    assert waits == [0.03]
+    assert not release.is_set()
     assert events == [
         "fans-handoff",
         "color-handoff",
