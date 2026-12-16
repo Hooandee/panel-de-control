@@ -37,6 +37,39 @@ def test_analytics_requires_opt_in_and_project_token(Plugin, monkeypatch, tmp_pa
     assert not (tmp_path / "analytics-id").exists()
 
 
+def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monkeypatch, tmp_path):
+    import json
+    from unittest.mock import AsyncMock
+
+    import product_analytics
+
+    plugin = Plugin()
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    def report():
+        return plugin._assemble_report([], "private", "/home/deck", "host", {})["environment"]
+
+    early = report()
+    for theme in ("hooandee-duo", "hooandee-vida", "private"):
+        folder = tmp_path / theme
+        folder.mkdir()
+        (folder / "panel-theme.json").write_text(json.dumps({"catalogId": theme}))
+        (folder / "config_USER.json").write_text(json.dumps({"active": theme != "hooandee-vida"}))
+    send = AsyncMock()
+    plugin._product_analytics = product_analytics.Analytics(tmp_path, send, tmp_path)
+    asyncio.run(plugin._product_analytics.deliver([["section_viewed", "themes", 0]], 1700000000))
+    props = send.await_args.args[0][0]["properties"]
+    assert props["active_themes"] == ["hooandee-duo"]
+    assert props["installed_themes"] == ["hooandee-duo", "hooandee-vida"]
+    assert "private" not in json.dumps(props)
+
+    assert early["support_ref"] == report()["support_ref"] == props["support_ref"]
+    assert props["themes_observed_at"] >= send.await_args.args[0][0]["timestamp"]
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "0")
+    assert "support_ref" not in report()
+
+
 def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     import threading
 
@@ -47,7 +80,7 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     release = threading.Event()
     started = threading.Event()
 
-    def blocked(directory, token):
+    def blocked(directory, token, themes):
         started.set()
         assert release.wait(3)
         raise OSError("no access")

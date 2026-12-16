@@ -2536,7 +2536,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _deliver_product_events(self, token: str, events: list, now: float) -> None:
         def load():
             from product_analytics import start
-            return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token)
+            return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token, self._themes_root())
 
         try:
             if self._product_analytics is None:
@@ -3509,6 +3509,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 stores=self._report_stores(),
                 journal=self._journal_report(),
             )
+        if self._analytics_token():
+            try:
+                from product_analytics import report_reference
+                client = self._product_analytics
+                reference = client.support_ref if client else report_reference(decky.DECKY_PLUGIN_SETTINGS_DIR)
+                if reference:
+                    diagnostics["environment"]["support_ref"] = reference
+            except Exception:
+                pass
         return collector.build_bundle(
             app=_REPORT_APP,
             categories=categories,

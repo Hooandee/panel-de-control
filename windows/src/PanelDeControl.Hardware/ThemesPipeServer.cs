@@ -163,6 +163,8 @@ public sealed class ThemesController : IThemesController
 /// </summary>
 public sealed class ThemesPipeServer
 {
+    internal ProductAnalytics? Analytics { get; init; }
+
     public const string PackagedPipeName = @"LOCAL\PanelDeControl.Themes";
 
     private readonly string pipeName;
@@ -216,20 +218,26 @@ public sealed class ThemesPipeServer
                 return;
             }
 
+            ThemesRequest? request = null;
             ThemesResponse response;
             try
             {
-                var request = ThemesWireCodec.DeserializeRequest(payload);
+                request = ThemesWireCodec.DeserializeRequest(payload);
                 response = await controller.HandleAsync(request, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException or System.Runtime.Serialization.SerializationException)
             {
+                request = null;
                 response = new ThemesResponse { Status = ThemesResponseStatus.Rejected, ErrorCode = "invalid_themes_request" };
             }
 
             try
             {
                 await writer.WriteLineAsync(ThemesWireCodec.SerializeResponse(response)).ConfigureAwait(false);
+                if (request is not null)
+                {
+                    Analytics?.Observe(request, response);
+                }
             }
             catch (IOException)
             {

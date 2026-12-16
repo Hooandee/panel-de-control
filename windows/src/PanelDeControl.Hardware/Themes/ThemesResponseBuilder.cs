@@ -31,6 +31,7 @@ public static class ThemesResponseBuilder
             entries.Add(new ThemeEntry
             {
                 CatalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId,
+                OfficialId = theme?.Marker?.CatalogIdentity,
                 Name = name,
                 DisplayName = release is not null
                     ? Texts(release.DisplayName)

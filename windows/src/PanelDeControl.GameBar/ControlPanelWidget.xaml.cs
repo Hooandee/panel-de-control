@@ -401,7 +401,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         steamHomeRefreshInProgress = true;
         try
         {
-            var response = await steamHomeClient.GetAsync();
+            var response = await steamHomeClient.GetAsync(sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null);
             if (!disposed)
             {
                 var offered = response.Status == ThemesResponseStatus.Ok

@@ -131,7 +131,10 @@ public sealed class ThemesRequest
     [DataMember(Name = "archive_path", Order = 8, EmitDefaultValue = false)]
     public string? ArchivePath { get; private set; }
 
-    public static ThemesRequest Get() => new(ThemesOperation.Get);
+    [DataMember(Name = "section", Order = 9, EmitDefaultValue = false)]
+    public string? Section { get; private set; }
+
+    public static ThemesRequest Get(string? section = null) => new(ThemesOperation.Get) { Section = section };
 
     public static ThemesRequest RefreshCatalog() => new(ThemesOperation.RefreshCatalog);
 
@@ -181,7 +184,8 @@ public sealed class ThemesRequest
             ThemesOperation.SetOption => Present(Name) && Present(Option) && Present(Value) && Absent(CatalogId) && Absent(Version) && Enabled is null,
             _ => false,
         };
-        if (!valid || !pathValid || (ArchivePath is not null) != pathExpected)
+        if (!valid || !pathValid || (ArchivePath is not null) != pathExpected ||
+            (Section is not null && (Operation != ThemesOperation.Get || !Present(Section))))
         {
             throw new InvalidDataException("Themes request is invalid.");
         }
@@ -275,6 +279,9 @@ public sealed class ThemeOption
 [DataContract]
 public sealed class ThemeEntry
 {
+    // Companion only: CatalogId can also come from a catalog name match without an installed marker.
+    public string? OfficialId { get; set; }
+
     [DataMember(Name = "catalog_id", Order = 1, EmitDefaultValue = false)]
     public string? CatalogId { get; set; }
 

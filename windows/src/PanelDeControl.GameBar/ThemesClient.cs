@@ -14,7 +14,7 @@ public sealed class ThemesClient
     private static readonly TimeSpan QuickResponseTimeout = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan LongResponseTimeout = TimeSpan.FromSeconds(110);
 
-    public Task<ThemesResponse> GetAsync() => SendAsync(ThemesRequest.Get());
+    public Task<ThemesResponse> GetAsync(string? section = null) => SendAsync(ThemesRequest.Get(section));
 
     public Task<ThemesResponse> InstallAsync(string catalogId, string version) => SendAsync(ThemesRequest.Install(catalogId, version));
 

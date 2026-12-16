@@ -9,9 +9,10 @@ import pytest
 import product_analytics as analytics
 
 
-def test_recovers_interrupted_identity_without_following_symlinks(tmp_path):
+@pytest.mark.parametrize("partial", ["", '"abc123', "00000000-0000-0000-0000-000000000000"])
+def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, partial):
     path = tmp_path / "analytics-id"
-    path.touch()
+    path.write_text(partial)
     identity = analytics._identity(tmp_path)
     assert uuid.UUID(identity).version == 4
     assert analytics._identity(tmp_path) == identity

@@ -1,0 +1,99 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using PanelDeControl.Core.Themes;
+using Xunit;
+
+namespace PanelDeControl.Hardware.Tests;
+
+public sealed class ProductAnalyticsTests
+{
+    [Fact]
+    public async Task ReusesInstallationIdAndDistinguishesFailedUpdatesFromInstalls()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var id = Guid.NewGuid();
+            File.WriteAllText(Path.Combine(root.FullName, "analytics-id"), JsonSerializer.Serialize(id));
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            {
+                received.TrySetResult(JsonSerializer.Serialize(batch));
+                return Task.CompletedTask;
+            });
+            var response = new ThemesResponse
+            {
+                Themes = [new() { OfficialId = "hooandee-bubble", InstalledVersion = "1" }],
+            };
+            analytics.Observe(ThemesRequest.Get("private-section"), response);
+            response.Status = ThemesResponseStatus.Rejected;
+            analytics.Observe(ThemesRequest.Install("hooandee-bubble", "2"), response);
+            analytics.Observe(ThemesRequest.Install("hooandee-cover", "1"), response);
+            var body = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.DoesNotContain("private-section", body);
+            Assert.Contains(id.ToString(), body);
+            Assert.Contains("theme_update_failed", body);
+            Assert.Contains("theme_install_failed", body);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task OnlyOfficialIdsLeaveThePipeAndReportsNeverWaitForDelivery()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "analytics-id"), "\"interrupted");
+            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            {
+                received.TrySetResult(JsonSerializer.Serialize(batch));
+                return release.Task;
+            });
+            Assert.Null(analytics.SupportRef);
+            var response = new ThemesResponse
+            {
+                Themes =
+                [
+                    new() { Name = "private-name", OfficialId = "hooandee-bubble", InstalledVersion = "1", Enabled = true },
+                    new() { Name = "local", OfficialId = "private-id", InstalledVersion = "2", Enabled = true },
+                    new() { Name = "copy", CatalogId = "hooandee-cover", InstalledVersion = "1" },
+                ],
+            };
+            analytics.Observe(ThemesRequest.Get("themes"), response);
+            analytics.Observe(ThemesRequest.SetOption("private-name", "private-key", "private-value"), response);
+            analytics.Observe(ThemesRequest.InstallEarly("private-id", "private-path.zip"), response);
+            analytics.Observe(ThemesRequest.Uninstall("private-name"), new ThemesResponse());
+            var body = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.DoesNotContain("private", body);
+            Assert.DoesNotContain("hooandee-cover", body);
+            using var batch = JsonDocument.Parse(body);
+            var events = batch.RootElement.EnumerateArray().ToArray();
+            Assert.Equal(new[] { "section_viewed", "theme_option_changed", "theme_uninstalled" },
+                events.Select(item => item.GetProperty("event").GetString()));
+            var props = events[1].GetProperty("properties");
+            Assert.Equal("test", props.GetProperty("environment").GetString());
+            Assert.Equal("hooandee-bubble", props.GetProperty("active_themes")[0].GetString());
+            Assert.Equal(0, events[2].GetProperty("properties").GetProperty("installed_themes").GetArrayLength());
+            var id = props.GetProperty("distinct_id").GetString()!;
+            var expected = "pdc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32].ToLowerInvariant();
+            Assert.Equal(expected, analytics.SupportRef);
+            Assert.Equal(expected, props.GetProperty("support_ref").GetString());
+            Assert.Equal('7', props.GetProperty("$session_id").GetString()![14]);
+            Assert.False(props.GetProperty("$process_person_profile").GetBoolean());
+            Assert.True(props.GetProperty("$geoip_disable").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, props.GetProperty("$ip").ValueKind);
+        }
+        finally
+        {
+            release.TrySetResult();
+            root.Delete(true);
+        }
+    }
+}

@@ -178,6 +178,20 @@ El paquete de la CI no está firmado, así que se registra desde su contenido
 descomprimido, como hace Visual Studio. Registrar de nuevo borra la
 instalación anterior del widget.
 
+## Analítica opcional
+
+El acompañante solo la activa al arrancar con `PDC_ANALYTICS_OPT_IN=1` y
+`PDC_POSTHOG_PROJECT_TOKEN` (token público de proyecto). Para pruebas usa
+`PDC_ANALYTICS_TEST=1`. Sin esas dos primeras variables no crea identidad ni envía datos.
+
+Reutiliza las respuestas de Temas para registrar el resultado de operaciones,
+los temas oficiales instalados y habilitados y la sección visible al abrir o
+recuperar el primer plano de Game Bar. No cuenta cada cambio de pestaña.
+Solo admite los identificadores de `shared/contracts/analytics/v1.json`.
+Los envíos se agrupan en memoria y pueden perderse al cerrar, sin conexión o con la cola llena.
+El identificador aleatorio se guarda en `%LOCALAPPDATA%\PanelDeControl\analytics-id`.
+Los reportes incluyen `environment.support_ref` cuando su hash ya está disponible.
+
 ## Validación física pendiente
 
 Esta validación no bloquea el desarrollo automatizado, pero sí cualquier

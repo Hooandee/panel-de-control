@@ -13,6 +13,7 @@ export function startProductAnalytics(enabled: () => Promise<boolean>, send: (ev
   let active = false;
 
   function push(event: EventName, value: string) {
+    if (event === "product_issue" && pending.some(([name, area]) => name === event && area === value)) return;
     if (pending.length < 64) pending.push([event, value, Date.now()]);
     timer ??= setTimeout(flush, FLUSH_MS);
   }

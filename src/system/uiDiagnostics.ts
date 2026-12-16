@@ -1,10 +1,16 @@
 import { recordUiDiagnostic as recordUiDiagnosticRpc } from "../api";
+import { trackProductEvent } from "./productAnalytics";
 
 export type UiDiagnosticArea = "cleaner" | "proton" | "media" | "frontend" | "themes";
 
 const PANEL_BUNDLE = /Panel(?:%20| )de(?:%20| )Control/;
 
 export function recordUiDiagnostic(area: UiDiagnosticArea, code: string, detail = ""): void {
+  if (area !== "themes" || code === "backend_outdated" || code.includes("_error_")) {
+    trackProductEvent("product_issue", area);
+  } else if (code.startsWith("css_loader_")) {
+    trackProductEvent("slow_operation", area);
+  }
   try {
     void Promise.resolve(recordUiDiagnosticRpc(area, code, detail)).catch(() => undefined);
   } catch {}

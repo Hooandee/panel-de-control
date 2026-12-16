@@ -3,6 +3,10 @@
   "session_idle_seconds": 1800,
   "session_max_seconds": 86400,
   "events": {
+    "product_issue": "issue_area",
+    "slow_operation": "issue_area",
+    "operation_failed": "operation",
+    "operation_succeeded": "operation",
     "section_viewed": "section",
     "theme_viewed": "theme",
     "theme_download_completed": "theme",
@@ -25,6 +29,8 @@
     "theme_option_failed": "theme"
   },
   "values": {
+    "issue_area": ["frontend", "themes", "cleaner", "proton", "media"],
+    "operation": ["launch:set_options", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector"],
     "section": [
       "home", "power", "system", "display", "fans", "audio", "mandos", "hud", "params",
       "upscalers", "cleaner", "accessories", "ambient", "themes", "settings", "custom"
@@ -33,7 +39,9 @@
       "hooandee-blades", "hooandee-bubble", "hooandee-cover", "hooandee-cromo", "hooandee-deko",
       "hooandee-duo", "hooandee-eclipse", "hooandee-gallery", "hooandee-hybrid", "hooandee-liquid",
       "hooandee-lobo-blanco", "hooandee-loop", "hooandee-luminous-atlas", "hooandee-neon",
-      "hooandee-terciopelo", "hooandee-vapor", "hooandee-vida"
+      "hooandee-terciopelo", "hooandee-vapor", "hooandee-vida", "hooandee-crossbar",
+      "hooandee-astral-archive", "hooandee-cartographic-command", "hooandee-obsidian-bloom",
+      "hooandee-shattered-realms"
     ]
   }
 }
