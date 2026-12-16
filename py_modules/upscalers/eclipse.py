@@ -46,13 +46,37 @@ def _rogue_dlss(directory):
     return _verified_asset(directory, asset)
 
 
+def _direct_asset(game, recipe):
+    url = recipe.get("download_url", "")
+    size = recipe.get("size", 0)
+    if (game.native or game.shortcut or "package_root" not in recipe
+            or not re.fullmatch(r"[a-f0-9]{64}", recipe.get("sha256", ""))
+            or not isinstance(size, int) or not 0 < size <= user_deps.MAX_ARCHIVE
+            or not re.fullmatch(r"https://(?:github\.com/[\w.-]+/[\w.-]+/releases/download/[\w.-]+"
+                                r"|file\.steamdeckbase\.org/Eclipse_Mods)/[\w.-]+\.(zip|7z|rar)", url)):
+        return None
+    replaces_exe = any(p.lower().endswith(".exe") for p in recipe.get("files", ()))
+    if (game.appid in (GTA_IV, ROGUE) or replaces_exe) and game.build_id != str(recipe["build"]):
+        return None
+    return Asset("eclipse-" + game.appid, url.rsplit("/", 1)[1], recipe["sha256"], size, (url,))
+
+
 def _verified_asset(directory, asset):
+    cache = AssetCache(_safe(directory, "cache"))
+    path = cache.file(asset)
     try:
-        path = AssetCache(directory / "cache").ensure(asset, lambda _: None, lambda: False)
-    except AssetError as error:
+        for candidate in (path, cache.partial(asset)):
+            _safe(directory, candidate.relative_to(directory))
+        # AssetCache treats any published file as ready, including a damaged cache entry.
+        if path.is_file():
+            if path.stat().st_size == asset.size and sha256(path) == asset.sha256:
+                return path
+            path.unlink()
+        path = cache.ensure(asset, lambda _: None, lambda: False)
+        if sha256(path) != asset.sha256:
+            raise user_mods.ModError("layout")
+    except (AssetError, OSError) as error:
         raise user_mods.ModError("download") from error
-    if sha256(path) != asset.sha256:
-        raise user_mods.ModError("layout")
     return path
 
 
@@ -228,7 +252,7 @@ class Store:
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
                 pass  # An interrupted install or an externally changed file can still be removed.
         url = recipe.get("download_url") or f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}"
-        return {"url": url, "state": state,
+        return {"url": url, "state": state, "direct": _direct_asset(game, recipe) is not None,
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
     def enable(self, game, archive, home=None):
@@ -239,8 +263,16 @@ class Store:
             raise user_mods.ModError("conflict")
         recipe = CATALOG[game.appid]
         dbsz = game.appid == DBSZ
-        if game.appid in (*STANDALONE, ROGUE) and (archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE):
-            raise user_mods.ModError("layout")
+        direct = archive == "download"
+        if direct:
+            asset = _direct_asset(game, recipe)
+            if not asset:
+                raise user_mods.ModError("layout")
+            if "anchor" in recipe and not _safe(root, recipe["anchor"]).exists():
+                raise user_mods.ModError("layout")
+        elif game.appid in (*STANDALONE, ROGUE):
+            if archive.suffix.lower() != ".zip" or archive.stat().st_size > user_deps.MAX_ARCHIVE:
+                raise user_mods.ModError("layout")
         if game.appid == GTA_IV:
             _check_gta(root, game)
             mapping = {}
@@ -250,7 +282,9 @@ class Store:
         elif dbsz:
             target_dir = _dbsz_target(root, game)
             mapping = {(target_dir / name).as_posix(): name for name in recipe["files"]}
-        else:
+        if direct:
+            archive = _verified_asset(self.directory, asset)
+        if game.appid not in (*STANDALONE, ROGUE):
             mapping = _layout(root, archive, recipe)
         if game.build_id in recipe.get("packs_only_builds", ()):
             # Validate the archive's game executable above, but keep the matching Steam binary.
@@ -267,7 +301,8 @@ class Store:
                 # Extract only the licensed variant; other variants can be several GB.
                 snapshot = staging / ("package" + archive.suffix)
                 shutil.copyfile(archive, snapshot)
-                if sha256(snapshot) != recipe["sha256"]:
+                digest = sha256(snapshot)
+                if digest != recipe["sha256"] and (direct or digest != recipe.get("previous_sha256")):
                     raise user_mods.ModError("layout")
                 try:
                     if game.appid == GTA_IV:
@@ -465,6 +500,6 @@ def worker():
     store = Store(Path(directory))
     game = games.Installed(appid, "", Path(root), None, build_id=build, manual_location=manual)
     try:
-        store.change(game, Path(archive) if archive else None, str(Path.home()))
+        store.change(game, archive if archive in (None, "download") else Path(archive), str(Path.home()))
     except user_mods.ModError as error:
         print(error.code)

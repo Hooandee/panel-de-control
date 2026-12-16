@@ -1,9 +1,21 @@
+import io
+import json
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from upscalers import eclipse, games, user_mods
+from upscalers import assets, eclipse, games, user_mods
+
+
+def direct_install(store, game, archive, monkeypatch):
+    recipe = eclipse.CATALOG[game.appid]
+    monkeypatch.setitem(recipe, "size", archive.stat().st_size)
+    monkeypatch.setattr(eclipse.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(games, "find_installed", lambda home, appid: game)
+    monkeypatch.setattr(assets.urllib.request, "urlopen", lambda req, **kw: io.BytesIO(archive.read_bytes()))
+    assert store.status(game)["direct"]
+    store.change(game, "download", store.directory.parent)
 
 
 def retry_removal(store, game, settings, monkeypatch):
@@ -38,13 +50,15 @@ def test_gta_iv_pairs_pinned_archives_and_restores_quality(tmp_path, monkeypatch
         out.writestr("dinput8.dll", b"loader")
         out.writestr("update/texture", b"texture")
     monkeypatch.setitem(eclipse.CATALOG[game.appid], "sha256", eclipse.sha256(mod))
-    monkeypatch.setattr(eclipse, "_verified_asset", lambda directory, asset: fusion)
+    verify = eclipse._verified_asset
+    monkeypatch.setattr(eclipse, "_verified_asset",
+                        lambda directory, asset: fusion if asset.id == "fusionfix" else verify(directory, asset))
     other = target / "Plugins"
     other.mkdir()
     with pytest.raises(user_mods.ModError, match="conflict"):
         store.enable(game, mod)
     other.rmdir()
-    store.enable(game, mod)
+    direct_install(store, game, mod, monkeypatch)
     settings = target / "plugins/DLSS-IV.cfg"
     assert b"upscaler = 1\r\n" in settings.read_bytes()
     assert (target / "d3d9.cfg").read_text().splitlines() == ["[MAIN]", "API=1"]
@@ -91,7 +105,7 @@ def test_rogue_trader_requires_initialized_prefix_and_keeps_user_mod_settings(tm
     with pytest.raises(user_mods.ModError, match="conflict"):
         store.enable(game, archive)
     mod.rmdir()
-    store.enable(game, archive)
+    direct_install(store, game, archive, monkeypatch)
     assert (mod / "nvngx_dlss.dll").read_bytes() == (root / "nvngx.dll").read_bytes() == b"nvidia"
     assert (mod / "EnhancedGraphics.dll").read_bytes() == b"mod"
     (mod / "Settings.xml").write_bytes(b"balanced")
@@ -417,3 +431,65 @@ def test_pinned_community_package_only_installs_selected_variant(setup_game, mon
     with pytest.raises(user_mods.ModError):
         store.enable(game, archive)
     assert not pak.exists()
+
+
+def test_direct_worker_recovers_after_interruption_bad_hash_and_cache_damage(setup_game, monkeypatch, capsys):
+    store, game, exe, pak, archive = setup_game
+    member = pak.relative_to(game.root).as_posix()
+    url = "https://file.steamdeckbase.org/Eclipse_Mods/test.zip"
+    payload = archive.read_bytes()
+    recipe = {"package_root": "Eclipse", "files": [member], "anchor": exe.relative_to(game.root).as_posix(),
+              "download_url": url, "build": 1, "sha256": eclipse.sha256(archive), "size": len(payload)}
+    monkeypatch.setitem(eclipse.CATALOG, game.appid, recipe)
+    monkeypatch.setattr(eclipse.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(assets, "BACKOFF_S", (0,))
+    requests = []
+    resumed = io.BytesIO(payload[20:])
+    resumed.status = 206
+    responses = iter([io.BytesIO(b"x" * len(payload)), io.BytesIO(payload[:20]), resumed, io.BytesIO(payload)])
+
+    def fetch(request, **kwargs):
+        assert request.full_url == url
+        requests.append(request.get_header("Range"))
+        return next(responses)
+
+    def run_worker():
+        request = [str(store.directory), game.appid, str(game.root), game.build_id, True, "download"]
+        monkeypatch.setattr(eclipse.sys, "stdin", io.StringIO(json.dumps(request)))
+        eclipse.worker()
+        return capsys.readouterr().out.strip()
+
+    monkeypatch.setattr(assets.urllib.request, "urlopen", fetch)
+    assert run_worker() == "download"
+    assert store.status(game)["state"] == "off" and not pak.exists()
+    assert run_worker() == ""
+    assert requests == [None, None, "bytes=20-"]
+    assert pak.read_bytes() == b"pak"
+    store.disable(game)
+    cached = store.directory / "cache" / recipe["sha256"] / "test.zip"
+    cached.write_bytes(b"x" * len(payload))
+    assert run_worker() == ""
+    assert cached.read_bytes() == payload and pak.read_bytes() == b"pak"
+    store.disable(game)
+    cached.unlink()
+    cached.symlink_to(exe)
+    assert run_worker() == "layout"
+    assert exe.read_bytes() == b"original" and not pak.exists()
+
+
+def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch):
+    store = eclipse.Store(tmp_path / "state")
+    supported = {"12210", "2186680", "1091500", "3751260", "292030", "2358720", "3634520", "2623190"}
+    for appid, recipe in eclipse.CATALOG.items():
+        game = games.Installed(appid, "", tmp_path, 4, build_id=str(recipe["build"]))
+        assert store.status(game)["direct"] == (appid in supported)
+    recipe = eclipse.CATALOG["3751260"]
+    game = games.Installed("3751260", "", tmp_path, 4, build_id="99999999")
+    assert not store.status(game)["direct"]
+    game = games.Installed("3751260", "", tmp_path, 4, build_id=str(recipe["build"]))
+    for key, value in (("download_url", "https://github.com.invalid/test.zip"), ("sha256", ""), ("size", 0)):
+        with monkeypatch.context() as patch:
+            patch.setitem(recipe, key, value)
+            assert not store.status(game)["direct"]
+            with pytest.raises(user_mods.ModError, match="layout"):
+                store.enable(game, "download")
