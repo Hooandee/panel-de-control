@@ -124,6 +124,7 @@ el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajo
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+Panel evita una pantalla negra al volver al menú rápido tras activar Duo con Decky. Con Duo 0.9.0 también conserva Inicio mientras aplica los cambios de aspecto.
 
 🎮 **Mandos (beta).** Remapeo con Handheld Daemon e InputPlumber. En Steam Deck con
 InputPlumber instalado pero inactivo, puedes añadir capturas o teclas a L4, L5, R4 y R5

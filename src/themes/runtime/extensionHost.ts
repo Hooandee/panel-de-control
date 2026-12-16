@@ -470,6 +470,28 @@ function freezeTheme(theme: CssLoaderTheme): Readonly<CssLoaderTheme> {
   return Object.freeze({ ...theme, patches: Object.freeze(theme.patches.map(freezePatch)) });
 }
 
+// Duo's dropdown discovery reads contextType on unrelated Steam components.
+// On React 19 this arms Decky's FCTrampoline: the next notification can replace
+// React.createElement with a stub and tear down Big Picture (React #31).
+// Complete the paired read synchronously, before React renders again.
+function finishDuoProbe(): void {
+  const host = globalThis as {
+    SP_REACTDOM?: { version?: string };
+    DFL?: { findModuleExport?: (match: (value: unknown) => boolean) => unknown };
+  };
+  try {
+    if (!host.SP_REACTDOM?.version?.startsWith("19.")) return;
+    const renderer = host.DFL?.findModuleExport?.(value =>
+      typeof value === "function" && !!Object.getOwnPropertyDescriptor(value, "contextType")?.get
+      && /controller:\s*["']notification["'],\s*method:/.test(Function.prototype.toString.call(value)));
+    if (typeof renderer !== "function") return;
+    const context = Object.getOwnPropertyDescriptor(renderer, "_contextType")?.value;
+    if (context?.appliedCurrentValueHook === true) {
+      Object.getOwnPropertyDescriptor(renderer, "getDerivedStateFromProps")?.get?.call(renderer);
+    }
+  } catch { /* Optional Decky compatibility; never mask a mount failure. */ }
+}
+
 // What still forces a remount of a runtime that follows its own options: a new version or a section changing hands.
 function runtimeStructure(theme: CssLoaderTheme): string {
   const sections = theme.patches
@@ -759,7 +781,11 @@ export class ThemeExtensionRuntimeHost {
       if (matches.length !== 1) continue;
       const [descriptor] = matches;
       const key = descriptorKey(descriptor);
-      selections.push({ descriptor, theme, key, fingerprint: `${key}\0${themeFingerprint(theme)}` });
+      // Duo 0.9.0 reads live CSS variables rather than context.theme.patches.
+      // Rebuilding Home for a cosmetic change also tears down its input and focus.
+      const signature = descriptor.catalogId === "hooandee-duo" && descriptor.version === "0.9.0"
+        ? runtimeStructure(theme) : themeFingerprint(theme);
+      selections.push({ descriptor, theme, key, fingerprint: `${key}\0${signature}` });
     }
     // Preserve the updating theme's surface ownership while its runtime is stopped.
     for (const { selection } of this.heldThemes.values()) {
@@ -908,10 +934,14 @@ export class ThemeExtensionRuntimeHost {
       let themeStop: () => void;
       if (extension.abiVersion === 1) {
         const navigation = this.navigation;
-        themeStop = extension.mount(Object.freeze({
-          ...sharedContext,
-          ...(navigation ? { navigation: Object.freeze({ focus: navigation.focus }) } : {}),
-        }));
+        try {
+          themeStop = extension.mount(Object.freeze({
+            ...sharedContext,
+            ...(navigation ? { navigation: Object.freeze({ focus: navigation.focus }) } : {}),
+          }));
+        } finally {
+          if (payload.catalogId === "hooandee-duo") finishDuoProbe();
+        }
       } else {
         if (!this.qam) throw new Error("QAM access is unavailable");
         const qam = this.qam;

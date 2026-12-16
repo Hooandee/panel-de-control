@@ -383,6 +383,31 @@ def test_frontend_crash_diagnostics_does_not_parse_error_from_plugin_name(tmp_pa
     ]
 
 
+def test_steam_react_invalid_child_is_visible_without_a_decky_url(tmp_path):
+    log = tmp_path / "cef_log.txt"
+    log.write_text('[48613:48613:1216/145441.906249:INFO:CONSOLE(46)] "Uncaught Error: '
+                   'Minified React error #31; private", source: https://steamloopback.host/libraries/libraries~00299a408.js (46)\n')
+    assert frontend_crash_diagnostics([str(log)])["signals"] == [
+        {"source": "cef_log.txt", "kind": "react_invalid_child", "cef_time": "12-16 14:54:41"},
+    ]
+
+
+def test_frontend_crash_diagnostics_recognizes_cef_killing_a_tab(tmp_path):
+    log = tmp_path / "cef_log.txt"
+    log.write_text(
+        "[43470:43470:1216/145128.317723:ERROR:bad_message.cc(29)] "
+        "Terminating renderer for bad IPC message, reason 213\n"
+        "[43470:43470:1216/145128.321273:WARNING:sad_tab.cc(255)] Tab Killed: private-url\n"
+        "[43470:43470:1216/145130.321273:INFO:CONSOLE(0)] Tab Killed: example\n"
+    )
+    result = frontend_crash_diagnostics([str(log)])
+    assert result["crash_detected"]
+    assert result["signals"] == [
+        {"source": "cef_log.txt", "kind": "renderer_bad_ipc", "cef_time": "12-16 14:51:28"},
+        {"source": "cef_log.txt", "kind": "tab_killed", "cef_time": "12-16 14:51:28"},
+    ]
+
+
 def test_frontend_crash_diagnostics_ignores_generic_steam_noise(tmp_path):
     current = tmp_path / "cef_log.txt"
     _write(
@@ -1850,6 +1875,23 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
 
     out = kernel_logs(run)
     assert "gamescope-wl" in out["session_crashes"]
+
+
+def test_report_keeps_steam_disconnect_and_crash_before_a_forced_restart():
+    def run(argv):
+        if "-1" not in argv or "--grep" not in argv:
+            return None
+        pattern = re.compile(argv[argv.index("--grep") + 1])
+        lines = (["[CSS_Loader] Disconnected from tab: QuickAccess_uid2",
+                  "[main][INFO]: CEF has disconnected..."]
+                 if "plugin_loader" in argv else ["steamwebhelper[5120]: segfault at 0"])
+        return "\n".join(line for line in lines if pattern.search(line))
+
+    logs = kernel_logs(run)
+    assert "QuickAccess_uid2" in (logs["previous_boot_loader"] or "")
+    assert "CEF has disconnected" in logs["previous_boot_loader"]
+    assert "steamwebhelper" in logs["previous_boot_session_crashes"]
+    assert not logs["session_crashes"]
 
 
 def test_game_session_process_names_survive_redaction_and_nothing_else_does():

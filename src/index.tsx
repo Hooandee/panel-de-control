@@ -155,8 +155,10 @@ function recordUntilJournalOpen(area: string, action: string, detail: string, at
 
 // Decky's findSP follows the active navigation context, which Steam Input replaces with its own.
 function themeDocument(): Document | null {
-  const focused = findSP();
-  if (focused && !focused.closed) return focused.document;
+  try {
+    const focused = findSP();
+    if (focused && !focused.closed) return focused.document;
+  } catch { /* The navigation tree can disappear before the Big Picture window. */ }
   const { SteamUIStore } = globalThis as {
     SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
   };
@@ -222,7 +224,7 @@ export default definePlugin(() => {
   });
   const stopThemeInteractionJournal = configureThemeInteractionJournal(() => {
     try {
-      const main = findSP()?.document;
+      const main = themeDocument();
       if (main) return [{ doc: main, surface: "main" }];
     } catch {}
     return [];
@@ -316,7 +318,8 @@ export default definePlugin(() => {
   const stopThemesRuntime = startThemesRuntime({
     log: code => {
       if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
-      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry";
+      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry"
+        || code === "duo_window_restored";
       void recordUiEvent("themes", code, "", ok).catch(() => {});
     },
     loadClassMap: async () => {

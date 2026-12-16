@@ -1,7 +1,7 @@
 import { STEAM_HOME_ITEMS } from "./themeSurfaceReport";
 
 type Surface = { doc: Document; surface: "main" | "qam" };
-type Operation = "installing" | "activating" | "deactivating";
+type Operation = "installing" | "activating" | "deactivating" | "saving";
 type RecordEvent = (area: string, action: string, detail: string, ok: boolean) => Promise<unknown>;
 export type ThemeInstallCheckpoint =
   | "preparing" | "reloading_css" | "committing" | "rolling_back" | "rollback_verified";
@@ -58,6 +58,7 @@ function duoMainState({ doc, surface }: Surface): Record<string, unknown> {
   try {
     return {
       documentHidden: doc.hidden,
+      settings: visibility(view, doc.querySelector("[data-pdc-theme-settings]")),
       duoHome: visibility(view, doc.querySelector("[data-pdc-hyb-home]")),
       steamHome: steamHomeVisibility(view, doc),
       nativeHomeMasked: Boolean(doc.querySelector("[data-pdc-hyb-host], [data-pdc-hyb-native-home]")),
@@ -73,13 +74,16 @@ function duoMainState({ doc, surface }: Surface): Record<string, unknown> {
 function watchDocuments(
   docs: Surface[], mark: Mark, inspect: (surface: Surface) => Record<string, unknown>,
   subscribeQam?: SubscribeQam,
+  recoverMain?: () => Surface[],
 ): () => void {
   const watched = new Map<Surface["surface"], { doc: Document; release: () => void }>();
   let unsubscribe: (() => void) | undefined;
   let inputSeen = false;
+  let mainRetry: ReturnType<typeof setInterval> | undefined;
   const rendered = new Set<Surface["surface"]>();
   const stop = () => {
     clearTimeout(timer);
+    clearInterval(mainRetry);
     unsubscribe?.();
     for (const { release } of watched.values()) release();
     watched.clear();
@@ -133,6 +137,14 @@ function watchDocuments(
   };
   try {
     docs.forEach(attach);
+    if (recoverMain && !watched.has("main")) {
+      mainRetry = setInterval(() => {
+        try {
+          recoverMain().forEach(attach);
+          if (watched.has("main")) clearInterval(mainRetry);
+        } catch { /* The Steam window is still being replaced. */ }
+      }, 500);
+    }
     unsubscribe = subscribeQam?.((doc) => attach({ doc, surface: "qam" }));
     if (!watched.size) mark("observation_unavailable");
   } catch { mark("observation_unavailable"); }
@@ -159,7 +171,7 @@ export function configureThemeInteractionJournal(
     const mainState = () => {
       try {
         const main = getDocuments().find((entry) => entry.surface === "main");
-        return main ? { styles: cssLoaderStyles(main.doc), ...inspect(main) } : {};
+        return main ? { styles: cssLoaderStyles(main.doc), ...inspect(main) } : { windowMissing: true };
       } catch { return {}; }
     };
     mark("started", mainState());
@@ -178,7 +190,7 @@ export function configureThemeInteractionJournal(
       cancel = () => { clearTimeout(settled); stopWatching?.(); };
       try {
         const docs = getDocuments();
-        stopWatching = watchDocuments(docs, mark, inspect, subscribeQam);
+        stopWatching = watchDocuments(docs, mark, inspect, subscribeQam, theme === "hooandee-duo" ? getDocuments : undefined);
       } catch { mark("observation_unavailable"); }
     };
     const checkpoint: Checkpoint = (phase) => {
