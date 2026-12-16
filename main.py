@@ -6249,6 +6249,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # reading the state back. reset_ok requires BOTH the release and the re-apply.
         reapplied = await self._offload_call(self._reapply_fans_sync)
         self._ensure_fan_loop()
+        ctrl = self._fan_ctrl
+        confirm = getattr(ctrl, "reset_confirmed", None) if getattr(ctrl, "owns_jupiter", False) else None
+        if released and reapplied and callable(confirm):
+            for attempt in range(5):
+                if await self._offload_call(confirm) and ctrl is self._fan_ctrl:
+                    break
+                if attempt < 4:
+                    await asyncio.sleep(0.5)
+            else:
+                reapplied = False
         state = await self._fan_curve_state_offloop()
         state["reset_ok"] = released and bool(reapplied)
         return state

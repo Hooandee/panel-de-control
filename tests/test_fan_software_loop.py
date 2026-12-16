@@ -53,6 +53,75 @@ def _backend(root, temp=70.0):
 
 
 class TestSteamDeckBackend:
+    def test_hot_deck_resets_neither_shorten_nor_extend_spinup(self, tmp_path, monkeypatch):
+        chip = _make_deck_chip(str(tmp_path))
+        clock = [0.0]
+        monkeypatch.setattr("fans.software_loop.monotonic", lambda: clock[0])
+        _w(chip, "fan1_input", 0)
+        backend = _backend(tmp_path, temp=98.6)
+        low_curve = [(40, 0), (100, 30)]
+        for now in (0, 0.1, 0.2, 0.3, 0.4, 5.9):
+            clock[0] = now
+            backend.restore_auto()
+            assert backend.apply_curve_all(low_curve)["ok"]
+            assert not backend.reset_confirmed()
+        clock[0] = 6.1
+        backend._apply_once()
+        assert not backend.owns_jupiter
+        _w(chip, "fan1_input", 4000)
+        assert backend.apply_curve_all(CURVE)["ok"]
+        assert backend.owns_jupiter
+
+    def test_sustained_zero_rpm_under_load_hands_back_and_retries_service(self, tmp_path, monkeypatch):
+        clock = [0.0]
+        monkeypatch.setattr("fans.software_loop.monotonic", lambda: clock[0])
+        chip = _make_deck_chip(str(tmp_path))
+        _w(chip, "fan1_input", 0)
+        starts = iter([False, True])
+        temp = iter([100.9, 98.6, 96.2, 89.8, 88.4, 82.4])
+        backend = SteamDeckFanBackend(
+            root=str(tmp_path), temp_fn=lambda: next(temp),
+            jupiter_ctl=lambda verb: verb == "stop" or next(starts),
+        )
+        curve = [(40, 45), (45, 75), (50, 105), (60, 145), (70, 185), (80, 220), (85, 245), (90, 255)]
+        assert backend.apply_curve_all(curve)["ok"]
+        for _ in range(3):
+            clock[0] += 1.5
+            backend._apply_once()
+        assert int(_r(chip, "fan1_target")) > 5000
+        clock[0] += 1.5
+        backend._apply_once()
+        assert _r(chip, "fan1_target") == "0"
+        assert backend.owns_jupiter
+        backend._apply_once()
+        assert not backend.owns_jupiter
+        _w(chip, "fan1_target", 4500)
+        backend._apply_once()
+        assert _r(chip, "fan1_target") == "4500"
+        assert backend.diagnostics()["stall"]["service_started"]
+        assert not backend.apply_curve_all(curve)["ok"]
+        assert not backend.owns_jupiter
+
+    def test_spinup_and_idle_zero_rpm_keep_curve(self, tmp_path, monkeypatch):
+        clock = [0.0]
+        monkeypatch.setattr("fans.software_loop.monotonic", lambda: clock[0])
+        chip = _make_deck_chip(str(tmp_path))
+        _w(chip, "fan1_input", 0)
+        temp = [40]
+        backend = SteamDeckFanBackend(root=str(tmp_path), temp_fn=lambda: temp[0], jupiter_ctl=lambda _: True)
+        backend.apply_curve_all(CURVE)
+        for _ in range(6):
+            clock[0] += 1.5
+            backend._apply_once()
+        temp[0] = 90
+        for _ in range(4):
+            clock[0] += 1.5
+            backend._apply_once()
+        _w(chip, "fan1_input", 5970)
+        backend._apply_once()
+        assert backend.owns_jupiter
+        assert int(_r(chip, "fan1_target")) > 5000
+
     def test_supported_when_chip_present(self, tmp_path):
         _make_deck_chip(str(tmp_path))
         assert _backend(tmp_path).supported is True

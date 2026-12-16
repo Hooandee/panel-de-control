@@ -52,6 +52,8 @@ In handheld mode, when Panel can distinguish the APU from an AMD eGPU with its o
 the monitor and fan curve use the handheld's sensors.
 On the original Legion Go, Panel hands control back to firmware if the fan stays at 8,500–10,000 RPM
 for at least a minute with a cool APU and the curve at 50% or less.
+On Steam Deck, Panel checks for fan rotation after a reset when the curve requests at
+least 3,000 RPM or the APU reaches 85 °C. If the fan stays at zero, Panel returns control to the system.
 Each profile keeps its custom curve when you switch modes and restores it when you return to Custom.
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to

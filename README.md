@@ -50,6 +50,8 @@ En modo portátil, si Panel distingue la APU de una eGPU AMD con ventilador prop
 usa los sensores de la portátil para el monitor y la curva.
 En la Legion Go original, si el ventilador sigue a 8500–10 000 RPM durante al menos un minuto con la
 APU fría y la curva al 50 % o menos, Panel devuelve el control al firmware.
+En Steam Deck, Panel comprueba que el ventilador gire tras reiniciarlo si la curva pide
+al menos 3000 RPM o la APU alcanza 85 °C. Si sigue a cero, devuelve el control al sistema.
 La curva personalizada de cada perfil se conserva al cambiar de modo y se recupera al volver a Personalizado.
 
 🎨 **Pantalla.** Colores de un toque (Nativo, Cine, Vivo, Cómodo) o ajuste fino si te gusta
