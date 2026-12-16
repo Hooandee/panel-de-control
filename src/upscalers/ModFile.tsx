@@ -60,7 +60,8 @@ export const ModFile: FC<{
   onDetail: (detail: GameDetail) => void;
   /** Present while the upscaler is installed without this mod (or with a removed one): puts it in now. */
   onApply?: () => void;
-}> = ({ appid, mod, needed, name, download, disabled = false, onDetail, onApply }) => {
+  ready?: (detail: GameDetail) => void;
+}> = ({ appid, mod, needed, name, download, disabled = false, onDetail, onApply, ready }) => {
   const { t } = useI18n();
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,7 +114,9 @@ export const ModFile: FC<{
     setBusy(true);
     setError(null);
     try {
-      onDetail(await action());
+      const detail = await action();
+      onDetail(detail);
+      if (path) ready?.(detail);
       setLocked(null);
       setPassword("");
     } catch (failure) {
@@ -173,7 +176,7 @@ export const ModFile: FC<{
         {!lockedCard && mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
         {!lockedCard && !present && (waiting
           ? <ListRow label={t("up.userFile.waiting")} caption={received !== null ? t("up.mod.downloading", { size: (received / 1048576).toFixed(1) }) : t("up.mod.waitingCaption")} spinner detail={t("up.cancel")} onPress={cancelUserFileWatch} />
-          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download)} />)}
+          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download, ready)} />)}
         {!lockedCard && <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />}
         {present && <ListRow danger label={t("up.userFile.remove")} disabled={off} onPress={() => void run(() => removeUpscalerMod(appid))} />}
       </ListCard>

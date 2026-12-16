@@ -11,6 +11,7 @@ from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
 RDR2_SETTINGS = "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"
+SPARKING_SETTINGS = "AppData/Local/SparkingZERO/Saved/Config/Windows/GameUserSettings.ini"
 PROFILE_RECEIPT = "game_config_profile"
 _write_lock = threading.Lock()
 
@@ -248,7 +249,23 @@ def _profile_path(user, entries, saved=None):
 
 def _profile_values(text, keys):
     return {key: value for key in keys if "." in key
-            and (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
+            and (value := ini.read(text, key)) is not None and (CONFIG_TOKEN.fullmatch(value)
+            or (key == "ScalabilityGroups.sg.ResolutionQuality" and re.fullmatch(r"\d{1,3}\.\d{1,8}", value)))}
+
+
+def prepare_sparking(user, journal):
+    scale = "ScalabilityGroups.sg.ResolutionQuality"
+    aa = ("ScalabilityGroups.sg.AntiAliasingQuality", "/Script/SS.SSGameUserSettings.Option_AntiAliasingQuality",
+          "/Script/SS.SSGameUserSettings.Option_AntiAliasingQualityVs")
+    path = _setting_path(user, SPARKING_SETTINGS, scale)
+    if path is None or (text := _read(path)) is None:
+        return False
+    current = _profile_values(text, [scale, *aa])
+    changes = {key: "2" for key in aa if current.get(key) in ("0", "1")}
+    if re.fullmatch(r"100(?:\.0+)?", current.get(scale, "")):
+        changes[scale] = "75"
+    _write_profile(path, text, current, changes, journal)
+    return bool(current)
 
 
 def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:

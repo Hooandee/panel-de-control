@@ -44,7 +44,7 @@ def apply(text: str, overrides: dict[str, str]) -> str:
 
 
 def read(text: str, dotted: str) -> str | None:
-    section, key = dotted.split(".", 1)
+    section, key = dotted.rsplit(".", 1) if dotted.startswith("/Script/") else dotted.split(".", 1)
     inside = False
     for line in text.splitlines():
         match = _SECTION.match(line)

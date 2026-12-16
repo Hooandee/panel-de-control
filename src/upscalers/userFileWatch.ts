@@ -1,6 +1,7 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates, setEclipseMod } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { changeEclipse } from "./eclipseLaunch";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
@@ -19,6 +20,7 @@ export type UserFileWatchEvent =
 export const MOD_WATCH = "mod";
 
 interface Found { path: string; size?: number; modified?: string }
+export type AfterImport = (detail: GameDetail) => void;
 
 // Steam may rename a completed duplicate back over the original path.
 const fileKey = ({ path, modified }: Found) => `${path}\0${modified ?? ""}`;
@@ -151,17 +153,17 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   Navigation.NavigateToExternalWeb(url);
 }
 
-export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">): Promise<void> {
+export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">, ready?: AfterImport): Promise<void> {
   return startWatch(appid, file.id, file.download_url ?? file.page_url,
     async () => (await getUpscalerUserFileCandidates(file.id)).candidates,
-    (path) => addUpscalerUserFile(appid, file.id, path));
+    (path) => addUpscalerUserFile(appid, file.id, path).then(detail => { ready?.(detail); return detail; }));
 }
 
 /** Opens the mod's download page in Steam's browser and adds the archive once it lands in Downloads. */
-export function downloadMod(appid: string, url: string): Promise<void> {
+export function downloadMod(appid: string, url: string, ready?: AfterImport): Promise<void> {
   return startWatch(appid, MOD_WATCH, url,
     async () => (await getUpscalerModCandidates(appid)).candidates,
-    (path) => addUpscalerMod(appid, path));
+    (path) => addUpscalerMod(appid, path).then(detail => { ready?.(detail); return detail; }));
 }
 
 export function downloadEclipse(appid: string, url: string): Promise<void> {
@@ -171,5 +173,5 @@ export function downloadEclipse(appid: string, url: string): Promise<void> {
     async () => (await getUpscalerModCandidates(appid)).candidates.filter(candidate => nexus
       ? nexus.test(candidate.filename)
       : candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === filename),
-    (path) => setEclipseMod(appid, path));
+    (path) => changeEclipse(appid, path));
 }

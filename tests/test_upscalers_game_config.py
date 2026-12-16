@@ -323,3 +323,22 @@ def test_config_write_reuses_stale_temporary_name_and_keeps_file_metadata(tmp_pa
     assert sorted(file.name for file in tmp_path.iterdir()) == ["system.xml", "untouched"]
     after = path.stat()
     assert (after.st_uid, after.st_gid, after.st_mode) == (before.st_uid, before.st_gid, before.st_mode)
+
+
+def test_sparking_only_changes_incompatible_settings_and_respects_later_edits(tmp_path):
+    path = tmp_path / game_config.SPARKING_SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text("[ScalabilityGroups]\nsg.ResolutionQuality=100\nsg.AntiAliasingQuality=1\n"
+                    "[/Script/SS.SSGameUserSettings]\nOption_AntiAliasingQuality=0\nOption_AntiAliasingQualityVs=3\n")
+    saved = {}
+    game_config.prepare_sparking(tmp_path, lambda before, after: saved.update(
+        path=before["path"], before=before["values"], managed=after))
+    assert "sg.ResolutionQuality=75" in path.read_text()
+    assert "sg.AntiAliasingQuality=2" in path.read_text()
+    assert "Option_AntiAliasingQuality=2" in path.read_text()
+    assert "Option_AntiAliasingQualityVs=3" in path.read_text()
+    path.write_text(path.read_text().replace("=75", "=58"))
+    game_config.restore_profile(tmp_path, (), None, saved)
+    assert "sg.ResolutionQuality=58" in path.read_text()
+    assert "sg.AntiAliasingQuality=1" in path.read_text()
+    assert "Option_AntiAliasingQuality=0" in path.read_text()

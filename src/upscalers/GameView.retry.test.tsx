@@ -671,6 +671,9 @@ it.each([
   const detail = { analysis: { target: "/game", inputs: {}, foreign: true, candidates: [] }, history: [], install: null,
     eclipse: { state: "active", older: false, url: "https://www.nexusmods.com/dragonballsparkingzero/mods/1551" } };
   state.detail = detail;
+  const { getUpscalerLaunchReceipt } = await import("../api");
+  vi.mocked(getUpscalerLaunchReceipt).mockImplementation(async (_, owner) => owner === "eclipse"
+    ? { version: 1, env: [], wrappers: { before: [], applied: [], added: [] }, recipe: { args: [], overrides: [], command: false } } : null);
   vi.mocked(setEclipseMod).mockResolvedValueOnce({ ...detail, eclipse: { ...detail.eclipse, state: "off" } } as unknown as GameDetail);
   render(<GameView {...props} game={{ ...game, liveAppid }} />);
   const remove = await screen.findByText(`up.deactivate: ${name}`);
@@ -679,6 +682,27 @@ it.each([
   fireEvent.click(remove);
   expect(await screen.findByText(`up.activate: ${name}`)).toBeTruthy();
   expect(setEclipseMod).toHaveBeenLastCalledWith(String(liveAppid), null);
+  vi.mocked(getUpscalerLaunchReceipt).mockResolvedValue(null);
+});
+
+it("starts the selected upscaler once EnhancedGraphics is installed from the direct download", async () => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  state.job = null;
+  state.t = (key, params) => params?.name ? `${key}: ${params.name}` : key;
+  const detail = { appid: "2186680", analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    eclipse: { state: "off", older: false, direct: true, url: "https://github.com/BradyBrenot/RogueTrader_DLSS" } };
+  state.detail = detail;
+  vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
+    state.detail = { ...detail, eclipse: { ...detail.eclipse, state: "active" } };
+    return state.detail as GameDetail;
+  });
+  render(<GameView {...props} game={{ ...game, liveAppid: 2186680 }} />);
+  const enable = await screen.findByText("up.activate: EnhancedGraphics 2.2");
+  await act(async () => fireEvent.click(enable));
+  expect(setEclipseMod).toHaveBeenCalledWith("2186680", "download");
+  expect(installUpscaler).toHaveBeenCalledWith("2186680", expect.objectContaining({ quality: null }));
+  state.job = { ...(state.job as object), state: "done" };
 });
 
 it("shows Eclipse enabled when Steam reopens the game before the archive finishes installing", async () => {

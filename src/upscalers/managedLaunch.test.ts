@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null a
 const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
+  setEclipseMod: vi.fn(async (_id, path) => ({ eclipse: { state: path ? "active" : "off" } })),
   getMakoStatus: mako.getMakoStatus,
   setMakoGame: mako.setMakoGame,
   getUpscalerLaunchReceipt: vi.fn(async () => state.receipt),
@@ -27,6 +28,8 @@ vi.mock("../launch/steamApi", () => ({
   }),
 }));
 import { applyManagedLaunch } from "./managedLaunch";
+import { changeEclipse, recoverEclipse } from "./eclipseLaunch";
+import { setEclipseMod } from "../api";
 import { saveMakoProfile } from "./makoProfile";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
@@ -39,6 +42,50 @@ describe("managed launch receipt", () => {
     state.receipt = null;
     state.failWrite = state.failSave = state.ignoreWrite = false;
     state.keys = [];
+  });
+
+  it("shares GTA IV overrides with other mods and keeps later edits", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dinput8=n,b" gamemoderun %command% -windowed';
+    await changeEclipse("12210", "download");
+    expect(state.launch).toContain('"dinput8,d3d9=n,b"');
+    state.launch = state.launch.replace('d3d9=', 'd3d9,version=') + " -novid";
+    await changeEclipse("12210", null);
+    expect(state.launch).toBe('WINEDLLOVERRIDES="dinput8,version=n,b" gamemoderun %command% -windowed -novid');
+  });
+
+  it.each(["-windowed", "%command% -dx12", 'WINEDLLOVERRIDES="dxgi=n,b" %command%'])("migrates Sparking once and restores %s", async original => {
+    state.launch = original;
+    await recoverEclipse("1790600", "active");
+    expect(state.launch).toContain('WINEDLLOVERRIDES="dxgi=n,b"');
+    expect(state.launch.match(/-dx12/g)).toHaveLength(1);
+    await changeEclipse("1790600", null);
+    expect(state.launch).toBe(original);
+  });
+
+  it("leaves a later graphics API choice alone on reopen and removal", async () => {
+    state.launch = "";
+    await changeEclipse("1790600", "/downloads/DBSZ.zip");
+    state.launch = state.launch.replace("-dx12", "-dx11");
+    await recoverEclipse("1790600", "active");
+    await changeEclipse("1790600", null);
+    expect(state.launch).toBe("-dx11");
+  });
+
+  it("retries removal after Steam rejects the write and the files are gone", async () => {
+    state.launch = "-windowed";
+    await changeEclipse("1790600", "/downloads/DBSZ.zip");
+    state.failWrite = true;
+    await expect(changeEclipse("1790600", null)).rejects.toThrow();
+    state.failWrite = false;
+    await recoverEclipse("1790600", "off");
+    expect(state.launch).toBe("-windowed");
+  });
+
+  it("backs out a conflicting activation without touching the user's launch", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dxgi=b" %command%';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.zip")).rejects.toThrow();
+    expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
   });
 
   it("allows activation and removal when Steam explicitly reports empty options", async () => {

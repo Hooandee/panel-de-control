@@ -1303,7 +1303,16 @@ class UpscalerService:
             if appid in eclipse.STANDALONE and path is not None and (
                     self._game_state(appid).get("install") or self.scaler_transitions.pending(appid)):
                 raise UpscalerError("busy")
-            self.eclipse.change(installed, self._local_mod_file(path) if path is not None else None, self.home)
+            archive = path if path in (None, "download") else self._local_mod_file(path)
+            self.eclipse.change(installed, archive, self.home)
+            if appid == eclipse.DBSZ:
+                try:
+                    self._sparking_settings(installed, path is not None)
+                except OSError:
+                    if path is not None:
+                        self.eclipse.change(installed, None, self.home)
+                        self._sparking_settings(installed, False)
+                    raise UpscalerError("mod_copy") from None
         except user_mods.ModError as error:
             if error.code in ("game_running", "updating"):
                 raise UpscalerError(error.code) from None
@@ -1312,6 +1321,28 @@ class UpscalerService:
             with self._lock:
                 self._eclipse_busy = False
         return self.game(appid)
+
+    def _sparking_settings(self, installed, active):
+        entry = self._game_state(installed.appid)
+        key = "sparking_config"
+        receipt = entry.get(key)
+        if not active:
+            if receipt is not None:
+                if receipt and game_config.restore_profile(None, (), None, receipt)["state"] == "missing":
+                    return
+                del entry[key]
+                self._save()
+            return
+        if receipt is not None:
+            return
+
+        def remember(before, changes):
+            entry[key] = {"path": before["path"], "before": before["values"], "managed": changes}
+            self._save()
+
+        if game_config.prepare_sparking(games.prefix_user(self.home, installed), remember) and key not in entry:
+            entry[key] = {}
+            self._save()
 
     def remove_mod(self, appid: str) -> dict:
         with self._manual_scaler_change(appid):
@@ -2525,6 +2556,12 @@ class UpscalerService:
 
     def _refresh_game_config(self, appid: str) -> None:
         entry = self.state["games"][appid]
+        if appid == eclipse.DBSZ and not self._eclipse_busy:
+            game = self._find(appid)
+            if game:
+                status = self.eclipse.status(game)
+                if not status or status["state"] != "changed":
+                    self._sparking_settings(game, bool(status and status["state"] == "active"))
         install = entry.get("install") or {}
         removal = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
         pending = removal.get("pending_receipt")
