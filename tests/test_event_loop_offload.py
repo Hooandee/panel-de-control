@@ -435,10 +435,37 @@ def test_unload_stops_new_tdp_writes_before_handoff(tmp_path, monkeypatch):
     assert events == ["handoff", "themes"]
 
 
+@pytest.mark.parametrize("method", ("_unload", "_uninstall"))
+def test_deck_returns_fan_and_shortcuts_before_waiting_for_services(tmp_path, monkeypatch, method):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    main = importlib.import_module("main")
+    p._controller_backend = main.controller_factory.DeckBackend(None, "steam_deck_oled")
+    monkeypatch.setattr(main.fan_expose, "remove_conf", lambda: None)
+    released = []
+    p._restore_fans_safe = lambda: released.append("fan")
+
+    async def pending_service():
+        await asyncio.sleep(0)
+
+    p._stop_kiosk = p._stop_pixel = pending_service
+
+    async def stop():
+        shutdown = getattr(p, method)()
+        try:
+            shutdown.send(None)
+            assert released == ["fan"]
+            assert p._controller_backend.session.closed
+        finally:
+            shutdown.close()
+
+    asyncio.run(stop())
+
+
 def test_unload_completes_without_yielding_to_the_stopping_event_loop(
     tmp_path, monkeypatch
 ):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._kiosk = p._remote_access = None
     p._apply_executor = _RecordingExecutor()
     p._restore_fans_safe = lambda: None
     p._restore_color_safe = lambda: None
@@ -459,6 +486,7 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     method,
 ):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._kiosk = p._remote_access = None
     events = []
     p._apply_executor = _RecordingExecutor()
     p._restore_fans_safe = lambda: events.append("handoff")

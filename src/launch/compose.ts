@@ -38,6 +38,7 @@ const COMMAND = "%command%";
 export const SKYRIM_STEAM_APP_ID = "489830";
 export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const ENV_COMMAND = /^(?:\/(?:usr\/)?bin\/)?env$/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
 const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch):[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -150,16 +151,16 @@ export function serialize(p: Parsed): string {
     return parts.join(" ");
   }
   const assignments = p.envs.map((e) => envToken(e.name, e.value));
-  if (p.wrappers[0] === "env" && p.wrappers[1] === "-i") {
-    // Keep outer assignments outside the clean environment, even across combined edits.
+  const env = p.wrappers.findIndex(word => ENV_COMMAND.test(word));
+  if (env >= 0) {
+    // Wrappers can be added or removed before env, but assignments must stay on their original side.
     const original = tokenize(p.raw).tokens;
-    const inner = [...assignments];
-    for (const token of original.slice(0, original.indexOf("env"))) {
-      const index = inner.indexOf(token);
-      if (index >= 0) parts.push(...inner.splice(index, 1));
+    for (const token of original.slice(0, original.indexOf(p.wrappers[env]))) {
+      const index = assignments.indexOf(token);
+      if (index >= 0) parts.push(...assignments.splice(index, 1));
     }
-    const at = envAssignmentIndex(p.wrappers);
-    parts.push(...p.wrappers.slice(0, at), ...inner, ...p.wrappers.slice(at));
+    const at = envAssignmentIndex(p.wrappers, env + 1);
+    parts.push(...p.wrappers.slice(0, at), ...assignments, ...p.wrappers.slice(at));
   } else {
     parts.push(...assignments, ...p.wrappers);
   }
@@ -211,8 +212,7 @@ export function addWrapper(p: Parsed, token: string): Parsed {
 }
 
 // env stops parsing options at the first assignment.
-function envAssignmentIndex(words: string[]): number {
-  let i = 2;
+function envAssignmentIndex(words: string[], i: number): number {
   while (words[i]?.startsWith("-")) {
     const option = words[i++];
     if (option === "--") break;

@@ -19,9 +19,10 @@ const TOOLS: LaunchTools = {
   distro: "bazzite", locale_reliable: true,
 };
 
-it.each(["env -i", "env -i -u DISPLAY", "env -i --unset=DISPLAY --"])("preserves %s when removing MangoHud and adding a flag", env => {
+it.each(["env -i", "env -i -u DISPLAY", "env -i --unset=DISPLAY --", "gamemoderun env -i", "/usr/bin/env --ignore-environment"])("preserves %s when removing MangoHud and adding a flag", env => {
   const baseline = parse(`OUTER=1 ${env} FOO=bar mangohud --dlsym %command%`);
-  expect(buildLaunchOptions(baseline, { noVideo: true })).toBe(`OUTER=1 ${env} FOO=bar %command% -novid`);
+  const selections = { ...detectSelections(baseline), mangohud: false, noVideo: true };
+  expect(buildLaunchOptions(baseline, selections)).toBe(`OUTER=1 ${env} FOO=bar %command% -novid`);
 });
 
 describe("detectSelections", () => {

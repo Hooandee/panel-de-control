@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from pdc_platform.user_session import find_session, session_command
+from user_session import x11_displays
 
 
 class HdrBackend:
@@ -21,19 +22,23 @@ class HdrBackend:
 
     @staticmethod
     def feedback():
-        cmd, env, identity = session_command(find_session(), [
-            "xprop", "-display", ":0", "-root", "GAMESCOPE_PID", "GAMESCOPE_HDR_OUTPUT_FEEDBACK",
-        ])
-        if not cmd:
-            return None
-        try:
-            result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=1, **identity)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        pid = re.search(r"^GAMESCOPE_PID\(CARDINAL\) = ([1-9]\d*)$", result.stdout, re.M)
-        hdr = re.search(r"^GAMESCOPE_HDR_OUTPUT_FEEDBACK\(CARDINAL\) = ([01])$", result.stdout, re.M)
-        if result.returncode == 0 and pid and hdr:
-            return int(pid[1]), hdr[1] == "1"
+        session = find_session()
+        displays = x11_displays() or [":0"]
+        for display in displays:
+            cmd, env, identity = session_command(session, [
+                "xprop", "-display", display, "-root", "GAMESCOPE_PID", "GAMESCOPE_HDR_OUTPUT_FEEDBACK",
+            ])
+            if not cmd:
+                return None
+            try:
+                result = subprocess.run(cmd, env=env, capture_output=True, text=True,
+                                        timeout=1 / len(displays), **identity)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            pid = re.search(r"^GAMESCOPE_PID\(CARDINAL\) = ([1-9]\d*)$", result.stdout, re.M)
+            hdr = re.search(r"^GAMESCOPE_HDR_OUTPUT_FEEDBACK\(CARDINAL\) = ([01])$", result.stdout, re.M)
+            if result.returncode == 0 and pid and hdr:
+                return int(pid[1]), hdr[1] == "1"
         return None
 
     @property

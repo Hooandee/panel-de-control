@@ -16779,18 +16779,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
 
         decky.logger.info("Shutdown stage unload:begin")
-        self._stop_pulse()
-        self._prepare_shutdown()
+        self._shutdown_hardware("unload")
         stage("prepared")
-        # A frozen game never outlives Panel.
-        if getattr(self, "_freezer", None) is not None:
-            self._freezer.resume()
-        backend = getattr(self, "_controller_backend", None)
-        if isinstance(backend, controller_factory.DeckBackend):
-            try:
-                await asyncio.wait_for(asyncio.to_thread(backend.close), timeout=1.5)
-            except Exception:
-                decky.logger.exception("Failed to stop Deck shortcuts")
         if getattr(self, "_screen_sleep", None) is not None:
             if self._eco_watch_task is not None:
                 self._eco_watch_task.cancel()
@@ -16802,18 +16792,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         stage("accessories")
         await self._stop_remote_access()
         stage("remote")
-        try:
-            drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
-            if drained:
-                decky.logger.info("Shutdown stage unload:drained")
-                self._perform_shutdown_handoff("unload")
-                self._shutdown_apply_executor()
-            else:
-                decky.logger.warning("Shutdown stage unload:drain-timeout")
-                self._handoff_after_drain_timeout("unload")
-        finally:
-            self._shutdown_controller_action_executor()
-            self._finish_theme_shutdown_sync()
         await self._stop_steam_inventory_compat()
         stage("inventory")
         decky.logger.info("Panel de Control unloaded")
@@ -17359,6 +17337,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._apply_executor = None
 
     def _shutdown_controller_action_executor(self) -> None:
+        backend = getattr(self, "_controller_backend", None)
+        if isinstance(backend, controller_factory.DeckBackend):
+            closer = threading.Thread(target=backend.close, daemon=True)
+            closer.start()
+            closer.join(timeout=1.5)
+            if closer.is_alive():
+                decky.logger.warning("Deck shortcut shutdown still pending")
         executor = getattr(self, "_controller_action_executor", None)
         if executor is not None:
             try:
@@ -17391,23 +17376,32 @@ class Plugin(AmbientRpc, HudV2Rpc):
             ex.shutdown(wait=True)
             self._theme_executor = None
 
-    async def _uninstall(self) -> None:
-        decky.logger.info("Shutdown stage uninstall:begin")
+    def _shutdown_hardware(self, stage: str) -> None:
+        """Decky can stop the event loop at the first suspension."""
         self._stop_pulse()
         self._prepare_shutdown()
-        await self._stop_pixel()
+        uninstall = stage == "uninstall"
         try:
+            if getattr(self, "_freezer", None) is not None:
+                self._freezer.resume()
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
-                decky.logger.info("Shutdown stage uninstall:drained")
-                self._perform_shutdown_handoff("uninstall")
-                fan_expose.remove_conf()
+                decky.logger.info("Shutdown stage %s:drained", stage)
+                self._perform_shutdown_handoff(stage)
+                if uninstall:
+                    fan_expose.remove_conf()
                 self._shutdown_apply_executor()
             else:
-                decky.logger.warning("Shutdown stage uninstall:drain-timeout")
-                self._handoff_after_drain_timeout("uninstall", remove_fan_conf=True)
+                decky.logger.warning("Shutdown stage %s:drain-timeout", stage)
+                self._handoff_after_drain_timeout(stage, remove_fan_conf=uninstall)
         finally:
+            self._shutdown_controller_action_executor()
             self._finish_theme_shutdown_sync()
+
+    async def _uninstall(self) -> None:
+        decky.logger.info("Shutdown stage uninstall:begin")
+        self._shutdown_hardware("uninstall")
+        await self._stop_pixel()
         await self._stop_steam_inventory_compat()
         decky.logger.info("Panel de Control uninstalled")
         self._stop_journal()

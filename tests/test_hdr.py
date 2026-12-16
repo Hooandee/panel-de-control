@@ -1,6 +1,21 @@
 from display.hdr import HdrBackend
 
 
+def test_feedback_finds_gamescope_beyond_the_desktop_display(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("os.listdir", lambda _: ["X2", "X0", "X1.lock"])
+    monkeypatch.setattr("display.hdr.find_session", lambda: (1000, "/run/user/1000", "deck"))
+    monkeypatch.setattr("display.hdr.session_command", lambda session, args: (args, {}, {}))
+
+    def xprop(args, **kwargs):
+        output = "GAMESCOPE_PID(CARDINAL) = 192615\nGAMESCOPE_HDR_OUTPUT_FEEDBACK(CARDINAL) = 1\n"
+        return SimpleNamespace(returncode=0, stdout=output if args[2] == ":2" else "")
+
+    monkeypatch.setattr("display.hdr.subprocess.run", xprop)
+    assert HdrBackend.feedback() == (192615, True)
+
+
 class _Runner:
     def __init__(self, ok=True):
         self.ok = ok
