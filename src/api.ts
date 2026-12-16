@@ -90,7 +90,7 @@ export const recordUiDiagnostic = callable<[
   area: string, code: string, detail: string,
 ], boolean>("record_ui_diagnostic");
 export const productAnalyticsEnabled = callable<[], boolean>("product_analytics_enabled");
-export const recordProductEvents = callable<[events: [string, string][]], boolean>("record_product_events");
+export const recordProductEvents = callable<[events: [string, string, number][]], "queued" | "busy" | "disabled">("record_product_events");
 export const recordUiEvent = callable<[
   area: string, action: string, detail: string, ok: boolean,
 ], boolean>("record_ui_event");

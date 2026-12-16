@@ -1,13 +1,10 @@
-"""Opt-in product metrics. No journal, hardware or account data enters this queue."""
+"""Optional product metrics. No resident worker or polling loop."""
 from __future__ import annotations
 
-import http.client
 import json
 import os
-import queue
 import re
-import threading
-import time
+import stat
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,16 +13,6 @@ from http_util import ssl_context
 from version import read_version
 
 CONTRACT = Path(__file__).resolve().parents[1] / "shared/contracts/analytics/v1.json"
-
-
-def _send(payload: dict) -> None:
-    conn = http.client.HTTPSConnection("eu.i.posthog.com", timeout=4, context=ssl_context())
-    try:
-        conn.request("POST", "/batch/", json.dumps(payload).encode(), {"Content-Type": "application/json"})
-        if not 200 <= conn.getresponse().status < 300:
-            raise OSError("analytics rejected")
-    finally:
-        conn.close()
 
 
 def _identity(directory: Path) -> str:
@@ -37,7 +24,10 @@ def _identity(directory: Path) -> str:
             output.write(identity)
             return identity
     except FileExistsError:
-        with path.open(encoding="ascii") as saved:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, encoding="ascii") as saved:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError("invalid installation ID file")
             identity = uuid.UUID(saved.read(64))
         if identity.version != 4:
             raise ValueError("invalid installation ID")
@@ -54,96 +44,65 @@ def _session_id(now: float) -> str:
 
 
 class Analytics:
-    def __init__(self, directory: Path, token: str, send=_send, interval: float = 60):
-        # Constructed on the dedicated loader thread, never on Decky's event loop.
+    def __init__(self, directory: Path, send):
         self._contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
         self._keys = {name: key for key in ("section", "theme") for name in self._contract["events"][key]}
         self._identity = _identity(directory)
-        self._queue = queue.Queue(maxsize=256)
-        self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run, args=(token, send, interval), daemon=True, name="product-analytics",
-        )
-        self._thread.start()
+        self._version = read_version()
+        self._send = send
+        self._session = None
+        self._last = self._session_start = 0
 
-    @property
-    def active(self) -> bool:
-        return not self._stop.is_set()
-
-    def record(self, events: list) -> None:
-        if self._stop.is_set() or not isinstance(events, list) or len(events) > 32:
-            return
-        for item in events:
-            if not isinstance(item, list) or len(item) != 2:
+    async def deliver(self, items: list, received_at: float) -> None:
+        batch = []
+        contract = self._contract
+        for item in items:
+            if not isinstance(item, list) or len(item) != 3:
                 continue
-            name, value = item
-            if not all(isinstance(s, str) and len(s) <= 48 for s in item):
+            name, value, age_ms = item
+            if not all(isinstance(s, str) and len(s) <= 48 for s in (name, value)):
                 continue
+            if type(age_ms) is not int or not 0 <= age_ms <= 120000:
+                continue
+            now = received_at - age_ms / 1000
             key = self._keys.get(name)
-            if key is None or value not in self._contract[key + "s"]:
+            if key is None or value not in contract[key + "s"]:
                 continue
-            try:
-                self._queue.put_nowait((time.time(), name, key, value))
-            except queue.Full:
-                return
-
-    def close(self) -> None:
-        self._stop.set()
-        try:
-            self._queue.put_nowait(None)
-        except queue.Full:
-            pass
-
-    def _run(self, token, send, interval):
-        try:
-            contract = self._contract
-            version = read_version()
-            session = None
-            last = session_start = 0
-            while not self._stop.is_set():
-                item = self._queue.get()
-                if item is None or self._stop.wait(interval):
-                    return
-                items = [item]
-                while len(items) < 64:
-                    try:
-                        item = self._queue.get_nowait()
-                    except queue.Empty:
-                        break
-                    if item is None:
-                        return
-                    items.append(item)
-                batch = []
-                for now, name, key, value in items:
-                    if (not session or now - last >= contract["session_idle_seconds"]
-                            or now - session_start >= contract["session_max_seconds"] or now < last):
-                        session = _session_id(now)
-                        session_start = now
-                    last = now
-                    batch.append({
-                        "event": name, "uuid": str(uuid.uuid4()),
-                        "timestamp": datetime.fromtimestamp(now, timezone.utc).isoformat(),
-                        "properties": {
-                            "distinct_id": self._identity, "$session_id": session,
-                            "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
-                            "product": "panel_de_control", "platform": "linux", "surface": "decky",
-                            "schema_version": contract["schema_version"], "app_version": version, key: value,
-                        },
-                    })
-                for delay in (0, 30, 120):
-                    if self._stop.wait(delay):
-                        return
-                    try:
-                        send({"api_key": token, "batch": batch})
-                        break
-                    except Exception:
-                        continue
-        except Exception:
-            self._stop.set()
+            if (not self._session or now - self._last >= contract["session_idle_seconds"]
+                    or now - self._session_start >= contract["session_max_seconds"] or now < self._last):
+                self._session = _session_id(now)
+                self._session_start = now
+            self._last = now
+            batch.append({
+                "event": name, "uuid": str(uuid.uuid4()),
+                "timestamp": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                "properties": {
+                    "distinct_id": self._identity, "$session_id": self._session,
+                    "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
+                    "product": "panel_de_control", "platform": "linux", "surface": "decky",
+                    "schema_version": contract["schema_version"], "app_version": self._version, key: value,
+                },
+            })
+        if batch:
+            await self._send(batch)
 
 
 def start(directory: str) -> Analytics | None:
     token = os.environ.get("PDC_POSTHOG_PROJECT_TOKEN", "")
     if os.environ.get("PDC_ANALYTICS_OPT_IN") != "1" or not re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token):
         return None
-    return Analytics(Path(directory), token)
+    import aiohttp
+
+    tls = ssl_context()
+
+    async def send(batch):
+        timeout = aiohttp.ClientTimeout(total=4)
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+            async with session.post(
+                "https://eu.i.posthog.com/batch/", json={"api_key": token, "batch": batch},
+                ssl=tls, allow_redirects=False,
+            ) as response:
+                if not 200 <= response.status < 300:
+                    raise OSError("analytics rejected")
+
+    return Analytics(Path(directory), send)

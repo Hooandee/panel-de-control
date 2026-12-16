@@ -5,6 +5,7 @@ import threading
 import types
 
 import pytest
+from pdc_report import collector as report_collector
 
 if "decky" not in sys.modules:
     decky = types.ModuleType("decky")
@@ -278,9 +279,9 @@ def stub_other_report_sources(plugin, monkeypatch):
     plugin._controller_backend = types.SimpleNamespace(diagnostics=lambda: {}, manager=None)
     plugin._audio = types.SimpleNamespace(diagnostics=lambda: {})
     plugin._run_capture = lambda *args: None
-    monkeypatch.setattr(main.report_collector, "tail_logs", lambda *args, **kwargs: [])
+    monkeypatch.setattr(report_collector, "tail_logs", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        main.report_collector,
+        report_collector,
         "frontend_crash_diagnostics",
         lambda *args, **kwargs: {
             "schema": 1,
@@ -293,7 +294,7 @@ def stub_other_report_sources(plugin, monkeypatch):
         },
     )
     for name in ("sysfs_snapshot", "kernel_logs"):
-        monkeypatch.setattr(main.report_collector, name, lambda *args, **kwargs: {})
+        monkeypatch.setattr(report_collector, name, lambda *args, **kwargs: {})
 
 
 def test_report_includes_steam_frontend_crash_evidence(plugin, monkeypatch):
@@ -325,7 +326,7 @@ def test_report_includes_steam_frontend_crash_evidence(plugin, monkeypatch):
         return diagnostics
 
     monkeypatch.setattr(
-        main.report_collector,
+        report_collector,
         "frontend_crash_diagnostics",
         collect,
     )
@@ -350,7 +351,7 @@ def test_feature_report_does_not_read_steam_frontend_logs(plugin, monkeypatch):
         raise AssertionError("feature reports must not read CEF logs")
 
     monkeypatch.setattr(
-        main.report_collector,
+        report_collector,
         "frontend_crash_diagnostics",
         unexpected,
     )
@@ -374,7 +375,7 @@ def test_frontend_log_failure_does_not_block_bug_report(plugin, monkeypatch):
         raise OSError("private CEF path")
 
     monkeypatch.setattr(
-        main.report_collector,
+        report_collector,
         "frontend_crash_diagnostics",
         fail,
     )
@@ -433,7 +434,7 @@ def test_report_keeps_bounded_nested_cleaner_diagnostics_without_paths():
             }] * 200,
         },
     }
-    snapshot = main.report_collector.steam_cleaner_snapshot(diagnostics)
+    snapshot = report_collector.steam_cleaner_snapshot(diagnostics)
     assert snapshot["proton"]["phase"] == "scan"
     assert len(snapshot["proton"]["events"]) <= 120
     assert snapshot["media"]["phase"] == "cleanup"

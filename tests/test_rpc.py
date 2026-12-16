@@ -27,14 +27,25 @@ def Plugin(tmp_path, monkeypatch):
     return main.Plugin
 
 
-def test_analytics_unavailable_with_invalid_identity(Plugin, tmp_path, monkeypatch):
+def test_analytics_unavailable_when_lazy_load_fails(Plugin, monkeypatch):
+    import product_analytics
+
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
     monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
-    (tmp_path / "analytics-id").write_text("invalid")
-    plugin = Plugin()
-    assert not asyncio.run(plugin.product_analytics_enabled())
-    assert not asyncio.run(plugin.record_product_events([["section_viewed", "power"]]))
-    assert asyncio.run(plugin.get_version())
+
+    def broken(directory):
+        raise OSError("no access")
+
+    monkeypatch.setattr(product_analytics, "start", broken)
+
+    async def exercise():
+        plugin = Plugin()
+        assert await plugin.record_product_events([["section_viewed", "power", 0]]) == "queued"
+        await plugin._analytics_task
+        assert not await plugin.product_analytics_enabled()
+        assert await plugin.get_version()
+
+    asyncio.run(exercise())
 
 
 def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
@@ -43,6 +54,7 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     import product_analytics
 
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
     release = threading.Event()
     started = threading.Event()
 
@@ -54,16 +66,73 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
 
     async def exercise():
         plugin = Plugin()
-        loading = asyncio.create_task(plugin.product_analytics_enabled())
+        assert await plugin.product_analytics_enabled()
+        assert not started.is_set()
+        assert await plugin.record_product_events([["section_viewed", "power", 0]]) == "queued"
+        loading = plugin._analytics_task
         try:
             assert await asyncio.to_thread(started.wait, 1)
             assert not loading.done()
             assert await plugin.get_version()
         finally:
             release.set()
-        assert not await loading
+        await loading
 
     asyncio.run(exercise())
+
+
+def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "1")
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    async def exercise():
+        plugin = Plugin()
+        entered = asyncio.Event()
+
+        async def stalled(events, now):
+            entered.set()
+            await asyncio.Event().wait()
+
+        plugin._product_analytics = types.SimpleNamespace(deliver=AsyncMock(side_effect=stalled))
+        for name in ("_shutdown_hardware", "_stop_journal"):
+            monkeypatch.setattr(plugin, name, Mock())
+        for name in ("_stop_kiosk", "_stop_pixel", "_stop_remote_access", "_stop_steam_inventory_compat"):
+            monkeypatch.setattr(plugin, name, AsyncMock())
+        events = [["section_viewed", "themes", 0]]
+        await plugin.record_product_events(events)
+        await asyncio.wait_for(entered.wait(), 1)
+        delivery = plugin._analytics_task
+        for _ in range(500):
+            assert await plugin.record_product_events(events) == "busy"
+        assert await plugin.get_version()
+        await asyncio.wait_for(plugin._unload(), 1)
+        assert plugin._analytics_task is None
+        assert delivery.cancelled()
+        assert await plugin.record_product_events(events) == "disabled"
+
+    asyncio.run(exercise())
+
+
+def test_offline_report_save_runs_outside_rpc_loop(Plugin, monkeypatch):
+    import threading
+    from unittest.mock import AsyncMock
+    from pdc_report import client
+
+    plugin = Plugin()
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    monkeypatch.setattr(plugin, "_build_report_bundle", AsyncMock(return_value={}))
+    monkeypatch.setattr(client, "submit", lambda *_: {"ok": False, "error": "offline"})
+    rpc_thread = threading.get_ident()
+
+    def save(*args):
+        assert threading.get_ident() != rpc_thread
+        return "saved.json"
+
+    monkeypatch.setattr(client, "save_local", save)
+    result = asyncio.run(plugin.submit_report())
+    assert result == {"ok": False, "error": "offline", "saved_path": "saved.json"}
 
 
 def test_get_version_returns_package_version(Plugin):

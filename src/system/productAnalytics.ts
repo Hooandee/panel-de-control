@@ -1,5 +1,5 @@
-type ProductEvent = [event: string, value: string];
-type Send = (events: ProductEvent[]) => Promise<boolean>;
+type ProductEvent = [event: string, value: string, milliseconds: number];
+type Send = (events: ProductEvent[]) => Promise<"queued" | "busy" | "disabled">;
 
 let enqueue: ((event: ProductEvent) => void) | undefined;
 
@@ -8,6 +8,7 @@ export function startProductAnalytics(enabled: () => Promise<boolean>, send: Sen
   let pending: ProductEvent[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sending = false;
+  let active = false;
 
   function schedule() {
     if (stopped || sending || timer !== undefined || !pending.length) return;
@@ -15,23 +16,26 @@ export function startProductAnalytics(enabled: () => Promise<boolean>, send: Sen
       timer = undefined;
       sending = true;
       try {
-        if (!await send(pending.splice(0, 32))) stop();
+        if (!active && !await enabled()) return stop();
+        if (stopped) return;
+        active = true;
+        const now = Date.now();
+        const batch = pending.splice(0, 32);
+        for (const item of batch) item[2] = now - item[2];
+        if (await send(batch) === "disabled") stop();
       } catch {
         stop();
       } finally {
         sending = false;
         schedule();
       }
-    }, 1000);
+    }, 15000);
   }
 
-  void Promise.resolve().then(enabled).then((active) => {
-    if (stopped || active !== true) return;
-    enqueue = (event) => {
-      if (pending.length < 64) pending.push(event);
-      schedule();
-    };
-  }).catch(() => {});
+  enqueue = (event) => {
+    if (pending.length < 64) pending.push(event);
+    schedule();
+  };
 
   function stop() {
     if (stopped) return;
@@ -45,7 +49,7 @@ export function startProductAnalytics(enabled: () => Promise<boolean>, send: Sen
 
 export function trackProductEvent(event: string, value: string): void {
   try {
-    enqueue?.([event, value]);
+    enqueue?.([event, value, Date.now()]);
   } catch {
     // Product operations must not depend on analytics.
   }

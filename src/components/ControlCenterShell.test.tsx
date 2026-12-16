@@ -263,17 +263,20 @@ describe("ControlCenterShell", () => {
 
   it("keeps navigating while the metrics bridge is stalled", async () => {
     vi.useFakeTimers();
-    const send = vi.fn(() => new Promise<boolean>(() => {}));
-    const stop = startProductAnalytics(async () => true, send);
+    const send = vi.fn(() => new Promise<never>(() => {}));
+    const enabled = vi.fn(async () => true);
+    const stop = startProductAnalytics(enabled, send);
     try {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(enabled).not.toHaveBeenCalled();
       renderShell();
+      await vi.advanceTimersByTimeAsync(500);
       fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(send).toHaveBeenCalledWith([["section_viewed", "home"], ["section_viewed", "power"]]);
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(send).toHaveBeenCalledWith([["section_viewed", "home", 15000], ["section_viewed", "power", 14500]]);
       fireEvent.click(screen.getByRole("button", { name: "Inicio" }));
       expect(screen.getByRole("button", { name: /Potencia/ })).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(30000);
       expect(send).toHaveBeenCalledOnce();
     } finally {
       stop();
