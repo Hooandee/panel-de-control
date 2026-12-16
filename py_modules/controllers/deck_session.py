@@ -40,7 +40,8 @@ def valid(overrides):
 
 
 class PaddleSession:
-    def __init__(self):
+    def __init__(self, on_exit):
+        self.on_exit = on_exit
         self.proc = None
         self.applied = {}
         self.status = "idle"
@@ -56,6 +57,7 @@ class PaddleSession:
                 self.last_capture = line.strip()[:48]
         if self.proc is proc:
             self.status = "worker_exited"
+            self.on_exit(proc)
 
     def stop(self):
         proc, self.proc = self.proc, None

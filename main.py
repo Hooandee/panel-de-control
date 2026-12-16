@@ -4083,7 +4083,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # HUD first: if its worker is restarting, nothing has been forgotten yet.
         await self._hud_call(lambda: self._hud.forget_game(appid))
         for store in self._scoped_stores():
-            store.forget_game(appid)
+            if isinstance(store, controller_factory.DeckBackend):
+                await self._offload_controller_action_call(lambda store=store: store.forget_game(appid))
+            else:
+                store.forget_game(appid)
         if appid == self._current_appid:
             self._reapply_all()
         return await self.list_game_profiles()

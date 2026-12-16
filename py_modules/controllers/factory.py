@@ -7,6 +7,8 @@ and every RPC is a one-line delegation — no per-manager if/elif in the RPCs. E
 backend stamps `manager` / `manager_version` / `supported` onto its config so the
 frontend needs a single round-trip.
 """
+import threading
+
 from controllers import detect
 from controllers import hhd as hhd_api
 from controllers import hhd_config
@@ -180,13 +182,48 @@ class DeckBackend(ProfileBackend):
     """Only add rear-button shortcuts. The native controller remains with Steam."""
 
     def __init__(self, store, device_key):
-        import threading
         from controllers.deck_session import PaddleSession
 
         super().__init__(store, device_key)
-        self.session = PaddleSession()
+        self.session = PaddleSession(self._exited)
         self._lock = threading.Lock()
         self._failed = False
+        self._retry = None
+        self._attempts = 0
+
+    def _exited(self, proc):
+        with self._lock:
+            if self.session.proc is proc:
+                self._retry_later(self.session.applied)
+
+    def _retry_later(self, overrides):
+        delays = (2, 8, 30)
+        if self.session.closed or not overrides or self._attempts >= len(delays):
+            return
+
+        def retry():
+            with self._lock:
+                if self._retry is not timer or self.session.closed:
+                    return
+                self._failed = not self.session.apply(overrides)
+                if self._failed:
+                    self._retry_later(overrides)
+
+        timer = threading.Timer(delays[self._attempts], retry)
+        self._attempts += 1
+        self._retry = timer
+        timer.daemon = True
+        timer.start()
+
+    def _apply(self, overrides, fallback=None):
+        if self._retry:
+            self._retry.cancel()
+            self._retry = None
+        self._attempts = 0
+        self._failed = not self.session.apply(overrides)
+        if self._failed and (fallback is None or not self.session.apply(fallback)):
+            self._retry_later(overrides if fallback is None else fallback)
+        return not self._failed
 
     @staticmethod
     def available():
@@ -224,10 +261,7 @@ class DeckBackend(ProfileBackend):
             else:
                 updated.pop(source, None)
             active = updated if scope == "game" or self.is_following_global(current) else previous
-            self._failed = not self.session.apply(active)
-            if self._failed:
-                self.session.apply(previous)
-            else:
+            if self._apply(active, previous):
                 self._store.replace(scope, appid, updated)
             return self.get_config(current)
 
@@ -235,10 +269,9 @@ class DeckBackend(ProfileBackend):
         with self._lock:
             scope = "global" if follow else "game"
             previous = self.effective_overrides(appid)
-            self._failed = not self.session.apply(self._store.overrides_for(scope, appid))
-            if self._failed:
-                self.session.apply(previous)
-            elif not follow and not self.has_game(appid):
+            if not self._apply(self._store.overrides_for(scope, appid), previous):
+                return self.get_config(appid)
+            if not follow and not self.has_game(appid):
                 self.create_game_from_global(appid)
             else:
                 self.set_follow_global(appid, follow)
@@ -246,11 +279,13 @@ class DeckBackend(ProfileBackend):
 
     def sync(self, appid, enabled):
         with self._lock:
-            self._failed = not self.session.apply(self.effective_overrides(appid) if enabled else {})
+            self._apply(self.effective_overrides(appid) if enabled else {})
 
     def close(self):
         self.session.closed = True
         with self._lock:
+            if self._retry:
+                self._retry.cancel()
             self.session.stop()
 
     def diagnostics(self):
@@ -296,7 +331,9 @@ def select_controller_backend(
     if device_key in ("steam_deck_oled", "steam_deck_lcd"):
         if mgr == detect.NONE and DeckBackend.available():
             return DeckBackend(store, device_key)
-        return ControllerBackend()
+        backend = ControllerBackend(version)
+        backend.manager = mgr or detect.NONE
+        return backend
     actions = None
     if device_key == "ayaneo_3":
         actions = UnavailableMagicModules()

@@ -20,6 +20,7 @@ def test_galileo_without_resident_manager_exposes_only_selective_actions(tmp_pat
         resident = factory.select_controller_backend(
             {"manager": manager}, None, None, SimpleNamespace(key="steam_deck_oled"))
         assert not resident.get_config()["supported"]
+        assert resident.manager == manager
 
 
 def test_game_profile_survives_global_reset_and_rejected_switch(tmp_path, monkeypatch):
@@ -39,6 +40,7 @@ def test_game_profile_survives_global_reset_and_rejected_switch(tmp_path, monkey
     result = backend.follow("588650", True)
     assert not result["follows_global"] and result["apply_failed"]
     assert store.effective_overrides("588650") == {"LeftPaddle1": capture}
+    backend.close()
 
 
 def test_l4_capture_does_not_replace_the_gamepad_or_forward_other_buttons():
