@@ -2050,8 +2050,8 @@ class UpscalerService:
         mod_sources = self.user_mods.sources(appid)
         settings = recipe.mod_settings if mod_sources and recipe else {}
         erss6 = "ERSS2/ERSS-FG.toml" in settings and {
-            "DXGI.dll", "ERSS.dll", "ERSS/bin/amd_fidelityfx_loader_dx12.dll"
-        } <= mod_sources.keys()
+            "dxgi.dll", "erss.dll", "erss/bin/amd_fidelityfx_loader_dx12.dll"
+        } <= {name.casefold() for name in mod_sources}
         if erss6:
             # ERSS 6 reserves DXGI and uses different enums: 0 is native AA, 2 is Quality.
             settings = {"ERSS/ERSS.toml": {"Upscale.Provider": "2", "Upscale.Quality": "2", "FrameGen.Provider": "2"}}

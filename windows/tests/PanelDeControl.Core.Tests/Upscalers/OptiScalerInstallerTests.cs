@@ -407,6 +407,43 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal(before, Snapshot(_game));
     }
 
+    private ResolvedRecipe? ResolveRecipe(string appId)
+    {
+        var recipes = Path.Combine(AppContext.BaseDirectory, "Data", "GameRecipes");
+        var files = Directory.EnumerateFiles(recipes, "*.json", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(file) != "schema.json")
+            .ToDictionary(file => Path.GetRelativePath(recipes, file).Replace('\\', '/'), File.ReadAllBytes);
+        return new RecipeResolver(RecipeCatalog.Load(files))
+            .Resolve(appId, "optiscaler", "windows", "x86_64", null, new InMemoryFileSystem(windows: true), _game);
+    }
+
+    [Fact]
+    public async Task Erss6KeepsItsOwnDxgiAndUsesItsOwnSettings()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var names = new[] { "DXGI.dll", "ERSS.dll", "ERSS/bin/amd_fidelityfx_loader_dx12.dll" };
+        foreach (var name in names)
+        {
+            Write(_root, "mod/" + name, "mod");
+        }
+        var mod = new UserModInstall
+        {
+            GameRoot = _game,
+            Target = "Binaries/Win64",
+            Sources = names.Select(name => new KeyValuePair<string, string>(name, Path.Combine(_root, "mod", name))).ToArray(),
+        };
+        var before = Snapshot(_game);
+        var install = await installer.InstallAsync(Analysis, ResolveRecipe("1245620"),
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None, mod: mod);
+        Assert.Equal("winmm.dll", install.Proxy);
+        var config = File.ReadAllText(Path.Combine(install.Target, "ERSS", "ERSS.toml"));
+        Assert.Equal("2", IniText.Read(config, "Upscale.Provider"));
+        Assert.Equal("2", IniText.Read(config, "FrameGen.Provider"));
+        Assert.False(File.Exists(Path.Combine(install.Target, "ERSS2", "ERSS-FG.toml")));
+        OptiScalerInstaller.Uninstall(install);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
     [Fact]
     public async Task AModThatBringsItsOwnOptiScalerIniIsRefusedBeforeThePreviousInstallComesOut()
     {
@@ -553,12 +590,7 @@ public sealed class OptiScalerInstallerTests : IDisposable
         }
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
 
-        var recipes = Path.Combine(AppContext.BaseDirectory, "Data", "GameRecipes");
-        var files = Directory.EnumerateFiles(recipes, "*.json", SearchOption.AllDirectories)
-            .Where(file => Path.GetFileName(file) != "schema.json")
-            .ToDictionary(file => Path.GetRelativePath(recipes, file).Replace('\\', '/'), File.ReadAllBytes);
-        var recipe = deepRockGalactic ? new RecipeResolver(RecipeCatalog.Load(files))
-            .Resolve("548430", "optiscaler", "windows", "x86_64", null, new InMemoryFileSystem(windows: true), _game) : null;
+        var recipe = deepRockGalactic ? ResolveRecipe("548430") : null;
 
         Task<InstalledUpscaler> Install() => installer.InstallAsync(Dlss, recipe, new OptiScalerInstallRequest
         {
