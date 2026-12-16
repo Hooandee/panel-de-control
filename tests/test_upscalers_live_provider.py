@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from upscalers import diagnostics, logread
+from upscalers import diagnostics, games, logread
 from upscalers.service import UpscalerService
 
 
@@ -19,6 +19,32 @@ def make_service(tmp_path, log_text, engine='optiscaler', appid='292030'):
 
 
 MHW_LOG = (Path(__file__).parent / 'fixtures/upscalers/mhw_fsr_lite.txt').read_text()
+
+
+def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatch):
+    service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
+    game = games.Installed('12210', 'Grand Theft Auto IV', tmp_path, 4)
+    monkeypatch.setattr(service, '_find', lambda appid: game)
+    path = tmp_path / 'GTAIV/DLSS-IV.log'
+    path.parent.mkdir()
+    context = ('DLSS-IV build 67a3523 release\n'
+               '  host: FSR provider in use: "4.1.2"  (FSR 4, id 0xF5A5CA1E01001002, from amd_fidelityfx_loader_dx12.dll)\n'
+               '  host: FSR context ready: 2227x1253 -> 3840x2160, flags 0x39\n  resolve on\n')
+    healthy = '  health at frame 11893 (+217327 ms): 9000 injected this session, 300 this period, no faults\n'
+    path.write_text(context + healthy)
+    os.utime(path, (1, 1))
+    service.session_started('12210')
+    assert service.live('12210')['result'] == 'not_patched'
+    path.write_text(context)
+    assert service.live('12210')['result'] == 'not_patched'
+    path.write_text(context + healthy)
+    live = service.live('12210')
+    assert live['result'] == 'active' and live['provider_version'] == '4.1.2'
+    assert live['resolution'] == {'render': [2227, 1253], 'output': [3840, 2160]}
+    assert not live.get('provider_model')
+    for stop in ('  host: FSR dispatch failed 1', '  resolve off', healthy.replace('300 this period', '0 this period')):
+        path.write_text(context + healthy + stop)
+        assert service.live('12210')['result'] == 'not_patched'
 
 
 def test_mhw_lite_from_linked_sdk_context(tmp_path):

@@ -12,6 +12,47 @@ LOG_NAME = "OptiScaler.log"
 MAX_BYTES = 4 * 1024 * 1024
 HEAD_BYTES = 1024 * 1024
 
+
+def dlss_iv_live(root: Path, since: float) -> dict | None:
+    """DLSS-IV runs its own FFX host. The version list and warm-up precede real scene injections."""
+    path = root / "GTAIV/DLSS-IV.log"
+    try:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_mtime < since:
+            return None
+        with path.open("rb") as stream:
+            data = stream.read(HEAD_BYTES + 1)
+    except OSError:
+        return None
+    if len(data) > HEAD_BYTES or not data.startswith(b"DLSS-IV build "):
+        return None
+    version = resolution = None
+    resolving = healthy = False
+    for raw in data.decode("utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if line.startswith(("DLSS-IV build ", "host: FSR dispatch failed", "host: FSR provider in use:")):
+            match = re.match(r'host: FSR provider in use: "(\d+\.\d+\.\d+)"', line)
+            version = match[1] if match else None
+            resolution = None
+            resolving = healthy = False
+        elif line.startswith("host: FSR context ready:"):
+            sizes = re.match(r"host: FSR context ready: (\d{1,5})x(\d{1,5}) -> (\d{1,5})x(\d{1,5}),", line)
+            resolution = None
+            resolving = healthy = False
+            if version and sizes:
+                w, h, out_w, out_h = map(int, sizes.groups())
+                if 0 < w < out_w <= 32768 and 0 < h < out_h <= 32768:
+                    resolution = {"render": [w, h], "output": [out_w, out_h]}
+        elif line in ("resolve on", "resolve off"):
+            resolving = line == "resolve on"
+            healthy = False
+        elif line.startswith("health at frame "):
+            healthy = resolving and bool(re.search(r", [1-9]\d* this period(?:, no faults|; depth missing on [1-4] frames? \(expected before the depth path is chosen\))$", line))
+    if healthy and resolution:
+        return {"result": "active", "resolution": resolution, "provider_name": "FSR", "provider_family": "fsr",
+                "provider_version": version, "provider_source": "dlss_iv_log", "provider_confidence": "log_provider",
+                "fg_toggle": False}
+    return None
+
 _FACTS = (
     ("version", re.compile(r"OptiScaler\s+v?(\d+\.\d+[\w.\-]*)")),
     ("proxy", re.compile(r"OptiScaler working as ([A-Za-z0-9_]+\.(?:dll|asi))", re.I)),

@@ -3951,6 +3951,12 @@ class UpscalerService:
 
     def live(self, appid: str) -> dict:
         """Read-only look at the log while the game runs; never touches history."""
+        if appid == "12210" and (starts := self._session_wall.get(appid)):
+            since = starts[-1]
+            game = self._find(appid)
+            if game and not (game.shortcut or game.native or game.launcher):
+                if observed := logread.dlss_iv_live(game.root, since):
+                    return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):
             return {"result": "not_patched"}
