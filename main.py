@@ -14347,36 +14347,54 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "follows_global": self._color.is_following_global(self._current_appid),
         }
 
+    def _schedule_hdr_retry(self, appid, enabled, retries=2):
+        if not retries or appid != self._current_appid:
+            return
+
+        def retry():
+            if appid == self._current_appid and self._color.hdr(appid) == enabled:
+                self._reapply_hdr(retries - 1)
+                self._reapply_color()
+
+        asyncio.get_running_loop().call_later(2, retry)
+
     def _reapply_hdr(self, retries=2) -> None:
         if not self._device.hdr:
             return
         current = self._current_appid
+        pending = None
 
-        def retry():
-            if current == self._current_appid and not self._color.hdr(current):
-                self._reapply_hdr(retries - 1)
+        def apply():
+            nonlocal pending
+            pending = self._reapply_hdr_sync()
 
         def done():
-            if retries and self._hdr_backend.restore_pending and not self._color.hdr(current):
-                asyncio.get_running_loop().call_later(2, retry)
+            if pending is not None:
+                self._schedule_hdr_retry(current, pending, retries)
 
-        self._offload(self._reapply_hdr_sync, done)
+        self._offload(apply, done)
 
-    def _reapply_hdr_sync(self, explicit_appid=_RPC_CONTEXT_UNSET) -> None:
+    def _reapply_hdr_sync(self, explicit_appid=_RPC_CONTEXT_UNSET) -> bool | None:
+        """Return the requested output mode only if a temporary transition needs retrying."""
         try:
             with self._hdr_lock:
-                if not self._hdr_supported():
-                    return
                 current = self._current_appid
                 enabled = self._color.hdr(current)
-                ok = self._hdr_backend.reconcile(
-                    enabled, explicit=explicit_appid == current,
-                    temporary=current is not None and not self._color.hdr(None),
-                )
-                if ok is not None:
-                    self._log_display_transition("hdr", ok=ok, enabled=enabled)
+                temporary = current is not None and not self._color.hdr(None)
+                ok = None
+                if self._hdr_supported():
+                    ok = self._hdr_backend.reconcile(
+                        enabled, explicit=explicit_appid == current, temporary=temporary,
+                    )
+                    if ok is not None:
+                        self._log_display_transition("hdr", ok=ok, enabled=enabled)
+                if enabled and temporary and not ok:
+                    return True
+                if not enabled and self._hdr_backend.restore_pending:
+                    return False
         except Exception as error:  # noqa: BLE001
             self._log_display_transition("hdr", ok=False, error=type(error).__name__)
+        return None
 
     async def get_hdr_state(self) -> dict:
         self._init()
@@ -14405,12 +14423,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     elif not self._color.hdr(current):
                         # The toggle stays off. Cancel a write whose scanout was lost.
                         self._hdr_backend.reconcile(False)
+                        if self._hdr_backend.restore_pending:
+                            return False
                 return
             self._color.set_hdr(scope, enabled, appid=appid)
             if scope != "game" or str(appid) == self._current_appid:
-                self._reapply_hdr_sync(current)
+                return self._reapply_hdr_sync(current)
 
-        await self._offload_call(persist_and_apply)
+        pending = await self._offload_call(persist_and_apply)
+        if pending is not None:
+            self._schedule_hdr_retry(current, pending)
         # Then re-assert the color look — gamescope can drop the loaded LUT on a mode switch.
         self._reapply_color()
         return await self._offload_call(self._hdr_state)
