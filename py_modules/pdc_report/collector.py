@@ -1253,6 +1253,18 @@ def _snap_ps5(root: str) -> dict:
     }
 
 
+def _snap_backlight(root: str) -> list[dict]:
+    result = []
+    for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]:
+        panel = {"name": os.path.basename(device)}
+        for node in ("brightness", "actual_brightness", "max_brightness"):
+            value = read_str(os.path.join(device, node))
+            if value and value.isdecimal():
+                panel[node] = value
+        result.append(panel)
+    return result
+
+
 def _snap_arm(root: str) -> dict:
     if not device_tree.is_arm(root):
         return {"arch": "x86"}
@@ -1260,14 +1272,6 @@ def _snap_arm(root: str) -> dict:
     soc = os.path.join(root, "sys/devices/soc0")
     cpuinfo = read_str(os.path.join(root, "proc/cpuinfo"))
     devfreq = _snap_devfreq(root)
-    backlight = [
-        {
-            "name": os.path.basename(device),
-            "brightness": read_str(os.path.join(device, "brightness")),
-            "max_brightness": read_str(os.path.join(device, "max_brightness")),
-        }
-        for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]
-    ]
     return {
         "arch": "arm",
         "midr_el1": read_str(
@@ -1281,7 +1285,7 @@ def _snap_arm(root: str) -> dict:
         },
         "x86_emulated": bool(re.search(r"GenuineIntel|AuthenticAMD", cpuinfo or "")),
         "devfreq": devfreq,
-        "backlight": backlight,
+        "backlight": _snap_backlight(root),
         "power_supplies": _snap_arm_supplies(root),
         "pwm_fans": _snap_arm_pwm_fans(root),
     }
@@ -1571,6 +1575,10 @@ def sysfs_snapshot(
         pass
     try:
         snap["arm"] = _snap_arm(root)
+        if snap["arm"].get("arch") == "x86":
+            panels = _snap_backlight(root)
+            if panels:
+                snap["backlight"] = panels
     except Exception:  # noqa: BLE001
         pass
     try:

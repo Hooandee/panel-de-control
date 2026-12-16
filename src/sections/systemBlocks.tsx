@@ -4,6 +4,7 @@ import { LuBatteryFull, LuCpu, LuSun, LuVolume2 } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import { ValueBar } from "../components/ValueBar";
+import { AdaptiveBrightness } from "../components/AdaptiveBrightness";
 import { BatteryCard } from "../components/BatteryCard";
 import { CpuCard } from "../components/CpuCard";
 import { GpuClockCard } from "../components/GpuClockCard";
@@ -101,6 +102,7 @@ const BrightnessBlock: FC = () => {
         loading={brightness.loading}
         unavailableLabel={t("system.unavailable")}
       />
+      {brightness.supported && <AdaptiveBrightness />}
     </PanelSectionRow>
   );
 };

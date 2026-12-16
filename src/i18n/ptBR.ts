@@ -1472,6 +1472,8 @@ export const ptBR: Record<string, string> = {
   "fans.suggest.tone.balanced": "Equilibrado e silencioso",
   "fans.suggest.tone.cool": "Prioriza o resfriamento",
   "system.brightness": "Brilho",
+  "system.adaptiveBrightness": "Brilho adaptativo",
+  "system.adaptiveBrightness.desc": "O Steam ajusta o brilho conforme a luz ambiente. Desative para manter o nível escolhido após reiniciar.",
   "system.volume": "Volume",
   "system.unavailable": "Não disponível neste dispositivo.",
   "system.on": "Ligado",

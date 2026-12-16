@@ -827,6 +827,15 @@ def _build_fake_sysfs(root):
     _mk(os.path.join(root, "sys/class/platform-profile/platform-profile-0/choices"), "quiet balanced performance custom\n")
 
 
+def test_go_s_backlight_snapshot_keeps_driver_units(tmp_path):
+    panel = tmp_path / "sys/class/backlight/amdgpu_bl0"
+    for name, value in (("brightness", "24247"), ("actual_brightness", "24247"), ("max_brightness", "65535")):
+        _mk(str(panel / name), value)
+    assert sysfs_snapshot(root=str(tmp_path))["backlight"] == [{
+        "name": "amdgpu_bl0", "brightness": "24247", "actual_brightness": "24247", "max_brightness": "65535",
+    }]
+
+
 def test_sysfs_snapshot_hwmon(tmp_path):
     _build_fake_sysfs(str(tmp_path))
     snap = sysfs_snapshot(root=str(tmp_path))

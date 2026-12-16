@@ -1524,6 +1524,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
                     "brightness": {
                         "subscribe_available": False,
                         "set_available": True,
+                        "adaptive": True,
                     },
                 },
                 "qam": {
@@ -1574,6 +1575,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
         "brightness": {
             "subscribe_available": False,
             "set_available": True,
+            "adaptive": True,
         },
     }
     assert {"supported", "probe_detail", "wayland_display", "last_apply"} <= (

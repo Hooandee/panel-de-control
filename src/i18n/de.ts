@@ -1472,6 +1472,8 @@ export const de: Record<string, string> = {
   "fans.suggest.tone.balanced": "Kühl und leise",
   "fans.suggest.tone.cool": "Niedrige Temperatur bevorzugen",
   "system.brightness": "Helligkeit",
+  "system.adaptiveBrightness": "Adaptive Helligkeit",
+  "system.adaptiveBrightness.desc": "Steam passt die Helligkeit an das Umgebungslicht an. Schalte dies aus, um deine Einstellung nach einem Neustart beizubehalten.",
   "system.volume": "Lautstärke",
   "system.unavailable": "Auf diesem Gerät nicht verfügbar.",
   "system.on": "aktiviert",

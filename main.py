@@ -3649,6 +3649,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         "set_available": bool(brightness.get("set_available", False)),
                     },
                 }
+                for key in ("adaptive_available", "adaptive"):
+                    if isinstance(brightness.get(key), bool):
+                        frontend["brightness"][key] = brightness[key]
         screen = self._screen_sleep
         hdr = getattr(getattr(self, "_hdr_backend", None), "last_transition", None)
         if hdr:

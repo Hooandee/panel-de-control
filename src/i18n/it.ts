@@ -1339,6 +1339,8 @@ export const it: Record<string, string> = {
   "fans.suggest.tone.balanced": "Fresco e silenzioso",
   "fans.suggest.tone.cool": "Privilegia temperature basse",
   "system.brightness": "Luminosità",
+  "system.adaptiveBrightness": "Luminosità adattiva",
+  "system.adaptiveBrightness.desc": "Steam regola la luminosità in base alla luce ambientale. Disattiva questa opzione per mantenere il livello scelto dopo il riavvio.",
   "system.volume": "Volume",
   "system.unavailable": "Non disponibile su questo dispositivo.",
   "system.on": "attivato",
