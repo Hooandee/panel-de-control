@@ -138,9 +138,12 @@ class Analytics:
         self._system = _system_context()
         self._refresh_at = 0
         test = os.getenv("PDC_ANALYTICS_TEST") == "1"
+        version = read_version() if running_version is None else running_version
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){2}", version):
+            version = "unknown"
         self._properties = {
             "distinct_id": identity if test else f"pdc:{identity}", "support_ref": self.support_ref,
-            "app_version": running_version or read_version(), "environment": "test" if test else "production",
+            "app_version": version, "environment": "test" if test else "production",
             "product": "panel_de_control", "platform": "linux",
             "device_profile": profile.key if profile else "other",
             "schema_version": contract["schema_version"],

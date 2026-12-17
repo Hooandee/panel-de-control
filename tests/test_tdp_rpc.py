@@ -1357,6 +1357,7 @@ def test_auto_config_rpc_rejects_a_stale_game_context(Plugin):
         p.set_auto_tdp_config(60, 22, "game", "99", "42")
     )
 
+    assert state["ok"] is False
     assert state["auto_config"]["target_fps"] == 40
     assert p._tdp_profiles.has_game("99") is False
 

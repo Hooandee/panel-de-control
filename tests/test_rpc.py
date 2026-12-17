@@ -42,6 +42,76 @@ def test_analytics_respects_override_and_requires_project_token(Plugin, monkeypa
     assert not asyncio.run(Plugin().product_analytics_enabled())
 
 
+def test_analytics_preference_and_worker_burst_do_not_block_decky(Plugin, monkeypatch):
+    import threading
+    from pathlib import Path
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    original = Path.lstat
+    reads = []
+
+    def observe(path):
+        reads.append(threading.current_thread())
+        return original(path)
+
+    async def exercise():
+        plugin = Plugin()
+        monkeypatch.setattr(Path, "lstat", observe)
+        assert all(await asyncio.gather(*(plugin.product_analytics_enabled() for _ in range(8))))
+        assert len(reads) == 1 and reads[0] != threading.current_thread()
+        loop = asyncio.get_running_loop()
+        wake = Mock(wraps=loop.call_soon_threadsafe)
+        monkeypatch.setattr(loop, "call_soon_threadsafe", wake)
+        for _ in range(500):
+            plugin._health_signal("loop_blocked")
+        assert wake.call_count == 1
+        assert not await plugin.set_product_analytics(False)
+        assert await plugin.set_product_analytics(True)
+        send = Mock()
+        monkeypatch.setattr(plugin, "_queue_product_events", send)
+        plugin._health_signal("panel_update_staged")
+        await asyncio.sleep(0)
+        assert [e[1] for e in send.call_args.args[0]] == ["panel_update_staged"]
+
+    asyncio.run(exercise())
+
+
+def test_update_finishing_after_opt_in_does_not_replay_disabled_activity(Plugin, monkeypatch):
+    import threading
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    started, release = threading.Event(), threading.Event()
+
+    def install():
+        started.set()
+        assert release.wait(3)
+        return {"ok": True}
+
+    async def exercise():
+        plugin = Plugin()
+        send = Mock()
+        monkeypatch.setattr(plugin, "_init", lambda: None)
+        monkeypatch.setattr(plugin, "_queue_product_events", send)
+        monkeypatch.setattr(sys.modules["main"].self_updater, "install", install)
+        assert not await plugin.set_product_analytics(False)
+        task = asyncio.create_task(plugin.install_update())
+        try:
+            assert await asyncio.to_thread(started.wait, 1)
+            assert await plugin.set_product_analytics(True)
+        finally:
+            release.set()
+        assert (await task)["ok"]
+        await asyncio.sleep(0)
+        send.assert_not_called()
+        assert (await plugin.install_update())["ok"]
+        await asyncio.sleep(0)
+        assert send.call_args.args[0][0][1] == "panel_update_staged"
+
+    asyncio.run(exercise())
+
+
 def test_analytics_reenable_after_cancelling_before_first_delivery(Plugin, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -98,6 +168,7 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     def report():
         return plugin._assemble_report([], "private", "/home/deck", "host", {})["environment"]
 
+    assert asyncio.run(plugin.product_analytics_enabled())
     early = report()
     for theme in ("hooandee-duo", "hooandee-vida", "private"):
         folder = tmp_path / theme
@@ -130,6 +201,30 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     assert send.await_args.args[0][0]["properties"]["$set"]["active_themes"] == []
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "0")
     assert "support_ref" not in report()
+
+
+def test_staged_update_without_journal_reports_loaded_version(Plugin, monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+    import product_analytics
+
+    main = sys.modules["main"]
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    monkeypatch.setattr(main, "read_version", lambda: "0.111.0")
+    send = AsyncMock()
+    monkeypatch.setattr(product_analytics, "start", lambda directory, token, themes, device, version, first:
+                        product_analytics.Analytics(tmp_path, send, running_version=version))
+
+    async def exercise():
+        plugin = Plugin()
+        plugin._start_journal()
+        assert await plugin.product_analytics_enabled()
+        monkeypatch.setattr(product_analytics, "read_version", lambda: "0.111.1")
+        plugin._health_signal("panel_update_staged")
+        await asyncio.sleep(0)
+        await plugin._analytics_task
+        assert send.await_args.args[0][0]["properties"]["app_version"] == "0.111.0"
+
+    asyncio.run(exercise())
 
 
 def test_staged_update_flushes_before_restart_and_keeps_observation_time(Plugin, monkeypatch):

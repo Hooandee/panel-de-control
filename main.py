@@ -682,11 +682,34 @@ DEFAULTS = {
 }
 
 
+class _HealthInbox:
+    """One bounded worker-to-loop handoff per consent period."""
+
+    def __init__(self, drain):
+        self.loop = asyncio.get_running_loop()
+        self.drain = drain
+        self.lock = threading.Lock()
+        self.pending = []
+
+    def post(self, signal, event="health_signal"):
+        with self.lock:
+            if len(self.pending) >= 32 or (self.pending and self.pending[-1][:2] == (signal, event)):
+                return
+            self.pending.append((signal, event, time.time()))
+            if len(self.pending) == 1:
+                try:
+                    self.loop.call_soon_threadsafe(self.drain, self)
+                except RuntimeError:
+                    self.pending.clear()
+
+
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _analytics_allowed = None
     _analytics_setting_lock = None
     _analytics_loop = None
+    _health_inbox = None
+    _analytics_start = None
     _health_timer = None
     _health_pending = None
     _deferred_analytics = None
@@ -1541,6 +1564,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return result
 
     async def _upscalers_job(self, kind: str, appid: str, method: str, *args) -> dict:
+        inbox = self._health_inbox
         self._init()
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
@@ -1569,7 +1593,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
                 signal = {"running": "scaler_game_running", "transition_conflict": "scaler_transition_conflict"}.get(
                     job.get("error"), "scaler_install_failed" if kind == "install" else "scaler_uninstall_failed")
-                self._health_signal(signal)
+                if inbox is not None:
+                    inbox.post(signal)
 
         self._upscaler_executor.submit(work)
         return service.job() or {}
@@ -1707,9 +1732,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return result
 
     async def verify_upscaler(self, appid: str) -> dict:
+        inbox = self._health_inbox
         result = await self._upscalers_call("verify", str(appid))
         _upscalers_journal("INFO", "verify", appid=str(appid), result=result.get("result"))
-        if result.get("result") in ("broken", "loaded", "active"):
+        if inbox is self._health_inbox and result.get("result") in ("broken", "loaded", "active"):
             self._health_signal("scaler_" + result["result"])
         return result
 
@@ -2338,8 +2364,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def check_update(self, force: bool = False) -> dict:
         self._init()
+        inbox = self._health_inbox
         result = await asyncio.to_thread(self_updater.check, force)
-        if isinstance(result, dict):
+        if inbox is self._health_inbox and isinstance(result, dict):
             if result.get("error") and not getattr(self, "_update_check_failed", False):
                 self._health_signal("panel_update_check_failed")
             self._update_check_failed = bool(result.get("error"))
@@ -2347,8 +2374,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def install_update(self) -> dict:
         self._init()
+        inbox = self._health_inbox
         result = await asyncio.to_thread(self_updater.install)
-        if isinstance(result, dict) and result.get("message") != "no_asset":
+        if inbox is self._health_inbox and isinstance(result, dict) and result.get("message") != "no_asset":
             self._health_signal("panel_update_staged" if result.get("ok") else "panel_update_install_failed")
         return result
 
@@ -2546,29 +2574,40 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
 
     def _analytics_token(self) -> str | None:
-        token = self._configured_analytics_token()
-        if not token:
-            return None
-        if self._analytics_allowed is None:
-            try:
-                (Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled").lstat()
-            except FileNotFoundError:
-                self._analytics_allowed = True
-            except OSError:
-                return None
-            else:
-                self._analytics_allowed = False
-        return token if self._analytics_allowed else None
+        return self._configured_analytics_token() if self._analytics_allowed else None
+
+    def _analytics_lock(self):
+        if self._analytics_setting_lock is None:
+            self._analytics_setting_lock = asyncio.Lock()
+        return self._analytics_setting_lock
+
+    def _enable_analytics(self):
+        if self._configured_analytics_token() and not self._analytics_allowed:
+            self._update_check_failed = False
+            self._tdp_alert = None
+            self._analytics_loop = asyncio.get_running_loop()
+            self._health_inbox = _HealthInbox(self._drain_health)
+            self._analytics_allowed = True
 
     async def product_analytics_enabled(self) -> bool:
+        if self._analytics_allowed is None and self._configured_analytics_token():
+            async with self._analytics_lock():
+                if self._analytics_allowed is None:
+                    marker = Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled"
+                    try:
+                        await asyncio.to_thread(marker.lstat)
+                    except FileNotFoundError:
+                        self._enable_analytics()
+                    except OSError:
+                        return False
+                    else:
+                        self._analytics_allowed = False
         return self._analytics_token() is not None
 
     async def set_product_analytics(self, enabled: bool) -> bool:
         if type(enabled) is not bool:
             raise ValueError("invalid_preference")
-        if self._analytics_setting_lock is None:
-            self._analytics_setting_lock = asyncio.Lock()
-        async with self._analytics_setting_lock:
+        async with self._analytics_lock():
             marker = Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled"
             if not enabled:
                 self._analytics_allowed = False
@@ -2578,20 +2617,24 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if not self._configured_analytics_token():
                     return False
                 await asyncio.to_thread(marker.unlink, missing_ok=True)
-                self._analytics_allowed = True
+                self._enable_analytics()
                 # Cancellation before the first coroutine step skips its finally block.
                 if self._analytics_task is not None and self._analytics_task.cancelled():
                     self._analytics_task = None
-                self._analytics_loop = asyncio.get_running_loop()
-            return await self.product_analytics_enabled()
+            return self._analytics_token() is not None
 
     def _health_signal(self, signal: str, event: str = "health_signal") -> None:
-        # Job completions and game sessions run on different worker threads.
-        if self._analytics_loop is not None:
-            try:
-                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal, time.time(), event)
-            except RuntimeError:
-                pass
+        inbox = self._health_inbox
+        if inbox is not None:
+            inbox.post(signal, event)
+
+    def _drain_health(self, inbox):
+        if inbox is not self._health_inbox:
+            return
+        with inbox.lock:
+            pending, inbox.pending = inbox.pending, []
+        for signal, event, observed_at in pending:
+            self._queue_health(signal, observed_at, event)
 
     def _queue_health(self, signal: str, observed_at: float | None = None, event: str = "health_signal") -> None:
         if self._analytics_disabled or not self._analytics_loop:
@@ -2617,6 +2660,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._queue_product_events(events)
 
     async def record_product_events(self, events: list) -> str:
+        if not await self.product_analytics_enabled():
+            return "disabled"
         return self._queue_product_events(events)
 
     def _queue_product_events(self, events: list) -> str:
@@ -2790,6 +2835,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._theme_receipts_path(),
             )
 
+        inbox = self._health_inbox
         try:
             result = await self._offload_theme_call(prepare)
             self._remember_prepared_theme(result, early=False)
@@ -2801,7 +2847,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "code": error.code, "theme_id": theme_id, "reason": reason}
         except theme_remote.ThemeRemoteError as error:
             decky.logger.warning("Remote theme prepare rejected (%s)", error.code)
-            if error.code == "publication_changed":
+            if error.code == "publication_changed" and inbox is self._health_inbox:
                 self._health_signal("theme_publication_changed")
             return {"ok": False, "code": error.code, "theme_id": theme_id}
         except Exception as error:  # noqa: BLE001
@@ -7659,12 +7705,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             context_appid is not _RPC_CONTEXT_UNSET
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
-            return self._tdp_state(await self._read_tdp_observation())
+            return {**await self._read_tdp_state(), "ok": False}
         if scope == "game" and not self._game_power_write_allowed():
-            return await self._read_tdp_state()
+            return {**await self._read_tdp_state(), "ok": False}
         resolved = self._resolve_scope(scope, appid)
         if resolved is None:
-            return self._tdp_state(await self._read_tdp_observation())
+            return {**await self._read_tdp_state(), "ok": False}
         limits = self._auto_request_limits()
         previous = self._tdp_profiles.auto_config(
             None if resolved == "global" else appid
@@ -12813,8 +12859,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         def emit(record):
             decky.logger.info("GAME_SESSION %s", json.dumps(record, sort_keys=True, separators=(",", ":"), default=str))
             _upscalers_journal("INFO", "game_session", **record)
-            if signal := upscaler_game_session.runtime_signal(record):
-                self._health_signal(signal)
             service = getattr(self, "_upscaler_service", None)
             if service is not None:
                 try:
@@ -12846,7 +12890,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _track_game_session(self, previous, current, launch=False) -> None:
         try:
-            self._game_session_tracker().transition(previous, current, launch)
+            inbox = self._health_inbox
+            self._game_session_tracker().transition(previous, current, launch, signal=inbox.post if inbox else None)
         except Exception as error:  # noqa: BLE001 — diagnostics never break a game context change
             decky.logger.warning("Game session tracking failed: %s", type(error).__name__)
 
@@ -16877,8 +16922,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.info("Startup stopped: plugin is shutting down")
 
     async def _startup(self) -> None:
-        if self._analytics_token():
-            self._analytics_loop = asyncio.get_running_loop()
+        if self._configured_analytics_token():
+            self._analytics_start = asyncio.create_task(self.product_analytics_enabled())
         self._start_journal()
         self._init()
         # Single-worker executor for subprocess-backed applies (gamescopectl /
@@ -16989,6 +17034,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.error("TDP startup failed: %s", e)
 
     def _stop_analytics(self) -> None:
+        self._health_inbox = None
+        if self._analytics_start:
+            self._analytics_start.cancel()
+            self._analytics_start = None
         self._analytics_loop = None
         self._health_pending = None
         self._deferred_analytics = None
@@ -17029,6 +17078,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._stop_journal()
 
     def _start_journal(self) -> None:
+        self._running_version = read_version()
         if journal.active is not None:
             return
         runtime_dir = getattr(decky, "DECKY_PLUGIN_RUNTIME_DIR", "")
@@ -17048,7 +17098,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._loop_watchdog = journal.LoopWatchdog(diary, signal=self._health_signal)
         self._loop_watchdog_task = asyncio.get_running_loop().create_task(self._loop_watchdog.beat())
         self._loop_watchdog.start()
-        self._running_version = read_version()
         diary.write(
             "INFO",
             "session",
@@ -17057,9 +17106,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky=os.environ.get("DECKY_VERSION"),
         )
 
+        startup = self._analytics_start
+
         def on_unclean(end):
             diary.write("WARNING", "session", "previous_unclean_end", **end)
-            self._health_signal("previous_unclean_reboot" if end.get("system_rebooted") else "previous_unclean_end")
+            signal = "previous_unclean_reboot" if end.get("system_rebooted") else "previous_unclean_end"
+
+            def after_read(task):
+                if task is self._analytics_start and not task.cancelled() and task.result():
+                    self._queue_health(signal)
+
+            if startup:
+                startup.get_loop().call_soon_threadsafe(startup.add_done_callback, after_read)
 
         self._pulse = pulse.Pulse(
             diary.directory,

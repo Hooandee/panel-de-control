@@ -46,6 +46,20 @@ def setup_function():
     cancelled.clear()
 
 
+def test_relaunch_does_not_inherit_the_previous_frame_generator():
+    clock, records = Clock(), []
+    clock.now = 100
+    sessions = tracker(clock, records, injections=lambda _: {"mako": {"fg": True}},
+                       runtime=lambda _: {"observed": False, "last_run": {
+                           "role": "frame-generation", "writer_lock": "released",
+                           "updated_unix_ms": 190000, "active": True, "error": False}})
+    for _ in range(2):
+        sessions.transition(None, "42", launch=True)
+        clock.now += 100
+        sessions.transition("42", None)
+    assert list(map(game_session.runtime_signal, records)) == ["mako_active", "mako_unobserved"]
+
+
 SESSIONS = [(596079.9, 597101.6, 'vanilla'), (597298.5, 597351.0, 'optiscaler+mako'),
                  (597381.2, 597405.6, 'vanilla'), (597435.7, 597512.3, 'vanilla')]
 

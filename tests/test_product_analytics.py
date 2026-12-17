@@ -10,6 +10,15 @@ import product_analytics as analytics
 from settings_store import SettingsStore
 
 
+@pytest.mark.parametrize("version", [{"label": "private"}, "0.1.1-private", "9" * 100])
+def test_invalid_version_never_reaches_profile_or_event(tmp_path, version):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send, running_version=version)
+    asyncio.run(client.deliver([["section_viewed", "home", 0]], 1700000000))
+    props = send.await_args.args[0][0]["properties"]
+    assert props["app_version"] == props["$set"]["app_version"] == "unknown"
+
+
 def test_system_context_uses_only_known_distro_and_numeric_release(tmp_path, monkeypatch):
     import osinfo
 
