@@ -1486,6 +1486,7 @@ export const it: Record<string, string> = {
   "settings.analytics": "Statistiche di utilizzo",
   "settings.analytics.desc": "Invia a PostHog (UE) le funzioni usate, gli errori, i temi e i dati del dispositivo con un ID di installazione. I nomi dei giochi sono esclusi.",
   "settings.analytics.error": "Impossibile salvare la modifica. Riprova.",
+  "settings.analytics.pendingDisable": "Impossibile salvare la disattivazione delle statistiche. Riprova prima di riavviare.",
   "settings.valueToast.desc": "Mostra il valore numerico quando usi i pulsanti, senza aprire il pannello.",
   "valueToast.volume": "Volume",
   "valueToast.brightness": "Luminosità",

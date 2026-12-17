@@ -7,6 +7,7 @@ import { launchAfterJob } from "./model";
 import type { JobGame } from "./jobRunner";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent } from "../system/productAnalytics";
 
 const switching = new Set<string>();
 export const scalerSwitching = (appid: string) => switching.has(appid);
@@ -23,6 +24,7 @@ type AutomaticTransition = { repairToken?: string; correctionToken?: string; rec
 
 export async function prepareScalerTransition(game: JobGame, direction: "mako" | "installed", required = false, geProtected = false, automatic?: AutomaticTransition): Promise<ScalerTransition | null> {
   const release = lockScalerSwitch(game.appid);
+  const { consent = analyticsConsent() } = game;
   const rpc = <T>(result: Promise<T>) => automatic ? withUpscalerRpcDeadline(result) : result;
   let previous: MakoProfile | null = null;
   let token: string | null = null;
@@ -43,14 +45,14 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", {
         env, ...(modLaunch ? { wrappers: restore?.wrappers } : {}),
       }, {
-        isNonSteam: game.isNonSteam, requireComplete: true, boundedRpc: !!automatic,
+        isNonSteam: game.isNonSteam, requireComplete: true, boundedRpc: !!automatic, restoring: true, consent,
         ...(guarded || priorGe.length ? { rollbackGe: { prior: priorGe, launchUnchanged: !restore } } : {}),
         ...(restore ? { transform: (value: string) => launchAfterJob(value, { ...restore, env: undefined }, "install", appid)?.value ?? null } : {}),
       }).catch(() => failed("launch"));
       if (!launch.ok) failed("launch");
     }
     if (!automatic && (!guarded || previous?.scaling_enabled)) {
-      await rpc(saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam)).catch(() => failed("mako"));
+      await rpc(saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam, { consent, restoring: true })).catch(() => failed("mako"));
     }
     await rpc(finishScalerTransition(game.appid, token!, false)).catch(() => failed("finalize"));
   };
@@ -74,7 +76,7 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       token = null;
       throw new Error("transition_recovered");
     }
-    if (!automatic && direction === "installed" && previous?.scaling_enabled) await rpc(saveMakoProfile(game.appid, game.liveAppid, { scaling_enabled: false }, game.isNonSteam));
+    if (!automatic && direction === "installed" && previous?.scaling_enabled) await rpc(saveMakoProfile(game.appid, game.liveAppid, { scaling_enabled: false }, game.isNonSteam, { consent }));
     return { previousRemoved, detach: release, finish: async success => {
       try {
         if (success) {

@@ -1622,6 +1622,7 @@ export const de: Record<string, string> = {
   "settings.analytics": "Nutzungsanalyse",
   "settings.analytics.desc": "Sendet genutzte Funktionen, Fehler, Designs und Gerätedaten mit einer Installations-ID an PostHog (EU). Spielnamen werden nicht gesendet.",
   "settings.analytics.error": "Änderung nicht gespeichert. Bitte erneut versuchen.",
+  "settings.analytics.pendingDisable": "Die Deaktivierung der Nutzungsanalyse konnte nicht gespeichert werden. Versuche es vor dem Neustart erneut.",
   "settings.valueToast.desc": "Zeigt beim Einstellen über die Tasten den Zahlenwert auf dem Bildschirm an, ohne das Panel zu öffnen.",
   "valueToast.volume": "Lautstärke",
   "valueToast.brightness": "Helligkeit",

@@ -5,40 +5,61 @@ export type ProductEvent = [event: EventName, value: string, ageMs: number];
 export type BatchStatus = "queued" | "busy" | "disabled";
 
 const FLUSH_MS = 15_000;
-let enqueue: typeof trackProductEvent | undefined;
+export type Consent = symbol | null;
+let consent: Consent = null;
+let enqueue: ((event: EventName, value: string) => void) | undefined;
 let restart: ((enabled: boolean) => void) | undefined;
+let revision = 0;
 
 export function applyAnalyticsPreference(enabled: boolean) {
+  revision++;
   restart?.(enabled);
 }
 
-export function collectingProductEvents() {
-  return enqueue !== undefined;
+export function analyticsConsent(): Consent {
+  return consent;
+}
+
+export async function saveAnalyticsPreference(next: boolean, save: (enabled: boolean) => Promise<boolean>) {
+  applyAnalyticsPreference(false);
+  const request = revision;
+  const saved = await save(next);
+  if (saved !== next) throw new Error("Analytics preference was not saved");
+  if (request === revision && saved) applyAnalyticsPreference(true);
+  return saved;
 }
 
 export function startProductAnalytics(enabled: () => Promise<boolean>, send: (events: ProductEvent[]) => Promise<BatchStatus>) {
-  let stop = collect(enabled, send);
+  applyAnalyticsPreference(false);
+  let stop: (() => void) | undefined;
   const reset = (allowed: boolean) => {
-    stop();
-    if (allowed) stop = collect(enabled, send);
+    stop?.();
+    stop = allowed ? collect(send) : undefined;
   };
   restart = reset;
+  const request = revision;
+  void (async () => {
+    try {
+      if (await enabled() === true && request === revision) reset(true);
+    } catch { /* No collection without a confirmed preference. */ }
+  })();
   return () => {
-    if (restart === reset) restart = undefined;
-    stop();
+    if (restart !== reset) return;
+    applyAnalyticsPreference(false);
+    restart = undefined;
   };
 }
 
-function collect(enabled: () => Promise<boolean>, send: (events: ProductEvent[]) => Promise<BatchStatus>) {
+function collect(send: (events: ProductEvent[]) => Promise<BatchStatus>) {
   const pending: [EventName, string, number][] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let active = false;
 
   function push(event: EventName, value: string) {
     if (event === "product_issue" && pending.some(([name, area]) => name === event && area === value)) return;
     const now = Date.now();
     const last = pending[pending.length - 1];
-    if (event === "feature_result" && last?.[0] === event && last[1] === value && now - last[2] < 1000) {
+    if ((event === "feature_result" || event === "operation_succeeded" || event === "operation_failed")
+      && last?.[0] === event && last[1] === value && now - last[2] < 1000) {
       last[2] = now;
       return;
     }
@@ -49,8 +70,6 @@ function collect(enabled: () => Promise<boolean>, send: (events: ProductEvent[])
   async function flush() {
     try {
       if (enqueue !== push) return;
-      active ||= await enabled();
-      if (!active || enqueue !== push) return stop();
       const now = Date.now();
       const batch = pending.splice(0, 32).map<ProductEvent>(([name, value, at]) => [name, value, now - at]);
       if (await send(batch) === "disabled") return stop();
@@ -63,15 +82,20 @@ function collect(enabled: () => Promise<boolean>, send: (events: ProductEvent[])
   }
 
   function stop() {
-    if (enqueue === push) enqueue = undefined;
+    if (enqueue === push) {
+      enqueue = undefined;
+      consent = null;
+    }
     pending.length = 0;
     clearTimeout(timer);
   }
   enqueue = push;
+  consent = Symbol();
   return stop;
 }
 
-export function trackProductEvent(event: EventName, value: string): void {
+export function trackProductEvent(event: EventName, value: string, started = analyticsConsent()): void {
+  if (!started || started !== consent) return;
   try {
     enqueue?.(event, value);
   } catch {}

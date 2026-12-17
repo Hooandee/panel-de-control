@@ -1,5 +1,5 @@
 import contract from "../../shared/contracts/analytics/v1.json";
-import { collectingProductEvents, trackProductEvent } from "./productAnalytics";
+import { analyticsConsent, trackProductEvent } from "./productAnalytics";
 import { upscalerErrorCode } from "../upscalers/errorCode";
 
 const commands = new Set(contract.values.feature);
@@ -51,15 +51,16 @@ function outcome(route: string, args: unknown[], response: unknown) {
 export function observeCommand<A extends unknown[], R>(route: string, call: (...args: A) => Promise<R>) {
   if (!commands.has(route)) return call;
   return (...args: A) => {
+    const consent = analyticsConsent();
     const pending = call(...args);
-    if (!collectingProductEvents()) return pending;
+    if (!consent) return pending;
     const feature = route === "configure_upscaler" ? scalerFeature(args[1], route) : route;
     void pending.then(
-      response => trackProductEvent("feature_result", `${feature}:${outcome(route, args, response)}`),
+      response => trackProductEvent("feature_result", `${feature}:${outcome(route, args, response)}`, consent),
       error => {
         const code = route === "configure_upscaler" ? upscalerErrorCode(error) : "";
         if (code !== "anr_reinstall" && code !== "helixsr_fg_reinstall") {
-          trackProductEvent("feature_result", `${feature}:${scalerFailure(code)}`);
+          trackProductEvent("feature_result", `${feature}:${scalerFailure(code)}`, consent);
         }
       },
     ).catch(() => {});

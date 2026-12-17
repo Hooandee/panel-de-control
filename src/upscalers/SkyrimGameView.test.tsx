@@ -150,8 +150,8 @@ it("uses configure for the mod's frame generation after activation", async () =>
   state.detail = skyrimDetail(true, false);
   await act(async () => { render(<GameView {...props} overview={legion} />); });
   await act(async () => { fireEvent.click(screen.getByText("Configure Skyrim FG")); });
-  expect(configureUpscaler).toHaveBeenCalledWith("489830", expect.objectContaining({ fg: "on", fg_route: "skyrim" }));
+  expect(configureUpscaler).toHaveBeenCalledWith("489830", expect.objectContaining({ fg: "on", fg_route: "skyrim" }), null);
   await act(async () => { fireEvent.click(screen.getByText("Turn off Skyrim FG")); });
-  expect(configureUpscaler).toHaveBeenLastCalledWith("489830", expect.objectContaining({ fg: "off", fg_route: null }));
+  expect(configureUpscaler).toHaveBeenLastCalledWith("489830", expect.objectContaining({ fg: "off", fg_route: null }), null);
   expect(installUpscaler).not.toHaveBeenCalled();
 });

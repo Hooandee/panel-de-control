@@ -268,7 +268,7 @@ describe("ControlCenterShell", () => {
     const stop = startProductAnalytics(enabled, send);
     try {
       await vi.advanceTimersByTimeAsync(60000);
-      expect(enabled).not.toHaveBeenCalled();
+      expect(enabled).toHaveBeenCalledOnce();
       renderShell();
       await vi.advanceTimersByTimeAsync(500);
       fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));

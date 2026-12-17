@@ -182,7 +182,7 @@ it("keeps selecting an OptiScaler route separate from committing it", async () =
   expect(draft).toHaveBeenCalledWith("on", "optiscaler");
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(apply).toHaveBeenCalledExactlyOnceWith("on", "optiscaler"));
+  await waitFor(() => expect(apply).toHaveBeenCalledExactlyOnceWith("on", "optiscaler", null));
 });
 
 it("blocks OptiScaler commits without blocking Lossless activation", async () => {
@@ -242,7 +242,7 @@ it("stages Mako then configures it and its owned launcher on explicit activation
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
   expect(api.setMakoGame).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true }));
+  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true, consent: null, restoring: false }));
 });
 it("activates Mako 5 with its own model and no Lossless.dll", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -605,7 +605,7 @@ it("keeps discouraged OptiFG selectable and warns only after selection", async (
   expect(screen.getByText("up.fg.notRecommended")).toBeTruthy();
   expect(screen.queryByText("up.fg.own")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "up.deactivate" }));
-  await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null, null));
 });
 it("keeps ARM64 on the stable Lossless branch", async () => {
   vi.mocked(readLosslessBranch).mockResolvedValue({ selected: "public", available: true, supported: true } as never);
@@ -662,7 +662,7 @@ it("offers HelixSR-FG alongside ANR and selects only on explicit activation", as
   fireEvent.change(picker, { target: { value: "helixsr-fg" } });
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "up.activate" }));
-  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg"));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg", null));
 });
 
 it("keeps the active Lossless profile when a running game would defer the OptiScaler switch", async () => {

@@ -3,8 +3,8 @@ import { toaster } from "@decky/api";
 import { ButtonItem, Focusable, Navigation, PanelSectionRow, ToggleField } from "@decky/ui";
 
 import { useI18n } from "../i18n";
-import { applyAnalyticsPreference, trackProductEvent } from "../system/productAnalytics";
-import { productAnalyticsEnabled, setProductAnalytics } from "../api";
+import { trackProductEvent } from "../system/productAnalytics";
+import { AnalyticsSetting } from "../components/AnalyticsSetting";
 import { LanguageSelector } from "../components/LanguageSelector";
 import { openCustomizeModal } from "../components/CustomizeModal";
 import { openGameProfilesModal } from "../components/GameProfilesModal";
@@ -89,27 +89,6 @@ export const AjustesSection: FC = () => {
     getLearningStatus().then((s) => setTdpSupported(!!s.tdp_supported)).catch(() => setTdpSupported(false));
   }, []);
   const [valueToast, setValueToast] = useState(isValueToastEnabled());
-  const [analytics, setAnalytics] = useState<boolean | null>(null);
-  const [savingAnalytics, setSavingAnalytics] = useState(false);
-  useEffect(() => {
-    productAnalyticsEnabled().then(setAnalytics).catch(() => {});
-  }, []);
-  const onAnalytics = async (next: boolean) => {
-    if (savingAnalytics) return;
-    setSavingAnalytics(true);
-    if (!next) applyAnalyticsPreference(false);
-    try {
-      const saved = await setProductAnalytics(next);
-      applyAnalyticsPreference(saved);
-      setAnalytics(saved);
-      if (saved !== next) throw new Error();
-    } catch {
-      toaster.toast({ title: t("settings.analytics"), body: t("settings.analytics.error") });
-      void productAnalyticsEnabled().then(setAnalytics).catch(() => {});
-    } finally {
-      setSavingAnalytics(false);
-    }
-  };
   const onToggleValueToast = (next: boolean) => {
     setValueToast(next);
     setValueToastEnabled(next);
@@ -301,16 +280,7 @@ export const AjustesSection: FC = () => {
           </Focusable>
           {madeByAfter}
         </div>
-        {analytics !== null && (
-          <ToggleField
-            label={t("settings.analytics")}
-            description={t("settings.analytics.desc")}
-            checked={analytics}
-            disabled={savingAnalytics}
-            onChange={onAnalytics}
-            bottomSeparator="none"
-          />
-        )}
+        <AnalyticsSetting />
       </div>
     </PanelSectionRow>
   );

@@ -217,9 +217,10 @@ export default definePlugin(() => {
     ({ operation, code, message }) => recordThemeFailure(operation, code, message),
   );
   const releaseSlowMutationReporter = configureCssLoaderSlowMutationReporter(
-    ({ method, elapsedMs, settled }) => recordUiDiagnostic(
+    ({ method, elapsedMs, settled }, consent) => recordUiDiagnostic(
       "themes",
       `css_loader_${method}_${settled}_${slowMutationBucket(elapsedMs)}`,
+      "", consent,
     ),
   );
   const releaseSectionHandoffStore = configureSectionHandoffStore({

@@ -384,7 +384,7 @@ it("disables incompatible installed FG without rewriting the stored quality", as
     solutions: { "fsr-4.1.1": { effective_api: "d3d11", api_source: "recipe", quality: { owner: "game", reason: "recipe" }, fg_plan: null, blocked_reason: "dependency_unresolved", dependencies: ["luma"], recipe_revision: 3 } } };
   await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 799 }} />); });
   await act(async () => { await state.frameProps.onApplyOptiscaler("off", null); });
-  expect(configureUpscaler).toHaveBeenCalledWith("799", { fg: "off" });
+  expect(configureUpscaler).toHaveBeenCalledWith("799", { fg: "off" }, null);
 });
 
 it.each(["fresh", "draft", "installed"])("applies the recipe recommendation only to a fresh choice: %s", async (mode) => {

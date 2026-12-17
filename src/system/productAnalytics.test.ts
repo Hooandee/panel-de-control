@@ -1,14 +1,38 @@
 import { afterEach, expect, it, vi } from "vitest";
 import contract from "../../shared/contracts/analytics/v1.json";
 import { TABS } from "../customize/manifest";
-import { applyAnalyticsPreference, startProductAnalytics, trackProductEvent } from "./productAnalytics";
+import { applyAnalyticsPreference, saveAnalyticsPreference, startProductAnalytics, trackProductEvent } from "./productAnalytics";
 
 afterEach(() => vi.useRealTimers());
+
+it("stays closed after failed writes and ignores late saves and initial reads", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(async () => "queued" as const);
+  let resolve!: (active: boolean) => void;
+  const stop = startProductAnalytics(() => new Promise(done => { resolve = done; }), send);
+  try {
+    await expect(saveAnalyticsPreference(false, async () => true)).rejects.toThrow();
+    resolve(true);
+    await Promise.resolve();
+    trackProductEvent("section_viewed", "home");
+    const stale = saveAnalyticsPreference(true, async () => true);
+    await expect(saveAnalyticsPreference(false, async () => { throw new Error("offline"); })).rejects.toThrow();
+    await stale;
+    trackProductEvent("section_viewed", "themes");
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(send).not.toHaveBeenCalled();
+    await saveAnalyticsPreference(true, async () => true);
+    trackProductEvent("section_viewed", "power");
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(send).toHaveBeenCalledExactlyOnceWith([["section_viewed", "power", 15000]]);
+  } finally { stop(); }
+});
 
 it("discards queued and disabled activity even when re-enabled before the first flush", async () => {
   vi.useFakeTimers();
   const send = vi.fn(async () => "queued" as const);
   const stop = startProductAnalytics(async () => true, send);
+  await Promise.resolve();
   trackProductEvent("section_viewed", "home");
   applyAnalyticsPreference(false);
   trackProductEvent("section_viewed", "power");
@@ -29,6 +53,7 @@ it("recovers on new activity without replaying a failed batch or polling", async
   const send = vi.fn(async () => "queued" as const).mockRejectedValueOnce(new Error("offline"));
   const stop = startProductAnalytics(async () => true, send);
   try {
+    await Promise.resolve();
     trackProductEvent("section_viewed", "home");
     await vi.advanceTimersByTimeAsync(60000);
     expect(send).toHaveBeenCalledOnce();

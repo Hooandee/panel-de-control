@@ -1622,6 +1622,7 @@ export const ptBR: Record<string, string> = {
   "settings.analytics": "Análises de uso",
   "settings.analytics.desc": "Envia ao PostHog (UE) as funções usadas, erros, temas e dados do dispositivo com um ID de instalação. Os nomes dos jogos ficam de fora.",
   "settings.analytics.error": "Não foi possível salvar a alteração. Tente novamente.",
+  "settings.analytics.pendingDisable": "Não foi possível salvar a desativação das análises. Tente novamente antes de reiniciar.",
   "settings.valueToast.desc": "Mostra o número na tela ao ajustar pelos botões, sem abrir o painel.",
   "valueToast.volume": "Volume",
   "valueToast.brightness": "Brilho",

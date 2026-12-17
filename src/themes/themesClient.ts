@@ -1,5 +1,5 @@
 import { beginThemeObservation, type ThemeInstallCheckpoint } from "./themeInteractionJournal";
-import { trackProductEvent } from "../system/productAnalytics";
+import { analyticsConsent, trackProductEvent, type Consent } from "../system/productAnalytics";
 import { ThemeActivationError, ThemeActivator } from "./activation";
 import {
   CssLoaderAdapter,
@@ -143,10 +143,10 @@ const THEME_RESULTS = {
   import: ["theme_imported", "theme_import_failed"],
 } as const;
 
-function trackThemeResult(operation: ThemesOperation, ok: boolean): void {
+function trackThemeResult(operation: ThemesOperation, ok: boolean, consent: Consent): void {
   if (!("themeId" in operation)) return;
   const action = operation.kind === "installing" ? operation.intent : operation.kind;
-  trackProductEvent(THEME_RESULTS[action][ok ? 0 : 1], operation.themeId);
+  trackProductEvent(THEME_RESULTS[action][ok ? 0 : 1], operation.themeId, consent);
 }
 
 export interface ThemesClientSnapshot {
@@ -174,7 +174,7 @@ const MAX_INSTALL_RECONCILE_FAILURES = 3;
 let productionDependencies: ThemesDependencies | undefined;
 let failureReporter: ((failure: ThemeFailureReport) => unknown) | undefined;
 let sectionHandoffStore: SectionHandoffStore | undefined;
-let slowMutationReporter: ((event: CssLoaderSlowMutation) => void) | undefined;
+let slowMutationReporter: ((event: CssLoaderSlowMutation, consent: Consent) => void) | undefined;
 let earlyArchivePicker: (() => Promise<string | null>) | undefined;
 
 export function configureEarlyArchivePicker(picker: () => Promise<string | null>): () => void {
@@ -200,7 +200,7 @@ export function slowMutationBucket(elapsedMs: number): string {
 }
 
 export function configureCssLoaderSlowMutationReporter(
-  reporter: (event: CssLoaderSlowMutation) => void,
+  reporter: (event: CssLoaderSlowMutation, consent: Consent) => void,
 ): () => void {
   slowMutationReporter = reporter;
   return () => {
@@ -218,7 +218,7 @@ export function configureSectionHandoffStore(store: SectionHandoffStore): () => 
 export function createProductionThemesDependencies(): ThemesDependencies {
   if (productionDependencies) return productionDependencies;
   const adapter = new CssLoaderAdapter(createDeckyCssLoaderHost(), {
-    onSlowMutation: (event) => slowMutationReporter?.(event),
+    onSlowMutation: (event, consent) => slowMutationReporter?.(event, consent),
   });
   productionDependencies = {
     adapter,
@@ -479,9 +479,10 @@ export class ThemesClient {
     if (this.current.snapshot.status !== "ready" || !card?.early?.installable || !this.dependencies.pickEarlyArchive) {
       return false;
     }
+    const consent = analyticsConsent();
     const archivePath = await this.dependencies.pickEarlyArchive();
     if (!archivePath) return false;
-    return this.runInstall(themeId, card, { kind: "early-archive", catalogId: card.release.catalogId, archivePath }, null);
+    return this.runInstall(themeId, card, { kind: "early-archive", catalogId: card.release.catalogId, archivePath }, null, consent);
   };
 
   private runInstall(
@@ -489,6 +490,7 @@ export class ThemesClient {
     card: ThemeCardModel,
     source: ThemeInstallRequest,
     expectedVersion: string | null,
+    consent = analyticsConsent(),
   ): Promise<boolean> {
     const intent = source.kind === "early-archive" ? "import" : card.installed ? "update" : "install";
     return this.mutate(
@@ -517,7 +519,7 @@ export class ThemesClient {
               "Installed theme package does not match the catalog",
             );
           }
-          if (source.kind === "official-remote") trackProductEvent("theme_download_completed", themeId);
+          if (source.kind === "official-remote") trackProductEvent("theme_download_completed", themeId, consent);
           checkpoint?.("reloading_css");
           const verified = await this.dependencies.adapter.reloadTheme(
             card.release.cssLoaderName,
@@ -554,6 +556,7 @@ export class ThemesClient {
           throw new VerifiedThemeInstallFailure(installError, restored);
         }
       },
+      consent,
     );
   }
 
@@ -986,6 +989,7 @@ export class ThemesClient {
   private async mutate(
     operation: ThemesOperation,
     run: (checkpoint?: (phase: ThemeInstallCheckpoint) => void) => Promise<CssLoaderSnapshot>,
+    consent = analyticsConsent(),
   ): Promise<boolean> {
     if (this.quietWrite) await this.quietWritesSettled();
     if (this.operationLocked || this.current.recoveryBlocked) return false;
@@ -1000,7 +1004,7 @@ export class ThemesClient {
       recoveryKeptCurrent: false,
       sectionHandoff: null,
     });
-    if (operation.kind === "installing") trackProductEvent(`theme_${operation.intent}_started`, operation.themeId);
+    if (operation.kind === "installing") trackProductEvent(`theme_${operation.intent}_started`, operation.themeId, consent);
     const observe = operation.kind === "installing" || operation.kind === "activating" || operation.kind === "deactivating"
       || (operation.kind === "saving" && operation.themeId === "hooandee-duo")
       ? beginThemeObservation(operation.kind, operation.themeId) : undefined;
@@ -1011,7 +1015,7 @@ export class ThemesClient {
       }
       this.publishSnapshot(request, await run(observe?.checkpoint), operation.kind === "installing");
       observe?.(true);
-      trackThemeResult(operation, true);
+      trackThemeResult(operation, true, consent);
       return true;
     } catch (failure) {
       const verified = failure instanceof VerifiedThemeInstallFailure ? failure : undefined;
@@ -1036,7 +1040,7 @@ export class ThemesClient {
         });
       }
       observe?.(false);
-      trackThemeResult(operation, false);
+      trackThemeResult(operation, false, consent);
       return false;
     } finally {
       this.operationLocked = false;
