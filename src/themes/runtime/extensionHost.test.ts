@@ -797,6 +797,67 @@ describe("ThemeExtensionRuntimeHost", () => {
     expect(extensions.load).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("leaves React usable when Duo probes Decky's notification renderer (mount throws: %s)", async fails => {
+    const descriptor = { ...DESCRIPTOR, catalogId: "hooandee-duo", cssLoaderName: "Hooandee Duo", version: "0.9.0" };
+    let armed = false;
+    function Notification() { return { controller: "notification", method: "test" }; }
+    const context = {
+      appliedCurrentValueHook: true,
+      get _currentValue() { if (armed) createElement = () => ({}); return null; },
+    };
+    let createElement: () => unknown = () => "notification";
+    Object.defineProperties(Notification, {
+      _contextType: { value: context },
+      contextType: { get() { armed = true; return context; } },
+      getDerivedStateFromProps: { get() { armed = false; return undefined; } },
+    });
+    vi.stubGlobal("SP_REACTDOM", { version: "19.1.1" });
+    vi.stubGlobal("DFL", { findModuleExport: (match: (value: unknown) => boolean) => match(Notification) ? Notification : undefined });
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]), doc: document, log: vi.fn(),
+      evaluate: () => ({ abiVersion: 1, mount() {
+        Reflect.get(Notification, "contextType");
+        if (fails) throw Error("mount");
+        return () => {};
+      } }),
+    });
+    try {
+      host.reconcile(snapshot([theme({ name: descriptor.cssLoaderName, version: descriptor.version })]));
+      await settle();
+      void context._currentValue;
+      expect(createElement()).toBe("notification");
+    } finally { host.dispose(); vi.unstubAllGlobals(); }
+  });
+
+  it("keeps Duo's Home across live CSS changes but releases it on deactivation", async () => {
+    const descriptor = { ...DESCRIPTOR, catalogId: "hooandee-duo", cssLoaderName: "Hooandee Duo", version: "0.9.0" };
+    const duo = theme({ name: descriptor.cssLoaderName, version: descriptor.version });
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]), doc: document,
+      evaluate: () => ({ abiVersion: 1, mount() {
+        const home = document.createElement("div");
+        home.dataset.pdcHybHome = "true";
+        document.body.append(home);
+        return () => home.remove();
+      } }),
+    });
+    try {
+      for (const value of ["No", "Yes", "No"]) {
+        const previous = document.querySelector("[data-pdc-hyb-home]");
+        host.reconcile(snapshot([{ ...duo, patches: [{
+          name: "Ocultar número de amigos conectados", value, defaultValue: "No",
+          options: ["Yes", "No"], type: "checkbox", rawType: "checkbox",
+        }] }]));
+        await settle();
+        const home = document.querySelector("[data-pdc-hyb-home]");
+        expect(home).not.toBeNull();
+        if (previous) expect(home).toBe(previous);
+      }
+      host.reconcile(snapshot([{ ...duo, enabled: false }]));
+      expect(document.querySelector("[data-pdc-hyb-home]")).toBeNull();
+    } finally { host.dispose(); }
+  });
+
   it("deduplicates concurrent loads and reconciles verified patch changes", async () => {
     let resolve!: (payload: Awaited<ReturnType<ThemeExtensionClient["load"]>>) => void;
     const extensions = client();

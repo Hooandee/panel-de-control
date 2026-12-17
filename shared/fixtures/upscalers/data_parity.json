@@ -28,7 +28,7 @@
    "rdna2": "fsr-4.1.2-beta",
    "rdna3": "fsr-4.1.1",
    "rdna35": "fsr-4.1.1",
-   "rdna4": "fsr-4.1.1",
+   "rdna4": "fsr-4.1.2-fp8",
    "intel": "xess"
   },
   "quality_ratios": {
@@ -388,6 +388,123 @@
     "member": null,
     "generation": 9,
     "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-dx12",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/amd_fidelityfx_dx12.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-vulkan",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/amd_fidelityfx_vk.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-dx11",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/build/nvngx.dll",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/LICENSE",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-notices",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/THIRD-PARTY-NOTICES.md",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-gsr-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/LICENSE-snapdragon-gsr.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-cortao-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/LICENSE-cortao.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-ffx-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/ffx_api/LICENSE.txt",
+    "generation": 10,
+    "signed": false
+   },
+   {
+    "id": "dittosr-0.7.1-opti-license",
+    "filename": "DittoSR.zip",
+    "sha256": "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2",
+    "size": 4637934,
+    "urls": [
+     "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip"
+    ],
+    "archive": false,
+    "member": "DittoSR/licenses/optiscaler/LICENSE.txt",
+    "generation": 10,
+    "signed": false
    }
   ],
   "builds": [
@@ -645,6 +762,35 @@
      "amd_fidelityfx_loader_dx12.dll": "fsr-4.1.2-dll-loader",
      "amd_fidelityfx_framegeneration_dx12.dll": "fsr-4.1.2-dll-framegeneration"
     },
+    "platform_assets": {}
+   },
+   {
+    "id": "fsr-4.1.2-fp8",
+    "family": "fsr",
+    "version": "4.1.2",
+    "gpus": [
+     "rdna4"
+    ],
+    "image": 3,
+    "cost": 2,
+    "assets": [],
+    "replace": {},
+    "ini": {
+     "Upscalers.Dx12Upscaler": "ffx",
+     "Upscalers.Dx11Upscaler": "ffx_12",
+     "Upscalers.VulkanUpscaler": "ffx_12",
+     "FSR.Fsr4GpuSupport": "1",
+     "FSR.UpscalerIndex": "0"
+    },
+    "injector": null,
+    "available": true,
+    "archive": "optiscaler-10-nightly",
+    "channel": "stable",
+    "extra_dir": "OptiScaler",
+    "models": [],
+    "engine": "optiscaler",
+    "way": "",
+    "legacy_replace": {},
     "platform_assets": {}
    },
    {
@@ -911,13 +1057,65 @@
       "python-3.14.8-embed-amd64"
      ]
     }
+   },
+   {
+    "id": "dittosr-0.7.1",
+    "family": "dittosr",
+    "version": "0.7.1",
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4",
+     "intel",
+     "unknown",
+     "nvidia"
+    ],
+    "image": 2,
+    "cost": 1,
+    "assets": [],
+    "replace": {
+     "custom/DittoSR/ffx/amd_fidelityfx_dx12.dll": "dittosr-0.7.1-dx12",
+     "custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll": "dittosr-0.7.1-vulkan",
+     "custom/DittoSR/dlss/nvngx.dll": "dittosr-0.7.1-dx11",
+     "custom/DittoSR/LICENSE": "dittosr-0.7.1-license",
+     "custom/DittoSR/THIRD-PARTY-NOTICES.md": "dittosr-0.7.1-notices",
+     "custom/DittoSR/licenses/LICENSE-snapdragon-gsr.txt": "dittosr-0.7.1-gsr-license",
+     "custom/DittoSR/licenses/LICENSE-cortao.txt": "dittosr-0.7.1-cortao-license",
+     "custom/DittoSR/licenses/ffx_api/LICENSE.txt": "dittosr-0.7.1-ffx-license",
+     "custom/DittoSR/licenses/optiscaler/LICENSE.txt": "dittosr-0.7.1-opti-license"
+    },
+    "ini": {
+     "Upscalers.Dx12Upscaler": "DittoSR",
+     "Upscalers.Dx11Upscaler": "DittoSR",
+     "Upscalers.VulkanUpscaler": "DittoSR"
+    },
+    "injector": null,
+    "available": true,
+    "archive": "optiscaler-10-nightly",
+    "channel": "beta",
+    "extra_dir": "OptiScaler",
+    "models": [],
+    "engine": "optiscaler",
+    "way": "",
+    "legacy_replace": {},
+    "platform_assets": {}
    }
   ]
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 26,
+  "catalog_version": 27,
   "assets": {
+   "cyberfsr-dlss-unlocker-2-0-0-15": {
+    "id": "cyberfsr-dlss-unlocker-2-0-0-15",
+    "url": "https://github.com/MOVZX/CyberFSR2/releases/download/2.0.0.15/CyberFSR_DLSS-Unlocker_v2.0.0.15.7z",
+    "source_url": "https://github.com/MOVZX/CyberFSR2/releases/tag/2.0.0.15",
+    "sha256": "03489dc79f0c9e0612de0e28cc6ec0e98896a5e6fc657cc9e663d16c531f11c9",
+    "size": 700050,
+    "filename": "CyberFSR_DLSS-Unlocker_v2.0.0.15.7z",
+    "format": "7z"
+   },
    "luma-ff7-800": {
     "id": "luma-ff7-800",
     "url": "https://github.com/Filoppi/Luma-Framework/releases/download/latest-800/Luma-Final_Fantasy_VII_Remake.zip",
@@ -1064,6 +1262,24 @@
    }
   },
   "dependencies": {
+   "hzd-dlss-unlocker": {
+    "id": "hzd-dlss-unlocker",
+    "kind": "game_files",
+    "asset": "cyberfsr-dlss-unlocker-2-0-0-15",
+    "files": {
+     "winmm.dll": "winmm.dll"
+    },
+    "provider": null,
+    "verb": null,
+    "requires": [
+     "vcrun2022"
+    ],
+    "name": null,
+    "page_url": null,
+    "version": null,
+    "avoid_versions": [],
+    "download_url": null
+   },
    "vcrun2022": {
     "id": "vcrun2022",
     "kind": "proton_dependency",
@@ -2459,6 +2675,15 @@
     "anti_cheat": false,
     "signed_only": false
    },
+   "1151640": {
+    "name": "Horizon Zero Dawn Complete Edition",
+    "statuses": {
+     "linux": "tested",
+     "windows": "unknown"
+    },
+    "anti_cheat": false,
+    "signed_only": false
+   },
    "1172380": {
     "name": "STAR WARS Jedi: Fallen Order",
     "statuses": {
@@ -2589,7 +2814,7 @@
     "name": "Resident Evil 4",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     },
     "anti_cheat": false,
     "signed_only": false
@@ -2647,6 +2872,15 @@
     },
     "anti_cheat": true,
     "signed_only": true
+   },
+   "2420110": {
+    "name": "Horizon Forbidden West Complete Edition",
+    "statuses": {
+     "linux": "tested",
+     "windows": "unknown"
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2679460": {
     "name": "Metaphor: ReFantazio",
@@ -3536,6 +3770,62 @@
     "platform": "windows",
     "status": "tested",
     "ordered_dependencies": []
+   },
+   "1151640|optiscaler|linux|x86_64": {
+    "appid": "1151640",
+    "name": "Horizon Zero Dawn Complete Edition",
+    "revision": 2,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": "HorizonZeroDawn.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [
+     "hzd-dlss-unlocker"
+    ],
+    "source_urls": [
+     "https://github.com/optiscaler/OptiScaler/wiki/Horizon-Zero-Dawn"
+    ],
+    "tested_game_builds": [
+     "8040161"
+    ],
+    "tested_at": "2026-11-27",
+    "configuration": {},
+    "recommended_input": "dlss",
+    "effective_api": "d3d12",
+    "quality_owner": "panel",
+    "recommended_build": null,
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [],
+    "helixsr_fg_use_final_image": false,
+    "proxy": null,
+    "protect_dlls": false,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "inject": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "linux",
+    "status": "tested",
+    "ordered_dependencies": [
+     "vcrun2022",
+     "hzd-dlss-unlocker"
+    ]
    },
    "1172380|optiscaler|linux|x86_64": {
     "appid": "1172380",
@@ -6460,7 +6750,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "refw-pdup-re4",
      "puredark-upscaler-base"
@@ -8644,6 +8934,57 @@
     "effective_api": null,
     "quality_owner": "panel",
     "recommended_build": "proton-fsr4",
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [],
+    "helixsr_fg_use_final_image": false,
+    "proxy": null,
+    "protect_dlls": false,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "inject": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "linux",
+    "status": "tested",
+    "ordered_dependencies": []
+   },
+   "2420110|optiscaler|linux|x86_64": {
+    "appid": "2420110",
+    "name": "Horizon Forbidden West Complete Edition",
+    "revision": 1,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": "HorizonForbiddenWest.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+     "https://github.com/optiscaler/OptiScaler/wiki/Horizon-Forbidden-West-Complete-Edition"
+    ],
+    "tested_game_builds": [
+     "14835813"
+    ],
+    "tested_at": "2026-11-27",
+    "configuration": {},
+    "recommended_input": "fsr31",
+    "effective_api": "d3d12",
+    "quality_owner": "panel",
+    "recommended_build": null,
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
@@ -12894,7 +13235,7 @@
    "op": "set",
    "path": [
     "builds",
-    15,
+    16,
     "platform_assets"
    ],
    "value": [],
@@ -12905,7 +13246,7 @@
    "op": "set",
    "path": [
     "builds",
-    15,
+    16,
     "platform_assets",
     "windows"
    ],
@@ -12917,7 +13258,7 @@
    "op": "set",
    "path": [
     "builds",
-    15,
+    16,
     "platform_assets",
     "windows"
    ],

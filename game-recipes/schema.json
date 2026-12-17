@@ -25,12 +25,12 @@
       "properties": {
         "url": {
           "type": "string",
-          "pattern": "^https://github\\.com/",
+          "pattern": "^https://(?:github\\.com/|reshade\\.me/downloads/ReShade_Setup_6\\.9\\.0_Addon\\.exe$)",
           "maxLength": 2048
         },
         "source_url": {
           "type": "string",
-          "pattern": "^https://github\\.com/",
+          "pattern": "^https://(?:github\\.com/|reshade\\.me/$)",
           "maxLength": 2048
         },
         "sha256": {
@@ -48,7 +48,7 @@
           "maxLength": 512
         },
         "format": {
-          "const": "zip"
+          "enum": ["zip", "7z"]
         }
       },
       "required": [
@@ -430,13 +430,26 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "graphics_option.ini": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS"],
+              "properties": {
+                "GraphicsOption.DirectX12Enable": {"const": "On"},
+                "GraphicsOption.NVIDIA DLSS": {"const": "On"}
+              }
+            },
             "ReShade.ini": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "Luma.SRUserType"
+              "oneOf": [
+                {"required": ["Luma.SRUserType"]},
+                {"required": ["DigimonDLSS.Enabled", "DigimonDLSS.Upscaler", "DigimonDLSS.Mode"]}
               ],
               "properties": {
+                "DigimonDLSS.Enabled": {"const": "1"},
+                "DigimonDLSS.Upscaler": {"const": "2"},
+                "DigimonDLSS.Mode": {"const": "1"},
                 "Luma.SRUserType": {
                   "const": "2"
                 },

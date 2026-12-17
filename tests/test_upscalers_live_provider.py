@@ -4,18 +4,211 @@ from pathlib import Path
 
 import pytest
 
-from upscalers import diagnostics
+from upscalers import diagnostics, games, logread
 from upscalers.service import UpscalerService
 
 
-def make_service(tmp_path, log_text, engine='optiscaler'):
+def make_service(tmp_path, log_text, engine='optiscaler', appid='292030'):
     target = tmp_path / 'game'
     target.mkdir()
     (target / 'OptiScaler.log').write_text(log_text)
     service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna2')
     install = {'engine': engine, 'target': str(target), 'build': 'fsr-4.1.1', 'installed_at': 1}
-    service._game_state('292030')['install'] = install
+    service._game_state(appid)['install'] = install
     return service, install
+
+
+MHW_LOG = (Path(__file__).parent / 'fixtures/upscalers/mhw_fsr_lite.txt').read_text()
+
+
+def test_ditto_custom_ffx_is_not_fsr_and_load_is_not_execution(tmp_path):
+    service, install = make_service(tmp_path, (
+        '[01:32:10.707724] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n'
+        '[01:32:10.719936] [I] CustomProviders::Load Loaded custom DittoSR from S:\\game\\OptiScaler\\custom\\DittoSR\\ffx\\amd_fidelityfx_dx12.dll\n'
+        '[01:33:12.556350] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n'))
+    install['build'] = 'dittosr-0.7.1'
+    path = Path(install['target']) / 'OptiScaler/custom/DittoSR/ffx/dittosr.log'
+    path.parent.mkdir(parents=True)
+    loaded = '01:32:10.718 DittoSR 0.7.1 loaded from S:\\game\\OptiScaler\\custom\\DittoSR\\ffx\\\n'
+    ran = '01:33:12.568 DittoSR ran (frame 1)\n'
+    path.write_text(loaded)
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + ran)
+    os.utime(path, (1, 1))
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + 'noise\n' * 180000 + '01:33:12.556 dispatch 0: render 852x533 -> 1280x800, jitter -0.4375 0.3889\n' + ran)
+    live = service.live('292030')
+    assert (live['result'], live['provider_name'], live['provider_version']) == ('active', 'DittoSR', '0.7.1')
+    assert live['resolution'] == {'render': [852, 533], 'output': [1280, 800]}
+    path.write_text(loaded + ran + loaded)
+    assert service.live('292030')['result'] == 'loaded'
+    path.write_text(loaded + ran)
+    with (Path(install['target']) / 'OptiScaler.log').open('a') as log:
+        log.write('[01:35:10.123456] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n')
+    assert service.live('292030')['result'] == 'loaded'
+
+
+def test_sparking_reads_current_context_and_frame_generation(tmp_path, monkeypatch):
+    service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
+    game = games.Installed('1790600', 'Sparking', tmp_path, 4)
+    monkeypatch.setattr(service, '_find', lambda appid: game)
+    path = tmp_path / 'SparkingZERO/Binaries/Win64/Upscaler/Upscaler.log'
+    path.parent.mkdir(parents=True)
+    context = ('[18:51:57.0] [info] fsr: Created FSR 4.1.2 context for 2880x1620 -> 3840x2160\n'
+               '[18:51:57.1] [info] ffxfg: frame generation on\n')
+    path.write_text(context)
+    os.utime(path, (1, 1))
+    service.session_started(game.appid)
+    assert service.live(game.appid)['result'] == 'not_patched'
+    path.write_text(context)
+    live = service.live(game.appid)
+    assert live['fg'] and live['resolution']['render'] == [2880, 1620]
+    path.write_text(context + '[18:51:58.1] [info] ffxfg: frame generation off\n')
+    assert service.live(game.appid)['fg'] is False
+    path.write_text(context + '[18:51:59.1] [info] fsr: Destroyed FSR context\n')
+    assert service.live(game.appid)['result'] == 'not_patched'
+
+
+def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatch):
+    service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna3')
+    game = games.Installed('12210', 'Grand Theft Auto IV', tmp_path, 4)
+    monkeypatch.setattr(service, '_find', lambda appid: game)
+    path = tmp_path / 'GTAIV/DLSS-IV.log'
+    path.parent.mkdir()
+    context = ('DLSS-IV build 67a3523 release\n'
+               '  host: FSR provider in use: "4.1.2"  (FSR 4, id 0xF5A5CA1E01001002, from amd_fidelityfx_loader_dx12.dll)\n'
+               '  host: FSR context ready: 2227x1253 -> 3840x2160, flags 0x39\n  resolve on\n')
+    healthy = '  health at frame 11893 (+217327 ms): 9000 injected this session, 300 this period, no faults\n'
+    path.write_text(context + healthy)
+    os.utime(path, (1, 1))
+    service.session_started('12210')
+    assert service.live('12210')['result'] == 'not_patched'
+    path.write_text(context)
+    assert service.live('12210')['result'] == 'not_patched'
+    padding = ('x' * 1023 + '\n') * 4200
+    path.write_text(context + padding * 2 + healthy)
+    live = service.live('12210')
+    assert live['result'] == 'active' and live['provider_version'] == '4.1.2'
+    assert live['resolution'] == {'render': [2227, 1253], 'output': [3840, 2160]}
+    assert not live.get('provider_model')
+    with path.open('a') as stream:
+        stream.write('  resolve off')
+    assert service.live('12210')['result'] == 'not_patched'
+    with path.open('a') as stream:
+        stream.write('\n  resolve on\n' + healthy)
+    assert service.live('12210')['result'] == 'active'
+    for stop in ('  host: FSR dispatch failed 1', '  resolve off', healthy.replace('300 this period', '0 this period')):
+        path.write_text(context + healthy + padding + stop + '\n' + padding)
+        assert service.live('12210')['result'] == 'not_patched'
+    path.write_text(context + padding + '  resolve off\n' + padding + healthy)
+    assert service.live('12210')['result'] == 'not_patched'
+
+
+def test_mhw_normal_log_requires_success_after_last_context_and_does_not_infer_lite(tmp_path):
+    info = '\n'.join(line for line in MHW_LOG.splitlines() if '[I]' in line)
+    service, install = make_service(tmp_path, info, appid='582010')
+    path = Path(install['target']) / 'OptiScaler/plugins/MHW-FSR.log'
+    assert service.live('582010')['result'] != 'active'
+    path.parent.mkdir(parents=True)
+    context = '21:32:11.513 [INF] [  556] FSR upscale context created: 1280x720 -> 1920x1080, flags 0x29 (HDR: ON), version 0xf5a5ca1e01001002 (FSR 4.1.2)\n'
+    ok = '21:32:25.123 [INF] [  556] FSR(TAA) evaluate #512 ok (0 resets since #256)\n'
+    path.write_text(context + ok)
+    live = service.live('582010')
+    assert live['resolution'] == {'render': [1280, 720], 'output': [1920, 1080]}
+    assert live['provider_model'] is None
+    for stop in (context, 'game: DLSS/FSR active state -> OFF', '[ERR] evaluate failed',
+                 '22:11:12.123 [INF] [  360] MHW-FSR 1.5.1 loaded from S:\\game\\MHW-FSR.asi'):
+        path.write_text(context + ok + stop)
+        assert service.live('582010')['resolution'] is None
+        assert service.live('582010')['result'] != 'active'
+    path.write_text(context + ok)
+    os.utime(path, (1, 1))
+    assert service.live('582010')['resolution'] is None
+    assert service.live('582010')['result'] != 'active'
+
+
+def test_mhw_lite_from_linked_sdk_context(tmp_path):
+    service, install = make_service(tmp_path, MHW_LOG, appid='582010')
+    live = service.live('582010')
+    assert (live['provider_version'], live['provider_model']) == ('4.1.2', 'Lite')
+    assert diagnostics.snapshot(install)['observed']['provider_model'] == 'Lite'
+    os.utime(Path(install['target']) / 'OptiScaler.log', (1, 1))
+    service.session_started('582010', runtime=False)
+    assert service.live('582010')['provider_model'] is None
+
+
+@pytest.mark.parametrize('text', [
+    MHW_LOG.partition('FFXFeatureDx12::InitFFX')[0],
+    MHW_LOG.replace('INT8 Lite: true', 'INT8 Lite: false'),
+    MHW_LOG.replace('1EE8', '0000'),
+    MHW_LOG.replace('handle: F4240', 'handle: 000000'),
+    MHW_LOG + '\n[E] ffxDispatch_Dx12 failed\n',
+    MHW_LOG.replace('Created with upscaling_dx12: DE0F840', 'Created with upscaling_dx12: 0000000'),
+    MHW_LOG.replace('::hkIsSupported FP8', '\n[log gap]\n::hkIsSupported FP8'),
+    '\n'.join(line for line in MHW_LOG.splitlines() if '[D]' not in line),
+    MHW_LOG.replace('Created with upscaling_dx12: DE0F840', 'Failed to create context'),
+    MHW_LOG.replace('CreateDLSSContext context created: 1EE8', 'CreateDLSSContext context created: 42'),
+    MHW_LOG + '\nCreating new fsr31 upscaler\n',
+    MHW_LOG + '\nFFXFeatureDx12::InitFFX _createContext!\n',
+    MHW_LOG + '\nffxCreateContext_Dx12 context created: 2ABC\n',
+])
+def test_mhw_rejects_unconfirmed_or_replaced_lite_context(tmp_path, text):
+    service, _ = make_service(tmp_path, text, appid='582010')
+    assert service.live('582010')['provider_model'] is None
+
+
+def test_sdk_drops_old_model_when_backend_switch_is_outside_read_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(logread, 'HEAD_BYTES', len(MHW_LOG.encode()) + 1)
+    monkeypatch.setattr(logread, 'MAX_BYTES', 128)
+    text = MHW_LOG + '\nCreating new fsr31 upscaler\n' + 'frame\n' * 100
+    service, _ = make_service(tmp_path, text, appid='582010')
+    assert service.live('582010')['provider_model'] is None
+
+
+def test_mhw_late_first_read_catches_up_without_claiming_unread_frames(tmp_path, monkeypatch):
+    monkeypatch.setattr(logread, 'HEAD_BYTES', 4096)
+    monkeypatch.setattr(logread, 'MAX_BYTES', 128)
+    frame = '[22:24:31.502108] [D] FFXFeatureDx12::EvaluateInternal Dispatch!!\n'
+    service, install = make_service(tmp_path, MHW_LOG + frame * 300, appid='582010')
+    for _ in range(4):
+        state = service.live('582010')
+    assert state['provider_model'] == 'Lite'
+    with (Path(install['target']) / 'OptiScaler.log').open('a') as stream:
+        stream.write(frame * 300 + 'Creating new fsr31 upscaler\n')
+    assert service.live('582010')['provider_model'] is None
+
+
+def test_mhw_recovers_after_noisy_debug_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(logread, 'HEAD_BYTES', 4096)
+    monkeypatch.setattr(logread, 'MAX_BYTES', 128)
+    reload = ''.join(line for line in MHW_LOG.splitlines(keepends=True) if 'VersionDx12' not in line)
+    service, _ = make_service(tmp_path, MHW_LOG + '[I] noise\n' * 900 + reload, appid='582010')
+    assert service.live('582010')['provider_model'] is None
+    assert service.live('582010')['provider_model'] == 'Lite'
+
+
+def test_mhw_quality_reload_keeps_sdk_version_but_rechecks_model(tmp_path):
+    service, install = make_service(tmp_path, MHW_LOG, appid='582010')
+    path = Path(install['target']) / 'OptiScaler.log'
+    frame = '[22:24:31.502108] [D] FFXFeatureDx12::EvaluateInternal Dispatch!!\n'
+    with path.open('a') as stream:
+        stream.write(frame * 87000)
+    assert service.live('582010')['provider_model'] == 'Lite'
+    # OptiScaler reports VersionDx12 once per DLL, not on the second context.
+    with path.open('a') as stream:
+        stream.write('\n'.join(line.replace('1EE8', '1EE9').replace('INT8: false', 'INT8: true')
+                               for line in MHW_LOG.splitlines()[2:] if 'VersionDx12' not in line) + '\n')
+    assert service.live('582010')['provider_model'] == 'INT8'
+    path.write_text('Creating new fsr31 upscaler\n')
+    assert service.live('582010')['provider_model'] is None
+
+
+@pytest.mark.parametrize(('probe', 'model'), [('FP8', 'FP8'), ('INT8', 'INT8'), ('INT8 RDNA2', 'INT8 RDNA2')])
+def test_sdk_prefers_first_supported_model_on_last_probe(tmp_path, probe, model):
+    text = MHW_LOG.replace('4.1.2', '4.1.3').replace(f'{probe}: false', f'{probe}: true')
+    service, _ = make_service(tmp_path, text, appid='582010')
+    live = service.live('582010')
+    assert (live['provider_version'], live['provider_model']) == ('4.1.3', model)
 
 
 def test_live_reports_observed_fsr_family_without_installed_version(tmp_path):

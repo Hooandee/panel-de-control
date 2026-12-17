@@ -20,6 +20,7 @@ from pdc_platform.host_env import clean_env, resolve_bin
 
 from . import cab
 from .catalog import Asset
+from .safe_files import open_parent
 
 CHUNK = 256 * 1024
 TIMEOUT_S = 30
@@ -112,6 +113,8 @@ class AssetCache:
             return self._ensure(asset, progress, cancelled)
 
     def _ensure(self, asset: Asset, progress: Progress, cancelled: Callable[[], bool]) -> Path:
+        if self.file(asset).parent.is_symlink() or (asset.archive and self.unpacked(asset).is_symlink()):
+            raise AssetError("unsafe_archive")
         if not self.ready(asset):
             self._download(asset, progress, cancelled)
             if asset.archive:
@@ -128,6 +131,44 @@ class AssetCache:
         """Rebuild the unpacked folder from the verified download: an older unpack can be marked complete and be wrong."""
         shutil.rmtree(self.unpacked(asset), ignore_errors=True)
         return self.ensure(asset, lambda _done: None, lambda: False)
+
+    def repair_missing_members(self, asset: Asset, members: set[str], cancelled: Callable[[], bool]) -> None:
+        """Recover missing archive members in place while leaving every published file readable."""
+        with self._lock(asset):
+            if cancelled():
+                raise AssetError("cancelled")
+            root = self.unpacked(asset)
+            missing = []
+            for member in sorted(members):
+                relative = Path(member)
+                if not relative.parts or relative.is_absolute() or ".." in relative.parts:
+                    raise AssetError("unsafe_archive")
+                target = root / relative
+                if root.is_symlink() or any((root / part).is_symlink() for part in (relative, *relative.parents)):
+                    raise AssetError("unsafe_archive")
+                if not target.is_file():
+                    if target.exists():
+                        raise AssetError("unsafe_archive")
+                    missing.append(relative)
+            if not missing:
+                return
+            self._download(asset, lambda _done: None, cancelled)
+            with tempfile.TemporaryDirectory(prefix=".repair-", dir=root.parent) as directory:
+                extracted = Path(directory) / "unpacked"
+                self._unpack(asset, extracted)
+                if any(not (extracted / relative).is_file() for relative in missing):
+                    raise AssetError("unpack_failed")
+                if cancelled():
+                    raise AssetError("cancelled")
+                for relative in missing:
+                    try:
+                        parent = open_parent(self.root, (root / relative).relative_to(self.root), create=True)
+                        try:
+                            os.link(extracted / relative, relative.name, dst_dir_fd=parent)
+                        finally:
+                            os.close(parent)
+                    except OSError:
+                        raise AssetError("unsafe_archive") from None
 
     def _extract_member(self, asset: Asset) -> None:
         """Resolve one catalog member from a verified ZIP or the existing safe 7z unpacker."""
@@ -231,8 +272,9 @@ class AssetCache:
         if digest.hexdigest() != asset.sha256:
             raise AssetError("hash_mismatch")
 
-    def _unpack(self, asset: Asset) -> None:
-        destination = self.unpacked(asset)
+    def _unpack(self, asset: Asset, destination: Path | None = None) -> None:
+        if destination is None:
+            destination = self.unpacked(asset)
         shutil.rmtree(destination, ignore_errors=True)
         staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
         extractor = "none"

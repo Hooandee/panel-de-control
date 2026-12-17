@@ -42,6 +42,7 @@ def test_capability_probe_keeps_bounded_structured_diagnostics():
 def test_capability_probe_does_not_truncate_live_behavior():
     capabilities = [
         *(f"Keyboard:Key{i}" for i in range(70)),
+        "Keyboard:KeyHome", "Keyboard:KeyEnd",
         "Gamepad:Button:LeftPaddle1",
         "Gamepad:Button:RightPaddle1",
     ]
@@ -56,6 +57,7 @@ def test_capability_probe_does_not_truncate_live_behavior():
     diagnostics = dbus.diagnostics()
     assert diagnostics["capability_count"] == len(capabilities)
     assert len(diagnostics["capabilities"]) == 64
+    assert {"Keyboard:KeyHome", "Keyboard:KeyEnd"} <= set(diagnostics["capabilities"])
     assert "Gamepad:Button:LeftPaddle1" in diagnostics["capabilities"]
     assert "Gamepad:Button:RightPaddle1" in diagnostics["capabilities"]
 

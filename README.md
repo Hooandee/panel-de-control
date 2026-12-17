@@ -38,23 +38,39 @@ portugués de Brasil y francés.
 
 ⚡ **Potencia.** El TDP con el rango real de tu equipo, presets a tu gusto y un perfil distinto
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
-que necesitas sin gastar batería de más.
+que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
+el pico medido en la partida y el límite sostenido que había en ese momento.
+En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
+consumo medido cuando Panel identifica una única fuente de potencia de la APU.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.
 En ventiladores que solo ofrecen porcentaje, se muestra ese dato en lugar de RPM.
+En modo portátil, si Panel distingue la APU de una eGPU AMD con ventilador propio,
+usa los sensores de la portátil para el monitor y la curva.
+En la Legion Go original, si el ventilador sigue a 8500–10 000 RPM durante al menos un minuto con la
+APU fría y la curva al 50 % o menos, Panel devuelve el control al firmware.
+En Steam Deck, Panel comprueba que el ventilador gire tras reiniciarlo si la curva pide
+al menos 3000 RPM o la APU alcanza 85 °C. Si sigue a cero, devuelve el control al sistema.
 La curva personalizada de cada perfil se conserva al cambiar de modo y se recupera al volver a Personalizado.
+Al arrastrar un punto solo se mueve ese punto. Si hay varios superpuestos en la esquina
+superior derecha, arrástralos hacia la izquierda de uno en uno.
 
 🎨 **Pantalla.** Colores de un toque (Nativo, Cine, Vivo, Cómodo) o ajuste fino si te gusta
 trastear, aspecto OLED para pantallas LCD, modo nocturno con horario y HDR donde el panel lo
-permite.
+permite. Si Panel activa el HDR para un juego y confirma el cambio, al salir vuelve a SDR
+cuando el perfil global lo pide.
 
 🎧 **Sonido.** Un ecualizador de verdad para todo el sistema, con presets, diez bandas, curvas
 separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
 
 🔋 **Sistema.** Salud de la batería y límite de carga, CPU, frecuencia de la GPU, brillo y volumen
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
-pantalla apagada hasta que lo tocas.
+pantalla apagada hasta que lo tocas. Si ajustas el brillo en Panel al despertar, el Modo
+Descarga recuerda el nuevo nivel durante esa sesión. Si Steam ofrece brillo adaptativo, puedes
+desactivarlo junto al control de brillo para conservar el nivel manual al reiniciar.
+Si un dispositivo Snapdragon deja de ofrecer el límite de carga tras dos intentos sin confirmar,
+Panel te avisa y permite borrar la preferencia guardada.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
@@ -72,10 +88,16 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
+En la biblioteca de Steam, abre el menú de un juego para acceder directamente a **Parámetros de lanzamiento** o **Escaladores**.
+Si ves dos HUD, puedes quitar MangoHud de los parámetros de ese juego y volver a abrirlo.
+
+En SteamOS, la ficha indica la versión de Proton probada con tu compilación del juego. Si está instalada y Steam elige Proton automáticamente, puedes seleccionarla desde Panel. **Volver al Proton automático** sigue disponible aunque el juego se actualice.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
+Activa el mod con el juego cerrado. En Decky, Panel de Control descarga los paquetes compatibles de Steam Deck Base y GitHub, comprueba los archivos e instala la edición de Steam. Si la página requiere tu intervención, pulsa **Descargar** y guarda el archivo en Descargas sin descomprimirlo. La instalación continúa automáticamente. También puedes elegir un archivo que ya tengas. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
+En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8
@@ -90,6 +112,24 @@ sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
+
+En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story Time Stranger para FSR 4.1.2 en las versiones compatibles. En Digimon, cambia la calidad con **Inicio → DigimonDLSS → Mode**. En Elden Ring, importa el archivo de [ERSS 6.2.0](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) para usar FSR y generación de frames sin conexión. Abre sus ajustes con **F1**.
+
+**Resident Evil 4 Remake en Windows**. Con el juego cerrado, selecciona el ZIP de [UpscalerBasePlugin 1.1.2](https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293) en la ficha antes de activar el escalador. Desactiva FSR 2 en el juego. Para cambiar la calidad, cierra el juego, elige el ajuste en Panel y vuelve a abrirlo.
+
+**GTA IV: The Complete Edition en Proton**. En la versión 14009960, activa DLSS-IV en Escaladores. Panel de Control instala DLSS-IV 1.3.0 y FusionFix 5.1.2 con FSR y Vulkan. No instales otra copia encima. Mantén desactivado el antialiasing de FusionFix. Mako es opcional.
+
+**Sparking! ZERO en Proton y Windows**. En la versión 26908194, desactiva otros inyectores y descarga el [ZIP principal de DBSZ Upscaler 1.4.0](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) desde su ficha. El mod empieza con FSR 4 INT8. Para activar también la generación de frames, usa **F5 → Enable Frame Generation**.
+
+Para ambos juegos, Panel de Control añade los parámetros necesarios en Steam y retira solo los que añadió al desactivar el mod. Si ya tenías el mod instalado desde Escaladores, abre su ficha con el juego cerrado.
+
+**Rogue Trader en Proton**. Arranca el juego una vez y ciérralo. En la versión 27392449, activa EnhancedGraphics 2.2. Panel de Control descarga el mod y la DLL de NVIDIA y prepara el escalador seleccionado. El prefijo debe estar en la biblioteca del juego. Puedes cambiar la calidad en **Ctrl+F10 → EnhancedGraphics → DLSS**. El escalador y el mod se desactivan por separado.
+
+En Radeon RX 9000, Panel da prioridad a FSR 4.1.2 FP8. Si falla, puedes elegir INT8. Para usar **DittoSR 0.7.1**, selecciona su entrada de OptiScaler. Panel espera a que DittoSR confirme que procesó un fotograma antes de marcarlo como activo.
+
+Con Mako 5.5 en Linux puedes elegir por juego Vibrancia, Claridad, Sepia o Blanco y negro. Cierra el juego antes de cambiar los efectos.
+
 En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
 
 Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.
@@ -105,9 +145,14 @@ el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajo
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+Panel evita una pantalla negra al volver al menú rápido tras activar Duo con Decky. Con Duo 0.9.0 también conserva Inicio mientras aplica los cambios de aspecto.
 
-🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
-beta.
+🎮 **Mandos (beta).** Remapeo con Handheld Daemon e InputPlumber. En Steam Deck con
+InputPlumber instalado pero inactivo, puedes añadir capturas o teclas a L4, L5, R4 y R5
+para todos los juegos o para uno solo. Si Steam Input ya usa ese botón, pueden ejecutarse ambas acciones.
+En Zotac Zone, Panel también reconoce la paleta izquierda a partir del mapa de teclas de InputPlumber 0.78.0 y 0.79.0.
+En Legion Go 2 con SteamOS, si InputPlumber pierde el mando al arrancar y agota sus reintentos,
+Panel puede reiniciar el servicio una vez en modo mando, sin juegos abiertos.
 
 🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
 instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
@@ -135,7 +180,8 @@ Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo pa
 
 Además es un reproductor para todo: tu música, radios de todo el mundo en un mapa, YouTube, Twitch
 o canales de tele con listas M3U. Lo pones en cola, eliges repetir o aleatorio y te lo llevas a la
-partida en un mini reproductor que manejas con el mando. Y para no escribir enlaces con la
+partida en un mini reproductor que manejas con el mando. Si Steam retira el mini reproductor,
+el mando vuelve a Steam y la reproducción continúa. Y para no escribir enlaces con la
 cruceta, escaneas un QR con el móvil y los mandas desde ahí.
 
 Viene apagado, así que Steam se queda como siempre hasta que lo enciendes. En el
@@ -157,9 +203,13 @@ la de arriba.
 
 Panel llega a Windows en early access, como widget de Xbox Game Bar y como app. Los temas ya
 funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se instalan, se activan y
-se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
+se ajustan desde el propio Panel. Los temas de teclado cambian el teclado en pantalla de Steam.
+Windows conserva su propio teclado táctil. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+
+En **Ajustes → Actualizaciones** puedes consultar las novedades e instalar la última versión sin
+perder tus ajustes. La búsqueda diaria es opcional. Tú decides cuándo instalar.
 
 Con Cromo en Big Picture, pulsa el botón Xbox una vez para abrir Game Bar o dos veces seguidas
 para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el menú de pausa.
@@ -194,8 +244,8 @@ Con [Decky Loader](https://decky.xyz/) instalado:
 1. Descarga `Panel de Control.zip` de la [última versión](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. En Decky, entra en **Modo desarrollador → Instalar plugin desde ZIP** y elige el archivo.
 
-Y listo. A partir de ahí se actualiza solo, y cuando sale una versión nueva te aparece un aviso en
-el menú rápido.
+Cuando haya una versión nueva, verás un aviso en el menú rápido. Si eliges **Más tarde**, el aviso
+no volverá a aparecer hasta que salga otra versión. Puedes actualizar desde **Ajustes** cuando quieras.
 
 ## 💬 Errores e ideas
 

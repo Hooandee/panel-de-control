@@ -51,6 +51,16 @@ public sealed class WindowsDetectionTests
     }
 
     [Fact]
+    public void HaloProtectedBootstrapAloneIsNotAGraphicsTarget()
+    {
+        var files = new InMemoryFileSystem(windows: true);
+        files.AddFile(@"C:\Games\Halo\start_protected_game.exe", "MZ"u8.ToArray());
+        var analysis = GameFolder.Analyze(files, @"C:\Games\Halo");
+        Assert.True(analysis.AntiCheat);
+        Assert.Null(analysis.Target);
+    }
+
+    [Fact]
     public void UpperCaseLibrariesStillCount()
     {
         var fileSystem = new InMemoryFileSystem(windows: true);

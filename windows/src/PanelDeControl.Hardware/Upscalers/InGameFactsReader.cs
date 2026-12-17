@@ -53,7 +53,7 @@ public class InGameFactsReader
             return null;
         }
 
-        var report = Report(install.Target, since);
+        var report = Report(install.Target, since, install.Build.StartsWith("dittosr-", StringComparison.Ordinal));
         var active = OptiScalerLog.Verdict(report) == OptiScalerLog.Active;
         bool? generating = null;
         if (report.FrameGenerationBlind is null)
@@ -148,13 +148,21 @@ public class InGameFactsReader
         return null;
     }
 
-    private OptiScalerLogReport Report(string target, double installedAt)
+    private OptiScalerLogReport Report(string target, double installedAt, bool ditto)
     {
         string key;
         try
         {
             var info = new FileInfo(Path.Combine(target, OptiScalerLog.LogName));
             key = info.Exists ? $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{installedAt}" : string.Empty;
+            if (ditto && key.Length > 0)
+            {
+                var root = Path.Combine(target, "OptiScaler", "custom", "DittoSR");
+                foreach (var folder in new[] { "ffx", "ffx_vk", "dlss" })
+                {
+                    key += "|" + Stamp(Path.Combine(root, folder, "dittosr.log"));
+                }
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

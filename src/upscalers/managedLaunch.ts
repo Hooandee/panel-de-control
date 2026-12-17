@@ -1,6 +1,7 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
-import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
+import { parse, serialize } from "../launch/compose";
+import { launchAfterJob, type LaunchChange } from "./model";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
 import { GE_OVERLAP_KEYS, geLaunchOverlay, planLaunchOverlay, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
@@ -11,6 +12,7 @@ export interface ManagedLaunchResult {
   preserved: LaunchOverlayPlan["preserved"];
 }
 export interface ManagedLaunchOptions {
+  recipe?: LaunchChange | null;
   isNonSteam?: boolean;
   transform?: (launch: string) => string | null;
   requireComplete?: boolean;
@@ -26,7 +28,8 @@ const writing = new Set<string>();
 async function confirmed(liveAppid: number, value: string): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 120));
-    if ((await readAppDetails(liveAppid, 400).catch(() => null))?.launch === value) return true;
+    const details = await readAppDetails(liveAppid, 400, false).catch(() => null);
+    if (details?.launch === value && details.launchKnown !== false) return true;
   }
   return false;
 }
@@ -36,13 +39,34 @@ function intentReceipt(previous: LaunchReceipt | null, next: LaunchReceipt): Lau
   for (const entry of next.env) env.set(entry.name, entry);
   return {
     ...next,
+    ...(previous?.recipe && !next.recipe ? { recipe: previous.recipe } : {}),
     pending: true,
     env: [...env.values()],
     wrappers: next.wrappers.added.length ? next.wrappers : previous?.wrappers ?? next.wrappers,
   };
 }
 
-export async function applyManagedLaunch(appid: string, liveAppid: number, owner: "lsfg" | "mako" | "upscaler", desired: LaunchOverlay, options: ManagedLaunchOptions = {}): Promise<ManagedLaunchResult> {
+function recipePlan(launch: string, desired: LaunchChange | null, previous?: LaunchReceipt["recipe"]) {
+  const parsed = parse(launch);
+  if (parsed.malformed || parsed.envAfter) return null;
+  const flags = parsed.suffix.map(token => token.replace(/^(['"])(.*)\1$/, "$2").toLowerCase());
+  if (desired?.args?.includes("-dx12") && flags.some(flag => ["-dx11", "-d3d11", "-vulkan"].includes(flag))) return null;
+  const removed = previous?.args.filter(arg => parsed.suffix.filter(token => token === arg).length === 1);
+  const args = desired?.args?.filter(arg => removed?.includes(arg) || !flags.includes(arg));
+  const next = launchAfterJob(launch, desired
+    ? { ...desired, args, removed_args: removed, removed_overrides: previous?.overrides }
+    : { ...previous, args: removed }, desired ? "install" : "uninstall");
+  if (!next) return null;
+  const plan = planLaunchOverlay(next.value, {});
+  if (!plan) return null;
+  const command = previous?.command ?? parsed.hasCommand;
+  if (desired) plan.receipt.recipe = { args: next.added, overrides: next.addedOverrides, command };
+  else if (!command) plan.value = serialize({ ...parse(plan.value), hasCommand: false });
+  else if (!plan.value && parsed.hasCommand) plan.value = "%command%";
+  return plan;
+}
+
+export async function applyManagedLaunch(appid: string, liveAppid: number, owner: "lsfg" | "mako" | "upscaler" | "eclipse", desired: LaunchOverlay, options: ManagedLaunchOptions = {}): Promise<ManagedLaunchResult> {
   let preserved: ManagedLaunchResult["preserved"] = { env: [], wrappers: [] };
   let pending = false;
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
@@ -53,20 +77,18 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   if (writing.has(appid)) return finish(false, "busy");
   writing.add(appid);
   try {
-    const [details, receipt] = await Promise.all([readAppDetails(liveAppid), rpc(getUpscalerLaunchReceipt(appid, owner))]);
+    const [details, receipt] = await Promise.all([readAppDetails(liveAppid, 1200, false), rpc(getUpscalerLaunchReceipt(appid, owner))]);
     pending = !!receipt?.pending;
+    if (owner === "eclipse" && !pending && !!receipt?.recipe === !!options.recipe) return finish(true, "unchanged");
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     const launchAppid = nonSteam ? undefined : appid;
-    const skse = launchAppid === SKYRIM_STEAM_APP_ID && (desired.wrappers?.includes(SKSE_WRAPPER)
-      || receipt?.wrappers.added.includes(SKSE_WRAPPER) || desired.env?.PDC_LAUNCH_EXE
-      || receipt?.env.some(({ name }) => name === "PDC_LAUNCH_EXE"));
-    const requireKnown = options.gePlan || options.rollbackGe || skse || (options.restoreMissing && receipt);
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
-    if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");
+    if (!details || details.launchKnown === false) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
     const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
-    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
+    const plan = owner === "eclipse" ? recipePlan(details.launch, options.recipe ?? null, receipt?.recipe)
+      : transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
     if (!plan) return finish(false, "ambiguous");
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
@@ -77,8 +99,8 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
       return finish(false, "external_parameters");
     }
     const matchesInitial = async () => {
-      const current = await readAppDetails(liveAppid).catch(() => null);
-      return current?.launch === details.launch && (!requireKnown || current.launchKnown !== false);
+      const current = await readAppDetails(liveAppid, 1200, false).catch(() => null);
+      return current?.launch === details.launch && current.launchKnown !== false;
     };
     if (!await matchesInitial()) return finish(false, "changed_during_read");
     await options.beforeApply?.();

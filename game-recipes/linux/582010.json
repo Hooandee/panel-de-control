@@ -1,0 +1,31 @@
+{
+  "name": "Monster Hunter: World",
+  "linux": {
+    "status": "tested",
+    "tested_game_builds": ["15539686"],
+    "tested_at": "2026-12-15",
+    "revision": 1,
+    "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"], "game_builds": ["15539686"]},
+    "exe": "MonsterHunterWorld.exe",
+    "args": [],
+    "ini": {"Plugins.LoadAsiPlugins": "true"},
+    "dependencies": ["mhw-fsr", "ual-1013", "vcrun2022", "d3dcompiler47"],
+    "native_dlls": ["d3dcompiler_47"],
+    "configuration": {
+      "graphics_option.ini": {
+        "GraphicsOption.DirectX12Enable": "On",
+        "GraphicsOption.NVIDIA DLSS": "On"
+      }
+    },
+    "source_urls": [
+      "https://github.com/Gabzk/MHW-FSR/releases/tag/v1.5.1",
+      "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3"
+    ],
+    "recommended_build": "fsr-4.1.2-beta",
+    "recommended_input": "fsr31",
+    "effective_api": "d3d12",
+    "optiscaler_fg": false,
+    "notes": "MHW-FSR bridges the game's DLSS 1 path to FFX. Use Mako for frame generation."
+  },
+  "windows": {"status": "unknown"}
+}

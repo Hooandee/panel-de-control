@@ -1,5 +1,6 @@
-import { FC, PointerEvent as ReactPointerEvent, memo, useRef, useState } from "react";
-import { Point, GEOM, pointsToPath, curveToPx, pxToCurve, clampMonotonic, curveValueAt, pwmToPercent } from "../fans/curve";
+import { FC, PointerEvent as ReactPointerEvent, memo, useEffect, useRef, useState } from "react";
+import { Point, GEOM, pointsToPath, curveToPx, pxToCurve, curveValueAt, pwmToPercent } from "../fans/curve";
+import { clamp } from "../system/logic";
 import { theme } from "../theme";
 
 interface Props {
@@ -27,37 +28,60 @@ const percentToY = (percent: number) => geom.height - (percent / 100) * geom.hei
 const FanCurveGraphImpl: FC<Props> = ({ points, liveTemp, editable, onChange, stroke, dashed }) => {
   const curveColor = stroke ?? theme.color.accent;
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const draggingPoint = useRef<number | null>(null);
+  const drag = useRef<{ id: number; index: number; x: number; y: number; point: Point } | null>(null);
   const [activePoint, setActivePoint] = useState<number | null>(null);
 
-  const moveDraggedPoint = (clientX: number, clientY: number) => {
-    if (draggingPoint.current === null || !svgRef.current) return;
-    const rect = svgRef.current.getBoundingClientRect();
-    // Map screen px -> svg viewBox px (the svg scales to container width), then
-    // strip the left/top margins to get inner-plot coordinates.
-    const scaleX = (geom.width + MARGIN.left + MARGIN.right) / rect.width;
-    const scaleY = (geom.height + MARGIN.top + MARGIN.bottom) / rect.height;
-    const plotX = (clientX - rect.left) * scaleX - MARGIN.left;
-    const plotY = (clientY - rect.top) * scaleY - MARGIN.top;
-    const dropped = pxToCurve(
-      Math.max(0, Math.min(geom.width, plotX)),
-      Math.max(0, Math.min(geom.height, plotY)),
-      geom,
-    );
-    const next = points.map((point, i) => (i === draggingPoint.current ? dropped : point));
-    onChange(clampMonotonic(next));
+  useEffect(() => {
+    if (!editable) {
+      drag.current = null;
+      setActivePoint(null);
+    }
+  }, [editable]);
+
+  const endDrag = (e: ReactPointerEvent) => {
+    if (drag.current?.id !== e.pointerId) return;
+    drag.current = null;
+    setActivePoint(null);
   };
 
-  const startDrag = (index: number) => (e: ReactPointerEvent) => {
-    if (!editable) return;
-    draggingPoint.current = index;
-    setActivePoint(index);
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+  const onPointerMove = (e: ReactPointerEvent) => {
+    const start = drag.current;
+    if (!editable || !start || start.id !== e.pointerId || !svgRef.current) return;
+    if (!(e.buttons & 1)) return endDrag(e);
+    const { index } = start;
+    if (!points[index]) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    // Measure travel from the grab, not the current layout of the scrolling QAM.
+    const scaleX = (geom.width + MARGIN.left + MARGIN.right) / rect.width;
+    const scaleY = (geom.height + MARGIN.top + MARGIN.bottom) / rect.height;
+    const { x, y } = curveToPx(start.point, geom);
+    const [temp, pwm] = pxToCurve(x + (e.clientX - start.x) * scaleX, y + (e.clientY - start.y) * scaleY, geom);
+    const prev = points[index - 1];
+    const next = points[index + 1];
+    const lo = prev ? Math.min(start.point[0], prev[0] + 1) : geom.tempMin;
+    const hi = next ? Math.max(start.point[0], next[0] - 1) : geom.tempMax;
+    const moved: Point = [clamp(temp, lo, hi), clamp(pwm, prev?.[1] ?? 0, next?.[1] ?? geom.pwmMax)];
+    if (points[index][0] === moved[0] && points[index][1] === moved[1]) return;
+    onChange(points.map((point, i) => i === index ? moved : point));
   };
-  const onPointerMove = (e: ReactPointerEvent) => moveDraggedPoint(e.clientX, e.clientY);
-  const endDrag = () => {
-    draggingPoint.current = null;
-    setActivePoint(null);
+
+  const startDrag = (handle: number) => (e: ReactPointerEvent) => {
+    if (!editable || drag.current || e.button !== 0 || !svgRef.current) return;
+    try {
+      svgRef.current.setPointerCapture?.(e.pointerId);
+    } catch {
+      return;
+    }
+    let index = handle;
+    const point = points[index];
+    // The topmost circle of a saved stack is the last one. Free the
+    // leftmost handle first so it can move away from the right edge.
+    if (point[0] > geom.tempMin) {
+      while (index > 0 && points[index - 1][0] === point[0] && points[index - 1][1] === point[1]) index--;
+    }
+    drag.current = { id: e.pointerId, index, x: e.clientX, y: e.clientY, point };
+    setActivePoint(index);
   };
 
   const liveClampedTemp =
@@ -79,6 +103,8 @@ const FanCurveGraphImpl: FC<Props> = ({ points, liveTemp, editable, onChange, st
       style={{ width: "100%", touchAction: "none", opacity: editable ? 1 : 0.55 }}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
     >
       <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
         {/* Y gridlines + % labels */}

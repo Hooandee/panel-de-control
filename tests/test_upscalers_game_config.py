@@ -62,9 +62,45 @@ def test_a_setting_the_user_changed_since_stays_theirs(rdr2_steam, fake_catalog,
     service.install(APPID, {'build': 'fsr-test'})
     changed = path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan').replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />')
     path.write_bytes(changed)
+    service.session_launch_config(APPID)
+    assert path.read_bytes() == changed
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is False
     service.uninstall(APPID)
     assert path.read_bytes() == changed
+
+
+@pytest.mark.parametrize("rebuilt", [False, True])
+def test_rdr2_first_settings_after_install_enable_dx12_before_fsr(rdr2_steam, fake_catalog, proc, rebuilt):
+    service = _service(rdr2_steam, fake_catalog, proc)
+    original = SYSTEM_XML.read_bytes()
+    if rebuilt:
+        path = _prefix_settings(rdr2_steam, original)
+    service.install(APPID, {'build': 'fsr-test'})
+    if rebuilt:
+        path.unlink()
+        service.session_launch_config(APPID)
+        path.write_bytes(original)
+    else:
+        path = _prefix_settings(rdr2_steam, original)
+    service.session_launch_config(APPID)
+    assert b'<API>kSettingAPI_DX12</API>' in path.read_bytes()
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    service.uninstall(APPID)
+    assert path.read_bytes() == original
+
+
+def test_switch_to_vulkan_undoes_only_panels_fsr2(rdr2_steam, fake_catalog, proc):
+    original = SYSTEM_XML.read_bytes()
+    path = _prefix_settings(rdr2_steam, original)
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan'))
+    service.session_launch_config(APPID)
+    assert path.read_bytes() == original
+    manual = original.replace(b'kSettingAPI_Vulkan', b'kSettingAPI_DX12').replace(b'fsr2Index value="0"', b'fsr2Index value="1"')
+    path.write_bytes(manual)
+    service.uninstall(APPID)
+    assert path.read_bytes() == manual
 
 
 def test_without_the_games_settings_yet_nothing_is_written(rdr2_steam, fake_catalog, proc):
@@ -287,3 +323,40 @@ def test_config_write_reuses_stale_temporary_name_and_keeps_file_metadata(tmp_pa
     assert sorted(file.name for file in tmp_path.iterdir()) == ["system.xml", "untouched"]
     after = path.stat()
     assert (after.st_uid, after.st_gid, after.st_mode) == (before.st_uid, before.st_gid, before.st_mode)
+
+
+def test_sparking_recovers_only_unmodified_settings_after_interruption(tmp_path):
+    path = tmp_path / game_config.SPARKING_SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text("[ScalabilityGroups]\nsg.ResolutionQuality=100\nsg.AntiAliasingQuality=0\n")
+    receipt = {}
+
+    def interrupt(before, managed):
+        receipt.update(path=before["path"], before=before["values"], managed=managed, pending=True)
+        raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        game_config.prepare_sparking(tmp_path, interrupt)
+    path.write_text(path.read_text().replace("=100", "=58"))
+    assert game_config.prepare_sparking(tmp_path, interrupt, receipt)
+    assert path.read_text() == "[ScalabilityGroups]\nsg.ResolutionQuality=58\nsg.AntiAliasingQuality=2\n"
+
+
+@pytest.mark.parametrize("scale,expected", [("58", "58"), ("75.000000", "100")])
+def test_sparking_only_changes_incompatible_settings_and_respects_later_edits(tmp_path, scale, expected):
+    path = tmp_path / game_config.SPARKING_SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text("[ScalabilityGroups]\nsg.ResolutionQuality=100\nsg.AntiAliasingQuality=1\n"
+                    "[/Script/SS.SSGameUserSettings]\nOption_AntiAliasingQuality=0\nOption_AntiAliasingQualityVs=3\n")
+    saved = {}
+    game_config.prepare_sparking(tmp_path, lambda before, after: saved.update(
+        path=before["path"], before=before["values"], managed=after))
+    assert "sg.ResolutionQuality=75" in path.read_text()
+    assert "sg.AntiAliasingQuality=2" in path.read_text()
+    assert "Option_AntiAliasingQuality=2" in path.read_text()
+    assert "Option_AntiAliasingQualityVs=3" in path.read_text()
+    path.write_text(path.read_text().replace("=75", "=" + scale))
+    game_config.restore_profile(tmp_path, (), None, saved)
+    assert f"sg.ResolutionQuality={expected}" in path.read_text()
+    assert "sg.AntiAliasingQuality=1" in path.read_text()
+    assert "Option_AntiAliasingQuality=0" in path.read_text()

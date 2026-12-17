@@ -24,6 +24,7 @@ vi.mock("../api", () => ({
     return state.detail;
   }),
   setUpscalersExe: vi.fn(),
+  setEclipseMod: vi.fn(),
   getUpscalersJob: vi.fn(async () => state.job),
   installUpscaler: vi.fn(async () => {
     state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
@@ -47,7 +48,7 @@ vi.mock("../components/sectionBack", () => ({ useSectionBack: () => true }));
 vi.mock("../tdp/useRunningGame", () => ({ useRunningGame: () => state.running }));
 vi.mock("./gameHotkey", () => ({ pressUpscalerKeyInGame: vi.fn(async () => ({ pressed: "fps_style" })) }));
 vi.mock("../themes/useThemes", () => ({ useThemes: () => ({ cards: [], snapshot: { themes: [] } }) }));
-vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
+vi.mock("../launch/steamApi", () => ({ assignedProton: vi.fn(), readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
 vi.mock("../launch/useProtonCapabilities", () => ({ useProtonCapabilities: () => ({ status: "loading" }) }));
 vi.mock("./CompareView", () => ({ CompareView: () => null, isComparing: () => false }));
 vi.mock("./IdentityModal", () => ({ openIdentityModal: vi.fn() }));
@@ -85,7 +86,7 @@ import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
 import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
-import { readAppDetails } from "../launch/steamApi";
+import { assignedProton, readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -305,6 +306,31 @@ it("allows applying a selected build despite an unresolved recipe warning", asyn
 });
 
 
+it("offers the bridge build when repairing an older DXGI install", async () => {
+  state.job = null;
+  const bridge = { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", models: ["lite", "full"] };
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", proxy: "dxgi.dll", status: "pending", repair_build: bridge.id,
+      options: { quality: "balanced", fg: "off", optiscaler_release: "stable" } } } as unknown as GameDetail;
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 582010 }}
+    overview={{ ...overview, builds: [...overview.builds, bridge] }} />); });
+  expect(screen.getByTestId("selected-build").textContent).toBe(bridge.id);
+  expect(screen.getByText("up.deactivate")).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByText("up.repair")); });
+  const choice = vi.mocked(installUpscaler).mock.calls[0][1];
+  expect(choice).toMatchObject({ build: bridge.id, quality: "balanced" });
+  expect(choice.optiscaler_release).toBeUndefined();
+});
+
+it.each(["MHW-FSR", "DigimonDLSS"])("does not ask for the internal FSR 3.1 input of %s in the game menu", async (bridge) => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: ["nvngx_dlss.dll"] }, candidates: [] }, history: [],
+    recipe_info: { automatic: [bridge], needs: [] }, install: null,
+    solutions: { [overview.preferred]: { recommended_input: "fsr31", dependencies: [], quality: { owner: "panel" } } } };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText("up.input.recommended")).toBeNull();
+});
+
 it.each(["optiscaler", "dll", "helixsr", "proton"])("only shows the game input recommendation for OptiScaler (%s)", async (engine) => {
   state.job = null;
   state.detail = { analysis: { target: "/game", inputs: { xess: ["libxess.dll"] }, candidates: [] }, history: [],
@@ -471,6 +497,32 @@ it("keeps the DX12 instruction without repeating RDR2's game menu option", async
   expect(screen.getAllByText("up.input.activate")).toHaveLength(1);
 });
 
+it("keeps the automatic Proton reset after the game outgrows its tested build", async () => {
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null };
+  vi.mocked(assignedProton).mockReturnValue("proton_experimental");
+  vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "", compatName: "proton_experimental", compatDisplay: "Proton Experimental", compatPriority: 250 });
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1174180 }} />); });
+    expect(screen.getByText("up.proton.reset")).toBeTruthy();
+    expect(screen.queryByText(/up.proton.tested/)).toBeNull();
+  } finally {
+    vi.mocked(assignedProton).mockReset();
+  }
+});
+
+it("shows the tested Proton on RDR2 but respects a manual selection", async () => {
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    tested_proton: { label: "Proton Experimental", tool: "proton_experimental", available: true } };
+  vi.mocked(readAppDetails).mockResolvedValue({ launch: "", compatName: "GE-Proton", compatDisplay: "GE-Proton", compatPriority: 250 });
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1174180 }} />); });
+    expect(screen.getByText(/up.proton.tested/)).toBeTruthy();
+    expect(screen.queryByText("up.proton.apply")).toBeNull();
+  } finally {
+    vi.mocked(readAppDetails).mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
+});
+
 it("guides RDR2 to DirectX 12 when the recipe declares it but the game configuration is unverified", async () => {
   state.detail = { analysis: { target: "/game", inputs: { fsr2: ["ffx_fsr2_api_dx12_x64.dll"] }, candidates: [] },
     history: [], install: null, recipe_info: { needs: [], game_config: true, game_config_matches: false } };
@@ -509,19 +561,23 @@ it("keeps RDR2's preferred Lite selected without borrowing the fallback package'
 });
 
 it.each([
-  { device: "steam_deck_lcd", tested: true },
-  { device: "steam_deck_oled", tested: false },
-])("marks Zero Dawn Lite only on the tested Deck profile ($device)", async ({ device, tested }) => {
+  { appid: 1151640, device: "steam_deck_lcd", gpu: "rdna2", tested: true },
+  { appid: 1151640, device: "steam_deck_oled", gpu: "rdna2", tested: false },
+  { appid: 1151640, device: "legion_go_s", gpu: "rdna3", tested: true },
+  { appid: 2420110, device: "rog_ally", gpu: "rdna3", tested: true },
+])("marks Horizon Lite only on tested hardware ($appid, $device)", async ({ appid, device, gpu, tested }) => {
   const lite = { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", models: ["lite", "full"] };
+  const zeroDawn = appid === 1151640;
   state.detail = {
-    analysis: { target: "/game", inputs: { dlss: ["nvngx_dlss.dll"] }, candidates: [] },
-    history: [], install: null, preferred: lite.id, recipe_info: { needs: [] },
+    analysis: { target: "/game", inputs: zeroDawn ? { dlss: ["nvngx_dlss.dll"] } : { fsr31: ["amd_fidelityfx_dx12.dll"] }, candidates: [] },
+    history: [], install: null, preferred: gpu === "rdna3" ? "fsr-4.1.1" : lite.id, recipe_info: { needs: [] },
     solutions: { [lite.id]: {
-      recommended_input: "dlss", input_reconciled: true, dependencies: ["hzd-dlss-unlocker"], quality: { owner: "panel" },
+      recommended_input: zeroDawn ? "dlss" : "fsr31", input_reconciled: zeroDawn,
+      dependencies: zeroDawn ? ["hzd-dlss-unlocker"] : [], quality: { owner: "panel" },
     } },
   };
-  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1151640 }}
-    overview={{ ...overview, builds: [...overview.builds, lite], device }} />); });
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: appid }}
+    overview={{ ...overview, builds: [...overview.builds, lite], device, gpu }} />); });
   const selected = screen.getByTestId("selected-build");
   expect(selected.textContent).toBe(lite.id);
   expect(selected.dataset.testedBuild).toBe(tested ? lite.id : undefined);
@@ -604,6 +660,86 @@ it.each([
   expect(screen.queryByText(key)).toBeTruthy();
 });
 
+
+it.each([
+  [1790600, "DBSZ Upscaler 1.4.0"],
+  [12210, "DLSS-IV 1.3.0 + FusionFix 5.1.2"],
+] as const)("offers removal of standalone %i without claiming OptiScaler is running or offering to replace it", async (liveAppid, name) => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  state.t = (key, params) => params?.name ? `${key}: ${params.name}` : key;
+  const detail = { analysis: { target: "/game", inputs: {}, foreign: true, candidates: [] }, history: [], install: null,
+    eclipse: { state: "active", older: false, url: "https://www.nexusmods.com/dragonballsparkingzero/mods/1551" } };
+  state.detail = detail;
+  const { getUpscalerLaunchReceipt } = await import("../api");
+  vi.mocked(getUpscalerLaunchReceipt).mockImplementation(async (_, owner) => owner === "eclipse"
+    ? { version: 1, env: [], wrappers: { before: [], applied: [], added: [] }, recipe: { args: [], overrides: [], command: false } } : null);
+  vi.mocked(setEclipseMod).mockResolvedValueOnce({ ...detail, eclipse: { ...detail.eclipse, state: "off" } } as unknown as GameDetail);
+  render(<GameView {...props} game={{ ...game, liveAppid }} />);
+  const remove = await screen.findByText(`up.deactivate: ${name}`);
+  expect(screen.queryByText("up.foreign.adopt")).toBeNull();
+  expect(screen.queryByText(/up.state.working/)).toBeNull();
+  fireEvent.click(remove);
+  expect(await screen.findByText(`up.activate: ${name}`)).toBeTruthy();
+  expect(setEclipseMod).toHaveBeenLastCalledWith(String(liveAppid), null);
+  vi.mocked(getUpscalerLaunchReceipt).mockResolvedValue(null);
+});
+
+it("clears a pending launch receipt when an update hides the mod card", async () => {
+  const { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } = await import("../api");
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null, eclipse: null };
+  vi.mocked(getUpscalerLaunchReceipt).mockResolvedValueOnce({
+    version: 1, pending: true, env: [], wrappers: { before: [], applied: [], added: [] },
+    recipe: { args: ["-dx12"], overrides: ["dxgi=n,b"], command: false },
+  });
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1790600 }} />); });
+  expect(setUpscalerLaunchReceipt).toHaveBeenCalledWith("1790600", "eclipse", {
+    version: 1, env: [], wrappers: { before: [], applied: [], added: [] },
+  });
+});
+
+it("starts the selected upscaler once EnhancedGraphics is installed from the direct download", async () => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  state.job = null;
+  state.t = (key, params) => params?.name ? `${key}: ${params.name}` : key;
+  const detail = { appid: "2186680", analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    eclipse: { state: "off", older: false, direct: true, url: "https://github.com/BradyBrenot/RogueTrader_DLSS" } };
+  state.detail = detail;
+  vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
+    state.detail = { ...detail, eclipse: { ...detail.eclipse, state: "active" } };
+    return state.detail as GameDetail;
+  });
+  render(<GameView {...props} game={{ ...game, liveAppid: 2186680 }} />);
+  const enable = await screen.findByText("up.activate: EnhancedGraphics 2.2");
+  await act(async () => fireEvent.click(enable));
+  expect(setEclipseMod).toHaveBeenCalledWith("2186680", "download");
+  expect(installUpscaler).toHaveBeenCalledWith("2186680", expect.objectContaining({ quality: null }));
+  state.job = { ...(state.job as object), state: "done" };
+});
+
+it("shows Eclipse enabled when Steam reopens the game before the archive finishes installing", async () => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  const detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    eclipse: { state: "off", older: false, url: "https://www.nexusmods.com/silenthill2/mods/372?tab=files&file_id=1270" } };
+  state.detail = detail;
+  const path = "/home/deck/Downloads/ECLIPSE.rar";
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ path, realpath: path });
+  let finish!: () => void;
+  vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return { ...detail, eclipse: { ...detail.eclipse, state: "active" } } as unknown as GameDetail;
+  });
+  const page = render(<GameView {...props} game={game} />);
+  fireEvent.click(await screen.findByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  page.unmount();
+  render(<GameView {...props} game={game} />);
+  await act(async () => { finish(); });
+  expect(await screen.findByText("up.eclipse.disable")).toBeTruthy();
+});
 
 it("offers the executable picker after Steam lookup fails and preserves the page on cancel", async () => {
   const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };

@@ -467,7 +467,7 @@
   <data name="ThemesEarlyAvailable" xml:space="preserve"><value>Early {0}</value></data>
   <data name="ThemesPickerUnavailable" xml:space="preserve"><value>no se pudo abrir el selector de archivos; también se abre desde Panel de Control en Inicio</value></data>
   <data name="ThemesStateRuntimeConflict" xml:space="preserve"><value>con otro tema activo no hay animaciones; hay que apagar uno</value></data>
-  <data name="ThemesKeyboardsHeading" xml:space="preserve"><value>Teclados</value></data>
+  <data name="ThemesKeyboardsHeading" xml:space="preserve"><value>Teclado de Steam</value></data>
   <data name="ThemesErrorEarlyUnpublished" xml:space="preserve"><value>ese zip no es una early publicada de este tema</value></data>
   <data name="ThemesGroup_appearance" xml:space="preserve"><value>Apariencia</value></data>
   <data name="ThemesGroup_grid" xml:space="preserve"><value>Parrilla</value></data>
@@ -693,9 +693,34 @@
   <data name="UpscalersModNamed" xml:space="preserve"><value>Mod {0}</value></data>
   <data name="UpscalersModRequired" xml:space="preserve"><value>Obligatorio para escalar</value></data>
   <data name="UpscalersModStateReady" xml:space="preserve"><value>Listo</value></data>
+  <data name="UpscalersSteamPending" xml:space="preserve"><value>Pendiente de Steam</value></data>
   <data name="UpscalersModStateBlocked" xml:space="preserve"><value>Bloqueado</value></data>
   <data name="UpscalersModBlockedNote" xml:space="preserve"><value>Windows Defender bloqueó o quitó un archivo del mod. Si confías en su origen, permítelo en Historial de protección y vuelve a elegir el archivo.</value></data>
   <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Abrir Historial de protección</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Puesto</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Se quita</value></data>
+  <data name="UpdateTitle" xml:space="preserve"><value>Actualizaciones</value></data>
+  <data name="UpdateVersion" xml:space="preserve"><value>Versión {0}</value></data>
+  <data name="UpdateVersionUnknown" xml:space="preserve"><value>Versión desconocida</value></data>
+  <data name="UpdateLatest" xml:space="preserve"><value>Es la última versión.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Nueva versión disponible: {0}</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Buscando…</value></data>
+  <data name="UpdateCheck" xml:space="preserve"><value>Buscar actualizaciones</value></data>
+  <data name="UpdateInstall" xml:space="preserve"><value>Descargar e instalar</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Descargando… {0} %</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Instalando. Panel de Control se cerrará y volverá a abrirse al terminar.</value></data>
+  <data name="UpdateInstalled" xml:space="preserve"><value>Actualizado desde la versión {0}.</value></data>
+  <data name="UpdateNotes" xml:space="preserve"><value>Ver novedades</value></data>
+  <data name="UpdateAuto" xml:space="preserve"><value>Buscar actualizaciones cada día</value></data>
+  <data name="UpdateErrorCheck" xml:space="preserve"><value>No se pudo comprobar. Revisa la conexión.</value></data>
+  <data name="UpdateErrorUnverified" xml:space="preserve"><value>La nueva versión aún no se puede verificar. Inténtalo más tarde.</value></data>
+  <data name="UpdateErrorDownload" xml:space="preserve"><value>No se pudo descargar. Inténtalo de nuevo.</value></data>
+  <data name="UpdateErrorMismatch" xml:space="preserve"><value>La descarga no coincidía con la versión publicada y se descartó.</value></data>
+  <data name="UpdateErrorCancelled" xml:space="preserve"><value>Instalación cancelada.</value></data>
+  <data name="UpdateErrorInstall" xml:space="preserve"><value>No se pudo instalar. Inténtalo de nuevo.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>No se pudo guardar el ajuste. Inténtalo de nuevo.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Novedades de la versión {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver en GitHub</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Sin notas para esta versión.</value></data>
 </root>

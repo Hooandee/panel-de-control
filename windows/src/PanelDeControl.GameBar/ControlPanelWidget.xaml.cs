@@ -12,11 +12,13 @@ using PanelDeControl.Core.Telemetry;
 using PanelDeControl.Core.Themes;
 using Windows.Foundation;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.Resources;
 using Windows.Storage;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -208,6 +210,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
+        if (desktopLayout)
+        {
+            // The view's title bar outlives this page, which a skin switch replaces.
+            CoreApplication.GetCurrentView().TitleBar.LayoutMetricsChanged -= OnTitleBarMetricsChanged;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
@@ -217,7 +224,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
     }
 
@@ -231,6 +238,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void OnRefreshTimerTick(object sender, object args)
     {
+        if (DateTimeOffset.UtcNow >= nextUpdateRefresh)
+        {
+            _ = RefreshUpdatesAsync();
+        }
+
         await RefreshAsync();
     }
 
@@ -254,7 +266,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
         else
         {
@@ -1498,6 +1510,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     }
 
     private const double DesktopTwoColumnWidth = 980;
+    private const double DesktopContentMaxWidth = 1180;
     private const string PinnedSectionId = "settings";
     private readonly List<SectionView> sections = new();
     private int selectedSection;
@@ -1548,7 +1561,46 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         SectionHeaderBlock.Visibility = Visibility.Visible;
         SectionTitle.Style = Components.Style("PdcDisplayTitleStyle");
         SectionDescription.Style = Components.Style("PdcLeadStyle");
-        DesktopScroller.SizeChanged += (_, _) => ReflowDesktopColumns();
+        DesktopScroller.SizeChanged += (_, _) =>
+        {
+            CenterDesktopContent();
+            ReflowDesktopColumns();
+        };
+        ExtendIntoTitleBar();
+    }
+
+    private void ExtendIntoTitleBar()
+    {
+        try
+        {
+            var core = CoreApplication.GetCurrentView().TitleBar;
+            core.ExtendViewIntoTitleBar = true;
+            Components.StyleTitleBar(ApplicationView.GetForCurrentView().TitleBar);
+            DesktopTitleText.Text = Windows.ApplicationModel.Package.Current.DisplayName;
+            core.LayoutMetricsChanged += OnTitleBarMetricsChanged;
+            OnTitleBarMetricsChanged(core, null);
+            Window.Current.SetTitleBar(DesktopTitleBar);
+        }
+        catch (Exception exception)
+        {
+            CrashLog.Write("desktop-titlebar", exception);
+        }
+    }
+
+    private void OnTitleBarMetricsChanged(CoreApplicationViewTitleBar core, object? args)
+    {
+        DesktopTitleBar.Height = core.Height;
+        DesktopScroller.Margin = new Thickness(0, core.Height, 0, 0);
+    }
+
+    // Centred by hand: with MaxWidth the ScrollViewer centred the page in a slot wider than the viewport, so a wide
+    // window pushed the right column off screen.
+    private void CenterDesktopContent()
+    {
+        var available = DesktopScroller.ViewportWidth > 0 ? DesktopScroller.ViewportWidth : DesktopScroller.ActualWidth;
+        var width = Math.Min(DesktopContentMaxWidth, available);
+        DesktopContent.Width = width;
+        DesktopContent.Margin = new Thickness(Math.Max(0, (available - width) / 2), 0, 0, 0);
     }
 
     private void ReflowDesktopColumns()
@@ -1706,6 +1758,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportPrivacyPrivate.Text = Localized("ReportPrivacyPrivate");
         ReportSendButton.Content = Localized("ReportSend");
         UpdateReportForm();
+        LocalizeUpdates();
         var library = BlockLibrary.Children
             .OfType<FrameworkElement>()
             .Where(element => element.Tag is string)
@@ -1748,6 +1801,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = desktopLayout ? 12 : 7 };
             content.Children.Add(new FontIcon { Glyph = section.Glyph, Style = Components.Style("PdcIconNavStyle") });
             content.Children.Add(label);
+            if (section.Id == "settings")
+            {
+                AttachUpdateBadge(content);
+            }
             var tab = new Button
             {
                 Style = Components.Style(desktopLayout ? "PdcNavButtonStyle" : "PdcTabButtonStyle"),
@@ -1943,6 +2000,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (previous != next && next == "upscalers")
         {
             _ = upscalersView.RefreshAsync();
+        }
+        else if (previous != next && next == "settings")
+        {
+            _ = RefreshUpdatesAsync();
         }
 
         var current = sections[index].Definition;

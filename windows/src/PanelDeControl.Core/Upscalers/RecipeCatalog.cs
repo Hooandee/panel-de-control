@@ -362,17 +362,18 @@ public sealed class RecipeCatalog
         {
             Identifier(new DataString(member.Key));
             var item = Object(member.Value, new[] { "url", "source_url", "sha256", "size", "filename", "format" });
-            if (!(item.Get("sha256") is DataString { Value: var sha } && HashPattern.IsMatch(sha) && item.Get("format") is DataString { Value: "zip" }))
+            if (!(item.Get("sha256") is DataString { Value: var sha } && HashPattern.IsMatch(sha)
+                && item.Get("format") is DataString { Value: var format } && format is "zip" or "7z"))
             {
                 throw Error("invalid_asset");
             }
             var fileName = SafePath(item.Get("filename")!);
-            if (fileName.IndexOf('/') >= 0 || !fileName.EndsWith(".zip", StringComparison.Ordinal))
+            if (fileName.IndexOf('/') >= 0 || !fileName.EndsWith("." + format, StringComparison.Ordinal))
             {
                 throw Error("invalid_filename");
             }
             assets[member.Key] = new RecipeAsset(member.Key, Url(item.Get("url")!, asset: true), Url(item.Get("source_url")!), sha,
-                Integer(item.Get("size")!, 2L * 1024 * 1024 * 1024), fileName, "zip");
+                Integer(item.Get("size")!, 2L * 1024 * 1024 * 1024), fileName, format);
         }
 
         var dependencies = new Dictionary<string, RecipeDependency>(StringComparer.Ordinal);

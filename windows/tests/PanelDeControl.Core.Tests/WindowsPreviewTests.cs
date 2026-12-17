@@ -17,7 +17,7 @@ public sealed class WindowsPreviewTests
     }
 
     [Fact]
-    public void OnlyThemesAndUpscalersChangeTheMachineWhileDiagnosticsAndReportsStayUsable()
+    public void OnlyThemesAndUpscalersChangeTheMachineWhileDiagnosticsReportsAndUpdatesStayUsable()
     {
         foreach (var id in new[] { "themes", "upscalers" })
         {
@@ -28,11 +28,12 @@ public sealed class WindowsPreviewTests
         var settings = SectionCatalog.Find("settings");
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "diagnostics")));
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "reports")));
+        Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "updates")));
 
         Assert.All(
             SectionCatalog.All.Where(section => section.Id is not ("themes" or "upscalers")),
             section => Assert.All(
-                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports")),
+                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates")),
                 block => Assert.True(WindowsPreview.IsReadOnly(section, block))));
     }
 }

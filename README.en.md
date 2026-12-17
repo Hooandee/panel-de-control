@@ -40,22 +40,39 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 
 ⚡ **Power.** TDP across your device's real range, presets your way and a separate profile for
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
-FPS you want without wasting battery.
+FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see
+the peak measured this session and the sustained limit at the time.
+On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
+power when Panel can identify a single APU power source.
 
 🌀 **Fans.** Live temperatures and RPM, and curves you draw with your finger. Over time it learns
 how hot each game runs and suggests a curve made for it.
 Fans that report only a percentage show that reading instead of RPM.
+In handheld mode, when Panel can distinguish the APU from an AMD eGPU with its own fan,
+the monitor and fan curve use the handheld's sensors.
+On the original Legion Go, Panel hands control back to firmware if the fan stays at 8,500–10,000 RPM
+for at least a minute with a cool APU and the curve at 50% or less.
+On Steam Deck, Panel checks for fan rotation after a reset when the curve requests at
+least 3,000 RPM or the APU reaches 85 °C. If the fan stays at zero, Panel returns control to the system.
 Each profile keeps its custom curve when you switch modes and restores it when you return to Custom.
+Dragging one point leaves its neighbors in place. If several points overlap in the upper-right
+corner, drag them to the left one at a time.
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to
 tinker, an OLED look for LCD screens, scheduled night mode and HDR where the panel supports it.
+If Panel enables HDR for a game and confirms the switch, it restores SDR on exit
+when the global profile calls for it.
 
 🎧 **Sound.** A real system-wide equalizer with presets, ten bands, separate curves for speakers
 and headphones, bass boost and volume leveling.
 
 🔋 **System.** Battery health and charge limit, CPU, GPU clock, exact brightness and volume, and a
 Download Mode that keeps your device grabbing games while using as little power as possible, with
-the screen off until you touch it.
+the screen off until you touch it. If you adjust brightness in Panel on wake, Download Mode
+remembers the new level for that session. If Steam supports adaptive brightness, you can turn it
+off next to the brightness slider to keep your manual setting after a restart.
+If a Snapdragon device stops offering a charge limit after two unconfirmed attempts,
+Panel warns you and lets you clear the saved preference.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
@@ -74,8 +91,14 @@ if enabled. Choose a shortcut that neither Steam nor the game uses.
 
 🚀 **Launch options.** Each game's launch options turned into toggles with a plain explanation.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
+In your Steam library, open a game's menu to go straight to **Launch options** or **Upscalers**.
+If you see two HUDs, you can remove MangoHud from that game's launch options and relaunch it.
+
+On SteamOS, the game page shows the Proton version tested with your game build. If that version is installed and Steam selects Proton automatically, you can choose it in Panel. **Restore automatic Proton** remains available after game updates.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
+Close the game and turn on the mod. On Decky, Panel de Control downloads compatible Steam Deck Base and GitHub packages, checks the files and installs the Steam edition. If the site needs your input, select **Download** and save the archive in Downloads without extracting it. Panel de Control detects the file and continues. You can also choose an existing archive. Turning Eclipse off restores the original files while keeping Steam updates.
+On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
@@ -92,6 +115,24 @@ Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
+If you switch back to another tool's configuration, Panel saves your Lossless Scaling settings and restores them as you reactivate each game.
+
+On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Monster Hunter: World and Digimon Story Time Stranger. In Digimon, change quality with **Home → DigimonDLSS → Mode**. In Elden Ring, import the [ERSS 6.2.0 archive](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) to use FSR and frame generation offline. Press **F1** to open its settings.
+
+**Resident Evil 4 Remake on Windows**. Close the game and select the [UpscalerBasePlugin 1.1.2 ZIP](https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293) on the game page before enabling upscaling. Disable FSR 2 in the game. To change quality, close the game, choose a preset in Panel, then launch it again.
+
+**GTA IV: The Complete Edition on Proton**. On build 14009960, turn on DLSS-IV in Upscalers. Panel de Control installs DLSS-IV 1.3.0 and FusionFix 5.1.2 with FSR and Vulkan. Start with a clean game folder. Keep FusionFix anti-aliasing off. Mako is optional.
+
+**Sparking! ZERO on Proton and Windows**. On build 26908194, disable other injectors and download the [main DBSZ Upscaler 1.4.0 ZIP](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) from the game card. The mod starts with FSR 4 INT8. For optional frame generation, use **F5 → Enable Frame Generation**.
+
+For both games, Panel de Control adds the required Steam launch options and removes only its own additions when you disable the mod. For an existing installation, open the game card with the game closed.
+
+**Rogue Trader on Proton**. Launch the game once and close it. On build 27392449, turn on EnhancedGraphics 2.2. Panel de Control downloads the mod and NVIDIA DLL and sets up the selected upscaler. The prefix must be in the game's Steam library. Adjust quality under **Ctrl+F10 → EnhancedGraphics → DLSS**. Disable the upscaler and mod separately.
+
+On Radeon RX 9000, Panel prioritizes FSR 4.1.2 FP8. If it fails, you can select INT8. To use **DittoSR 0.7.1**, select its OptiScaler entry. Panel waits for DittoSR to confirm it processed a frame before reporting it as active.
+
+With Mako 5.5 on Linux, choose Vibrance, Clarity, Sepia or Black and white for each game. Close the game before changing effects.
+
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 
 With XeFG on Linux, the in-game view shows the limit reported by the runtime when it is below the selected multiplier. Killer Instinct on Windows retains its built-in FSR 2. Panel de Control leaves replacement selection to the player. Diagnostics identify rejected textures and missing motion vectors.
@@ -106,9 +147,14 @@ that keeps going while you play. More on it below.
 from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
 If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
+Panel prevents a black screen when returning to Quick Access after enabling Duo with Decky. With Duo 0.9.0 it also keeps Home mounted while applying appearance changes.
 
-🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
-in beta.
+🎮 **Controllers (beta).** Button remapping with Handheld Daemon and InputPlumber. On Steam Deck
+with InputPlumber installed but inactive, assign screenshots or keys to L4, L5, R4 and R5
+globally or per game. If Steam Input already uses a button, both actions may run.
+On Zotac Zone, Panel can also identify the left paddle from the InputPlumber 0.78.0 and 0.79.0 key map.
+On Legion Go 2 with SteamOS, if InputPlumber loses the controller at boot and exhausts its retries,
+Panel can restart the service once in gamepad mode while no game is running.
 
 🟪 **Accessories.** If your Steam Machine wears the JSAUX PIXEL faceplate, Panel runs it with
 nothing else to install: clocks, animated art, the cover and stats of the game you're playing,
@@ -136,7 +182,8 @@ Panel while keeping your images and settings.
 
 It's also a player for everything: your music, radio from around the world on a map, YouTube,
 Twitch or TV channels from M3U lists. Queue it up, pick repeat or shuffle and take it into your game
-in a mini player you control with the gamepad. And instead of typing links with the D-pad, scan a
+in a mini player you control with the gamepad. If Steam removes the mini player, the gamepad
+returns to Steam and playback continues. Instead of typing links with the D-pad, scan a
 QR code with your phone and send them from there.
 
 It starts off, so Steam stays as it is until you turn it on. The
@@ -158,9 +205,13 @@ top one.
 
 Panel is coming to Windows in early access, as an Xbox Game Bar widget and as an app. Themes already
 work in Steam Big Picture just like on Linux, with no CSS Loader: install, enable and tweak them from
-Panel itself. The other sections show what your device reports and will open up over time. In
+Panel itself. Keyboard themes style Steam’s on-screen keyboard. Windows keeps its own touch keyboard.
+The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+
+In **Settings → Updates**, you can read the release notes and install the latest version without
+losing your settings. Daily checks are optional. You decide when to install.
 
 With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
 for the Steam menu. During a game, a double press opens the pause menu.
@@ -193,8 +244,8 @@ With [Decky Loader](https://decky.xyz/) installed:
 1. Download `Panel de Control.zip` from the [latest release](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. In Decky, go to **Developer Mode → Install Plugin from ZIP** and pick the file.
 
-That's it. From then on it updates itself, and when a new version is out you'll see a notice in the
-quick access menu.
+When a new version is available, you'll see a notice in the quick access menu. Choose **Later** to
+hide it until the next release. You can still update from **Settings** at any time.
 
 ## 💬 Bugs and ideas
 

@@ -55,6 +55,38 @@ describe("refocusWhenRemoved", () => {
     expect(focus).toHaveBeenCalledWith(previous);
   });
 
+  it("lands on the control that follows the block when asked to move towards content", async () => {
+    const root = panel();
+    const header = element(root, "Atrás");
+    const block = element(root, "Aviso");
+    element(block, "Actualizar", true);
+    const content = element(root, "Contenido");
+
+    refocusWhenRemoved(block, true);
+    remove(block);
+    await settle();
+
+    expect(focus).toHaveBeenCalledWith(content);
+    expect(focus).not.toHaveBeenCalledWith(header);
+  });
+
+  it("returns to the last dashboard card when the notice follows all content", async () => {
+    const root = panel();
+    const ghost = element(root, "Atrás", true);
+    vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+    const dashboard = element(root, "Inicio");
+    element(dashboard, "Potencia");
+    const settings = element(dashboard, "Ajustes");
+    const notice = element(root, "Aviso");
+    element(notice, "Más tarde", true);
+
+    refocusWhenRemoved(notice, true);
+    remove(notice);
+    await settle();
+
+    expect(focus).toHaveBeenCalledWith(settings);
+  });
+
   it("falls back to the next control of the group when the block was first", async () => {
     const root = panel();
     element(root, "Música");

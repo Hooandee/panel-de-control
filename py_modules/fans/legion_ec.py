@@ -292,6 +292,8 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
         self._reasserts = 0
         self._last_duty: Optional[int] = None
         self._drove = False
+        self._fast_samples = 0
+        self._overspeed = None
         if self._dmi_ok and not self._mapped:
             _log_unmapped(getattr(self._ec, "error", None))
 
@@ -320,13 +322,48 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
     def _read_table(self) -> list:
         return [self._ec.read(GO1_TABLE + i) for i in range(GO1_STEPS)]
 
+    def _before_drive(self) -> bool:
+        self._fast_samples = 0
+        return True
+
+    def _yield_if_fast(self, temp, duty, current) -> bool:
+        # A matching table doesn't prove which step the EC selected. Allow
+        # 40 ticks (~60 s) to spin down, even if the curve moves by a step.
+        cool = temp is not None and 0 < temp <= 50 and duty <= 50
+        if self._fast_samples < 40 or not cool:
+            tracking = (cool and self._last_duty is not None and self._last_duty <= 50
+                        and current == self.table_for(self._last_duty))
+            rpm = self._read_rpm() if tracking else None
+            if rpm is None or not 8500 <= rpm <= 10000:
+                self._fast_samples = 0
+                return False
+            self._fast_samples += 1
+            if self._fast_samples < 40:
+                return False
+            self._overspeed = {"rpm": rpm, "temp_c": temp, "duty": duty, "table": current}
+        self._drive_ok = False
+        released = self._release()
+        if released:
+            self._points = None
+        if self._overspeed.get("released") != released:
+            self._overspeed = {**self._overspeed, "released": released}
+            if journal.active is not None:
+                journal.active.write("WARNING", "fans", "overspeed_release", **self._overspeed)
+        return True
+
     def _apply_once_locked(self) -> bool:
-        duty = self.target_for_temp(self._temp_fn() if self._temp_fn else None)
+        if self._points is None:
+            return False
+        temp = self._temp_fn() if self._temp_fn else None
+        duty = self.target_for_temp(temp)
         if duty is None:
             return False
         table = self.table_for(duty)
         sfnt = self._ec.read(GO1_SFNT)
-        if sfnt == 1 and self._read_table() == table:
+        current = self._read_table() if sfnt == 1 else None
+        if self._yield_if_fast(temp, duty, current):
+            return False
+        if current == table:
             self._drive_ok = True
             self._last_duty = duty
             return True
@@ -366,7 +403,7 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
         if not self._mapped:
             return {"mapped": False, "error": getattr(self._ec, "error", None)}
         return {"mapped": True, "sfnt": self._ec.read(GO1_SFNT), "table": self._read_table(),
-                "duty": self._last_duty, "reasserts": self._reasserts}
+                "duty": self._last_duty, "reasserts": self._reasserts, "overspeed": self._overspeed}
 
 
 class LegionGoRpmReader:

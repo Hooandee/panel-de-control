@@ -89,7 +89,7 @@ def test_real_microsoft_cabinet(tmp_path):
         '3e56c1a0867aa04cbca948b3664fcac5d51275865cd044a45a3fd6ce636ee914')
 
 
-def test_skyrim_compiler_is_the_only_game_files_user_of_the_cabinet():
+def test_native_compiler_is_scoped_to_linux_games_that_require_it():
     catalog = recipe_catalog.skyrim_linux()
     dependency = catalog.dependencies['d3dcompiler47']
     assert dependency.kind == 'game_files'
@@ -98,5 +98,6 @@ def test_skyrim_compiler_is_the_only_game_files_user_of_the_cabinet():
     linux = recipe_catalog.CATALOG_PATH / 'linux'
     users = [path.stem for path in [*(recipe_catalog.CATALOG_PATH / 'games').glob('*.json'), *linux.glob('[0-9]*.json')]
              if 'd3dcompiler47' in json.loads(path.read_text()).get('linux', {}).get('dependencies', [])]
-    assert users == ['489830']
-    assert 'd3dcompiler_47' in json.loads((linux / '489830.json').read_text())['linux']['native_dlls']
+    assert sorted(users) == ['489830', '582010']
+    for appid in users:
+        assert 'd3dcompiler_47' in json.loads((linux / f'{appid}.json').read_text())['linux']['native_dlls']

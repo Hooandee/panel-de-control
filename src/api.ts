@@ -147,6 +147,7 @@ export const resetUiModules = callable<[], { disabled: string[] }>("reset_module
 
 export interface DeviceInfo {
   key: string;
+  selective_paddles?: boolean;
   display_name: string;
   chip: string;
   vendor: string;
@@ -571,6 +572,7 @@ export const applyPowerPreset =
   callable<[watts: number, scope: TdpScope, appid: string | null, boost: PowerPresetBoost | null, contextAppid: string | null], TdpApplyResult>("apply_power_preset");
 
 export interface PowerDraw {
+  game_peak?: { appid: string; watts: number; pl1: number };
   watts: number | null;
   gpu_busy: number | null;
   auto_tdp: boolean;
@@ -876,6 +878,7 @@ export interface BatteryInfo {
 }
 
 export interface ChargeLimit {
+  limit_unconfirmed?: boolean;
   backend: string;
   supported: boolean;
   // false = firmware-controlled on/off cap (no slider — e.g. Lenovo conservation)
@@ -1178,6 +1181,8 @@ export interface RemapButton {
 export interface ControllerConfig {
   // Which resident daemon owns the gamepad (we cooperate with it, never grab).
   manager: "hhd" | "inputplumber" | "none";
+  selective?: boolean;
+  apply_failed?: boolean;
   manager_version: string | null;
   supported: boolean;
   // "remap" = per-button editor (InputPlumber); "settings" = mode/paddles (HHD).
@@ -1554,8 +1559,9 @@ export const getUpscalersGame = callable<[appid: string, hint?: import("./upscal
 export const getUpscalerUserFileCandidates = callable<[dependencyId: string], { folder: string; candidates: import("./upscalers/types").UserFileCandidate[] }>("get_upscaler_user_file_candidates");
 export const addUpscalerUserFile = callable<[appid: string, dependencyId: string, path: string], GameDetail>("add_upscaler_user_file");
 export const removeUpscalerUserFile = callable<[appid: string, dependencyId: string], GameDetail>("remove_upscaler_user_file");
-export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
+export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number; modified?: string }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
 export const addUpscalerMod = callable<[appid: string, path: string, password?: string], GameDetail>("add_upscaler_mod");
+export const setEclipseMod = callable<[appid: string, path: string | null], GameDetail>("set_upscaler_eclipse_mod");
 export const removeUpscalerMod = callable<[appid: string], GameDetail>("remove_upscaler_mod");
 export const setUpscalersExe = callable<[appid: string, exe: string | null], GameDetail>("set_upscalers_exe");
 export const installUpscaler = callable<[appid: string, choice: UpscalerChoice], UpscalerJob>("install_upscaler");
@@ -1581,11 +1587,25 @@ export const setUpscalerImageSettings = callable<[appid: string, values: Upscale
 export const restoreUpscalerImageSettings = callable<[appid: string], UpscalerImageSettings>("restore_upscaler_image_settings");
 export const getUpscalerIni = callable<[appid: string], { sections: IniSection[] }>("get_upscaler_ini");
 export const setUpscalerIni = callable<[appid: string, key: string, value: string], { key: string; value: string }>("set_upscaler_ini");
-export const getUpscalerLive = callable<[appid: string], { result: string; resolution?: { render: number[]; output: number[] } | null; initial_resolution?: { render: number[]; output: number[] } | null; resolution_source?: "initialization_only" | "unavailable"; fg?: boolean | null; fg_toggle?: boolean; fg_provider_state?: "prepared" | "loaded"; fps?: number | null; fallback?: import("./upscalers/types").ScalerFallback | null; xefg_requested_multiplier?: number | null; xefg_max_multiplier?: number | null; xefg_selected_multiplier?: number | null; provider_family?: "fsr" | "dlss" | "xess" | null; provider_name?: "FSR" | "DLSS" | "XeSS" | null; provider_version?: string | null; provider_model?: string | null; provider_source?: "optiscaler_log" | "unavailable"; provider_confidence?: "log_provider" | "family_only" | "unknown" }>("get_upscaler_live");
+export const getUpscalerLive = callable<[appid: string], {
+  result: string;
+  resolution?: { render: number[]; output: number[] } | null;
+  initial_resolution?: { render: number[]; output: number[] } | null;
+  resolution_source?: "initialization_only" | "dispatch" | "unavailable";
+  fg?: boolean | null; fg_toggle?: boolean; fg_provider_state?: "prepared" | "loaded";
+  fps?: number | null; fallback?: import("./upscalers/types").ScalerFallback | null;
+  xefg_requested_multiplier?: number | null; xefg_max_multiplier?: number | null; xefg_selected_multiplier?: number | null;
+  provider_family?: "fsr" | "dlss" | "xess" | "dittosr" | null;
+  provider_name?: "FSR" | "DLSS" | "XeSS" | "DittoSR" | null;
+  provider_version?: string | null; provider_model?: string | null;
+  provider_source?: "optiscaler_log" | "dlss_iv_log" | "dbsz_log" | "dittosr_log" | "unavailable";
+  provider_confidence?: "log_provider" | "family_only" | "unknown";
+}>("get_upscaler_live");
 export interface LsfgProfile { name: string; multiplier: 2 | 3 | 4 | 5 | 6; flow_scale: number; flow_manual?: boolean; manual_scale?: number | null; performance: boolean }
 export interface EngineUpdate { state: "current" | "available" | "updated" | "deferred" | "failed" | "unmanaged"; version: string; available?: string; blocker?: string; code?: string }
 export const refreshFrameGenEngine = callable<[engine: "mako" | "mako5" | "lsfg", apply?: boolean], EngineUpdate>("refresh_framegen_engine");
-export interface LsfgStatus { arm?: boolean; unavailable?: string | null; version?: string | null; installed: boolean; foreign: boolean; foreign_backup?: boolean; cleared?: string[]; lossless: boolean; dll: string | null; profiles: Record<string, LsfgProfile> }
+export interface LsfgStatus { arm?: boolean; unavailable?: string | null; version?: string | null; installed: boolean; foreign: boolean; foreign_backup?: boolean; cleared?: string[]; pending_clear?: string[]; lossless: boolean; dll: string | null; profiles: Record<string, LsfgProfile>; saved_profiles?: Record<string, LsfgProfile> }
+export const confirmLsfgClear = callable<[appid: string], boolean>("confirm_lsfg_clear");
 export const adoptForeignLsfg = callable<[], LsfgStatus>("adopt_foreign_lsfg");
 export const restoreForeignLsfg = callable<[], LsfgStatus>("restore_foreign_lsfg");
 export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] }>("adopt_foreign_upscaler");
@@ -1594,8 +1614,8 @@ export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
 export const installLsfg = callable<[], LsfgStatus>("install_lsfg");
 export const setLsfgGame = callable<[appid: string, config: Partial<LsfgProfile> | null], { env: Record<string, string>; profile: LsfgProfile | null }>("set_lsfg_game");
 export type MakoFgMode = "quality" | "balanced" | "performance" | "extra-performance";
-export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; fg_mode?: MakoFgMode; flow_scale?: number; scaling_enabled?: boolean; scaling_factor?: number; scaling_sharpness?: number; hdr?: boolean; name?: string; mode: "fixed" | "adaptive"; multiplier: 2 | 3 | 4 | 5; target_fps: number; max_multiplier: 2 | 3 | 4 | 5; flow: "quality" | "balanced" | "performance" | "fastest" | "manual"; performance: boolean }
-export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; notice_dismissed?: boolean; v5?: { installed: boolean; ready: boolean; reason: string | null; version: string | null }; profiles: Record<string, MakoProfile> }
+export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; fg_mode?: MakoFgMode; flow_scale?: number; scaling_enabled?: boolean; scaling_factor?: number; scaling_sharpness?: number; shaders_enabled?: boolean; shader_effect?: "vibrance" | "clarity" | "sepia" | "monochrome"; hdr?: boolean; name?: string; mode: "fixed" | "adaptive"; multiplier: 2 | 3 | 4 | 5; target_fps: number; max_multiplier: 2 | 3 | 4 | 5; flow: "quality" | "balanced" | "performance" | "fastest" | "manual"; performance: boolean }
+export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; notice_dismissed?: boolean; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null }; profiles: Record<string, MakoProfile> }
 export const getMakoStatus = callable<[appid?: string], MakoStatus>("get_mako_status");
 export const installMako = callable<[line?: 4 | 5], MakoStatus>("install_mako");
 export const dismissMakoNotice = callable<[], MakoStatus>("dismiss_mako_notice");

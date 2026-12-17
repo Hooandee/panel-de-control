@@ -7,6 +7,7 @@ import re
 import subprocess
 
 from controllers.detect import clean_env, resolve_bin
+from controllers.ip_profile import ZONE_PADDLE_KEYS
 
 SVC = "org.shadowblip.InputPlumber"
 IFACE = "org.shadowblip.Input.CompositeDevice"
@@ -37,7 +38,8 @@ class IpDbus:
     """Drives the active CompositeDevice: read capabilities + current profile,
     load a remap profile, reset to default."""
 
-    def __init__(self, run=_run, event_cb=None):
+    def __init__(self, run=_run, event_cb=None, version=None):
+        self.version = version
         self._run = run
         self._event_cb = event_cb
         self._cached_path = None
@@ -65,6 +67,7 @@ class IpDbus:
             self._last_capabilities,
             key=lambda capability: (
                 not capability.startswith("Gamepad:"),
+                capability not in ZONE_PADDLE_KEYS,
                 capability,
             ),
         )[:_CAPABILITY_LIMIT]

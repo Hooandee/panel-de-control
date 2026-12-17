@@ -30,6 +30,7 @@ function write(path: string, contents = `${basename(path)}\n`): void {
 function fixture({ symlink = false }: { symlink?: boolean } = {}): string {
   const root = workspace();
   write(resolve(root, "dist/index.js"), "plugin bundle\n");
+  write(resolve(root, "dist/windows/steam-theme-host.js"));
   write(resolve(root, "dist/index.js.map"), "/Users/private/source.ts\n");
   write(resolve(root, "assets/private.css"), "body {}\n");
   write(resolve(root, "assets/private.woff2"), "private font\n");
@@ -98,6 +99,7 @@ describe("plugin release payload", () => {
     expect(files(output).some((path) => /(?:^|\/)__pycache__(?:\/|$)|\.(?:pyc|pyo|map)$/.test(path)))
       .toBe(false);
     expect(files(output)).toContain("dist/kiosk/inter.ttf");
+    expect(existsSync(resolve(output, "dist/windows"))).toBe(false);
     expect(files(output).some((path) =>
       /(?:^|\/)(?:themes|theme-packages|\.theme-private)(?:\/|$)/.test(path)
       || (/\.(?:css|otf|ttf|woff2?|zip)$/.test(path) && path !== "dist/kiosk/inter.ttf")

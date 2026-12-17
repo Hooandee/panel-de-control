@@ -48,6 +48,20 @@ def library(steam, request):
     return home
 
 
+def test_ea_shortcuts_require_a_local_install_and_resolve_windows(library, steam, fake_catalog, proc):
+    # The launcher is a Linux script even for EA's Windows games.
+    launcher = library / LAUNCHER
+    exe = _write(library / "Games/unifideck/ea/Game/Game.exe", b"MZ" + bytes(64))
+    _write(library / ".local/share/unifideck/games.map", f"ea:Origin.OFR.1={exe}\t{exe.parent}\t-1\n")
+    entries = [{"appid": 2**32-i, "name": f"EA {i}", "exe": f'"{launcher}"',
+                "start": f'"{launcher.parent}"', "opts": f"ea:Origin.OFR.{i}"} for i in (1, 2)]
+    _write(library / ".local/share/Steam/userdata/123/config/shortcuts.vdf", _vdf(entries))
+    result = _service(steam, fake_catalog, proc).compatibility(["4294967295", "4294967294"])
+    assert result["4294967294"]["unavailable"] == "unifideck_not_installed"
+    assert result["4294967295"]["native"] is False
+    assert not result["4294967295"].get("unavailable")
+
+
 def test_an_unifideck_library_is_sorted_into_what_panel_can_act_on(library, steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     result = service.compatibility([str(row) for row in (3927458460, 3778260273, 3223286528, 2827650483, 4262835099, 3058439269)])

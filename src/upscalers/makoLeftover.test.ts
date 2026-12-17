@@ -25,6 +25,17 @@ it.each(["", "-panel"] as const)("adopts and removes only Panel's Mako options i
   expect(removed.value).toBe("MANGOHUD=1 %command% -dx12");
 });
 
+it.each(["", "-panel"] as const)("recovers a lost Heroic receipt only for the confirmed profile wrapper %s", slot => {
+  const expected = ownLaunch("2627674104", slot);
+  expected.wrappers = [expected.env.MAKO_CONFIG.replace("conf.toml", "mako-launch")];
+  const original = "MANGOHUD=1 %command% --no-gui";
+  const launch = planLaunchOverlay(original, expected)!.value;
+  const recovered = adoptedMakoReceipt(launch, "2627674104", expected);
+  expect(planLaunchOverlay(launch, {}, recovered)?.value).toBe(original);
+  expect(adoptedMakoReceipt(launch, "2627674104", {})).toBeNull();
+  expect(adoptedMakoReceipt(launch, "2627674104", ownLaunch("2627674104", slot))).toBeNull();
+});
+
 it("does not adopt another game's profile or a third-party Mako wrapper", () => {
   const desired = ownLaunch("2050650");
   const otherGame = planLaunchOverlay("%command%", ownLaunch("2050651"))!.value;
@@ -60,6 +71,17 @@ it("only counts Mako that Panel did not add as a leftover", () => {
     ...ours, wrappers: { before: [], applied: ["gamemoderun"], added: ["gamemoderun"] },
   })).toBe(true);
   expect(hasMakoLeftover("%command%", null)).toBe(false);
+});
+
+it("adopts only Panel de Control's shader variables with its Mako profile", () => {
+  const expected = {
+    env: { ...ownLaunch("1").env, VKBASALT_CONFIG_FILE: "/home/deck/.config/panel-de-control/mako/1/vkBasalt.conf", ENABLE_VKBASALT: "1", VKBASALT_CONFIG_RELOAD: "1" },
+    wrappers: ["/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch"],
+  };
+  const launch = planLaunchOverlay("%command%", expected)!.value;
+  expect(adoptedMakoReceipt(launch, "1", expected)?.env.map(entry => entry.name)).toContain("VKBASALT_CONFIG_FILE");
+  expect(adoptedMakoReceipt(launch.replace("vkBasalt.conf", "foreign.conf"), "1", expected)).toBeNull();
+  expect(adoptedMakoReceipt(launch, "1", {})?.env.map(entry => entry.name)).not.toContain("ENABLE_VKBASALT");
 });
 
 it("shows the earlier-setup notice for an external HDR wrapper even when Mako is not picked", () => {

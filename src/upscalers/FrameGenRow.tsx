@@ -3,7 +3,7 @@ import { GiPlasticDuck, GiSharkFin } from "react-icons/gi";
 import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-icons/lu";
 
 import {
-  refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
+  refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, confirmLsfgClear, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
   dismissMakoNotice, getMakoRuntime, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
@@ -267,12 +267,15 @@ export const FrameGenRow: FC<{
 
   const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false) => {
     restartToken.current += 1;
+    if (next?.engine === 5 && next.shaders_enabled && !mako?.v5?.shaders_ready) setMako(await installMako(5));
     const patch = next ? {
-      enabled: true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
+      enabled: next.enabled ?? true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
       max_multiplier: next.max_multiplier, flow: next.flow, performance: next.performance,
       ...(next.fg_mode ? { fg_mode: next.fg_mode } : {}), ...(next.flow_scale !== undefined ? { flow_scale: next.flow_scale } : {}),
       ...(next.hdr !== undefined ? { hdr: next.hdr } : {}),
-    } : { enabled: false };
+      shaders_enabled: next.engine === 5 && !!next.shaders_enabled,
+      ...(next.shader_effect ? { shader_effect: next.shader_effect } : {}),
+    } : { enabled: false, ...(makoProfile?.shaders_enabled ? { shaders_enabled: false } : {}) };
     const before = storedMako;
     const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim, reclaim);
     restartCheck.current = next && gameRunning ? { before, saved } : null;
@@ -340,8 +343,9 @@ export const FrameGenRow: FC<{
   ];
   const enableLossless = async (ready: LsfgStatus | null) => {
     if (!ready?.installed) setStatus(await installLsfg());
+    const settings = ready?.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
-      { apply: () => saveLsfg({ multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true }), restore: () => saveLsfg(profile) },
+      { apply: () => saveLsfg(settings), restore: () => saveLsfg(profile) },
       ...retireOther("lsfg"),
     ]);
     onOptiscaler("off", null);
@@ -408,7 +412,7 @@ export const FrameGenRow: FC<{
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;
   const needBranch = current === "lsfg" && !!status && !status.arm && status.lossless && !status.dll;
-  const foreignBackup = !!status && !status.foreign && !!status.foreign_backup;
+  const foreignBackup = !!status?.foreign_backup || !!status?.pending_clear?.length;
   const showControls = !!mako || !!offer.own || !!installedRoute || offer.options.length > 0 || !!profile || !!status?.foreign || foreignBackup || needBranch || lsfgUnavailable;
 
   const optionLabel = (label: string, icon?: ReactNode) => (
@@ -451,7 +455,10 @@ export const FrameGenRow: FC<{
               : fgAddonRoute(current) ? <ExperimentalBadge>{t("up.fg.beta")}</ExperimentalBadge> : undefined}
           /></div>
         )}
-        {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr} profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
+        {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr}
+          shadersSupported={!!mako?.supported && /^5\.(?:[5-9]|[1-9]\d+)\./.test(mako.v5?.version ?? "")}
+          shaderInstallBlocked={gameRunning}
+          profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
         {isMako && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
         {current === "mako" && !mako?.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
         {isMako && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}
@@ -520,7 +527,7 @@ export const FrameGenRow: FC<{
         {current === "lsfg" && status?.foreign && (
           <>
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg.foreign")}</Notice>
-            <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
+            {!status.foreign_backup && <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>}
           </>
         )}
         {showUpdate && (
@@ -555,9 +562,15 @@ export const FrameGenRow: FC<{
 };
 
 async function clearLsfgLaunch(appids: string[]) {
+  let failed = false;
   for (const id of appids) {
     const live = Number(id);
-    const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff });
-    if (!result.ok) throw new Error("launch_failed");
+    try {
+      const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff });
+      if (!result.ok || result.pending || !await confirmLsfgClear(id)) failed = true;
+    } catch {
+      failed = true;
+    }
   }
+  if (failed) throw new Error("launch_failed");
 }

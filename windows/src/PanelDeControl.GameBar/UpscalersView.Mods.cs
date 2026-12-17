@@ -48,7 +48,12 @@ public sealed partial class UpscalersView
         var mod = detail?.Mod;
         var blocked = mod is { Blocked: true };
         var present = mod is { Removed: not true, Blocked: not true } ? mod : null;
-        var needed = UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
+        var sparking = UpscalerModNeed.Sparking(detail);
+        if (sparking)
+        {
+            idle = idle && detail!.Game.Running != true && !detail.Game.Updating && detail.Install is null;
+        }
+        var needed = sparking || UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
         var modGame = UpscalerModNeed.Known(detail) || mod is not null;
         var card = needed || mod is not null;
         var modParent = card ? modHost : sourcesPanel;
@@ -97,6 +102,15 @@ public sealed partial class UpscalersView
             caption = lockedFile is { } file ? ShortName(file.Filename) : null;
         }
 
+        if (sparking)
+        {
+            caption = null;
+            if (present is not null)
+            {
+                state = Localized(present.Applied ? "UpscalersStateInstalled" : "UpscalersStatusBroken");
+            }
+            if (detail.LaunchPending == true) state = Localized("UpscalersSteamPending");
+        }
         var (border, rows) = BuildCard(modName is null ? Localized("UpscalersModTitle") : string.Format(Localized("UpscalersModNamed"), modName), state, caption);
         if (locked)
         {
@@ -133,16 +147,21 @@ public sealed partial class UpscalersView
 
         if (present is null && PageOf(UpscalerModNeed.Download(detail)) is { } page)
         {
-            rows.Children.Add(DownloadButton(page));
+            var download = DownloadButton(page, ModKey);
+            download.IsEnabled = idle;
+            rows.Children.Add(download);
         }
 
         var browse = new Button { IsEnabled = idle };
         PrepareText(browse, Localized(present is null ? "UpscalersBrowse" : "UpscalersUserFileChange"), (_, _) => Browse(ModKey));
-        rows.Children.Add(browse);
+        if (!sparking || present is null)
+        {
+            rows.Children.Add(browse);
+        }
         if (present is not null)
         {
             var remove = new Button { IsEnabled = idle };
-            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(ModKey, client.RemoveModAsync(selectedAppId!, Experimental)));
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(ModKey, client.RemoveModAsync(selectedAppId!, Experimental), removing: true));
             remove.Style = Resource<Style>("PdcFormDangerButtonStyle");
             rows.Children.Add(remove);
         }
@@ -173,6 +192,8 @@ public sealed partial class UpscalersView
     /// <summary>Looks in Downloads for the one file the game asks for; runs whenever the game is loaded or refreshed.</summary>
     private async void RefreshSuggestions(string appId)
     {
+        var generation = selectionGeneration;
+        var current = detail;
         var keys = new System.Collections.Generic.List<string>();
         if (UpscalerModNeed.Missing(detail))
         {
@@ -185,7 +206,7 @@ public sealed partial class UpscalersView
         foreach (var key in keys)
         {
             var response = await client.SuggestFileAsync(appId, key == ModKey ? null : key);
-            if (appId != selectedAppId)
+            if (appId != selectedAppId || generation != selectionGeneration || current != detail)
             {
                 return;
             }
@@ -234,6 +255,8 @@ public sealed partial class UpscalersView
 
     private void ClearModAttempt()
     {
+        downloadGeneration++;
+        suggestions.Clear();
         passwordBox.Visibility = Visibility.Collapsed;
         passwordBox.Password = string.Empty;
         lockedFile = null;
@@ -285,20 +308,23 @@ public sealed partial class UpscalersView
 
     private string? PasswordText() => passwordBox.Visibility == Visibility.Visible && passwordBox.Password.Length > 0 ? passwordBox.Password : null;
 
-    private async void SourceCall(string key, System.Threading.Tasks.Task<UpscalersResponse> call)
+    private async void SourceCall(string key, System.Threading.Tasks.Task<UpscalersResponse> call, bool removing = false)
     {
         if (selectedAppId is not { } appId || gameBusy)
         {
             return;
         }
 
+        downloadGeneration++;
+        var generation = selectionGeneration;
         sourceError = null;
         gameBusy = true;
         UpdateActionState();
         var response = await call;
         gameBusy = false;
-        if (appId != selectedAppId)
+        if (appId != selectedAppId || generation != selectionGeneration)
         {
+            UpdateActionState();
             return;
         }
 
@@ -315,8 +341,15 @@ public sealed partial class UpscalersView
             passwordBox.Visibility = Visibility.Collapsed;
             passwordBox.Password = string.Empty;
             lockedFile = null;
-            ShowResult(Localized("UpscalersApplied"), true);
             RenderView();
+            if (!removing && !jobRunning && !loadingGame && !settingsBusy
+                && UpscalerModNeed.Activation(game, selectedBuild, selectedQuality, selectedModel, selectedRoute, Experimental, AntiCheatConfirmed()) is { } request)
+            {
+                await RunActionAsync(request);
+                return;
+            }
+            ShowResult(Localized(game.LaunchPending == true ? "UpscalersSteamPending" : "UpscalersApplied"), game.LaunchPending != true);
+            RefreshSuggestions(appId);
             return;
         }
 

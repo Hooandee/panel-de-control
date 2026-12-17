@@ -47,7 +47,7 @@ _STRICT_RYZENADJ_KEYS = _RYZENADJ_ONLY_KEYS - {"gpd_win_mini_2025"}
 # Zotac keeps its own unconfirmed-write fallback.
 _UNREADABLE_RYZENADJ_YIELDS = (
     _STRICT_RYZENADJ_KEYS - {"zotac_gaming_zone"}
-) | {"onexplayer_apex"}
+) | {"onexplayer_apex", "onexplayer_f1pro"}
 
 
 def _runtime_lock_path(root, name):
@@ -246,8 +246,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
 
     # Generic-AMD fallbacks, appended after every device-specific path: ryzenadj
     # first, then the acpi_call ALIB path when ryzenadj is absent.
-    amd_tail = [ryzenadj, alib]
-
     key = device.key
     # Unconfirmed ryzenadj writes were measured to hold the limit; ALIB let an Apex overshoot.
     unreadable_tail = (
@@ -255,6 +253,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         if key in _UNREADABLE_RYZENADJ_YIELDS and ryzenadj_unverified is not None
         else []
     )
+    amd_tail = [ryzenadj, *(unreadable_tail or [alib])]
     if getattr(device, "arch", "x86") == "arm":
         return [arm_levels]
     if key == "desktop_pc":
@@ -376,11 +375,14 @@ def select_backend(device, root="/", ryzenadj_resolve=None, os_id=None,
 
     def ryzenadj_unverified():
         kwargs = {"resolve": ryzenadj_resolve} if ryzenadj_resolve is not None else {}
+        # F1 Pro already accepts manual charger requests on this write path.
+        # Only the verification source changes; Auto stays within the profile.
+        f1pro = device.key == "onexplayer_f1pro"
         backend = RyzenadjBackend(
             fallback,
             write_max=fallback.max_w,
-            write_max_ac=fallback.max_ac_w,
-            write_temp_limit=False,
+            write_max_ac=charger_write_max(device) if f1pro else fallback.max_ac_w,
+            write_temp_limit=f1pro,
             safety_lock_path=_runtime_lock_path(
                 root,
                 f"ryzenadj-unverified-{device.key}.lock",

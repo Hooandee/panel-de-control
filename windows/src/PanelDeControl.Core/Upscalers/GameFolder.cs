@@ -108,6 +108,11 @@ public static class GameFolder
                     dllTargets.Add(relative);
                 }
 
+                if (lower == "start_protected_game.exe")
+                {
+                    antiCheat = true;
+                    continue;
+                }
                 if (AntiCheatMarkers.Any(marker => lower.Contains(marker)))
                 {
                     antiCheat = true;

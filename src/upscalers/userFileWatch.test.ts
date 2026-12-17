@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ getUpscalerUserFileCandidates: vi.fn(), addUpscalerUserFile: vi.fn() }));
@@ -33,6 +34,41 @@ it("opens the exact file page and adopts only the archive that arrives afterward
   expect(watchingFor("2050650", file.id)).toBe(false);
   expect(takePendingReinstall("2050650")).toBe(true);
   expect(takePendingReinstall("2050650")).toBe(false);
+});
+
+it("does not open the browser if the wait was cancelled during the first scan", async () => {
+  api.getUpscalerUserFileCandidates.mockResolvedValueOnce({ folder: "/d", candidates: [] });
+  const opening = downloadUserFile("2050650", file);
+  cancelUserFileWatch();
+  await opening;
+  expect(ui.Navigation.NavigateToExternalWeb).not.toHaveBeenCalled();
+  expect(watchingFor("2050650", file.id)).toBe(false);
+});
+
+it("refreshes without activating when the import completes after cancellation", async () => {
+  api.getUpscalerUserFileCandidates.mockResolvedValueOnce({ candidates: [] }).mockResolvedValue({ candidates: [fresh] });
+  api.addUpscalerUserFile.mockImplementationOnce(async () => {
+    cancelUserFileWatch();
+    return { appid: "2050650", install: {} };
+  });
+  const ready = vi.fn();
+  const events: string[] = [];
+  const unsubscribe = onUserFileWatch(event => events.push(event.type));
+  await downloadUserFile("2050650", file, ready);
+  await vi.advanceTimersByTimeAsync(3000);
+  unsubscribe();
+  expect(events).toEqual(["watching", "stopped", "refresh"]);
+  expect(ready).not.toHaveBeenCalled();
+  expect(takePendingReinstall("2050650")).toBe(false);
+});
+
+it("does not adopt an old archive when the initial scan fails", async () => {
+  api.getUpscalerUserFileCandidates.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ folder: "/d", candidates: [old] });
+  await downloadUserFile("2050650", file);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(api.addUpscalerUserFile).not.toHaveBeenCalled();
+  expect(watchingFor("2050650", file.id)).toBe(false);
 });
 
 it("gives up after a while and can be cancelled", async () => {

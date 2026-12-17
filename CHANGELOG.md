@@ -1,5 +1,485 @@
 # Changelog
 
+## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
+
+
+### Español
+
+#### Cinco juegos con soporte nuevo en Escaladores
+
+* Monster Hunter: World ya admite FSR 4.1.2. Puedes reparar una instalación anterior sin perder tus ajustes.
+* Digimon Story Time Stranger ya admite FSR 4.1.2 y permite ajustar la calidad en partida.
+* En Grand Theft Auto IV: The Complete Edition puedes usar FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader ya admite FSR 4.1.2 Lite.
+* En DRAGON BALL: Sparking! ZERO puedes usar FSR 4 y generación de frames.
+* En GTA IV y Sparking! ZERO, Panel de Control añade y retira los parámetros de Steam automáticamente sin tocar los tuyos.
+
+#### Cuatro juegos revisados en partida
+
+* En Elden Ring se probaron FSR 4.1.2 Lite y la generación de frames ×2 en modo sin conexión.
+* Red Dead Redemption 2 ya no combina FSR 2 con Vulkan al reinstalar. Se probó FSR 4.1.2 Lite con Mako ×2.
+* Se probó el escalado de Resident Evil 4 Remake. En Windows verás un aviso si faltan archivos.
+* En Horizon Zero Dawn Complete Edition se probó DittoSR 0.7.1, sin generación de frames.
+
+#### Escaladores y biblioteca
+
+* En Decky, ocho mods de rendimiento y escalado se instalan directamente desde Escaladores.
+* El menú del juego en Steam da acceso a Escaladores y Parámetros de lanzamiento aunque no aparezca Jugar.
+* En SteamOS puedes elegir el Proton probado con tu juego y volver al automático incluso después de una actualización.
+* Ya puedes elegir DittoSR 0.7.1 en OptiScaler. El indicador ya no lo confunde con FSR.
+* El indicador muestra el escalador en uso y ya no arrastra el modelo de la partida anterior.
+* Las Radeon RX 9000 dan prioridad a FSR 4.1.2 FP8. También puedes elegir INT8.
+* Con Mako 5.5 en Linux puedes elegir Vibrancia, Claridad, Sepia o Blanco y negro para cada juego.
+* Mako 5 puede usar el perfil del juego al abrirlo desde Heroic instalado como Flatpak.
+* Lossless Scaling recuerda tus ajustes por juego aunque vuelvas a usar otra herramienta.
+* Si falla la importación de ajustes de Lossless Scaling, se recuperan los archivos originales.
+* Tus parámetros de lanzamiento se conservan aunque Steam no responda.
+* En Linux se revisó la detección de AppImage. Unifideck ya no muestra juegos de EA sin instalar como juegos nativos.
+* En Windows aparecen los juegos de Xbox registrados y los accesos externos de Steam. Los parámetros largos ya no ocultan otros juegos.
+* En Windows se comprueban los archivos de DBSZ y se evitan cambios en copias protegidas o difíciles de distinguir.
+* En Halo, el lanzador antitrampas ya no se ofrece como ejecutable para instalar el escalador.
+
+#### Mandos, pantalla y temas
+
+* En Steam Deck puedes asignar capturas o teclas a L4, L5, R4 y R5 por juego o para todos. Steam Input mantiene sus asignaciones.
+* Los atajos de Steam Deck siguen funcionando aunque el mando tarde en aparecer al arrancar.
+* En ZOTAC ZONE vuelve a funcionar el botón trasero izquierdo sin cambiar la asignación del derecho.
+* En Legion Go 2 con SteamOS, Panel de Control intenta recuperar el mando si no aparece al arrancar.
+* Si activaste el HDR solo para un juego, al salir vuelves a SDR aunque la pantalla tarde en responder.
+* Si Steam ofrece brillo adaptativo, puedes desactivarlo junto al control de brillo para conservar el nivel manual al reiniciar.
+* Si ajustas el brillo mientras se enciende la pantalla en Modo Descarga, se respeta el nuevo nivel durante esa sesión.
+* La opción seleccionada en el menú rápido ya no queda fuera de la pantalla al cargar otras tarjetas.
+* Corregida la pantalla negra al volver al menú rápido tras activar Duo. En Duo 0.9.0, personalizar Inicio ya no lo recarga.
+* Si desaparece el minirreproductor flotante de Ambiente, el mando vuelve a controlar Steam y la reproducción continúa.
+* Si ves dos indicadores de rendimiento, puedes quitar MangoHud solo de ese juego sin perder los demás parámetros.
+* La Game Bar aclara que los temas cambian el teclado de Steam, no el de Windows.
+
+#### Ventiladores, consumo y batería
+
+* Cada punto de la curva del ventilador se mueve por separado, incluso si hay varios superpuestos.
+* Si conectas una gráfica AMD externa, el monitor y la curva usan la temperatura de la portátil cuando pueden distinguir ambas GPU.
+* En Steam Deck, SteamOS recupera el control si el ventilador pasa seis segundos parado cuando debería girar.
+* En la Legion Go original, el sistema recupera el control si el ventilador sigue a altas revoluciones con la consola fría.
+* Al desactivar o desinstalar Panel de Control, lo primero es devolver al sistema el control de los ventiladores y la potencia.
+* Con TDP manual, Boost muestra el pico de consumo de la partida y el límite sostenido de ese momento en equipos compatibles.
+* En OneXFly F1 Pro, Auto-TDP puede usar el consumo medido de la APU si al arrancar no se pueden leer los límites de potencia.
+* En equipos Snapdragon puedes borrar el límite de carga guardado si el sistema deja de reconocerlo.
+* Los informes incluyen más datos sobre brillo, HDR, ventiladores y cierres de Steam, incluso después de reiniciar.
+
+### English
+
+#### Five games added to Upscalers
+
+* Monster Hunter: World now supports FSR 4.1.2. You can repair an older install without losing your settings.
+* Digimon Story Time Stranger now supports FSR 4.1.2 and in-game quality settings.
+* Grand Theft Auto IV: The Complete Edition now supports FSR 4.1.2 with Vulkan.
+* Warhammer 40,000: Rogue Trader now supports FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO supports FSR 4 and frame generation.
+* For GTA IV and Sparking! ZERO, Panel de Control automatically adds and removes the Steam launch options it needs without changing yours.
+
+#### Four games retested in gameplay
+
+* Elden Ring was tested offline with FSR 4.1.2 Lite and ×2 frame generation.
+* After a reinstall, Panel de Control no longer enables FSR 2 over Vulkan in Red Dead Redemption 2. FSR 4.1.2 Lite was tested with Mako ×2.
+* Resident Evil 4 Remake upscaling was tested. On Windows, Panel de Control flags missing files.
+* Horizon Zero Dawn Complete Edition was tested with DittoSR 0.7.1 without frame generation.
+
+#### Upscalers and Library
+
+* On Decky, eight performance and upscaling mods can now be installed directly from Upscalers.
+* You can open Upscalers and Launch Options from the Steam game menu even when Play is missing.
+* On SteamOS, you can choose the Proton version tested with your game and switch back to automatic even after an update.
+* DittoSR 0.7.1 is available in OptiScaler. The indicator no longer mistakes it for FSR.
+* The indicator shows the upscaler in use and no longer carries over the previous session’s model.
+* Radeon RX 9000 cards default to FSR 4.1.2 FP8. INT8 is still available.
+* With Mako 5.5 on Linux, you can choose Vibrance, Clarity, Sepia or Black and white per game.
+* Mako 5 can use your game profile when you launch a game through the Flatpak version of Heroic.
+* Lossless Scaling remembers your settings for each game even if you switch back to another tool.
+* If importing Lossless Scaling settings fails, the original files are restored.
+* Your launch options are kept even if Steam doesn’t respond.
+* AppImage detection was checked on Linux. Uninstalled EA games from Unifideck no longer appear as native games.
+* Windows now lists registered Xbox games and non-Steam shortcuts. Long launch options no longer hide other games.
+* On Windows, Panel de Control checks DBSZ files and skips protected installs or copies it can’t tell apart.
+* In Halo, the anti-cheat launcher is no longer offered as a target for upscaler installation.
+
+#### Controllers, display and themes
+
+* On Steam Deck, you can assign screenshots or keys to L4, L5, R4 and R5 globally or per game. Steam Input keeps its bindings.
+* Steam Deck shortcuts work even if the controller takes a while to appear at startup.
+* On ZOTAC ZONE, the left rear button works again without changing the right button’s binding.
+* On Legion Go 2 with SteamOS, Panel de Control tries to reconnect the controller if it’s missing at startup.
+* If HDR was enabled just for a game, quitting restores SDR even when the display responds slowly.
+* If Steam offers adaptive brightness, you can turn it off next to the brightness slider to keep your manual level after a restart.
+* Adjusting brightness as the screen wakes in Download Mode keeps the new level for that session.
+* The selected Quick Access option stays in view as other cards load.
+* Fixed a black screen when returning to Quick Access after enabling Duo. Customizing Home in Duo 0.9.0 no longer reloads it.
+* If the floating Ambient mini player disappears, Steam regains controller input and playback continues.
+* If you see two performance overlays, you can remove MangoHud for that game without losing other launch options.
+* Game Bar now makes it clear that keyboard themes apply to Steam, not Windows.
+
+#### Fans, power and battery
+
+* You can drag fan curve points individually, even when they overlap.
+* With an external AMD GPU connected, the monitor and fan curve use the handheld’s temperature when the GPUs can be told apart.
+* On Steam Deck, SteamOS takes over if the fan stays idle for six seconds when it should be spinning.
+* On the original Legion Go, the system takes over if the fan keeps racing while the device is cool.
+* When you disable or uninstall Panel de Control, fan and power control return to the system first.
+* With manual TDP on supported devices, Boost shows peak in-game power and the sustained limit at that moment.
+* On OneXFly F1 Pro, Auto-TDP can use measured APU power if the power limits can’t be read at startup.
+* On Snapdragon devices, you can clear a saved charge limit if the system stops recognizing it.
+* Reports include more details on brightness, HDR, fans and Steam crashes, even after a restart.
+
+### Italiano
+
+#### Cinque nuovi giochi nella sezione degli upscaler
+
+* Monster Hunter: World supporta FSR 4.1.2. Puoi riparare una vecchia installazione senza perdere le impostazioni.
+* Digimon Story Time Stranger supporta FSR 4.1.2 e permette di regolare la qualità in partita.
+* In Grand Theft Auto IV: The Complete Edition puoi usare FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader supporta FSR 4.1.2 Lite.
+* In DRAGON BALL: Sparking! ZERO puoi usare FSR 4 e la generazione dei fotogrammi.
+* Per GTA IV e Sparking! ZERO, Panel de Control aggiunge e rimuove automaticamente le opzioni di avvio di Steam senza toccare le tue.
+
+#### Quattro giochi riprovati durante una partita
+
+* In Elden Ring sono stati provati FSR 4.1.2 Lite e la generazione dei fotogrammi ×2 offline.
+* Dopo una reinstallazione di Red Dead Redemption 2, Panel de Control non attiva più FSR 2 con Vulkan. FSR 4.1.2 Lite è stato provato con Mako ×2.
+* L’upscaling di Resident Evil 4 Remake è stato provato. Su Windows un avviso segnala eventuali file mancanti.
+* Horizon Zero Dawn Complete Edition è stato provato con DittoSR 0.7.1 senza generazione dei fotogrammi.
+
+#### Upscaler e libreria
+
+* Su Decky puoi installare otto mod per prestazioni e upscaling direttamente dalla sezione degli upscaler.
+* Dal menu del gioco su Steam puoi aprire gli upscaler e le opzioni di avvio anche se manca Gioca.
+* Su SteamOS puoi scegliere il Proton provato con il gioco e tornare alla selezione automatica anche dopo un aggiornamento.
+* DittoSR 0.7.1 è disponibile in OptiScaler. L’indicatore non lo confonde più con FSR.
+* L’indicatore mostra l’upscaler in uso e non conserva più il modello della partita precedente.
+* Sulle Radeon RX 9000 ha la precedenza FSR 4.1.2 FP8. Puoi scegliere anche INT8.
+* Con Mako 5.5 su Linux puoi scegliere Vividezza, Chiarezza, Seppia o Bianco e nero per ogni gioco.
+* Mako 5 può usare il profilo del gioco quando lo avvii da Heroic installato tramite Flatpak.
+* Lossless Scaling ricorda le impostazioni di ogni gioco anche se torni a usare un altro strumento.
+* Se l’importazione delle impostazioni di Lossless Scaling fallisce, vengono ripristinati i file originali.
+* Le opzioni di avvio restano salvate anche se Steam non risponde.
+* Su Linux è stato verificato il rilevamento delle AppImage. I giochi EA non installati di Unifideck non compaiono più come giochi nativi.
+* Su Windows compaiono i giochi Xbox registrati e i collegamenti non Steam. Le opzioni di avvio lunghe non nascondono più altri giochi.
+* Su Windows, Panel de Control verifica i file di DBSZ e non modifica le copie protette o indistinguibili.
+* In Halo, il programma di avvio anti-cheat non viene più proposto come eseguibile per installare l’upscaler.
+
+#### Controller, schermo e temi
+
+* Su Steam Deck puoi assegnare screenshot o tasti a L4, L5, R4 e R5 per uno o tutti i giochi. Steam Input mantiene le sue assegnazioni.
+* Le scorciatoie di Steam Deck funzionano anche se il controller tarda a comparire all’avvio.
+* Su ZOTAC ZONE il pulsante posteriore sinistro funziona di nuovo senza cambiare la funzione del destro.
+* Su Legion Go 2 con SteamOS, Panel de Control prova a ricollegare il controller se non compare all’avvio.
+* Se hai attivato l’HDR solo per un gioco, all’uscita torni a SDR anche se lo schermo tarda a rispondere.
+* Se Steam offre la luminosità adattiva, puoi disattivarla accanto al cursore della luminosità per mantenere il livello manuale dopo il riavvio.
+* Se regoli la luminosità mentre lo schermo si riaccende in modalità download, il nuovo livello rimane per tutta la sessione.
+* La voce selezionata nel menu rapido resta visibile mentre si caricano le altre schede.
+* Risolto lo schermo nero al ritorno nel menu rapido dopo aver attivato Duo. Con Duo 0.9.0 la personalizzazione non ricarica più la schermata iniziale.
+* Se il mini lettore mobile scompare, il controller torna a comandare Steam e la riproduzione continua.
+* Se vedi due indicatori delle prestazioni, puoi togliere MangoHud solo da quel gioco senza perdere le altre opzioni di avvio.
+* La Game Bar chiarisce che i temi cambiano la tastiera di Steam, non quella di Windows.
+
+#### Ventole, consumi e batteria
+
+* Puoi spostare i punti della curva della ventola uno alla volta, anche se si sovrappongono.
+* Con una GPU AMD esterna, il monitor e la curva usano la temperatura del dispositivo portatile se le due GPU sono distinguibili.
+* Su Steam Deck, SteamOS riprende il controllo se la ventola resta ferma per sei secondi quando dovrebbe girare.
+* Sulla prima Legion Go, il sistema riprende il controllo se la ventola resta ad alti giri con la console fredda.
+* Quando disattivi o disinstalli Panel de Control, il sistema riprende subito il controllo delle ventole e della potenza.
+* Con TDP manuale sui dispositivi compatibili, Boost mostra il picco di consumo in gioco e il limite sostenuto in quel momento.
+* Su OneXFly F1 Pro, Auto-TDP può usare il consumo misurato dell’APU se all’avvio non è possibile leggere i limiti di potenza.
+* Sui dispositivi Snapdragon puoi cancellare il limite di carica salvato se il sistema non lo riconosce più.
+* Le segnalazioni includono più dettagli su luminosità, HDR, ventole e arresti di Steam, anche dopo un riavvio.
+
+### Deutsch
+
+#### Fünf neue Spiele für Upscaler
+
+* Monster Hunter: World unterstützt FSR 4.1.2. Bei einer Reparatur bleiben deine Einstellungen erhalten.
+* Digimon Story Time Stranger unterstützt FSR 4.1.2. Die Qualität lässt sich im Spiel ändern.
+* In Grand Theft Auto IV: The Complete Edition kannst du FSR 4.1.2 mit Vulkan nutzen.
+* Warhammer 40,000: Rogue Trader unterstützt jetzt FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO unterstützt FSR 4 und Frame-Generierung.
+* Für GTA IV und Sparking! ZERO fügt Panel de Control die nötigen Steam-Startoptionen automatisch hinzu und entfernt sie wieder. Deine eigenen bleiben erhalten.
+
+#### Vier Spiele erneut im Spielbetrieb getestet
+
+* Elden Ring wurde offline mit FSR 4.1.2 Lite und zweifacher Frame-Generierung getestet.
+* Nach einer Neuinstallation von Red Dead Redemption 2 aktiviert Panel de Control FSR 2 nicht mehr unter Vulkan. Getestet wurde FSR 4.1.2 Lite mit Mako ×2.
+* Das Upscaling in Resident Evil 4 Remake wurde getestet. Unter Windows erscheint ein Hinweis, wenn Dateien fehlen.
+* Horizon Zero Dawn Complete Edition wurde mit DittoSR 0.7.1 ohne Frame-Generierung getestet.
+
+#### Upscaler und Bibliothek
+
+* Unter Decky lassen sich acht Leistungs- und Upscaling-Mods direkt im Upscaler-Menü installieren.
+* Das Steam-Spielmenü bietet Upscaler und Startoptionen auch dann an, wenn Spielen fehlt.
+* Unter SteamOS kannst du die getestete Proton-Version wählen und auch nach einem Spielupdate zur Automatik zurückkehren.
+* DittoSR 0.7.1 ist in OptiScaler verfügbar. Die Anzeige verwechselt es nicht mehr mit FSR.
+* Die Anzeige zeigt den aktiven Upscaler und übernimmt nicht mehr das Modell der letzten Partie.
+* Auf Radeon RX 9000 hat FSR 4.1.2 FP8 Vorrang. INT8 bleibt verfügbar.
+* Mit Mako 5.5 unter Linux kannst du für jedes Spiel Lebendigkeit, Klarheit, Sepia oder Schwarzweiß wählen.
+* Mako 5 kann dein Spielprofil auch beim Start über die Flatpak-Version von Heroic verwenden.
+* Lossless Scaling behält deine Einstellungen pro Spiel, auch wenn du wieder ein anderes Tool nutzt.
+* Scheitert der Import der Einstellungen für Lossless Scaling, werden die Originaldateien wiederhergestellt.
+* Deine Startoptionen bleiben erhalten, auch wenn Steam nicht antwortet.
+* Unter Linux wurde die AppImage-Erkennung geprüft. Nicht installierte EA-Spiele aus Unifideck erscheinen nicht mehr als native Spiele.
+* Unter Windows erscheinen registrierte Xbox-Spiele und Steam-fremde Verknüpfungen. Lange Startoptionen blenden keine Spiele mehr aus.
+* Unter Windows prüft Panel de Control die DBSZ-Dateien und überspringt geschützte oder nicht eindeutig erkennbare Kopien.
+* In Halo wird der Anti-Cheat-Launcher nicht mehr als Ziel für die Upscaler-Installation angeboten.
+
+#### Controller, Anzeige und Designs
+
+* Auf dem Steam Deck kannst du L4, L5, R4 und R5 global oder pro Spiel mit Screenshots oder Tasten belegen. Die Steam-Input-Belegung bleibt erhalten.
+* Steam-Deck-Kurzbefehle funktionieren auch bei später Controller-Erkennung zum Start.
+* Auf der ZOTAC ZONE funktioniert die linke Rücktaste wieder. Die rechte behält ihre Belegung.
+* Auf der Legion Go 2 mit SteamOS versucht Panel de Control, einen beim Start fehlenden Controller wieder zu verbinden.
+* Ist HDR nur für ein Spiel aktiv, kehrt die Anzeige beim Beenden auch bei langsamer Reaktion zu SDR zurück.
+* Bietet Steam adaptive Helligkeit an, kannst du sie neben dem Helligkeitsregler ausschalten, damit dein manueller Wert nach einem Neustart erhalten bleibt.
+* Änderst du die Helligkeit beim Aufwachen des Bildschirms im Download-Modus, bleibt der neue Wert für diese Sitzung erhalten.
+* Die Auswahl im Schnellmenü bleibt sichtbar, während weitere Karten laden.
+* Nach der Aktivierung von Duo bleibt das Schnellmenü nicht mehr schwarz. Unter Duo 0.9.0 lädt die Startseite beim Anpassen nicht mehr neu.
+* Verschwindet der schwebende Miniplayer, kannst du Steam wieder mit dem Controller steuern. Die Wiedergabe läuft weiter.
+* Bei zwei Leistungsanzeigen kannst du MangoHud nur für dieses Spiel entfernen. Andere Startoptionen bleiben erhalten.
+* Die Game Bar stellt klar, dass Tastaturdesigns für Steam gelten, nicht für Windows.
+
+#### Lüfter, Leistung und Akku
+
+* Die Punkte der Lüfterkurve lassen sich einzeln verschieben, auch wenn sie übereinanderliegen.
+* Bei einer externen AMD-GPU nutzen Anzeige und Lüfterkurve die Temperatur des Handhelds, sofern beide GPUs unterscheidbar sind.
+* Auf dem Steam Deck übernimmt SteamOS, wenn der Lüfter trotz Kühlbedarf sechs Sekunden stillsteht.
+* Auf der ersten Legion Go übernimmt das System, wenn der Lüfter trotz kühlem Gerät weiter auf Hochtouren läuft.
+* Beim Deaktivieren oder Deinstallieren von Panel de Control übernimmt das System zuerst die Lüfter- und Leistungssteuerung.
+* Bei manueller TDP zeigt Boost auf unterstützten Geräten den Spitzenverbrauch im Spiel und das damalige Dauerleistungslimit.
+* Auf dem OneXFly F1 Pro kann Auto-TDP die gemessene Leistungsaufnahme der APU nutzen, wenn die Leistungsgrenzen beim Start nicht lesbar sind.
+* Auf Snapdragon-Geräten kannst du gespeicherte Ladelimits löschen, die das System nicht mehr erkennt.
+* Fehlerberichte enthalten auch nach einem Neustart mehr Details zu Helligkeit, HDR, Lüftern und Steam-Abstürzen.
+
+### Português (Brasil)
+
+#### Cinco novos jogos com suporte a escalonamento
+
+* Monster Hunter: World já aceita FSR 4.1.2. Você pode reparar uma instalação antiga sem perder os ajustes.
+* Digimon Story Time Stranger já aceita FSR 4.1.2 e ajustes de qualidade durante a partida.
+* Em Grand Theft Auto IV: The Complete Edition, você pode usar FSR 4.1.2 com Vulkan.
+* Warhammer 40,000: Rogue Trader agora aceita FSR 4.1.2 Lite.
+* Em DRAGON BALL: Sparking! ZERO, você pode usar FSR 4 e geração de quadros.
+* Em GTA IV e Sparking! ZERO, o Panel de Control adiciona e remove automaticamente as opções de inicialização do Steam sem alterar as suas.
+
+#### Quatro jogos testados novamente em partida
+
+* Elden Ring foi testado offline com FSR 4.1.2 Lite e geração de quadros ×2.
+* Após reinstalar Red Dead Redemption 2, o Panel de Control não ativa mais o FSR 2 com Vulkan. O FSR 4.1.2 Lite foi testado com Mako ×2.
+* O escalonamento de Resident Evil 4 Remake foi testado. No Windows, um aviso indica se faltam arquivos.
+* Horizon Zero Dawn Complete Edition foi testado com DittoSR 0.7.1, sem geração de quadros.
+
+#### Escalonamento e biblioteca
+
+* No Decky, oito mods de desempenho e escalonamento podem ser instalados direto na seção de escalonamento.
+* O menu do jogo no Steam dá acesso ao escalonamento e às opções de inicialização mesmo sem o botão Jogar.
+* No SteamOS, você pode escolher a versão do Proton testada com o jogo e voltar à seleção automática mesmo após uma atualização.
+* O DittoSR 0.7.1 está disponível no OptiScaler. O indicador não o confunde mais com FSR.
+* O indicador mostra o escalonador em uso e não exibe mais o modelo da partida anterior.
+* Nas Radeon RX 9000, o FSR 4.1.2 FP8 tem prioridade. Você também pode escolher INT8.
+* Com o Mako 5.5 no Linux, você pode escolher Vibrância, Clareza, Sépia ou Preto e branco por jogo.
+* O Mako 5 pode usar o perfil do jogo ao iniciá-lo pelo Heroic instalado via Flatpak.
+* O Lossless Scaling mantém os ajustes por jogo mesmo se você voltar a usar outra ferramenta.
+* Se a importação dos ajustes do Lossless Scaling falhar, os arquivos originais serão restaurados.
+* Suas opções de inicialização são mantidas mesmo se o Steam não responder.
+* No Linux, a detecção de AppImage foi revisada. Jogos da EA não instalados do Unifideck não aparecem mais como nativos.
+* No Windows aparecem jogos Xbox registrados e atalhos externos do Steam. Opções de inicialização longas não escondem mais outros jogos.
+* No Windows, o Panel de Control verifica os arquivos do DBSZ e evita alterar cópias protegidas ou difíceis de distinguir.
+* Em Halo, o inicializador antitrapaça não aparece mais como opção para instalar o escalonador.
+
+#### Controles, tela e temas
+
+* No Steam Deck, você pode atribuir capturas ou teclas a L4, L5, R4 e R5 por jogo ou para todos. O Steam Input mantém suas atribuições.
+* Os atalhos do Steam Deck funcionam mesmo se o controle demorar a aparecer na inicialização.
+* No ZOTAC ZONE, o botão traseiro esquerdo volta a funcionar sem mudar a função do direito.
+* No Legion Go 2 com SteamOS, o Panel de Control tenta reconectar o controle se ele não aparecer na inicialização.
+* Se você ativou o HDR só para um jogo, a tela volta ao SDR ao sair mesmo que demore a responder.
+* Se o Steam oferecer brilho adaptativo, você pode desativá-lo ao lado do controle de brilho para manter o nível manual após reiniciar.
+* Se você ajustar o brilho enquanto a tela acende no modo de download, o novo nível será mantido durante a sessão.
+* A opção selecionada no menu rápido continua visível enquanto os outros cartões carregam.
+* Corrigida a tela preta ao voltar ao menu rápido após ativar o Duo. No Duo 0.9.0, personalizar a tela inicial não a recarrega mais.
+* Se o miniplayer flutuante desaparecer, o controle volta a funcionar no Steam e a reprodução continua.
+* Se aparecerem dois indicadores de desempenho, você pode remover o MangoHud só desse jogo sem perder as outras opções.
+* A Game Bar esclarece que os temas mudam o teclado do Steam, não o do Windows.
+
+#### Ventoinhas, consumo e bateria
+
+* Você pode mover os pontos da curva da ventoinha um por vez, mesmo quando estão sobrepostos.
+* Com uma GPU AMD externa, o monitor e a curva usam a temperatura do portátil quando é possível distinguir as duas GPUs.
+* No Steam Deck, o SteamOS assume o controle se a ventoinha ficar parada por seis segundos quando deveria girar.
+* No Legion Go original, o sistema assume o controle se a ventoinha continuar acelerada com o aparelho frio.
+* Ao desativar ou desinstalar o Panel de Control, o sistema retoma primeiro o controle das ventoinhas e da potência.
+* Com TDP manual em aparelhos compatíveis, o Boost mostra o pico de consumo no jogo e o limite sustentado naquele momento.
+* No OneXFly F1 Pro, o Auto-TDP pode usar o consumo medido da APU se não for possível ler os limites de potência na inicialização.
+* Em aparelhos Snapdragon, você pode apagar o limite de carga salvo se o sistema deixar de reconhecê-lo.
+* Os relatórios trazem mais detalhes sobre brilho, HDR, ventoinhas e falhas do Steam, mesmo após reiniciar.
+
+### Français
+
+#### Cinq nouveaux jeux compatibles avec la mise à l’échelle
+
+* Monster Hunter: World prend en charge FSR 4.1.2. Vous pouvez réparer une ancienne installation sans perdre vos réglages.
+* Digimon Story Time Stranger prend en charge FSR 4.1.2 et permet de régler la qualité en jeu.
+* Grand Theft Auto IV: The Complete Edition prend en charge FSR 4.1.2 avec Vulkan.
+* Warhammer 40,000: Rogue Trader prend désormais en charge FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO prend en charge FSR 4 et la génération d’images.
+* Pour GTA IV et Sparking! ZERO, Panel de Control ajoute et retire automatiquement les options de lancement Steam sans toucher aux vôtres.
+
+#### Quatre jeux testés à nouveau en pleine partie
+
+* Elden Ring a été testé hors ligne avec FSR 4.1.2 Lite et la génération d’images ×2.
+* Après réinstallation de Red Dead Redemption 2, Panel de Control n’active plus FSR 2 avec Vulkan. FSR 4.1.2 Lite a été testé avec Mako ×2.
+* La mise à l’échelle de Resident Evil 4 Remake a été testée. Sous Windows, un message signale les fichiers manquants.
+* Horizon Zero Dawn Complete Edition a été testé avec DittoSR 0.7.1, sans génération d’images.
+
+#### Mise à l’échelle et bibliothèque
+
+* Sur Decky, huit mods de performance et de mise à l’échelle s’installent directement depuis la section de mise à l’échelle.
+* Le menu du jeu dans Steam donne accès à la mise à l’échelle et aux options de lancement même sans le bouton Jouer.
+* Sous SteamOS, vous pouvez choisir la version de Proton testée avec votre jeu et revenir au mode automatique même après une mise à jour.
+* DittoSR 0.7.1 est disponible dans OptiScaler. L’indicateur ne le confond plus avec FSR.
+* L’indicateur affiche la mise à l’échelle active et ne garde plus le modèle de la partie précédente.
+* Sur les Radeon RX 9000, FSR 4.1.2 FP8 est prioritaire. Vous pouvez aussi choisir INT8.
+* Avec Mako 5.5 sous Linux, vous pouvez choisir Éclat, Clarté, Sépia ou Noir et blanc pour chaque jeu.
+* Mako 5 peut utiliser le profil du jeu quand vous le lancez depuis la version Flatpak de Heroic.
+* Lossless Scaling conserve vos réglages par jeu même si vous repassez à un autre outil.
+* Si l’importation des réglages de Lossless Scaling échoue, les fichiers d’origine sont restaurés.
+* Vos options de lancement sont conservées même si Steam ne répond pas.
+* La détection des AppImage a été vérifiée sous Linux. Les jeux EA non installés d’Unifideck n’apparaissent plus comme jeux natifs.
+* Sous Windows, la liste inclut les jeux Xbox enregistrés et les raccourcis non-Steam. Les longues options de lancement ne masquent plus les autres jeux.
+* Sous Windows, Panel de Control vérifie les fichiers de DBSZ et évite de modifier les copies protégées ou difficiles à distinguer.
+* Dans Halo, le lanceur anti-triche n’est plus proposé pour installer l’outil de mise à l’échelle.
+
+#### Manettes, affichage et thèmes
+
+* Sur Steam Deck, vous pouvez attribuer des captures ou des touches à L4, L5, R4 et R5 pour un jeu ou pour tous. Steam Input garde ses affectations.
+* Les raccourcis du Steam Deck fonctionnent même si la manette tarde à apparaître au démarrage.
+* Sur ZOTAC ZONE, le bouton arrière gauche fonctionne à nouveau sans modifier l’affectation du droit.
+* Sur Legion Go 2 sous SteamOS, Panel de Control tente de reconnecter la manette si elle manque au démarrage.
+* Si le HDR est activé pour un seul jeu, l’écran repasse en SDR à la fermeture même s’il tarde à répondre.
+* Si Steam propose la luminosité adaptative, vous pouvez la désactiver à côté du curseur de luminosité pour garder votre réglage manuel après un redémarrage.
+* Si vous réglez la luminosité pendant que l’écran se rallume en mode téléchargement, le nouveau niveau est conservé pour la session.
+* L’option sélectionnée dans le menu rapide reste visible pendant le chargement des autres cartes.
+* L’écran noir au retour au menu rapide après activation de Duo a été corrigé. Avec Duo 0.9.0, personnaliser l’accueil ne le recharge plus.
+* Si le mini-lecteur flottant disparaît, vous pouvez de nouveau contrôler Steam avec la manette et la lecture continue.
+* Si deux indicateurs de performances apparaissent, vous pouvez retirer MangoHud pour ce jeu sans perdre les autres options de lancement.
+* La Game Bar précise que les thèmes modifient le clavier de Steam et non celui de Windows.
+
+#### Ventilateurs, consommation et batterie
+
+* Vous pouvez déplacer les points de la courbe du ventilateur un par un, même s’ils se chevauchent.
+* Avec un GPU AMD externe, le moniteur et la courbe utilisent la température de la console si les deux GPU sont identifiables.
+* Sur Steam Deck, SteamOS reprend la main si le ventilateur reste arrêté six secondes alors qu’il devrait tourner.
+* Sur la première Legion Go, le système reprend la main si le ventilateur reste à haut régime alors que la console est froide.
+* Quand vous désactivez ou désinstallez Panel de Control, le système reprend d’abord le contrôle des ventilateurs et de la puissance.
+* Avec le TDP manuel sur les appareils compatibles, Boost affiche le pic de consommation en jeu et la limite soutenue à cet instant.
+* Sur OneXFly F1 Pro, Auto-TDP peut utiliser la consommation mesurée de l’APU si les limites de puissance sont illisibles au démarrage.
+* Sur les appareils Snapdragon, vous pouvez effacer la limite de charge enregistrée si le système ne la reconnaît plus.
+* Les rapports détaillent davantage la luminosité, le HDR, les ventilateurs et les plantages de Steam, même après un redémarrage.
+
+## [0.110.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.2...panel-de-control-v0.110.0) (2026-12-15)
+
+
+### Español
+
+* En Decky puedes activar el mod de rendimiento de Eclipse en 15 juegos desde Escaladores, debajo de FSR. Puedes usarlo con o sin escalado y generación de frames.
+* Descargar abre el archivo de Eclipse que corresponde a tu juego en Nexus Mods o Steam Deck Base. Panel de Control detecta la descarga y aplica el mod. Si ya lo tienes, usa Elegir archivo.
+* Si el mod es para una versión anterior del juego, verás un aviso y podrás probarlo igualmente. Para instalarlo o quitarlo, cierra el juego primero.
+* Antes de sustituir archivos, Panel de Control comprueba las copias de seguridad. Al quitar Eclipse recuperas los originales sin perder los cambios de las actualizaciones de Steam.
+* En las versiones compatibles de Mafia: El Viejo Continente y Cronos: The New Dawn se instalan solo los paquetes de Eclipse para conservar el ejecutable de Steam.
+* En Linux, Horizon Zero Dawn Complete Edition ya puede usar FSR 4 a través de la opción DLSS en equipos AMD compatibles con Proton. Panel de Control prepara los componentes necesarios sin sobrescribir otros mods que usen winmm.dll.
+* En Horizon Forbidden West Complete Edition, Escaladores te indica que elijas AMD FSR 3 en el juego para usar FSR 4 con OptiScaler.
+* En Linux, Añadir un mod acepta una DLL suelta. Si se interrumpe la importación, se conserva el mod anterior.
+* El aviso de actualización se desplaza con el contenido del menú rápido y ya no tapa los controles. Si eliges Más tarde, no volverás a verlo hasta que haya otra versión.
+* Al cerrar el aviso recuperas el control con el mando. También puedes volver a navegar si el tema oculta el botón Atrás de Decky.
+* En Windows, Ajustes > Actualizaciones muestra la versión instalada y las novedades en tu idioma. Puedes buscar actualizaciones a mano o dejar que se comprueben a diario. Un punto en Ajustes te avisa cuando hay una disponible.
+* Puedes actualizar desde Windows sin perder el aspecto elegido ni los ajustes de los escaladores. Panel de Control verifica la descarga, vuelve a abrirse al terminar y te indica si se completó la instalación.
+* En el escritorio de Windows, la barra de título se adapta al tema y el contenido queda centrado al ensanchar o maximizar la ventana.
+
+### English
+
+* In Decky, you can enable the Eclipse performance mod for 15 games under FSR in Upscalers. It works independently of upscaling and frame generation.
+* Download opens the Eclipse file for your game on Nexus Mods or Steam Deck Base. Panel de Control detects the download and applies the mod. If you already have it, use Choose file.
+* If the mod was built for an older version of the game, you’ll see a warning but can still try it. Close the game before installing or removing the mod.
+* Panel de Control checks backups before replacing files. Removing Eclipse restores the originals while keeping changes made by Steam updates.
+* On supported versions of Mafia: The Old Country and Cronos: The New Dawn, only the Eclipse packs are installed, keeping the Steam executable intact.
+* On Linux, Horizon Zero Dawn Complete Edition can now use FSR 4 through the DLSS option on supported AMD systems running Proton. Panel de Control sets up the required components without overwriting other mods that use winmm.dll.
+* For Horizon Forbidden West Complete Edition, Upscalers tells you to select AMD FSR 3 in the game to use FSR 4 with OptiScaler.
+* On Linux, Add a mod accepts a standalone DLL. If the import is interrupted, your previous mod stays in place.
+* The update notice scrolls with the Quick Access menu instead of covering controls. Choose Later to hide it until the next version.
+* Dismissing the notice returns focus to the controls. Controller navigation also works when a theme hides Decky’s Back button.
+* On Windows, Settings > Updates shows the installed version and release notes in your language. Check manually or let the app check daily. A dot on Settings indicates an available update.
+* Updating on Windows keeps your appearance and upscaler settings. Panel de Control verifies the download, reopens after installation and tells you whether the update completed.
+* On the Windows desktop, the title bar matches your theme and the content stays centred when you widen or maximise the window.
+
+### Italiano
+
+* Nella sezione degli upscaler di Decky, sotto FSR, puoi attivare la mod di Eclipse per migliorare le prestazioni in 15 giochi. Puoi usarla indipendentemente dall’upscaling e dalla generazione dei fotogrammi.
+* Il pulsante di download apre il file di Eclipse per il tuo gioco su Nexus Mods o Steam Deck Base. Panel de Control rileva il download e applica la mod. Se hai già il file, puoi selezionarlo manualmente.
+* Se la mod è per una versione precedente del gioco, vedrai un avviso ma potrai comunque provarla. Chiudi il gioco prima di installarla o rimuoverla.
+* Panel de Control verifica le copie di sicurezza prima di sostituire i file. Rimuovendo Eclipse ripristini gli originali senza perdere le modifiche degli aggiornamenti di Steam.
+* Per le versioni compatibili di Mafia: Terra Madre e Cronos: The New Dawn vengono installati solo i pacchetti di Eclipse, mantenendo l’eseguibile di Steam.
+* Su Linux, Horizon Zero Dawn Complete Edition può usare FSR 4 tramite l’opzione DLSS sui sistemi AMD compatibili con Proton. Panel de Control prepara i componenti necessari senza sovrascrivere altre mod che usano winmm.dll.
+* Per Horizon Forbidden West Complete Edition, la sezione degli upscaler ti indica di scegliere AMD FSR 3 nel gioco per usare FSR 4 con OptiScaler.
+* Su Linux puoi aggiungere una mod come singolo file DLL. Se l’importazione si interrompe, la mod precedente rimane al suo posto.
+* L’avviso di aggiornamento scorre con il contenuto del menu rapido e non copre più i comandi. Se scegli Più tardi, non ricomparirà fino alla prossima versione.
+* Quando chiudi l’avviso puoi riprendere la navigazione con il controller. Puoi farlo anche se il tema nasconde il pulsante Indietro di Decky.
+* Su Windows, Impostazioni > Aggiornamenti mostra la versione installata e le novità nella tua lingua. Puoi cercare gli aggiornamenti a mano o attivare il controllo giornaliero. Un punto su Impostazioni segnala un aggiornamento disponibile.
+* Su Windows gli aggiornamenti mantengono l’aspetto scelto e le impostazioni degli upscaler. Panel de Control verifica il download, si riapre dopo l’installazione e ti comunica l’esito.
+* Sul desktop di Windows la barra del titolo segue il tema e il contenuto rimane centrato quando allarghi la finestra o la ingrandisci a tutto schermo.
+
+### Deutsch
+
+* In Decky kannst du im Bereich Upscaler unter FSR die Eclipse-Mod für 15 Spiele aktivieren. Sie funktioniert unabhängig von Upscaling und Frame-Generierung.
+* Die Download-Schaltfläche öffnet die passende Eclipse-Datei auf Nexus Mods oder Steam Deck Base. Panel de Control erkennt den Download und installiert die Mod. Hast du die Datei schon, kannst du sie direkt auswählen.
+* Ist die Mod für eine ältere Spielversion gedacht, erscheint ein Hinweis. Du kannst sie trotzdem ausprobieren. Schließe das Spiel vor der Installation oder dem Entfernen der Mod.
+* Panel de Control prüft die Sicherungskopien, bevor es Dateien ersetzt. Beim Entfernen von Eclipse werden die Originale wiederhergestellt. Änderungen durch Steam-Updates bleiben erhalten.
+* Bei unterstützten Versionen von Mafia: The Old Country und Cronos: The New Dawn werden nur die Eclipse-Pakete installiert. Die ausführbare Datei von Steam bleibt erhalten.
+* Unter Linux kannst du in Horizon Zero Dawn Complete Edition auf unterstützten AMD-Systemen mit Proton über die DLSS-Option FSR 4 nutzen. Panel de Control richtet die nötigen Komponenten ein, ohne andere Mods zu überschreiben, die winmm.dll verwenden.
+* Für Horizon Forbidden West Complete Edition zeigt dir der Bereich Upscaler, dass du im Spiel AMD FSR 3 auswählen musst, um FSR 4 mit OptiScaler zu nutzen.
+* Unter Linux kannst du eine einzelne DLL als Mod hinzufügen. Wird der Import unterbrochen, bleibt die bisherige Mod erhalten.
+* Der Update-Hinweis scrollt im Schnellzugriffsmenü mit und verdeckt keine Bedienelemente mehr. Wenn du Später wählst, erscheint der Hinweis erst bei der nächsten Version wieder.
+* Nach dem Schließen des Hinweises kannst du mit dem Controller weiternavigieren. Das funktioniert auch, wenn ein Design die Zurück-Taste von Decky ausblendet.
+* Unter Windows siehst du unter Einstellungen > Updates die installierte Version und die Neuerungen in deiner Sprache. Du kannst manuell oder täglich automatisch nach Updates suchen. Ein Punkt bei Einstellungen zeigt ein verfügbares Update an.
+* Bei Windows-Updates der App bleiben dein Design und deine Upscaler-Einstellungen erhalten. Panel de Control prüft den Download, öffnet sich nach der Installation erneut und zeigt an, ob das Update erfolgreich war.
+* Auf dem Windows-Desktop passt sich die Titelleiste dem Design an. Der Inhalt bleibt beim Verbreitern oder Maximieren des Fensters zentriert.
+
+### Português (Brasil)
+
+* Na seção de upscalers do Decky, abaixo do FSR, você pode ativar o mod de desempenho do Eclipse em 15 jogos. Ele funciona independentemente do upscaling e da geração de quadros.
+* O botão de download abre o arquivo do Eclipse para o seu jogo no Nexus Mods ou no Steam Deck Base. O Panel de Control detecta o download e aplica o mod. Se já tiver o arquivo, você pode selecioná-lo manualmente.
+* Se o mod for para uma versão anterior do jogo, você verá um aviso e ainda poderá testá-lo. Feche o jogo antes de instalar ou remover o mod.
+* O Panel de Control verifica as cópias de segurança antes de substituir os arquivos. Ao remover o Eclipse, os originais são restaurados sem perder as alterações das atualizações do Steam.
+* Nas versões compatíveis de Mafia: The Old Country e Cronos: The New Dawn, só os pacotes do Eclipse são instalados. O executável do Steam é mantido.
+* No Linux, Horizon Zero Dawn Complete Edition permite usar o FSR 4 pela opção DLSS em sistemas AMD compatíveis com Proton. O Panel de Control prepara os componentes necessários sem sobrescrever outros mods que usam winmm.dll.
+* Para Horizon Forbidden West Complete Edition, a seção de upscalers indica que você deve selecionar AMD FSR 3 no jogo para usar o FSR 4 com o OptiScaler.
+* No Linux, você pode adicionar um mod como um único arquivo DLL. Se a importação for interrompida, o mod anterior será mantido.
+* O aviso de atualização acompanha a rolagem do menu rápido e não cobre mais os controles. Se você escolher Mais tarde, o aviso só voltará na próxima versão.
+* Ao fechar o aviso, você pode continuar navegando com o controle. A navegação também funciona quando o tema oculta o botão Voltar do Decky.
+* No Windows, Configurações > Atualizações mostra a versão instalada e as novidades no seu idioma. Você pode buscar atualizações manualmente ou ativar a verificação diária. Um ponto em Configurações indica que há uma atualização disponível.
+* No Windows, as atualizações mantêm a aparência escolhida e as configurações dos upscalers. O Panel de Control verifica o download, abre novamente após a instalação e informa se a atualização foi concluída.
+* Na área de trabalho do Windows, a barra de título acompanha o tema e o conteúdo fica centralizado ao alargar ou maximizar a janela.
+
+### Français
+
+* Dans la section des upscalers de Decky, sous FSR, vous pouvez activer le mod de performance Eclipse pour 15 jeux. Il fonctionne indépendamment de la mise à l’échelle et de la génération d’images.
+* Le bouton de téléchargement ouvre le fichier Eclipse de votre jeu sur Nexus Mods ou Steam Deck Base. Panel de Control détecte le téléchargement et applique le mod. Si vous avez déjà le fichier, vous pouvez le sélectionner manuellement.
+* Si le mod est prévu pour une ancienne version du jeu, un avertissement s’affiche mais vous pouvez quand même l’essayer. Fermez le jeu avant d’installer ou de retirer le mod.
+* Panel de Control vérifie les sauvegardes avant de remplacer les fichiers. Retirer Eclipse restaure les originaux sans annuler les modifications des mises à jour de Steam.
+* Pour les versions compatibles de Mafia: The Old Country et de Cronos: The New Dawn, seuls les packs Eclipse sont installés afin de conserver l’exécutable de Steam.
+* Sous Linux, Horizon Zero Dawn Complete Edition permet d’utiliser FSR 4 via l’option DLSS sur les systèmes AMD compatibles avec Proton. Panel de Control prépare les composants nécessaires sans écraser les autres mods qui utilisent winmm.dll.
+* Pour Horizon Forbidden West Complete Edition, la section des upscalers indique de choisir AMD FSR 3 dans le jeu pour utiliser FSR 4 avec OptiScaler.
+* Sous Linux, vous pouvez ajouter un mod sous forme de fichier DLL seul. Si l’importation est interrompue, le mod précédent est conservé.
+* L’avis de mise à jour défile avec le contenu du menu rapide et ne masque plus les commandes. Si vous choisissez Plus tard, il ne réapparaîtra qu’à la prochaine version.
+* Après avoir fermé l’avis, vous pouvez reprendre la navigation à la manette. Elle fonctionne aussi quand le thème masque le bouton Retour de Decky.
+* Sous Windows, Paramètres > Mises à jour affiche la version installée et les nouveautés dans votre langue. Vous pouvez lancer la recherche manuellement ou activer la vérification quotidienne. Un point sur Paramètres signale une mise à jour disponible.
+* Sous Windows, les mises à jour conservent le thème et les réglages des upscalers. Panel de Control vérifie le téléchargement, se rouvre après l’installation et indique si la mise à jour a abouti.
+* Sur le bureau Windows, la barre de titre s’adapte au thème et le contenu reste centré quand vous élargissez ou maximisez la fenêtre.
+
 ## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
 
 

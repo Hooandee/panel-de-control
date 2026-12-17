@@ -11,16 +11,7 @@ namespace PanelDeControl.Hardware.Upscalers;
 
 public static class UpscalerPaths
 {
-    // A packaged process sees %LOCALAPPDATA% redirected to the package's LocalCache, but tar.exe is not
-    // virtualized: both must use the physical folder or tar unpacks where the companion never looks.
-    public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "upscalers");
-
-    private static string LocalData()
-    {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var family = PackagedPipeClient.CurrentFamilyName();
-        return string.IsNullOrEmpty(family) ? local : Path.Combine(local, "Packages", family, "LocalCache", "Local");
-    }
+    public static string Root { get; } = PanelData.Folder("upscalers");
 
     public static string StateFile => Path.Combine(Root, "state.json");
 
@@ -183,6 +174,20 @@ public sealed class SteamRootSource
     }
 
     public IReadOnlyList<string> Roots() => installation.SteamPath is { } path ? new[] { path } : Array.Empty<string>();
+
+    public string? ActiveProfile()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
+            return key?.GetValue("ActiveUser") is int id && id != 0
+                ? unchecked((uint)id).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>The Steam games installed on this PC, from each library's appmanifests.</summary>
@@ -195,27 +200,83 @@ public sealed class SteamGames
 
     private readonly IReadOnlyFileSystem fileSystem;
     private readonly Func<IReadOnlyList<string>> roots;
+    private readonly Func<IReadOnlyList<SteamApp>> xbox;
+    private readonly Func<string?>? activeProfile;
     private readonly Dictionary<string, string> types = new(StringComparer.Ordinal);
     private readonly object typesLock = new();
 
-    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots)
+    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots, Func<IReadOnlyList<SteamApp>>? xbox = null,
+        Func<string?>? activeProfile = null)
     {
         this.fileSystem = fileSystem;
         this.roots = roots;
+        this.xbox = xbox ?? (() => Array.Empty<SteamApp>());
+        this.activeProfile = activeProfile;
     }
 
     public IReadOnlyList<string> Libraries() => SteamLibrary.LibraryPaths(fileSystem, roots());
 
     public IReadOnlyList<string> Roots() => roots();
 
-    public SteamApp? Find(string appId) => SteamLibrary.FindInstalled(fileSystem, Libraries(), appId);
+    public SteamApp? Find(string appId) => XboxGameInventory.IsSyntheticAppId(appId)
+        ? xbox().FirstOrDefault(app => app.AppId == appId)
+        : SteamLibrary.FindInstalled(fileSystem, Libraries(), appId)
+          ?? (uint.TryParse(appId, out var id) && id >= 0x80000000 ? Shortcuts().FirstOrDefault(app => app.AppId == appId) : null);
 
     /// <summary>Installed games only, as on Linux: whatever Steam files as a tool (runtimes, redistributables) is left out.</summary>
     public IReadOnlyList<SteamApp> All()
     {
         var apps = AllInstalled().Where(app => app.AppId != SteamworksRedistributablesAppId).ToList();
         var tools = Types(apps.Select(app => app.AppId));
-        return apps.Where(app => !(tools.TryGetValue(app.AppId, out var type) && type == SteamAppInfo.Tool)).ToList();
+        var result = apps.Where(app => !(tools.TryGetValue(app.AppId, out var type) && type == SteamAppInfo.Tool)).ToList();
+        var seen = new HashSet<string>(result.Select(app => app.AppId), StringComparer.Ordinal);
+        foreach (var shortcut in Shortcuts())
+        {
+            if (seen.Add(shortcut.AppId) && result.Count < MaximumGames)
+            {
+                result.Add(shortcut);
+            }
+        }
+
+        foreach (var game in xbox())
+        {
+            if (seen.Add(game.AppId) && result.Count < MaximumGames)
+            {
+                result.Add(game);
+            }
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<SteamApp> Shortcuts()
+    {
+        var games = new List<SteamApp>();
+        var active = activeProfile?.Invoke();
+        var libraries = Libraries();
+        foreach (var root in roots())
+        {
+            var profiles = fileSystem.List(Path.Combine(root, "userdata"))
+                .Where(p => p.IsDirectory && !p.IsSymbolicLink && p.Name.Length > 0 && p.Name.All(char.IsDigit)).ToArray();
+            foreach (var profile in profiles)
+            {
+                if (active is null ? profiles.Length != 1 : profile.Name != active)
+                {
+                    continue;
+                }
+
+                using var stream = fileSystem.OpenRead(Path.Combine(root, "userdata", profile.Name, "config", "shortcuts.vdf"));
+                if (stream is not null)
+                {
+                    var entries = SteamShortcuts.Read(stream, path =>
+                        (fileSystem != PhysicalFileSystem.Instance || !UserFiles.NotPlain(path)) && fileSystem.IsFile(path));
+                    games.AddRange(entries.Where(game => !libraries.Append(root).Any(folder =>
+                        string.Equals(folder.Replace('/', '\\').TrimEnd('\\'), game.Root, StringComparison.OrdinalIgnoreCase))));
+                }
+            }
+        }
+
+        return games;
     }
 
     private IReadOnlyDictionary<string, string> Types(IEnumerable<string> appIds)

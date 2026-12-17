@@ -4,7 +4,7 @@ export type Sharpness = "off" | "soft" | "high";
 
 export interface BuildInfo {
   id: string;
-  family: "fsr" | "xess" | "helixsr" | "proton";
+  family: "fsr" | "xess" | "helixsr" | "proton" | "dittosr";
   version: string;
   image: number;
   cost: number;
@@ -178,6 +178,7 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  tested_proton?: { label: string; tool: string; available: boolean } | null;
   skyrim_upscaling?: { install_ready: boolean };
   auto_repair_attempt?: AutoRepairAttempt;
   auto_correction?: AutoCorrection;
@@ -208,6 +209,7 @@ export interface GameDetail {
   install: {
     archive?: string;
     configured_version?: string | null;
+    repair_build?: string;
     components?: { id: string; version?: string }[];
     build: string;
     proxy: string;
@@ -235,6 +237,7 @@ export interface GameDetail {
   identity: { steam_appid: number | null; name: string | null; source: string } | null;
   mod?: GameMod | null;
   mod_download?: string | null;
+  eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
 }
 
 export interface VerifyResult {

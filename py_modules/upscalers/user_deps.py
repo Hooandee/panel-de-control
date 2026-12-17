@@ -49,11 +49,20 @@ def _dll_version(path: Path) -> str | None:
     return None
 
 
+def has_archiver(tool: str) -> bool:
+    return bool(shutil.which(tool)) or os.path.isabs(resolve_bin(tool))
+
+
+def rar_archiver() -> str | None:
+    # Large RAR dictionaries exceed libarchive's limit. Prefer standalone 7-Zip.
+    return next((tool for tool in ("7zz", "7z") if has_archiver(tool)), None)
+
+
 def _archiver() -> str:
     """bsdtar reads every format Nexus serves, but not every distribution ships it; 7z is the fallback. Decky's
     backend can run with a minimal PATH, so the tools are looked up in the system folders too."""
     for tool in ("bsdtar", "7z"):
-        if shutil.which(tool) or os.path.isabs(resolve_bin(tool)):
+        if has_archiver(tool):
             return tool
     raise OSError("no archive tool")
 
@@ -113,7 +122,7 @@ def _locate(dependency, path: Path) -> dict[str, str]:
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False, max_member: int = MAX_MEMBER) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
@@ -123,15 +132,16 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             for wanted, member in members.items():
-                if archive.getinfo(member).file_size > MAX_MEMBER:
+                if archive.getinfo(member).file_size > max_member:
                     raise UserFileError("too_large")
                 with archive.open(member) as source, open(destination / wanted, "wb") as target:
                     shutil.copyfileobj(source, target)
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        if _archiver() == "7z":
-            command = ["7z", "x", "-y", f"-o{staging}"]
+        rar_tool = rar_archiver() if pinned and path.suffix.lower() == ".rar" else None
+        if rar_tool or _archiver() == "7z":
+            command = [rar_tool or "7z", "x", "-y", f"-o{staging}"]
             if pinned:
                 command += ["-spd", "--", str(path.resolve()), *members.values()]
             else:
@@ -147,7 +157,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
             source = staging / member
             if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(staging.resolve()):
                 raise UserFileError("unsafe_archive")
-            if source.stat().st_size > MAX_MEMBER:
+            if source.stat().st_size > max_member:
                 raise UserFileError("too_large")
             os.replace(source, destination / wanted)
     finally:

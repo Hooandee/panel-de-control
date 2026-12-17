@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Net;
 using System.Text;
 using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Upscalers;
 using Xunit;
@@ -53,6 +54,58 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(UpscalerGameStates.Missing, games["300"].State);
         Assert.Equal(("rdna35", "name", true), (response.Overview.Gpu, response.Overview.GpuSource, response.Overview.SteamFound));
         Assert.All(games.Values, game => Assert.False(game.Running));
+    }
+
+    [Fact]
+    public async Task RegisteredXboxGameAppearsAndProtectedPackageCannotBeChanged()
+    {
+        var game = new SteamApp("5000000000000000000", "Juego Xbox", @"C:\Program Files\WindowsApps\Publisher.Game", 4, null, isXbox: true, isProtected: true);
+        var service = Service(xbox: () => new[] { game });
+
+        var overview = await service.HandleAsync(UpscalersRequest.Overview(), CancellationToken.None);
+        var detail = await service.HandleAsync(UpscalersRequest.Game(game.AppId), CancellationToken.None);
+        var install = await service.HandleAsync(UpscalersRequest.Install(game.AppId, "fsr-3.1", null, null, true), CancellationToken.None);
+
+        Assert.Equal(UpscalerGameStates.Protected, overview.Overview!.Games.Single().State);
+        Assert.Empty(detail.Game!.Builds);
+        Assert.Equal((UpscalersResponseStatus.Rejected, "protected_folder"), (install.Status, install.ErrorCode));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProtectedXboxInventoryDoesNotHideTheOriginalInstallOrRelocateItIntoWindowsApps(bool openedAfterRequest)
+    {
+        var target = Path.Combine(root, "XboxGames", "Game", "Content");
+        Directory.CreateDirectory(target);
+        WriteManifest(target);
+        var game = new SteamApp("5000000000000000000", "Xbox", @"C:\Program Files\WindowsApps\Publisher.Game", 4, null, isXbox: true, isProtected: true);
+        var service = Service(store => store.SetInstall(game.AppId, Install("fsr-3.1", target), 1), xbox: () => new[] { game });
+        var detail = await service.HandleAsync(UpscalersRequest.Game(game.AppId), CancellationToken.None);
+        Assert.NotNull(detail.Game!.Install);
+        var removed = await service.HandleAsync(UpscalersRequest.Uninstall(game.AppId, true), CancellationToken.None);
+        Assert.Null(removed.ErrorCode);
+        if (openedAfterRequest) running.Add(Path.Combine(game.Root, "Game.exe"));
+        await RunDeferredAsync();
+        Assert.Equal(openedAfterRequest, File.Exists(Path.Combine(target, GameManifest.Folder, GameManifest.FileName)));
+    }
+
+    [Fact]
+    public async Task ReadableXboxGameOpensAndAcceptsASelectedExecutable()
+    {
+        var folder = Path.Combine(root, "xbox", "Content");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "game.exe"), new byte[] { 1, 2, 3 });
+        var game = new SteamApp("5000000000000000001", "Juego Xbox", folder, 4, null, isXbox: true);
+        var service = Service(xbox: () => new[] { game });
+
+        var overview = await service.HandleAsync(UpscalersRequest.Overview(), CancellationToken.None);
+        var detail = await service.HandleAsync(UpscalersRequest.Game(game.AppId), CancellationToken.None);
+        var selected = await service.HandleAsync(UpscalersRequest.SetExe(game.AppId, "game.exe", true), CancellationToken.None);
+
+        Assert.Equal("xbox", Assert.Single(overview.Overview!.Games).Source);
+        Assert.Equal(UpscalersResponseStatus.Ok, detail.Status);
+        Assert.Equal(UpscalersResponseStatus.Ok, selected.Status);
     }
 
     [Fact]
@@ -320,6 +373,18 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(UpscalersResponseStatus.Ok, overview.Status);
         Assert.Equal(UpscalersResponseStatus.Ok, job.Status);
         Assert.Null(job.Job);
+    }
+
+    [Fact]
+    public async Task RunningStoredTargetBlocksUninstallBeforeInventoryIsAvailable()
+    {
+        var target = Target(AddGame("100", "Open"));
+        WriteManifest(target);
+        var service = Service(store => store.SetInstall("999", Install("fsr-3.1", target), 1));
+        running.Add(Path.Combine(target, "Game.exe"));
+        var result = await service.HandleAsync(UpscalersRequest.Uninstall("999", true), CancellationToken.None);
+        Assert.Equal("running", result.ErrorCode);
+        Assert.Null(service.Job);
     }
 
     [Fact]
@@ -655,7 +720,8 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        Assert.True((await Send(service, UpscalersRequest.Game("1245620"))).Game!.AntiCheat);
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
@@ -677,7 +743,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var game = AddEldenRing();
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
 
@@ -698,7 +764,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(old + " %command% -novid", steam.Value);
 
         var service = Service(launchOptions: steam);
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(moved + " %command% -novid", steam.Value);
@@ -716,7 +782,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         await steam.WriteAsync(1245620, "-novid", false, CancellationToken.None);
 
         var service = Service(launchOptions: steam);
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal("-novid", steam.Value);
@@ -733,7 +799,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var steam = new FakeLaunchOptions("-novid");
         var service = Service(prepare: PrepareCache, launchOptions: steam);
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
@@ -749,7 +815,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         var wrapper = "\"" + Path.Combine(Target(game), "eldenring.exe") + "\"";
@@ -1045,6 +1111,8 @@ public sealed partial class UpscalerServiceTests : IDisposable
 
         public string Value { get; private set; }
 
+        public bool Unconfirmed { get; set; }
+
         public bool Available { get; set; } = true;
 
         public Task<SteamLaunchOptionsResult> ReadAsync(long appId, CancellationToken cancellationToken) =>
@@ -1055,6 +1123,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         public Task<SteamLaunchOptionsResult> WriteAsync(long appId, string value, bool isNonSteamShortcut, CancellationToken cancellationToken)
         {
             Value = value;
+            if (Unconfirmed) return Task.FromResult(new SteamLaunchOptionsResult(SteamLaunchOptionsOutcome.Failed, Reason: "unconfirmed"));
             return Task.FromResult(new SteamLaunchOptionsResult(SteamLaunchOptionsOutcome.Written, value));
         }
     }
@@ -1695,7 +1764,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
     private UpscalerService Service(Action<UpscalerStateStore>? seed = null, Action? prepare = null, GpuFamilyResult? gpu = null, Func<byte[], int, ScaledCover?>? scaleCover = null,
         ISteamLaunchOptions? launchOptions = null, HelixSr? helix = null, bool noHelix = false, HttpMessageHandler? network = null,
         UpscalerData? data = null, IUserArchive? archive = null, LatestReleases? latest = null, Action<Uri>? openPage = null, IFilePicker? picker = null,
-        Func<double>? clock = null)
+        Func<double>? clock = null, Func<IReadOnlyList<SteamApp>>? xbox = null)
     {
         var store = new UpscalerStateStore(StatePath);
         seed?.Invoke(store);
@@ -1705,7 +1774,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
             store,
             new AssetCache(Path.Combine(root, "cache"), "tar", network ?? new NoNetwork(), _ => long.MaxValue, new[] { TimeSpan.Zero }),
             PhysicalFileSystem.Instance,
-            new SteamGames(PhysicalFileSystem.Instance, () => new[] { library }),
+            new SteamGames(PhysicalFileSystem.Instance, () => new[] { library }, xbox),
             () => running.ToList(),
             () => gpu ?? new GpuFamilyResult("rdna35", "name"),
             () => "rog_ally_x",

@@ -414,6 +414,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
           {!inFwMode && tdp.supports_advanced && (
             <PanelSectionRow>
               <AdvancedBoost
+                gamePeak={power?.game_peak?.appid === tdp.appid ? power?.game_peak : undefined}
                 levels={view.levels}
                 mode={view.mode}
                 bounds={{ pl2: tdp.level_limits.pl2, pl3: tdp.level_limits.pl3 }}

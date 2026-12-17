@@ -8,15 +8,18 @@ import { ListCard, ListRow, PickerButton } from "./parts";
 const MULTIPLIERS = [2, 3, 4, 5] as const;
 const FLOWS = ["quality", "balanced", "performance", "fastest", "manual"] as const;
 const FG_MODES: MakoFgMode[] = ["quality", "balanced", "performance", "extra-performance"];
+const SHADER_EFFECTS = ["vibrance", "clarity", "sepia", "monochrome"] as const;
 
 export const MakoControls: FC<{
   profile: MakoProfile;
   disabled: boolean;
   duo: boolean;
   showHdr?: boolean;
+  shadersSupported?: boolean;
+  shaderInstallBlocked?: boolean;
   appid: string;
   onChange: (config: MakoProfile) => void;
-}> = ({ profile, disabled, duo, showHdr = false, appid, onChange }) => {
+}> = ({ profile, disabled, duo, showHdr = false, shadersSupported = false, shaderInstallBlocked = false, appid, onChange }) => {
   const { t } = useI18n();
   const [target, setTarget] = useState(profile.target_fps);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -62,5 +65,14 @@ export const MakoControls: FC<{
       onPress={() => change({ ...profile, performance: !profile.performance })} />}
     {showHdr && <ListRow label={t("up.mako.hdr")} caption={t("up.mako.hdrHint")} on={!!profile.hdr} disabled={disabled}
       onPress={() => change({ ...profile, hdr: !profile.hdr })} />}
+    {mako5 && shadersSupported && <>
+      <ListRow label={t("up.mako.shaders")} caption={t(shaderInstallBlocked ? "up.mako.shadersCloseGame" : "up.mako.shadersHint")}
+        on={!!profile.shaders_enabled} disabled={disabled || shaderInstallBlocked}
+        onPress={() => change({ ...profile, shaders_enabled: !profile.shaders_enabled })} />
+      {profile.shaders_enabled && <PickerButton duo={duo} controlId={`${appid}:mako-shader-effect`} showLabel
+        label={t("up.mako.shaders.effect")} value={profile.shader_effect ?? "vibrance"} disabled={disabled || shaderInstallBlocked}
+        options={SHADER_EFFECTS.map(effect => ({ value: effect, label: t(`up.mako.shaders.${effect}`) }))}
+        onChange={shader_effect => change({ ...profile, shader_effect })} />}
+    </>}
   </ListCard>;
 };

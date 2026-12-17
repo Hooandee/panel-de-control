@@ -35,7 +35,11 @@ _INPUTS = ('dlss', 'fsr31', 'fsr2', 'xess')
 _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
 # TutorialProgress=4 marks ReShade's tutorial done: otherwise its splash stays over the game until Home is pressed.
-_CONFIGURATION = {'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'}}}
+_CONFIGURATION = {
+    'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'},
+                    'DigimonDLSS.Enabled': {'1'}, 'DigimonDLSS.Upscaler': {'2'}, 'DigimonDLSS.Mode': {'1'}},
+    'graphics_option.ini': {'GraphicsOption.DirectX12Enable': {'On'}, 'GraphicsOption.NVIDIA DLSS': {'On'}},
+}
 
 
 class CatalogError(ValueError):
@@ -249,6 +253,9 @@ def _path(value):
 
 def _url(value, asset=False):
     value = _text(value, 2048)
+    # Read the embedded ZIP of this pinned release; never execute the installer.
+    if value == ('https://reshade.me/downloads/ReShade_Setup_6.9.0_Addon.exe' if asset else 'https://reshade.me/'):
+        return value
     try:
         parsed = urlsplit(value)
         port = parsed.port
@@ -458,7 +465,12 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
         raise CatalogError('unsupported_configuration')
     for filename, changes in configuration.items():
         _path(filename)
+        if filename == 'graphics_option.ini' and (appid != '582010' or platform != 'linux' or 'mhw-fsr' not in ids):
+            raise CatalogError('unsupported_configuration')
         if not isinstance(changes, dict) or not changes or changes.keys() - _CONFIGURATION[filename].keys():
+            raise CatalogError('unsupported_configuration')
+        if any(key.startswith('DigimonDLSS.') for key in changes) and (
+                appid != '1984270' or platform != 'linux' or 'digimon-dlss' not in ids):
             raise CatalogError('unsupported_configuration')
         if any(not isinstance(value, str) or value not in _CONFIGURATION[filename][key] for key, value in changes.items()):
             raise CatalogError('unsupported_configuration')
@@ -561,7 +573,7 @@ def _assets(items) -> dict[str, AssetSpec]:
     for identifier, item in items.items():
         _identifier(identifier)
         item = _object(item, ('url', 'source_url', 'sha256', 'size', 'filename', 'format'))
-        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab'):
+        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab', '7z'):
             raise CatalogError('invalid_asset')
         filename = _path(item['filename'])
         if '/' in filename or not filename.endswith('.' + item['format']):
@@ -665,9 +677,9 @@ def bundled() -> Catalog:
         return Catalog(2, 0, {}, {}, {})
 
 
-@lru_cache(maxsize=1)
-def skyrim_linux() -> Catalog:
-    """Load Skyrim's Decky-only recipe on demand, outside the cross-platform catalog."""
+@lru_cache(maxsize=3)
+def _linux_recipe(appid: str) -> Catalog:
+    """Load Decky-only recipes on demand, outside the cross-platform catalog."""
     catalog = bundled()
     try:
         path = CATALOG_PATH / "linux"
@@ -679,16 +691,20 @@ def skyrim_linux() -> Catalog:
             raise CatalogError('duplicate_key')
         assets = {**catalog.assets, **_assets(local_assets)}
         dependencies = {**catalog.dependencies, **_dependencies(local_dependencies, assets)}
-        entry = _entry("489830", _read(path / "489830.json"), dependencies)
+        entry = _entry(appid, _read(path / f"{appid}.json"), dependencies)
         result = replace(catalog, assets=assets, dependencies=dependencies, games={entry.appid: entry})
         result.dependency_order(dependencies)
     except (OSError, CatalogError) as error:
-        logging.getLogger(__name__).warning("Game recipe skipped: 489830 (%s)", error)
+        logging.getLogger(__name__).warning("Game recipe skipped: %s (%s)", appid, error)
         return catalog
     return result
 
 
+def skyrim_linux() -> Catalog:
+    return _linux_recipe("489830")
+
+
 def for_game(appid: str | None, platform: str | None = None) -> Catalog:
-    if str(appid) == "489830" and (platform or host_platform.system()).lower() == "linux":
-        return skyrim_linux()
+    if str(appid) in ("489830", "582010", "1984270") and (platform or host_platform.system()).lower() == "linux":
+        return _linux_recipe(str(appid))
     return bundled()

@@ -9,13 +9,41 @@ production dispatch actually goes off-loop.
 import asyncio
 import concurrent.futures
 import importlib
+import json
 import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 import theme_packages
+
+
+def test_reported_claw_fan_sample_keeps_both_rpms_with_temperatures(tmp_path, monkeypatch):
+    plugin, _ = _make_plugin(tmp_path, monkeypatch)
+    monitor = json.loads(
+        (Path(__file__).parent / "data/issue_1203_fan_monitor.json").read_text()
+    )
+    calls = []
+
+    async def power():
+        return {"watts": 25, "on_ac": True}
+
+    async def fans():
+        calls.append("fans")
+        return monitor
+
+    plugin._current_appid = "2483190"
+    plugin._battery = types.SimpleNamespace(read=lambda: {"percent": 50})
+    monkeypatch.setattr(plugin, "get_power_draw", power)
+    monkeypatch.setattr(plugin, "get_fan_state", fans)
+    sample = asyncio.run(plugin._support_sample())
+
+    assert calls == ["fans"]
+    assert sample["cpu_c"] == 41.8 and sample["gpu_c"] == 38
+    assert sample["rpm"] == 3779
+    assert sample["fan_rpms"] == [3779, 3840]
 
 
 class _RecordingExecutor(concurrent.futures.Executor):
@@ -435,10 +463,37 @@ def test_unload_stops_new_tdp_writes_before_handoff(tmp_path, monkeypatch):
     assert events == ["handoff", "themes"]
 
 
+@pytest.mark.parametrize("method", ("_unload", "_uninstall"))
+def test_deck_returns_fan_and_shortcuts_before_waiting_for_services(tmp_path, monkeypatch, method):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    main = importlib.import_module("main")
+    p._controller_backend = main.controller_factory.DeckBackend(None, "steam_deck_oled")
+    monkeypatch.setattr(main.fan_expose, "remove_conf", lambda: None)
+    released = []
+    p._restore_fans_safe = lambda: released.append("fan")
+
+    async def pending_service():
+        await asyncio.sleep(0)
+
+    p._stop_kiosk = p._stop_pixel = pending_service
+
+    async def stop():
+        shutdown = getattr(p, method)()
+        try:
+            shutdown.send(None)
+            assert released == ["fan"]
+            assert p._controller_backend.session.closed
+        finally:
+            shutdown.close()
+
+    asyncio.run(stop())
+
+
 def test_unload_completes_without_yielding_to_the_stopping_event_loop(
     tmp_path, monkeypatch
 ):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._kiosk = p._remote_access = None
     p._apply_executor = _RecordingExecutor()
     p._restore_fans_safe = lambda: None
     p._restore_color_safe = lambda: None
@@ -459,6 +514,7 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     method,
 ):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._kiosk = p._remote_access = None
     events = []
     p._apply_executor = _RecordingExecutor()
     p._restore_fans_safe = lambda: events.append("handoff")
@@ -515,7 +571,7 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
 
     def blocked_write():
         started.set()
-        release.wait(timeout=1)
+        release.wait()
         events.append("late-write")
 
     p._apply_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -528,22 +584,39 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
     p._release_cpu_controls_sync = lambda _trigger, **_kwargs: events.append("cpu-handoff") or True
     p._release_gpu_clock_sync = lambda _trigger, **_kwargs: events.append("gpu-handoff") or True
     p._restore_power_handoff = lambda **_kwargs: events.append("power-handoff") or True
+    p._release_game_hdr = lambda: events.append("hdr-handoff")
 
-    before = time.monotonic()
-    asyncio.run(p._unload())
-    elapsed = time.monotonic() - before
+    # Measure the wait requested of the blocked queue, not host scheduling
+    # delays or teardown of unrelated services in asyncio.run().
+    submit = executor.submit
+    waits = []
 
-    assert elapsed < 0.15
-    assert events == [
-        "fans-handoff",
-        "color-handoff",
-        "audio-handoff",
-        "cpu-handoff",
-        "gpu-handoff",
-        "power-handoff",
-    ]
-    release.set()
-    executor.shutdown(wait=True)
+    def tracked_submit(*args, **kwargs):
+        future = submit(*args, **kwargs)
+        result = future.result
+
+        def wait(timeout=None):
+            waits.append(timeout)
+            return result(timeout=0.03 if timeout is None else timeout)
+
+        future.result = wait
+        return future
+
+    monkeypatch.setattr(executor, "submit", tracked_submit)
+    try:
+        asyncio.run(p._unload())
+        assert waits == [0.03]
+        assert events == [
+            "fans-handoff",
+            "color-handoff",
+            "audio-handoff",
+            "cpu-handoff",
+            "gpu-handoff",
+            "power-handoff",
+        ]
+    finally:
+        release.set()
+        executor.shutdown(wait=True)
     assert events == [
         "fans-handoff",
         "color-handoff",
@@ -558,6 +631,7 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "hdr-handoff",
     ]
     p._offload(lambda: events.append("post-unload-write"))
     assert "post-unload-write" not in events

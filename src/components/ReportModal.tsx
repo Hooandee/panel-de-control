@@ -26,6 +26,7 @@ import { HUD_HOST_ID } from "../hud/ui/shown";
 import { quickAccessTabDiagnostics } from "../deckyInternal";
 import { getQamDocument } from "../qamDocument";
 import { displayReport } from "../themes/themeHealth";
+import { useAdaptiveBrightness } from "../system/useAdaptiveBrightness";
 import { readSteamDisplay } from "../themes/useThemeHealth";
 import { themeSurfaceReport } from "../themes/themeSurfaceReport";
 import { recordUiEvent } from "../system/uiEvents";
@@ -151,6 +152,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
   const [kind, setKind] = useState<ReportKind | null>(null);
   const [choosingKind, setChoosingKind] = useState(true);
   const [selected, setSelected] = useState<ReportCategory[]>(initialCategories);
+  const adaptive = useAdaptiveBrightness(selected.includes("display") || selected.includes("system"));
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("form");
   const [result, setResult] = useState<ReportResult | null>(null);
@@ -198,6 +200,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
       selected.includes("hud") ? steamOverlay.diagnostics() : undefined,
       themeDisplay,
       themeSurface,
+      adaptive,
     );
     if (selected.includes("upscalers")) context.upscalers = await upscalersReportContext();
     if (selected.includes("hud")) {

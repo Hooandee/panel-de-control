@@ -164,7 +164,7 @@ public static class InGameContent
 
     public static string? ObservedProvider(InGameFacts facts)
     {
-        if (facts.InstalledDll || facts.Observation is not { } observation || observation.Source != "optiscaler_log"
+        if (facts.InstalledDll || facts.Observation is not { } observation || observation.Source is not ("optiscaler_log" or "dittosr_log")
             || string.IsNullOrEmpty(observation.Name))
         {
             return null;

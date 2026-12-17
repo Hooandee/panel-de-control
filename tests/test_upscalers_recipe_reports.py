@@ -123,3 +123,9 @@ def test_ge_proton_report_records_explicit_switches_without_raw_values():
     disabled = diagnostics.launch_diagnostics("PROTON_MLFG_UPGRADE= %command%")
     assert disabled["framegen_env"] == {"PROTON_MLFG_UPGRADE": "disabled"}
     assert diagnostics.launch_diagnostics("%command% PROTON_MLFG_UPGRADE=1")["framegen_env"] == {}
+
+
+def test_shader_launch_diagnostics_omit_private_path():
+    result = diagnostics.launch_diagnostics('ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE=/private/game/vkBasalt.conf %command%')
+    assert result['framegen_env'] == {'ENABLE_VKBASALT': '1', 'VKBASALT_CONFIG_FILE': 'set'}
+    assert 'private' not in str(result)
