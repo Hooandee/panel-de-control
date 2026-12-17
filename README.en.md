@@ -174,7 +174,8 @@ blur or darken the background, or add a vignette, as much as you like.
 In **Ambient → Media**, game music first looks for a short clip from
 [Cocoon Community Jingles](https://github.com/Flapperultra02/Cocoon-Community-Jingles) by
 Flapperultra02 and the community creators. If there’s no match, it looks for the soundtrack.
-Play the jingle once, repeat it or continue with the soundtrack. To add other Cocoon packs,
+By default, the soundtrack follows the jingle. If there’s no soundtrack, the trailer audio
+plays without changing your background. You can also play just the jingle once or on repeat. To add other Cocoon packs,
 paste their GitHub links under **More settings**.
 
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for

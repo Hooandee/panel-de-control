@@ -56,7 +56,7 @@ DEFAULTS: dict[str, Any] = {
         "gameThemes": False,
         "gameAudio": "auto",
         "jinglePacks": normalize_packs(None),
-        "jingleEnd": "music",
+        "jingleEnd": "soundtrack",
         "lowBatteryPercent": 20,
         "optimizeVideos": True,
         "videoQuality": "fluid",

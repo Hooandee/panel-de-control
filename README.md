@@ -172,7 +172,8 @@ portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad 
 En **Ambiente → Multimedia**, la música del juego busca primero un fragmento corto en
 [Cocoon Community Jingles](https://github.com/Flapperultra02/Cocoon-Community-Jingles), de
 Flapperultra02 y los creadores de la comunidad. Si no lo encuentra, busca la banda sonora.
-Puedes escuchar el jingle una vez, repetirlo o seguir con la banda sonora. En **Más ajustes**
+Por defecto, al terminar el jingle sigue la banda sonora. Si no está disponible, suena el tráiler
+sin cambiar tu fondo. También puedes escuchar solo el jingle una vez o repetirlo. En **Más ajustes**
 puedes añadir otros packs de Cocoon pegando su enlace de GitHub.
 
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con

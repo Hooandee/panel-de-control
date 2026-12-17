@@ -130,7 +130,7 @@ function soundFixture() {
   return props;
 }
 
-it("only offers jingles when game music can play and defaults older settings to the community pack once", () => {
+it("only offers jingles when game music can play and defaults to continuing with the soundtrack", () => {
   const props = soundFixture();
   const state = props.snapshot.state!;
   const { rerender } = render(<SoundView {...props} />);
@@ -146,7 +146,7 @@ it("only offers jingles when game music can play and defaults older settings to 
   expect(screen.queryByText("ambient.jingles.preparing")).toBeNull();
   expect(screen.getByText(/ambient\.jingles\.count/)).toBeTruthy();
   const end = screen.getByLabelText<HTMLSelectElement>("ambient.jingles.end");
-  expect(end.value).toBe("music");
+  expect(end.value).toBe("soundtrack");
   fireEvent.change(end, { target: { value: "loop" } });
   fireEvent.click(toggle);
   expect(state.settings.background).toMatchObject({ jingleEnd: "loop", jinglePacks: [{ slug: COMMUNITY_PACK, enabled: false }] });

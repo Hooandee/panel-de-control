@@ -62,8 +62,14 @@ video{object-fit:cover}
           (data.levels || []).forEach(function (level, index) { if (level.height && level.height <= maxHeight) cap = index; });
           engine.autoLevelCapping = cap >= 0 ? cap : 0;
         });
-        engine.loadSource(src);
         engine.attachMedia(video);
+        if (q.get("audioOnly") === "1") {
+          fetch(src).then(function (response) { return response.text(); }).then(function (manifest) {
+            var track = manifest.match(/^#EXT-X-MEDIA:TYPE=AUDIO,.*?URI="([^"]+)"/m);
+            if (!track) throw new Error("no_audio");
+            engine.loadSource(new URL(track[1], src).href);
+          }).catch(function () { state.s = "error"; state.err = 4; });
+        } else engine.loadSource(src);
       };
       lib.onerror = function () { state.s = "error"; state.err = 4; };
       document.head.appendChild(lib);

@@ -32,7 +32,7 @@ export function JingleSettings({ background, runtime, statuses }: Props) {
   const community = packs.find((p) => samePack(p.slug, COMMUNITY_PACK));
   const active = packs.filter((p) => p.enabled);
   const preparing = active.some((p) => !statuses?.some((s) => samePack(s.slug, p.slug) && (s.updated || s.error)));
-  const end = background.jingleEnd ?? "music";
+  const end = background.jingleEnd ?? "soundtrack";
   return (
     <>
       {community || packs.length < MAX_PACKS ? (

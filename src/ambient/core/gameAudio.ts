@@ -16,10 +16,8 @@ export function pickGameAudio(source: GameAudioSource, available: { theme: boole
   }
 }
 
-export type GamePhase = "initial" | "fallback" | "soundtrack" | "trailer" | "finished";
+export type GamePhase = "initial" | "fallback" | "trailer" | "finished";
 
-/** An unavailable clip falls through to the usual source order. A completed clip never starts the trailer. */
 export function afterJingle(failed: boolean, end?: JingleEnd): GamePhase {
-  if (failed) return "fallback";
-  return end === "soundtrack" ? "soundtrack" : "finished";
+  return !failed && end === "music" ? "finished" : "fallback";
 }

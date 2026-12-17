@@ -20,7 +20,7 @@
     "jinglePacks": [
       { "slug": "Flapperultra02/Cocoon-Community-Jingles", "enabled": true }
     ],
-    "jingleEnd": "music",
+    "jingleEnd": "soundtrack",
     "lowBatteryPercent": 20,
     "optimizeVideos": true,
     "videoQuality": "fluid",
