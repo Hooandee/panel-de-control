@@ -1,5 +1,26 @@
 {
   "schema_version": 1,
+  "linux_batch": {
+    "event": "telemetry_batch",
+    "batch_version": 1,
+    "count": "event_count",
+    "actions": "timeline",
+    "action_fields": ["seq", "timestamp", "event", "properties"],
+    "timestamp_format": "ISO 8601 UTC",
+    "order": ["timestamp", "seq"]
+  },
+  "urgent_feature_outcomes": [
+    "failed", "rejected", "unsupported", "mismatch", "enable_mismatch", "disable_mismatch",
+    "launch_failed", "transition_failed", "busy", "ge_conflict", "launch_unreadable", "game_running"
+  ],
+  "feature_measurements": {
+    "duration_ms": [0, 120000],
+    "integer": {
+      "set_tdp_watts": [1, 150],
+      "set_active_cores": [1, 128]
+    },
+    "boolean": ["set_auto_tdp", "set_audio_enabled", "set_cpu_boost", "set_smt"]
+  },
   "session_idle_seconds": 1800,
   "session_max_seconds": 86400,
   "events": {

@@ -106,6 +106,26 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, part
         analytics._identity(tmp_path)
 
 
+def test_feature_measurements_are_bounded_and_keep_repeated_changes(tmp_path):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send)
+    sample = {"previous": 12, "requested": 15, "observed": 14, "duration_ms": 8}
+    asyncio.run(client.deliver([
+        ["feature_result", "set_tdp_watts:mismatch", 5, sample],
+        ["feature_result", "set_tdp_watts:mismatch", 0, sample],
+        ["feature_result", "set_tdp_watts:confirmed", 0,
+         {"previous": True, "observed": 151, "requested": "private", "duration_ms": -1}],
+        ["feature_result", "set_cpu_boost:enable_confirmed", 0,
+         {"requested": True, "previous": False, "observed": 1, "path": "private"}],
+        ["feature_result", "set_audio_profile:returned", 0, {"previous": 1, "observed": 3}],
+        ["feature_result", "fsr4_fg:ge_conflict", 0, {"observed": 12, "duration_ms": 15}],
+    ], 1700000000))
+    changes = [e["properties"] for e in send.await_args.args[0]]
+    filtered = [{k: p[k] for k in sample if k in p} for p in changes]
+    assert filtered == [sample, sample, {}, {"requested": True, "previous": False}, {"duration_ms": 15}]
+    assert "private" not in json.dumps(changes)
+
+
 def test_feature_results_and_dialogs_never_export_free_text(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)
@@ -231,7 +251,7 @@ def test_stalled_dns_is_cancelled_with_delivery_without_executor(monkeypatch, tm
             client = analytics.start(str(tmp_path), "phc_test")
             loop = asyncio.get_running_loop()
             monkeypatch.setattr(loop, "getaddrinfo", AsyncMock(side_effect=AssertionError("blocking DNS")))
-            delivery = asyncio.create_task(client.deliver([["section_viewed", "power", 0]], 1700000000))
+            delivery = asyncio.create_task(client.sender.send([{"event": "telemetry_batch"}]))
             await asyncio.wait_for(accepted.wait(), 1)
             delivery.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -241,16 +261,163 @@ def test_stalled_dns_is_cancelled_with_delivery_without_executor(monkeypatch, tm
     asyncio.run(exercise())
 
 
-def test_transport_posts_json_to_eu_and_rejects_redirects(monkeypatch, tmp_path):
+@pytest.mark.parametrize("status", [307, 400, 401, 403, 413, 422, 429, 500, 503])
+def test_transport_quarantines_only_payload_rejections(monkeypatch, tmp_path, status):
     http = MagicMock()
     session = http.ClientSession.return_value.__aenter__.return_value
     session.post = MagicMock()
-    session.post.return_value.__aenter__.return_value.status = 307
+    session.post.return_value.__aenter__.return_value.status = status
     monkeypatch.setitem(sys.modules, "aiohttp", http)
     monkeypatch.setattr(analytics, "ssl_context", lambda: None)
     client = analytics.start(str(tmp_path), "phc_test")
-    with pytest.raises(OSError):
-        asyncio.run(client.deliver([["section_viewed", "power", 0]], 1700000000))
+    with pytest.raises(OSError) as error:
+        asyncio.run(client.sender.send([{"event": "telemetry_batch"}]))
+    assert isinstance(error.value, analytics.BatchRejected) == (status in {400, 413, 422})
     assert session.post.call_args.args == ("https://eu.i.posthog.com/batch/",)
     assert session.post.call_args.kwargs["allow_redirects"] is False
-    assert session.post.call_args.kwargs["json"]["batch"][0]["properties"]["section"] == "power"
+    assert session.post.call_args.kwargs["headers"]["Content-Type"] == "application/json"
+    assert json.loads(session.post.call_args.kwargs["data"])["batch"][0]["event"] == "telemetry_batch"
+
+
+def test_slow_preparation_does_not_block_loop(tmp_path, monkeypatch):
+    import threading
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        client = analytics.Analytics(tmp_path, AsyncMock())
+        prepare = client._prepare
+        entered = asyncio.Event()
+        release = threading.Event()
+
+        def delayed(*args):
+            loop.call_soon_threadsafe(entered.set)
+            assert release.wait(2)
+            return prepare(*args)
+
+        monkeypatch.setattr(client, "_prepare", delayed)
+        task = asyncio.create_task(client.deliver([["section_viewed", "home", 0]], 1700000000))
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            assert not task.done()
+        finally:
+            release.set()
+        await task
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("target,key,value", [
+    (None, None, None),
+    ("batch", "extra", "private"),
+    ("batch", "timestamp", "private"),
+    ("common", "extra", "private"),
+    ("common", "distinct_id", "private"),
+    ("common", "support_ref", "private"),
+    ("common", "$session_id", "private"),
+    ("common", "$geoip_disable", 1),
+    ("common", "$process_person_profile", False),
+    ("common", "$ip", "private"),
+    ("common", "os_build", "private"),
+    ("common", "active_theme_versions", ["hooandee-bubble@private"]),
+    ("profile", "extra", "private"),
+    ("profile", "name", "private"),
+    ("profile", "app_version", "9.8.7"),
+    ("action", "extra", "private"),
+    ("action", "event", "private"),
+    ("feature", "feature", "private"),
+    ("feature", "requested", True),
+    ("feature", "duration_ms", 120001),
+    ("feature", "install_month", "2023-13"),
+    ("feature", "themes_observed_at", "2023-02-31T12:00:00+00:00"),
+    ("slow", "operation", "private"),
+    ("issue", "issue_code", "private"),
+    ("issue", "extra", "private"),
+])
+def test_recover_sealed_contract_after_upgrade(tmp_path, monkeypatch, target, key, value):
+    import time
+
+    now = time.time()
+    client = analytics.start(str(tmp_path), "", themes=tmp_path, running_version="1.2.3", first_start=True)
+    monkeypatch.setattr(client.sender, "wake", MagicMock())
+    asyncio.run(client.deliver([["feature_result", "set_tdp_watts:confirmed", 0, {"requested": 15}]], now))
+    asyncio.run(client.deliver([
+        ["slow_operation", "themes:reset:late:15s", 0],
+        ["product_issue", "frontend:type_error", 0],
+    ], now))
+    client.close()
+    path, = client.sender.queue.path.glob("*.jsonl")
+    header, action, slow, issue = map(json.loads, path.read_text().splitlines())
+    batch = header["batch"]
+    common = batch["properties"]
+    if target:
+        fields = {"batch": batch, "common": common, "profile": common["$set"], "action": action,
+                  "feature": action["properties"], "slow": slow["properties"], "issue": issue["properties"]}
+        fields[target][key] = value
+        path.write_text("".join(json.dumps(line) + "\n" for line in (header, action, slow, issue)))
+
+    resumed = analytics.start(str(tmp_path), "", running_version="2.0.0")
+    recovered = resumed.sender.queue.peek(now + 1)
+    if target:
+        assert recovered is None
+        assert not path.exists()
+    else:
+        common["timeline"] = [action, slow, issue]
+        assert recovered == batch
+    resumed.close()
+
+
+def test_tampered_active_context_never_reused(tmp_path, monkeypatch):
+    import time
+
+    client = analytics.start(str(tmp_path), "")
+    monkeypatch.setattr(client.sender, "wake", MagicMock())
+    now = time.time()
+    asyncio.run(client.deliver([["section_viewed", "home", 0]], now))
+    path = client.sender.queue.active
+    header, action = map(json.loads, path.read_text().splitlines())
+    header["batch"]["properties"]["$set"]["extra"] = "private"
+    path.write_text(json.dumps(header) + "\n" + json.dumps(action) + "\n")
+    asyncio.run(client.deliver([["section_viewed", "power", 0]], now + 1))
+    recovered = client.sender.queue.peek(now + 901)
+    assert recovered["properties"]["event_count"] == 1
+    assert recovered["properties"]["timeline"][0]["properties"] == {"section": "power"}
+    assert "$set" not in recovered["properties"]
+    client.close()
+
+
+def test_buffered_delivery_is_filtered_and_recovers_after_restart(tmp_path, monkeypatch):
+    import analytics_queue
+
+    async def exercise():
+        now = 1700000000
+        clock = MagicMock()
+        clock.time.return_value = now
+        monkeypatch.setattr(analytics_queue, "time", clock)
+        client = analytics.start(str(tmp_path), "")
+        client.sender.send = AsyncMock()
+        await client.deliver([["section_viewed", "power", 0], ["section_viewed", "private", 0]], now)
+        await client.sender.task
+        client.sender.send.assert_not_awaited()
+        assert client.last_delivery is None
+        client.close()
+
+        clock.time.return_value += 901
+        resumed = analytics.start(str(tmp_path), "")
+        resumed.sender.send = AsyncMock(side_effect=OSError())
+        resumed.sender.wake()
+        await resumed.sender.task
+        failed = resumed.sender.send.await_args.args[0]
+        assert resumed.last_delivery is None
+        clock.time.return_value += 61
+        resumed.sender.send = AsyncMock()
+        resumed.sender.wake()
+        await resumed.sender.task
+        resumed.sender.send.assert_awaited_once_with(failed)
+        assert resumed.last_delivery is not None
+        props = failed[0]["properties"]
+        assert props["event_count"] == 1
+        assert props["timeline"][0]["properties"]["section"] == "power"
+        assert resumed.sender.queue.peek(clock.time()) is None
+        resumed.close()
+
+    asyncio.run(exercise())

@@ -358,7 +358,7 @@ describe("GE-Proton ownership", () => {
       state.job = { id: "feature-install", appid: game.appid, kind: "install", state: "running" };
       const job = await startInstallJob(game, request);
       state.job = { ...job, state: "done", result: { launcher: true } };
-      await vi.advanceTimersByTimeAsync(15000);
+      await vi.advanceTimersByTimeAsync(16000);
       expect(events.map(([event, value]) => [event, value])).toEqual([
         ["feature_result", "fsr4_fg:ge_conflict"], ["feature_result", "fsr4_fg:cancelled"],
         ["feature_result", "fsr4_fg:configured"],
