@@ -2,10 +2,29 @@
 
 ## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
 
+### Español
 
-### Features
+* Mejoras en los logs de rendimiento y nuevas analíticas de uso.
 
-* **analytics:** analítica opcional y trazabilidad de reportes en Linux y Windows ([#1807](https://github.com/Hooandee/panel-de-control/issues/1807)) ([cd789be](https://github.com/Hooandee/panel-de-control/commit/cd789be63280382aeccb6ec51837f55338a4d052))
+### English
+
+* Improved performance logs and added usage analytics.
+
+### Italiano
+
+* Migliorati i log delle prestazioni e aggiunte le statistiche di utilizzo.
+
+### Deutsch
+
+* Verbesserte Leistungsprotokolle und neue Nutzungsanalyse.
+
+### Português (Brasil)
+
+* Melhorias nos logs de desempenho e novas análises de uso.
+
+### Français
+
+* Amélioration des journaux de performance et ajout de statistiques d’utilisation.
 
 ## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
 
