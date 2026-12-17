@@ -77,6 +77,53 @@ def test_analytics_preference_and_worker_burst_do_not_block_decky(Plugin, monkey
     asyncio.run(exercise())
 
 
+def test_failed_opt_out_can_be_retried_without_reenabling(Plugin, monkeypatch, tmp_path):
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    async def exercise():
+        plugin = Plugin()
+        assert await plugin.product_analytics_enabled()
+        with monkeypatch.context() as patch:
+            def no_space(*args, **kwargs):
+                raise OSError("disk full")
+
+            patch.setattr(type(tmp_path), "touch", no_space)
+            with pytest.raises(OSError):
+                await plugin.set_product_analytics(False)
+        assert not await plugin.product_analytics_enabled()
+        assert await plugin.product_analytics_pending_disable()
+        assert not await plugin.set_product_analytics(False)
+        assert not await plugin.product_analytics_pending_disable()
+        assert not await Plugin().product_analytics_enabled()
+
+    asyncio.run(exercise())
+
+
+def test_cached_failure_is_not_new_activity_after_opt_in(Plugin, monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    updater = sys.modules["main"].self_updater
+    monkeypatch.setattr(updater, "_cache", None)
+    monkeypatch.setattr(updater, "_http_get", Mock(side_effect=OSError()))
+
+    async def exercise():
+        plugin = Plugin()
+        monkeypatch.setattr(plugin, "_init", lambda: None)
+        signal = Mock()
+        monkeypatch.setattr(plugin, "_health_signal", signal)
+        assert not await plugin.set_product_analytics(False)
+        assert (await plugin.check_update())["error"]
+        signal.reset_mock()
+        assert await plugin.set_product_analytics(True)
+        assert (await plugin.check_update())["error"]
+        signal.assert_not_called()
+        assert (await plugin.check_update(force=True))["error"]
+        signal.assert_called_once_with("panel_update_check_failed")
+
+    asyncio.run(exercise())
+
+
 def test_update_finishing_after_opt_in_does_not_replay_disabled_activity(Plugin, monkeypatch):
     import threading
     from unittest.mock import Mock

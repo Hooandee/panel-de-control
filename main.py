@@ -706,6 +706,7 @@ class _HealthInbox:
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _analytics_allowed = None
+    _analytics_pending_disable = False
     _analytics_setting_lock = None
     _analytics_loop = None
     _health_inbox = None
@@ -2366,7 +2367,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         inbox = self._health_inbox
         result = await asyncio.to_thread(self_updater.check, force)
-        if inbox is self._health_inbox and isinstance(result, dict):
+        if inbox is self._health_inbox and isinstance(result, dict) and not result.get("cached"):
             if result.get("error") and not getattr(self, "_update_check_failed", False):
                 self._health_signal("panel_update_check_failed")
             self._update_check_failed = bool(result.get("error"))
@@ -2604,6 +2605,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         self._analytics_allowed = False
         return self._analytics_token() is not None
 
+    async def product_analytics_pending_disable(self) -> bool:
+        return self._analytics_pending_disable
+
     async def set_product_analytics(self, enabled: bool) -> bool:
         if type(enabled) is not bool:
             raise ValueError("invalid_preference")
@@ -2612,6 +2616,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if not enabled:
                 self._analytics_allowed = False
                 self._stop_analytics()
+                self._analytics_pending_disable = True
                 await asyncio.to_thread(marker.touch, mode=0o600)
             else:
                 if not self._configured_analytics_token():
@@ -2621,6 +2626,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 # Cancellation before the first coroutine step skips its finally block.
                 if self._analytics_task is not None and self._analytics_task.cancelled():
                     self._analytics_task = None
+            self._analytics_pending_disable = False
             return self._analytics_token() is not None
 
     def _health_signal(self, signal: str, event: str = "health_signal") -> None:
