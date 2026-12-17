@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.113.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.112.0...panel-de-control-v0.113.0) (2026-12-17)
+
+
+### Features
+
+* **reports:** correlate delivered sessions and collect theme launch diagnostics ([#1825](https://github.com/Hooandee/panel-de-control/issues/1825)) ([337989d](https://github.com/Hooandee/panel-de-control/commit/337989d3d4c467aac124fa7db603d03fdb51c4e0))
+
 ## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
 
 ### Español
