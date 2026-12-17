@@ -137,6 +137,11 @@ public sealed class ThemesRequest
     [DataMember(Name = "usage_analytics", Order = 10, EmitDefaultValue = false)]
     public bool? UsageAnalytics { get; private set; }
 
+    [DataMember(Name = "read_usage_analytics", Order = 11, EmitDefaultValue = false)]
+    public bool ReadUsageAnalytics { get; private set; }
+
+    public static ThemesRequest GetUsageAnalytics() => new(ThemesOperation.Get) { ReadUsageAnalytics = true, Section = "settings" };
+
     public static ThemesRequest SetUsageAnalytics(bool enabled) => new(ThemesOperation.Get) { UsageAnalytics = enabled };
 
     public static ThemesRequest Get(string? section = null) => new(ThemesOperation.Get) { Section = section };
@@ -190,6 +195,8 @@ public sealed class ThemesRequest
             _ => false,
         };
         if (!valid || !pathValid || (ArchivePath is not null) != pathExpected ||
+            (UsageAnalytics.HasValue && (Operation != ThemesOperation.Get || Section is not null)) ||
+            (ReadUsageAnalytics && Section != "settings") ||
             (Section is not null && (Operation != ThemesOperation.Get || !Present(Section))))
         {
             throw new InvalidDataException("Themes request is invalid.");
@@ -364,6 +371,9 @@ public sealed class ThemesResponse
 {
     [DataMember(Name = "usage_analytics", Order = 15, EmitDefaultValue = false)]
     public bool? UsageAnalytics { get; set; }
+
+    [DataMember(Name = "pending_usage_analytics", Order = 16, EmitDefaultValue = false)]
+    public bool? PendingUsageAnalytics { get; set; }
 
     [IgnoreDataMember]
     public bool ReadbackTimedOut { get; set; }

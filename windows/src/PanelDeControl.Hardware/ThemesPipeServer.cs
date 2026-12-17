@@ -225,20 +225,17 @@ public sealed class ThemesPipeServer
             try
             {
                 request = ThemesWireCodec.DeserializeRequest(payload);
-                if (request.Operation == ThemesOperation.Get && request.UsageAnalytics is bool enabled)
+                if (request.ReadUsageAnalytics || request.UsageAnalytics.HasValue)
                 {
-                    try
+                    if (request.UsageAnalytics is bool enabled)
                     {
                         Analytics?.SetEnabled(enabled);
-                        response = new ThemesResponse { Status = ThemesResponseStatus.Ok };
                     }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    response = new ThemesResponse { PendingUsageAnalytics = Analytics?.PendingPreference };
+                    if (response.PendingUsageAnalytics.HasValue)
                     {
-                        response = new ThemesResponse
-                        {
-                            Status = ThemesResponseStatus.Rejected,
-                            ErrorCode = "analytics_preference_write_failed",
-                        };
+                        response.Status = ThemesResponseStatus.Rejected;
+                        response.ErrorCode = "analytics_preference_write_failed";
                     }
                 }
                 else

@@ -723,6 +723,7 @@
                     <ToggleSwitch x:Name="AnalyticsToggle" IsEnabled="False" Style="{StaticResource PdcToggleStyle}"
                                   Toggled="AnalyticsToggle_Toggled" AutomationProperties.LabeledBy="{Binding ElementName=AnalyticsTitle}" />
                     <TextBlock x:Name="AnalyticsError" Style="{StaticResource PdcMutedStyle}" TextWrapping="WrapWholeWords" Visibility="Collapsed" />
+                    <Button x:Name="AnalyticsDisable" Style="{StaticResource PdcActionButtonStyle}" Visibility="Collapsed" Click="AnalyticsDisable_Click" />
                 </StackPanel>
             </Border>
         </Grid>
