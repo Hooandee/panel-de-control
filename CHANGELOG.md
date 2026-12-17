@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
+
+
+### Features
+
+* **analytics:** analítica opcional y trazabilidad de reportes en Linux y Windows ([#1807](https://github.com/Hooandee/panel-de-control/issues/1807)) ([cd789be](https://github.com/Hooandee/panel-de-control/commit/cd789be63280382aeccb6ec51837f55338a4d052))
+
 ## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
 
 
