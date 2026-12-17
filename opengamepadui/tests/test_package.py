@@ -780,6 +780,7 @@ class WorkflowIsolationTests(unittest.TestCase):
             )
             self.assertTrue(_matches("windows/PanelDeControl.sln", windows_paths))
             self.assertTrue(_matches("shared/fixtures/auto_tdp.json", windows_paths))
+            self.assertTrue(_matches("shared/contracts/analytics/v1.json", windows_paths))
             self.assertFalse(_matches("src/index.tsx", windows_paths))
             self.assertTrue(
                 _matches(".github/workflows/windows-ci.yml", windows_paths)
@@ -959,6 +960,7 @@ class WorkflowIsolationTests(unittest.TestCase):
                 ".release-please-manifest.json",
                 "release-please-config.json",
                 "shared/fixtures/**",
+                "shared/contracts/analytics/**",
                 "src/**",
                 "kiosk/**",
                 "py_modules/**",
@@ -991,6 +993,7 @@ class WorkflowIsolationTests(unittest.TestCase):
 
         for decky_release_path in (
             "shared/fixtures/auto_tdp.json",
+            "shared/contracts/analytics/v1.json",
             "src/index.tsx",
             "py_modules/tdp/service.py",
             "shared/upscalers/catalog.json",
