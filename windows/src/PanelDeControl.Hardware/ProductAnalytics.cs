@@ -8,7 +8,7 @@ using PanelDeControl.Core.Themes;
 
 namespace PanelDeControl.Hardware;
 
-internal sealed class ProductAnalytics(string directory, bool test, Func<List<object>, Task> send,
+internal sealed class ProductAnalytics(string directory, bool test, Func<List<object>, CancellationToken, Task> send,
     Func<DeviceProfile?>? cachedProfile = null)
 {
     private sealed record Item(DateTimeOffset Time, string Event, string Value, ThemeEntry[] Themes,
@@ -27,7 +27,28 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
     private string? session;
     private DateTimeOffset started, last;
 
-    public string? SupportRef => supportRef;
+    private volatile CancellationTokenSource? consent = File.Exists(Path.Combine(directory, "analytics-disabled")) ? null : new();
+    public bool Enabled => consent is not null;
+    public string? SupportRef => Enabled ? supportRef : null;
+
+    public void SetEnabled(bool enabled)
+    {
+        var marker = Path.Combine(directory, "analytics-disabled");
+        if (enabled)
+        {
+            if (Enabled) return;
+            File.Delete(marker);
+            consent = new();
+            Schedule();
+            return;
+        }
+        var previousConsent = consent;
+        consent = null;
+        previousConsent?.Cancel();
+        pending.Clear();
+        Directory.CreateDirectory(directory);
+        using var file = File.Open(marker, FileMode.OpenOrCreate, FileAccess.Write);
+    }
 
     internal static (string Kind, string Month)? ParseInstall(string? receipt, string? running)
     {
@@ -41,14 +62,16 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
         return null;
     }
 
-    private static (string Kind, string Month)? ReadInstall(string? running)
+    private string ReceiptMarker => test ? "ReportedTestInstall" : "ReportedInstall";
+
+    private (string Kind, string Month)? ReadInstall(string? running)
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl");
             var receipt = key?.GetValue("Install") as string;
-            return receipt == key?.GetValue("ReportedInstall") as string ? null : ParseInstall(receipt, running);
+            return receipt == key?.GetValue(ReceiptMarker) as string ? null : ParseInstall(receipt, running);
         }
         catch (Exception)
         {
@@ -58,35 +81,36 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
 
     public static ProductAnalytics? FromEnvironment(string directory, Func<DeviceProfile?>? cachedProfile = null)
     {
-        if (Environment.GetEnvironmentVariable("PDC_ANALYTICS_OPT_IN") != "1")
+        if (Environment.GetEnvironmentVariable("PDC_ANALYTICS_OPT_IN") is { } choice && choice != "1")
         {
             return null;
         }
 
-        var token = Environment.GetEnvironmentVariable("PDC_POSTHOG_PROJECT_TOKEN");
+        var token = Environment.GetEnvironmentVariable("PDC_POSTHOG_PROJECT_TOKEN") ?? "__PDC_PROJECT_TOKEN__";
         if (token is not { Length: > 4 } || !token.StartsWith("phc_", StringComparison.Ordinal) ||
             !token.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
         {
             return null;
         }
 
-        var client = new ProductAnalytics(directory, Environment.GetEnvironmentVariable("PDC_ANALYTICS_TEST") == "1", async batch =>
+        var client = new ProductAnalytics(directory, Environment.GetEnvironmentVariable("PDC_ANALYTICS_TEST") == "1", async (batch, cancellation) =>
         {
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
             {
                 Timeout = TimeSpan.FromSeconds(4),
             };
-            using var response = await http.PostAsJsonAsync("https://eu.i.posthog.com/batch/", new { api_key = token, batch }).ConfigureAwait(false);
+            using var response = await http.PostAsJsonAsync("https://eu.i.posthog.com/batch/", new { api_key = token, batch }, cancellation).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
         }, cachedProfile);
         // Prepare the report reference off the startup path even before the first widget opening.
-        client.Schedule();
+        if (client.Enabled) client.Schedule();
         return client;
     }
 
     // The themes pipe is serial. Reuse its last readback for updates and removals, never rescan the library.
     public void Observe(ThemesRequest request, ThemesResponse response)
     {
+        if (!Enabled) return;
         var before = previous;
         previous = response.Themes;
         var ok = response.Status == ThemesResponseStatus.Ok;
@@ -156,7 +180,9 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
     {
         try
         {
-            await Task.Delay(500).ConfigureAwait(false);
+            var currentConsent = consent;
+            if (currentConsent is null) return;
+            await Task.Delay(500, currentConsent.Token).ConfigureAwait(false);
             if (identity is null)
             {
                 using var stream = typeof(ProductAnalytics).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Analytics.v1.json")!;
@@ -186,7 +212,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 var active = installed.Where(t => t.Enabled).ToArray();
                 var properties = new Dictionary<string, object?>
                 {
-                    ["distinct_id"] = identity, ["support_ref"] = supportRef, ["app_version"] = version,
+                    ["distinct_id"] = test ? identity : $"pdc:{identity}", ["support_ref"] = supportRef, ["app_version"] = version,
                     ["environment"] = test ? "test" : "production", ["product"] = "panel_de_control",
                     ["platform"] = "windows", ["schema_version"] = contract.GetProperty("schema_version"),
                     ["device_profile"] = device?.Key ?? "other",
@@ -204,11 +230,20 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 {
                     if (state is { } prior && prior.Session == session && section == item.Value)
                     {
-                        if (prior.Installed == current.Installed && prior.Active == current.Active &&
-                            (observed is null || observed == themeState)) continue;
-                        name = "theme_state_changed";
+                        var changed = prior.Installed != current.Installed || prior.Active != current.Active ||
+                            (observed is not null && observed != themeState);
+                        if (!changed && (device is null || prior.Device == device.Key)) continue;
                         properties.Remove("section");
-                        properties["theme_state"] = observed ?? "inventory_changed";
+                        if (changed)
+                        {
+                            name = "theme_state_changed";
+                            properties["theme_state"] = observed ?? "inventory_changed";
+                        }
+                        else
+                        {
+                            name = "profile_updated";
+                            properties["profile_field"] = "device_profile";
+                        }
                     }
                     section = item.Value;
                 }
@@ -251,7 +286,8 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
             }
             if (batch.Count > 0)
             {
-                await send(batch).ConfigureAwait(false);
+                currentConsent.Token.ThrowIfCancellationRequested();
+                await send(batch, currentConsent.Token).ConfigureAwait(false);
                 published = state;
                 lastSection = section;
                 lastThemeState = themeState;
@@ -259,7 +295,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 {
                     install = null;
                     using var registry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl", true);
-                    registry?.SetValue("ReportedInstall", $"{version}|{sent.Month}|{sent.Kind}");
+                    registry?.SetValue(ReceiptMarker, $"{version}|{sent.Month}|{sent.Kind}");
                 }
             }
         }

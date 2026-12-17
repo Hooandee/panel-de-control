@@ -95,6 +95,7 @@ export const recordUiDiagnostic = callable<[
   area: string, code: string, detail: string,
 ], boolean>("record_ui_diagnostic");
 export const productAnalyticsEnabled = callable<[], boolean>("product_analytics_enabled");
+export const setProductAnalytics = callable<[enabled: boolean], boolean>("set_product_analytics");
 export const recordProductEvents = callable<[events: ProductEvent[]], BatchStatus>("record_product_events");
 export const recordUiEvent = callable<[
   area: string, action: string, detail: string, ok: boolean,

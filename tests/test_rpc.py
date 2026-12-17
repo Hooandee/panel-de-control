@@ -28,13 +28,35 @@ def Plugin(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("consent,token", [("0", "phc_test"), ("1", "phx_personal"), ("1", "")])
-def test_analytics_requires_opt_in_and_project_token(Plugin, monkeypatch, tmp_path, consent, token):
+def test_analytics_respects_override_and_requires_project_token(Plugin, monkeypatch, tmp_path, consent, token):
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", consent)
     monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", token)
     plugin = Plugin()
     assert not asyncio.run(plugin.product_analytics_enabled())
     assert asyncio.run(plugin.record_product_events([["section_viewed", "power", 0]])) == "disabled"
     assert not (tmp_path / "analytics-id").exists()
+
+
+def test_analytics_default_and_persistent_opt_out_cancel_pending_work(Plugin, monkeypatch):
+    monkeypatch.delenv("PDC_ANALYTICS_OPT_IN", raising=False)
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    async def exercise():
+        plugin = Plugin()
+        assert await plugin.product_analytics_enabled()
+        plugin._analytics_task = asyncio.create_task(asyncio.sleep(60))
+        plugin._analytics_loop = asyncio.get_running_loop()
+        plugin._queue_health("theme_viewport_gap", 1)
+        assert not await plugin.set_product_analytics(False)
+        assert plugin._analytics_task.cancelled()
+        assert not plugin._health_pending
+        restarted = Plugin()
+        assert not await restarted.product_analytics_enabled()
+        assert await restarted.record_product_events([["section_viewed", "home", 0]]) == "disabled"
+        assert await restarted.set_product_analytics(True)
+        assert await Plugin().product_analytics_enabled()
+
+    asyncio.run(exercise())
 
 
 def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monkeypatch, tmp_path):

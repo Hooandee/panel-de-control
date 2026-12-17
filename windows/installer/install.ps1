@@ -99,6 +99,7 @@ try {
             $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
             [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind")
             [Microsoft.Win32.Registry]::SetValue($receiptKey, 'ReportedInstall', '')
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'ReportedTestInstall', '')
         }
     } catch { Write-Step 'installation receipt unavailable' }
     Write-Step 'done'

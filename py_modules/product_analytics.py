@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import uuid
 from datetime import datetime, timezone
 from itertools import islice
@@ -17,6 +18,7 @@ from json_store import atomic_json_save
 from version import read_version
 
 CONTRACT = Path(__file__).resolve().parents[1] / "shared/contracts/analytics/v1.json"
+RESOLVE_SOCKET = "/run/systemd/resolve/io.systemd.Resolve"
 _identity_lock = Lock()
 _first_identity = None
 
@@ -135,9 +137,10 @@ class Analytics:
         self._published = None
         self._system = _system_context()
         self._refresh_at = 0
+        test = os.getenv("PDC_ANALYTICS_TEST") == "1"
         self._properties = {
-            "distinct_id": identity, "support_ref": self.support_ref, "app_version": running_version or read_version(),
-            "environment": "test" if os.getenv("PDC_ANALYTICS_TEST") == "1" else "production",
+            "distinct_id": identity if test else f"pdc:{identity}", "support_ref": self.support_ref,
+            "app_version": running_version or read_version(), "environment": "test" if test else "production",
             "product": "panel_de_control", "platform": "linux",
             "device_profile": profile.key if profile else "other",
             "schema_version": contract["schema_version"],
@@ -245,24 +248,33 @@ def start(directory: str, token: str, themes: Path | None = None, device: str | 
 
     tls = ssl_context()
 
-    class Resolver(aiohttp.ThreadedResolver):
-        # A request timeout cannot stop getaddrinfo in the shared executor.
-        pending = None
+    class Resolver(aiohttp.abc.AbstractResolver):
+        # A timed-out getaddrinfo would still hold a worker during Decky shutdown.
+        async def resolve(self, host, port=0, family=socket.AF_UNSPEC):
+            reader, writer = await asyncio.open_unix_connection(RESOLVE_SOCKET)
+            try:
+                request = {"method": "io.systemd.Resolve.ResolveHostname", "parameters": {"name": host, "family": family}}
+                writer.write(json.dumps(request).encode() + b"\0")
+                await writer.drain()
+                reply = json.loads((await reader.readuntil(b"\0"))[:-1])
+            finally:
+                writer.close()
+            addresses = [
+                {"hostname": host, "host": socket.inet_ntop(item["family"], bytes(item["address"])),
+                 "port": port, "family": item["family"], "proto": socket.IPPROTO_TCP, "flags": socket.AI_NUMERICHOST}
+                for item in reply.get("parameters", {}).get("addresses", [])
+                if item["family"] in (socket.AF_INET, socket.AF_INET6)
+            ]
+            if not addresses:
+                raise OSError("analytics host unavailable")
+            return addresses
 
-        async def resolve(self, *args, **kwargs):
-            if self.pending is None or self.pending.done():
-                self.pending = asyncio.create_task(super().resolve(*args, **kwargs))
-                self.pending.add_done_callback(lambda task: None if task.cancelled() else task.exception())
-            return await asyncio.shield(self.pending)
-
-    resolver = None
+        async def close(self):
+            pass
 
     async def send(batch):
-        nonlocal resolver
-        if resolver is None:
-            resolver = Resolver()
         timeout = aiohttp.ClientTimeout(total=4)
-        connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False)
+        connector = aiohttp.TCPConnector(resolver=Resolver(), use_dns_cache=False)
         async with aiohttp.ClientSession(timeout=timeout, connector=connector, trust_env=False) as session:
             async with session.post(
                 "https://eu.i.posthog.com/batch/", json={"api_key": token, "batch": batch},

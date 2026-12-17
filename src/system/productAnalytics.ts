@@ -6,12 +6,30 @@ export type BatchStatus = "queued" | "busy" | "disabled";
 
 const FLUSH_MS = 15_000;
 let enqueue: typeof trackProductEvent | undefined;
+let restart: ((enabled: boolean) => void) | undefined;
+
+export function applyAnalyticsPreference(enabled: boolean) {
+  restart?.(enabled);
+}
 
 export function collectingProductEvents() {
   return enqueue !== undefined;
 }
 
 export function startProductAnalytics(enabled: () => Promise<boolean>, send: (events: ProductEvent[]) => Promise<BatchStatus>) {
+  let stop = collect(enabled, send);
+  const reset = (allowed: boolean) => {
+    stop();
+    if (allowed) stop = collect(enabled, send);
+  };
+  restart = reset;
+  return () => {
+    if (restart === reset) restart = undefined;
+    stop();
+  };
+}
+
+function collect(enabled: () => Promise<boolean>, send: (events: ProductEvent[]) => Promise<BatchStatus>) {
   const pending: [EventName, string, number][] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = false;

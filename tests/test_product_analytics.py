@@ -155,6 +155,17 @@ def test_export_contract(tmp_path):
     assert first["$geoip_disable"] is True
 
 
+def test_lab_cannot_overwrite_production_profile_but_reports_keep_the_same_reference(tmp_path, monkeypatch):
+    send = AsyncMock()
+    for mode in ("1", "0", "1"):
+        monkeypatch.setenv("PDC_ANALYTICS_TEST", mode)
+        client = analytics.Analytics(tmp_path, send)
+        asyncio.run(client.deliver([["section_viewed", "home", 0]], 1700000000))
+    lab, production, again = [call.args[0][0]["properties"] for call in send.await_args_list]
+    assert lab["distinct_id"] == again["distinct_id"] != production["distinct_id"]
+    assert lab["support_ref"] == production["support_ref"] == analytics.report_reference(str(tmp_path))
+
+
 def test_staged_files_are_not_an_observed_upgrade_until_restart(tmp_path, monkeypatch):
     send = AsyncMock()
     monkeypatch.setattr(analytics, "read_version", lambda: "0.111.1")
@@ -190,6 +201,35 @@ def test_installation_survives_idle_and_restart_but_sessions_rotate(tmp_path):
     assert len({item["distinct_id"] for item in properties}) == 1
     sessions = {uuid.UUID(item["$session_id"]) for item in properties}
     assert len(sessions) == 3 and all(session.version == 7 for session in sessions)
+
+
+def test_stalled_dns_is_cancelled_with_delivery_without_executor(monkeypatch, tmp_path):
+    async def exercise():
+        accepted = asyncio.Event()
+        closed = asyncio.Event()
+
+        async def stall(reader, writer):
+            await reader.readuntil(b"\0")
+            accepted.set()
+            await reader.read()
+            writer.close()
+            closed.set()
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(analytics, "RESOLVE_SOCKET", "dns.sock")
+        server = await asyncio.start_unix_server(stall, path="dns.sock")
+        async with server:
+            client = analytics.start(str(tmp_path), "phc_test")
+            loop = asyncio.get_running_loop()
+            monkeypatch.setattr(loop, "getaddrinfo", AsyncMock(side_effect=AssertionError("blocking DNS")))
+            delivery = asyncio.create_task(client.deliver([["section_viewed", "power", 0]], 1700000000))
+            await asyncio.wait_for(accepted.wait(), 1)
+            delivery.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(delivery, 1)
+            await asyncio.wait_for(closed.wait(), 1)
+
+    asyncio.run(exercise())
 
 
 def test_transport_posts_json_to_eu_and_rejects_redirects(monkeypatch, tmp_path):

@@ -723,4 +723,7 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>View on GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Close</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>No notes for this release.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Usage analytics</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Sends feature usage, errors, themes and device details to PostHog (EU) with an installation ID. Game names are excluded.</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>Could not save the change. Try again.</value></data>
 </root>

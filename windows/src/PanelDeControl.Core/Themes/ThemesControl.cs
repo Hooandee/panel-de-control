@@ -134,6 +134,11 @@ public sealed class ThemesRequest
     [DataMember(Name = "section", Order = 9, EmitDefaultValue = false)]
     public string? Section { get; private set; }
 
+    [DataMember(Name = "usage_analytics", Order = 10, EmitDefaultValue = false)]
+    public bool? UsageAnalytics { get; private set; }
+
+    public static ThemesRequest SetUsageAnalytics(bool enabled) => new(ThemesOperation.Get) { UsageAnalytics = enabled };
+
     public static ThemesRequest Get(string? section = null) => new(ThemesOperation.Get) { Section = section };
 
     public static ThemesRequest RefreshCatalog() => new(ThemesOperation.RefreshCatalog);
@@ -357,6 +362,9 @@ public sealed class ThemeEntry
 [DataContract]
 public sealed class ThemesResponse
 {
+    [DataMember(Name = "usage_analytics", Order = 15, EmitDefaultValue = false)]
+    public bool? UsageAnalytics { get; set; }
+
     [IgnoreDataMember]
     public bool ReadbackTimedOut { get; set; }
 

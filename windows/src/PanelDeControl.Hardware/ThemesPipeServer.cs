@@ -225,7 +225,23 @@ public sealed class ThemesPipeServer
             try
             {
                 request = ThemesWireCodec.DeserializeRequest(payload);
-                response = await controller.HandleAsync(request, cancellationToken).ConfigureAwait(false);
+                if (request.Operation == ThemesOperation.Get && request.UsageAnalytics is bool enabled)
+                {
+                    try
+                    {
+                        Analytics?.SetEnabled(enabled);
+                        response = new ThemesResponse { Status = ThemesResponseStatus.Ok };
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        response = new ThemesResponse { Status = ThemesResponseStatus.Rejected };
+                    }
+                }
+                else
+                {
+                    response = await controller.HandleAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                response.UsageAnalytics = Analytics?.Enabled;
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException or System.Runtime.Serialization.SerializationException)
             {
@@ -236,7 +252,7 @@ public sealed class ThemesPipeServer
             try
             {
                 await writer.WriteLineAsync(ThemesWireCodec.SerializeResponse(response)).ConfigureAwait(false);
-                if (request is not null)
+                if (request is not null && request.UsageAnalytics is null)
                 {
                     Analytics?.Observe(request, response);
                 }

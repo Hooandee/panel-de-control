@@ -3,6 +3,7 @@
   "session_idle_seconds": 1800,
   "session_max_seconds": 86400,
   "events": {
+    "profile_updated": "profile_field",
     "feature_result": "feature",
     "dialog_opened": "dialog",
     "theme_state_changed": "theme_state",
@@ -34,6 +35,7 @@
     "theme_option_failed": "theme"
   },
   "values": {
+    "profile_field": ["device_profile"],
     "dialog": ["auto_tdp_notice", "power_presets", "game_profiles", "customize", "glossary",
       "fan_curve", "desktop_fan_curve", "eq_curve", "launch_editor", "upscaler_identity", "compare", "save_audio_profile"],
     "feature": [
@@ -78,7 +80,7 @@
       "mako_scaling_inactive", "lsfg_profile_seen", "lsfg_profile_unseen"
     ],
     "issue_area": ["frontend", "themes", "cleaner", "proton", "media"],
-    "operation": ["launch:set_options", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector"],
+    "operation": ["upscalers:launch", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector"],
     "section": [
       "home", "power", "system", "display", "fans", "audio", "mandos", "hud", "params",
       "upscalers", "cleaner", "accessories", "ambient", "themes", "settings", "custom"

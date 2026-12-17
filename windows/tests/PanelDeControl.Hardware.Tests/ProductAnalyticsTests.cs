@@ -8,6 +8,36 @@ namespace PanelDeControl.Hardware.Tests;
 
 public sealed class ProductAnalyticsTests
 {
+    [Fact]
+    public async Task OptOutCancelsDeliveryAndSurvivesRestart()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var sending = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ProductAnalytics Start() => new(root.FullName, true, (_, token) =>
+            {
+                sending.TrySetResult(token);
+                return Task.Delay(Timeout.Infinite, token);
+            });
+            var analytics = Start();
+            Assert.True(analytics.Enabled);
+            analytics.Observe(ThemesRequest.Get("system"), new ThemesResponse());
+            var token = await sending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var wire = ThemesWireCodec.SerializeRequest(ThemesRequest.SetUsageAnalytics(false));
+            analytics.SetEnabled(ThemesWireCodec.DeserializeRequest(wire).UsageAnalytics!.Value);
+            Assert.True(token.IsCancellationRequested);
+            Assert.Null(analytics.SupportRef);
+            Assert.False(Start().Enabled);
+            var response = new ThemesResponse { UsageAnalytics = analytics.Enabled };
+            Assert.False(ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(response)).UsageAnalytics);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Theory]
     [InlineData("0.111.0.0|2026-12|fresh", "fresh")]
     [InlineData("0.111.0.0|2026-12|update", "update")]
@@ -23,13 +53,45 @@ public sealed class ProductAnalyticsTests
     }
 
     [Fact]
+    public async Task LateDeviceIdentificationUpdatesTheProfileWithoutInventingAViewOrThemeChange()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var profile = DeviceCatalogResource.TryLoad()!.Profiles.First();
+            var known = false;
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var analytics = new ProductAnalytics(root.FullName, true, (batch, _) =>
+            {
+                received.SetResult(JsonSerializer.Serialize(batch));
+                return Task.CompletedTask;
+            }, () => known ? profile : null);
+            analytics.Observe(ThemesRequest.Get("system"), new ThemesResponse());
+            await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            known = true;
+            received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            analytics.Observe(ThemesRequest.Get("system"), new ThemesResponse());
+            using var batch = JsonDocument.Parse(await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            var update = batch.RootElement.EnumerateArray().Single();
+            Assert.Equal("profile_updated", update.GetProperty("event").GetString());
+            var properties = update.GetProperty("properties");
+            Assert.False(properties.TryGetProperty("section", out _));
+            Assert.Equal(profile.Key, properties.GetProperty("$set").GetProperty("device_profile").GetString());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task AppliedPagesDoNotProveTheRuntimeMounted()
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
             var received = new TaskCompletionSource<string>();
-            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            var analytics = new ProductAnalytics(root.FullName, true, (batch, _) =>
             {
                 received.SetResult(JsonSerializer.Serialize(batch));
                 return Task.CompletedTask;
@@ -65,7 +127,7 @@ public sealed class ProductAnalyticsTests
             var id = Guid.NewGuid();
             File.WriteAllText(Path.Combine(root.FullName, "analytics-id"), JsonSerializer.Serialize(id));
             var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            var analytics = new ProductAnalytics(root.FullName, true, (batch, _) =>
             {
                 received.TrySetResult(JsonSerializer.Serialize(batch));
                 return Task.CompletedTask;
@@ -99,7 +161,7 @@ public sealed class ProductAnalyticsTests
         try
         {
             File.WriteAllText(Path.Combine(root.FullName, "analytics-id"), "\"interrupted");
-            var analytics = new ProductAnalytics(root.FullName, true, batch =>
+            var analytics = new ProductAnalytics(root.FullName, true, (batch, _) =>
             {
                 received.TrySetResult(JsonSerializer.Serialize(batch));
                 return release.Task;

@@ -683,4 +683,7 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Auf GitHub ansehen</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Schließen</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>Für diese Version gibt es keine Hinweise.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Nutzungsanalyse</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Sendet genutzte Funktionen, Fehler, Designs und Gerätedaten mit einer Installations-ID an PostHog (EU). Spielnamen werden nicht gesendet.</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>Änderung nicht gespeichert. Bitte erneut versuchen.</value></data>
 </root>

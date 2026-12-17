@@ -683,4 +683,7 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Voir sur GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Fermer</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>Aucune note pour cette version.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Statistiques d’utilisation</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Envoie à PostHog (UE) les fonctions utilisées, les erreurs, les thèmes et les données de l’appareil avec un identifiant d’installation. Les noms des jeux sont exclus.</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>Impossible d’enregistrer la modification. Réessayez.</value></data>
 </root>

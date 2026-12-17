@@ -684,6 +684,8 @@ DEFAULTS = {
 
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
+    _analytics_allowed = None
+    _analytics_setting_lock = None
     _analytics_loop = None
     _health_timer = None
     _health_pending = None
@@ -1561,7 +1563,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             level = "INFO" if job.get("state") == "done" else "WARNING"
             _upscalers_journal(level, kind, appid=appid, state=job.get("state"), error=job.get("error"),
                                job_id=job.get("id"), requested=upscaler_diagnostics.fields(args[0] if args else None, upscaler_diagnostics.REQUEST_KEYS))
-            if job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
+            transient = kind == "install" and job.get("error") in (
+                "running", "busy", "transition_recovered", "transition_pending", "download_failed", "updating",
+            )
+            if not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
                 signal = {"running": "scaler_game_running", "transition_conflict": "scaler_transition_conflict"}.get(
                     job.get("error"), "scaler_install_failed" if kind == "install" else "scaler_uninstall_failed")
                 self._health_signal(signal)
@@ -2535,13 +2540,42 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return [{key: entry[key] for key in ("area", "code", "count")} for entry in self._ui_diagnostics()]
 
     def _analytics_token(self) -> str | None:
-        if self._analytics_disabled or os.getenv("PDC_ANALYTICS_OPT_IN") != "1":
+        if self._analytics_disabled or os.getenv("PDC_ANALYTICS_OPT_IN", "1") != "1":
             return None
-        token = os.getenv("PDC_POSTHOG_PROJECT_TOKEN", "")
+        token = os.getenv("PDC_POSTHOG_PROJECT_TOKEN", "__PDC_PROJECT_TOKEN__")
+        if self._analytics_allowed is None:
+            try:
+                (Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled").lstat()
+            except FileNotFoundError:
+                self._analytics_allowed = True
+            except OSError:
+                return None
+            else:
+                self._analytics_allowed = False
+        if not self._analytics_allowed:
+            return None
         return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
 
     async def product_analytics_enabled(self) -> bool:
         return self._analytics_token() is not None
+
+    async def set_product_analytics(self, enabled: bool) -> bool:
+        if type(enabled) is not bool:
+            raise ValueError("invalid_preference")
+        if self._analytics_setting_lock is None:
+            self._analytics_setting_lock = asyncio.Lock()
+        async with self._analytics_setting_lock:
+            marker = Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled"
+            if not enabled:
+                self._analytics_allowed = False
+                self._stop_analytics()
+                await asyncio.to_thread(marker.touch, mode=0o600)
+            else:
+                await asyncio.to_thread(marker.unlink, missing_ok=True)
+                self._analytics_allowed = True
+                if self._analytics_token():
+                    self._analytics_loop = asyncio.get_running_loop()
+            return await self.product_analytics_enabled()
 
     def _health_signal(self, signal: str, event: str = "health_signal") -> None:
         # Job completions and game sessions run on different worker threads.
@@ -16945,9 +16979,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except Exception as e:  # noqa: BLE001
             decky.logger.error("TDP startup failed: %s", e)
 
-    async def _unload(self) -> None:
-        started = time.monotonic()
-        self._analytics_disabled = True
+    def _stop_analytics(self) -> None:
         self._analytics_loop = None
         self._health_pending = None
         self._deferred_analytics = None
@@ -16957,6 +16989,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._analytics_task is not None:
             self._analytics_task.cancel()
         self._product_analytics = None
+
+    async def _unload(self) -> None:
+        started = time.monotonic()
+        self._analytics_disabled = True
+        self._stop_analytics()
 
         def stage(name):
             decky.logger.info(

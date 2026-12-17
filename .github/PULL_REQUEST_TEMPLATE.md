@@ -10,6 +10,8 @@
 
 ## Checklist
 
+- [ ] For UI changes: identify the usage or friction question, verify the recorded outcome and check for duplicate or background events. If no event is useful, explain why.
+- [ ] For analytics changes: verify that navigation and gameplay stay responsive with analytics disabled, slow or offline.
 - [ ] The commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `chore:`, `docs:`, `ci:`, …). Only `feat:`/`fix:` trigger a release.
 - [ ] `pnpm typecheck`, `pnpm test:fe`, and `pnpm build` pass.
 - [ ] `ruff check py_modules main.py tests` and `python -m pytest` pass.

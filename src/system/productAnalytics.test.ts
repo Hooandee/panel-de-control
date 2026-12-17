@@ -1,9 +1,23 @@
 import { afterEach, expect, it, vi } from "vitest";
 import contract from "../../shared/contracts/analytics/v1.json";
 import { TABS } from "../customize/manifest";
-import { startProductAnalytics, trackProductEvent } from "./productAnalytics";
+import { applyAnalyticsPreference, startProductAnalytics, trackProductEvent } from "./productAnalytics";
 
 afterEach(() => vi.useRealTimers());
+
+it("discards queued and disabled activity even when re-enabled before the first flush", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(async () => "queued" as const);
+  const stop = startProductAnalytics(async () => true, send);
+  trackProductEvent("section_viewed", "home");
+  applyAnalyticsPreference(false);
+  trackProductEvent("section_viewed", "power");
+  applyAnalyticsPreference(true);
+  trackProductEvent("section_viewed", "themes");
+  await vi.advanceTimersByTimeAsync(16000);
+  expect(send).toHaveBeenCalledExactlyOnceWith([["section_viewed", "themes", 15000]]);
+  stop();
+});
 
 it("covers the panel's registered tabs and every event category", () => {
   expect(contract.values.section).toEqual(expect.arrayContaining(TABS.map((tab) => tab.id)));

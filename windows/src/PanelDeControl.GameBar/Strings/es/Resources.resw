@@ -723,4 +723,7 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver en GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Cerrar</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>Sin notas para esta versión.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Analíticas de uso</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Envía a PostHog (UE) las funciones usadas, errores, temas y datos del equipo con un identificador de instalación. No incluye nombres de juegos.</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>No se pudo guardar el cambio. Vuelve a intentarlo.</value></data>
 </root>

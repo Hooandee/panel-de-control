@@ -56,6 +56,47 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private readonly ThemesView themesView = new();
     private readonly UpscalersView upscalersView = new();
     private readonly ThemesClient steamHomeClient = new();
+    private bool syncingAnalytics;
+
+    private void AnalyticsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!syncingAnalytics && AnalyticsToggle.IsEnabled)
+            _ = SyncAnalyticsAsync(AnalyticsToggle.IsOn);
+    }
+
+    private async Task SyncAnalyticsAsync(bool? change = null)
+    {
+        if (syncingAnalytics || disposed) return;
+        syncingAnalytics = true;
+        AnalyticsToggle.IsEnabled = false;
+        AnalyticsError.Visibility = Visibility.Collapsed;
+        try
+        {
+            var response = change.HasValue
+                ? await steamHomeClient.SetUsageAnalyticsAsync(change.Value)
+                : await steamHomeClient.GetAsync("settings");
+            if (disposed) return;
+            if (response.UsageAnalytics is not bool enabled) throw new InvalidOperationException();
+            AnalyticsToggle.IsOn = enabled;
+            if (change.HasValue && (response.Status != ThemesResponseStatus.Ok || enabled != change.Value))
+                AnalyticsError.Visibility = Visibility.Visible;
+            AnalyticsToggle.IsEnabled = true;
+        }
+        catch (Exception)
+        {
+            if (disposed) return;
+            AnalyticsError.Visibility = Visibility.Visible;
+            if (change.HasValue)
+            {
+                AnalyticsToggle.IsOn = !change.Value;
+                AnalyticsToggle.IsEnabled = true;
+            }
+        }
+        finally
+        {
+            syncingAnalytics = false;
+        }
+    }
     private bool steamHomeRefreshInProgress;
     private bool reloadGameOnRefresh;
     private CancellationTokenSource? cpuDebounce;
@@ -1748,6 +1789,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         FanTwoLabel.Text = Localized("FanTwo");
         EarlyBadgeText.Text = Localized("EarlyBadge");
         ReportTitle.Text = Localized("ReportTitle");
+        AnalyticsTitle.Text = Localized("BlockAnalyticsTitle");
+        AnalyticsDescription.Text = Localized("BlockAnalyticsDesc");
+        AnalyticsError.Text = Localized("AnalyticsError");
         ReportKindLabel.Text = Localized("ReportKindLabel");
         ReportKindBug.Content = Localized("ReportKindBug");
         ReportKindFeature.Content = Localized("ReportKindFeature");
@@ -2001,9 +2045,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             _ = upscalersView.RefreshAsync();
         }
-        else if (previous != next && next == "settings")
+        else if (next == "settings")
         {
-            _ = RefreshUpdatesAsync();
+            if (previous != next) _ = RefreshUpdatesAsync();
+            if (previous != next || !AnalyticsToggle.IsEnabled) _ = SyncAnalyticsAsync();
         }
 
         var current = sections[index].Definition;

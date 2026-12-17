@@ -180,9 +180,11 @@ instalación anterior del widget.
 
 ## Analítica opcional
 
-El acompañante solo la activa al arrancar con `PDC_ANALYTICS_OPT_IN=1` y
-`PDC_POSTHOG_PROJECT_TOKEN` (token público de proyecto). Para pruebas usa
-`PDC_ANALYTICS_TEST=1`. Sin esas dos primeras variables no crea identidad ni envía datos.
+Las versiones oficiales incluyen el token público de proyecto y activan por defecto
+**Ajustes → Analíticas de uso**. Desactivarlo cancela el envío, descarta la cola y
+guarda la elección en `%LOCALAPPDATA%\PanelDeControl\analytics-disabled`.
+En desarrollo se requiere `PDC_POSTHOG_PROJECT_TOKEN`. Usa `PDC_ANALYTICS_TEST=1`
+para separar las pruebas de producción. `PDC_ANALYTICS_OPT_IN=0` fuerza el apagado.
 
 Reutiliza las respuestas de Temas para registrar el resultado de operaciones,
 los temas oficiales instalados y habilitados y la sección visible al abrir o
