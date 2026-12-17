@@ -245,7 +245,7 @@ describe("managed launch receipt", () => {
     const config: Partial<MakoProfile> = edit === "rollback" ? profile
       : edit === "disable scaling" ? { scaling_enabled: false } : { multiplier: 2 };
     const explicit = !["rollback", "disable scaling"].includes(edit);
-    const save = saveMakoProfile(appid, liveAppid, config, true, edit === "unreadable", explicit);
+    const save = saveMakoProfile(appid, liveAppid, config, true, { reclaim: edit === "unreadable", restoreMissing: explicit });
     if (["replaced", "unreadable", "rollback", "disable scaling"].includes(edit)) {
       await expect(save).rejects.toThrow("launch_failed");
       expect(writeLaunchOptions).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe("managed launch receipt", () => {
     expect(state.launch).toContain(wrapper);
     for (const [name, value] of Object.entries(env)) expect(state.launch).toContain(`${name}=${value}`);
     expect(mako.recordUiEvent).toHaveBeenCalledWith(
-      "upscalers", "launch", expect.objectContaining({ reason: "confirmed", restoredMissing: edit === "removed" ? 4 : 3 }), true,
+      "upscalers", "launch", expect.objectContaining({ reason: "confirmed", restoredMissing: edit === "removed" ? 4 : 3 }), true, null,
     );
     expect((await applyManagedLaunch(appid, liveAppid, "mako", {}, { isNonSteam: true })).ok).toBe(true);
     expect(state.launch).toBe(userLaunch);

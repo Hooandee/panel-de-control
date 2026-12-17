@@ -225,6 +225,17 @@ class PowerReader:
     def read(self):
         return {"watts": self.read_watts(), "gpu_busy": self.read_gpu_busy()}
 
+    def busy_clock_mhz(self):
+        if not self._gpu_busy_path:
+            return None
+        # Match the DRM device that supplied the load, including on multi-GPU systems.
+        root = os.path.join(os.path.dirname(self._gpu_busy_path), "hwmon")
+        for path in glob.glob(os.path.join(root, "hwmon*", "freq1_input")):
+            hz = self._read_int(path)
+            if hz and hz > 0:
+                return round(hz / 1_000_000)
+        return None
+
     def _hwmon_mhz(self, leaf):
         if self._desktop_hwmon is None:
             return None

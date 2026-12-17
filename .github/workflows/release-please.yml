@@ -8,6 +8,7 @@ on:
       - ".release-please-manifest.json"
       - "release-please-config.json"
       - "shared/fixtures/**"
+      - "shared/contracts/analytics/**"
       - "src/**"
       - "kiosk/**"
       - "py_modules/**"
@@ -142,6 +143,7 @@ jobs:
         if: ${{ steps.release.outputs.release_created }}
         env:
           PLUGIN_NAME: Panel de Control
+          PROJECT_TOKEN: ${{ secrets.PDC_POSTHOG_PROJECT_TOKEN }}
         run: |
           pnpm install --frozen-lockfile
           pnpm test:i18n
@@ -149,6 +151,8 @@ jobs:
           pnpm build
           staging=$(mktemp -d)
           node scripts/copy-plugin-payload.mjs . "$staging/$PLUGIN_NAME"
+          [[ "$PROJECT_TOKEN" =~ ^phc_[a-zA-Z0-9_-]+$ ]]
+          sed -i "s/__PDC_PROJECT_TOKEN__/$PROJECT_TOKEN/" "$staging/$PLUGIN_NAME/main.py"
           (cd "$staging" && zip -r "$GITHUB_WORKSPACE/$PLUGIN_NAME.zip" "$PLUGIN_NAME")
 
       # Attach the artifact first, so provenance signing can never block the release

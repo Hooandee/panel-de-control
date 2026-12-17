@@ -540,8 +540,10 @@ class LoopWatchdog:
         limit_s: float = 3.0,
         beat_s: float = 0.5,
         clock: Callable[[], float] = time.monotonic,
+        signal: Callable[[str], None] | None = None,
     ) -> None:
         self._journal = journal
+        self._signal = signal
         self._limit_s = limit_s
         self._beat_s = beat_s
         self._clock = clock
@@ -575,9 +577,13 @@ class LoopWatchdog:
             self._stuck_since = self._last_beat
             self._journal.write("WARNING", "loop", "blocked", after_s=round(late, 1), stack=self._loop_stack(),
                                 busy=self._busy_threads())
+            if self._signal:
+                self._signal("loop_blocked")
         elif late < self._limit_s and self._stuck_since is not None:
             self._journal.write("WARNING", "loop", "recovered", stuck_s=round(self._last_beat - self._stuck_since, 1))
             self._stuck_since = None
+            if self._signal:
+                self._signal("loop_recovered")
 
     def _loop_stack(self) -> str:
         frame = sys._current_frames().get(self._loop_thread)

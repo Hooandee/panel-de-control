@@ -12,6 +12,8 @@ public interface IReportController
 
 public sealed class ReportController : IReportController
 {
+    internal ProductAnalytics? Analytics { get; init; }
+
     private readonly Func<ThemesResponse> themes;
     private readonly Func<CapabilityInventory> capabilityInventory;
     private readonly IDeviceIdentityReader identityReader;
@@ -75,7 +77,7 @@ public sealed class ReportController : IReportController
             identity?.BoardName,
             Text(os?["caption"]) ?? System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             Text(os?["version"]) ?? Environment.OSVersion.Version.ToString());
-        return ReportBundleBuilder.Build(
+        var bundle = ReportBundleBuilder.Build(
             request,
             environment,
             request.Categories.Contains("themes") ? Safe(() => JsonNode.Parse(ThemesWireCodec.SerializeResponse(themes()))) : null,
@@ -86,6 +88,12 @@ public sealed class ReportController : IReportController
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 Environment.MachineName),
             upscalers is null || !request.Categories.Contains("upscalers") ? null : Safe(() => upscalers(request.AppId)));
+        if (Analytics?.SupportRef is { } reference)
+        {
+            bundle["environment"]!["support_ref"] = reference;
+        }
+
+        return bundle;
     }
 
     /// <summary>Logs a report carries: the companion's and the widget's crash log.</summary>

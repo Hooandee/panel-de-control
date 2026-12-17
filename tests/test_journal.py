@@ -313,7 +313,8 @@ def test_watchdog_reports_a_stuck_loop_once_and_its_recovery(tmp_path):
     now = [100.0]
     j = Journal(str(tmp_path), clock=lambda: 1_790_000_000.0)
     j.start()
-    dog = LoopWatchdog(j, limit_s=3.0, clock=lambda: now[0])
+    signals = []
+    dog = LoopWatchdog(j, limit_s=3.0, clock=lambda: now[0], signal=signals.append)
     now[0] = 101.0
     dog.check()
     now[0] = 104.5
@@ -325,6 +326,7 @@ def test_watchdog_reports_a_stuck_loop_once_and_its_recovery(tmp_path):
     j.stop()
     records = [(r["s"], r["m"]) for r in _lines(str(tmp_path))]
     assert records == [("loop", "blocked"), ("loop", "recovered")]
+    assert signals == ["loop_blocked", "loop_recovered"]
 
 
 def test_watchdog_names_the_thread_working_while_the_loop_is_stuck(tmp_path):

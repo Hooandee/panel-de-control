@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../shared/contracts/analytics/v1.json" LogicalName="PanelDeControl.Hardware.Analytics.v1.json" />
     <EmbeddedResource Include="../../../shared/devices/catalog.json" Link="Devices/catalog.json" LogicalName="PanelDeControl.Hardware.Devices.catalog.json" />
     <EmbeddedResource Include="../../../dist/windows/steam-theme-host.js" Link="Themes/steam-theme-host.js" LogicalName="PanelDeControl.Hardware.Themes.steam-theme-host.js" />
     <EmbeddedResource Include="../../../data/steam-classes/map.json" Link="Themes/steam-class-map.json" LogicalName="PanelDeControl.Hardware.Themes.steam-class-map.json" />

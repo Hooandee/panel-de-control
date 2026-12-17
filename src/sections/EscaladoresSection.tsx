@@ -20,6 +20,7 @@ import { showGame, takeHeldPage, type PageDraft } from "../upscalers/pageMemory"
 import type { UpscalerChoice, UpscalersOverview } from "../upscalers/types";
 import { makoName } from "../upscalers/makoName";
 import { useGameCompatibility } from "../upscalers/useGameCompatibility";
+import { analyticsConsent } from "../system/productAnalytics";
 
 // Unifideck lists every store game it knows, installed or not: those carry nothing to show.
 const LIBRARY_ONLY_REASONS = new Set(["unifideck_not_installed"]);
@@ -32,6 +33,7 @@ export const EscaladoresSection: FC = () => {
   const [inventory, setInventory] = useState<SelectorInventory | null>(null);
   const [failed, setFailed] = useState(false);
   const [held] = useState(takeHeldPage);
+  const [selectorConsent] = useState(analyticsConsent);
   const [selectedAppid, setSelectedAppid] = useState<number | null>(() => held?.appid ?? null);
   const overviewRequest = useRef(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -125,7 +127,7 @@ export const EscaladoresSection: FC = () => {
 
   useEffect(() => {
     if (!overview) {
-      if (failed) publishSelectorFailure();
+      if (failed) publishSelectorFailure(selectorConsent);
     } else if (!selected) {
       const reasons: Record<string, number> = {};
       for (const game of games) {
@@ -134,7 +136,7 @@ export const EscaladoresSection: FC = () => {
       }
       const hidden = games.filter((game) => !rows.includes(game));
       const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
-      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries);
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries, selectorConsent);
     }
   }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory, waited]);
 

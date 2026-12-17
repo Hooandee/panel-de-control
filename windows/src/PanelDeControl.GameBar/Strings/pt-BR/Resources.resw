@@ -683,4 +683,9 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver no GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Fechar</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>Não há notas para esta versão.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Análises de uso</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Ajudam a melhorar o Panel de Control. Não são enviados dados privados.</value></data>
+  <data name="AnalyticsDisable" xml:space="preserve"><value>Desativar análises e salvar</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>Não foi possível salvar a alteração. Tente novamente.</value></data>
+  <data name="AnalyticsReadError" xml:space="preserve"><value>Não foi possível ler a preferência. Reabra as configurações.</value></data>
 </root>

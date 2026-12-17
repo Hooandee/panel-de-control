@@ -302,5 +302,5 @@ const LaunchEditorModal: FC<{ game: GameEntry; closeModal?: () => void }> = ({ g
 
 /** Open the full-screen launch-options editor for a game. `onClosed` re-syncs the list. */
 export function openLaunchEditorModal(game: GameEntry, onClosed: () => void): void {
-  showModal(<LaunchEditorModal game={game} />, window, { fnOnClose: onClosed });
+  showModal(<LaunchEditorModal game={game} />, window, { fnOnClose: onClosed }, "launch_editor");
 }

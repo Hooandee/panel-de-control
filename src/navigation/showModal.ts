@@ -1,6 +1,7 @@
 import { showModal as showDeckyModal } from "@decky/ui";
 
 import { getQamDocument } from "../qamDocument";
+import { trackProductEvent } from "../system/productAnalytics";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 
 const gamepadNavigation = createThemeNavigationAccess({ allowInactiveContext: true });
@@ -48,7 +49,8 @@ const openModals = new Set<symbol>();
 // Steam drops gamepad focus to the QAM tab strip when a modal closes; hand it back
 // to the panel control that opened it. A modal opened from another one has no panel
 // control to return to, even if a stale one under the first modal still looks focused.
-export const showModal: typeof showDeckyModal = (modal, parent, props) => {
+type ModalArgs = Parameters<typeof showDeckyModal>;
+export const showModal = (modal: ModalArgs[0], parent?: ModalArgs[1], props?: ModalArgs[2], dialog?: string) => {
   const doc = openModals.size === 0 ? getQamDocument() : null;
   const opener = doc?.querySelector<HTMLElement>(".pdc-root .gpfocus") ?? null;
   const label = opener ? controlLabel(opener) : "";
@@ -64,6 +66,7 @@ export const showModal: typeof showDeckyModal = (modal, parent, props) => {
   };
   try {
     const result = showDeckyModal(modal, parent, { ...DECKY_MODAL_DEFAULTS, ...props, fnOnClose: onClose });
+    if (dialog && !closed) trackProductEvent("dialog_opened", dialog);
     return {
       ...result,
       Close: () => {

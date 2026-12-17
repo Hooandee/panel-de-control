@@ -220,6 +220,27 @@ def test_offload_without_serial_executor_does_not_block_a_running_loop(
     assert results == [True]
 
 
+def test_update_health_does_not_count_cached_errors_or_missing_assets(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    signals = []
+    monkeypatch.setattr(p, "_health_signal", signals.append)
+    updater = sys.modules["main"].self_updater
+    checks = iter(["network", "network", "", "network"])
+    monkeypatch.setattr(updater, "check", lambda force: {"error": next(checks)})
+    installs = iter(["no_asset", "bad_zip", "installed"])
+
+    def install():
+        message = next(installs)
+        return {"message": message, "ok": message == "installed"}
+
+    monkeypatch.setattr(updater, "install", install)
+    for _ in range(4):
+        asyncio.run(p.check_update())
+    for _ in range(3):
+        asyncio.run(p.install_update())
+    assert signals == ["panel_update_check_failed"] * 2 + ["panel_update_install_failed", "panel_update_staged"]
+
+
 def test_update_check_does_not_block_the_event_loop(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
     release = threading.Event()

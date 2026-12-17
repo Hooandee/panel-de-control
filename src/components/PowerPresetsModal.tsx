@@ -294,5 +294,5 @@ const PowerPresetsModal: FC<Props> = (props) => (
 );
 
 export function openPowerPresetsModal(props: Omit<Props, "closeModal">): void {
-  showModal(<PowerPresetsModal {...props} />, window);
+  showModal(<PowerPresetsModal {...props} />, window, undefined, "power_presets");
 }

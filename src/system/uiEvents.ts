@@ -1,3 +1,5 @@
+import { analyticsConsent, trackProductEvent } from "./productAnalytics";
+
 /** The sink is attached at plugin start so this module never loads the Decky API. */
 export type UiEventSink = (area: string, action: string, detail: string, ok: boolean) => unknown;
 
@@ -14,7 +16,7 @@ export function setUiEventSink(next: UiEventSink | null): void {
   sink = next;
 }
 
-export function recordUiEvent(area: string, action: string, fields: Record<string, unknown>, ok = true): void {
+export function recordUiEvent(area: string, action: string, fields: Record<string, unknown>, ok = true, consent = analyticsConsent()): void {
   const target = sink;
   if (!target) return;
   let detail: string;
@@ -23,12 +25,17 @@ export function recordUiEvent(area: string, action: string, fields: Record<strin
   } catch {
     detail = "";
   }
+  const key = `${area}:${action}`;
+  if ((key === "upscalers:launch" && (!ok || fields.reason !== "restored"))
+    || key === "display:adaptive_readback" || key === "hud:steam_overlay_level"
+    || (key === "upscalers:selector" && (!ok || (fields.compatibility === "ready" && fields.complete === true)))) {
+    trackProductEvent(ok ? "operation_succeeded" : "operation_failed", key, consent);
+  }
   const send = () => {
     try {
       void Promise.resolve(target(area, action, detail, ok)).catch(() => undefined);
     } catch {}
   };
-  const key = `${area}:${action}`;
   const previous = pending.get(key);
   if (previous) clearTimeout(previous.timer);
   const timer = setTimeout(() => {

@@ -150,7 +150,7 @@ def check(force: bool = False) -> dict:
     global _cache
     with _operation_lock:
         if _cache is not None and not force:
-            return _cache
+            return {**_cache, "cached": True} if _cache.get("error") else _cache
         current = read_version()
         empty = {
             "current": current,

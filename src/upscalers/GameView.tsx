@@ -36,6 +36,8 @@ import { getMakoStatus } from "../api";
 import { ImageControls, type ImageControlsHandle } from "./ImageControls";
 import { AdvancedIni } from "./AdvancedIni";
 import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, preflightGe, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { scalerFailure, scalerFeature } from "../system/featureAnalytics";
+import { analyticsConsent, trackProductEvent } from "../system/productAnalytics";
 import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
@@ -369,12 +371,13 @@ export const GameView: FC<{
   }, [job?.id]);
 
   const start = async (run: () => Promise<UpscalerJob>) => {
+    const consent = analyticsConsent();
     setMessage(null);
     setVerify(null);
     try {
       const started = await run();
       setJob(started);
-      trackJob(started, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
+      trackJob(started, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam, consent });
     } catch (error) {
       if (upscalerErrorCode(error) === "ge_upgrade_cancelled") return;
       recordUiEvent("upscalers", "action_error", { appid, code: upscalerErrorCode(error) }, false);
@@ -447,18 +450,31 @@ export const GameView: FC<{
       onEscKeypress={() => resolve(false)}
     />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
   });
-  const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
+  const interactiveInstall = (next: UpscalerChoice, consent = analyticsConsent()) => startInstallJob({ ...jobGame, consent }, next, confirmGeTakeover);
+  const checkGe = async <T,>(next: UpscalerChoice, check: Promise<T>, consent = analyticsConsent()): Promise<T> => {
+    try {
+      return await check;
+    } catch (error) {
+      trackProductEvent("feature_result", `${scalerFeature(next, "install_scaler")}:${scalerFailure(upscalerErrorCode(error))}`, consent);
+      throw error;
+    }
+  };
+  const requiresReinstall = async (next: UpscalerChoice, consent = analyticsConsent()) => checkGe(next,
+    needsGeFrameGenInstall(jobGame, next.fg === "on", next.build).then(required => {
+      if (required && gameRunning) throw new Error("ge_upgrade_conflict");
+      return required;
+    }), consent);
   const selectedInstallChoice = (): UpscalerChoice => ({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(detail?.recipe_info?.game_fsr_mako ? { fg: "off" as const, fg_route: null, fg_multiplier: null } : {}),
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
   const installSelected = () => interactiveInstall(selectedInstallChoice());
-  const reinstall = () => start(installSelected);
+  const reinstall = (consent = analyticsConsent()) => start(() => interactiveInstall(selectedInstallChoice(), consent));
   // A user file changed (here or while this page was closed): it goes into the installed game once nothing blocks it.
   useEffect(() => {
     // A queued install for this game already carries the new file.
-    if (detail?.install && !gameRunning && job?.state !== "running" && !pendingInstall(appid) && takePendingReinstall(appid)) reinstall();
+    if (detail?.install && !gameRunning && job?.state !== "running" && !pendingInstall(appid) && takePendingReinstall(appid)) reinstall(null);
   }, [detail?.install, gameRunning, job?.state]);
   const retry = () => {
     const request = job ? readInstallRequest(appid, job.id) : null;
@@ -468,6 +484,7 @@ export const GameView: FC<{
       : installSelected);
   };
   const adoptAndInstall = async () => {
+    const consent = analyticsConsent();
     if (foreignPending.current || running || gameRunning || !selected?.available
       || !detail?.analysis.target || detail.updating || buildBlocker(selected, detail.analysis.inputs, protonEnv)
       || (antiCheatApplies && !antiCheatAccepted)) return;
@@ -477,11 +494,11 @@ export const GameView: FC<{
       const next = selectedInstallChoice();
       let approved: Awaited<ReturnType<typeof preflightGe>>;
       await replaceForeignInstallation(async () => {
-        if (!detail.launcher) approved = await preflightGe(jobGame, next, confirmGeTakeover);
+        if (!detail.launcher) approved = await checkGe(next, preflightGe(jobGame, next, confirmGeTakeover));
         await adoptForeignUpscaler(appid);
       }, async () => {
         try {
-          return await startInstallJob(jobGame, next, undefined, approved);
+          return await startInstallJob({ ...jobGame, consent }, next, undefined, approved);
         } catch (error) {
           const code = upscalerErrorCode(error);
           if (["ge_upgrade_conflict", "ge_upgrade_unreadable", "skyrim_dependencies", "mod_launch_conflict"].includes(code)) {
@@ -499,17 +516,17 @@ export const GameView: FC<{
     }
   };
 
-  const apply = async () => {
+  const apply = async (consent = analyticsConsent()) => {
     trace("apply");
     if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
       const next = selectedInstallChoice();
       try {
-        if (!detail?.launcher) await preflightGe(jobGame, next);
+        if (!detail?.launcher) await checkGe(next, preflightGe(jobGame, next), consent);
       } catch (error) {
         setMessage(errorText(t, upscalerErrorCode(error)));
         return;
       }
-      queueForGameExit(jobGame, next);
+      queueForGameExit({ ...jobGame, consent }, next);
       setMessage(null);
       setApplied(null);
       return;
@@ -519,13 +536,12 @@ export const GameView: FC<{
       setApplied(null);
       try {
         if (!detail?.launcher && (scalerChoice.build.startsWith("fsr-4") || scalerChoice.fg === "on")
-          && await needsGeFrameGenInstall(jobGame, scalerChoice.fg === "on", scalerChoice.build)) {
-          if (gameRunning) throw new Error("ge_upgrade_conflict");
-          await reinstall();
+          && await requiresReinstall(scalerChoice, consent)) {
+          await reinstall(consent);
           return;
         }
         const requestId = readInstallJobId(appid);
-        const result = await configureUpscaler(appid, scalerChoice);
+        const result = await configureUpscaler(appid, scalerChoice, consent);
         if (modelChanged) setVerify(null);
         if (requestId) clearInstallRequest(appid, requestId);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
@@ -536,23 +552,23 @@ export const GameView: FC<{
       }
       return;
     }
-    await reinstall();
+    await reinstall(consent);
   };
 
-  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"], multiplier?: 2 | 3 | 4) => {
+  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"], multiplier?: 2 | 3 | 4, consent = analyticsConsent()) => {
     const xeOutput = (routes[fg_route ?? "game"] as { output?: string } | undefined)?.output === "xefg";
     const fg_multiplier = fg === "on" && overview.xemfg_available === true && overview.gpu === "intel" && xeOutput
       ? multiplier ?? choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2 : null;
     const xemfgChoice = overview.xemfg_available === true ? { fg_multiplier } : {};
     trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
-    if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
+    if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route, consent);
     if (fg_route === "skyrim" || (fg === "off" && install?.options.fg === "on" && installedRoute === "skyrim")) {
       if (!install) throw new Error("not_installed");
       const { optiscaler_release, ...options } = restoredChoice(install.build, install.options, builds, preferred);
       const requestId = readInstallJobId(appid);
       const settings = { fg, fg_route: fg === "on" ? "skyrim" as const : null };
-      await configureUpscaler(appid, { ...options, ...settings });
+      await configureUpscaler(appid, { ...options, ...settings }, consent);
       if (requestId) clearInstallRequest(appid, requestId);
       keepDraft.current = true;
       changeChoice({ ...choice, ...settings });
@@ -565,12 +581,12 @@ export const GameView: FC<{
     const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
     const { optiscaler_release, ...options } = base;
     const next = { ...options, fg, fg_route, ...xemfgChoice };
-    const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
+    const geReinstall = configureInstalled && !detail?.launcher && await requiresReinstall(next, consent);
     if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
         && (!!fgSolution.blocked_reason || !installedRoute || !fgSolution.fg_plan?.routes?.[installedRoute]);
-      const result = await configureUpscaler(appid, recoveryOnly ? { fg: "off" } : next);
+      const result = await configureUpscaler(appid, recoveryOnly ? { fg: "off" } : next, consent);
       if (requestId) clearInstallRequest(appid, requestId);
       if (gameRunning) setApplied(result.live ? "now" : "restart");
       keepDraft.current = true;
@@ -579,18 +595,17 @@ export const GameView: FC<{
       onChanged();
     } else if (fg === "on" || geReinstall) {
       if (gameRunning) {
-        if (geReinstall) throw new Error("ge_upgrade_conflict");
-        if (!detail?.launcher) await preflightGe(jobGame, next);
-        queueForGameExit(jobGame, { ...next, confirm_anti_cheat: antiCheatAccepted });
+        if (!detail?.launcher) await checkGe(next, preflightGe(jobGame, next), consent);
+        queueForGameExit({ ...jobGame, consent }, { ...next, confirm_anti_cheat: antiCheatAccepted });
         return;
       }
-      const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
+      const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted }, consent);
       setJob(started);
       await waitForJobCompletion(started.id);
     }
   };
 
-  const applyFgAddon = async (route: FgAddonRoute) => {
+  const applyFgAddon = async (route: FgAddonRoute, consent = analyticsConsent()) => {
     const target = installedBuild?.anr ? installedBuild.id : overview.anr_build;
     if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
@@ -600,9 +615,9 @@ export const GameView: FC<{
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
-    if (keep && provider === route && (detail?.launcher || !(await needsGeFrameGenInstall(jobGame, true, next.build)))) {
+    if (keep && provider === route && (detail?.launcher || !(await checkGe(next, needsGeFrameGenInstall(jobGame, true, next.build), consent)))) {
       try {
-        const result = await configureUpscaler(appid, next);
+        const result = await configureUpscaler(appid, next, consent);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
         await load();
         onChanged();
@@ -611,15 +626,16 @@ export const GameView: FC<{
         if (upscalerErrorCode(error) !== (route === "anr" ? "anr_reinstall" : "helixsr_fg_reinstall")) throw error;
       }
     }
-    const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
+    const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted }, consent);
     setJob(started);
     await waitForJobCompletion(started.id);
   };
 
   const saveAll = async () => {
+    const consent = analyticsConsent();
     // Image settings go first: a new version carries the saved sharpness over into its fresh INI.
     if (imageDirty && !(await imageControls.current?.save())) return;
-    if (dirty) await apply();
+    if (dirty) await apply(consent);
   };
 
   const discard = () => {
@@ -1040,7 +1056,7 @@ export const GameView: FC<{
             <>
               {activationInput && <Note>{t("up.input.activate", { input: guidance?.fixedQuality ? activationInput + " (" + t("up.quality.quality") + ")" : activationInput })}</Note>}
               <Row>
-                <ActionButton primary label={t("up.activate", { name: badgeLabel(selected, choice.model, choice.build).full })} onPress={apply} disabled={blocked} />
+                <ActionButton primary label={t("up.activate", { name: badgeLabel(selected, choice.model, choice.build).full })} onPress={() => apply()} disabled={blocked} />
               </Row>
             </>
           ) : dirty || imageDirty ? (
@@ -1090,7 +1106,7 @@ export const GameView: FC<{
       </>}
       {detail && (!standalone || appid === "12210") && (
         <FrameGenRow duo={duo} disabled={running || foreignBusy}
-          onApplyOptiscaler={applyFrameGeneration} optiscalerDisabled={blocked || !!standalone}
+          onApplyOptiscaler={(fg, route, consent) => applyFrameGeneration(fg, route, undefined, consent)} optiscalerDisabled={blocked || !!standalone}
           appid={appid}
           liveAppid={game.liveAppid}
           isNonSteam={game.isNonSteam}

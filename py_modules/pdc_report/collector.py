@@ -23,6 +23,11 @@ import time
 import urllib.parse
 
 import device_tree
+from decky_diagnostics import (
+    capture_command as capture_command,
+    decky_plugins as decky_plugins,
+    head_regular_file as _head_regular_file,
+)
 from battery.reader import deck_battery_temp_c
 from pdc_report import connected_devices
 from sysfs import read_str
@@ -224,9 +229,6 @@ _KNOWN_FRONTEND_ORIGINS = {
 _STEAM_BRANCH_SLUGS = (("preview", "preview"), ("beta", "beta"), ("stable", "stable"))
 _STEAM_MANIFEST_VERSION = re.compile(r'"version"\s+"(?P<version>\d{1,12})"')
 _MAX_STEAM_PACKAGE_BYTES = 4096
-_MAX_DECKY_PLUGINS = 64
-_MAX_PLUGIN_MANIFEST_BYTES = 16384
-_MAX_PLUGIN_FIELD = 80
 _MAX_FRONTEND_SIGNALS = 24
 _MAX_FRONTEND_LOG_BYTES = 64 * 1024
 _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
@@ -262,20 +264,6 @@ def _tail_regular_file(path: str, n: int) -> tuple[str, int]:
         if newline != -1:
             text = text[newline + 1:]
     return text, len(raw)
-
-
-def _head_regular_file(path: str, n: int) -> str:
-    # O_NONBLOCK keeps a FIFO planted in Steam's package dir from stalling the loop.
-    flags = os.O_RDONLY | os.O_NONBLOCK
-    flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise ValueError("not_regular")
-        raw = os.read(fd, n)
-    finally:
-        os.close(fd)
-    return raw.decode("utf-8", "replace")
 
 
 def _steam_branch_slug(raw: str) -> str:
@@ -337,67 +325,6 @@ def steam_client_diagnostics(steam_root: str | None) -> dict:
         "branch": branch,
         "version": _steam_manifest_version(package, branch_name),
     }
-
-
-def _plugin_manifest_field(folder: str, filename: str, key: str) -> str | None:
-    try:
-        raw = _head_regular_file(os.path.join(folder, filename), _MAX_PLUGIN_MANIFEST_BYTES)
-        value = json.loads(raw).get(key)
-    except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(value, str):
-        return None
-    value = "".join(ch for ch in value if ch.isprintable()).strip()
-    return value[:_MAX_PLUGIN_FIELD] or None
-
-
-_RELATED_PLUGINS = (("mako", "mako"), ("lsfg", "lsfg-vk"), ("framegen", "framegen"))
-
-
-def _related_plugin(*names) -> str | None:
-    for name in names:
-        lowered = (name or "").lower()
-        for marker, family in _RELATED_PLUGINS:
-            if marker in lowered:
-                return family
-    return None
-
-
-def decky_plugins(plugins_dir: str | None) -> dict:
-    empty = {"status": "unavailable", "plugins": [], "related": [], "truncated": False}
-    if not isinstance(plugins_dir, str) or not plugins_dir:
-        return empty
-    try:
-        entries = sorted(os.scandir(plugins_dir), key=lambda entry: entry.name)
-    except OSError:
-        return empty
-    plugins = []
-    related = []
-    scanned = 0
-    truncated = False
-    for entry in entries:
-        try:
-            if not entry.is_dir(follow_symlinks=False):
-                continue
-        except OSError:
-            continue
-        listed = len(plugins) < _MAX_DECKY_PLUGINS
-        truncated = truncated or not listed
-        scanned += 1
-        if not listed and scanned > 4 * _MAX_DECKY_PLUGINS:
-            continue
-        family = _related_plugin(entry.name)
-        name = _plugin_manifest_field(entry.path, "plugin.json", "name")
-        family = family or _related_plugin(name)
-        if not listed and family is None:
-            continue
-        version = _plugin_manifest_field(entry.path, "package.json", "version")
-        if family and len(related) < 8:
-            related.append({"name": family, "version": version})
-        if listed:
-            plugins.append({"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version})
-    plugins.sort(key=lambda plugin: plugin["name"].lower())
-    return {"status": "captured", "plugins": plugins, "related": related, "truncated": truncated}
 
 
 def _frontend_signal(line: str) -> tuple[str | None, bool]:
@@ -818,23 +745,6 @@ def controller_daemon_cmds(manager: str | None) -> dict:
             "--grep", _IP_LIFECYCLE_GREP, "-n", str(_IP_LIFECYCLE_LINES), "--no-pager",
         ]
     return commands
-
-
-def capture_command(cmd, *, run=None, env=None) -> str | None:
-    """stdout of a diagnostic command; when it fails with no output, its exit code and
-    stderr, so a report tells "no entries" from "journalctl could not run". Never raises."""
-    try:
-        if run is None:
-            import subprocess
-
-            run = subprocess.run
-        result = run(cmd, capture_output=True, text=True, timeout=5, env=env)  # noqa: S603
-    except Exception:  # noqa: BLE001
-        return None
-    stdout = result.stdout or ""
-    if stdout or result.returncode == 0:
-        return stdout
-    return f"[exit {result.returncode}] {(result.stderr or '').strip()[:500]}"
 
 
 def kernel_logs(

@@ -1,11 +1,16 @@
 import { notifyPowerOwnershipChanged } from "./tdp/powerOwnershipInvalidation";
 import type { LevelFrequencies, PowerUnit } from "./tdp/unit";
-import { callable } from "@decky/api";
+import { callable as deckyCallable } from "@decky/api";
+import { observeCommand } from "./system/featureAnalytics";
+import { analyticsConsent, type BatchStatus, type ProductEvent } from "./system/productAnalytics";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
 import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
 import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
+
+const callable: typeof deckyCallable = <Args extends unknown[] = [], Result = void>(route: string) =>
+  observeCommand(route, deckyCallable<Args, Result>(route));
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
@@ -89,6 +94,10 @@ export const recordSteamClassBridge = callable<[report: Record<string, unknown>]
 export const recordUiDiagnostic = callable<[
   area: string, code: string, detail: string,
 ], boolean>("record_ui_diagnostic");
+export const productAnalyticsEnabled = callable<[], boolean>("product_analytics_enabled");
+export const productAnalyticsPendingDisable = callable<[], boolean>("product_analytics_pending_disable");
+export const setProductAnalytics = callable<[enabled: boolean], boolean>("set_product_analytics");
+export const recordProductEvents = callable<[events: ProductEvent[]], BatchStatus>("record_product_events");
 export const recordUiEvent = callable<[
   area: string, action: string, detail: string, ok: boolean,
 ], boolean>("record_ui_event");
@@ -588,7 +597,7 @@ export interface PowerDraw {
 }
 
 export const getPowerDraw = callable<[], PowerDraw>("get_power_draw");
-export const setAutoTdp = callable<[enabled: boolean, scope: TdpScope, appid: string | null, contextAppid: string | null], { auto_tdp: boolean }>("set_auto_tdp");
+export const setAutoTdp = callable<[enabled: boolean, scope: TdpScope, appid: string | null, contextAppid: string | null], { auto_tdp: boolean; ok?: false }>("set_auto_tdp");
 export const setAutoTdpConfig = callable<[
   targetFps: number,
   initialTdp: number,
@@ -1569,7 +1578,11 @@ export const recordUpscalerArgs = callable<[appid: string, args: string[], overr
 export const beginScalerTransition = callable<[appid: string, geLiveAppid?: number | null, geNonSteam?: boolean, autoRepairBuildid?: string | null, recoveryToken?: string | null, autoCorrectionTicket?: string | null], { token: string; restore: UpscalerJob["result"] | null; recovery: boolean; previous_mako: MakoProfile | null; helix_removed?: boolean; launch_receipt?: import("./upscalers/launchOwnership").LaunchReceipt | null; ge_transition?: UpscalerJob["ge_transition"] }>("begin_scaler_transition");
 export const finishScalerTransition = callable<[appid: string, token: string, rollback: boolean], UpscalerJob["result"] | null>("finish_scaler_transition");
 export const uninstallUpscaler = callable<[appid: string], UpscalerJob>("uninstall_upscaler");
-export const configureUpscaler = callable<[appid: string, choice: UpscalerChoice | { fg: "off" }], { options: UpscalerChoice; live?: boolean }>("configure_upscaler");
+const configureRpc = deckyCallable<[appid: string, choice: UpscalerChoice | { fg: "off" }], { options: UpscalerChoice; live?: boolean }>("configure_upscaler");
+const configureObserved = observeCommand("configure_upscaler", configureRpc);
+export function configureUpscaler(appid: string, choice: UpscalerChoice | { fg: "off" }, consent = analyticsConsent()) {
+  return (consent === analyticsConsent() ? configureObserved : configureRpc)(appid, choice);
+}
 export const refreshUpscalerWiki = callable<[appid?: string], { updated: boolean; fresh: boolean }>("refresh_upscaler_wiki");
 export interface UpscalerImageSettings {
   supported: boolean;

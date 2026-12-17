@@ -42,5 +42,5 @@ const SaveProfileModal: FC<{ initial: string; onSave: (name: string) => void; cl
 
 /** Prompt for a profile name (on-screen keyboard) then save. `initial` pre-fills it. */
 export function openSaveProfileModal(initial: string, onSave: (name: string) => void): void {
-  showModal(<SaveProfileModal initial={initial} onSave={onSave} />, window);
+  showModal(<SaveProfileModal initial={initial} onSave={onSave} />, window, undefined, "save_audio_profile");
 }

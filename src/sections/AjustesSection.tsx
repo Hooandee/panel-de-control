@@ -3,6 +3,8 @@ import { toaster } from "@decky/api";
 import { ButtonItem, Focusable, Navigation, PanelSectionRow, ToggleField } from "@decky/ui";
 
 import { useI18n } from "../i18n";
+import { trackProductEvent } from "../system/productAnalytics";
+import { AnalyticsSetting } from "../components/AnalyticsSetting";
 import { LanguageSelector } from "../components/LanguageSelector";
 import { openCustomizeModal } from "../components/CustomizeModal";
 import { openGameProfilesModal } from "../components/GameProfilesModal";
@@ -90,6 +92,7 @@ export const AjustesSection: FC = () => {
   const onToggleValueToast = (next: boolean) => {
     setValueToast(next);
     setValueToastEnabled(next);
+    trackProductEvent("feature_result", `value_toast:${isValueToastEnabled() === next ? "confirmed" : "mismatch"}`);
   };
   const [developer, setDeveloper] = useState(false);
   const devTaps = useRef({ count: 0, at: 0 });
@@ -277,6 +280,7 @@ export const AjustesSection: FC = () => {
           </Focusable>
           {madeByAfter}
         </div>
+        <AnalyticsSetting />
       </div>
     </PanelSectionRow>
   );

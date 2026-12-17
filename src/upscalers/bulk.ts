@@ -4,6 +4,7 @@ import { defaultChoice, fgAddonRoute } from "./model";
 import { onJobUpdate, startInstallJob, trackJob, type JobUpdate } from "./jobRunner";
 import type { UpscalerChoice, UpscalerJob, UpscalersOverview } from "./types";
 import { upscalerErrorCode } from "./errorCode";
+import { analyticsConsent } from "../system/productAnalytics";
 
 export type BulkAction = "install" | "repair" | "update" | "remove";
 export const BULK_ACTIONS: BulkAction[] = ["install", "update", "repair", "remove"];
@@ -65,15 +66,17 @@ export function cancelBulk(): void {
 /** One game at a time, as the backend runs one job at a time; a refusal skips that game and goes on. */
 export async function runBulk(action: BulkAction, steps: BulkStep[], report: (progress: BulkProgress) => void): Promise<BulkProgress> {
   cancelled = false;
+  const consent = analyticsConsent();
   const progress: BulkProgress = { action, index: 0, total: steps.length, current: null, done: 0, skipped: [] };
   for (const [index, step] of steps.entries()) {
     if (cancelled) break;
     const appid = String(step.game.liveAppid);
     report({ ...progress, index, current: step.game.name });
     try {
-      const job = action === "remove" ? await uninstallUpscaler(appid) : await startInstallJob({ appid, liveAppid: step.game.liveAppid, isNonSteam: step.game.isNonSteam }, step.choice!);
+      const game = { appid, liveAppid: step.game.liveAppid, isNonSteam: step.game.isNonSteam, consent };
+      const job = action === "remove" ? await uninstallUpscaler(appid) : await startInstallJob(game, step.choice!);
       const result = finished(job);
-      trackJob(job, { appid, liveAppid: step.game.liveAppid, isNonSteam: step.game.isNonSteam });
+      trackJob(job, game);
       const reason = failure(await result);
       if (reason) progress.skipped.push({ name: step.game.name, reason });
       else progress.done += 1;

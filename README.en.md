@@ -253,11 +253,17 @@ If you have a device I don't, your reports are what help me polish it the most.
 
 ## 🔒 Privacy
 
-Panel learns from how you play to fine-tune its suggestions, but all of it stays on your device. You
-can turn it off or wipe it anytime from Settings.
+Learning data for suggestions stays on your device. You can turn learning off or clear it in Settings.
+
+**Settings → Usage analytics** is on by default. Panel de Control sends feature usage, outcomes,
+errors, device model, OS, versions, themes and whether a game is running to PostHog (EU).
+An installation ID links sessions and lets support match them to a report you submit. Game names,
+report text and screen recordings are not sent to PostHog. Turning analytics off discards queued
+events and stops transmission. If saving fails, transmission stays off for that session.
+Retry saving before you restart.
 
 If you put the weather scene on the JSAUX PIXEL display, Panel asks Open-Meteo for the weather in
-the city you pick. That's the only thing that leaves your device, and only while that scene is on.
+the city you pick while that scene is on.
 If you press "Use my location" while picking a city, Panel asks ipwho.is for a rough city based on
 your IP, just that once.
 

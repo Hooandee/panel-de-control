@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchReceipt } from "./launchOwnership";
+import { applyAnalyticsPreference, startProductAnalytics, type ProductEvent } from "../system/productAnalytics";
+import { setUiEventSink } from "../system/uiEvents";
 
 vi.mock("./scalerTransition", () => ({ prepareScalerTransition: vi.fn(async () => null) }));
 const state = { launch: "", job: null as unknown, receipt: null as LaunchReceipt | null };
@@ -324,6 +326,48 @@ it("keeps a closing launch notice for a page opened later, once, until the game'
 
 describe("GE-Proton ownership", () => {
   const request: UpscalerChoice = { build: "fsr-4.1.1", quality: "native", sharpness: null, fg: "on" };
+
+  it("keeps the original permission through preflight, polling and launch write", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn(async () => "queued" as const);
+    const stop = startProductAnalytics(async () => true, send);
+    setUiEventSink(() => {});
+    try {
+      await Promise.resolve();
+      state.launch = "%command%";
+      state.job = { id: "late-install", appid: game.appid, kind: "install", state: "running" };
+      const pending = startInstallJob(game, request);
+      applyAnalyticsPreference(false);
+      applyAnalyticsPreference(true);
+      const job = await pending;
+      state.job = { ...job, state: "done", result: { overrides: [], args: [] } };
+      await vi.advanceTimersByTimeAsync(18000);
+      expect(send).not.toHaveBeenCalled();
+    } finally { setUiEventSink(null); stop(); vi.useRealTimers(); }
+  });
+
+  it("distinguishes a conflict, a cancellation and a completed FSR 4 + FG install without sending the game", async () => {
+    vi.useFakeTimers();
+    const events: ProductEvent[] = [];
+    const stop = startProductAnalytics(async () => true, async batch => { events.push(...batch); return "queued"; });
+    try {
+      await Promise.resolve();
+      await expect(startInstallJob(game, request)).rejects.toThrow("ge_upgrade_conflict");
+      await expect(startInstallJob(game, request, async () => false)).rejects.toThrow("ge_upgrade_cancelled");
+      state.launch = "%command%";
+      state.job = { id: "feature-install", appid: game.appid, kind: "install", state: "running" };
+      const job = await startInstallJob(game, request);
+      state.job = { ...job, state: "done", result: { launcher: true } };
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(events.map(([event, value]) => [event, value])).toEqual([
+        ["feature_result", "fsr4_fg:ge_conflict"], ["feature_result", "fsr4_fg:cancelled"],
+        ["feature_result", "fsr4_fg:configured"],
+      ]);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();

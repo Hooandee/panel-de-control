@@ -543,11 +543,34 @@ def test_set_auto_tdp_true_returns_correct_shape(PluginWithPower):
     assert res == {"auto_tdp": True}
 
 
+@pytest.mark.parametrize("allowed", [True, False])
+def test_auto_tdp_reports_written_global_scope_not_game_override(PluginWithPower, monkeypatch, allowed):
+    p = PluginWithPower()
+    p._init()
+    p._current_appid = "42"
+    p._tdp_profiles.set_auto_tdp("game", False, appid="42")
+    monkeypatch.setattr(p, "_game_power_write_allowed", lambda: allowed)
+    result = asyncio.run(p.set_auto_tdp(True, "global"))
+    assert result["auto_tdp"] is True
+    assert p._tdp_profiles.auto_tdp(None) is True
+    assert p._tdp_profiles.auto_tdp("42") is False
+
+
 def test_set_auto_tdp_false_returns_correct_shape(PluginWithPower):
     p = PluginWithPower()
     asyncio.run(p.set_auto_tdp(True))
     res = asyncio.run(p.set_auto_tdp(False))
     assert res == {"auto_tdp": False}
+
+
+def test_auto_tdp_rejects_stale_global_change_even_when_new_game_matches(PluginWithPower):
+    p = PluginWithPower()
+    p._init()
+    p._current_appid = "42"
+    p._tdp_profiles.set_auto_tdp("game", True, appid="42")
+    result = asyncio.run(p.set_auto_tdp(True, "global", None, "41"))
+    assert result["ok"] is False
+    assert p._tdp_profiles.auto_tdp(None) is False
 
 
 def test_set_auto_tdp_persists_across_rpc_calls(PluginWithPower):
@@ -1334,6 +1357,7 @@ def test_auto_config_rpc_rejects_a_stale_game_context(Plugin):
         p.set_auto_tdp_config(60, 22, "game", "99", "42")
     )
 
+    assert state["ok"] is False
     assert state["auto_config"]["target_fps"] == 40
     assert p._tdp_profiles.has_game("99") is False
 

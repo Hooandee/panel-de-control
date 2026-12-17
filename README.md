@@ -253,11 +253,17 @@ Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pul
 
 ## 🔒 Privacidad
 
-Panel aprende de cómo juegas para afinar sus sugerencias, pero todo se queda en tu equipo. Puedes
-desactivarlo o borrarlo cuando quieras desde Ajustes.
+El aprendizaje para ajustar las sugerencias se guarda en tu equipo. Puedes desactivarlo o borrarlo desde Ajustes.
+
+**Ajustes → Analíticas de uso** está activado por defecto. Panel de Control envía a PostHog (UE)
+las funciones utilizadas, resultados, errores, modelo, sistema, versiones, temas y si hay un juego
+abierto. Un identificador por instalación permite seguir sesiones y relacionarlas con un reporte
+que envíes. No se envían nombres de juegos, texto de reportes ni grabaciones de pantalla a PostHog.
+Al desactivar la opción se descartan los eventos pendientes y se detiene el envío.
+Si falla el guardado, el envío sigue detenido durante esa sesión. Reintenta guardar antes de reiniciar.
 
 Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
-de la ciudad que eliges. Es lo único que sale del equipo, y solo mientras esa escena está puesta.
+de la ciudad que eliges mientras esa escena está puesta.
 Si pulsas «Usar mi ubicación» al buscar ciudad, Panel pregunta a ipwho.is una ciudad aproximada
 según tu IP, solo esa vez.
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { themeSurfaceReport } from "./themeSurfaceReport";
+import { themeLayoutSignals, themeSurfaceReport, watchThemeLayout } from "./themeSurfaceReport";
 import steamWebStates from "./fixtures/steam-web-states.json";
 
 function box(left: number, width: number, height: number) {
@@ -9,12 +9,53 @@ function box(left: number, width: number, height: number) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
 describe("themeSurfaceReport", () => {
+  it("only reports a recovery after seeing the stage cover the screen again", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", (fn: () => void) => setTimeout(fn, 0));
+    vi.stubGlobal("cancelIdleCallback", clearTimeout);
+    document.body.innerHTML = `<div data-pdc-hyb-home style="visibility:visible"></div>`;
+    const stage = document.body.firstElementChild!;
+    const rect = vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(box(0, 400, 300));
+    const emit = vi.fn();
+    const watcher = watchThemeLayout(() => document, emit);
+    try {
+      watcher.schedule();
+      vi.runAllTimers();
+      window.dispatchEvent(new Event("resize"));
+      vi.runAllTimers();
+      stage.remove();
+      watcher.schedule();
+      vi.runAllTimers();
+      expect(emit.mock.calls.map(([code]) => code)).toEqual(["theme_viewport_gap"]);
+      document.body.append(stage);
+      rect.mockReturnValue(box(0, window.innerWidth, window.innerHeight));
+      watcher.schedule();
+      vi.runAllTimers();
+      expect(emit.mock.calls.map(([code]) => code)).toEqual(["theme_viewport_gap", "theme_layout_recovered"]);
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  it("distinguishes an oversized Steam host from a visible theme that misses the viewport", () => {
+    const surface = { vw: 1423, vh: 889, home_host_w: 18641350 };
+    expect(themeLayoutSignals(surface)).toEqual(["home_host_oversized"]);
+    document.body.innerHTML = `<div data-pdc-hyb-home style="visibility:visible"></div>`;
+    const stage = document.body.firstElementChild!;
+    const rect = vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(box(40, window.innerWidth, window.innerHeight));
+    expect(themeLayoutSignals(themeSurfaceReport(window))).toEqual(["theme_viewport_gap"]);
+    rect.mockReturnValue(box(0, window.innerWidth, window.innerHeight));
+    expect(themeLayoutSignals(themeSurfaceReport(window))).toEqual([]);
+    stage.setAttribute("inert", "");
+    expect(themeSurfaceReport(window)).not.toHaveProperty("stage_w");
+  });
   it("distinguishes Cromo's stage from Steam's native canvases", () => {
     document.body.innerHTML = `<div id="Main"></div><main class="cromo" data-webgl="true" data-gpu-retries="1" style="visibility:visible"><canvas></canvas></main>`;
     vi.spyOn(document.querySelector("main")!, "getBoundingClientRect").mockReturnValue(box(0, 902, 508));

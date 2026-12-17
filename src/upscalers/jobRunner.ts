@@ -8,13 +8,15 @@ import { readAppDetails } from "../launch/steamApi";
 import { parse, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import { upscalerErrorCode } from "./errorCode";
+import { scalerFailure, scalerFeature } from "../system/featureAnalytics";
+import { analyticsConsent, trackProductEvent, type Consent } from "../system/productAnalytics";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import type { UpscalerChoice, UpscalerJob } from "./types";
 
 const POLL_MS = 250;
 const MAX_MISSED_STATUS_READS = 3;
 
-export interface JobGame { appid: string; liveAppid: number; isNonSteam: boolean }
+export interface JobGame { appid: string; liveAppid: number; isNonSteam: boolean; retryable?: ReadonlySet<string>; consent?: Consent }
 export type JobNotice = { key: string; params?: Record<string, string | number> } | null;
 export interface JobUpdate { job: UpscalerJob; finished: boolean; notice: JobNotice }
 
@@ -87,6 +89,19 @@ export async function needsGeFrameGenInstall(game: JobGame, enabled: boolean, bu
 }
 
 export async function startInstallJob(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan, signal?: AbortSignal): Promise<UpscalerJob> {
+  const { consent = analyticsConsent() } = game;
+  try {
+    return await beginInstall({ ...game, consent }, choice, confirmGe, approved, signal);
+  } catch (error) {
+    const code = upscalerErrorCode(error);
+    if (!choice.auto_repair_buildid && !choice.auto_correction_ticket && !game.retryable?.has(code)) {
+      trackProductEvent("feature_result", `${scalerFeature(choice, "install_scaler")}:${scalerFailure(code)}`, consent);
+    }
+    throw error;
+  }
+}
+
+async function beginInstall(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan, signal?: AbortSignal): Promise<UpscalerJob> {
   const request = { ...choice };
   const repairToken = request.auto_repair_buildid;
   const correctionToken = request.auto_correction_ticket;
@@ -142,6 +157,8 @@ export async function startInstallJob(game: JobGame, choice: UpscalerChoice, con
 
 /** Follows a job to the end even when the Quick Access Menu closes, then writes the game's launch options. */
 export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoice, gePlan?: GeLaunchPlan): void {
+  // Jobs rediscovered after a reload have no permission from their original request.
+  const { consent = request ? analyticsConsent() : null } = game;
   if (request && job.kind === "install") installRequests.set(job.appid, { jobId: job.id, choice: { ...request } });
   else if (installRequests.get(job.appid)?.jobId !== job.id) installRequests.delete(job.appid);
   if (tracked.has(job.id)) return;
@@ -153,6 +170,11 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
   const timer = automatic ? undefined : globalThis.setInterval(poll, POLL_MS);
   const later = () => { if (automatic) globalThis.setTimeout(poll, POLL_MS); };
   const close = (next: UpscalerJob, notice: JobNotice) => {
+    if (request && !automatic && job.kind === "install" && !game.retryable?.has(next.error ?? "")) {
+      const result = next.state !== "done" ? scalerFailure(next.error ?? "")
+        : !next.result || (notice && notice.key !== "up.kept") ? "launch_failed" : "configured";
+      trackProductEvent("feature_result", `${scalerFeature(request, "install_scaler")}:${result}`, consent);
+    }
     if (timer !== undefined) globalThis.clearInterval(timer);
     tracked.delete(job.id);
     if (next.state === "done" || job.automatic) clearInstallRequest(job.appid, job.id);
@@ -216,7 +238,7 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       }
     } else {
       if (!transition || next.state === "done") {
-        notice = await applyLaunch(next, game, gePlan).catch(() => ({ key: "up.error.generic" }));
+        notice = await applyLaunch(next, { ...game, consent }, gePlan).catch(() => ({ key: "up.error.generic" }));
       }
       if (transition) {
         transitions.delete(job.id);
@@ -284,6 +306,8 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   let added: string[] = [];
   let addedOverrides: string[] = [];
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
+    consent: game.consent,
+    restoring: job.state !== "done",
     isNonSteam: game.isNonSteam,
     ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
     boundedRpc: !!job.automatic,
@@ -318,24 +342,25 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
 }
 
 export async function saveExclusiveMakoProfile(game: JobGame, config: Partial<MakoProfile>, reclaim = false): Promise<void> {
+  const { consent = analyticsConsent() } = game;
   if (!config.scaling_enabled) {
-    await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, reclaim);
+    await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, { reclaim, consent });
     return;
   }
   const detail = await getUpscalersGame(game.appid);
   if (!detail.install && detail.analysis.foreign) throw new Error("foreign");
-  const transition = await prepareScalerTransition(game, "mako");
+  const transition = await prepareScalerTransition({ ...game, consent }, "mako");
   try {
     // The transition already took HelixSR out.
     if (detail.install && (await getUpscalersGame(game.appid)).install) {
       const job = await uninstallUpscaler(game.appid);
       const completed = waitForJobCompletion(job.id);
-      trackJob(job, game);
+      trackJob(job, { ...game, consent });
       await completed;
       const result = await getUpscalersJob();
       if (result?.id !== job.id || result.result?.kept?.length) throw new Error("foreign");
     }
-    await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, reclaim);
+    await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, { reclaim, consent });
   } catch (error) {
     await transition?.finish(false);
     throw transition?.previousRemoved ? new Error("transition_failed_clean") : error;
