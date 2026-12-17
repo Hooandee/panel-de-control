@@ -135,6 +135,7 @@ class Analytics:
         self._themes = themes
         self._theme_properties = {}
         self._published = None
+        self.last_delivery: tuple[str, str] | None = None
         self._system = _system_context()
         self._refresh_at = 0
         test = os.getenv("PDC_ANALYTICS_TEST") == "1"
@@ -240,6 +241,9 @@ class Analytics:
                     "name": self._name, **{k: latest[k] for k in fields}, **self._system, **self._theme_properties,
                 }
             await self._send(batch)
+            props = batch[-1]["properties"]
+            session_ref = hashlib.sha256(props["$session_id"].encode()).hexdigest()[:32]
+            self.last_delivery = ("session_" + session_ref, props["environment"])
             self._section = section
             self._published = state
             self._clean_start = False

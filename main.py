@@ -3678,6 +3678,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 reference = client.support_ref if client else report_reference(decky.DECKY_PLUGIN_SETTINGS_DIR)
                 if reference:
                     diagnostics["environment"]["support_ref"] = reference
+                    delivery = client.last_delivery if client else None
+                    if delivery:
+                        diagnostics["environment"]["analytics_last_session"] = delivery[0]
+                        diagnostics["environment"]["analytics_environment"] = delivery[1]
             except Exception:
                 pass
         return collector.build_bundle(

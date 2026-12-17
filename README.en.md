@@ -257,7 +257,8 @@ Learning data for suggestions stays on your device. You can turn learning off or
 
 **Settings → Usage analytics** is on by default. Panel de Control sends feature usage, outcomes,
 errors, device model, OS, versions, themes and whether a game is running to PostHog (EU).
-An installation ID links sessions and lets support match them to a report you submit. Game names,
+An installation ID links sessions and lets support match them to a report you submit. When available,
+the report references the last session sent since Panel started. Game names,
 report text and screen recordings are not sent to PostHog. Turning analytics off discards queued
 events and stops transmission. If saving fails, transmission stays off for that session.
 Retry saving before you restart.

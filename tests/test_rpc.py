@@ -203,6 +203,7 @@ def test_analytics_default_and_persistent_opt_out_cancel_pending_work(Plugin, mo
 
 
 def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monkeypatch, tmp_path):
+    import hashlib
     import json
     from unittest.mock import AsyncMock
 
@@ -233,6 +234,10 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     assert "private" not in json.dumps(props)
 
     assert early["support_ref"] == report()["support_ref"] == props["support_ref"]
+    assert "analytics_last_session" not in early
+    assert report()["analytics_last_session"] == "session_" + hashlib.sha256(props["$session_id"].encode()).hexdigest()[:32]
+    assert props["$session_id"] not in json.dumps(report())
+    assert report()["analytics_environment"] == props["environment"]
     assert props["themes_observed_at"] >= send.await_args.args[0][0]["timestamp"]
     assert props["$set"]["active_themes"] == ["hooandee-duo"]
     asyncio.run(plugin._product_analytics.deliver([["section_viewed", "power", 0]], 1700000001))
@@ -248,6 +253,7 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
     assert send.await_args.args[0][0]["properties"]["$set"]["active_themes"] == []
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "0")
     assert "support_ref" not in report()
+    assert "analytics_last_session" not in report()
 
 
 def test_staged_update_without_journal_reports_loaded_version(Plugin, monkeypatch, tmp_path):
