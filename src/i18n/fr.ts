@@ -1620,7 +1620,7 @@ export const fr: Record<string, string> = {
   "settings.qamShortcut.desc": "Choisissez les entrées Steam à afficher et les vues complètes du Centre de contrôle à épingler.",
   "settings.valueToast": "Afficher la valeur en réglant le volume ou la luminosité",
   "settings.analytics": "Statistiques d’utilisation",
-  "settings.analytics.desc": "Envoie à PostHog (UE) les fonctions utilisées, les erreurs, les thèmes et les données de l’appareil avec un identifiant d’installation. Les noms des jeux sont exclus.",
+  "settings.analytics.desc": "Elles contribuent à améliorer Panel de Control. Ni votre nom ni votre adresse e-mail ne sont envoyés.",
   "settings.analytics.error": "Impossible d’enregistrer la modification. Réessayez.",
   "settings.analytics.pendingDisable": "Impossible d’enregistrer la désactivation des statistiques. Réessayez avant de redémarrer.",
   "settings.valueToast.desc": "Affiche la valeur à l'écran quand vous utilisez les boutons, sans ouvrir le Centre de contrôle.",

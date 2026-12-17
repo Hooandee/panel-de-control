@@ -1620,7 +1620,7 @@ export const de: Record<string, string> = {
   "settings.qamShortcut.desc": "Wähle, welche Steam-Einträge angezeigt und welche vollständigen Ansichten des Kontrollzentrums angeheftet werden.",
   "settings.valueToast": "Wert bei Änderung von Lautstärke oder Helligkeit anzeigen",
   "settings.analytics": "Nutzungsanalyse",
-  "settings.analytics.desc": "Sendet genutzte Funktionen, Fehler, Designs und Gerätedaten mit einer Installations-ID an PostHog (EU). Spielnamen werden nicht gesendet.",
+  "settings.analytics.desc": "Hilft dabei, Panel de Control zu verbessern. Dein Name und deine E-Mail-Adresse werden nicht gesendet.",
   "settings.analytics.error": "Änderung nicht gespeichert. Bitte erneut versuchen.",
   "settings.analytics.pendingDisable": "Die Deaktivierung der Nutzungsanalyse konnte nicht gespeichert werden. Versuche es vor dem Neustart erneut.",
   "settings.valueToast.desc": "Zeigt beim Einstellen über die Tasten den Zahlenwert auf dem Bildschirm an, ohne das Panel zu öffnen.",

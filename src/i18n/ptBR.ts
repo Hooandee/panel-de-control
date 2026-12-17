@@ -1620,7 +1620,7 @@ export const ptBR: Record<string, string> = {
   "settings.qamShortcut.desc": "Escolha quais entradas do Steam mostrar e quais visualizações completas do Painel de Controle fixar.",
   "settings.valueToast": "Mostrar valor ao mudar volume ou brilho",
   "settings.analytics": "Análises de uso",
-  "settings.analytics.desc": "Envia ao PostHog (UE) as funções usadas, erros, temas e dados do dispositivo com um ID de instalação. Os nomes dos jogos ficam de fora.",
+  "settings.analytics.desc": "Ajudam a melhorar o Panel de Control. Seu nome e seu e-mail não são enviados.",
   "settings.analytics.error": "Não foi possível salvar a alteração. Tente novamente.",
   "settings.analytics.pendingDisable": "Não foi possível salvar a desativação das análises. Tente novamente antes de reiniciar.",
   "settings.valueToast.desc": "Mostra o número na tela ao ajustar pelos botões, sem abrir o painel.",

@@ -1484,7 +1484,7 @@ export const it: Record<string, string> = {
   "settings.qamShortcut.desc": "Scegli quali voci di Steam mostrare e quali viste complete del Pannello di controllo fissare.",
   "settings.valueToast": "Mostra il valore quando cambi volume o luminosità",
   "settings.analytics": "Statistiche di utilizzo",
-  "settings.analytics.desc": "Invia a PostHog (UE) le funzioni usate, gli errori, i temi e i dati del dispositivo con un ID di installazione. I nomi dei giochi sono esclusi.",
+  "settings.analytics.desc": "Aiutano a migliorare Panel de Control. Non vengono inviati né il tuo nome né il tuo indirizzo email.",
   "settings.analytics.error": "Impossibile salvare la modifica. Riprova.",
   "settings.analytics.pendingDisable": "Impossibile salvare la disattivazione delle statistiche. Riprova prima di riavviare.",
   "settings.valueToast.desc": "Mostra il valore numerico quando usi i pulsanti, senza aprire il pannello.",
