@@ -47,9 +47,18 @@ public sealed class ProductAnalyticsTests
     [InlineData("0.111.0.0|2026-12|private", null)]
     public void OnlyTheRunningPackagesValidatedReceiptIsExported(string receipt, string? expected)
     {
-        var result = ProductAnalytics.ParseInstall(receipt, "0.111.0.0");
+        var result = ProductAnalytics.ParseInstall($"{receipt}|{Guid.NewGuid()}", "0.111.0.0", null);
         Assert.Equal(expected, result?.Kind);
         Assert.Equal(expected is null ? null : "2026-12", result?.Month);
+    }
+
+    [Fact]
+    public void RepeatedRepairInOneMonthIsDistinctFromReopeningTheSameInstall()
+    {
+        var reported = Guid.NewGuid().ToString();
+        const string repair = "0.111.0.0|2026-12|repair";
+        Assert.Null(ProductAnalytics.ParseInstall($"{repair}|{reported}", "0.111.0.0", reported));
+        Assert.Equal("repair", ProductAnalytics.ParseInstall($"{repair}|{Guid.NewGuid()}", "0.111.0.0", reported)?.Kind);
     }
 
     [Fact]

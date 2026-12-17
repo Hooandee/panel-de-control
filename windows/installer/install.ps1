@@ -78,6 +78,15 @@ try {
     if (-not $installed) { throw 'Windows did not register the widget package.' }
     Write-Step "package $($installed.PackageFullName) installed"
 
+    # The service may start the companion as soon as it starts.
+    try {
+        if ($baselineKnown) {
+            $kind = Get-InstallKind $previous $installed.Version $known
+            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind|$([guid]::NewGuid())")
+        }
+    } catch { Write-Step 'installation receipt unavailable' }
+
     Remove-PanelService
     if (Test-Path $serviceDir) { Remove-Item -LiteralPath $serviceDir -Recurse -Force }
     New-Item -ItemType Directory -Path $serviceDir -Force | Out-Null
@@ -93,15 +102,6 @@ try {
 
     # Game Bar keeps the widget list it read at start; a restart makes it list the new package.
     Get-Process GameBar, GameBarFTServer, XboxGameBarWidgets -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    try {
-        if ($baselineKnown) {
-            $kind = Get-InstallKind $previous $installed.Version $known
-            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
-            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind")
-            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'ReportedInstall', '')
-            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'ReportedTestInstall', '')
-        }
-    } catch { Write-Step 'installation receipt unavailable' }
     Write-Step 'done'
     exit 0
 } catch {

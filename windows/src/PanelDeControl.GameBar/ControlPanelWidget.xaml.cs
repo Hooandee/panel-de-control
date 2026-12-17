@@ -64,7 +64,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             _ = SyncAnalyticsAsync(AnalyticsToggle.IsOn);
     }
 
-    private async Task SyncAnalyticsAsync(bool? change = null)
+    private async Task SyncAnalyticsAsync(bool? change = null, bool viewed = false)
     {
         if (syncingAnalytics || disposed) return;
         syncingAnalytics = true;
@@ -74,7 +74,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             var response = change.HasValue
                 ? await steamHomeClient.SetUsageAnalyticsAsync(change.Value)
-                : await steamHomeClient.GetAsync("settings");
+                : await steamHomeClient.GetAsync(viewed ? "settings" : null);
             if (disposed) return;
             if (response.UsageAnalytics is not bool enabled) throw new InvalidOperationException();
             AnalyticsToggle.IsOn = enabled;
@@ -197,6 +197,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 if (desktopLayout)
                 {
                     EnterDesktopLayout();
+                    Window.Current.Activated += OnDesktopActivated;
                 }
 
                 BuildSections();
@@ -254,8 +255,16 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (desktopLayout)
         {
             // The view's title bar outlives this page, which a skin switch replaces.
+            Window.Current.Activated -= OnDesktopActivated;
             CoreApplication.GetCurrentView().TitleBar.LayoutMetricsChanged -= OnTitleBarMetricsChanged;
         }
+    }
+
+    private void OnDesktopActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != CoreWindowActivationState.Deactivated &&
+            selectedSection >= 0 && selectedSection < sections.Count && sections[selectedSection].Definition.Id == "settings")
+            _ = SyncAnalyticsAsync();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
@@ -449,6 +458,13 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                     && response.GameRunning
                     && response.Themes.Any(theme => theme.RuntimeMounted);
                 SteamHomeButton.Visibility = offered ? Visibility.Visible : Visibility.Collapsed;
+                if (!syncingAnalytics && response.UsageAnalytics is bool enabled)
+                {
+                    AnalyticsToggle.IsEnabled = false;
+                    AnalyticsToggle.IsOn = enabled;
+                    AnalyticsToggle.IsEnabled = true;
+                    AnalyticsError.Visibility = Visibility.Collapsed;
+                }
             }
         }
         finally
@@ -2048,7 +2064,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (next == "settings")
         {
             if (previous != next) _ = RefreshUpdatesAsync();
-            if (previous != next || !AnalyticsToggle.IsEnabled) _ = SyncAnalyticsAsync();
+            if (previous != next || !AnalyticsToggle.IsEnabled) _ = SyncAnalyticsAsync(viewed: true);
         }
 
         var current = sections[index].Definition;

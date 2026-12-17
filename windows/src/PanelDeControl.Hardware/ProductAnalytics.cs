@@ -19,7 +19,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
     private volatile string? supportRef;
     private string? identity;
     private string? version;
-    private (string Kind, string Month)? install;
+    private string? packageVersion;
     private (string? Session, string? Device, string Installed, string Active)? published;
     private string? lastSection;
     private string? lastThemeState;
@@ -50,28 +50,29 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
         using var file = File.Open(marker, FileMode.OpenOrCreate, FileAccess.Write);
     }
 
-    internal static (string Kind, string Month)? ParseInstall(string? receipt, string? running)
+    internal static (string Kind, string Month, string Id)? ParseInstall(string? receipt, string? running, string? reported)
     {
-        if (receipt?.Split('|') is [var package, var month, var kind] && package == running &&
+        if (receipt?.Split('|') is [var package, var month, var kind, var id] && package == running &&
+            Guid.TryParseExact(id, "D", out _) && id != reported &&
             kind is "fresh" or "update" or "downgrade" or "repair" or "reinstall" &&
             DateTime.TryParseExact(month, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out _))
         {
-            return (kind, month);
+            return (kind, month, id);
         }
         return null;
     }
 
-    private string ReceiptMarker => test ? "ReportedTestInstall" : "ReportedInstall";
+    private string ReceiptMarker => Path.Combine(directory, test ? "ReportedTestInstall" : "ReportedInstall");
 
-    private (string Kind, string Month)? ReadInstall(string? running)
+    private (string Kind, string Month, string Id)? ReadInstall()
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl");
-            var receipt = key?.GetValue("Install") as string;
-            return receipt == key?.GetValue(ReceiptMarker) as string ? null : ParseInstall(receipt, running);
+            return ParseInstall(key?.GetValue("Install") as string, packageVersion,
+                File.Exists(ReceiptMarker) ? File.ReadAllText(ReceiptMarker) : null);
         }
         catch (Exception)
         {
@@ -187,13 +188,14 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
             {
                 using var stream = typeof(ProductAnalytics).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Analytics.v1.json")!;
                 contract = JsonSerializer.Deserialize<JsonElement>(stream);
-                version = Version.TryParse(PackageVersion.Read(), out var parsed) ? parsed.ToString() : typeof(ProductAnalytics).Assembly.GetName().Version?.ToString();
-                install = ReadInstall(parsed?.ToString());
+                packageVersion = Version.TryParse(PackageVersion.Read(), out var parsed) ? parsed.ToString() : null;
+                version = packageVersion ?? typeof(ProductAnalytics).Assembly.GetName().Version?.ToString();
                 identity = ReadIdentity();
                 supportRef = "pdc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32].ToLowerInvariant();
             }
 
             var batch = new List<object>();
+            string? installId = null;
             var device = cachedProfile?.Invoke();
             var os = Environment.OSVersion.Version;
             Dictionary<string, object?>? snapshot = null;
@@ -259,8 +261,9 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                     snapshot = properties;
                     state = current;
                 }
-                if (batch.Count == 0 && install is { } receipt)
+                if (batch.Count == 0 && published is null && ReadInstall() is { } receipt)
                 {
+                    installId = receipt.Id;
                     properties["install_kind"] = receipt.Kind;
                     properties["install_month"] = receipt.Month;
                 }
@@ -291,11 +294,9 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 published = state;
                 lastSection = section;
                 lastThemeState = themeState;
-                if (install is { } sent && OperatingSystem.IsWindows())
+                if (installId is not null)
                 {
-                    install = null;
-                    using var registry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl", true);
-                    registry?.SetValue(ReceiptMarker, $"{version}|{sent.Month}|{sent.Kind}");
+                    File.WriteAllText(ReceiptMarker, installId);
                 }
             }
         }
