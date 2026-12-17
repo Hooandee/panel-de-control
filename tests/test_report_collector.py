@@ -1696,6 +1696,20 @@ def test_panel_exception_names_the_bundle_line_and_a_fixed_property(tmp_path):
     assert "MyPrivateKey" not in str(signals)
 
 
+def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
+        "[Cromo] launch type=shortcut from=game result=no-actions ms=497 /home/deck/private\n"
+        "[Cromo] launch type=shortcut from=game result=private ms=0\n"
+        "[Cromo] title Secret\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-17 12:00:00"
+    assert [(line["theme"], line["detail"]) for line in lines] == [
+        ("Cromo", "type=shortcut from=home result=sent ms=452"),
+        ("Cromo", "type=shortcut from=game result=no-actions ms=497"),
+    ]
+
+
 def test_theme_diagnostic_lines_read_webhelper_js_without_private_text(tmp_path):
     (tmp_path / "webhelper_js.previous.txt").write_text(
         "[2026-11-14 17:00:00] SteamUI: WARNING: [Duo] login waiting for account\n", encoding="utf-8")
