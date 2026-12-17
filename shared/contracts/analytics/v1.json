@@ -59,7 +59,8 @@
       "configure_upscaler", "fsr4", "fsr4_fg", "frame_generation", "install_scaler", "install_update"
     ],
     "feature_outcome": ["returned", "confirmed", "mismatch", "rejected", "failed", "unsupported",
-      "enable_confirmed", "disable_confirmed", "enable_mismatch", "disable_mismatch", "cancelled",
+      "enable_confirmed", "disable_confirmed", "enable_configured", "disable_configured",
+      "enable_mismatch", "disable_mismatch", "cancelled",
       "ge_conflict", "launch_unreadable", "game_running", "busy", "transition_failed", "launch_failed", "configured"],
     "theme_state": ["inventory_changed", "readback_timeout", "none", "restart_required", "waiting_big_picture",
       "debugging_off", "steam_unavailable", "host_error", "pages_pending", "applied", "runtime_pending"],

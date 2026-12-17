@@ -596,7 +596,7 @@ export interface PowerDraw {
 }
 
 export const getPowerDraw = callable<[], PowerDraw>("get_power_draw");
-export const setAutoTdp = callable<[enabled: boolean, scope: TdpScope, appid: string | null, contextAppid: string | null], { auto_tdp: boolean }>("set_auto_tdp");
+export const setAutoTdp = callable<[enabled: boolean, scope: TdpScope, appid: string | null, contextAppid: string | null], { auto_tdp: boolean; ok?: false }>("set_auto_tdp");
 export const setAutoTdpConfig = callable<[
   targetFps: number,
   initialTdp: number,

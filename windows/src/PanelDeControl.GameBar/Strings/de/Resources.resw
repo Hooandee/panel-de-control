@@ -686,4 +686,5 @@
   <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Nutzungsanalyse</value></data>
   <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Sendet genutzte Funktionen, Fehler, Designs und Gerätedaten mit einer Installations-ID an PostHog (EU). Spielnamen werden nicht gesendet.</value></data>
   <data name="AnalyticsError" xml:space="preserve"><value>Änderung nicht gespeichert. Bitte erneut versuchen.</value></data>
+  <data name="AnalyticsReadError" xml:space="preserve"><value>Die Einstellung konnte nicht gelesen werden. Öffne die Einstellungen erneut.</value></data>
 </root>

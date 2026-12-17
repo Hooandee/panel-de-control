@@ -90,6 +90,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (syncingAnalytics || disposed) return;
         syncingAnalytics = true;
         AnalyticsToggle.IsEnabled = false;
+        AnalyticsError.Text = Localized(change.HasValue ? "AnalyticsError" : "AnalyticsReadError");
         AnalyticsError.Visibility = Visibility.Collapsed;
         try
         {
@@ -99,7 +100,13 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             if (change.HasValue && response.UsageAnalytics is bool saved)
                 AnalyticsChanged?.Invoke(this, saved);
             if (disposed) return;
-            if (response.UsageAnalytics is not bool enabled) throw new InvalidOperationException();
+            if (response.UsageAnalytics is not bool enabled)
+            {
+                if (response.Status != ThemesResponseStatus.Ok || change.HasValue)
+                    throw new InvalidOperationException();
+                AnalyticsToggle.IsOn = false;
+                return;
+            }
             AnalyticsToggle.IsOn = enabled;
             if (change.HasValue && (response.Status != ThemesResponseStatus.Ok || enabled != change.Value))
                 AnalyticsError.Visibility = Visibility.Visible;
@@ -1817,7 +1824,6 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportTitle.Text = Localized("ReportTitle");
         AnalyticsTitle.Text = Localized("BlockAnalyticsTitle");
         AnalyticsDescription.Text = Localized("BlockAnalyticsDesc");
-        AnalyticsError.Text = Localized("AnalyticsError");
         ReportKindLabel.Text = Localized("ReportKindLabel");
         ReportKindBug.Content = Localized("ReportKindBug");
         ReportKindFeature.Content = Localized("ReportKindFeature");

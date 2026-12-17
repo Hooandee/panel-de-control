@@ -2539,10 +2539,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _ui_diagnostics_snapshot(self) -> list[dict]:
         return [{key: entry[key] for key in ("area", "code", "count")} for entry in self._ui_diagnostics()]
 
-    def _analytics_token(self) -> str | None:
+    def _configured_analytics_token(self) -> str | None:
         if self._analytics_disabled or os.getenv("PDC_ANALYTICS_OPT_IN", "1") != "1":
             return None
         token = os.getenv("PDC_POSTHOG_PROJECT_TOKEN", "__PDC_PROJECT_TOKEN__")
+        return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
+
+    def _analytics_token(self) -> str | None:
+        token = self._configured_analytics_token()
+        if not token:
+            return None
         if self._analytics_allowed is None:
             try:
                 (Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "analytics-disabled").lstat()
@@ -2552,9 +2558,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return None
             else:
                 self._analytics_allowed = False
-        if not self._analytics_allowed:
-            return None
-        return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
+        return token if self._analytics_allowed else None
 
     async def product_analytics_enabled(self) -> bool:
         return self._analytics_token() is not None
@@ -2571,10 +2575,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._stop_analytics()
                 await asyncio.to_thread(marker.touch, mode=0o600)
             else:
+                if not self._configured_analytics_token():
+                    return False
                 await asyncio.to_thread(marker.unlink, missing_ok=True)
                 self._analytics_allowed = True
-                if self._analytics_token():
-                    self._analytics_loop = asyncio.get_running_loop()
+                # Cancellation before the first coroutine step skips its finally block.
+                if self._analytics_task is not None and self._analytics_task.cancelled():
+                    self._analytics_task = None
+                self._analytics_loop = asyncio.get_running_loop()
             return await self.product_analytics_enabled()
 
     def _health_signal(self, signal: str, event: str = "health_signal") -> None:
@@ -2592,7 +2600,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._health_pending = []
             self._health_timer = self._analytics_loop.call_later(2, self._flush_health)
         pending = self._health_pending
-        if len(pending) < 32 and (event == "game_context" or not any(key == signal for _, key, _ in pending)):
+        if len(pending) < 32 and (event == "game_context" or not pending or pending[-1][:2] != (event, signal)):
             pending.append((event, signal, observed_at if observed_at is not None else time.time()))
         if signal == "panel_update_staged" and self._health_timer:
             self._health_timer.cancel()
@@ -7605,15 +7613,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             context_appid is not _RPC_CONTEXT_UNSET
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
-            return {"auto_tdp": auto_tdp}
+            return {"auto_tdp": auto_tdp, "ok": False}
         if not self._auto_tdp_supported():
             return {"auto_tdp": False}
         if not self._tdp_control_on():
-            return {"auto_tdp": auto_tdp}
+            return {"auto_tdp": auto_tdp, "ok": False}
         if not self._game_power_write_allowed():
             if scope == "global":
                 self._tdp_profiles.set_auto_tdp("global", bool(enabled))
-            return {"auto_tdp": self._tdp_profiles.auto_tdp(self._current_appid)}
+                return {"auto_tdp": self._tdp_profiles.auto_tdp(None)}
+            return {"auto_tdp": auto_tdp, "ok": False}
         self._clear_eco()
         before = self._tdp_profiles.auto_tdp(self._current_appid)
         self._tdp_profiles.set_auto_tdp(scope, bool(enabled), appid=appid)
@@ -7633,7 +7642,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._apply_tdp_now("auto-ui-floor" if after else "manual-auto-restore")
         else:
             await self._apply_tdp_now("auto-toggle")
-        return {"auto_tdp": self._tdp_profiles.auto_tdp(self._current_appid)}
+        return {"auto_tdp": self._tdp_profiles.auto_tdp(None if scope == "global" else appid)}
 
     async def set_auto_tdp_config(
         self,

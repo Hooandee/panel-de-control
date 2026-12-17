@@ -78,15 +78,6 @@ try {
     if (-not $installed) { throw 'Windows did not register the widget package.' }
     Write-Step "package $($installed.PackageFullName) installed"
 
-    # The service may start the companion as soon as it starts.
-    try {
-        if ($baselineKnown) {
-            $kind = Get-InstallKind $previous $installed.Version $known
-            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
-            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind|$([guid]::NewGuid())")
-        }
-    } catch { Write-Step 'installation receipt unavailable' }
-
     Remove-PanelService
     if (Test-Path $serviceDir) { Remove-Item -LiteralPath $serviceDir -Recurse -Force }
     New-Item -ItemType Directory -Path $serviceDir -Force | Out-Null
@@ -98,11 +89,20 @@ try {
     Write-Step 'companion fingerprint recorded'
     New-Service -Name $serviceName -BinaryPathName ('"' + $binary + '"') -DisplayName 'Panel de Control' -StartupType Automatic | Out-Null
     Start-Service -Name $serviceName
-    Write-Step "service $((Get-Service -Name $serviceName).Status)"
+    $status = (Get-Service -Name $serviceName).Status
+    Write-Step "service $status"
+    if ($status -ne 'Running') { throw 'The service did not start.' }
 
     # Game Bar keeps the widget list it read at start; a restart makes it list the new package.
     Get-Process GameBar, GameBarFTServer, XboxGameBarWidgets -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Write-Step 'done'
+    try {
+        if ($baselineKnown) {
+            $kind = Get-InstallKind $previous $installed.Version $known
+            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind|$([guid]::NewGuid())")
+        }
+    } catch { Write-Step 'installation receipt unavailable' }
     exit 0
 } catch {
     Write-Step "failed: $($_ | Out-String)"

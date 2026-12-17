@@ -35,6 +35,32 @@ def test_analytics_respects_override_and_requires_project_token(Plugin, monkeypa
     assert not asyncio.run(plugin.product_analytics_enabled())
     assert asyncio.run(plugin.record_product_events([["section_viewed", "power", 0]])) == "disabled"
     assert not (tmp_path / "analytics-id").exists()
+    assert not asyncio.run(plugin.set_product_analytics(False))
+    assert not asyncio.run(plugin.set_product_analytics(True))
+    monkeypatch.delenv("PDC_ANALYTICS_OPT_IN", raising=False)
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+    assert not asyncio.run(Plugin().product_analytics_enabled())
+
+
+def test_analytics_reenable_after_cancelling_before_first_delivery(Plugin, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setenv("PDC_POSTHOG_PROJECT_TOKEN", "phc_test")
+
+    async def exercise():
+        plugin = Plugin()
+        assert await plugin.record_product_events([["section_viewed", "power", 0]]) == "queued"
+        assert not await plugin.set_product_analytics(False)
+        assert await plugin.set_product_analytics(True)
+        client = AsyncMock()
+        plugin._product_analytics = client
+        fresh = [["section_viewed", "settings", 0]]
+        assert await plugin.record_product_events(fresh) == "queued"
+        await asyncio.sleep(0)
+        client.deliver.assert_awaited_once()
+        assert client.deliver.await_args.args[0] == fresh
+
+    asyncio.run(exercise())
 
 
 def test_analytics_default_and_persistent_opt_out_cancel_pending_work(Plugin, monkeypatch):
@@ -117,12 +143,14 @@ def test_staged_update_flushes_before_restart_and_keeps_observation_time(Plugin,
         monkeypatch.setattr(plugin, "_queue_product_events", send)
         plugin._queue_health("loop_blocked", time.time() - 6)
         plugin._queue_health("loop_recovered")
+        plugin._queue_health("loop_blocked")
+        plugin._queue_health("loop_blocked")
         for state in ("entered", "left", "entered"):
             plugin._queue_health(state, event="game_context")
         plugin._queue_health("panel_update_staged")
         events = send.call_args.args[0]
         assert [event[1] for event in events] == [
-            "loop_blocked", "loop_recovered", "entered", "left", "entered", "panel_update_staged"
+            "loop_blocked", "loop_recovered", "loop_blocked", "entered", "left", "entered", "panel_update_staged"
         ]
         assert events[0][2] - events[1][2] >= 5999
 
@@ -230,6 +258,8 @@ def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monke
             assert await plugin.record_product_events(events) == "busy"
         assert await plugin.get_version()
         await asyncio.wait_for(plugin._unload(), 1)
+        # The mocked shutdown hooks may all finish without yielding to the cancelled task.
+        await asyncio.sleep(0)
         assert plugin._analytics_task is None
         assert delivery.cancelled()
         assert await plugin.record_product_events(events) == "disabled"

@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,38 @@ namespace PanelDeControl.Hardware.Tests;
 
 public sealed class ProductAnalyticsTests
 {
+    [Fact]
+    public async Task FailedOptOutWriteReturnsAValidRejectionWithTheEffectiveState()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "analytics-disabled"));
+            var name = "pa-" + Guid.NewGuid().ToString("N")[..12];
+            var server = new ThemesPipeServer(name, null!, pipe =>
+                new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+            {
+                Analytics = new ProductAnalytics(root.FullName, true, (_, _) => Task.CompletedTask)
+            };
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var serving = server.RunOnceAsync(timeout.Token);
+            await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(timeout.Token);
+            using var reader = new StreamReader(client);
+            var request = ThemesWireCodec.SerializeRequest(ThemesRequest.SetUsageAnalytics(false));
+            await client.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"), timeout.Token);
+            var line = await reader.ReadLineAsync(timeout.Token);
+            await serving;
+            var response = ThemesWireCodec.DeserializeResponse(Assert.IsType<string>(line));
+            Assert.Equal(ThemesResponseStatus.Rejected, response.Status);
+            Assert.False(response.UsageAnalytics);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task OptOutCancelsDeliveryAndSurvivesRestart()
     {

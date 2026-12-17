@@ -15,6 +15,10 @@ it("keeps the final adjustment, distinguishes a rejection and never exports argu
     await cores(8, "game", "private");
     await cores(6, "game", "private");
     await observeCommand("set_auto_tdp", async (_enabled: boolean) => ({ auto_tdp: false }))(true);
+    await observeCommand("set_auto_tdp", async (_enabled: boolean) => ({ auto_tdp: true, ok: false }))(true);
+    const audio = observeCommand("set_audio_enabled", async (enabled: boolean) => ({ enabled, active: false }));
+    await audio(true);
+    await audio(false);
     await observeCommand("set_current_game", async () => "private")();
     await observeCommand("get_cpu_state", async () => "private")();
     const failure = new Error("private");
@@ -22,7 +26,8 @@ it("keeps the final adjustment, distinguishes a rejection and never exports argu
     await vi.advanceTimersByTimeAsync(15000);
     expect(send.mock.calls[0][0].map(([, value]) => value)).toEqual([
       "set_active_cores:confirmed", "set_active_cores:mismatch", "set_active_cores:confirmed",
-      "set_auto_tdp:enable_mismatch", "set_hdr:failed",
+      "set_auto_tdp:enable_mismatch", "set_auto_tdp:rejected",
+      "set_audio_enabled:enable_configured", "set_audio_enabled:disable_configured", "set_hdr:failed",
     ]);
   } finally {
     stop();

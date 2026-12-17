@@ -34,7 +34,9 @@ function outcome(route: string, args: unknown[], response: unknown) {
   if (route === "set_auto_tdp" || route === "set_audio_enabled" || route === "set_cpu_boost" || route === "set_smt") {
     const toggle = (route === "set_cpu_boost" ? state.boost : state.smt) as { enabled?: boolean } | undefined;
     const observed = route === "set_auto_tdp" ? state.auto_tdp : route === "set_audio_enabled" ? state.enabled : toggle?.enabled;
-    return `${args[0] ? "enable" : "disable"}_${observed === args[0] ? "confirmed" : "mismatch"}`;
+    // PipeWire applies the saved preference asynchronously.
+    const success = route === "set_audio_enabled" ? "configured" : "confirmed";
+    return `${args[0] ? "enable" : "disable"}_${observed === args[0] ? success : "mismatch"}`;
   }
   if (route === "set_auto_tdp_config") {
     const config = (args[2] === "global" ? state.global_auto_config : state.auto_config) as Record<string, unknown> | undefined;

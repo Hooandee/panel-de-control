@@ -686,4 +686,5 @@
   <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Statistiche di utilizzo</value></data>
   <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Invia a PostHog (UE) le funzioni usate, gli errori, i temi e i dati del dispositivo con un ID di installazione. I nomi dei giochi sono esclusi.</value></data>
   <data name="AnalyticsError" xml:space="preserve"><value>Impossibile salvare la modifica. Riprova.</value></data>
+  <data name="AnalyticsReadError" xml:space="preserve"><value>Impossibile leggere la preferenza. Riapri le impostazioni.</value></data>
 </root>

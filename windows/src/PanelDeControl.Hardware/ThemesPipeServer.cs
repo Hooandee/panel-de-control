@@ -234,7 +234,11 @@ public sealed class ThemesPipeServer
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     {
-                        response = new ThemesResponse { Status = ThemesResponseStatus.Rejected };
+                        response = new ThemesResponse
+                        {
+                            Status = ThemesResponseStatus.Rejected,
+                            ErrorCode = "analytics_preference_write_failed",
+                        };
                     }
                 }
                 else
