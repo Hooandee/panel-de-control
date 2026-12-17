@@ -260,6 +260,7 @@ las funciones utilizadas, resultados, errores, modelo, sistema, versiones, temas
 abierto. Un identificador por instalación permite seguir sesiones y relacionarlas con un reporte
 que envíes. No se envían nombres de juegos, texto de reportes ni grabaciones de pantalla a PostHog.
 Al desactivar la opción se descartan los eventos pendientes y se detiene el envío.
+Si falla el guardado, el envío sigue detenido durante esa sesión. Reintenta guardar antes de reiniciar.
 
 Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
 de la ciudad que eliges mientras esa escena está puesta.
