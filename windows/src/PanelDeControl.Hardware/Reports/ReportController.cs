@@ -13,6 +13,7 @@ public interface IReportController
 public sealed class ReportController : IReportController
 {
     internal ProductAnalytics? Analytics { get; init; }
+    internal Func<string?>? SteamPath { get; init; }
 
     private readonly Func<ThemesResponse> themes;
     private readonly Func<CapabilityInventory> capabilityInventory;
@@ -88,9 +89,16 @@ public sealed class ReportController : IReportController
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 Environment.MachineName),
             upscalers is null || !request.Categories.Contains("upscalers") ? null : Safe(() => upscalers(request.AppId)));
+        if (request.Kind == ReportKind.Bug && Safe(() => SteamPath?.Invoke()) is { } steamPath)
+            bundle["state"]!["theme_lines"] = Safe(() => ReportBundleBuilder.ReadThemeLaunches(steamPath));
         if (Analytics?.SupportRef is { } reference)
         {
             bundle["environment"]!["support_ref"] = reference;
+            if (Analytics.LastDeliveredSession is { } session)
+            {
+                bundle["environment"]!["analytics_last_session"] = session;
+                bundle["environment"]!["analytics_environment"] = Analytics.AnalyticsEnvironment;
+            }
         }
 
         return bundle;

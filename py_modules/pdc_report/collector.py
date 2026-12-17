@@ -234,7 +234,14 @@ _MAX_FRONTEND_LOG_BYTES = 64 * 1024
 _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # Hooandee themes write their own diagnostics as `[Duo] home-hidden reason path=/x` (PDC-VB97). Only the event name
 # and short, plain tokens leave the device; anything else on the line is dropped.
-_THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_THEME_LAUNCH = re.compile(
+    r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
+    r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
+    r"result=(?:requested|sent|running|window|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
+    r"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) "
+    r"ms=\d{1,10})\b"
+)
 _THEME_TOKEN = re.compile(r"^[A-Za-z0-9_.:/#=>+-]{1,60}$")
 _MAX_THEME_LINES = 50
 # Steam writes Big Picture's console (where themes log) to webhelper_js, not cef_log.
@@ -441,7 +448,7 @@ def _capture_log_tail(path, name: str, quota: int) -> tuple[dict, str | None]:
 
 
 def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) -> dict:
-    """The last `[Duo]`/`[Vida]` lines from Steam's webhelper_js logs, oldest first.
+    """The last theme diagnostics from Steam's webhelper_js logs, oldest first.
 
     Only the theme, the event name and short plain tokens leave the device (PDC-VB97).
     """
@@ -454,16 +461,25 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = _THEME_LINE.search(raw_line)
+            match = _THEME_LAUNCH.search(raw_line) or _THEME_LINE.search(raw_line)
             if not match:
                 continue
-            tokens = [t for t in match.group("rest").split() if _THEME_TOKEN.match(t)][:8]
-            lines.append({
+            tokens = [
+                t for t in match.group("rest").split()
+                if _THEME_TOKEN.match(t) and not t.lower().startswith("appid=")
+                and ("/" not in t or t == "path=/library/home")
+            ][:8]
+            line = {
                 "source": name,
                 "theme": match.group("theme"),
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
-            })
+            }
+            if match.re is _THEME_LAUNCH:
+                stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
+                if stamp:
+                    line["steam_time"] = stamp.group(1)
+            lines.append(line)
     return {"schema": 1, "files": files, "lines": lines[-_MAX_THEME_LINES:]}
 
 

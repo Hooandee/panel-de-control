@@ -170,7 +170,7 @@ public static class Program
                         appId,
                         game => System.Text.Json.Nodes.JsonNode.Parse(UpscalersWireCodec.SerializeResponse(
                             upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"]))
-                { Analytics = analytics },
+                { Analytics = analytics, SteamPath = () => OperatingSystem.IsWindows() ? steam.SteamPath : null },
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var updateHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };

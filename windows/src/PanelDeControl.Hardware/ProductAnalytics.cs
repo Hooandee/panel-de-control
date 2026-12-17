@@ -22,6 +22,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
         public int Draining;
         public (string? Session, string? Device, string? Installed, string? Active)? Published;
         public string? LastSection, LastThemeState, ObservedState, Session;
+        public volatile string? LastDeliveredSession;
         public DateTimeOffset Started, Last;
     }
 
@@ -56,6 +57,8 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
 
     public bool Enabled => consent is not null;
     public string? SupportRef => Enabled ? supportRef : null;
+    public string? LastDeliveredSession => consent?.LastDeliveredSession;
+    public string AnalyticsEnvironment => test ? "test" : "production";
     public bool? PendingPreference { get; private set; }
 
     public void SetEnabled(bool enabled)
@@ -289,7 +292,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 var properties = new Dictionary<string, object?>
                 {
                     ["distinct_id"] = test ? identity : $"pdc:{identity}", ["support_ref"] = supportRef, ["app_version"] = version,
-                    ["environment"] = test ? "test" : "production", ["product"] = "panel_de_control",
+                    ["environment"] = AnalyticsEnvironment, ["product"] = "panel_de_control",
                     ["platform"] = "windows", ["schema_version"] = contract.GetProperty("schema_version"),
                     ["device_profile"] = device?.Key ?? "other",
                     ["$process_person_profile"] = true, ["$geoip_disable"] = true, ["$ip"] = null,
@@ -381,6 +384,8 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
             {
                 token.ThrowIfCancellationRequested();
                 await send(batch, token).ConfigureAwait(false);
+                if (generation.Session is { } delivered)
+                    generation.LastDeliveredSession = "session_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(delivered)))[..32].ToLowerInvariant();
                 generation.Published = state;
                 generation.LastSection = section;
                 generation.LastThemeState = themeState;

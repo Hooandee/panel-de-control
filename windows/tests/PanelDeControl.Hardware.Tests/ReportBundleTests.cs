@@ -24,6 +24,22 @@ public sealed class ReportBundleTests : IDisposable
     }
 
     [Fact]
+    public void ThemeLogsKeepOnlyLaunchFieldsAcrossRotation()
+    {
+        var logs = Directory.CreateDirectory(Path.Combine(folder, "logs")).FullName;
+        File.WriteAllText(Path.Combine(logs, "webhelper_js.previous.txt"),
+            "[Duo] launch type=shortcut from=launcher result=sent ms=1 private\n");
+        File.WriteAllText(Path.Combine(logs, "webhelper_js.txt"),
+            "[Vida] launch type=steam from=game result=private ms=5\n" +
+            "[2026-12-17 15:09:11] SteamUI: INFO: [Blades] launch type=steam from=library result=window ms=2459\n");
+        var lines = ReportBundleBuilder.ReadThemeLaunches(folder)["lines"]!.AsArray();
+        Assert.Equal(2, lines.Count);
+        Assert.Equal("Duo", lines[0]!["theme"]!.GetValue<string>());
+        Assert.Equal("2026-12-17 15:09:11", lines[1]!["steam_time"]!.GetValue<string>());
+        Assert.DoesNotContain("private", lines.ToJsonString());
+    }
+
+    [Fact]
     public void BundleFollowsTheLinuxSchemaAndNamesWindows()
     {
         var bundle = Build(new JsonObject());

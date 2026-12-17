@@ -404,6 +404,13 @@ public sealed class ProductAnalyticsTests
             var id = props.GetProperty("distinct_id").GetString()!;
             var expected = "pdc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32].ToLowerInvariant();
             Assert.Equal(expected, analytics.SupportRef);
+            Assert.Null(analytics.LastDeliveredSession);
+            release.TrySetResult();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (analytics.LastDeliveredSession is null) await Task.Delay(10, timeout.Token);
+            var session = events[^1].GetProperty("properties").GetProperty("$session_id").GetString()!;
+            Assert.Equal("session_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(session)))[..32].ToLowerInvariant(), analytics.LastDeliveredSession);
+            Assert.Equal("test", analytics.AnalyticsEnvironment);
             Assert.Equal(expected, props.GetProperty("support_ref").GetString());
             Assert.Equal('7', props.GetProperty("$session_id").GetString()![14]);
             Assert.True(props.GetProperty("$process_person_profile").GetBoolean());
