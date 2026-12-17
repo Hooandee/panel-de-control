@@ -56,8 +56,13 @@
         "panel": "0.105.0"
       },
       "early": {
-        "version": "0.9.0",
+        "version": "0.9.1",
         "artifacts": [
+          {
+            "version": "0.9.1",
+            "size": 559148,
+            "sha256": "ee3986c7d4d1e08f31ad47f6181c77f0a8edbe1fa83b89e3a3a0257ba0b16a02"
+          },
           {
             "version": "0.9.0",
             "size": 558702,
@@ -92,11 +97,6 @@
             "version": "0.5.2",
             "size": 441461,
             "sha256": "bd0037ad185c4ba3cf97dc2fec40462e06145fb2ea463b590b5a77fd08d0a66d"
-          },
-          {
-            "version": "0.5.0",
-            "size": 441771,
-            "sha256": "eaa502269352e73a63a41aacdad66f32961819cc8df9ce996c638914442a7481"
           }
         ]
       }
