@@ -3,6 +3,71 @@
   "themes": [
     {
       "schemaVersion": 1,
+      "catalogId": "hooandee-vida",
+      "cssLoaderName": "Hooandee Vida",
+      "displayName": {
+        "es": "Vida",
+        "en": "Vida",
+        "it": "Vida"
+      },
+      "description": {
+        "es": "Un launcher con todo el espíritu de PS Vita: tus juegos flotan como burbujas de cristal, con Amigos, Trofeos, música y sonidos propios.",
+        "en": "A launcher with all the spirit of the PS Vita: your games float as glass bubbles, with its own Friends, Trophies, music and sounds.",
+        "it": "Un launcher con tutto lo spirito di PS Vita: i tuoi giochi fluttuano come bolle di vetro, con Amici, Trofei, musica e suoni propri."
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "minimumVersions": {
+        "panel": "0.88.0"
+      },
+      "early": {
+        "version": "0.4.0",
+        "artifacts": [
+          {
+            "version": "0.4.0",
+            "size": 3421257,
+            "sha256": "a67b6b6a64c9adbf82e7aab017b4e3970a056272bbc54a7d5a724329e106d2cb"
+          },
+          {
+            "version": "0.3.2",
+            "size": 3413995,
+            "sha256": "2cef07d800b47323e69508077658d1a92934f82ae83e78edfefadfb5ecc160b7"
+          },
+          {
+            "version": "0.3.1",
+            "size": 3411970,
+            "sha256": "57184220728bcea101a0ff45525187778eaa2031462d807bed9525b0415b6514"
+          },
+          {
+            "version": "0.3.0",
+            "size": 3373087,
+            "sha256": "0cf7ecfea4b0d65a0f8c15700907377961d12357040692933d7793f55606e07f"
+          },
+          {
+            "version": "0.2.3",
+            "size": 3276211,
+            "sha256": "38e5192fbc1df176fa8f889bce04bc102cd97efa0d09fb2c24dfcc7286cf9172"
+          },
+          {
+            "version": "0.2.2",
+            "size": 3275788,
+            "sha256": "985231dad31c97bfbabd908d396627106f5a6a382d6382c7f86cddee3c9e7e90"
+          },
+          {
+            "version": "0.2.0",
+            "size": 3259684,
+            "sha256": "b6264e68f3795966ccc57668e4764889437786eef7feee6eb9124640dd3460cc"
+          },
+          {
+            "version": "0.1.721",
+            "size": 2992791,
+            "sha256": "cb28bb91f6ecc07b596c0c7efa3550600754074d6af950f7a58cb3686d76be28"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
       "catalogId": "hooandee-blades",
       "cssLoaderName": "Hooandee Blades",
       "displayName": {
@@ -21,8 +86,13 @@
         "panel": "0.103.0"
       },
       "early": {
-        "version": "0.1.1",
+        "version": "0.1.2",
         "artifacts": [
+          {
+            "version": "0.1.2",
+            "size": 498218,
+            "sha256": "94e4729bb27cdffcc7335f1507a1341b4bce6938f0a8e5f64158b26f599cd074"
+          },
           {
             "version": "0.1.1",
             "size": 496334,
@@ -97,71 +167,6 @@
             "version": "0.5.2",
             "size": 441461,
             "sha256": "bd0037ad185c4ba3cf97dc2fec40462e06145fb2ea463b590b5a77fd08d0a66d"
-          }
-        ]
-      }
-    },
-    {
-      "schemaVersion": 1,
-      "catalogId": "hooandee-vida",
-      "cssLoaderName": "Hooandee Vida",
-      "displayName": {
-        "es": "Vida",
-        "en": "Vida",
-        "it": "Vida"
-      },
-      "description": {
-        "es": "Un launcher con todo el espíritu de PS Vita: tus juegos flotan como burbujas de cristal, con Amigos, Trofeos, música y sonidos propios.",
-        "en": "A launcher with all the spirit of the PS Vita: your games float as glass bubbles, with its own Friends, Trophies, music and sounds.",
-        "it": "Un launcher con tutto lo spirito di PS Vita: i tuoi giochi fluttuano come bolle di vetro, con Amici, Trofei, musica e suoni propri."
-      },
-      "author": "Hooandee",
-      "tags": [],
-      "minimumVersions": {
-        "panel": "0.88.0"
-      },
-      "early": {
-        "version": "0.4.0",
-        "artifacts": [
-          {
-            "version": "0.4.0",
-            "size": 3421257,
-            "sha256": "a67b6b6a64c9adbf82e7aab017b4e3970a056272bbc54a7d5a724329e106d2cb"
-          },
-          {
-            "version": "0.3.2",
-            "size": 3413995,
-            "sha256": "2cef07d800b47323e69508077658d1a92934f82ae83e78edfefadfb5ecc160b7"
-          },
-          {
-            "version": "0.3.1",
-            "size": 3411970,
-            "sha256": "57184220728bcea101a0ff45525187778eaa2031462d807bed9525b0415b6514"
-          },
-          {
-            "version": "0.3.0",
-            "size": 3373087,
-            "sha256": "0cf7ecfea4b0d65a0f8c15700907377961d12357040692933d7793f55606e07f"
-          },
-          {
-            "version": "0.2.3",
-            "size": 3276211,
-            "sha256": "38e5192fbc1df176fa8f889bce04bc102cd97efa0d09fb2c24dfcc7286cf9172"
-          },
-          {
-            "version": "0.2.2",
-            "size": 3275788,
-            "sha256": "985231dad31c97bfbabd908d396627106f5a6a382d6382c7f86cddee3c9e7e90"
-          },
-          {
-            "version": "0.2.0",
-            "size": 3259684,
-            "sha256": "b6264e68f3795966ccc57668e4764889437786eef7feee6eb9124640dd3460cc"
-          },
-          {
-            "version": "0.1.721",
-            "size": 2992791,
-            "sha256": "cb28bb91f6ecc07b596c0c7efa3550600754074d6af950f7a58cb3686d76be28"
           }
         ]
       }
