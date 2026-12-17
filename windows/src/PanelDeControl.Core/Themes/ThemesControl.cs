@@ -360,6 +360,9 @@ public sealed class ThemesResponse
     [IgnoreDataMember]
     public bool ReadbackTimedOut { get; set; }
 
+    [IgnoreDataMember]
+    public bool HostPresent { get; set; }
+
     [DataMember(Name = "status", Order = 1, IsRequired = true)]
     public ThemesResponseStatus Status { get; set; }
 

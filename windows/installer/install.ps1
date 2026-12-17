@@ -10,6 +10,17 @@ $ProgressPreference = 'SilentlyContinue'
 $packageName = 'PanelDeControl.Windows'
 $serviceName = 'PanelDeControlService'
 $serviceDir = Join-Path $env:ProgramFiles 'PanelDeControl\Service'
+$receiptKey = 'HKEY_CURRENT_USER\Software\Hooandee\PanelDeControl'
+
+function Get-InstallKind($previous, [version]$current, [bool]$known) {
+    if ($previous) {
+        if ([version]$previous.Version -lt $current) { return 'update' }
+        if ([version]$previous.Version -gt $current) { return 'downgrade' }
+        return 'repair'
+    }
+    if ($known) { return 'reinstall' }
+    return 'fresh'
+}
 
 function Write-Step([string]$text) {
     "[$(Get-Date -Format o)] $text" | Out-File -FilePath $Log -Append -Encoding utf8
@@ -55,6 +66,12 @@ try {
 
     $msix = Get-ChildItem -Path $Payload -Filter '*.msix' -File | Select-Object -First 1
     if (-not $msix) { throw 'The widget package is missing from the installer.' }
+    try {
+        $previous = Get-AppxPackage -Name $packageName -ErrorAction Stop
+        $known = [bool][Microsoft.Win32.Registry]::GetValue($receiptKey, 'Install', $null) -or
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'PanelDeControl'))
+        $baselineKnown = $true
+    } catch { $baselineKnown = $false }
     # Update in place: removing the package first deletes LocalSettings, LocalState and LocalCache.
     Add-AppxPackage -Path $msix.FullName -ForceApplicationShutdown
     $installed = Get-AppxPackage -Name $packageName
@@ -76,6 +93,14 @@ try {
 
     # Game Bar keeps the widget list it read at start; a restart makes it list the new package.
     Get-Process GameBar, GameBarFTServer, XboxGameBarWidgets -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    try {
+        if ($baselineKnown) {
+            $kind = Get-InstallKind $previous $installed.Version $known
+            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind")
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'ReportedInstall', '')
+        }
+    } catch { Write-Step 'installation receipt unavailable' }
     Write-Step 'done'
     exit 0
 } catch {

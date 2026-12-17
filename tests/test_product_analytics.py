@@ -7,6 +7,48 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import product_analytics as analytics
+from settings_store import SettingsStore
+
+
+def test_system_context_uses_only_known_distro_and_numeric_release(tmp_path, monkeypatch):
+    import osinfo
+
+    release = {"ID": "steamos", "VERSION_ID": "3.8.16", "BUILD_ID": "20260716.1", "PRETTY_NAME": "private"}
+    monkeypatch.setattr(osinfo, "_parse_os_release", lambda: release)
+    send = AsyncMock()
+    for known in (True, False):
+        client = analytics.Analytics(tmp_path, send, device="legion_go_s")
+        asyncio.run(client.deliver([["game_context", "entered", 0], ["game_context", "private", 0]], 1700000000))
+        batch = send.await_args.args[0]
+        assert len(batch) == 1 and "private" not in json.dumps(batch)
+        p = batch[0]["properties"]
+        for data in (p, p["$set"]):
+            assert data["os_name"] == ("SteamOS" if known else "Linux")
+            assert data["os_version"] == ("3.8.16" if known else None)
+            assert data["os_build"] == ("20260716.1" if known else None)
+        release.update(ID="private", VERSION_ID="private", BUILD_ID="private")
+
+
+@pytest.mark.parametrize("saved", [None, "{}", "{broken"])
+def test_clean_start_requires_absent_settings_and_no_existing_identity(tmp_path, saved):
+    path = tmp_path / "state.json"
+    if saved is not None:
+        path.write_text(saved)
+    store = SettingsStore(path)
+    store.load({})
+    analytics.report_reference(str(tmp_path))
+    send = AsyncMock()
+    for attempt in range(2):
+        client = analytics.Analytics(tmp_path, send, first_start=store.missing_at_load)
+        asyncio.run(client.deliver([["section_viewed", "home", 0]], 1700000000))
+        properties = send.await_args.args[0][0]["properties"]
+        if saved is None and attempt == 0:
+            assert properties["install_kind"] == "clean_start"
+            assert properties["install_month"] == "2023-11"
+            asyncio.run(client.deliver([["section_viewed", "power", 0]], 1700001800))
+            assert "install_kind" not in send.await_args.args[0][0]["properties"]
+        else:
+            assert "install_kind" not in properties
 
 
 def test_health_signals_distinguish_runtime_evidence_from_user_visible_outcomes():
@@ -55,6 +97,23 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, part
         analytics._identity(tmp_path)
 
 
+def test_diagnostics_export_only_bounded_details(tmp_path):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send)
+    asyncio.run(client.deliver([
+        ["product_issue", "frontend:type_error", 0],
+        ["slow_operation", "themes:reset:late:15s", 0],
+        ["product_issue", "frontend:private", 0],
+        ["slow_operation", "themes:private:late:15s", 0],
+        ["section_viewed", "home:type_error", 0],
+    ], 1700000000))
+    issue, slow = [e["properties"] for e in send.await_args.args[0]]
+    assert (issue["issue_area"], issue["issue_code"]) == ("frontend", "type_error")
+    assert (slow["issue_area"], slow["operation"], slow["outcome"], slow["duration_bucket"]) == (
+        "themes", "reset", "late", "15s"
+    )
+
+
 def test_export_contract(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)
@@ -89,6 +148,19 @@ def test_staged_files_are_not_an_observed_upgrade_until_restart(tmp_path, monkey
     before, after = [call.args[0][0]["properties"] for call in send.await_args_list]
     assert before["app_version"] == "0.111.0" and after["app_version"] == "0.111.1"
     assert before["support_ref"] == after["support_ref"]
+
+
+def test_navigation_counts_transitions_across_batches_not_remounts(tmp_path):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send)
+    home = ["section_viewed", "home", 0]
+    asyncio.run(client.deliver([home, home], 1700000000))
+    asyncio.run(client.deliver([home], 1700000030))
+    send.assert_awaited_once()
+    asyncio.run(client.deliver([["health_signal", "loop_recovered", 0], home,
+                                ["section_viewed", "power", 0], home, ["section_viewed", "themes", 0]], 1700000040))
+    assert [e["properties"]["section"] for call in send.await_args_list for e in call.args[0]
+            if e["event"] == "section_viewed"] == ["home", "power", "home", "themes"]
 
 
 def test_installation_survives_idle_and_restart_but_sessions_rotate(tmp_path):

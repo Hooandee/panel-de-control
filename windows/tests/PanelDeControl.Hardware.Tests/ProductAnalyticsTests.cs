@@ -8,6 +8,20 @@ namespace PanelDeControl.Hardware.Tests;
 
 public sealed class ProductAnalyticsTests
 {
+    [Theory]
+    [InlineData("0.111.0.0|2026-12|fresh", "fresh")]
+    [InlineData("0.111.0.0|2026-12|update", "update")]
+    [InlineData("0.111.0.0|2026-12|reinstall", "reinstall")]
+    [InlineData("0.110.0.0|2026-12|fresh", null)]
+    [InlineData("0.111.0.0|2026-13|fresh", null)]
+    [InlineData("0.111.0.0|2026-12|private", null)]
+    public void OnlyTheRunningPackagesValidatedReceiptIsExported(string receipt, string? expected)
+    {
+        var result = ProductAnalytics.ParseInstall(receipt, "0.111.0.0");
+        Assert.Equal(expected, result?.Kind);
+        Assert.Equal(expected is null ? null : "2026-12", result?.Month);
+    }
+
     [Fact]
     public async Task AppliedPagesDoNotProveTheRuntimeMounted()
     {
@@ -33,6 +47,8 @@ public sealed class ProductAnalyticsTests
             using var batch = JsonDocument.Parse(await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal(new[] { "runtime_pending", "applied", "readback_timeout" }, batch.RootElement.EnumerateArray()
                 .Select(e => e.GetProperty("properties").GetProperty("theme_state").GetString()));
+            Assert.Equal(new[] { "section_viewed", "theme_state_changed", "theme_state_changed" },
+                batch.RootElement.EnumerateArray().Select(e => e.GetProperty("event").GetString()));
         }
         finally
         {
@@ -99,6 +115,7 @@ public sealed class ProductAnalyticsTests
                 ],
             };
             analytics.Observe(ThemesRequest.Get("themes"), response);
+            analytics.Observe(ThemesRequest.Get("themes"), response);
             analytics.Observe(ThemesRequest.SetOption("private-name", "private-key", "private-value"), response);
             analytics.Observe(ThemesRequest.InstallEarly("private-id", "private-path.zip"), response);
             analytics.Observe(ThemesRequest.Uninstall("private-name"), new ThemesResponse());
@@ -111,7 +128,9 @@ public sealed class ProductAnalyticsTests
                 events.Select(item => item.GetProperty("event").GetString()));
             var props = events[1].GetProperty("properties");
             Assert.Equal("test", props.GetProperty("environment").GetString());
-            Assert.Equal("hooandee-bubble", props.GetProperty("active_themes")[0].GetString());
+            Assert.Equal("hooandee-bubble", events[0].GetProperty("properties").GetProperty("active_themes")[0].GetString());
+            Assert.False(props.TryGetProperty("installed_themes", out _));
+            Assert.False(props.TryGetProperty("game_running", out _));
             Assert.Equal(0, events[2].GetProperty("properties").GetProperty("installed_themes").GetArrayLength());
             var id = props.GetProperty("distinct_id").GetString()!;
             var expected = "pdc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32].ToLowerInvariant();

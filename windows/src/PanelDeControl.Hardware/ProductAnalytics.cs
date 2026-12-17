@@ -12,18 +12,49 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
     Func<DeviceProfile?>? cachedProfile = null)
 {
     private sealed record Item(DateTimeOffset Time, string Event, string Value, ThemeEntry[] Themes,
-        ThemesConnection Connection, bool RuntimeError, bool ReadbackTimedOut);
+        ThemesConnection Connection, bool RuntimeError, bool ReadbackTimedOut, bool? GameRunning);
     private readonly ConcurrentQueue<Item> pending = new();
     private ThemeEntry[] previous = [];
     private int draining;
     private volatile string? supportRef;
     private string? identity;
     private string? version;
+    private (string Kind, string Month)? install;
+    private (string? Session, string? Device, string Installed, string Active)? published;
+    private string? lastSection;
+    private string? lastThemeState;
     private JsonElement contract;
     private string? session;
     private DateTimeOffset started, last;
 
     public string? SupportRef => supportRef;
+
+    internal static (string Kind, string Month)? ParseInstall(string? receipt, string? running)
+    {
+        if (receipt?.Split('|') is [var package, var month, var kind] && package == running &&
+            kind is "fresh" or "update" or "downgrade" or "repair" or "reinstall" &&
+            DateTime.TryParseExact(month, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out _))
+        {
+            return (kind, month);
+        }
+        return null;
+    }
+
+    private static (string Kind, string Month)? ReadInstall(string? running)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl");
+            var receipt = key?.GetValue("Install") as string;
+            return receipt == key?.GetValue("ReportedInstall") as string ? null : ParseInstall(receipt, running);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     public static ProductAnalytics? FromEnvironment(string directory, Func<DeviceProfile?>? cachedProfile = null)
     {
@@ -87,7 +118,9 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
         if (name is not null)
         {
             pending.Enqueue(new(DateTimeOffset.UtcNow, name, value, response.Themes,
-                response.Connection, response.RuntimeErrors is { Length: > 0 }, response.ReadbackTimedOut));
+                response.Connection, response.RuntimeErrors is { Length: > 0 }, response.ReadbackTimedOut,
+                response.HostPresent && !response.ReadbackTimedOut && response.Connection == ThemesConnection.Connected
+                    ? response.GameRunning : null));
             Schedule();
         }
     }
@@ -129,13 +162,18 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 using var stream = typeof(ProductAnalytics).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Analytics.v1.json")!;
                 contract = JsonSerializer.Deserialize<JsonElement>(stream);
                 version = Version.TryParse(PackageVersion.Read(), out var parsed) ? parsed.ToString() : typeof(ProductAnalytics).Assembly.GetName().Version?.ToString();
+                install = ReadInstall(parsed?.ToString());
                 identity = ReadIdentity();
                 supportRef = "pdc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32].ToLowerInvariant();
             }
 
             var batch = new List<object>();
             var device = cachedProfile?.Invoke();
-            Dictionary<string, object?>? latest = null;
+            var os = Environment.OSVersion.Version;
+            Dictionary<string, object?>? snapshot = null;
+            var state = published;
+            var section = lastSection;
+            var themeState = lastThemeState;
             for (var i = 0; i < 32 && pending.TryDequeue(out var item); i++)
             {
                 if (!contract.GetProperty("events").TryGetProperty(item.Event, out var key) ||
@@ -150,36 +188,79 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                 {
                     ["distinct_id"] = identity, ["support_ref"] = supportRef, ["app_version"] = version,
                     ["environment"] = test ? "test" : "production", ["product"] = "panel_de_control",
-                    ["platform"] = "windows", ["surface"] = "game_bar", ["schema_version"] = contract.GetProperty("schema_version"),
+                    ["platform"] = "windows", ["schema_version"] = contract.GetProperty("schema_version"),
                     ["device_profile"] = device?.Key ?? "other",
                     ["$process_person_profile"] = true, ["$geoip_disable"] = true, ["$ip"] = null,
                     ["$session_id"] = SessionAt(item.Time), [key.GetString()!] = item.Value,
-                    ["themes_observed_at"] = item.Time,
-                    ["installed_themes"] = installed.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
-                    ["active_themes"] = active.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
-                    ["theme_state"] = ThemeState(item, active),
                 };
-                batch.Add(new { @event = item.Event, uuid = Guid.NewGuid(), timestamp = item.Time, properties });
-                latest = properties;
+                if (item.GameRunning is bool playing) properties["game_running"] = playing;
+                var name = item.Event;
+                var observed = item.Value == "themes" || key.ValueEquals("theme") ? ThemeState(item, active) : null;
+                if (observed is not null) properties["theme_state"] = observed;
+                var ids = installed.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray();
+                var enabled = active.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray();
+                var current = (session, device?.Key, Installed: string.Join(",", ids), Active: string.Join(",", enabled));
+                if (name == "section_viewed")
+                {
+                    if (state is { } prior && prior.Session == session && section == item.Value)
+                    {
+                        if (prior.Installed == current.Installed && prior.Active == current.Active &&
+                            (observed is null || observed == themeState)) continue;
+                        name = "theme_state_changed";
+                        properties.Remove("section");
+                        properties["theme_state"] = observed ?? "inventory_changed";
+                    }
+                    section = item.Value;
+                }
+                if (observed is not null) themeState = observed;
+                if (state != current)
+                {
+                    properties["os_name"] = os.Build >= 22000 ? "Windows 11" : "Windows 10";
+                    properties["os_version"] = os.ToString();
+                    properties["os_build"] = os.Build.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    properties["themes_observed_at"] = item.Time;
+                    properties["installed_themes"] = ids;
+                    properties["active_themes"] = enabled;
+                    snapshot = properties;
+                    state = current;
+                }
+                if (batch.Count == 0 && install is { } receipt)
+                {
+                    properties["install_kind"] = receipt.Kind;
+                    properties["install_month"] = receipt.Month;
+                }
+                batch.Add(new { @event = name, uuid = Guid.NewGuid(), timestamp = item.Time, properties });
             }
 
-            if (latest is not null)
+            if (snapshot is not null)
             {
                 string[] fields = ["support_ref", "product", "platform", "environment",
-                    "app_version", "themes_observed_at", "installed_themes", "active_themes"];
-                var profile = fields.ToDictionary(key => key, key => latest[key]);
+                    "app_version", "os_name", "os_version", "os_build", "themes_observed_at", "installed_themes", "active_themes"];
+                var profile = fields.ToDictionary(key => key, key => snapshot[key]);
                 var name = $"{device?.DisplayName ?? "Windows"} · {supportRef![4..12]}";
                 if (device is null)
                 {
-                    latest["$set_once"] = new { name };
+                    snapshot["$set_once"] = new { name };
                 }
                 else
                 {
                     profile["name"] = name;
                     profile["device_profile"] = device.Key;
                 }
-                latest["$set"] = profile;
+                snapshot["$set"] = profile;
+            }
+            if (batch.Count > 0)
+            {
                 await send(batch).ConfigureAwait(false);
+                published = state;
+                lastSection = section;
+                lastThemeState = themeState;
+                if (install is { } sent && OperatingSystem.IsWindows())
+                {
+                    install = null;
+                    using var registry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Hooandee\PanelDeControl", true);
+                    registry?.SetValue("ReportedInstall", $"{version}|{sent.Month}|{sent.Kind}");
+                }
             }
         }
         catch (Exception)

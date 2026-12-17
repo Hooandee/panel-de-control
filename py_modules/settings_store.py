@@ -14,9 +14,13 @@ class SettingsStore:
         self._save_lock = threading.Lock()
 
     def load(self, defaults):
+        self.missing_at_load = False
         try:
             with open(self._path) as handle:
                 stored = json.load(handle)
+        except FileNotFoundError:
+            self.missing_at_load = True
+            return dict(defaults)
         except (OSError, ValueError):
             return dict(defaults)
         merged = dict(defaults)

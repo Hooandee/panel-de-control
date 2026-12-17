@@ -687,6 +687,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_loop = None
     _health_timer = None
     _health_pending = None
+    _deferred_analytics = None
     _tdp_alert = None
     _analytics_task: asyncio.Task | None = None
     _product_analytics = None
@@ -2542,21 +2543,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def product_analytics_enabled(self) -> bool:
         return self._analytics_token() is not None
 
-    def _health_signal(self, signal: str) -> None:
+    def _health_signal(self, signal: str, event: str = "health_signal") -> None:
         # Job completions and game sessions run on different worker threads.
         if self._analytics_loop is not None:
             try:
-                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal, time.time())
+                self._analytics_loop.call_soon_threadsafe(self._queue_health, signal, time.time(), event)
             except RuntimeError:
                 pass
 
-    def _queue_health(self, signal: str, observed_at: float | None = None) -> None:
+    def _queue_health(self, signal: str, observed_at: float | None = None, event: str = "health_signal") -> None:
         if self._analytics_disabled or not self._analytics_loop:
             return
         if self._health_pending is None:
-            self._health_pending = {}
+            self._health_pending = []
             self._health_timer = self._analytics_loop.call_later(2, self._flush_health)
-        self._health_pending.setdefault(signal, observed_at if observed_at is not None else time.time())
+        pending = self._health_pending
+        if len(pending) < 32 and (event == "game_context" or not any(key == signal for _, key, _ in pending)):
+            pending.append((event, signal, observed_at if observed_at is not None else time.time()))
         if signal == "panel_update_staged" and self._health_timer:
             self._health_timer.cancel()
             self._flush_health()
@@ -2566,7 +2569,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._analytics_task is not None or not self._health_pending:
             return
         now = time.time()
-        events = [["health_signal", key, round((now - at) * 1000)] for key, at in self._health_pending.items()][:32]
+        events = [[event, key, round((now - at) * 1000)]
+                  for event, key, at in self._health_pending]
         self._health_pending = None
         self._queue_product_events(events)
 
@@ -2578,6 +2582,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not token or not isinstance(events, list) or not 0 < len(events) <= 32:
             return "disabled"
         if self._analytics_task is not None:
+            if self._deferred_analytics is None:
+                self._deferred_analytics = (events, time.time())
+                return "queued"
             return "busy"
         self._analytics_task = asyncio.create_task(self._deliver_product_events(token, events, time.time()))
         return "queued"
@@ -2587,7 +2594,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             from product_analytics import start
             return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token, self._themes_root(),
                          getattr(getattr(self, "_device", None), "key", None),
-                         getattr(self, "_running_version", None))
+                         getattr(self, "_running_version", None),
+                         getattr(getattr(self, "_store", None), "missing_at_load", False))
 
         try:
             if self._product_analytics is None:
@@ -2600,6 +2608,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._analytics_task = None
             if self._health_pending and not self._health_timer and not self._analytics_disabled:
                 self._flush_health()
+            if self._analytics_task is None and self._deferred_analytics:
+                pending, at = self._deferred_analytics
+                self._deferred_analytics = None
+                if self._analytics_token() == token:
+                    self._analytics_task = asyncio.create_task(self._deliver_product_events(token, pending, at))
 
     async def record_ui_event(self, area: str, action: str, detail: str = "", ok: bool = True) -> bool:
         diary = journal.active
@@ -12814,6 +12827,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._game_power_peak = {}
         self._current_appid = current
         self._current_appid_at = time.monotonic()
+        if (previous is None) != (current is None):
+            self._health_signal("entered" if current is not None else "left", "game_context")
         self._track_game_session(previous, current, launch)
         if getattr(self, "_auto_controller", None) is not None:
             self._reset_auto_session("context_changed")
@@ -16935,6 +16950,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._analytics_disabled = True
         self._analytics_loop = None
         self._health_pending = None
+        self._deferred_analytics = None
         if self._health_timer:
             self._health_timer.cancel()
             self._health_timer = None

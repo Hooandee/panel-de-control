@@ -68,6 +68,18 @@ def test_report_links_only_opted_in_installation_to_filtered_events(Plugin, monk
 
     assert early["support_ref"] == report()["support_ref"] == props["support_ref"]
     assert props["themes_observed_at"] >= send.await_args.args[0][0]["timestamp"]
+    assert props["$set"]["active_themes"] == ["hooandee-duo"]
+    asyncio.run(plugin._product_analytics.deliver([["section_viewed", "power", 0]], 1700000001))
+    navigation = send.await_args.args[0][0]["properties"]
+    assert navigation["section"] == "power"
+    assert not {"$set", "installed_themes", "themes_observed_at", "active_theme_versions"} & navigation.keys()
+    for theme in ("hooandee-duo", "hooandee-vida"):
+        (tmp_path / theme / "config_USER.json").write_text(json.dumps({"active": theme == "hooandee-vida"}))
+    asyncio.run(plugin._product_analytics.deliver([["theme_activated", "hooandee-vida", 0]], 1700000002))
+    assert send.await_args.args[0][0]["properties"]["$set"]["active_themes"] == ["hooandee-vida"]
+    (tmp_path / "hooandee-vida/config_USER.json").write_text('{"active": false}')
+    asyncio.run(plugin._product_analytics.deliver([["theme_deactivated", "hooandee-vida", 0]], 1700000003))
+    assert send.await_args.args[0][0]["properties"]["$set"]["active_themes"] == []
     monkeypatch.setenv("PDC_ANALYTICS_OPT_IN", "0")
     assert "support_ref" not in report()
 
@@ -83,9 +95,13 @@ def test_staged_update_flushes_before_restart_and_keeps_observation_time(Plugin,
         monkeypatch.setattr(plugin, "_queue_product_events", send)
         plugin._queue_health("loop_blocked", time.time() - 6)
         plugin._queue_health("loop_recovered")
+        for state in ("entered", "left", "entered"):
+            plugin._queue_health(state, event="game_context")
         plugin._queue_health("panel_update_staged")
         events = send.call_args.args[0]
-        assert [event[1] for event in events] == ["loop_blocked", "loop_recovered", "panel_update_staged"]
+        assert [event[1] for event in events] == [
+            "loop_blocked", "loop_recovered", "entered", "left", "entered", "panel_update_staged"
+        ]
         assert events[0][2] - events[1][2] >= 5999
 
     asyncio.run(exercise())
@@ -121,7 +137,8 @@ def test_health_during_send_is_bounded_and_keeps_navigation_session(Plugin, monk
         assert [len(batch) for batch in batches] == [1, 1, 1]
         assert batches[1][0]["properties"]["signal"] == "tdp_rejected"
         assert batches[1][0]["properties"]["device_profile"] == "legion_go_s"
-        assert batches[1][0]["properties"]["$set"]["name"].startswith("Legion Go S · ")
+        assert batches[0][0]["properties"]["$set"]["name"].startswith("Legion Go S · ")
+        assert "$set" not in batches[1][0]["properties"]
         assert len({batch[0]["properties"]["$session_id"] for batch in batches}) == 1
 
     asyncio.run(exercise())
@@ -137,7 +154,7 @@ def test_analytics_init_does_not_block_other_rpcs(Plugin, monkeypatch):
     release = threading.Event()
     started = threading.Event()
 
-    def blocked(directory, token, themes, device, running_version):
+    def blocked(directory, token, themes, device, running_version, first_start):
         started.set()
         assert release.wait(3)
         raise OSError("no access")
@@ -186,6 +203,7 @@ def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monke
         await plugin.record_product_events(events)
         await asyncio.wait_for(entered.wait(), 1)
         delivery = plugin._analytics_task
+        assert await plugin.record_product_events(events) == "queued"
         for _ in range(500):
             assert await plugin.record_product_events(events) == "busy"
         assert await plugin.get_version()

@@ -70,6 +70,7 @@ public static class ThemesResponseBuilder
             Themes = entries.ToArray(),
             RuntimeErrors = engine.Host.Errors.Count == 0 ? null : engine.Host.Errors.ToArray(),
             GameRunning = engine.Host.GameRunning,
+            HostPresent = engine.Host.Present,
             SteamBundler = engine.Build.Bundler,
             SteamClstamp = engine.Build.Clstamp,
             ClassMapStableClstamp = engine.Build.MapStableClstamp,

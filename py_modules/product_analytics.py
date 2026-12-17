@@ -18,6 +18,7 @@ from version import read_version
 
 CONTRACT = Path(__file__).resolve().parents[1] / "shared/contracts/analytics/v1.json"
 _identity_lock = Lock()
+_first_identity = None
 
 
 def _support_ref(identity: str) -> str:
@@ -34,11 +35,14 @@ def report_reference(directory: str) -> str | None:
 
 
 def _identity(directory: Path) -> str:
+    global _first_identity
     path = directory / "analytics-id"
+    missing = False
     try:
         raw = head_regular_file(str(path), 64).strip()
     except FileNotFoundError:
         raw = ""
+        missing = True
     if raw:
         try:
             saved = uuid.UUID(raw.strip('"'))
@@ -48,6 +52,8 @@ def _identity(directory: Path) -> str:
             pass
     identity = str(uuid.uuid4())
     atomic_json_save(path, identity)
+    if missing:
+        _first_identity = identity
     return identity
 
 
@@ -90,9 +96,26 @@ def _theme_context(root: Path, allowed: frozenset) -> dict:
     }
 
 
+def _system_context() -> dict:
+    from osinfo import _parse_os_release
+
+    release = _parse_os_release()
+    names = {"steamos": "SteamOS", "bazzite": "Bazzite", "cachyos": "CachyOS", "arch": "Arch Linux",
+             "fedora": "Fedora", "ubuntu": "Ubuntu", "debian": "Debian", "armada": "Armada",
+             "chimeraos": "ChimeraOS", "nobara": "Nobara"}
+    name = names.get(release.get("ID", "").lower())
+
+    def numeric(key):
+        value = release.get(key, "")
+        return value if name and re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,6}){0,3}", value) else None
+
+    return {"os_name": name or "Linux", "os_version": numeric("VERSION_ID"), "os_build": numeric("BUILD_ID")}
+
+
 class Analytics:
     def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None,
-                 running_version: str | None = None):
+                 running_version: str | None = None, first_start: bool = False):
+        global _first_identity
         from device_profiles import ARM_DEVICE_TABLE, DEVICE_TABLE
 
         contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
@@ -102,22 +125,27 @@ class Analytics:
         self._max_age = contract["session_max_seconds"]
         with _identity_lock:
             identity = _identity(directory)
+            self._clean_start = first_start and identity == _first_identity
+            _first_identity = None
         self.support_ref = _support_ref(identity)
         profile = next((p for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE) if p.key == device), None)
         self._name = f"{profile.display_name if profile else 'Linux'} · {self.support_ref[4:12]}"
         self._themes = themes
         self._theme_properties = {}
+        self._published = None
+        self._system = _system_context()
         self._refresh_at = 0
         self._properties = {
             "distinct_id": identity, "support_ref": self.support_ref, "app_version": running_version or read_version(),
             "environment": "test" if os.getenv("PDC_ANALYTICS_TEST") == "1" else "production",
-            "product": "panel_de_control", "platform": "linux", "surface": "decky",
+            "product": "panel_de_control", "platform": "linux",
             "device_profile": profile.key if profile else "other",
             "schema_version": contract["schema_version"],
             "$process_person_profile": True, "$geoip_disable": True, "$ip": None,
         }
         self._send = send
         self._session = None
+        self._section = None
         self._last = self._session_start = 0
 
     def _session_at(self, now: float) -> str:
@@ -130,6 +158,8 @@ class Analytics:
 
     async def deliver(self, items: list, received_at: float) -> None:
         batch = []
+        section = self._section
+        repeated = None
         for item in items:
             if not isinstance(item, list) or len(item) != 3:
                 continue
@@ -139,32 +169,73 @@ class Analytics:
             if type(age_ms) is not int or not 0 <= age_ms <= 120000:
                 continue
             key = self._keys.get(name)
+            detail = {}
+            if name == "product_issue" and ":" in value:
+                value, code = value.split(":", 1)
+                if code not in self._values["issue_code"]:
+                    continue
+                detail["issue_code"] = code
+            elif name == "slow_operation":
+                slow = re.fullmatch(r"themes:(reset|set_theme_state|delete_theme|set_patch_of_theme):"
+                                    r"(ok|error|late):(5s|15s|30s|60s|90s)", value)
+                if not slow:
+                    continue
+                value = "themes"
+                detail = dict(zip(("operation", "outcome", "duration_bucket"), slow.groups()))
             if key is None or value not in self._values[key]:
                 continue
             now = received_at - age_ms / 1000
+            session = self._session_at(now)
+            if name == "section_viewed":
+                if section == (session, value):
+                    repeated = session
+                    continue
+                section = (session, value)
+            timestamp = datetime.fromtimestamp(now, timezone.utc).isoformat()
             batch.append({
                 "event": name, "uuid": str(uuid.uuid4()),
-                "timestamp": datetime.fromtimestamp(now, timezone.utc).isoformat(),
-                "properties": {**self._properties, "$session_id": self._session_at(now), key: value},
+                "timestamp": timestamp,
+                "properties": {**self._properties, "$session_id": session, key: value, **detail},
+            })
+        if not batch and not repeated:
+            return
+        if self._themes and (received_at >= self._refresh_at or any(
+            self._keys[event["event"]] == "theme" and not event["event"].endswith(("_viewed", "_started")) for event in batch
+        )):
+            snapshot = await asyncio.to_thread(_theme_context, self._themes, self._values["theme"])
+            self._refresh_at = received_at + (300 if snapshot else 15)
+            if snapshot:
+                self._theme_properties = snapshot
+        state = (self._session, {k: v for k, v in self._theme_properties.items() if k != "themes_observed_at"})
+        if not batch and state != self._published:
+            batch.append({
+                "event": "theme_state_changed", "uuid": str(uuid.uuid4()),
+                "timestamp": datetime.fromtimestamp(received_at, timezone.utc).isoformat(),
+                "properties": {**self._properties, "$session_id": repeated, "theme_state": "inventory_changed"},
             })
         if batch:
-            if self._themes and (received_at >= self._refresh_at or any(
-                self._keys[event["event"]] == "theme" and event["event"] != "theme_viewed" for event in batch
-            )):
-                self._theme_properties = await asyncio.to_thread(_theme_context, self._themes, self._values["theme"])
-                self._refresh_at = received_at + 300
-            if self._themes:
-                for event in batch:
-                    event["properties"].update(self._theme_properties)
-            fields = ("support_ref", "product", "platform", "device_profile", "environment", "app_version")
-            batch[-1]["properties"]["$set"] = {
-                "name": self._name, **{k: self._properties[k] for k in fields}, **self._theme_properties,
-            }
+            if self._clean_start:
+                batch[0]["properties"].update(install_kind="clean_start", install_month=batch[0]["timestamp"][:7])
+            for event in batch:
+                if event["event"] in ("health_signal", "product_issue") or event["event"].endswith("_failed"):
+                    event["properties"].update(self._system)
+                    if "active_theme_versions" in self._theme_properties:
+                        event["properties"]["active_theme_versions"] = self._theme_properties["active_theme_versions"]
+            latest = batch[-1]["properties"]
+            if state != self._published:
+                latest.update(self._system, **self._theme_properties)
+                fields = ("support_ref", "product", "platform", "device_profile", "environment", "app_version")
+                latest["$set"] = {
+                    "name": self._name, **{k: latest[k] for k in fields}, **self._system, **self._theme_properties,
+                }
             await self._send(batch)
+            self._section = section
+            self._published = state
+            self._clean_start = False
 
 
 def start(directory: str, token: str, themes: Path | None = None, device: str | None = None,
-          running_version: str | None = None) -> Analytics:
+          running_version: str | None = None, first_start: bool = False) -> Analytics:
     import aiohttp
 
     tls = ssl_context()
@@ -195,4 +266,4 @@ def start(directory: str, token: str, themes: Path | None = None, device: str | 
                 if not 200 <= response.status < 300:
                     raise OSError("analytics rejected")
 
-    return Analytics(Path(directory), send, themes, device, running_version)
+    return Analytics(Path(directory), send, themes, device, running_version, first_start)
