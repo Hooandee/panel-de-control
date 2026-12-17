@@ -5,32 +5,32 @@
 ### Español
 
 * Si un juego no se abre desde un tema compatible, el reporte de fallo ayuda a saber si Steam llegó a iniciarlo y si apareció la ventana del juego.
-* Si tienes activadas las analíticas de uso y ya se han enviado datos desde que abriste Panel de Control, el reporte incluye una referencia a la última sesión enviada.
+* Mejoras en analíticas de uso.
 
 ### English
 
 * If a game won’t open from a supported theme, the bug report helps us check whether Steam started it and whether the game window appeared.
-* If usage analytics are enabled and Panel de Control has sent data since it started, the report includes a reference to the last session sent.
+* Improved usage analytics.
 
 ### Italiano
 
 * Se un gioco non si apre da un tema compatibile, la segnalazione ci aiuta a capire se Steam lo ha avviato e se è comparsa la finestra del gioco.
-* Se hai attivato le statistiche di utilizzo e Panel de Control ha già inviato dati dall’avvio, la segnalazione include un riferimento all’ultima sessione inviata.
+* Migliorate le statistiche di utilizzo.
 
 ### Deutsch
 
 * Wenn sich ein Spiel über ein unterstütztes Design nicht öffnen lässt, können wir im Fehlerbericht nachsehen, ob Steam es gestartet hat und ob das Spielfenster erschienen ist.
-* Wenn die Nutzungsanalyse aktiviert ist und Panel de Control seit dem Start bereits Daten gesendet hat, enthält der Bericht einen Verweis auf die zuletzt übermittelte Sitzung.
+* Verbesserungen bei der Nutzungsanalyse.
 
 ### Português (Brasil)
 
 * Se um jogo não abrir em um tema compatível, o relatório de erro nos ajuda a verificar se o Steam iniciou o jogo e se a janela apareceu.
-* Se as análises de uso estiverem ativadas e o Panel de Control já tiver enviado dados desde que foi aberto, o relatório inclui uma referência à última sessão enviada.
+* Melhorias nas análises de uso.
 
 ### Français
 
 * Si un jeu ne s’ouvre pas depuis un thème compatible, le rapport de bug nous aide à vérifier si Steam a lancé le jeu et si sa fenêtre est apparue.
-* Si les statistiques d’utilisation sont activées et que Panel de Control a déjà envoyé des données depuis son démarrage, le rapport contient une référence à la dernière session envoyée.
+* Amélioration des statistiques d’utilisation.
 
 ## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
 
