@@ -8,13 +8,15 @@ import { readAppDetails } from "../launch/steamApi";
 import { parse, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import { upscalerErrorCode } from "./errorCode";
+import { scalerFailure, scalerFeature } from "../system/featureAnalytics";
+import { trackProductEvent } from "../system/productAnalytics";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import type { UpscalerChoice, UpscalerJob } from "./types";
 
 const POLL_MS = 250;
 const MAX_MISSED_STATUS_READS = 3;
 
-export interface JobGame { appid: string; liveAppid: number; isNonSteam: boolean }
+export interface JobGame { appid: string; liveAppid: number; isNonSteam: boolean; retryable?: ReadonlySet<string> }
 export type JobNotice = { key: string; params?: Record<string, string | number> } | null;
 export interface JobUpdate { job: UpscalerJob; finished: boolean; notice: JobNotice }
 
@@ -87,6 +89,18 @@ export async function needsGeFrameGenInstall(game: JobGame, enabled: boolean, bu
 }
 
 export async function startInstallJob(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan, signal?: AbortSignal): Promise<UpscalerJob> {
+  try {
+    return await beginInstall(game, choice, confirmGe, approved, signal);
+  } catch (error) {
+    const code = upscalerErrorCode(error);
+    if (!choice.auto_repair_buildid && !choice.auto_correction_ticket && !game.retryable?.has(code)) {
+      trackProductEvent("feature_result", `${scalerFeature(choice, "install_scaler")}:${scalerFailure(code)}`);
+    }
+    throw error;
+  }
+}
+
+async function beginInstall(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan, signal?: AbortSignal): Promise<UpscalerJob> {
   const request = { ...choice };
   const repairToken = request.auto_repair_buildid;
   const correctionToken = request.auto_correction_ticket;
@@ -153,6 +167,11 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
   const timer = automatic ? undefined : globalThis.setInterval(poll, POLL_MS);
   const later = () => { if (automatic) globalThis.setTimeout(poll, POLL_MS); };
   const close = (next: UpscalerJob, notice: JobNotice) => {
+    if (request && !automatic && job.kind === "install" && !game.retryable?.has(next.error ?? "")) {
+      const result = next.state !== "done" ? scalerFailure(next.error ?? "")
+        : !next.result || (notice && notice.key !== "up.kept") ? "launch_failed" : "configured";
+      trackProductEvent("feature_result", `${scalerFeature(request, "install_scaler")}:${result}`);
+    }
     if (timer !== undefined) globalThis.clearInterval(timer);
     tracked.delete(job.id);
     if (next.state === "done" || job.automatic) clearInstallRequest(job.appid, job.id);

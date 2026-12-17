@@ -97,6 +97,22 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, part
         analytics._identity(tmp_path)
 
 
+def test_feature_results_and_dialogs_never_export_free_text(tmp_path):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send)
+    asyncio.run(client.deliver([
+        ["dialog_opened", "auto_tdp_notice", 0], ["dialog_opened", "private", 0],
+        ["feature_result", "set_auto_tdp:enable_confirmed", 0], ["feature_result", "set_active_cores:mismatch", 0],
+        ["feature_result", "fsr4_fg:ge_conflict", 0], ["feature_result", "fsr4_fg:private", 0],
+        ["feature_result", "private:confirmed", 0], ["feature_result", "set_current_game:returned", 0],
+    ], 1700000000))
+    dialog, *results = [e["properties"] for e in send.await_args.args[0]]
+    assert dialog["dialog"] == "auto_tdp_notice"
+    assert [(p["feature"], p["outcome"]) for p in results] == [
+        ("set_auto_tdp", "enable_confirmed"), ("set_active_cores", "mismatch"), ("fsr4_fg", "ge_conflict"),
+    ]
+
+
 def test_diagnostics_export_only_bounded_details(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)

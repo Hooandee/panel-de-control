@@ -51,5 +51,5 @@ const GlossaryModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => (
 
 /** Open the full-screen glossary. Read-only content, so no onClose plumbing. */
 export function openGlossaryModal(): void {
-  showModal(<GlossaryModal />, window);
+  showModal(<GlossaryModal />, window, undefined, "glossary");
 }

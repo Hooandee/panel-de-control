@@ -115,7 +115,7 @@ export const CompareView: FC<{
 
   const open = (a: Shot, b: Shot) => {
     holdPage();
-    showModal(<CompareModal first={a} second={b} />, window);
+    showModal(<CompareModal first={a} second={b} />, window, undefined, "compare");
   };
 
   return (

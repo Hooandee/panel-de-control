@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchReceipt } from "./launchOwnership";
+import { startProductAnalytics, type ProductEvent } from "../system/productAnalytics";
 
 vi.mock("./scalerTransition", () => ({ prepareScalerTransition: vi.fn(async () => null) }));
 const state = { launch: "", job: null as unknown, receipt: null as LaunchReceipt | null };
@@ -324,6 +325,28 @@ it("keeps a closing launch notice for a page opened later, once, until the game'
 
 describe("GE-Proton ownership", () => {
   const request: UpscalerChoice = { build: "fsr-4.1.1", quality: "native", sharpness: null, fg: "on" };
+
+  it("distinguishes a conflict, a cancellation and a completed FSR 4 + FG install without sending the game", async () => {
+    vi.useFakeTimers();
+    const events: ProductEvent[] = [];
+    const stop = startProductAnalytics(async () => true, async batch => { events.push(...batch); return "queued"; });
+    try {
+      await expect(startInstallJob(game, request)).rejects.toThrow("ge_upgrade_conflict");
+      await expect(startInstallJob(game, request, async () => false)).rejects.toThrow("ge_upgrade_cancelled");
+      state.launch = "%command%";
+      state.job = { id: "feature-install", appid: game.appid, kind: "install", state: "running" };
+      const job = await startInstallJob(game, request);
+      state.job = { ...job, state: "done", result: { launcher: true } };
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(events.map(([event, value]) => [event, value])).toEqual([
+        ["feature_result", "fsr4_fg:ge_conflict"], ["feature_result", "fsr4_fg:cancelled"],
+        ["feature_result", "fsr4_fg:configured"],
+      ]);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();

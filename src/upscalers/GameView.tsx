@@ -36,6 +36,8 @@ import { getMakoStatus } from "../api";
 import { ImageControls, type ImageControlsHandle } from "./ImageControls";
 import { AdvancedIni } from "./AdvancedIni";
 import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, preflightGe, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { scalerFailure, scalerFeature } from "../system/featureAnalytics";
+import { trackProductEvent } from "../system/productAnalytics";
 import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
@@ -448,6 +450,19 @@ export const GameView: FC<{
     />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
   });
   const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
+  const checkGe = async <T,>(next: UpscalerChoice, check: Promise<T>): Promise<T> => {
+    try {
+      return await check;
+    } catch (error) {
+      trackProductEvent("feature_result", `${scalerFeature(next, "install_scaler")}:${scalerFailure(upscalerErrorCode(error))}`);
+      throw error;
+    }
+  };
+  const requiresReinstall = async (next: UpscalerChoice) => checkGe(next,
+    needsGeFrameGenInstall(jobGame, next.fg === "on", next.build).then(required => {
+      if (required && gameRunning) throw new Error("ge_upgrade_conflict");
+      return required;
+    }));
   const selectedInstallChoice = (): UpscalerChoice => ({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(detail?.recipe_info?.game_fsr_mako ? { fg: "off" as const, fg_route: null, fg_multiplier: null } : {}),
@@ -477,7 +492,7 @@ export const GameView: FC<{
       const next = selectedInstallChoice();
       let approved: Awaited<ReturnType<typeof preflightGe>>;
       await replaceForeignInstallation(async () => {
-        if (!detail.launcher) approved = await preflightGe(jobGame, next, confirmGeTakeover);
+        if (!detail.launcher) approved = await checkGe(next, preflightGe(jobGame, next, confirmGeTakeover));
         await adoptForeignUpscaler(appid);
       }, async () => {
         try {
@@ -504,7 +519,7 @@ export const GameView: FC<{
     if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
       const next = selectedInstallChoice();
       try {
-        if (!detail?.launcher) await preflightGe(jobGame, next);
+        if (!detail?.launcher) await checkGe(next, preflightGe(jobGame, next));
       } catch (error) {
         setMessage(errorText(t, upscalerErrorCode(error)));
         return;
@@ -519,8 +534,7 @@ export const GameView: FC<{
       setApplied(null);
       try {
         if (!detail?.launcher && (scalerChoice.build.startsWith("fsr-4") || scalerChoice.fg === "on")
-          && await needsGeFrameGenInstall(jobGame, scalerChoice.fg === "on", scalerChoice.build)) {
-          if (gameRunning) throw new Error("ge_upgrade_conflict");
+          && await requiresReinstall(scalerChoice)) {
           await reinstall();
           return;
         }
@@ -565,7 +579,7 @@ export const GameView: FC<{
     const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
     const { optiscaler_release, ...options } = base;
     const next = { ...options, fg, fg_route, ...xemfgChoice };
-    const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
+    const geReinstall = configureInstalled && !detail?.launcher && await requiresReinstall(next);
     if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
@@ -579,8 +593,7 @@ export const GameView: FC<{
       onChanged();
     } else if (fg === "on" || geReinstall) {
       if (gameRunning) {
-        if (geReinstall) throw new Error("ge_upgrade_conflict");
-        if (!detail?.launcher) await preflightGe(jobGame, next);
+        if (!detail?.launcher) await checkGe(next, preflightGe(jobGame, next));
         queueForGameExit(jobGame, { ...next, confirm_anti_cheat: antiCheatAccepted });
         return;
       }
@@ -600,7 +613,7 @@ export const GameView: FC<{
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
-    if (keep && provider === route && (detail?.launcher || !(await needsGeFrameGenInstall(jobGame, true, next.build)))) {
+    if (keep && provider === route && (detail?.launcher || !(await checkGe(next, needsGeFrameGenInstall(jobGame, true, next.build))))) {
       try {
         const result = await configureUpscaler(appid, next);
         if (gameRunning) setApplied(result.live ? "now" : "restart");

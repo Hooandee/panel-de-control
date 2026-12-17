@@ -164,13 +164,18 @@ class Analytics:
             if not isinstance(item, list) or len(item) != 3:
                 continue
             name, value, age_ms = item
-            if not all(isinstance(s, str) and len(s) <= 48 for s in (name, value)):
+            if not all(isinstance(s, str) and len(s) <= 64 for s in (name, value)):
                 continue
             if type(age_ms) is not int or not 0 <= age_ms <= 120000:
                 continue
             key = self._keys.get(name)
             detail = {}
-            if name == "product_issue" and ":" in value:
+            if name == "feature_result":
+                value, _, outcome = value.partition(":")
+                if outcome not in self._values["feature_outcome"]:
+                    continue
+                detail["outcome"] = outcome
+            elif name == "product_issue" and ":" in value:
                 value, code = value.split(":", 1)
                 if code not in self._values["issue_code"]:
                     continue

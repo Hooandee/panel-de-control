@@ -1,12 +1,16 @@
 import { notifyPowerOwnershipChanged } from "./tdp/powerOwnershipInvalidation";
 import type { LevelFrequencies, PowerUnit } from "./tdp/unit";
-import { callable } from "@decky/api";
+import { callable as deckyCallable } from "@decky/api";
+import { observeCommand } from "./system/featureAnalytics";
 import type { BatchStatus, ProductEvent } from "./system/productAnalytics";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
 import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
 import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
+
+const callable: typeof deckyCallable = <Args extends unknown[] = [], Result = void>(route: string) =>
+  observeCommand(route, deckyCallable<Args, Result>(route));
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.

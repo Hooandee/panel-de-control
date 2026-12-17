@@ -44,7 +44,7 @@ function notify(): void {
 }
 
 async function run(item: Pending): Promise<void> {
-  const job = await startInstallJob(item.game, item.choice);
+  const job = await startInstallJob({ ...item.game, retryable: TRANSIENT }, item.choice);
   trackJob(job, item.game, item.choice);
   await waitForJobCompletion(job.id);
 }

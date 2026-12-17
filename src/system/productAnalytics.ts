@@ -7,6 +7,10 @@ export type BatchStatus = "queued" | "busy" | "disabled";
 const FLUSH_MS = 15_000;
 let enqueue: typeof trackProductEvent | undefined;
 
+export function collectingProductEvents() {
+  return enqueue !== undefined;
+}
+
 export function startProductAnalytics(enabled: () => Promise<boolean>, send: (events: ProductEvent[]) => Promise<BatchStatus>) {
   const pending: [EventName, string, number][] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -14,7 +18,13 @@ export function startProductAnalytics(enabled: () => Promise<boolean>, send: (ev
 
   function push(event: EventName, value: string) {
     if (event === "product_issue" && pending.some(([name, area]) => name === event && area === value)) return;
-    if (pending.length < 64) pending.push([event, value, Date.now()]);
+    const now = Date.now();
+    const last = pending[pending.length - 1];
+    if (event === "feature_result" && last?.[0] === event && last[1] === value && now - last[2] < 1000) {
+      last[2] = now;
+      return;
+    }
+    if (pending.length < 64) pending.push([event, value, now]);
     timer ??= setTimeout(flush, FLUSH_MS);
   }
 
