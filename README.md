@@ -263,6 +263,13 @@ si está disponible. No se envían nombres de juegos, texto de reportes ni graba
 Al desactivar la opción se descartan los eventos pendientes y se detiene el envío.
 Si falla el guardado, el envío sigue detenido durante esa sesión. Reintenta guardar antes de reiniciar.
 
+En Decky, la analítica incluye la duración de las operaciones y, cuando se conocen, los valores anteriores,
+solicitados y observados del TDP, núcleos activos, TDP automático, audio, CPU Boost y SMT.
+Panel de Control agrupa las acciones en archivos JSONL locales. Envía cada lote a los 15 minutos
+o antes si cambia el contexto, se alcanza el límite de 128 KB o se detecta un fallo urgente.
+Los lotes pendientes sobreviven a reinicios. Se eliminan tras la confirmación del envío y
+se descartan al procesar la cola si superan siete días o si hace falta espacio para respetar los 5 MB.
+
 Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
 de la ciudad que eliges mientras esa escena está puesta.
 Si pulsas «Usar mi ubicación» al buscar ciudad, Panel pregunta a ipwho.is una ciudad aproximada

@@ -263,6 +263,13 @@ report text and screen recordings are not sent to PostHog. Turning analytics off
 events and stops transmission. If saving fails, transmission stays off for that session.
 Retry saving before you restart.
 
+On Decky, analytics include operation duration and, when available, previous, requested and
+observed values for TDP, active cores, automatic TDP, audio, CPU Boost and SMT.
+Panel de Control groups actions in local JSONL files. It sends each batch after 15 minutes
+or sooner when context changes, the batch reaches 128 KB or an urgent failure occurs.
+Pending batches survive restarts. Confirmed batches are removed. During queue processing,
+batches older than seven days are discarded and the queue is trimmed to 5 MB.
+
 If you put the weather scene on the JSAUX PIXEL display, Panel asks Open-Meteo for the weather in
 the city you pick while that scene is on.
 If you press "Use my location" while picking a city, Panel asks ipwho.is for a rough city based on

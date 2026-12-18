@@ -88,3 +88,71 @@ it("ignores an earlier mount's late permission check and cleanup", async () => {
     stop();
   }
 });
+
+
+it("keeps urgent actions across overflow and a stalled RPC without replaying it", async () => {
+  vi.useFakeTimers();
+  const received: string[] = [];
+  let first = true;
+  const stop = startProductAnalytics(async () => true, async batch => {
+    received.push(...batch.map(([, value]) => value));
+    if (first) {
+      first = false;
+      return new Promise<never>(() => {});
+    }
+    return "queued";
+  });
+  try {
+    await Promise.resolve();
+    trackProductEvent("operation_failed", "first");
+    await vi.advanceTimersByTimeAsync(1);
+    trackProductEvent("operation_failed", "second");
+    for (let i = 0; i < 63; i++) trackProductEvent("section_viewed", "home");
+    trackProductEvent("operation_failed", "third");
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(received.filter(value => value !== "home")).toEqual(["first", "second", "third"]);
+    expect(received).toHaveLength(65);
+  } finally { stop(); }
+});
+
+it("expedites only feature outcomes listed in the contract", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(async () => "queued" as const);
+  const stop = startProductAnalytics(async () => true, send);
+  try {
+    await Promise.resolve();
+    trackProductEvent("feature_result", "set_hdr:unknown_failed");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).not.toHaveBeenCalled();
+    for (const outcome of contract.urgent_feature_outcomes) {
+      send.mockClear();
+      trackProductEvent("feature_result", "set_hdr:" + outcome);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(send).toHaveBeenCalledOnce();
+    }
+  } finally { stop(); }
+});
+
+it("expedites failures, retries busy once with updated ages and cancels retries on opt-out", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(async () => "busy" as const);
+  const stop = startProductAnalytics(async () => true, send);
+  try {
+    await Promise.resolve();
+    trackProductEvent("operation_succeeded", "hud:steam_overlay_level");
+    trackProductEvent("operation_succeeded", "hud:steam_overlay_level");
+    trackProductEvent("operation_failed", "upscalers:launch");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith([
+      ["operation_succeeded", "hud:steam_overlay_level", 1000],
+      ["operation_succeeded", "hud:steam_overlay_level", 1000],
+      ["operation_failed", "upscalers:launch", 1000],
+    ]);
+    trackProductEvent("product_issue", "audio_eq_apply_failed");
+    await vi.advanceTimersByTimeAsync(1);
+    applyAnalyticsPreference(false);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(send).toHaveBeenCalledTimes(3);
+  } finally { stop(); }
+});

@@ -2599,6 +2599,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         await asyncio.to_thread(marker.lstat)
                     except FileNotFoundError:
                         self._enable_analytics()
+                        from analytics_queue import AnalyticsQueue
+                        queue = AnalyticsQueue(marker.parent)
+                        if await asyncio.to_thread(queue.path.is_dir):
+                            token = self._analytics_token()
+                            if token and self._analytics_task is None:
+                                self._analytics_task = asyncio.create_task(
+                                    self._deliver_product_events(token, [], time.time())
+                                )
                     except OSError:
                         return False
                     else:
@@ -2617,10 +2625,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._analytics_allowed = False
                 self._stop_analytics()
                 self._analytics_pending_disable = True
-                await asyncio.to_thread(marker.touch, mode=0o600)
+                from analytics_queue import AnalyticsQueue
+                try:
+                    await asyncio.to_thread(marker.touch, mode=0o600)
+                finally:
+                    await asyncio.to_thread(AnalyticsQueue(marker.parent).clear)
             else:
                 if not self._configured_analytics_token():
                     return False
+                if self._analytics_allowed is False or await asyncio.to_thread(os.path.lexists, marker):
+                    from analytics_queue import AnalyticsQueue
+                    await asyncio.to_thread(AnalyticsQueue(marker.parent).clear)
                 await asyncio.to_thread(marker.unlink, missing_ok=True)
                 self._enable_analytics()
                 # Cancellation before the first coroutine step skips its finally block.
@@ -2693,6 +2708,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         try:
             if self._product_analytics is None:
                 self._product_analytics = await asyncio.to_thread(load)
+            if not events:
+                self._product_analytics.sender.wake()
+                return
             await self._product_analytics.deliver(events, now)
         except Exception:
             if self._product_analytics is None:
@@ -17056,6 +17074,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._health_timer = None
         if self._analytics_task is not None:
             self._analytics_task.cancel()
+        if self._product_analytics is not None:
+            self._product_analytics.close()
         self._product_analytics = None
 
     async def _unload(self) -> None:

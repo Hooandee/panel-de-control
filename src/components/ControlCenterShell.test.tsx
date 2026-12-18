@@ -261,7 +261,7 @@ describe("ControlCenterShell", () => {
     expect(within(screen.getByTestId("detail-back-row")).getByTestId("device-pill")).toBe(detailPill);
   });
 
-  it("keeps navigating while the metrics bridge is stalled", async () => {
+  it("keeps navigating and sends only new activity after a stalled metrics call times out", async () => {
     vi.useFakeTimers();
     const send = vi.fn(() => new Promise<never>(() => {}));
     const enabled = vi.fn(async () => true);
@@ -276,8 +276,13 @@ describe("ControlCenterShell", () => {
       expect(send).toHaveBeenCalledWith([["section_viewed", "home", 15000], ["section_viewed", "power", 14500]]);
       fireEvent.click(screen.getByRole("button", { name: "Inicio" }));
       expect(screen.getByRole("button", { name: /Potencia/ })).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(30000);
+      await vi.advanceTimersByTimeAsync(14000);
       expect(send).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenLastCalledWith([["section_viewed", "home", 29500]]);
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(send).toHaveBeenCalledTimes(2);
     } finally {
       stop();
       vi.useRealTimers();

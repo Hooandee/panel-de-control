@@ -42,6 +42,49 @@ def test_analytics_respects_override_and_requires_project_token(Plugin, monkeypa
     assert not asyncio.run(Plugin().product_analytics_enabled())
 
 
+def test_analytics_startup_recovers_without_public_empty_batch(Plugin, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    import product_analytics
+    from analytics_queue import AnalyticsQueue
+
+    async def exercise():
+        plugin = Plugin()
+        monkeypatch.setattr(plugin, "_configured_analytics_token", lambda: True)
+        sender = Mock()
+        client = types.SimpleNamespace(sender=sender)
+        monkeypatch.setattr(product_analytics, "start", lambda *args: client)
+        queue = AnalyticsQueue(tmp_path)
+        queue.append([{"event": "operation_failed", "timestamp": "2026-01-01T10:00:00Z",
+                       "properties": {}}], 1000)
+        assert await plugin.product_analytics_enabled()
+        await plugin._analytics_task
+        sender.wake.assert_called_once_with()
+        assert await plugin.record_product_events([]) == "disabled"
+
+    asyncio.run(exercise())
+
+
+def test_direct_opt_in_after_restart_purges_revoked_data(Plugin, tmp_path, monkeypatch):
+    from analytics_queue import AnalyticsQueue
+
+    async def exercise():
+        plugin = Plugin()
+        monkeypatch.setattr(plugin, "_configured_analytics_token", lambda: True)
+        queue = AnalyticsQueue(tmp_path)
+        queue.append([{"event": "operation_failed", "timestamp": "2026-01-01T10:00:00Z",
+                       "properties": {}}], 1000)
+        (tmp_path / "analytics-disabled").touch()
+        queue.active.mkdir()
+        stray = queue.path / "stray.bin"
+        stray.touch()
+        assert await plugin.set_product_analytics(True)
+        assert list(queue.path.iterdir()) == [stray]
+        assert queue.peek(1001) is None
+
+    asyncio.run(exercise())
+
+
 def test_analytics_preference_and_worker_burst_do_not_block_decky(Plugin, monkeypatch):
     import threading
     from pathlib import Path
@@ -392,7 +435,8 @@ def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monke
             entered.set()
             await asyncio.Event().wait()
 
-        plugin._product_analytics = types.SimpleNamespace(deliver=stalled)
+        closed = asyncio.Event()
+        plugin._product_analytics = types.SimpleNamespace(deliver=stalled, close=closed.set)
         for name in ("_shutdown_hardware", "_stop_journal"):
             monkeypatch.setattr(plugin, name, Mock())
         for name in ("_stop_kiosk", "_stop_pixel", "_stop_remote_access", "_stop_steam_inventory_compat"):
@@ -410,6 +454,7 @@ def test_stalled_analytics_cannot_accumulate_tasks_or_delay_unload(Plugin, monke
         await asyncio.sleep(0)
         assert plugin._analytics_task is None
         assert delivery.cancelled()
+        assert closed.is_set()
         assert await plugin.record_product_events(events) == "disabled"
 
     asyncio.run(exercise())

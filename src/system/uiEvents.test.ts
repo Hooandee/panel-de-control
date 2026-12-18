@@ -26,6 +26,7 @@ describe("ui events", () => {
       await vi.advanceTimersByTimeAsync(17000);
       expect(sent.map(([name, value]) => [name, value])).toEqual([
         ["operation_failed", "upscalers:launch"], ["operation_succeeded", "hud:steam_overlay_level"],
+        ["operation_succeeded", "hud:steam_overlay_level"],
       ]);
     } finally { stop(); }
   });
