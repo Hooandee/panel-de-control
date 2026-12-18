@@ -1,6 +1,17 @@
 import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot, CssLoaderTheme } from "./cssLoaderTypes";
 import type { PublishedThemeRelease } from "./remotePublication";
+import { sectionKeyOf } from "./sectionOwnership";
+import { isKeyboardTheme } from "./state";
+
+// These full launchers ship without a launcher group in the early or legacy catalog.
+const FIXED_HOME_THEMES = new Set(["hooandee-duo", "hooandee-vida", "hooandee-blades", "hooandee-eclipse"]);
+
+function homeMode(release: PublishedThemeRelease, theme: CssLoaderTheme) {
+  if (isKeyboardTheme(release)) return null;
+  if (theme.patches.some((patch) => sectionKeyOf(patch.name) === "home")) return "shared";
+  return release.exclusiveGroup === "launcher" || FIXED_HOME_THEMES.has(release.catalogId) ? "fixed" : null;
+}
 
 export interface ThemeActivationAdapter {
   inspect(): Promise<CssLoaderSnapshot>;
@@ -198,18 +209,20 @@ export class ThemeActivator {
 
     const initial = await this.adapter.inspect();
     requireReady(initial);
-    if (!initial.themes.some((theme) => theme.name === target.cssLoaderName)) {
+    const installed = initial.themes.find((theme) => theme.name === target.cssLoaderName);
+    if (!installed) {
       throw new ThemeActivationError("not_installed", `${target.cssLoaderName} is not installed`);
     }
 
     const catalogEntries = catalogByCssLoaderName(catalog);
     const initialStates = statesOf(initial);
+    const targetHome = homeMode(target, installed);
     const conflicts = initial.themes.filter((theme) => {
       const entry = catalogEntries.get(theme.name);
-      return theme.enabled
-        && theme.name !== target.cssLoaderName
-        && entry?.exclusiveGroup !== undefined
-      && entry.exclusiveGroup === target.exclusiveGroup;
+      if (!theme.enabled || theme.name === target.cssLoaderName || !entry) return false;
+      if (entry.exclusiveGroup !== undefined && entry.exclusiveGroup === target.exclusiveGroup) return true;
+      const currentHome = homeMode(entry, theme);
+      return currentHome !== null && targetHome !== null && (currentHome === "fixed" || targetHome === "fixed");
     });
     const expectedStates = new Map(initialStates);
     conflicts.forEach((conflict) => expectedStates.set(conflict.name, false));

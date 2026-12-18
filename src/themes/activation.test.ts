@@ -130,6 +130,25 @@ async function reconcileUntilSettled(activator: ThemeActivator, settle: () => vo
 const CATALOG = [release("example-theme", "Example Theme"), release("second-theme", "Second Theme")];
 
 describe("ThemeActivator", () => {
+  it("switches between Cromo and early Duo without dropping the keyboard or unrelated CSS", async () => {
+    const cromo = { ...release("hooandee-cromo", "Hooandee Cromo"), exclusiveGroup: "launcher" };
+    const duo = release("hooandee-duo", "Hooandee Duo");
+    delete duo.exclusiveGroup;
+    const keyboard = { ...release("hooandee-neon", "Hooandee Neon"), exclusiveGroup: "keyboard" };
+    const addon = { ...release("addon", "Addon"), exclusiveGroup: "sounds" };
+    const catalog = [cromo, duo, keyboard, addon];
+    const adapter = new Adapter([
+      theme(cromo.cssLoaderName, true), theme(duo.cssLoaderName, false),
+      theme(keyboard.cssLoaderName, true), theme(addon.cssLoaderName, true), theme("Third Party", true),
+    ]);
+    const activator = new ThemeActivator(adapter);
+    for (const target of [duo, cromo]) {
+      const snapshot = await activator.activate(target.catalogId, catalog);
+      expect(snapshot.themes.filter(t => t.enabled).map(t => t.name))
+        .toEqual([target.cssLoaderName, keyboard.cssLoaderName, addon.cssLoaderName, "Third Party"]);
+    }
+  });
+
   it("uses the current dynamic catalog and preserves third-party state", async () => {
     const adapter = new Adapter([
       theme("Example Theme", true), theme("Second Theme", false), theme("Third Party", true),
