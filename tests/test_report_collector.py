@@ -1708,6 +1708,16 @@ def test_launch_diagnostics_cover_all_launchers_without_free_text(tmp_path):
     assert "private" not in str(lines)
 
 
+def test_cromo_lock_diagnostics_only_keep_scene_and_lock_state(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[Cromo] lock-screen state=active scene=hidden private\n"
+        "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] lock-screen state=unknown scene=hidden\n"
+        "[Cromo] lock-screen state=active scene=secret\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == ["state=active scene=hidden", "state=inactive scene=visible"]
+
+
 def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
