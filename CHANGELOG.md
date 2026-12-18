@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
+
+
+### Features
+
+* **analytics:** persist and send asynchronous telemetry batches on Decky ([#1840](https://github.com/Hooandee/panel-de-control/issues/1840)) ([f9c4f3b](https://github.com/Hooandee/panel-de-control/commit/f9c4f3b93470eeece253029e3af1f4af2c519a5a))
+
 ## [0.113.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.112.0...panel-de-control-v0.113.0) (2026-12-17)
 
 ### Español
