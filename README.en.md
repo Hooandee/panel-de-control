@@ -42,6 +42,7 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
 FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see
 the peak measured this session and the sustained limit at the time.
+Panel can read Steam's active performance profile before you open Steam's performance menu.
 On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
 power when Panel can identify a single APU power source.
 

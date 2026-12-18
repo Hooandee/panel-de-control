@@ -1,4 +1,4 @@
-import { findModuleByExport, findModuleExport } from "@decky/ui";
+import { findModuleByExport, findModuleExport, findVar } from "@decky/ui";
 
 import { recordUiEvent } from "../system/uiEvents";
 
@@ -268,7 +268,7 @@ const storeProfileIds = (store: SteamPerformanceStore) => ({
 });
 
 const recordResolvedStore = (
-  source: "global" | "current_runtime" | "legacy_snapshot",
+  source: "global" | "current_runtime" | "legacy_snapshot" | "vite_scope",
 ): void => {
   recordSteamPerformanceDiagnostic("store", {
     status: "ready",
@@ -331,6 +331,12 @@ export function resolveSteamPerformanceStore(): SteamPerformanceStore | null {
     if (snapshotStore?.msgLimits) {
       recordResolvedStore("legacy_snapshot");
       return snapshotStore;
+    }
+    // Steam's Vite client can keep the class local until Get() publishes SystemPerfStore.
+    const scopedStore = storeSingleton(findVar?.(isStoreClass));
+    if (scopedStore?.msgLimits) {
+      recordResolvedStore("vite_scope");
+      return scopedStore;
     }
     recordSteamPerformanceDiagnostic("store", {
       status: "unavailable",
