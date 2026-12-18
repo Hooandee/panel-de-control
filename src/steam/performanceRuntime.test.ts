@@ -513,13 +513,16 @@ describe("Steam performance runtime", () => {
     expect(setProfile.mock.calls).toEqual([[true], [true]]);
   });
 
-  it("waits for live limits when only a Vite scope exposes the performance store", () => {
+  it("waits for live Vite limits instead of using a stale profile for the same game", () => {
     const state = { nCurrentGameID: "588650", nActiveProfileGameID: "769" };
     class Perf {
       static Get() { return state; }
       ResetCurrentPerfProfileSettings() {}
     }
     decky.findVar.mockImplementation(match => match(Perf) ? Perf : undefined);
+    decky.findModuleExport.mockReturnValue(class extends Perf {
+      static Get() { return { ...state, msgLimits: {}, nActiveProfileGameID: "588650" }; }
+    });
     expect(readSteamPerformanceProfile(588650)).toBe("unknown");
     Object.assign(state, { msgLimits: {} });
     expect(readSteamPerformanceProfile(588650)).toBe("global");

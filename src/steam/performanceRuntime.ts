@@ -326,17 +326,22 @@ export function resolveSteamPerformanceStore(): SteamPerformanceStore | null {
       return currentStore;
     }
 
+    // Steam's Vite client can keep the class local until Get() publishes SystemPerfStore.
+    const scoped = findVar?.(isStoreClass);
+    if (scoped) {
+      const scopedStore = storeSingleton(scoped);
+      if (!scopedStore?.msgLimits) {
+        recordSteamPerformanceDiagnostic("store", { status: "unavailable", source: "vite_scope" });
+        return null;
+      }
+      recordResolvedStore("vite_scope");
+      return scopedStore;
+    }
     const Store = findModuleExport(isStoreClass) as SteamPerformanceStoreClass | undefined;
     const snapshotStore = storeSingleton(Store);
     if (snapshotStore?.msgLimits) {
       recordResolvedStore("legacy_snapshot");
       return snapshotStore;
-    }
-    // Steam's Vite client can keep the class local until Get() publishes SystemPerfStore.
-    const scopedStore = storeSingleton(findVar?.(isStoreClass));
-    if (scopedStore?.msgLimits) {
-      recordResolvedStore("vite_scope");
-      return scopedStore;
     }
     recordSteamPerformanceDiagnostic("store", {
       status: "unavailable",

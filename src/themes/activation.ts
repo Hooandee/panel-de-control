@@ -1,7 +1,7 @@
 import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot, CssLoaderTheme } from "./cssLoaderTypes";
 import type { PublishedThemeRelease } from "./remotePublication";
-import { sectionKeyOf } from "./sectionOwnership";
+import { SECTION_OFF, sectionKeyOf } from "./sectionOwnership";
 import { isKeyboardTheme } from "./state";
 
 // These full launchers ship without a launcher group in the early or legacy catalog.
@@ -222,6 +222,10 @@ export class ThemeActivator {
       if (!theme.enabled || theme.name === target.cssLoaderName || !entry) return false;
       if (entry.exclusiveGroup !== undefined && entry.exclusiveGroup === target.exclusiveGroup) return true;
       const currentHome = homeMode(entry, theme);
+      // The runtime can combine disjoint sections only if both themes expose section switches.
+      if (currentHome === "shared" && targetHome === "fixed"
+        && theme.patches.some(p => sectionKeyOf(p.name) === "home" && p.value === SECTION_OFF)
+        && installed.patches.some(p => sectionKeyOf(p.name) !== null)) return false;
       return currentHome !== null && targetHome !== null && (currentHome === "fixed" || targetHome === "fixed");
     });
     const expectedStates = new Map(initialStates);
