@@ -236,7 +236,7 @@ _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # and short, plain tokens leave the device; anything else on the line is dropped.
 _THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
 _CROMO_LOCK = re.compile(
-    r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) (?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))\b"
+    r'\[(?P<theme>Cromo)\] (?P<event>lock-screen) (?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=["\s]|$)'
 )
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "

@@ -1713,6 +1713,8 @@ def test_cromo_lock_diagnostics_only_keep_scene_and_lock_state(tmp_path):
         "[Cromo] lock-screen state=active scene=hidden private\n"
         "[Cromo] lock-screen state=inactive scene=visible\n"
         "[Cromo] lock-screen state=unknown scene=hidden\n"
+        "[Cromo] lock-screen state=active scene=visible.foo\n"
+        "[Cromo] lock-screen state=inactive scene=hidden-extra\n"
         "[Cromo] lock-screen state=active scene=secret\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
     assert [line["detail"] for line in lines] == ["state=active scene=hidden", "state=inactive scene=visible"]
