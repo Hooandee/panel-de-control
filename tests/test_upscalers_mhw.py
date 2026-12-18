@@ -95,18 +95,23 @@ def test_world_reconfigures_legacy_auto_latency_but_respects_manual_output(world
     assert ini.read(path.read_text(), key) == '3'
 
 
-def test_world_repair_keeps_custom_plugin_settings(world):
+@pytest.mark.parametrize('manual', [False, True])
+def test_world_repair_keeps_custom_plugin_settings(world, manual):
     service, root, _ = world
     choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality', 'model': 'lite'}
     plugin = root / 'OptiScaler/plugins/MHW-FSR.ini'
+    config = root / 'OptiScaler.ini'
+    key = 'fakenvapi.LowLatencyOutput'
     for quality in ('quality', 'balanced'):
         checkpoint = service.begin_scaler_transition('582010')
         service.install('582010', {**choice, 'quality': quality})
         service.finish_scaler_transition('582010', checkpoint['token'])
         if quality == 'quality':
-            service.set_ini('582010', 'fakenvapi.LowLatencyOutput', '3')
+            service.set_ini('582010', key, '3')
+            if manual:
+                config.write_text(ini.apply(config.read_text(), {key: '4'}))
             plugin.write_text(plugin.read_text() + '\n[Keys]\nToggle=F10\n')
-    assert ini.read((root / 'OptiScaler.ini').read_text(), 'fakenvapi.LowLatencyOutput') == '3'
+    assert ini.read(config.read_text(), key) == ('4' if manual else '3')
     assert ini.read(plugin.read_text(), 'Keys.Toggle') == 'F10'
     assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Balanced'
 

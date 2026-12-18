@@ -2102,9 +2102,12 @@ class UpscalerService:
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in settings}
         mhw_seed = None
-        if (mhw and "mhw-fsr" in (previous.get("recipe_dependencies") or ())
-                and previous.get("target") == str(target) and (target / _MHW_INI).exists()):
-            mhw_seed = _mhw_settings(target / _MHW_INI, choice)
+        if mhw and "mhw-fsr" in (previous.get("recipe_dependencies") or ()) and previous.get("target") == str(target):
+            if (target / _MHW_INI).exists():
+                mhw_seed = _mhw_settings(target / _MHW_INI, choice)
+            output = ini.read(_small_text(target / "OptiScaler.ini"), _MHW_LATENCY)
+            if output and output.isascii() and output.isdecimal():
+                edited = {**edited, _MHW_LATENCY: output}
         helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
         hudless_before = previous.get("helix_hudless_before")
         live_hudless = None
