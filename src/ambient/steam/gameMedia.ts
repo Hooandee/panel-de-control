@@ -15,31 +15,54 @@ export interface GameMedia {
   theme: GameTheme | null;
 }
 
+export interface Jingle {
+  url: string;
+  game: string;
+  creator: string;
+  pack: string;
+  tier: string;
+}
+
+export interface GameSelection {
+  appid: string;
+  media: GameMedia;
+  jingle: Jingle | null;
+  themeState?: "pending" | "ready";
+}
+
 /** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
 
-/**
- * Follows the game selected on Home and, once the selection settles, looks up its official media.
- * Only the settled game's media is ever reported, so a late answer for a game already left is dropped.
- */
 export class GameMediaDirector {
   private selected: string | null = null;
   private resolved: string | null = null;
-  private settled: { appid: string; media: GameMedia } | null = null;
+  private settled: GameSelection | null = null;
+  private generation = 0;
+  private packs = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly cache = new Map<string, GameMedia>();
-
-  private readonly prefetching = new Set<string>();
+  private readonly cache = new Map<string, Promise<GameMedia>>();
 
   constructor(
-    private readonly lookup: (appid: string) => Promise<GameMedia>,
+    private readonly lookup: (appid: string, kind: keyof GameMedia) => Promise<GameMedia>,
     private readonly onChange: () => void,
     private readonly neighbors: () => string[] = () => [],
     private readonly onRequest: (appid: string) => void = () => undefined,
+    private readonly jingle?: (appid: string) => Promise<Jingle | null>,
   ) {}
 
-  select(appid: string | null): void {
-    if (appid === this.selected) return;
+  select(appid: string | null, packs = ""): void {
+    if (appid === this.selected) {
+      if (packs === this.packs) return;
+      this.packs = packs;
+      if (this.settled?.jingle && !packs.split(",").includes(this.settled.jingle.pack)) {
+        this.settled.jingle = null;
+      }
+      this.catalogReady();
+      return;
+    }
+    this.packs = packs;
+    this.generation++;
+    this.resolved = null;
     this.selected = appid;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -54,8 +77,14 @@ export class GameMediaDirector {
     }, SETTLE_MS);
   }
 
-  current(): { appid: string; media: GameMedia } | null {
+  current(): GameSelection | null {
     return this.settled;
+  }
+
+  catalogReady(): void {
+    if (!this.selected || this.timer !== null || this.settled?.jingle) return;
+    this.generation++;
+    void this.resolve(this.selected);
   }
 
   /** A game is selected and its media is not known yet: the settle wait or the lookup is running. */
@@ -64,6 +93,7 @@ export class GameMediaDirector {
   }
 
   dispose(): void {
+    this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.selected = null;
@@ -71,40 +101,69 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
-  private async resolve(appid: string): Promise<void> {
-    const cached = this.cache.get(appid);
-    if (!cached) {
-      try { this.onRequest(appid); } catch {}
-    }
-    const media = cached ?? await this.lookup(appid).catch(() => ({ trailer: null, theme: null }));
-    this.cache.set(appid, media);
-    if (appid !== this.selected) return;
-    this.resolved = appid;
-    if (media.trailer || media.theme) this.settled = { appid, media };
-    this.onChange();
-    void this.prefetch(appid);
+  requestTheme(selection: GameSelection): void {
+    if (selection.themeState) return;
+    selection.themeState = "pending";
+    void this.mediaFor(selection.appid, "theme").then(({ theme }) => {
+      if (selection !== this.settled) return;
+      selection.media.theme = theme;
+      selection.themeState = "ready";
+      this.onChange();
+    });
   }
 
-  /** Once a game has settled, its neighbours' links are looked up one at a time; no media is loaded. */
-  private async prefetch(from: string): Promise<void> {
+  private mediaFor(appid: string, kind: keyof GameMedia): Promise<GameMedia> {
+    const key = `${kind}:${appid}`;
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    const pending = new Promise<GameMedia>((resolve, reject) => {
+      const timeout = setTimeout(reject, 5000);
+      void this.lookup(appid, kind).then(resolve, reject).finally(() => clearTimeout(timeout));
+    }).catch(() => {
+      this.cache.delete(key);
+      return { trailer: null, theme: null };
+    });
+    this.cache.set(key, pending);
+    return pending;
+  }
+
+  private async resolve(appid: string): Promise<void> {
+    const generation = this.generation;
+    if (!this.cache.has(`trailer:${appid}`)) {
+      try { this.onRequest(appid); } catch {}
+    }
+    const pending = this.mediaFor(appid, "trailer");
+    const jingle = this.packs && this.jingle ? await this.jingle(appid).catch(() => null) : null;
+    if (generation !== this.generation) return;
+    this.settled ??= { appid, jingle, media: { trailer: null, theme: null } };
+    this.settled.jingle = jingle;
+    this.onChange();
+    const { trailer } = await pending;
+    if (generation !== this.generation) return;
+    this.resolved = appid;
+    this.settled.media.trailer = trailer;
+    this.onChange();
+    void this.prefetch(generation);
+  }
+
+  private async prefetch(generation: number): Promise<void> {
     for (const appid of this.neighbors()) {
-      if (this.selected !== from) return;
-      if (this.cache.has(appid) || this.prefetching.has(appid)) continue;
-      this.prefetching.add(appid);
-      try {
-        this.cache.set(appid, await this.lookup(appid));
-      } catch {
-        /* a failed lookup is retried when the game is selected */
-      } finally {
-        this.prefetching.delete(appid);
-      }
+      if (generation !== this.generation) return;
+      await this.mediaFor(appid, "trailer");
     }
   }
 }
 
-/** The soundtrack preview, faded in over whatever Ambiente was playing and faded out when left. */
+const CLIP_LIMIT_SECONDS = 12;
+const CLIP_START_MS = 3500;
+const THEME_START_MS = 8000;
+
+/** Resolving a URL doesn't guarantee playback: only a fulfilled play() can take over the user's music. */
 export class ThemeAudio {
   private audio: HTMLAudioElement | null = null;
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private volume = 0;
+  private started = false;
   private readonly fades = new Map<HTMLAudioElement, ReturnType<typeof setInterval>>();
 
   constructor(private readonly create: () => HTMLAudioElement | null) {}
@@ -113,23 +172,63 @@ export class ThemeAudio {
     return this.audio?.getAttribute("src") ?? null;
   }
 
-  play(url: string, volume: number): void {
-    if (this.url === url) return;
-    if (this.audio) this.silence(this.audio);
+  play(url: string, volume: number, clip?: { loop: boolean; finish: (failed: boolean) => void }, changed?: (failed: boolean) => void): boolean {
+    const target = Math.max(0, Math.min(1, volume));
+    if (this.audio && this.url === url && this.audio.loop === (clip?.loop ?? true)) {
+      if (this.started && this.volume !== target) this.ramp(this.audio, target);
+      this.volume = target;
+      return this.started;
+    }
+    this.stop(false);
+    this.volume = target;
+    this.started = false;
     const audio = this.create();
-    if (!audio) return;
-    audio.src = url;
-    audio.loop = true;
-    audio.volume = 0;
     this.audio = audio;
-    void audio.play().catch(() => undefined);
-    this.ramp(audio, Math.max(0, Math.min(1, volume)));
+    if (!audio) return false;
+    audio.src = url;
+    audio.loop = clip?.loop ?? true;
+    audio.volume = 0;
+    const finish = (failed: boolean) => {
+      if (this.audio !== audio) return;
+      this.stop();
+      (clip?.finish ?? changed)?.(failed);
+    };
+    audio.onerror = () => finish(true);
+    audio.onended = () => finish(!clip);
+    const watch = () => {
+      this.clearWatchdog();
+      this.watchdog = setTimeout(() => finish(true), clip ? CLIP_START_MS : THEME_START_MS);
+    };
+    watch();
+    audio.onwaiting = () => { if (this.started && !this.watchdog) watch(); };
+    audio.onplaying = () => { if (this.started) this.clearWatchdog(); };
+    if (clip && !clip.loop) audio.ontimeupdate = () => {
+      if (audio.currentTime >= CLIP_LIMIT_SECONDS) finish(false);
+    };
+    void audio.play().then(() => {
+      if (this.audio !== audio) return;
+      this.clearWatchdog();
+      this.started = true;
+      this.ramp(audio, this.volume);
+      changed?.(false);
+    }, () => finish(true));
+    return false;
   }
 
-  stop(): void {
+  private clearWatchdog(): void {
+    if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.watchdog = null;
+  }
+
+  stop(fade = true): void {
+    this.clearWatchdog();
     const audio = this.audio;
     this.audio = null;
-    if (audio) this.ramp(audio, 0, () => this.silence(audio));
+    if (audio) {
+      audio.onerror = audio.onended = audio.onwaiting = audio.onplaying = audio.ontimeupdate = null;
+      if (fade && this.started) this.ramp(audio, 0, () => this.silence(audio));
+      else this.silence(audio);
+    }
   }
 
   private silence(audio: HTMLAudioElement): void {

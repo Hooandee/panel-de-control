@@ -17,6 +17,10 @@
     "gameTrailers": false,
     "gameThemes": false,
     "gameAudio": "auto",
+    "jinglePacks": [
+      { "slug": "Flapperultra02/Cocoon-Community-Jingles", "enabled": true }
+    ],
+    "jingleEnd": "soundtrack",
     "lowBatteryPercent": 20,
     "optimizeVideos": true,
     "videoQuality": "fluid",

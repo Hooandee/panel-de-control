@@ -1,0 +1,15 @@
+[
+  {"name": "missing setting enables the community pack", "input": null,
+   "expect": [{"slug": "Flapperultra02/Cocoon-Community-Jingles", "enabled": true}]},
+  {"name": "non-list falls back to the default", "input": "owner/repo",
+   "expect": [{"slug": "Flapperultra02/Cocoon-Community-Jingles", "enabled": true}]},
+  {"name": "empty list is respected", "input": [], "expect": []},
+  {"name": "urls, strings, invalid and case-insensitive duplicates",
+   "input": [{"slug": "https://github.com/a/b", "enabled": false}, "A/B", "bad", {"slug": "c/d", "enabled": "yes"}, {"enabled": true}],
+   "expect": [{"slug": "a/b", "enabled": false}, {"slug": "c/d", "enabled": true}]},
+  {"name": "at most eight packs",
+   "input": ["o/r1", "o/r2", "o/r3", "o/r4", "o/r5", "o/r6", "o/r7", "o/r8", "o/r9"],
+   "expect": [{"slug": "o/r1", "enabled": true}, {"slug": "o/r2", "enabled": true}, {"slug": "o/r3", "enabled": true},
+              {"slug": "o/r4", "enabled": true}, {"slug": "o/r5", "enabled": true}, {"slug": "o/r6", "enabled": true},
+              {"slug": "o/r7", "enabled": true}, {"slug": "o/r8", "enabled": true}]}
+]

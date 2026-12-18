@@ -5,6 +5,8 @@ import math
 import re
 from typing import Any
 
+from .jingles import normalize_packs
+
 SETTINGS_VERSION = 1
 
 INTERVALS_SEC = (30, 60, 300, 900, 3600)
@@ -12,6 +14,7 @@ ORDERS = ("sequential", "shuffle")
 TRANSITIONS = ("fade", "kenburns")
 GAME_ART_MODES = ("mine", "blend", "game")
 GAME_AUDIO_SOURCES = ("auto", "trailerFirst", "musicOnly", "trailerOnly")
+JINGLE_ENDS = ("music", "soundtrack", "loop")
 MUSIC_SOURCES = ("music", "radio")
 IN_GAME_ACTIONS = ("pause", "continue", "duck")
 OVERLAY_MODES = ("off", "peek", "always")
@@ -52,6 +55,8 @@ DEFAULTS: dict[str, Any] = {
         "gameTrailers": False,
         "gameThemes": False,
         "gameAudio": "auto",
+        "jinglePacks": normalize_packs(None),
+        "jingleEnd": "soundtrack",
         "lowBatteryPercent": 20,
         "optimizeVideos": True,
         "videoQuality": "fluid",
@@ -121,6 +126,8 @@ def _normalize_background(out: dict[str, Any], raw: dict[str, Any]) -> None:
     _enum(out, raw, "transition", TRANSITIONS)
     _enum(out, raw, "gameArt", GAME_ART_MODES)
     _enum(out, raw, "gameAudio", GAME_AUDIO_SOURCES)
+    _enum(out, raw, "jingleEnd", JINGLE_ENDS)
+    out["jinglePacks"] = normalize_packs(raw.get("jinglePacks"))
     collections = raw.get("collections")
     if isinstance(collections, list):
         out["collections"] = _unique([c for c in collections if isinstance(c, str) and _ID.match(c)])

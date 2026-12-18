@@ -11,6 +11,7 @@ import { favoriteToStation, type AmbientRuntime, type AmbientSnapshot } from "..
 import { GAME_AUDIO_SOURCES } from "../core/gameAudio";
 import { levelsForBalance, mixBalance } from "../core/mixBalance";
 import { trackSource } from "../steam/player";
+import { JinglePacks, JingleSettings } from "./Jingles";
 import { NowPlaying } from "./NowPlaying";
 import { Button, Caption, ChoiceRow, Hint, ToggleRow, CornerPicker, MoreSettings, SliderRow, Tile, TileStrip, ValueRow, cardStyle } from "./primitives";
 import { openMediaLibrary } from "./StationsModal";
@@ -31,6 +32,7 @@ export const SoundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRuntime 
   useEffect(() => runtime.markPageOpen(), [runtime]);
   const settings = snapshot.state!.settings;
   const music = settings.music;
+  const showJingles = settings.background.gameThemes && settings.background.gameAudio !== "trailerOnly";
   const player = snapshot.player;
   const track = player.track;
   const busy = player.status === "playing" || player.status === "loading" || player.status === "retrying";
@@ -137,6 +139,7 @@ export const SoundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRuntime 
             onChange={(gameAudio) => void runtime.updateSettings((s) => ({ ...s, background: { ...s.background, gameAudio } }))}
           />
           <Hint>{t(`ambient.game.audio.${settings.background.gameAudio}.desc`)}</Hint>
+          {showJingles && <JingleSettings background={settings.background} runtime={runtime} statuses={snapshot.jingleStatus} />}
         </>
       )}
       <ChoiceRow
@@ -153,6 +156,7 @@ export const SoundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRuntime 
         <SliderRow label={t("ambient.overlay.videoSize")} value={music.videoScale} min={20} max={70} step={5} format={(v) => `${v} %`} onChange={(videoScale) => setMusic({ videoScale })} />
         <ToggleRow label={t("ambient.music.qamPlayer")} description={t("ambient.music.qamPlayer.desc")} checked={music.qamPlayer} onChange={(qamPlayer) => setMusic({ qamPlayer })} />
         <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.4 }}>{t("ambient.overlay.mode.desc")}</span>
+        {showJingles && <JinglePacks background={settings.background} runtime={runtime} statuses={snapshot.jingleStatus} />}
       </MoreSettings>
     </div>
   );

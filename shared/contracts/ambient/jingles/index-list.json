@@ -1,0 +1,7 @@
+[
+  {"name": "Moon Garden (Frank)", "file": "audio/Moon Garden (Frank).ogg"},
+  {"name": "Moon Garden 2", "file": "audio/Moon Garden 2.ogg", "creator": "Grace"},
+  {"file": "audio/Lonely Stem (Heidi).opus"},
+  {"name": "Remote", "file": "https://evil.example/x.ogg"},
+  {"name": "Absolute", "file": "/abs/x.ogg"}
+]

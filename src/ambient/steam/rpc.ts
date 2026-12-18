@@ -1,7 +1,19 @@
 import { callable } from "@decky/api";
 
 import type { AmbientSettings, MediaItem, PlaylistContents, RadioCatalog, RadioFilters, Station } from "../core/types";
-import type { GameMedia } from "./gameMedia";
+import type { GameMedia, Jingle } from "./gameMedia";
+
+export const COMMUNITY_PACK = "Flapperultra02/Cocoon-Community-Jingles";
+export interface JinglePackStatus {
+  slug: string;
+  name: string;
+  count: number;
+  updated: number;
+  error: "invalid" | "missing" | "network" | null;
+}
+export const checkJinglePack = callable<[string], JinglePackStatus>("check_ambient_jingle_pack");
+export const refreshJinglePacks = callable<[], JinglePackStatus[]>("refresh_ambient_jingle_packs");
+export const getGameJingle = callable<[string, string, boolean], Jingle | null>("get_ambient_game_jingle");
 
 export interface CollectionEntry {
   id: string;

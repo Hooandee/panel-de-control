@@ -159,6 +159,21 @@ export function isStoreApp(appid: string): boolean {
   return Number.isInteger(id) && id > 0 && id < 2 ** 31;
 }
 
+/** Older theme builds keep Steam's carousel mounted but do not publish their own selection. */
+export function legacyThemeSelection(doc: Document | null) {
+  const root = doc?.documentElement;
+  if (!root) return;
+  const xmb = root.hasAttribute("data-pdc-xmb-active");
+  if (!xmb && !root.hasAttribute("data-pdc-bld-active")) return;
+  const row = root.querySelector(xmb
+    ? '[data-pdc-xmb-home] [data-pdc-xmb-column="games"][data-pdc-xmb-shown="true"] [data-pdc-xmb-kind="game"][data-pdc-xmb-focus="true"]'
+    : '[data-pdc-bld-home] [data-pdc-bld-kind="game"][data-pdc-bld-focus="true"]');
+  const id = row?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    ? row.getAttribute(xmb ? "data-pdc-xmb-item" : "data-app-id") : null;
+  const appid = id?.match(xmb ? /^g:(\d{1,10})$/ : /^(\d{1,10})$/)?.[1] ?? null;
+  return { themeId: xmb ? "hooandee-crossbar" : "hooandee-blades", appid };
+}
+
 /**
  * The carousel's selected game. The focused tile is the truth: while Steam cross-fades its blurred
  * hero the previous game's image is still in the page, and a game without art has none at all.

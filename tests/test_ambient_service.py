@@ -283,6 +283,17 @@ def test_game_media_is_looked_up_once_and_remembered(service, monkeypatch):
     assert calls == ["10", "10"]
 
 
+def test_trailer_and_soundtrack_can_be_requested_independently(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr("ambient.service.game_trailer", lambda appid: calls.append(appid) or {"url": "video"})
+    monkeypatch.setattr("ambient.service.game_theme", lambda name: calls.append(name) or {"url": "song"})
+    service.game_media("10", "")
+    assert calls == ["10"]
+    assert service.game_media("10", "Game", store=False)["theme"] == {"url": "song"}
+    assert service.game_media("10", "Game") == {"trailer": {"url": "video"}, "theme": {"url": "song"}}
+    assert calls == ["10", "Game"]
+
+
 def test_shortcuts_never_ask_the_store(service, monkeypatch):
     monkeypatch.setattr("ambient.service.game_trailer", lambda appid: pytest.fail("store asked for a shortcut"))
     monkeypatch.setattr("ambient.service.game_theme", lambda name: None)

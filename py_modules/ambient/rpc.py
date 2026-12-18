@@ -9,6 +9,7 @@ from typing import Any, Callable, Literal, Optional
 from .adapters.remote_sources import RemoteError, bing_images, nasa_images
 from .adapters.optimizer import CODECS, FRAME_RATES
 from .service import AmbientService
+from .core.jingles import MAX_TITLE, parse_slug
 
 _SCOPES = ("background", "radio")
 _FOLDER_SCOPES = ("background", "music", "library")
@@ -116,6 +117,34 @@ class AmbientRpc:
         if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
             return {"trailer": None, "theme": None}
         return await self._ambient_call(lambda s: s.game_media(appid, name[:120], store=store is not False), pool="lookup")
+
+    async def get_ambient_game_jingle(self, appid: str, name: str, store: bool = True) -> Optional[dict[str, Any]]:
+        if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
+            return None
+        return await self._ambient_call(lambda s: s.jingles.lookup(s.jingle_packs(), appid, name[:MAX_TITLE], store is not False))
+
+    async def refresh_ambient_jingle_packs(self) -> list[dict[str, Any]]:
+        def preload(service: AmbientService) -> list[str]:
+            slugs = service.jingle_packs()
+            service.jingles.preload(slugs)
+            return slugs
+
+        slugs = await self._ambient_call(preload, pool="network")
+        await asyncio.gather(*(self._ambient_call(
+            lambda s, slug=slug: s.jingles.refresh(slug) if slug in s.jingle_packs() else None, pool="network"
+        ) for slug in slugs))
+        return await self._ambient_call(lambda s: [s.jingles.status(slug) for slug in s.jingle_packs(False)])
+
+    async def check_ambient_jingle_pack(self, value: str) -> dict[str, Any]:
+        slug = parse_slug(value)
+        if not slug:
+            return {"slug": "", "name": "", "count": 0, "updated": 0, "error": "invalid"}
+
+        def check(service: AmbientService) -> dict[str, Any]:
+            service.jingles.prune(service.jingle_packs(False))
+            return service.jingles.refresh(slug)
+
+        return await self._ambient_call(check, pool="network")
 
     async def set_ambient_game_volume(self, percent: int) -> dict[str, Any]:
         if isinstance(percent, bool) or not isinstance(percent, (int, float)):
