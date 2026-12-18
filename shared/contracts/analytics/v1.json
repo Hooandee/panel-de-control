@@ -14,6 +14,18 @@
     "launch_failed", "transition_failed", "busy", "ge_conflict", "launch_unreadable", "game_running"
   ],
   "feature_measurements": {
+    "tdp_reasons": [
+      "stale-generation", "stale-context", "stale-power-source", "stale-backend",
+      "tdp-control-disabled", "game-power-owner", "tdp-ownership-unconfirmed",
+      "tdp-shutdown", "tdp-unsupported", "auto-ui-active", "steamdeck-ppt-probe-pending",
+      "firmware_recovery_pending", "firmware_locked", "rollback_failed", "bounded_retry_failed",
+      "low-battery-hold-recovery-pending", "surface_missing", "write_slow",
+      "readback_mismatch", "target_not_applied", "live_max_rejected",
+      "steamdeck-ppt:capability_unavailable", "steamdeck-ppt:contradictory_labels",
+      "steamdeck-ppt:snapshot_unavailable", "steamdeck-ppt:snapshot_invalid",
+      "steamdeck-ppt:snapshot_persist_OSError", "steamdeck-ppt:write_fast",
+      "steamdeck-ppt:write_slow", "write_unconfirmed", "other"
+    ],
     "duration_ms": [0, 120000],
     "integer": {
       "set_tdp_watts": [1, 150],

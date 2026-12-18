@@ -795,6 +795,12 @@ def _traced(name: str, function: Callable, hide_arguments: bool, automatic: bool
         finally:
             _inside_call.reset(token)
         outcome = _outcome(result)
+        if outcome is not None and name in ("set_tdp_watts", "apply_power_preset", "set_tdp_levels"):
+            for key in ("requested_w", "applied_w"):
+                if type(result.get(key)) is int:
+                    outcome[key] = result[key]
+            if result.get("failure_kind") in ("target_not_applied", "live_max_rejected", "bounded_retry_failed"):
+                outcome["failure_kind"] = result["failure_kind"]
         if outcome is None:
             journal.write("INFO", "rpc", name, a=arguments, **marks)
         else:

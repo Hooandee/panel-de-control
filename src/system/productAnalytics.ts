@@ -3,6 +3,7 @@ import contract from "../../shared/contracts/analytics/v1.json";
 const urgentOutcomes = new Set(contract.urgent_feature_outcomes);
 type EventName = keyof typeof contract.events;
 export interface FeatureMetrics {
+  tdp_reason?: string;
   duration_ms?: number;
   previous?: number | boolean;
   requested?: number | boolean;
@@ -162,6 +163,9 @@ function sanitize(value: string, metrics: FeatureMetrics): FeatureMetrics {
   const route = value.split(":")[0];
   const bounds = integerRanges.get(route);
   const safe: FeatureMetrics = {};
+  if ((route === "set_tdp_watts" || route === "apply_power_preset") && metrics.tdp_reason) {
+    safe.tdp_reason = measurements.tdp_reasons.includes(metrics.tdp_reason) ? metrics.tdp_reason : "other";
+  }
   if (inRange(metrics.duration_ms, measurements.duration_ms)) safe.duration_ms = metrics.duration_ms;
   for (const key of ["previous", "requested", "observed"] as const) {
     const n = metrics[key];
