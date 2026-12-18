@@ -40,6 +40,7 @@ portugués de Brasil y francés.
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
 que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
 el pico medido en la partida y el límite sostenido que había en ese momento.
+Panel reconoce el perfil de rendimiento de Steam aunque aún no hayas abierto el menú de rendimiento de Steam.
 En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
 consumo medido cuando Panel identifica una única fuente de potencia de la APU.
 
@@ -144,6 +145,7 @@ tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
+Si cambias entre Cromo y Duo, Panel desactiva el tema anterior y conserva tu teclado.
 Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 Panel evita una pantalla negra al volver al menú rápido tras activar Duo con Decky. Con Duo 0.9.0 también conserva Inicio mientras aplica los cambios de aspecto.
 

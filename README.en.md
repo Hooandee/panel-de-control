@@ -42,6 +42,7 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
 FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see
 the peak measured this session and the sustained limit at the time.
+Panel can read Steam's active performance profile before you open Steam's performance menu.
 On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
 power when Panel can identify a single APU power source.
 
@@ -146,6 +147,7 @@ that keeps going while you play. More on it below.
 ✨ **Themes.** Change how Steam looks from top to bottom with themes you install and update right
 from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+When you switch between Cromo and Duo, Panel turns off the previous theme and keeps your keyboard.
 If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 Panel prevents a black screen when returning to Quick Access after enabling Duo with Decky. With Duo 0.9.0 it also keeps Home mounted while applying appearance changes.
 

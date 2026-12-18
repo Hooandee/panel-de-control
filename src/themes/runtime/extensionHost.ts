@@ -11,7 +11,7 @@ import type { ThemeExtensionNavigationAccess } from "./navigationAccess";
 import type { ThemeExtensionStorageAccess, ThemeStorageProvider } from "./themeStorage";
 import type { ThemeExtensionGamesAccess } from "./gamesAccess";
 import type { ThemeActionsAccess, ThemeActionsProvider } from "./themeActions";
-import { SECTION_ON, sectionKeyOf } from "../sectionOwnership";
+import { SECTION_ON, sectionKeyOf, sectionPatches } from "../sectionOwnership";
 import { ThemeOptionsChannel, type ThemeOptionsAccess, type ThemeOptionsWriter } from "./themeOptions";
 import { keptThemeImageRefs, validThemeImageRef } from "../../ambient/steam/themeImages";
 
@@ -492,8 +492,7 @@ function finishDuoProbe(): void {
 
 // What still forces a remount of a runtime that follows its own options: a new version or a section changing hands.
 function runtimeStructure(theme: CssLoaderTheme): string {
-  const sections = theme.patches
-    .filter((patch) => sectionKeyOf(patch.name) !== null)
+  const sections = sectionPatches(theme)
     .map((patch) => [patch.name, patch.value] as const)
     .sort(([left], [right]) => left.localeCompare(right, "en"));
   return JSON.stringify({ version: theme.version, sections });
@@ -518,7 +517,7 @@ function themeFingerprint(theme: CssLoaderTheme): string {
 
 // A theme without its own QAM section styles the QAM from its menus section (Gallery).
 function claimedSections(theme: CssLoaderTheme): string[] | null {
-  const sections = theme.patches.filter((patch) => sectionKeyOf(patch.name) !== null);
+  const sections = sectionPatches(theme);
   if (sections.length === 0) return null;
   const claimed = sections.filter((patch) => patch.value === SECTION_ON).map((patch) => sectionKeyOf(patch.name)!);
   const hasQamSection = sections.some((patch) => sectionKeyOf(patch.name) === "qam");

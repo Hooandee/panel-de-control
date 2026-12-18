@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const decky = vi.hoisted(() => ({
   findModuleByExport: vi.fn(),
   findModuleExport: vi.fn(),
+  findVar: vi.fn(),
 }));
 
 vi.mock("@decky/ui", () => decky);
@@ -34,6 +35,7 @@ describe("Steam performance runtime", () => {
     resetSteamPerformanceRuntimeCache();
     decky.findModuleByExport.mockReset();
     decky.findModuleExport.mockReset();
+    decky.findVar.mockReset();
     delete (window as Window & { SystemPerfStore?: unknown }).SystemPerfStore;
     delete (window as Window & { webpackChunksteamui?: unknown }).webpackChunksteamui;
   });
@@ -511,7 +513,24 @@ describe("Steam performance runtime", () => {
     expect(setProfile.mock.calls).toEqual([[true], [true]]);
   });
 
-  it("hydrates the store singleton when Steam has not published the global yet", () => {
+  it("waits for live Vite limits instead of using a stale profile for the same game", () => {
+    const state = { nCurrentGameID: "588650", nActiveProfileGameID: "769" };
+    class Perf {
+      static Get() { return state; }
+      ResetCurrentPerfProfileSettings() {}
+    }
+    decky.findVar.mockImplementation(match => match(Perf) ? Perf : undefined);
+    decky.findModuleExport.mockReturnValue(class extends Perf {
+      static Get() { return { ...state, msgLimits: {}, nActiveProfileGameID: "588650" }; }
+    });
+    expect(readSteamPerformanceProfile(588650)).toBe("unknown");
+    Object.assign(state, { msgLimits: {} });
+    expect(readSteamPerformanceProfile(588650)).toBe("global");
+    expect(readSteamPerformanceProfile(42)).toBe("unknown");
+  });
+
+  it.each([false, true])("uses the exported singleton when Vite lookup throws: %s", (throws) => {
+    if (throws) decky.findVar.mockImplementation(() => { throw new Error("module getter unavailable"); });
     const hydrated = { msgLimits: { disable_refresh_rate_management: true } };
     class SteamPerfStore {
       static Get() { return hydrated; }
