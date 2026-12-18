@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
+
+### Español
+
+* He corregido los tirones que se repetían cada pocos instantes en Monster Hunter: World con FSR 4. Si ya lo tenías activado, vuelve a configurar el escalador y reinicia el juego.
+
+### English
+
+* I’ve fixed the frequent stutters in Monster Hunter: World with FSR 4. If you already had FSR 4 enabled, reconfigure the upscaler and restart the game.
+
+### Italiano
+
+* Ho risolto il problema che faceva scattare Monster Hunter: World a intervalli regolari con FSR 4. Se lo avevi già attivato, configura di nuovo l’upscaler e riavvia il gioco.
+
+### Deutsch
+
+* Ich habe die regelmäßigen Ruckler in Monster Hunter: World mit FSR 4 behoben. Wenn du FSR 4 schon aktiviert hattest, richte den Upscaler erneut ein und starte das Spiel neu.
+
+### Português (Brasil)
+
+* Corrigi as travadinhas frequentes em Monster Hunter: World com o FSR 4. Se você já tinha ativado o FSR 4, configure o upscaler de novo e reinicie o jogo.
+
+### Français
+
+* J’ai corrigé les saccades qui revenaient à intervalles réguliers dans Monster Hunter: World avec FSR 4. Si tu avais déjà activé FSR 4, configure à nouveau la mise à l’échelle et redémarre le jeu.
+
 ## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
 
 ### Español
