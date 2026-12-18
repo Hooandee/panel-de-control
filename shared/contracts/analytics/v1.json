@@ -17,7 +17,8 @@
     "tdp_reasons": [
       "stale-generation", "stale-context", "stale-power-source", "stale-backend",
       "tdp-control-disabled", "game-power-owner", "tdp-ownership-unconfirmed",
-      "tdp-shutdown", "auto-ui-active", "steamdeck-ppt-probe-pending",
+      "tdp-shutdown", "tdp-unsupported", "auto-ui-active", "steamdeck-ppt-probe-pending",
+      "firmware_recovery_pending", "firmware_locked", "rollback_failed", "bounded_retry_failed",
       "low-battery-hold-recovery-pending", "surface_missing", "write_slow",
       "readback_mismatch", "target_not_applied", "live_max_rejected",
       "steamdeck-ppt:capability_unavailable", "steamdeck-ppt:contradictory_labels",

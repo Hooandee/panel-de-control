@@ -799,7 +799,7 @@ def _traced(name: str, function: Callable, hide_arguments: bool, automatic: bool
             for key in ("requested_w", "applied_w"):
                 if type(result.get(key)) is int:
                     outcome[key] = result[key]
-            if result.get("failure_kind") in ("target_not_applied", "live_max_rejected"):
+            if result.get("failure_kind") in ("target_not_applied", "live_max_rejected", "bounded_retry_failed"):
                 outcome["failure_kind"] = result["failure_kind"]
         if outcome is None:
             journal.write("INFO", "rpc", name, a=arguments, **marks)

@@ -244,6 +244,9 @@ def test_queued_handlers_keep_writing_and_are_restored(tmp_path):
 
 def test_traced_calls_record_arguments_and_failures(tmp_path):
     class Plugin:
+        async def set_tdp_watts(self, watts):
+            return {"ok": False, "detail": "stale-generation", "requested_w": watts, "applied_w": 15}
+
         async def set_value(self, value):
             return {"ok": value > 0, "error": "negative"}
 
@@ -267,6 +270,7 @@ def test_traced_calls_record_arguments_and_failures(tmp_path):
     try:
         asyncio.run(plugin.set_value(3))
         asyncio.run(plugin.set_value(-1))
+        asyncio.run(plugin.set_tdp_watts(15))
         asyncio.run(plugin.submit_report("private words"))
         asyncio.run(plugin.get_value())
         asyncio.run(plugin.apply_all())
@@ -281,6 +285,9 @@ def test_traced_calls_record_arguments_and_failures(tmp_path):
     assert [(r["m"], r.get("a"), r.get("r")) for r in records] == [
         ("set_value", "[3]", None),
         ("set_value", "[-1]", {"ok": False, "error": '"negative"'}),
+        ("set_tdp_watts", "[15]", {
+            "ok": False, "error": '"stale-generation"', "requested_w": 15, "applied_w": 15,
+        }),
         ("submit_report", None, None),
         ("apply_all", "[]", None),
         ("explode", "[]", records[-1]["r"]),
