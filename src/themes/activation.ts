@@ -16,6 +16,11 @@ function homeMode(release: PublishedThemeRelease, theme: CssLoaderTheme) {
   return sections.length ? "fixed" : "exclusive";
 }
 
+export interface ThemeActivationResult extends CssLoaderSnapshot {
+  displaced?: readonly string[];
+  fixedHome?: string;
+}
+
 export interface ThemeActivationAdapter {
   inspect(): Promise<CssLoaderSnapshot>;
   setThemeState(name: string, enabled: boolean): Promise<CssLoaderSnapshot>;
@@ -169,7 +174,7 @@ export class ThemeActivator {
     private readonly journal: ThemeActivationJournal = new MemoryThemeActivationJournal(),
   ) {}
 
-  activate(themeId: string, catalog: readonly PublishedThemeRelease[]): Promise<CssLoaderSnapshot> {
+  activate(themeId: string, catalog: readonly PublishedThemeRelease[]): Promise<ThemeActivationResult> {
     if (this.pendingRecovery) {
       return Promise.reject(new ThemeActivationError(
         "rollback_failed",
@@ -206,7 +211,7 @@ export class ThemeActivator {
   private async runActivation(
     themeId: string,
     catalog: readonly PublishedThemeRelease[],
-  ): Promise<CssLoaderSnapshot> {
+  ): Promise<ThemeActivationResult> {
     const target = catalog.find((theme) => theme.catalogId === themeId);
     if (!target) throw new ThemeActivationError("unknown_theme", `Unknown published theme: ${themeId}`);
 
@@ -249,7 +254,13 @@ export class ThemeActivator {
         throw new Error("CSS Loader did not confirm the complete requested theme state");
       }
       await this.completeSuccessfulOperation(recovery);
-      return finalSnapshot;
+      const fixedHome = finalSnapshot.themes.find(theme => {
+        const entry = catalogEntries.get(theme.name);
+        if (!theme.enabled || !entry) return false;
+        const mode = homeMode(entry, theme);
+        return mode === "fixed" || mode === "exclusive";
+      });
+      return { ...finalSnapshot, displaced: conflicts.map(theme => theme.name), fixedHome: fixedHome?.name };
     } catch (activationError) {
       await this.restoreAfterFailure(recovery, "Activation");
       const detail = activationError instanceof Error ? activationError.message : "unknown failure";

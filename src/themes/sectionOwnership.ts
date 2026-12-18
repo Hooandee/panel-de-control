@@ -104,19 +104,23 @@ export function planSectionRestore(
     .filter((ref) => switchable(themes, ref, SECTION_OFF, SECTION_ON));
 }
 
-function handoffsGivenBy(handoffs: SectionHandoffs, themeName: string): SectionPatchRef[] {
-  return Object.keys(handoffs).map(refOfKey).filter((ref) => ref.themeName === themeName);
-}
-
 export function planSectionReclaim(
   themes: readonly CssLoaderTheme[],
   handoffs: SectionHandoffs,
   themeName: string,
-): SectionPatchRef[] {
-  return handoffsGivenBy(handoffs, themeName).filter((ref) => {
-    if (!switchable(themes, ref, SECTION_OFF, SECTION_ON)) return false;
-    if (sectionKeyOf(ref.patchName) !== "home") return true;
-    const owner = themes.find(t => t.name === handoffs[sectionHandoffKey(ref)] && t.enabled);
-    return !owner || owner.name === themeName || owner.patches.some(p => sectionKeyOf(p.name) === "home");
-  });
+  displaced: readonly string[],
+  fixedHome?: string,
+) {
+  const remaining = { ...handoffs };
+  const restore: SectionPatchRef[] = [];
+  for (const [key, owner] of Object.entries(handoffs)) {
+    const ref = refOfKey(key);
+    if (!switchable(themes, ref, SECTION_OFF, SECTION_ON)) {
+      delete remaining[key];
+    } else if (ref.themeName === themeName || displaced.includes(owner)) {
+      if (fixedHome && sectionKeyOf(ref.patchName) === "home") remaining[key] = fixedHome;
+      else restore.push(ref);
+    }
+  }
+  return { remaining, restore };
 }

@@ -835,12 +835,14 @@ describe("ThemesClient", () => {
     };
     const DUO = { ...RELEASE, catalogId: "hooandee-duo", cssLoaderName: "Duo", exclusiveGroup: undefined };
     const CROMO = { ...RELEASE, catalogId: "hooandee-cromo", cssLoaderName: "Cromo", exclusiveGroup: "launcher" };
+    const KEYBOARD = { ...RELEASE, catalogId: "hooandee-neon", cssLoaderName: "Neon", exclusiveGroup: "keyboard" };
     const section = (name: string, value: string) => ({
       name, defaultValue: "Yes", value, options: ["No", "Yes"], type: "checkbox" as const, rawType: "checkbox",
     });
 
     function world(atlasEnabled: boolean) {
       const themes = new Map<string, CssLoaderTheme>([
+        ["Neon", { ...INSTALLED_THEME, id: "Neon", name: "Neon", enabled: false }],
         ["Cromo", { ...INSTALLED_THEME, id: "Cromo", name: "Cromo", enabled: false }],
         ["Duo", { ...INSTALLED_THEME, id: "Duo", name: "Duo", enabled: false, patches: [section("Estilizar el QAM", "Yes")] }],
         ["Gallery", { ...INSTALLED_THEME, id: "Gallery", name: "Gallery", displayName: "Gallery", enabled: true,
@@ -852,7 +854,7 @@ describe("ThemesClient", () => {
       const setEnabled = (name: string, enabled: boolean) => themes.set(name, { ...themes.get(name)!, enabled });
       let stored: Record<string, string> = {};
       const deps = dependencies({
-        publication: { check: vi.fn(async () => ({ status: "published" as const, checkedAt: 1, themes: [ATLAS, GALLERY, DUO, CROMO] })) },
+        publication: { check: vi.fn(async () => ({ status: "published" as const, checkedAt: 1, themes: [ATLAS, GALLERY, DUO, CROMO, KEYBOARD] })) },
         sectionHandoffs: { read: () => stored, write: (next) => { stored = { ...next }; } },
       });
       deps.adapter.inspect = vi.fn(async () => snapshot());
@@ -871,8 +873,45 @@ describe("ThemesClient", () => {
       });
       const value = (theme: string, patch: string) => themes.get(theme)!.patches.find((p) => p.name === patch)!.value;
       const active = () => [...themes.values()].filter(t => t.enabled).map(t => t.name);
-      return { deps, value, active, stored: () => stored };
+      return { deps, value, active, setEnabled, stored: () => stored };
     }
+
+    it("does not give a keyboard the sections of a theme disabled outside Panel", async () => {
+      const { deps, setEnabled, stored } = world(false);
+      const client = new ThemesClient(deps);
+      await client.refresh();
+      await client.refreshPublication();
+      await client.activate(ATLAS.catalogId);
+      setEnabled("Atlas", false);
+      await client.activate(KEYBOARD.catalogId);
+      expect(stored()).toEqual({ "Gallery\u0000Estilizar Inicio": "Atlas" });
+    });
+
+    it("respects the live Home owner after the original owner was disabled outside Panel", async () => {
+      const { deps, setEnabled, value, stored } = world(false);
+      const client = new ThemesClient(deps);
+      await client.refresh();
+      await client.refreshPublication();
+      await client.activate(ATLAS.catalogId);
+      await client.deactivate(GALLERY.catalogId);
+      setEnabled("Atlas", false);
+      await client.activate(DUO.catalogId);
+      await client.activate(GALLERY.catalogId);
+      expect(value("Gallery", "Estilizar Inicio")).toBe("No");
+      expect(stored()).toEqual({ "Gallery\u0000Estilizar Inicio": "Duo" });
+    });
+
+    it("drops a handoff already restored in CSS Loader", async () => {
+      const { deps, stored } = world(false);
+      const client = new ThemesClient(deps);
+      await client.refresh();
+      await client.refreshPublication();
+      await client.activate(ATLAS.catalogId);
+      await client.deactivate(GALLERY.catalogId);
+      await deps.adapter.setPatchValue("Gallery", "Estilizar Inicio", "Yes");
+      await client.activate(GALLERY.catalogId);
+      expect(stored()).not.toHaveProperty("Gallery\u0000Estilizar Inicio");
+    });
 
     it("returns Gallery's Home after Duo replaces Atlas and is turned off", async () => {
       const { deps, value, active, stored } = world(false);
@@ -880,7 +919,10 @@ describe("ThemesClient", () => {
       await client.refresh();
       await client.refreshPublication();
       await client.activate(ATLAS.catalogId);
+      await client.setPatch(ATLAS.catalogId, "Estilizar Ajustes", "Yes");
+      expect(value("Gallery", "Estilizar Ajustes")).toBe("No");
       await client.activate(DUO.catalogId);
+      expect(value("Gallery", "Estilizar Ajustes")).toBe("Yes");
       expect(active()).toEqual(["Duo", "Gallery"]);
       await client.deactivate(GALLERY.catalogId);
       await client.activate(GALLERY.catalogId);

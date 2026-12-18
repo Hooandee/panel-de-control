@@ -1,6 +1,6 @@
 import { beginThemeObservation, type ThemeInstallCheckpoint } from "./themeInteractionJournal";
 import { analyticsConsent, trackProductEvent, type Consent } from "../system/productAnalytics";
-import { ThemeActivationError, ThemeActivator } from "./activation";
+import { ThemeActivationError, ThemeActivator, type ThemeActivationResult } from "./activation";
 import {
   CssLoaderAdapter,
   CssLoaderOperationError,
@@ -81,7 +81,7 @@ export interface ThemesInstaller {
 }
 
 export interface ThemesActivator {
-  activate(themeId: string, catalog: readonly PublishedThemeRelease[]): Promise<CssLoaderSnapshot>;
+  activate(themeId: string, catalog: readonly PublishedThemeRelease[]): Promise<ThemeActivationResult>;
   deactivate(themeId: string, catalog: readonly PublishedThemeRelease[]): Promise<CssLoaderSnapshot>;
   reconcilePendingRecovery?(): Promise<CssLoaderReadySnapshot | null>;
   takeAbandonedRecovery?(): boolean;
@@ -865,19 +865,16 @@ export class ThemesClient {
     return after;
   }
 
-  private async reclaimSections(snapshot: CssLoaderSnapshot, themeName: string): Promise<CssLoaderSnapshot> {
+  private async reclaimSections(
+    { displaced = [], fixedHome, ...snapshot }: ThemeActivationResult, themeName: string,
+  ): Promise<CssLoaderSnapshot> {
     if (snapshot.status !== "ready") return snapshot;
-    const handoffs = { ...this.readHandoffs() };
+    const handoffs = this.readHandoffs();
     if (!Object.keys(handoffs).length) return snapshot;
-    const displaced = new Set(this.current.snapshot.themes.filter(t => t.enabled).map(t => t.name));
-    for (const theme of snapshot.themes) if (theme.enabled) displaced.delete(theme.name);
-    for (const [key, owner] of Object.entries(handoffs)) {
-      if (displaced.has(owner)) handoffs[key] = themeName;
-    }
-    if (displaced.size) this.writeHandoffs(handoffs);
-    const plan = planSectionReclaim(snapshot.themes, handoffs, themeName);
-    const { snapshot: after, applied } = await this.applySectionValues(snapshot, plan, SECTION_ON);
-    this.forgetHandoffs(applied);
+    const { remaining, restore } = planSectionReclaim(snapshot.themes, handoffs, themeName, displaced, fixedHome);
+    const { snapshot: after, applied } = await this.applySectionValues(snapshot, restore, SECTION_ON);
+    for (const ref of applied) delete remaining[sectionHandoffKey(ref)];
+    this.writeHandoffs(remaining);
     return after;
   }
 

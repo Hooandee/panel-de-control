@@ -327,7 +327,14 @@ export function resolveSteamPerformanceStore(): SteamPerformanceStore | null {
     }
 
     // A live Vite store still waiting for limits must not fall through to a stale snapshot.
-    const scoped = findVar?.(isStoreClass);
+    let scoped: unknown;
+    try {
+      scoped = findVar?.(isStoreClass);
+    } catch (error) {
+      recordSteamPerformanceDiagnostic("store", {
+        status: "resolution_failed", source: "vite_scope", error: steamPerformanceError(error),
+      });
+    }
     const store = storeSingleton(scoped ?? findModuleExport(isStoreClass));
     if (store?.msgLimits) {
       recordResolvedStore(scoped ? "vite_scope" : "legacy_snapshot");

@@ -529,7 +529,8 @@ describe("Steam performance runtime", () => {
     expect(readSteamPerformanceProfile(42)).toBe("unknown");
   });
 
-  it("hydrates the store singleton when Steam has not published the global yet", () => {
+  it.each([false, true])("uses the exported singleton when Vite lookup throws: %s", (throws) => {
+    if (throws) decky.findVar.mockImplementation(() => { throw new Error("module getter unavailable"); });
     const hydrated = { msgLimits: { disable_refresh_rate_management: true } };
     class SteamPerfStore {
       static Get() { return hydrated; }
