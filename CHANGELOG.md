@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **upscalers:** avoid LatencyFleX 2 stalls in Monster Hunter: World ([#1848](https://github.com/Hooandee/panel-de-control/issues/1848)) ([a480080](https://github.com/Hooandee/panel-de-control/commit/a480080ea0e49710743eeb7c3874850d6a1c0907))
+
 ## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
 
 ### Español
