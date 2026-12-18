@@ -1081,6 +1081,21 @@ def test_grid_auto_range_edit_applies_while_menu_is_open(Plugin):
     assert p._auto_controller is None
 
 
+def test_game_auto_disable_restores_manual_while_menu_is_open(Plugin):
+    p = Plugin()
+    p._init()
+    p._tdp_profiles.set_levels("game", 5, 8, 12, appid="42")
+    p._tdp_profiles.set_auto_config("game", 40, 5, appid="42")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="42")
+    asyncio.run(p.set_current_game("42"))
+    asyncio.run(p.set_ui_active(True))
+    assert p._tdp_backend._levels == (15, 15, 15)
+
+    asyncio.run(p.set_auto_tdp(False, "game", "42", "42"))
+
+    assert p._tdp_backend._levels == (5, 8, 12)
+
+
 def test_grid_auto_disable_restores_manual_while_menu_is_open(Plugin):
     p = Plugin()
     p._init()
