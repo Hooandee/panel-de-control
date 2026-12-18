@@ -1,7 +1,7 @@
 import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot, CssLoaderTheme } from "./cssLoaderTypes";
 import type { PublishedThemeRelease } from "./remotePublication";
-import { SECTION_OFF, sectionKeyOf } from "./sectionOwnership";
+import { SECTION_OFF, sectionKeyOf, sectionPatches } from "./sectionOwnership";
 import { isKeyboardTheme } from "./state";
 
 // These full launchers ship without a launcher group in the early or legacy catalog.
@@ -9,8 +9,11 @@ const FIXED_HOME_THEMES = new Set(["hooandee-duo", "hooandee-vida", "hooandee-bl
 
 function homeMode(release: PublishedThemeRelease, theme: CssLoaderTheme) {
   if (isKeyboardTheme(release)) return null;
-  if (theme.patches.some((patch) => sectionKeyOf(patch.name) === "home")) return "shared";
-  return release.exclusiveGroup === "launcher" || FIXED_HOME_THEMES.has(release.catalogId) ? "fixed" : null;
+  const sections = sectionPatches(theme);
+  const home = sections.find((patch) => sectionKeyOf(patch.name) === "home");
+  if (home) return home.value === SECTION_OFF ? "off" : "shared";
+  if (release.exclusiveGroup !== "launcher" && !FIXED_HOME_THEMES.has(release.catalogId)) return null;
+  return sections.length ? "fixed" : "exclusive";
 }
 
 export interface ThemeActivationAdapter {
@@ -222,11 +225,10 @@ export class ThemeActivator {
       if (!theme.enabled || theme.name === target.cssLoaderName || !entry) return false;
       if (entry.exclusiveGroup !== undefined && entry.exclusiveGroup === target.exclusiveGroup) return true;
       const currentHome = homeMode(entry, theme);
-      // The runtime can combine disjoint sections only if both themes expose section switches.
-      if (currentHome === "shared" && targetHome === "fixed"
-        && theme.patches.some(p => sectionKeyOf(p.name) === "home" && p.value === SECTION_OFF)
-        && installed.patches.some(p => sectionKeyOf(p.name) !== null)) return false;
-      return currentHome !== null && targetHome !== null && (currentHome === "fixed" || targetHome === "fixed");
+      if (!currentHome || !targetHome) return false;
+      if (currentHome === "exclusive" || targetHome === "exclusive") return true;
+      if (currentHome === "off" || targetHome === "off") return false;
+      return currentHome === "fixed" || targetHome === "fixed";
     });
     const expectedStates = new Map(initialStates);
     conflicts.forEach((conflict) => expectedStates.set(conflict.name, false));

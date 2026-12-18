@@ -20,7 +20,6 @@ import {
   type ThemePublicationClient,
 } from "./remotePublicationClient";
 import {
-  handoffsGivenBy,
   planSectionHandoff,
   planSectionReclaim,
   planSectionRestore,
@@ -867,12 +866,18 @@ export class ThemesClient {
   }
 
   private async reclaimSections(snapshot: CssLoaderSnapshot, themeName: string): Promise<CssLoaderSnapshot> {
-    const handoffs = this.readHandoffs();
-    const given = handoffsGivenBy(handoffs, themeName);
-    if (given.length === 0 || snapshot.status !== "ready") return snapshot;
+    if (snapshot.status !== "ready") return snapshot;
+    const handoffs = { ...this.readHandoffs() };
+    if (!Object.keys(handoffs).length) return snapshot;
+    const displaced = new Set(this.current.snapshot.themes.filter(t => t.enabled).map(t => t.name));
+    for (const theme of snapshot.themes) if (theme.enabled) displaced.delete(theme.name);
+    for (const [key, owner] of Object.entries(handoffs)) {
+      if (displaced.has(owner)) handoffs[key] = themeName;
+    }
+    if (displaced.size) this.writeHandoffs(handoffs);
     const plan = planSectionReclaim(snapshot.themes, handoffs, themeName);
-    const { snapshot: after } = await this.applySectionValues(snapshot, plan, SECTION_ON);
-    this.forgetHandoffs(given);
+    const { snapshot: after, applied } = await this.applySectionValues(snapshot, plan, SECTION_ON);
+    this.forgetHandoffs(applied);
     return after;
   }
 

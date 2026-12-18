@@ -39,6 +39,10 @@ export function sectionKeyOf(patchName: string): string | null {
   return sectionKeysOf(patchName)[0] ?? null;
 }
 
+export function sectionPatches(theme: CssLoaderTheme) {
+  return theme.patches.filter((patch) => sectionKeyOf(patch.name) !== null);
+}
+
 export function sectionHandoffKey({ themeName, patchName }: SectionPatchRef): string {
   return `${themeName}${HANDOFF_SEPARATOR}${patchName}`;
 }
@@ -100,7 +104,7 @@ export function planSectionRestore(
     .filter((ref) => switchable(themes, ref, SECTION_OFF, SECTION_ON));
 }
 
-export function handoffsGivenBy(handoffs: SectionHandoffs, themeName: string): SectionPatchRef[] {
+function handoffsGivenBy(handoffs: SectionHandoffs, themeName: string): SectionPatchRef[] {
   return Object.keys(handoffs).map(refOfKey).filter((ref) => ref.themeName === themeName);
 }
 
@@ -109,5 +113,10 @@ export function planSectionReclaim(
   handoffs: SectionHandoffs,
   themeName: string,
 ): SectionPatchRef[] {
-  return handoffsGivenBy(handoffs, themeName).filter((ref) => switchable(themes, ref, SECTION_OFF, SECTION_ON));
+  return handoffsGivenBy(handoffs, themeName).filter((ref) => {
+    if (!switchable(themes, ref, SECTION_OFF, SECTION_ON)) return false;
+    if (sectionKeyOf(ref.patchName) !== "home") return true;
+    const owner = themes.find(t => t.name === handoffs[sectionHandoffKey(ref)] && t.enabled);
+    return !owner || owner.name === themeName || owner.patches.some(p => sectionKeyOf(p.name) === "home");
+  });
 }

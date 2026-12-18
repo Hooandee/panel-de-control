@@ -833,12 +833,16 @@ describe("ThemesClient", () => {
     const GALLERY: PublishedThemeRelease = {
       ...RELEASE, catalogId: "hooandee-gallery", cssLoaderName: "Gallery", exclusiveGroup: undefined,
     };
+    const DUO = { ...RELEASE, catalogId: "hooandee-duo", cssLoaderName: "Duo", exclusiveGroup: undefined };
+    const CROMO = { ...RELEASE, catalogId: "hooandee-cromo", cssLoaderName: "Cromo", exclusiveGroup: "launcher" };
     const section = (name: string, value: string) => ({
       name, defaultValue: "Yes", value, options: ["No", "Yes"], type: "checkbox" as const, rawType: "checkbox",
     });
 
     function world(atlasEnabled: boolean) {
       const themes = new Map<string, CssLoaderTheme>([
+        ["Cromo", { ...INSTALLED_THEME, id: "Cromo", name: "Cromo", enabled: false }],
+        ["Duo", { ...INSTALLED_THEME, id: "Duo", name: "Duo", enabled: false, patches: [section("Estilizar el QAM", "Yes")] }],
         ["Gallery", { ...INSTALLED_THEME, id: "Gallery", name: "Gallery", displayName: "Gallery", enabled: true,
           patches: [section("Estilizar Inicio", "Yes"), section("Estilizar Ajustes", "Yes")] }],
         ["Atlas", { ...INSTALLED_THEME, id: "Atlas", name: "Atlas", displayName: "Luminous Atlas", enabled: atlasEnabled,
@@ -848,7 +852,7 @@ describe("ThemesClient", () => {
       const setEnabled = (name: string, enabled: boolean) => themes.set(name, { ...themes.get(name)!, enabled });
       let stored: Record<string, string> = {};
       const deps = dependencies({
-        publication: { check: vi.fn(async () => ({ status: "published" as const, checkedAt: 1, themes: [ATLAS, GALLERY] })) },
+        publication: { check: vi.fn(async () => ({ status: "published" as const, checkedAt: 1, themes: [ATLAS, GALLERY, DUO, CROMO] })) },
         sectionHandoffs: { read: () => stored, write: (next) => { stored = { ...next }; } },
       });
       deps.adapter.inspect = vi.fn(async () => snapshot());
@@ -858,11 +862,38 @@ describe("ThemesClient", () => {
         themes.set(themeName, { ...theme, patches: theme.patches.map((p) => p.name === patchName ? { ...p, value } : p) });
         return snapshot();
       });
-      deps.activator.activate = vi.fn(async () => { setEnabled("Atlas", true); return snapshot(); });
-      deps.activator.deactivate = vi.fn(async () => { setEnabled("Atlas", false); return snapshot(); });
+      deps.activator = new ThemeActivator({
+        inspect: deps.adapter.inspect,
+        setThemeState: async (name, enabled) => { setEnabled(name, enabled); return snapshot(); },
+        restoreThemeSnapshot: deps.adapter.restoreThemeSnapshot,
+        hasPendingMutation: () => false,
+        waitForPendingMutation: async () => {},
+      });
       const value = (theme: string, patch: string) => themes.get(theme)!.patches.find((p) => p.name === patch)!.value;
-      return { deps, value, stored: () => stored };
+      const active = () => [...themes.values()].filter(t => t.enabled).map(t => t.name);
+      return { deps, value, active, stored: () => stored };
     }
+
+    it("returns Gallery's Home after Duo replaces Atlas and is turned off", async () => {
+      const { deps, value, active, stored } = world(false);
+      const client = new ThemesClient(deps);
+      await client.refresh();
+      await client.refreshPublication();
+      await client.activate(ATLAS.catalogId);
+      await client.activate(DUO.catalogId);
+      expect(active()).toEqual(["Duo", "Gallery"]);
+      await client.deactivate(GALLERY.catalogId);
+      await client.activate(GALLERY.catalogId);
+      expect(active()).toEqual(["Duo", "Gallery"]);
+      expect(value("Gallery", "Estilizar Inicio")).toBe("No");
+      expect(stored()).toEqual({ "Gallery\u0000Estilizar Inicio": "Duo" });
+      await client.deactivate(DUO.catalogId);
+      expect(value("Gallery", "Estilizar Inicio")).toBe("Yes");
+      expect(stored()).toEqual({});
+      await client.setPatch(GALLERY.catalogId, "Estilizar Inicio", "No");
+      await client.activate(CROMO.catalogId);
+      expect(active()).toEqual(["Cromo"]);
+    });
 
     it("hands overlapping sections to the theme being activated and gives them back on deactivation", async () => {
       const { deps, value, stored } = world(false);

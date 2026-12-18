@@ -10,7 +10,7 @@ import { CssLoaderAdapter } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot, CssLoaderTheme } from "./cssLoaderTypes";
 import type { PublishedThemeRelease } from "./remotePublication";
 
-function release(catalogId: string, cssLoaderName: string): PublishedThemeRelease {
+function release(catalogId: string, cssLoaderName: string, group: string | null = "interface"): PublishedThemeRelease {
   return {
     catalogId,
     cssLoaderName,
@@ -21,7 +21,7 @@ function release(catalogId: string, cssLoaderName: string): PublishedThemeReleas
     tags: [],
     notes: {},
     compatibility: "compatible",
-    exclusiveGroup: "interface",
+    ...(group && { exclusiveGroup: group }),
   };
 }
 
@@ -130,34 +130,12 @@ async function reconcileUntilSettled(activator: ThemeActivator, settle: () => vo
 const CATALOG = [release("example-theme", "Example Theme"), release("second-theme", "Second Theme")];
 
 describe("ThemeActivator", () => {
-  it("keeps Gallery's non-Home sections beside Duo but not a launcher without section switches", async () => {
-    const gallery = release("hooandee-gallery", "Hooandee Gallery");
-    const duo = release("hooandee-duo", "Hooandee Duo");
-    delete gallery.exclusiveGroup;
-    delete duo.exclusiveGroup;
-    const cromo = { ...release("hooandee-cromo", "Hooandee Cromo"), exclusiveGroup: "launcher" };
-    const section = (name: string, value: string) => ({
-      ...themeWithPatch("", true, value).patches[0], name, options: ["Yes", "No"], defaultValue: "Yes",
-    });
-    const adapter = new Adapter([
-      { ...theme(gallery.cssLoaderName, true), patches: [section("Estilizar Inicio", "No"), section("Estilizar Ajustes", "Yes")] },
-      { ...theme(duo.cssLoaderName, false), patches: [section("Estilizar el QAM", "Yes")] },
-      theme(cromo.cssLoaderName, false),
-    ]);
-    const activator = new ThemeActivator(adapter);
-    const catalog = [gallery, duo, cromo];
-    await activator.activate(duo.catalogId, catalog);
-    expect(adapter.themes.map(t => t.enabled)).toEqual([true, true, false]);
-    await activator.activate(cromo.catalogId, catalog);
-    expect(adapter.themes.map(t => t.enabled)).toEqual([false, false, true]);
-  });
+  const cromo = release("hooandee-cromo", "Hooandee Cromo", "launcher");
+  const duo = release("hooandee-duo", "Hooandee Duo", null);
 
   it("switches between Cromo and early Duo without dropping the keyboard or unrelated CSS", async () => {
-    const cromo = { ...release("hooandee-cromo", "Hooandee Cromo"), exclusiveGroup: "launcher" };
-    const duo = release("hooandee-duo", "Hooandee Duo");
-    delete duo.exclusiveGroup;
-    const keyboard = { ...release("hooandee-neon", "Hooandee Neon"), exclusiveGroup: "keyboard" };
-    const addon = { ...release("addon", "Addon"), exclusiveGroup: "sounds" };
+    const keyboard = release("hooandee-neon", "Hooandee Neon", "keyboard");
+    const addon = release("addon", "Addon", "sounds");
     const catalog = [cromo, duo, keyboard, addon];
     const adapter = new Adapter([
       theme(cromo.cssLoaderName, true), theme(duo.cssLoaderName, false),
