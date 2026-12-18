@@ -315,14 +315,15 @@ class FirmwareAttrBackend(TDPBackend):
         # their lock.
         if self._rearm_custom_on_unapplied_writes or self._handoff_profile is not None:
             return False
-        if not targets or self._snapshot_mismatches(
-            surfaces, snapshot, profile, compare_values=False,
-        ):
+        if not targets:
+            return False
+        current, current_profile, missing = self._capture_transaction(surfaces)
+        if missing or current_profile != profile:
             return False
         # 83L3 drops back to its own rails mid-game; they may share a value with the target.
         fallback = self._firmware_fallback_rails
         if fallback and all(
-            fallback.get(rail) is not None and self._read_int(path) == fallback[rail]
+            current[path] == fallback.get(rail)
             for _surface, rail, path in surfaces
         ):
             return True
@@ -330,7 +331,7 @@ class FirmwareAttrBackend(TDPBackend):
             target = targets.get(path)
             if target is None:
                 return False
-            if target != snapshot[path] and self._read_int(path) == target:
+            if target != snapshot[path] and current[path] == target:
                 return False
         return True
 

@@ -109,12 +109,12 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, part
 def test_feature_measurements_are_bounded_and_keep_repeated_changes(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)
-    sample = {"previous": 12, "requested": 15, "observed": 14, "duration_ms": 8}
+    sample = {"previous": 12, "requested": 15, "observed": 14, "duration_ms": 8, "tdp_reason": "stale-generation"}
     asyncio.run(client.deliver([
         ["feature_result", "set_tdp_watts:mismatch", 5, sample],
         ["feature_result", "set_tdp_watts:mismatch", 0, sample],
         ["feature_result", "set_tdp_watts:confirmed", 0,
-         {"previous": True, "observed": 151, "requested": "private", "duration_ms": -1}],
+         {"previous": True, "observed": 151, "requested": "private", "duration_ms": -1, "tdp_reason": "private"}],
         ["feature_result", "set_cpu_boost:enable_confirmed", 0,
          {"requested": True, "previous": False, "observed": 1, "path": "private"}],
         ["feature_result", "set_audio_profile:returned", 0, {"previous": 1, "observed": 3}],

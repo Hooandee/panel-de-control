@@ -4508,13 +4508,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _prepare_steamdeck_ppt(self, command):
-        if not self._steamdeck_ppt_supported():
-            return None
         advanced = "pl3" in command.requested
+        if not self._steamdeck_ppt_supported():
+            if advanced and callable(getattr(self._tdp_backend, "ppt_capability", None)):
+                return "capability_unavailable"
+            return None
         if advanced:
             if getattr(self, "_steamdeck_ppt_recovery_blocked", False):
-                failure = getattr(self, "_steamdeck_ppt_last_failure", None) or {}
-                return failure.get("reason", "recovery_blocked")
+                if (self._settings.get("steamdeck_ppt_previous") is None
+                        or not self._restore_steamdeck_ppt(preserve_ownership=True)):
+                    failure = getattr(self, "_steamdeck_ppt_last_failure", None) or {}
+                    return failure.get("reason", "recovery_blocked")
             if self._settings.get("steamdeck_ppt_previous") is None:
                 snapshot = self._tdp_backend.capture_ppt()
                 if not isinstance(snapshot, dict):
@@ -4529,7 +4533,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     self._save()
                 except Exception as error:  # noqa: BLE001
                     self._settings["steamdeck_ppt_previous"] = None
-                    self._steamdeck_ppt_recovery_blocked = True
+                    # No write occurred. A later request must capture and persist anew.
                     reason = f"snapshot_persist_{type(error).__name__}"
                     self._record_steamdeck_ppt("capture", False, reason)
                     return reason
@@ -7715,7 +7719,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         elif self._current_appid is None:
             await self._apply_tdp_now("auto-ui-floor" if after else "manual-auto-restore")
         else:
-            await self._apply_tdp_now("auto-toggle")
+            await self._apply_tdp_now("manual-auto-restore" if before else "auto-toggle")
         return {"auto_tdp": self._tdp_profiles.auto_tdp(None if scope == "global" else appid)}
 
     async def set_auto_tdp_config(
@@ -8886,7 +8890,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             command.safe_bounds,
             self._observe_tdp_sync(),
         )
-        self._apply_tdp_targets(bounded.target, command.on_ac, command.auto_tdp)
+        if (
+            command.on_ac != read_on_ac()
+            or self._tdp_shutdown
+            or command.generation != self._tdp_generation
+            or command.backend is not self._tdp_backend
+            or not self._tdp_write_authorized()
+            or self._auto_ui_blocks_tdp_write(command.reason)
+        ):
+            return
+        return self._apply_tdp_targets(bounded.target, command.on_ac, command.auto_tdp)
 
     def _execute_tdp_command(self, command):
         if self._capped_ryzenadj_max() is not None and self._tdp_control_on():
@@ -9156,7 +9169,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
             command.on_ac,
             command.auto_tdp,
         )
-        self._apply_within_rejected_live_max(command, probe_live_max, result)
+        retry = self._apply_within_rejected_live_max(command, probe_live_max, result)
+        if retry is not None:
+            # The original request was rejected even if the bounded retry succeeded.
+            result = TdpResult(
+                result.requested_w, retry.applied_w, False,
+                f"{result.detail}; bounded retry: {'ok' if retry.ok else retry.detail}",
+                result.failure_kind,
+            )
         after = self._observe_tdp_sync()
         if command.generation != self._tdp_generation:
             return TdpResult(
@@ -9206,6 +9226,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             result.applied_w,
             result.ok,
             result.detail,
+            failure_kind=getattr(result, "failure_kind", None),
         )
 
     async def _apply_tdp_now(
@@ -15957,8 +15978,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     @staticmethod
     def _apply_result(res) -> dict:
-        return {"requested_w": res.requested_w, "applied_w": res.applied_w,
-                "ok": res.ok, "detail": res.detail}
+        response = {"requested_w": res.requested_w, "applied_w": res.applied_w,
+                    "ok": res.ok, "detail": res.detail}
+        if getattr(res, "failure_kind", None):
+            response["failure_kind"] = res.failure_kind
+        return response
 
     async def set_tdp_watts(
         self, watts: int, scope: str, appid=None,

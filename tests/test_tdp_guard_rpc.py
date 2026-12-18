@@ -2788,10 +2788,8 @@ def test_profile_change_outside_a_game_still_restores_the_rails(plugin):
     assert len(backend.writes) == 2
 
 
-def test_legion_firmware_cap_rejection_applies_live_max_and_holds(
-    plugin,
-    monkeypatch,
-):
+@pytest.fixture
+def legion_cap_writes(plugin, monkeypatch):
     import main as main_module
 
     monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": True)
@@ -2816,9 +2814,42 @@ def test_legion_firmware_cap_rejection_applies_live_max_and_holds(
         return original_set_levels(pl1, pl2, pl3, ac)
 
     monkeypatch.setattr(backend, "set_levels", reject_above_live_max)
+    return writes
 
+
+@pytest.mark.parametrize("change", ["generation", "unplug", "shutdown"])
+def test_legion_cap_rejection_skips_stale_retry(plugin, monkeypatch, legion_cap_writes, change):
+    import main as main_module
+
+    backend = plugin._tdp_backend
+    observe = backend.observe
+
+    def observe_during_retry():
+        reading = observe()
+        if legion_cap_writes:
+            monkeypatch.setattr(backend, "observe", observe)
+            if change == "generation":
+                plugin._advance_tdp_generation()
+            elif change == "unplug":
+                monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": False)
+            else:
+                plugin._begin_tdp_shutdown()
+        return reading
+
+    monkeypatch.setattr(backend, "observe", observe_during_retry)
     plugin._execute_tdp_command(plugin._capture_tdp_command("manual"))
 
+    assert legion_cap_writes == [(25, 25, 25)]
+
+
+def test_legion_firmware_cap_rejection_applies_live_max_and_holds(plugin, legion_cap_writes):
+    backend = plugin._tdp_backend
+    writes = legion_cap_writes
+
+    result = plugin._execute_tdp_command(plugin._capture_tdp_command("manual"))
+
+    assert not result.ok and result.failure_kind == "live_max_rejected"
+    assert (result.requested_w, result.applied_w) == (25, 15)
     assert writes == [(25, 25, 25), (15, 25, 25)]
     assert backend._levels["pl1"] == 15
     assert (plugin._tdp_status, plugin._tdp_reason) == (

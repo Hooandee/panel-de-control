@@ -223,6 +223,73 @@ describe("useTdp game context", () => {
     expect(mocks.setTdpWatts).not.toHaveBeenCalled();
   });
 
+  it("keeps the last slider intent while a slow firmware write is in flight", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    for (const watts of [15, 16, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    expect(mocks.setTdpWatts).toHaveBeenCalledTimes(1);
+    expect(result.current.tdp?.global_watts).toBe(17);
+    finish();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([15, 17]);
+  });
+
+  it("delivers an already debounced edit on close without refreshing the closed panel", async () => {
+    const { result, unmount } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    for (const watts of [15, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    unmount();
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([15, 17]);
+    expect(mocks.getTdpState).not.toHaveBeenCalled();
+  });
+
+  it("does not reactivate custom boost after selecting stable", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onSetLevels(1, 2));
+    act(() => result.current.onSetMode("estable"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(mocks.setTdpLevels).not.toHaveBeenCalled();
+  });
+
+  it("preserves both edits when switching between global and game before debounce", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(17));
+    act(() => result.current.onScope("game"));
+    act(() => result.current.onWatts(12));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(mocks.setTdpWatts.mock.calls).toEqual([[17, "global", null, "100"], [12, "game", "100", "100"]]);
+  });
+
+  it("shows the game profile created by editing inherited Auto settings", async () => {
+    mocks.setAutoTdpConfig.mockResolvedValueOnce({
+      ...TDP_STATE, follows_global: false, has_game_profile: true,
+      auto_config: { ...TDP_STATE.auto_config, target_fps: 57 },
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("game"));
+    act(() => result.current.onAutoTargetFps(57));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(result.current.tdp).toMatchObject({
+      follows_global: false, has_game_profile: true, auto_config: { target_fps: 57 },
+    });
+  });
+
   it("switches views without writing profiles and routes explicit edits to the chosen scope", async () => {
     const { result } = renderHook(() => useTdp());
     await settle();

@@ -339,6 +339,9 @@ class SteamDeckHwmonBackend(TDPBackend):
                 False, requested, {}, {"attempted": False, "ok": None},
                 "surface_missing",
             )
+        _, reason = self._surface_capability(surface)
+        if reason == "contradictory_labels":
+            return PptApplyResult(False, requested, {}, {"attempted": False, "ok": None}, reason)
         current = self._read_pair(surface)
         if current is None:
             return PptApplyResult(
