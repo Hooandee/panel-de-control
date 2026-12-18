@@ -9175,7 +9175,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             result = TdpResult(
                 result.requested_w, retry.applied_w, False,
                 f"{result.detail}; bounded retry: {'ok' if retry.ok else retry.detail}",
-                result.failure_kind,
+                result.failure_kind if retry.ok else "bounded_retry_failed",
             )
         after = self._observe_tdp_sync()
         if command.generation != self._tdp_generation:
@@ -9184,6 +9184,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 result.applied_w,
                 False,
                 "stale-generation",
+                failure_kind=getattr(result, "failure_kind", None),
             )
         outcome = after_apply(
             targets,
