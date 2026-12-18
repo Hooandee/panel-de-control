@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
+
+### Español
+
+* He mejorado los registros de diagnóstico para que sea más fácil saber qué pasó antes de un fallo.
+
+### English
+
+* I’ve improved the diagnostic logs to make it easier to see what happened before an error.
+
+### Italiano
+
+* Ho migliorato i registri di diagnostica per rendere più facile capire cosa è successo prima di un errore.
+
+### Deutsch
+
+* Ich habe die Diagnoseprotokolle verbessert, damit sich leichter nachvollziehen lässt, was vor einem Fehler passiert ist.
+
+### Português (Brasil)
+
+* Melhorei os registros de diagnóstico para facilitar a identificação do que aconteceu antes de uma falha.
+
+### Français
+
+* J’ai amélioré les journaux de diagnostic pour mieux comprendre ce qui s’est passé avant une erreur.
+
 ## [0.113.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.112.0...panel-de-control-v0.113.0) (2026-12-17)
 
 ### Español
