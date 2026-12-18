@@ -35,6 +35,7 @@ _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
 _MHW_INI = "OptiScaler/plugins/MHW-FSR.ini"
 _MHW_OVERRIDES = {"QualityOverrides.QualityRatioOverrideEnabled": "false", "Sharpness.OverrideSharpness": "false", "CAS.Enabled": "false"}
+_MHW_LATENCY = "fakenvapi.LowLatencyOutput"
 _MHW_PRESETS = {"native": "NativeAA", "quality": "Quality", "balanced": "Balanced", "performance": "Performance"}
 _RESHADE_RUNTIME = ("ReShade.log",)
 
@@ -2101,9 +2102,12 @@ class UpscalerService:
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in settings}
         mhw_seed = None
-        if (mhw and "mhw-fsr" in (previous.get("recipe_dependencies") or ())
-                and previous.get("target") == str(target) and (target / _MHW_INI).exists()):
-            mhw_seed = _mhw_settings(target / _MHW_INI, choice)
+        if mhw and "mhw-fsr" in (previous.get("recipe_dependencies") or ()) and previous.get("target") == str(target):
+            if (target / _MHW_INI).exists():
+                mhw_seed = _mhw_settings(target / _MHW_INI, choice)
+            output = ini.read(_small_text(target / "OptiScaler.ini"), _MHW_LATENCY)
+            if output and output.isascii() and output.isdecimal():
+                edited = {**edited, _MHW_LATENCY: output}
         helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
         hudless_before = previous.get("helix_hudless_before")
         live_hudless = None
@@ -2243,7 +2247,7 @@ class UpscalerService:
         else:
             entry.pop("image_settings", None)
         if mhw:
-            overrides.update(_MHW_OVERRIDES)
+            _apply_mhw_overrides(overrides, base_ini)
         components_error = None
         if not unlocker:
             recipe_verbs = skyrim.proton_dependencies(target) if skyrim_upscaling else auto_recipes.verbs(automatic)
@@ -4926,12 +4930,21 @@ def _mhw_settings(path: Path, choice: dict) -> str:
     })
 
 
+def _apply_mhw_overrides(changes: dict, text: str) -> None:
+    changes.update(_MHW_OVERRIDES)
+    # Auto selects LatencyFleX 2, which stalls MHW for ~217 ms on repeated context resets.
+    # Use the limiter-only backend unless the player picked a specific output.
+    output = changes.get(_MHW_LATENCY, ini.read(text, _MHW_LATENCY))
+    if output is None or output.lower() == "auto":
+        changes[_MHW_LATENCY] = "7"
+
+
 def _write_options(path: Path, text: str, changes: dict, mhw_choice: dict | None) -> None:
     plugin = path.parent / _MHW_INI
     if mhw_choice:
         if plugin.parent.is_symlink() or plugin.parent.parent.is_symlink():
             raise UpscalerError("broken")
-        changes.update(_MHW_OVERRIDES)
+        _apply_mhw_overrides(changes, text)
     settings = _mhw_settings(plugin, mhw_choice) if mhw_choice else None
     path.write_text(ini.apply(text, changes), encoding="utf-8")
     if settings is not None:
