@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
+
+
+### Features
+
+* **themes:** group game details separately in theme settings ([#1879](https://github.com/Hooandee/panel-de-control/issues/1879)) ([13b8363](https://github.com/Hooandee/panel-de-control/commit/13b836301b928430fc1ecdd5a0684659a83897a5))
+
 ## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
 
 ### Español
