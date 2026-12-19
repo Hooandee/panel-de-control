@@ -1061,6 +1061,7 @@ export const ptBR: Record<string, string> = {
   "themes.update.confirm.ok": "Atualizar",
   "themes.patches.empty": "Este tema não publica configurações personalizáveis do CSS Loader.",
   "themes.group.appearance": "Aparência",
+  "themes.group.gameDetails": "Detalhes do jogo",
   "themes.group.grid": "Grade",
   "themes.group.animations": "Animações",
   "themes.group.performance": "Desempenho",

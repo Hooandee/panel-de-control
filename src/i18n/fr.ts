@@ -1061,6 +1061,7 @@ export const fr: Record<string, string> = {
   "themes.update.confirm.ok": "Mettre à jour",
   "themes.patches.empty": "Ce thème ne propose aucun réglage modifiable dans CSS Loader.",
   "themes.group.appearance": "Apparence",
+  "themes.group.gameDetails": "Détails du jeu",
   "themes.group.grid": "Grille",
   "themes.group.animations": "Animations",
   "themes.group.performance": "Performances",
