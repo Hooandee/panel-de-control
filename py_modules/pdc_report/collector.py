@@ -235,6 +235,10 @@ _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # Hooandee themes write their own diagnostics as `[Duo] home-hidden reason path=/x` (PDC-VB97). Only the event name
 # and short, plain tokens leave the device; anything else on the line is dropped.
 _THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_LOOP_MENU = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
+    r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
+)
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
@@ -461,7 +465,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = _THEME_LAUNCH.search(raw_line) or _THEME_LINE.search(raw_line)
+            match = _THEME_LAUNCH.search(raw_line) or _LOOP_MENU.search(raw_line) or _THEME_LINE.search(raw_line)
             if not match:
                 continue
             tokens = [
