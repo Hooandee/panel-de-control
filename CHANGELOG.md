@@ -2,10 +2,29 @@
 
 ## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
 
+### Español
 
-### Features
+* En los temas que te dejan elegir qué aparece en la ficha de cada juego, ahora encontrarás todas esas opciones juntas en Detalles del juego.
 
-* **themes:** group game details separately in theme settings ([#1879](https://github.com/Hooandee/panel-de-control/issues/1879)) ([13b8363](https://github.com/Hooandee/panel-de-control/commit/13b836301b928430fc1ecdd5a0684659a83897a5))
+### English
+
+* In themes that let you choose what appears on each game page, you’ll now find all those settings together under Game details.
+
+### Italiano
+
+* Nei temi che ti permettono di scegliere cosa mostrare nella scheda di ogni gioco, ora trovi tutte le opzioni riunite in Dettagli del gioco.
+
+### Deutsch
+
+* Bei Themes, in denen du die Spielseite anpassen kannst, findest du jetzt alle Anzeigeoptionen dafür unter Spieldetails.
+
+### Português (Brasil)
+
+* Nos temas que permitem escolher o que aparece na página de cada jogo, agora você encontra todas essas opções em Detalhes do jogo.
+
+### Français
+
+* Dans les thèmes qui te laissent choisir ce qui apparaît sur la fiche de chaque jeu, tu retrouveras désormais toutes ces options dans Détails du jeu.
 
 ## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
 
