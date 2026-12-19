@@ -1061,6 +1061,7 @@ export const de: Record<string, string> = {
   "themes.update.confirm.ok": "Aktualisieren",
   "themes.patches.empty": "Dieses Theme bietet keine konfigurierbaren Einstellungen in CSS Loader.",
   "themes.group.appearance": "Darstellung",
+  "themes.group.gameDetails": "Spieldetails",
   "themes.group.grid": "Raster",
   "themes.group.animations": "Animationen",
   "themes.group.performance": "Leistung",
