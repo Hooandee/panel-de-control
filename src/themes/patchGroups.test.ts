@@ -9,6 +9,17 @@ function patch(name: string): CssLoaderPatch {
 }
 
 describe("groupThemePatches", () => {
+  it("separates game details from appearance and section ownership", () => {
+    const groups = groupThemePatches([
+      patch("Ficha: logo"), patch("Color de acento"), patch("Estilizar detalles del juego"), patch("Ficha: HLTB"),
+    ], "hooandee-cromo");
+    expect(groups).toEqual([
+      { id: "appearance", patches: [patch("Color de acento")] },
+      { id: "gameDetails", patches: [patch("Ficha: logo"), patch("Ficha: HLTB")] },
+      { id: "sections", patches: [patch("Estilizar detalles del juego")] },
+    ]);
+  });
+
   it("organizes known controls and keeps unmatched controls visible", () => {
     const groups = groupThemePatches([
       patch("Cover grid columns"),
