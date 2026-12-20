@@ -179,6 +179,12 @@ By default, the soundtrack follows the jingle. If there’s no soundtrack, the t
 plays without changing your background. You can also play just the jingle once or on repeat. To add other Cocoon packs,
 paste their GitHub links under **More settings**.
 
+On Decky, **Full tracks from YouTube** downloads one song per game for offline playback after
+the jingle. Download on selection, for installed games and non-Steam shortcuts, for your whole
+library or just for games you choose. **Choose games and manage downloads** lets you search
+for a different song or remove downloads. The first search installs yt-dlp and Deno (about 140 MB).
+Songs use up to 500 MB. If YouTube fails, Ambient still uses the other sources.
+
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for
 Panel while keeping your images and settings.
 

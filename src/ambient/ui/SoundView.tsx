@@ -12,6 +12,7 @@ import { GAME_AUDIO_SOURCES } from "../core/gameAudio";
 import { levelsForBalance, mixBalance } from "../core/mixBalance";
 import { trackSource } from "../steam/player";
 import { JinglePacks, JingleSettings } from "./Jingles";
+import { Soundtracks } from "./Soundtracks";
 import { NowPlaying } from "./NowPlaying";
 import { Button, Caption, ChoiceRow, Hint, ToggleRow, CornerPicker, MoreSettings, SliderRow, Tile, TileStrip, ValueRow, cardStyle } from "./primitives";
 import { openMediaLibrary } from "./StationsModal";
@@ -140,6 +141,7 @@ export const SoundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRuntime 
           />
           <Hint>{t(`ambient.game.audio.${settings.background.gameAudio}.desc`)}</Hint>
           {showJingles && <JingleSettings background={settings.background} runtime={runtime} statuses={snapshot.jingleStatus} />}
+          {showJingles && <Soundtracks background={settings.background} runtime={runtime} />}
         </>
       )}
       <ChoiceRow

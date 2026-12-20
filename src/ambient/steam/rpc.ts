@@ -14,6 +14,14 @@ export interface JinglePackStatus {
 export const checkJinglePack = callable<[string], JinglePackStatus>("check_ambient_jingle_pack");
 export const refreshJinglePacks = callable<[], JinglePackStatus[]>("refresh_ambient_jingle_packs");
 export const getGameJingle = callable<[string, string, boolean], Jingle | null>("get_ambient_game_jingle");
+export type SoundtrackStatus = {
+  files: Record<string, number>; current: string; pending: number; failed: string[]; limit: number; error: string;
+};
+export const getSoundtrack = callable<[string, string], { url: string | null; pending: boolean }>("get_ambient_soundtrack");
+export const syncSoundtracks = callable<[[string, string][], boolean], void>("sync_ambient_soundtracks");
+export const soundtrackStatus = callable<[], SoundtrackStatus>("ambient_soundtrack_status");
+export const setSoundtrack = callable<[string, string | null], SoundtrackStatus>("set_ambient_soundtrack");
+export const searchSoundtracks = callable<[string], { id: string; title: string }[]>("search_ambient_soundtracks");
 
 export interface CollectionEntry {
   id: string;

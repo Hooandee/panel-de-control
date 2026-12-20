@@ -118,6 +118,45 @@ class AmbientRpc:
             return {"trailer": None, "theme": None}
         return await self._ambient_call(lambda s: s.game_media(appid, name[:120], store=store is not False), pool="lookup")
 
+    async def get_ambient_soundtrack(self, appid: str, name: str) -> dict:
+        def lookup(s: AmbientService):
+            if not isinstance(appid, str) or not s.soundtrack_mode():
+                return {"url": None, "pending": False}
+            url = s.soundtrack(appid, name)
+            return {"url": url, "pending": not url and s.soundtracks.pending(appid)}
+        return await self._ambient_call(lookup)
+
+    async def sync_ambient_soundtracks(self, games: list, paused: bool) -> None:
+        def sync(s: AmbientService):
+            mode = s.soundtrack_mode()
+            if not mode:
+                s.soundtracks.stop()
+                return
+            ordered = {}
+            if isinstance(games, list) and mode != "focus":
+                for item in games:
+                    if isinstance(item, list) and len(item) == 2 and isinstance(item[0], str):
+                        ordered[item[0]] = item[1]
+            s.soundtracks.sync(ordered, paused is not False)
+        await self._ambient_call(sync)
+
+    async def ambient_soundtrack_status(self) -> dict:
+        return await self._ambient_call(lambda s: s.soundtracks.status())
+
+    async def set_ambient_soundtrack(self, appid: str, video: Optional[str]) -> dict:
+        def change(s: AmbientService):
+            if video and s.soundtrack_mode():
+                s.soundtracks.enqueue(appid, appid, video)
+            elif video is None:
+                s.soundtracks.remove(appid)
+            return s.soundtracks.status()
+        return await self._ambient_call(change)
+
+    async def search_ambient_soundtracks(self, query: str) -> list:
+        if not isinstance(query, str) or not query.strip():
+            return []
+        return await self._ambient_call(lambda s: s.soundtracks.search(query[:120]) if s.soundtrack_mode() else [], pool="network")
+
     async def get_ambient_game_jingle(self, appid: str, name: str, store: bool = True) -> Optional[dict[str, Any]]:
         if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
             return None

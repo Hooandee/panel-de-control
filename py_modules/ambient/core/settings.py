@@ -57,6 +57,8 @@ DEFAULTS: dict[str, Any] = {
         "gameAudio": "auto",
         "jinglePacks": normalize_packs(None),
         "jingleEnd": "soundtrack",
+        "soundtracks": "off",
+        "soundtrackIds": [],
         "lowBatteryPercent": 20,
         "optimizeVideos": True,
         "videoQuality": "fluid",
@@ -127,6 +129,10 @@ def _normalize_background(out: dict[str, Any], raw: dict[str, Any]) -> None:
     _enum(out, raw, "gameArt", GAME_ART_MODES)
     _enum(out, raw, "gameAudio", GAME_AUDIO_SOURCES)
     _enum(out, raw, "jingleEnd", JINGLE_ENDS)
+    _enum(out, raw, "soundtracks", ("off", "focus", "installed", "all", "selected"))
+    ids = raw.get("soundtrackIds")
+    if isinstance(ids, list):
+        out["soundtrackIds"] = _unique([i for i in ids if isinstance(i, str) and _APPID.fullmatch(i)])[:5000]
     out["jinglePacks"] = normalize_packs(raw.get("jinglePacks"))
     collections = raw.get("collections")
     if isinstance(collections, list):

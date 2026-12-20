@@ -28,10 +28,23 @@ export interface GameSelection {
   media: GameMedia;
   jingle: Jingle | null;
   themeState?: "pending" | "ready";
+  download?: string | null;
 }
 
 /** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
+
+async function optionalLookup<T>(lookup: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      lookup,
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1200); }),
+    ]);
+  } catch {
+    return null;
+  } finally { clearTimeout(timer); }
+}
 
 export class GameMediaDirector {
   private selected: string | null = null;
@@ -40,6 +53,7 @@ export class GameMediaDirector {
   private generation = 0;
   private packs = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private downloadTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly cache = new Map<string, Promise<GameMedia>>();
 
   constructor(
@@ -48,6 +62,7 @@ export class GameMediaDirector {
     private readonly neighbors: () => string[] = () => [],
     private readonly onRequest: (appid: string) => void = () => undefined,
     private readonly jingle?: (appid: string) => Promise<Jingle | null>,
+    private readonly download?: (appid: string) => Promise<{ url: string | null; pending: boolean }>,
   ) {}
 
   select(appid: string | null, packs = ""): void {
@@ -64,6 +79,7 @@ export class GameMediaDirector {
     this.generation++;
     this.resolved = null;
     this.selected = appid;
+    this.cancelDownloadCheck();
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (this.settled) {
@@ -93,6 +109,7 @@ export class GameMediaDirector {
   }
 
   dispose(): void {
+    this.cancelDownloadCheck();
     this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -101,8 +118,37 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
-  requestTheme(selection: GameSelection): void {
+  requestTheme(selection: GameSelection, downloads = false): void {
     if (selection.themeState) return;
+    selection.themeState = "pending";
+    if (downloads && this.download) void this.checkDownload(selection, 0);
+    else this.requestPreview(selection);
+  }
+
+  private cancelDownloadCheck(): void {
+    if (this.downloadTimer !== null) clearTimeout(this.downloadTimer);
+    this.downloadTimer = null;
+  }
+
+  private async checkDownload(selection: GameSelection, attempt: number): Promise<void> {
+    if (!this.download) return;
+    const result = await optionalLookup(this.download(selection.appid));
+    if (selection !== this.settled) return;
+    if (result?.url) {
+      selection.download = result.url;
+      selection.themeState = "ready";
+      this.onChange();
+      return;
+    }
+    if (!attempt) this.requestPreview(selection);
+    if (result?.pending && attempt < 60) {
+      this.downloadTimer = setTimeout(() => void this.checkDownload(selection, attempt + 1), 2500);
+    }
+  }
+
+  requestPreview(selection: GameSelection): void {
+    this.cancelDownloadCheck();
+    selection.download = null;
     selection.themeState = "pending";
     void this.mediaFor(selection.appid, "theme").then(({ theme }) => {
       if (selection !== this.settled) return;
@@ -133,7 +179,7 @@ export class GameMediaDirector {
       try { this.onRequest(appid); } catch {}
     }
     const pending = this.mediaFor(appid, "trailer");
-    const jingle = this.packs && this.jingle ? await this.jingle(appid).catch(() => null) : null;
+    const jingle = this.packs && this.jingle ? await optionalLookup(this.jingle(appid)) : null;
     if (generation !== this.generation) return;
     this.settled ??= { appid, jingle, media: { trailer: null, theme: null } };
     this.settled.jingle = jingle;

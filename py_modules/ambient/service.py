@@ -34,6 +34,7 @@ from .core.m3u import is_channel_list, parse_m3u
 from .core.media_types import media_kind
 from .core.path_guard import resolve_list, resolve_servable
 from .adapters.jingle_repos import JingleCatalog
+from .adapters.soundtracks import Soundtracks
 from .core.settings import default_settings, normalize_settings
 
 FolderScope = Literal["background", "music", "library"]
@@ -50,7 +51,7 @@ DISCOVER_TTL_SEC = 600
 PLAYLIST_TTL_SEC = 6 * 3600
 DISCOVER_CACHE_SIZE = 64
 _log = logging.getLogger(__name__)
-_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art", "jingle"}
+_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art", "jingle", "soundtrack"}
 
 
 _GAME_MEDIA_TTL_S = 7 * 24 * 3600
@@ -69,6 +70,7 @@ class AmbientService:
         self._game_media: Optional[dict[str, Any]] = None
         self._cache_dir = cache_dir
         self.jingles = JingleCatalog(os.path.join(cache_dir, "jingles"))
+        self.soundtracks = Soundtracks(cache_dir, home, self.record_event)
         self._cache_index_path = os.path.join(cache_dir, "index.json")
         self._home = home
         self._generated = GeneratedCache(cache_dir)
@@ -97,6 +99,7 @@ class AmbientService:
 
     def close(self) -> None:
         self._closed = True
+        self.soundtracks.stop()
         self._cancel.set()
         self.stop_share()
         with self._server_lock:
@@ -154,7 +157,7 @@ class AmbientService:
             threading.Thread(target=lan_firewall.close_port, args=rule, name="ambient-share-firewall", daemon=True).start()
 
     def cancel_jobs(self) -> None:
-        """Stops a running optimization (e.g. a game started); later jobs start fresh."""
+        self.soundtracks.stop(resume=True)
         self._cancel.set()
         self._cancel = threading.Event()
 
@@ -186,6 +189,8 @@ class AmbientService:
                 self._save_game_sources(retained)
             atomic_json_save(self._settings_path, normalized)
             self._settings = normalized
+            if not self.soundtrack_mode():
+                self.soundtracks.stop()
             self._game_sources = sources
             if retained != sources:
                 try:
@@ -554,6 +559,8 @@ class AmbientService:
     def _serve_path(self, media_id: str) -> Optional[str]:
         """What the media server sends: scaled theme pictures are made here, on the server's client thread.
         When a copy cannot be made the original goes out instead, so a stale URL still shows the picture."""
+        if media_id.startswith("ost:"):
+            return self.soundtracks.path(media_id[4:])
         if not media_id.startswith("sized:"):
             return self._resolve(media_id)
         _, bucket_text, ref = media_id.split(":", 2)
@@ -598,6 +605,20 @@ class AmbientService:
         if not self._ensure_server():
             return None
         return self._server.stream_url(url)
+
+    def soundtrack_mode(self) -> str:
+        bg = self._settings["background"]
+        return bg["soundtracks"] if bg["gameThemes"] and bg["gameAudio"] != "trailerOnly" and bg["soundtracks"] != "off" else ""
+
+    def soundtrack(self, appid: str, name: str) -> Optional[str]:
+        mode = self.soundtrack_mode()
+        if not mode or not isinstance(appid, str):
+            return None
+        if self.soundtracks.path(appid):
+            return self._server.url_for(f"ost:{appid}") if self._ensure_server() else None
+        if mode == "focus":
+            self.soundtracks.enqueue(appid, name, first=True)
+        return None
 
     def jingle_packs(self, active_only: bool = True) -> list[str]:
         with self._lock:
@@ -1006,6 +1027,7 @@ class AmbientService:
             "backgroundEnabled": settings["background"]["enabled"],
             "selectedBackgroundCount": len(settings["background"]["selectedRefs"]),
             "gameThemes": settings["background"]["gameThemes"],
+            "soundtracks": settings["background"]["soundtracks"],
             "gameTrailers": settings["background"]["gameTrailers"],
             "gameAudio": settings["background"]["gameAudio"],
             "musicEnabled": settings["music"]["enabled"],

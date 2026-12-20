@@ -1,9 +1,23 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { artCandidates, gameHero, installedGameAppIds, isStoreApp, libraryHeroUrl, neighborAppIdsIn, selectedAppIdFromHero, selectedAppIdIn } from "./librarySources";
+import { artCandidates, gameHero, installedGameAppIds, isStoreApp, libraryHeroUrl, neighborAppIdsIn, selectedAppIdFromHero, selectedAppIdIn, soundtrackGames } from "./librarySources";
 
 describe("library sources", () => {
+  it("includes shortcuts and games beyond the art carousel limit, excluding tools and remote installs", () => {
+    const allApps = [
+      ...Array.from({ length: 65 }, (_, i) => ({ appid: i + 1, display_name: "Game", app_type: 1, installed: true })),
+      { appid: 98, display_name: "Tool", app_type: 4, installed: true },
+      { appid: 99, display_name: "Stream", app_type: 1, installed: true, local_per_client_data: { installed: false } },
+      { appid: 4100000000, display_name: "ROM", app_type: 1073741824 },
+    ];
+    Object.assign(globalThis, { collectionStore: { allAppsCollection: { allApps } } });
+    const games = soundtrackGames();
+    expect(games).toHaveLength(67);
+    const installed = games.filter((game) => game.installed);
+    expect(installed).toHaveLength(66);
+    expect(installed[65].id).toBe("4100000000");
+  });
   afterEach(() => {
     delete (globalThis as { collectionStore?: unknown }).collectionStore;
     delete (globalThis as { appStore?: unknown }).appStore;
@@ -78,6 +92,8 @@ describe("library sources", () => {
     expect(selectedAppIdIn(home)).toBeNull();
     home.querySelector(".gpfocus")!.innerHTML = '<img src="https://steamloopback.host/customimages/3141592653p.png">';
     expect(selectedAppIdIn(home)).toBe("3141592653");
+    home.innerHTML = '<div role="listitem" data-id="3815056865"><div class="gpfocus">Pokémon Blue</div></div>';
+    expect(selectedAppIdIn(home)).toBe("3815056865");
   });
 
   it("a carousel hidden under a theme's own Home selects nothing", () => {

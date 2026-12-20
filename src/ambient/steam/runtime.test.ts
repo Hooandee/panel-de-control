@@ -9,6 +9,8 @@ import type { AmbientSettings } from "../core/types";
 import type { GameMedia } from "./gameMedia";
 
 const rpcMock = vi.hoisted(() => ({
+  getSoundtrack: vi.fn(async (): Promise<{ url: string | null; pending: boolean }> => ({ url: null, pending: false })),
+  syncSoundtracks: vi.fn(async () => undefined),
   refreshJinglePacks: vi.fn(async () => []),
   getGameJingle: vi.fn(async (): Promise<import("./gameMedia").Jingle | null> => null),
   getAmbientState: vi.fn(),
@@ -1145,6 +1147,35 @@ describe("AmbientRuntime", () => {
       root.removeAttribute("data-pdc-xmb-active");
     }
   });
+
+  it("uses a download completed during a jingle and recovers with iTunes if it cannot play", async () => {
+    const configured = settings();
+    Object.assign(configured.background, { gameThemes: true, soundtracks: "focus", jingleEnd: "soundtrack" });
+    document.body.innerHTML = '<div class="h-BasicHome"><div class="h-RecentGamesContainer"><img src="/assets/413150/library_hero_blur.jpg"></div></div>';
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getGameJingle.mockResolvedValueOnce({ url: "https://audio.test/clip.ogg", game: "Demo", creator: "", pack: "a/b", tier: "exact" });
+    rpcMock.getSoundtrack.mockResolvedValueOnce({ url: null, pending: true })
+      .mockResolvedValueOnce({ url: "http://127.0.0.1:1234/song.m4a", pending: false });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: null, theme: { url: "https://audio.test/preview.m4a", title: "", artist: "" } });
+    const played: HTMLAudioElement[] = [];
+    vi.stubGlobal("Audio", function () {
+      const audio = document.createElement("audio");
+      vi.spyOn(audio, "play").mockImplementation(async () => { played.push(audio); });
+      vi.spyOn(audio, "load").mockImplementation(() => undefined);
+      return audio;
+    });
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.waitFor(() => expect(played[0]?.src).toContain("clip.ogg"), { timeout: 3500 });
+      await vi.waitFor(() => expect(rpcMock.getSoundtrack).toHaveBeenCalledTimes(2), { timeout: 3500 });
+      expect(played).toHaveLength(1);
+      played[0].dispatchEvent(new Event("ended"));
+      await vi.waitFor(() => expect(played[1]?.src).toContain("song.m4a"));
+      played[1].dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(played[2]?.src).toContain("preview.m4a"));
+    } finally { runtime.stop(); }
+  }, 9000);
 
   it.each([false, true])("plays trailer audio without a background when the soundtrack is missing (clip=%s)", async (clip) => {
     const configured = settings();

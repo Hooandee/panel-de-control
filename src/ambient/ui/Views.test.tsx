@@ -15,6 +15,7 @@ vi.mock("@decky/ui", () => ({
 vi.mock("../steam/rpc", () => ({
   COMMUNITY_PACK: "Flapperultra02/Cocoon-Community-Jingles",
   checkJinglePack: vi.fn(),
+  soundtrackStatus: vi.fn(async () => ({ files: {}, current: "", pending: 0, failed: [] })),
 }));
 vi.mock("../../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../steam/runtime", () => ({ gameName: (id: string) => id, favoriteToStation: (favorite: unknown) => favorite }));
@@ -28,6 +29,7 @@ vi.mock("./NowPlaying", () => ({
 vi.mock("./primitives", () => ({
   Button: ({ label, onActivate, disabled }: any) => <button disabled={disabled} onClick={onActivate}>{label}</button>,
   Caption: ({ children }: any) => <div>{children}</div>,
+  Row: ({ title, onActivate }: any) => <button onClick={onActivate}>{title}</button>,
   Hint: ({ children }: any) => <span>{children}</span>,
   ChoiceRow: ({ label }: any) => <div>{label}</div>,
   ValueRow: ({ label, options, value, onChange }: any) => (
@@ -129,6 +131,27 @@ function soundFixture() {
   vi.mocked(props.runtime.updateSettings).mockImplementation(async (change) => { state.settings = change(state.settings); });
   return props;
 }
+
+it("opts into downloads on focus and lets the user include a shortcut without changing jingles", async () => {
+  const props = soundFixture();
+  const state = props.snapshot.state!;
+  vi.stubGlobal("collectionStore", { allAppsCollection: { allApps: [
+    { appid: 3815056865, app_type: 1073741824, display_name: "Pokémon Blue" },
+  ] } });
+  try {
+    const { rerender } = render(<SoundView {...props} />);
+    expect(screen.queryByLabelText("ambient.ost.mode")).toBeNull();
+    fireEvent.click(screen.getByLabelText("ambient.ost.title"));
+    rerender(<SoundView {...props} />);
+    expect(screen.getByLabelText<HTMLSelectElement>("ambient.ost.mode").value).toBe("focus");
+    fireEvent.change(screen.getByLabelText("ambient.ost.mode"), { target: { value: "selected" } });
+    rerender(<SoundView {...props} />);
+    fireEvent.click(await screen.findByText("Pokémon Blue"));
+    fireEvent.click(screen.getByLabelText("ambient.ost.auto"));
+    expect(state.settings.background).toMatchObject({ soundtracks: "selected", soundtrackIds: ["3815056865"] });
+    expect(screen.getByLabelText<HTMLInputElement>("ambient.jingles.community").checked).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it("only offers jingles when game music can play and defaults to continuing with the soundtrack", () => {
   const props = soundFixture();

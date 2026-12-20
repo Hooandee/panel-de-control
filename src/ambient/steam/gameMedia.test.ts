@@ -8,6 +8,17 @@ describe("GameMediaDirector", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("does not hold the trailer or the preview behind stalled optional sources", async () => {
+    const stalled = () => new Promise<never>(() => undefined);
+    const director = new GameMediaDirector(async () => MEDIA, () => undefined, undefined, undefined, stalled, stalled);
+    director.select("1", "demo/pack");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 1500);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    director.requestTheme(director.current()!, true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(director.current()?.themeState).toBe("ready");
+  });
+
   it("waits for the selection to settle and drops answers for games already left", async () => {
     const lookup = vi.fn(async () => MEDIA);
     const seen: (string | undefined)[] = [];

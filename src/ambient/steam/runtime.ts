@@ -14,7 +14,7 @@ import type { AmbientSettings, ClaimOwner, MediaKind, Channel, PlaylistContents,
 import { AudioLoaderBridge } from "./audioLoader";
 import { BackgroundLayer } from "./backgroundLayer";
 import { GameMediaDirector, ThemeAudio, type GameSelection } from "./gameMedia";
-import { gameHero, installedGameAppIds, isStoreApp, legacyThemeSelection, neighborAppIdsIn, selectedAppIdIn } from "./librarySources";
+import { gameHero, installedGameAppIds, isStoreApp, legacyThemeSelection, neighborAppIdsIn, selectedAppIdIn, soundtrackGames } from "./librarySources";
 import { linkKind, linkName } from "../core/linkName";
 import { isLiveEmbed, parseEmbedStream } from "../core/streams";
 import { parseYouTube } from "../core/youtube";
@@ -176,6 +176,7 @@ export class AmbientRuntime {
       })).catch(() => undefined);
     },
     (appid) => rpc.getGameJingle(appid, gameName(appid), isStoreApp(appid)),
+    (appid) => rpc.getSoundtrack(appid, gameName(appid)),
   );
   private refreshKey = "";
   private nextRefresh = 0;
@@ -347,6 +348,8 @@ export class AmbientRuntime {
     const gameVolumeTimer = setInterval(() => this.syncGameVolume(), GAME_VOLUME_TICK_MS);
     const selectionTimer = setInterval(() => this.watchSelection(), SELECTION_TICK_MS);
     const cacheTimer = setInterval(() => void this.reconcileCache(), CACHE_RECONCILE_MS);
+    const songsTimer = setInterval(() => this.syncSoundtracks(true), 120000);
+    this.cleanups.push(() => clearInterval(songsTimer));
     let lastTick = Date.now();
     const resumeTimer = setInterval(() => {
       const now = Date.now();
@@ -406,6 +409,7 @@ export class AmbientRuntime {
     this.librarySession = null;
     this.savePosition();
     this.gameMedia.dispose();
+    if (this.downloadMode()) void rpc.syncSoundtracks([], true).catch(() => undefined);
     this.trailerAudio.dispose();
     this.themeAudio.stop();
     for (const cleanup of this.cleanups.splice(0)) cleanup();
@@ -455,6 +459,7 @@ export class AmbientRuntime {
       if (this.stopped) return;
       this.rotation = createRotation(state.settings.background.order);
       this.patch({ state, scan, ready: true, error: this.noSpace.size ? "no_space" : null });
+      this.syncSoundtracks();
       this.backendRetries = 0;
       await this.rebuildItems();
       this.checkSignals();
@@ -925,10 +930,11 @@ export class AmbientRuntime {
     const showTrailer = wantsTrailers && owns;
     const source = settings.background.gameAudio;
     const clip = this.gamePhase === "initial" ? wanted?.jingle : null;
-    const theme = clip?.url ?? wanted?.media.theme?.url;
+    const downloads = !!this.downloadMode();
+    const theme = clip?.url ?? (downloads ? wanted?.download : null) ?? wanted?.media.theme?.url;
     const waitForTrailer = source === "trailerFirst" && this.gameMedia.pending();
     const choose = (available: boolean) => pickGameAudio(source, {
-      theme: !!wanted && !waitForTrailer && this.gamePhase !== "trailer" && (!!theme || wanted.themeState !== "ready"),
+      theme: !!wanted && !waitForTrailer && (this.gamePhase !== "trailer" || !!wanted.download) && (!!theme || wanted.themeState !== "ready"),
       trailer: !!wanted && available,
     });
     let pick = choose(!!trailer && (showTrailer || !this.trailerAudioFailed));
@@ -941,7 +947,7 @@ export class AmbientRuntime {
       });
       if (!shownTrailer) pick = choose(!!page && !this.trailerAudioFailed);
     }
-    if (pick === "theme" && wanted && (!clip || (settings.background.jingleEnd ?? "soundtrack") === "soundtrack")) this.gameMedia.requestTheme(wanted);
+    if (pick === "theme" && wanted && (!clip || (settings.background.jingleEnd ?? "soundtrack") === "soundtrack")) this.gameMedia.requestTheme(wanted, downloads);
     this.trailerSound = pick === "trailer";
     if (this.trailerSound && trailer && !shownTrailer) {
       this.trailerAudio.volume = settings.music.volume;
@@ -1050,7 +1056,9 @@ export class AmbientRuntime {
           void this.render();
         },
       } : undefined, (failed) => {
-        if (failed) this.gamePhase = "trailer";
+        const current = this.gameMedia.current();
+        if (failed && current?.download === url) this.gameMedia.requestPreview(current);
+        else if (failed) this.gamePhase = "trailer";
         else if (jingle) void rpc.recordAmbientEvent("jingle", `playing:${jingle.tier}`).catch(() => undefined);
         void this.render();
       });
@@ -1225,10 +1233,25 @@ export class AmbientRuntime {
     else if (!settings.music.enabled) this.audioLoader.restore();
   }
 
+  private downloadMode() {
+    const bg = this.settings()?.background;
+    return bg?.gameThemes && bg.gameAudio !== "trailerOnly" && bg.soundtracks !== "off" ? bg.soundtracks : undefined;
+  }
+
+  private syncSoundtracks(periodic = false): void {
+    const mode = this.downloadMode();
+    if (!mode || (periodic && (mode === "focus" || this.inGame))) return;
+    const ids = new Set(this.settings()?.background.soundtrackIds);
+    const games = this.inGame || mode === "focus" ? [] : soundtrackGames().filter((g) =>
+      mode === "all" || (mode === "installed" ? g.installed : ids.has(g.id)));
+    void rpc.syncSoundtracks(games.map((g) => [g.id, g.name]), this.inGame).catch(() => undefined);
+  }
+
   private onGame(inGame: boolean): void {
     this.inGame = inGame;
     this.patch({ inGame });
     if (inGame) void rpc.cancelAmbientJobs().catch(() => undefined);
+    else this.syncSoundtracks();
     this.applyGamePlan();
     void this.render();
   }
@@ -1657,6 +1680,7 @@ export class AmbientRuntime {
   async updateSettings(change: (settings: AmbientSettings) => AmbientSettings): Promise<void> {
     const state = this.snapshot.state;
     if (!state) return;
+    const previousMode = this.downloadMode();
     const next = change(state.settings);
     this.patch({ state: { ...state, settings: next } });
     const levels = (m: AmbientSettings["music"]) => `${m.inGameMediaLevel}/${m.inGameGameLevel}`;
@@ -1667,10 +1691,17 @@ export class AmbientRuntime {
     try {
       const saved = await save;
       const latest = this.snapshot.state;
-      if (latest && sequence === this.saveSequence) this.patch({ state: { ...latest, settings: saved }, error: null });
+      if (latest && sequence === this.saveSequence) {
+        this.patch({ state: { ...latest, settings: saved }, error: null });
+        if (previousMode !== this.downloadMode() || next.background.soundtrackIds !== state.settings.background.soundtrackIds) {
+          this.syncSoundtracks();
+          this.gameMedia.select(null);
+        }
+      }
     } catch {
       if (sequence === this.saveSequence && (next.background.jinglePacks !== state.settings.background.jinglePacks ||
-        next.background.jingleEnd !== state.settings.background.jingleEnd)) {
+        next.background.jingleEnd !== state.settings.background.jingleEnd || previousMode !== this.downloadMode() ||
+        next.background.soundtrackIds !== state.settings.background.soundtrackIds)) {
         this.patch({ state });
       }
       this.patch({ error: "save_failed" });

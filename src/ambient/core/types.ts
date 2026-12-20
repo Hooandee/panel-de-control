@@ -49,6 +49,8 @@ export interface AmbientSettings {
     gameAudio: GameAudioSource;
     jinglePacks?: JinglePack[];
     jingleEnd?: JingleEnd;
+    soundtracks?: "off" | "focus" | "installed" | "all" | "selected";
+    soundtrackIds?: string[];
     lowBatteryPercent: number;
     optimizeVideos: boolean;
     videoQuality: VideoQuality;

@@ -1,4 +1,5 @@
 interface Overview {
+  installed?: boolean;
   appid?: number;
   app_type?: number;
   local_per_client_data?: { installed?: boolean };
@@ -8,6 +9,20 @@ interface Overview {
 
 const APP_TYPE_GAME = 1;
 const MAX_GAMES = 60;
+
+export function soundtrackGames() {
+  try {
+    const store = (globalThis as unknown as { collectionStore?: { allAppsCollection?: { allApps?: Overview[] } } }).collectionStore;
+    return (store?.allAppsCollection?.allApps ?? []).flatMap((app) => {
+      const shortcut = app.app_type === 1073741824;
+      if ((!shortcut && app.app_type !== APP_TYPE_GAME && app.app_type !== 8) || !app.appid || !app.display_name?.trim()) return [];
+      return [{ id: String(app.appid >>> 0), name: app.display_name.trim(), last: app.rt_last_time_played ?? 0,
+        installed: shortcut || (app.local_per_client_data?.installed ?? app.installed ?? false) }];
+    }).sort((a, b) => b.last - a.last);
+  } catch {
+    return [];
+  }
+}
 
 /** Installed Steam games whose hero art Steam already caches locally (no network, no fan-art). */
 export function installedGameAppIds(): number[] {
@@ -145,7 +160,7 @@ export function gameHero(appid: number | string): { url: string; source: HeroSou
   return artCandidates(appid, "hero")[0];
 }
 
-const APP_ART = /\/(?:assets|customimages)\/(\d+)(?:[_/.p])/;
+const APP_ART = /\/(?:assets|customimages|clientassets\/libraryhero)\/(\d+)(?:[_/.p])/;
 
 /** The game a piece of Steam art belongs to (store assets, or a non-Steam shortcut's custom art). */
 export function selectedAppIdFromHero(src: string | null | undefined): string | null {
@@ -184,6 +199,9 @@ export function selectedAppIdIn(container: Element | null): string | null {
   if (!container?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
   const focused = container.querySelector(".gpfocus");
   if (focused) {
+    const tile = focused.closest('[role="listitem"]');
+    const id = tile && container.contains(tile) ? tile.getAttribute("data-id") : null;
+    if (id && /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 0xffffffff) return id;
     for (const img of Array.from(focused.querySelectorAll("img"))) {
       const appid = selectedAppIdFromHero(img.getAttribute("src"));
       if (appid) return appid;
