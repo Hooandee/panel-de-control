@@ -129,27 +129,29 @@ def choose_downstream(
     return pick_downstream(short_sinks_text, our_name)
 
 
-def _link_reaches(pw_link_text, source, target):
+def _link_targets(pw_link_text, source):
     in_source = False
-    found = False
+    targets = set()
     for line in (pw_link_text or "").splitlines():
         if line[:1] not in (" ", "\t"):
             in_source = line.strip().rsplit(":", 1)[0] == source
         elif in_source:
             peer = line.strip()
             if peer.startswith("|->") or peer.startswith("|<-"):
-                peer = peer[3:].strip().rsplit(":", 1)[0]
-                if peer != target:
-                    return False
-                found = True
-    return found
+                targets.add(peer[3:].strip().rsplit(":", 1)[0])
+    return targets
+
+
+def _link_reaches(pw_link_text, source, target):
+    return _link_targets(pw_link_text, source) == {target}
 
 
 def _linked_downstream(pw_link_text, source, candidates):
-    for candidate in candidates:
-        if _link_reaches(pw_link_text, source, candidate):
-            return candidate
-    return None
+    targets = _link_targets(pw_link_text, source)
+    if len(targets) != 1:
+        return None
+    target = targets.pop()
+    return target if target in candidates else None
 
 
 def _configured_default_sink(pw_metadata_text):
@@ -925,11 +927,12 @@ class PipeWireEq:
     def _link_misdirected(self, downstream):
         links = self._runner(["pw-link", "-l"])
         source = f"effect_output.{_SINK}"
-        if _link_reaches(links, source, downstream):
+        wrong = _link_targets(links, source) - {downstream}
+        if not wrong:
             return False
         sinks = self._runner(["pactl", "list", "short", "sinks"])
         candidates = [name for name, _ in _sink_candidates(sinks, self._label)]
-        return downstream in candidates and _linked_downstream(links, source, candidates) is not None
+        return downstream in candidates and bool(wrong.intersection(candidates))
 
     def _sink_absent_confirmed(self, sink):
         for delay in _CONFIRM_DELAYS:
@@ -1311,11 +1314,13 @@ class PipeWireEq:
                 state = self._route_state()
         applied = (list(gains), bass, loudness)
         request = (tuple(gains), bass, bool(loudness), downstream)
+        # A recovered link clears the retry state before the next activation.
+        bypassed = self._retry_recovery == "link" and current_default == downstream
         if self._retry_blocked(request, downstream):
             return False
         # During bypass the user controls the downstream, not our inactive EQ.
         if (
-            self._retry_recovery == "link" and current_default == downstream
+            bypassed
             and state and state["phase"] == "prepared" and state["sink"] == downstream
         ):
             volumes = self._sink_volume_pcts(downstream)

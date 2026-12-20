@@ -1645,8 +1645,8 @@ def test_default_confirmation_failure_has_one_finite_retry_budget(tmp_path):
     assert eq.apply_diagnostics()["reason"] == "default_sink_retry_exhausted"
 
 
-@pytest.mark.parametrize("recovers", [True, False])
-def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers):
+@pytest.mark.parametrize("recovers,split", [(True, False), (False, False), (True, True)])
+def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
     fake = _FakeRunner("81%")
     speaker = "alsa_output.pci-0000_c3_00.6.HiFi__Speaker__sink"
     fake._default = "GO S EQ"
@@ -1665,6 +1665,8 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers):
         result = fake(argv, timeout)
         if argv == restart and (not recovers or fake.calls.count(restart) == 1):
             fake._link_target = speaker
+        if split and argv == ["pw-link", "-l"] and fake._link_target == speaker:
+            result += "effect_output.pdc_eq:output_FR\n  |-> GO S EQ:playback_FR\n"
         return result
 
     eq._runner = run
@@ -1683,6 +1685,13 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers):
     assert fake._default == ("Legion Go S EQ" if recovers else "GO S EQ")
     if not recovers:
         assert eq.apply_diagnostics()["reason"] == "target_link_retry_exhausted"
+        fake._volume_channels["GO S EQ"] = ("17%", "17%")
+        fake._mutes["GO S EQ"] = False
+        fake._link_target = "GO S EQ"
+        assert eq.ensure_sink(gains)
+        assert eq.eq_volume() == "17%"
+        assert not fake._mutes[fake._default]
+        assert fake.calls.count(restart) == 2
 
 
 def test_link_readback_failure_does_not_restart_same_config_repeatedly(tmp_path):
