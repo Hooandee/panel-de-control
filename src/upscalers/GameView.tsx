@@ -943,7 +943,7 @@ export const GameView: FC<{
             </span>
           )}
           {detail.launcher && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`up.launcher.${detail.launcher}`)}</span>}
-          {detail.shortcut && !detail.native && (
+          {detail.shortcut && !detail.native && !recomp && (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <span style={{ flex: 1 }}>
                 {detail.identity?.steam_appid

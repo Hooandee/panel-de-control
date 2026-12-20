@@ -28,7 +28,9 @@ export function MhguRecomp({ appid, mod, disabled, onDetail }: {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Quality>("quality" in mod ? mod.quality : "native");
+  const [picked, setPicked] = useState<Quality>(
+    // The port ships at native resolution; FSR 4 earns its keep from Quality down.
+    "quality" in mod && (mod.state !== "off" || mod.quality !== "native") ? mod.quality : "quality");
   if (mod.state === "linux_build" || mod.state === "no_game_files") return null;
   const on = mod.state !== "off";
 
