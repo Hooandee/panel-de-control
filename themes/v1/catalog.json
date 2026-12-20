@@ -173,7 +173,7 @@
       "schemaVersion": 1,
       "catalogId": "hooandee-loop",
       "cssLoaderName": "Hooandee Loop",
-      "version": "0.1.8",
+      "version": "0.2.0",
       "displayName": {
         "es": "Loop",
         "en": "Loop",
@@ -187,20 +187,20 @@
       "author": "Hooandee",
       "tags": [],
       "artifact": {
-        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.1.8/theme.zip",
-        "size": 59536,
-        "sha256": "82dddcdfab6fb6e990b1e1109520addef3b320d0fa701f3431b6a311d068b6f7"
+        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.2.0/theme.zip",
+        "size": 64951,
+        "sha256": "d3081a9492ee29f0b0e727c35f8d99bd489ac591d2da37c0c45b3c3945c5d4a8"
       },
       "minimumVersions": {
-        "panel": "0.97.0",
+        "panel": "0.106.0",
         "cssLoader": "2.1.2",
         "cssLoaderBackend": 9
       },
       "exclusiveGroup": "launcher",
       "notes": {
-        "es": "Funciona en la beta de Steam (Steam Preview), además de en la versión estable. Para la beta necesitas Panel de Control 0.106.0 o posterior y, en Linux, Decky 4.",
-        "en": "Works on the Steam beta (Steam Preview) as well as on the stable client. The beta needs Panel de Control 0.106.0 or later and, on Linux, Decky 4.",
-        "it": "Funziona con la beta di Steam (Steam Preview), oltre che con la versione stabile. Per la beta servono Panel de Control 0.106.0 o successivo e, su Linux, Decky 4."
+        "es": "Las portadas animadas se reproducen al seleccionarlas. Puedes ver el fondo completo, ocultar HowLongToBeat, intercambiar A y X y mostrar los detalles solo al pulsar A. Start vuelve a abrir el menú del juego. Necesitas Panel de Control 0.106.0 o posterior. En Linux con el nuevo cliente de Steam, usa Decky 4.",
+        "en": "Animated covers play when selected. You can show the full background, hide HowLongToBeat, swap A and X and reveal details only when you press A. Start opens the game menu again. Requires Panel de Control 0.106.0 or later. On Linux with the new Steam client, use Decky 4.",
+        "it": "Le copertine animate si muovono quando le selezioni. Puoi mostrare lo sfondo intero, nascondere HowLongToBeat, scambiare A e X e mostrare i dettagli solo premendo A. Start riapre il menu del gioco. Richiede Panel de Control 0.106.0 o successivo. Su Linux con il nuovo client di Steam usa Decky 4."
       }
     },
     {
