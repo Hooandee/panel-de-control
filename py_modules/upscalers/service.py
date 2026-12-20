@@ -445,6 +445,7 @@ class UpscalerService:
             "builds": catalog.describe(self.gpu, self.device),
             "cached": [a.id for a in catalog.ASSETS.values() if self.cache.ready(a)],
             "installs": installs,
+            "mhgu_recomp": [appid for appid, entry in self.state["games"].items() if entry.get("mhgu_recomp")],
             "engines": self._engine_summaries(),
             "job": self.job(),
             "helixsr": {"downloaded": self.helix.ready()},
@@ -1197,6 +1198,8 @@ class UpscalerService:
                          for key, solution in solutions.items()}
             if not install or (install.get("engine") or "optiscaler") == "optiscaler":
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
+        mhgu = mhgu_recomp.status(installed)
+        self._mhgu_mark(appid, mhgu)
         return {
             **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
             "solution": selected, "solutions": solutions,
@@ -1227,7 +1230,7 @@ class UpscalerService:
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
             "eclipse": self.eclipse.status(installed),
-            "mhgu_recomp": mhgu_recomp.status(installed),
+            "mhgu_recomp": mhgu,
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1334,10 +1337,13 @@ class UpscalerService:
             installed = self._find(appid)
             if mhgu_recomp.folder(installed) is None:
                 raise UpscalerError("not_installed")
-            if quality is None:
-                mhgu_recomp.disable(installed, self.proc)
-            else:
-                mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc)
+            try:
+                if quality is None:
+                    mhgu_recomp.disable(installed, self.proc)
+                else:
+                    mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc)
+            finally:
+                self._mhgu_mark(appid, mhgu_recomp.status(installed))
         except mhgu_recomp.RecompError as error:
             if error.code == "game_running":
                 raise UpscalerError("game_running") from None
@@ -1348,6 +1354,17 @@ class UpscalerService:
             with self._lock:
                 self._mhgu_busy = False
         return self.game(appid)
+
+    def _mhgu_mark(self, appid: str, current: dict | None) -> None:
+        """The in-game pill finds the port among Panel's installs without reading shortcuts on every overview."""
+        on = bool(current and current["state"] in ("active", "changed"))
+        entry = self.state["games"].get(appid) or {}
+        if on != bool(entry.get("mhgu_recomp")):
+            if on:
+                self._game_state(appid)["mhgu_recomp"] = True
+            else:
+                entry.pop("mhgu_recomp", None)
+            self._save()
 
     def _sparking_settings(self, installed, active):
         entry = self._game_state(installed.appid)
@@ -4048,6 +4065,9 @@ class UpscalerService:
                 reader = logread.sparking_live if appid == eclipse.DBSZ else logread.dlss_iv_live
                 if observed := reader(game.root, since):
                     return observed
+        if (self.state["games"].get(appid) or {}).get("mhgu_recomp"):
+            if observed := mhgu_recomp.live(self._find(appid)):
+                return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):
             return {"result": "not_patched"}

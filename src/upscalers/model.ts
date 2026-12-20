@@ -5,6 +5,8 @@ import type { BuildInfo, FgAddonRoute, FgRoute, HistoryEntry, Quality, ScalerFal
 const OVERRIDES = "WINEDLLOVERRIDES";
 
 export const QUALITIES: Quality[] = ["native", "quality", "balanced", "performance"];
+/** What Panel installs in MHGU Recomp: the port names it nowhere in its own menu. */
+export const MHGU_FSR4 = "FSR 4.1.2";
 export const QUALITY_RATIO: Record<Quality, number> = { native: 1.0, quality: 1.5, balanced: 1.7, performance: 2.0, ultra: 3.0 };
 
 export function defaultChoice(preferred: string, fg: "on" | "off" = "off"): UpscalerChoice {

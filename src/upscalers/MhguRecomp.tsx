@@ -2,11 +2,9 @@ import { useState } from "react";
 import { setMhguRecomp } from "../api";
 import { useI18n } from "../i18n";
 import { upscalerErrorCode } from "./errorCode";
-import { QUALITIES } from "./model";
+import { MHGU_FSR4, QUALITIES } from "./model";
 import { Label, ListCard, ListRow, Note, SegmentRow } from "./parts";
 import type { GameDetail, MhguRecompWindows, Quality } from "./types";
-
-export const MHGU_FSR4 = "FSR 4.1.2";
 
 /** Status line of the game card: title, caption and tone from what the port logged. */
 export function mhguStatusLine(mod: MhguRecompWindows, t: (key: string, params?: Record<string, string | number>) => string):

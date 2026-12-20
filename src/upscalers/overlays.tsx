@@ -17,7 +17,7 @@ import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
 import { makoName } from "./makoName";
-import { badgeLabel, fallbackLine } from "./model";
+import { MHGU_FSR4, badgeLabel, fallbackLine } from "./model";
 import type { ScalerFallback, UpscalersOverview } from "./types";
 
 export type InGameMode = "off" | "start" | "always";
@@ -97,6 +97,9 @@ function applyOverview(overview: UpscalersOverview): void {
     const fsrProfile = build?.engine === "optiscaler" && build.family === "fsr"
       ? label.full.slice(PROVIDER_NAMES.fsr.length).trimStart() : undefined;
     next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, fsrProfile, fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
+  }
+  for (const appid of overview.mhgu_recomp ?? []) {
+    next[appid] ??= { label: MHGU_FSR4, short: MHGU_FSR4, state: "active", build: "mhgu-fsr4", engine: "mhgu", fg: false, fgRoute: null, modFg: null, fallback: null };
   }
   installs = next;
   makoLabels = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) =>
@@ -659,7 +662,7 @@ export const InGameBadge: FC = () => {
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
   const observedVersion = live?.provider_confidence === "log_provider" ? live.provider_version : null;
   const sparking = live?.provider_source === "dbsz_log";
-  const observedScaler = sparking || live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log"
+  const observedScaler = sparking || live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log" || live?.provider_source === "mhgu_log"
     || (badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log");
   const observedProvider = observedScaler && observedName
     ? [observedName, observedVersion, observedVersion && live.provider_model].filter(Boolean).join(" ")

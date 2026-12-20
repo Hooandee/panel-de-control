@@ -1612,7 +1612,7 @@ export const getUpscalerLive = callable<[appid: string], {
   provider_family?: "fsr" | "dlss" | "xess" | "dittosr" | null;
   provider_name?: "FSR" | "DLSS" | "XeSS" | "DittoSR" | null;
   provider_version?: string | null; provider_model?: string | null;
-  provider_source?: "optiscaler_log" | "dlss_iv_log" | "dbsz_log" | "dittosr_log" | "unavailable";
+  provider_source?: "optiscaler_log" | "dlss_iv_log" | "dbsz_log" | "dittosr_log" | "mhgu_log" | "unavailable";
   provider_confidence?: "log_provider" | "family_only" | "unknown";
 }>("get_upscaler_live");
 export interface LsfgProfile { name: string; multiplier: 2 | 3 | 4 | 5 | 6; flow_scale: number; flow_manual?: boolean; manual_scale?: number | null; performance: boolean }

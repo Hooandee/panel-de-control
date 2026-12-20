@@ -45,6 +45,7 @@ QUALITIES = {"native": "NativeAA", "quality": "Quality", "balanced": "Balanced",
              "ultra": "UltraPerformance"}
 _INI_KEYS = ("Upscaler.FSR", "Upscaler.Method", "Upscaler.FSRQuality")
 _MAX_LOG = 2 * 1024 * 1024
+_CONTEXT = re.compile(r"context (\d+)x(\d+) -> (\d+)x(\d+)")
 _MODEL = re.compile(r"\[pdc-gpuinfo\] .*?: family (0x[0-9a-f]+) revision (0x[0-9a-f]+), (.+)$")
 
 
@@ -149,6 +150,8 @@ def verdict(root: Path, since: float = 0.0) -> dict:
             result["model"] = model.group(3).strip()
         if "[fsr4]" not in line:
             continue
+        if context := _CONTEXT.search(line):
+            result["resolution"] = {"render": [int(context[1]), int(context[2])], "output": [int(context[3]), int(context[4])]}
         if "FSR is Off" in line:
             result["state"] = "fsr_off"
         elif "offers no FSR 4" in line:
@@ -190,6 +193,26 @@ def status(installed) -> dict | None:
         # Panel never changes the port while it runs, so the log is always from a start after the last change.
         result["verdict"] = verdict(root, float(receipt.get("at") or 0))
     return result
+
+
+def live(installed) -> dict | None:
+    """The in-game pill's reading: what the port's log says it upscales with right now."""
+    current = status(installed)
+    if not current or current["state"] not in ("active", "changed"):
+        return None
+    seen = current.get("verdict") or {}
+    state = seen.get("state")
+    if state == "active":
+        model = next((name for name in ("Lite", "INT8", "FP8") if name in (seen.get("model") or "")), None)
+        provider = {"provider_version": seen.get("version") or "4", "provider_model": model}
+    elif state == "fsr3":
+        provider = {"provider_version": "3.1", "provider_model": None}
+    else:
+        return {"result": "not_run", "resolution": None, "fg": None, "fg_toggle": False}
+    return {"result": "active", "resolution": seen.get("resolution"), "resolution_source": "log",
+            "fg": None, "fg_toggle": False, "fallback": None,
+            "provider_family": "fsr", "provider_name": "FSR", **provider,
+            "provider_source": "mhgu_log", "provider_confidence": "log_provider"}
 
 
 def _write_text(path: Path, text: str) -> None:

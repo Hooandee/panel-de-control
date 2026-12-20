@@ -83,6 +83,8 @@ export interface AutoRepairAttempt {
 }
 
 export interface UpscalersOverview {
+  /** Games where Panel switched MHGU Recomp to FSR 4: the port has no OptiScaler install. */
+  mhgu_recomp?: string[];
   gpu: string;
   xemfg_available?: boolean;
   device?: string;

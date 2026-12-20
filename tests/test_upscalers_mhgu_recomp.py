@@ -155,3 +155,20 @@ def test_the_linux_build_is_told_apart(tmp_path):
     game = Installed("123", "MHGU Recomp", tmp_path, 4, None, shortcut=True, native=True)
     assert mhgu_recomp.status(game) == {"state": "linux_build"}
     assert mhgu_recomp.folder(game) is None
+
+
+def test_the_pill_names_what_the_port_logged(port):
+    root, game, cache, proc = port
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    (root / "log.txt").write_text(
+        "[fsr4] starting (port 0.23.2)\n"
+        "[pdc-gpuinfo] AMD Ryzen Z1 Extreme (RADV PHOENIX) (device 0x15bf): family 0x96 revision 0x1, FSR 4 Lite (RDNA 3 APU)\n"
+        "[fsr4] FSR 4.1.2 context 1280x720 -> 1920x1080 created in 32 ms\n"
+        "[fsr4] first FSR 4.1.2 dispatch recorded\n")
+
+    seen = mhgu_recomp.live(game)
+    assert (seen["provider_version"], seen["provider_model"]) == ("4.1.2", "Lite")
+    assert seen["resolution"] == {"render": [1280, 720], "output": [1920, 1080]}
+
+    (root / "log.txt").write_text("[fsr4] starting (port 0.23.2)\n[fsr4] this loader offers no FSR 4 (4.x) upscaler on this GPU\n")
+    assert mhgu_recomp.live(game)["provider_version"] == "3.1"
