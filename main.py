@@ -12011,6 +12011,36 @@ class Plugin(AmbientRpc, HudV2Rpc):
         reading = primary.get(getattr(backend, "primary_rail", "pl1"))
         return reading.applied_w if reading is not None else None
 
+    def _hud_v2_framegen(self, app: int) -> dict | None:
+        """The frame generator Panel runs in the focused game, for the HUD's multiplier and base FPS pieces.
+
+        Mako reports what its running process applies; lsfg-vk only has the saved profile. Never creates the upscaler
+        service: without it there is no Panel frame generation to describe. Cached for 2 s per game."""
+        cached = getattr(self, "_hud_v2_framegen_cache", None)
+        now = time.monotonic()
+        if cached and cached[0] == app and now - cached[1] < 2:
+            return cached[2]
+        result = None
+        service = getattr(self, "_upscaler_service", None)
+        if service is not None and app:
+            try:
+                runtime = service.mako_runtime(str(app))
+                applied = runtime.get("applied") or {}
+                if runtime.get("observed") and runtime.get("active") and applied.get("frame_generation_enabled"):
+                    model = applied.get("frame_generation_model")
+                    lsfg = applied.get("lsfg_model")
+                    name = "MAKO FG" if model == "mako-fg" else "LSFG 4.0" if lsfg == "lsfg-4.0" else "LSFG 3.1"
+                    multiplier = applied.get("multiplier")
+                    result = {"model": name, "multiplier": int(multiplier)} if type(multiplier) in (int, float) else None
+                else:
+                    profile = (service.lsfg.status().get("profiles") or {}).get(str(app))
+                    if isinstance(profile, dict) and type(profile.get("multiplier")) is int:
+                        result = {"model": "LSFG 3.1", "multiplier": profile["multiplier"]}
+            except Exception:  # noqa: BLE001 — the HUD draws a dash rather than failing its whole snapshot
+                result = None
+        self._hud_v2_framegen_cache = (app, now, result)
+        return result
+
     def _hud_v2_tdp_capable(self) -> bool:
         return bool(self._tdp_supported())
 
