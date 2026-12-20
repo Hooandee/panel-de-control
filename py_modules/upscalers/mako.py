@@ -454,7 +454,7 @@ class Mako:
         key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True), version)
         seen_key, seen, at = self._lsfg4_seen
         # A negative answer is kept briefly: Steam rewrites the DLL in place while downloading Lossless Scaling 3.3, and
-        # an inspection of the half-written file must not outlive it (seen on a Deck LCD, 2026-12-20).
+        # an inspection of the half-written file must not outlive it.
         if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return dict(seen)
         result = self._inspect_lsfg4(dll, cli, self.home)
@@ -465,7 +465,7 @@ class Mako:
     @staticmethod
     def _inspect_lsfg4(dll, cli, home):
         """LSFG 4.0 translates its model with Proton's libvkd3d-shader, which MAKO finds from the user's Steam library:
-        with root's HOME it reports the model missing (seen on a Deck LCD with Lossless Scaling 3.3)."""
+        with root's HOME it reports the model missing."""
         unknown = {'ready': False, 'reason': 'mako_unchecked', 'branch_advice': None}
         try:
             with tempfile.TemporaryFile() as output:
@@ -1176,7 +1176,7 @@ class Mako:
             return projected
         requested, applied = projection(data.get('requested')), projection(data.get('applied'))
         # Lossless Scaling 4 saved, MAKO FG running: the DLL lacks LSFG 4.0 or it failed to load. MAKO 5.9 then
-        # reports mako-fg as both requested and applied (verified with vkcube), keeping lsfg_model = lsfg-4.0.
+        # reports mako-fg as both requested and applied, keeping lsfg_model = lsfg-4.0.
         profile = self._state()['profiles'].get(appid)
         lsfg4_fallback = (isinstance(profile, dict) and profile.get('lsfg4') is True
                           and applied.get('frame_generation_model') == 'mako-fg')
