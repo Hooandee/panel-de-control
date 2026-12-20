@@ -1061,6 +1061,55 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  it.each(["page", "audio"])("recovers a failed game %s without changing selection", async failure => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    const song = "https://audio.test/theme.m4a";
+    let attempts = 0;
+    vi.stubGlobal("Audio", function () {
+      const el = document.createElement("audio");
+      vi.spyOn(el, "play").mockImplementation(async () => {
+        if (el.getAttribute("src") === song && ++attempts === 1) throw new Error("offline");
+        el.dispatchEvent(new Event("playing"));
+      });
+      vi.spyOn(el, "pause").mockImplementation(() => { el.dispatchEvent(new Event("pause")); });
+      vi.spyOn(el, "load").mockImplementation(() => undefined);
+      return el;
+    });
+    const configured = settings();
+    configured.background.gameThemes = configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    if (failure === "page") rpcMock.getAmbientVideoPage.mockRejectedValueOnce(new Error("offline"));
+    rpcMock.getAmbientGameMedia.mockResolvedValue(failure === "page"
+      ? { trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null }
+      : { trailer: null, theme: { url: song, title: "", artist: "" } });
+    const channel = new AmbientThemeChannel();
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(runtime.getSnapshot().player.status).toBe("playing");
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      if (failure === "page") {
+        const frame = document.querySelector<HTMLIFrameElement>("#pdc-ambient-layer iframe")!;
+        const report = (s: string) => window.dispatchEvent(new MessageEvent("message", { data: { pdc: { s } }, source: frame.contentWindow }));
+        report("playing");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(frame.closest("[data-active]")).not.toBeNull();
+        report("error");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(runtime.getSnapshot().player.status).toBe("playing");
+      } else expect(attempts).toBe(2);
+    } finally { runtime.stop(); }
+  });
+
   it("retries a settled Cromo trailer if Home mounts after the media response", async () => {
     vi.useFakeTimers();
     audioStub();

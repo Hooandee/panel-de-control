@@ -12,6 +12,7 @@ export interface GameTheme {
 
 export interface GameMedia {
   retry?: boolean;
+  refreshAfterMs?: number;
   trailer: GameTrailer | null;
   theme: GameTheme | null;
 }
@@ -84,8 +85,9 @@ export class GameMediaDirector {
     if (cached && cached.expires > Date.now()) return cached.media;
     const media = await this.lookup(appid);
     if (generation !== this.generation) return media;
-    const ttl = media.retry ? 1 : media.trailer && media.theme ? 7 * 24 * 60 : 30;
-    this.cache.set(appid, { media, expires: Date.now() + ttl * 60_000 });
+    const fallback = media.trailer && media.theme ? 7 * 24 * 60 : 30;
+    const ttl = media.retry ? 60_000 : media.refreshAfterMs ?? fallback * 60_000;
+    this.cache.set(appid, { media, expires: Date.now() + ttl });
     return media;
   }
 
@@ -98,7 +100,7 @@ export class GameMediaDirector {
     const cached = this.cache.get(appid);
     const media = result ?? cached?.media;
     if (!result) this.schedule(appid, 60_000);
-    else if (cached && (result.retry || !result.trailer || !result.theme)) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
+    else if (cached) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
     this.resolved = appid;
     this.settled = media && (media.trailer || media.theme) ? { appid, media } : null;
     this.onChange();
@@ -127,7 +129,7 @@ export class ThemeAudio {
   private audio: HTMLAudioElement | null = null;
   private readonly fades = new Map<HTMLAudioElement, ReturnType<typeof setInterval>>();
 
-  constructor(private readonly create: () => HTMLAudioElement | null) {}
+  constructor(private readonly create: () => HTMLAudioElement | null, private readonly failed = (_url: string) => {}) {}
 
   get url(): string | null {
     return this.audio?.getAttribute("src") ?? null;
@@ -136,13 +138,21 @@ export class ThemeAudio {
   play(url: string, volume: number): void {
     if (this.url === url) return;
     if (this.audio) this.silence(this.audio);
+    this.audio = null;
     const audio = this.create();
-    if (!audio) return;
+    if (!audio) { queueMicrotask(() => this.failed(url)); return; }
     audio.src = url;
     audio.loop = true;
     audio.volume = 0;
     this.audio = audio;
-    void audio.play().catch(() => undefined);
+    const fail = () => {
+      if (this.audio !== audio) return;
+      this.audio = null;
+      this.silence(audio);
+      this.failed(url);
+    };
+    audio.onerror = fail;
+    try { void audio.play().catch(fail); } catch { fail(); return; }
     this.ramp(audio, Math.max(0, Math.min(1, volume)));
   }
 
@@ -153,6 +163,7 @@ export class ThemeAudio {
   }
 
   private silence(audio: HTMLAudioElement): void {
+    audio.onerror = null;
     const fade = this.fades.get(audio);
     if (fade !== undefined) clearInterval(fade);
     this.fades.delete(audio);

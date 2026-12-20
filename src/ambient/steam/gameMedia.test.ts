@@ -40,6 +40,15 @@ describe("GameMediaDirector", () => {
     director.dispose();
   });
 
+  it("uses the remaining cache lifetime instead of restarting a miss on selection", async () => {
+    const lookup = vi.fn(async (): Promise<GameMedia> => MEDIA).mockResolvedValueOnce({ trailer: null, theme: null, refreshAfterMs: 1000 });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 1000);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    director.dispose();
+  });
+
   it("remembers what each game had", async () => {
     const lookup = vi.fn(async () => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined);

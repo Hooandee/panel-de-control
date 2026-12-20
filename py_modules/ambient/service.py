@@ -634,23 +634,36 @@ class AmbientService:
             status = "found" if entry[key] else "missing"
             outcomes.append(f"{key}={status}{':cached' if cached_result else ''}")
         self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
+        with self._lock:
+            # A prefetch and the foreground lookup can finish out of order.
+            latest = self._game_media.get(appid)
+            if isinstance(latest, dict) and latest is not cached:
+                for key in ("trailer", "theme"):
+                    stamp = key + "_at"
+                    newer = latest.get(stamp, latest.get("at", 0))
+                    if key in latest and (key not in entry or newer > entry.get(stamp, 0)):
+                        entry[key], entry[stamp] = latest[key], newer
+            if changed:
+                entry["at"] = max(now, entry.get("theme_at", 0), entry.get("trailer_at", 0))
+                self._game_media[appid] = entry
+                if len(self._game_media) > _GAME_MEDIA_MAX:
+                    oldest = sorted(self._game_media, key=lambda k: self._game_media[k].get("at", 0))
+                    for key in oldest[: len(self._game_media) - _GAME_MEDIA_MAX]:
+                        del self._game_media[key]
+                try:
+                    os.makedirs(self._cache_dir, exist_ok=True)
+                    atomic_json_save(self._game_media_path, self._game_media)
+                except OSError:
+                    pass
         result = {"trailer": entry.get("trailer") if store else None, "theme": entry.get("theme")}
         if retry:
             result["retry"] = True
-        if not changed:
-            return result
-        entry["at"] = now
-        with self._lock:
-            self._game_media[appid] = entry
-            if len(self._game_media) > _GAME_MEDIA_MAX:
-                oldest = sorted(self._game_media, key=lambda k: self._game_media[k].get("at", 0))
-                for key in oldest[: len(self._game_media) - _GAME_MEDIA_MAX]:
-                    del self._game_media[key]
-            try:
-                os.makedirs(self._cache_dir, exist_ok=True)
-                atomic_json_save(self._game_media_path, self._game_media)
-            except OSError:
-                pass
+        else:
+            remaining = min(
+                entry[key + "_at"] + (_GAME_MEDIA_TTL_S if entry[key] else _GAME_MEDIA_MISS_TTL_S) - now
+                for key in (("theme", "trailer") if store else ("theme",))
+            )
+            result["refreshAfterMs"] = max(1000, int(remaining * 1000))
         return result
 
     def set_game_volume(self, percent: int) -> dict[str, Any]:
