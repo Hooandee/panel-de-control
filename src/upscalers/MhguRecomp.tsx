@@ -19,7 +19,7 @@ export function mhguStatusLine(mod: MhguRecompState, t: (key: string, params?: R
   if (verdict === "active") return { title: t("up.state.working", { name: `FSR ${mod.verdict?.version ?? "4"}` }), sub: mod.verdict?.model, ok: true };
   if (verdict === "fsr3") return { title: t("up.state.installed", { name: MHGU_FSR4 }), sub: t("up.mhgu.fsr3"), tone: "warn" };
   if (verdict === "fsr_off") return { title: t("up.state.installed", { name: MHGU_FSR4 }), sub: t("up.mhgu.fsrOff"), tone: "warn" };
-  return { title: t("up.state.installed", { name: MHGU_FSR4 }), sub: t(verdict === "running" ? "up.mhgu.restart" : "up.mhgu.notRun") };
+  return { title: t("up.state.installed", { name: MHGU_FSR4 }), sub: t("up.mhgu.notRun") };
 }
 
 export function MhguRecomp({ appid, mod, disabled, onDetail }: {

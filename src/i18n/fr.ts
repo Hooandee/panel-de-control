@@ -743,7 +743,6 @@ export const fr: Record<string, string> = {
   "up.mhgu.offer": "Il peut utiliser FSR 4.1.2 à la place de son FSR 3.1. Panel télécharge le module FSR 4 et l’active.",
   "up.mhgu.download": "Téléchargement de 31 Mo",
   "up.mhgu.notRun": "Lancez le jeu pour vérifier qu’il fonctionne",
-  "up.mhgu.restart": "Fermez et relancez le jeu pour l’appliquer",
   "up.mhgu.fsr3": "Le jeu est resté en FSR 3.1 : ce GPU n’a pas de modèle FSR 4",
   "up.mhgu.fsrOff": "FSR est désactivé dans le menu du jeu",
   "up.mhgu.changed": "L’installation a changé. Désactivez-le puis réactivez-le.",

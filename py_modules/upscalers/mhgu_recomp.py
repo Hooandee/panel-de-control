@@ -146,7 +146,7 @@ def verdict(root: Path, since: float = 0.0) -> dict:
     return result
 
 
-def status(installed, running: bool = False) -> dict | None:
+def status(installed) -> dict | None:
     if linux_build(installed):
         return {"state": "linux_build"}
     root = folder(installed)
@@ -170,7 +170,8 @@ def status(installed, running: bool = False) -> dict | None:
               and (ini.read(text, "Upscaler.FSR") or "").casefold() == "on")
     if base["state"] == "off":
         result["state"] = "active" if intact else "changed"
-    result["verdict"] = verdict(root, float(receipt.get("at") or 0)) if not running else {"state": "running"}
+    # Panel never changes the port while it runs, so the log is always from a start after the last change.
+    result["verdict"] = verdict(root, float(receipt.get("at") or 0))
     return result
 
 

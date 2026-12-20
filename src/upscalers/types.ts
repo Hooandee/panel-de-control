@@ -247,7 +247,7 @@ export type MhguRecompState =
     state: "off" | "active" | "changed" | "no_game_files";
     quality: Quality;
     bundled: boolean;
-    verdict?: { state: "not_run" | "pending" | "running" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
+    verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
   };
 
 export interface VerifyResult {

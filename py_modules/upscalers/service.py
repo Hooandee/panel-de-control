@@ -1227,7 +1227,7 @@ class UpscalerService:
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
             "eclipse": self.eclipse.status(installed),
-            "mhgu_recomp": self._mhgu_status(installed),
+            "mhgu_recomp": mhgu_recomp.status(installed),
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1324,10 +1324,6 @@ class UpscalerService:
             with self._lock:
                 self._eclipse_busy = False
         return self.game(appid)
-
-    def _mhgu_status(self, installed) -> dict | None:
-        root = mhgu_recomp.folder(installed)
-        return mhgu_recomp.status(installed, bool(root and games.running_under(root, self.proc)))
 
     def set_mhgu_recomp(self, appid: str, quality: str | None) -> dict:
         """FSR 4 in MHGU Recomp on (with that FSR quality) or off (None)."""
