@@ -120,6 +120,8 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 
 **GTA IV: The Complete Edition en Proton**. En la versión 14009960, activa DLSS-IV en Escaladores. Panel de Control instala DLSS-IV 1.3.0 y FusionFix 5.1.2 con FSR y Vulkan. No instales otra copia encima. Mantén desactivado el antialiasing de FusionFix. Mako es opcional.
 
+**MHGU Recomp en Proton**. Añade `mhgurecomp.exe` de la versión de Windows como juego no de Steam, ejecútalo con Proton y activa FSR 4.1.2 en su ficha. Panel de Control descarga el [módulo de FSR 4](https://github.com/Huss3A/mhgurecomp-fsr4-module) y le indica la GPU a FSR 4. La versión de Linux no admite FSR 4.
+
 **Sparking! ZERO en Proton y Windows**. En la versión 26908194, desactiva otros inyectores y descarga el [ZIP principal de DBSZ Upscaler 1.4.0](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) desde su ficha. El mod empieza con FSR 4 INT8. Para activar también la generación de frames, usa **F5 → Enable Frame Generation**.
 
 Para ambos juegos, Panel de Control añade los parámetros necesarios en Steam y retira solo los que añadió al desactivar el mod. Si ya tenías el mod instalado desde Escaladores, abre su ficha con el juego cerrado.
