@@ -11,7 +11,7 @@ import { NoticeCard } from "../components/NoticeCard";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { lossless4Profile, moveGamesToLossless3, moveGamesToLossless4, prepareLossless4, type Lossless4Phase, type Migration } from "./lossless4";
+import { lossless4Profile, moveGamesToLossless3, prepareLossless3, moveGamesToLossless4, prepareLossless4, type Lossless4Phase, type Migration } from "./lossless4";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
@@ -454,8 +454,18 @@ export const FrameGenRow: FC<{
       } else if (profile) {
         await saveLsfg(null);
         setSelection("off");
-      } else if (!status?.foreign && status?.dll && (!installedRoute || onApplyOptiscaler)) {
-        await enableLossless(status);
+      } else if (!status?.foreign && (status?.dll || lsfgAutoBranch) && (!installedRoute || onApplyOptiscaler)) {
+        // One click like Lossless Scaling 4: without lsfg-vk.dll, switch Steam to the lsfg-vk beta and wait for it.
+        let ready = status;
+        if (!ready?.dll) {
+          lossless4Abort.current?.abort();
+          const abort = new AbortController();
+          lossless4Abort.current = abort;
+          ready = await prepareLossless3(setLossless4Phase, abort.signal);
+          setStatus(ready);
+          setLossless4Phase("migrate3");
+        }
+        await enableLossless(ready);
       }
       return;
     }
@@ -485,6 +495,8 @@ export const FrameGenRow: FC<{
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;
   const needBranch = current === "lsfg" && !!status && !status.arm && status.lossless && !status.dll;
+  // Panel can switch the branch itself when Steam lets it; the manual instructions stay for when it cannot.
+  const lsfgAutoBranch = needBranch && !status?.foreign && !!branch?.supported && branch.available && branch.selected !== "lsfg-vk";
   const foreignBackup = !!status?.foreign_backup || !!status?.pending_clear?.length;
   const showControls = !!mako || !!offer.own || !!installedRoute || offer.options.length > 0 || !!profile || !!status?.foreign || foreignBackup || needBranch || lsfgUnavailable;
 
@@ -621,7 +633,7 @@ export const FrameGenRow: FC<{
           <ActionButton
             label={lossless4Phase ? t(`up.lsfg4.phase.${lossless4Phase}`) : enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako || isLossless4 ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? lossless3Name : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
-            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!status?.dll || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
+            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && ((!status?.dll && !lsfgAutoBranch) || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
           />
         )}
@@ -630,14 +642,14 @@ export const FrameGenRow: FC<{
             description={t("up.mako.notice.body")} dismissLabel={t("up.mako.notice.dismiss")}
             onDismiss={() => void dismissMakoNotice().then(setMako).catch(() => {})} />
         )}
-        {current === "lsfg" && !status?.arm && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
+        {current === "lsfg" && !lsfgAutoBranch && !status?.arm && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
           <ActionButton label={t("up.lsfg.switchBranch")} busy={busy} disabled={disabled} onPress={() => void run(async () => {
             const next = await switchLosslessBranch(15000, branchAbort.current?.signal);
             setBranch(next);
             setMessage({ key: "up.lsfg.branchChanged" });
           })} />
         )}
-        {(needBranch || (current === "lsfg" && !status?.arm && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
+        {!lsfgAutoBranch && (needBranch || (current === "lsfg" && !status?.arm && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
         {message && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t(message.key, message.params)}</span>}
       </div>}
       {renderAdvanced?.(restore)}

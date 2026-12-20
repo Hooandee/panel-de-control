@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getMakoStatus: vi.fn(), installMako: vi.fn(), refreshFrameGenEngine: vi.fn(), setLsfgGame: vi.fn() }));
+const api = vi.hoisted(() => ({ getLsfgStatus: vi.fn(), getMakoStatus: vi.fn(), installMako: vi.fn(), refreshFrameGenEngine: vi.fn(), setLsfgGame: vi.fn() }));
 vi.mock("../api", () => api);
 const branch = vi.hoisted(() => ({ readLosslessBranch: vi.fn(), switchLosslessBranch: vi.fn() }));
 vi.mock("./losslessBranch", async () => ({ ...(await vi.importActual<object>("./losslessBranch")), ...branch }));
@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { lossless3Profile, lossless4Profile, makoSupportsLossless4, moveGamesToLossless3, moveGamesToLossless4, prepareLossless4 } from "./lossless4";
+import { lossless3Profile, lossless4Profile, makoSupportsLossless4, moveGamesToLossless3, moveGamesToLossless4, prepareLossless3, prepareLossless4 } from "./lossless4";
 import type { Lossless4Readiness, LsfgStatus, MakoStatus } from "../api";
 
 const ready: Lossless4Readiness = { ready: true, reason: null, branch_advice: null };
@@ -152,4 +152,17 @@ it("queues Steam's download once when the default branch still holds an old buil
   } finally {
     delete (window as unknown as { SteamClient?: unknown }).SteamClient;
   }
+});
+
+it("goes back to the lsfg-vk beta in one step and waits for lsfg-vk.dll", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  branch.switchLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
+  const lsfgStatus = vi.mocked((await import("../api")).getLsfgStatus);
+  lsfgStatus.mockResolvedValueOnce({ dll: null } as never).mockResolvedValueOnce({ dll: "/lsfg-vk.dll" } as never);
+  const phases: string[] = [];
+  const done = prepareLossless3((phase) => phases.push(phase));
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(done).resolves.toMatchObject({ dll: "/lsfg-vk.dll" });
+  expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "lsfg-vk");
+  expect(phases).toEqual(["branch3", "download3"]);
 });

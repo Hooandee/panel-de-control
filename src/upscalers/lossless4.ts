@@ -1,5 +1,5 @@
 import {
-  getMakoStatus, installMako, refreshFrameGenEngine, setLsfgGame,
+  getLsfgStatus, getMakoStatus, installMako, refreshFrameGenEngine, setLsfgGame,
   type LsfgProfile, type LsfgStatus, type MakoProfile, type MakoStatus,
 } from "../api";
 import type { Consent } from "../system/productAnalytics";
@@ -14,7 +14,7 @@ import { saveMakoProfile } from "./makoProfile";
  * Lossless Scaling branch at a time and only the default one carries LSFG 4.0, while lsfg-vk (Lossless Scaling 3.1)
  * needs the `lsfg-vk` beta. So the version is global: choosing it in one game moves every game to it.
  */
-export type Lossless4Phase = "branch" | "engine" | "download" | "migrate";
+export type Lossless4Phase = "branch" | "engine" | "download" | "migrate" | "branch3" | "download3" | "migrate3";
 
 const LSFG4_MIN = [5, 9, 0];
 const WAIT_MS = 10 * 60_000;
@@ -113,6 +113,36 @@ export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4
       signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
     });
     status = await getMakoStatus(appid, true);
+  }
+  return status;
+}
+
+/**
+ * The way back, also one click: Steam on the `lsfg-vk` beta and lsfg-vk.dll downloaded. Same rules as above: the
+ * switch needs Steam online and the download is queued explicitly.
+ */
+export async function prepareLossless3(onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<LsfgStatus> {
+  const branch = await readLosslessBranch(1500, signal);
+  const needsBranch = branch.supported && !isLosslessBranch(branch.selected, "lsfg-vk");
+  if (needsBranch && steamOnline() === false) throw new Error("lsfg4_offline");
+  if (needsBranch) {
+    onPhase("branch3");
+    await switchLosslessBranch(15000, signal, "lsfg-vk");
+  }
+  let status = await getLsfgStatus();
+  const started = Date.now();
+  let queued = needsBranch;
+  while (!status.dll) {
+    aborted(signal);
+    if (steamOnline() === false) throw new Error("lsfg4_offline");
+    if (Date.now() - started > WAIT_MS) throw new Error("lsfg4_timeout");
+    onPhase("download3");
+    if (!queued) queued = queueLosslessUpdate();
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, POLL_MS);
+      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    status = await getLsfgStatus();
   }
   return status;
 }
