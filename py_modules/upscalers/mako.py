@@ -803,6 +803,7 @@ class Mako:
         appid = _appid(appid)
         live = _appid(live) if live is not None else appid
         self.runtime(appid)  # records what the running process launched with before this edit changes conf.toml
+        lsfg4_readiness = self._lsfg4_activation(appid, config)
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
@@ -899,8 +900,8 @@ class Mako:
                 if options['enabled'] and line == 4:
                     self._inspect(state, dll)
                 lsfg4 = options['enabled'] and options['lsfg4']
-                if lsfg4:
-                    readiness = self._lsfg4_status(True, state['v5'].get('version', VERSION5), dll)
+                if lsfg4 and lsfg4_readiness is not None:
+                    readiness = lsfg4_readiness
                     if not readiness['ready']:
                         LOG.warning('MAKO action=lsfg4 appid=%s reason=%s advice=%s', appid, readiness['reason'], readiness['branch_advice'])
                         raise MakoError(readiness['reason'] if readiness['reason'] in ('mako_update', 'mako_dll_missing') else 'mako_lsfg4_unavailable')
@@ -957,6 +958,22 @@ class Mako:
                 except (OSError, MakoError):
                     LOG.error('MAKO action=record_error code=mako_write_failed')
                 raise MakoError(code) from error
+
+    def _lsfg4_activation(self, appid, config):
+        """Readiness to check when this save turns Lossless Scaling 4 on, None otherwise. Edits to a profile already on it
+        (multiplier, HDR, a scaler transition, a rollback) must keep working when Steam reverted the branch: MAKO then
+        falls back to MAKO FG and says so. Runs mako-cli, so it is read before taking the manifest lock."""
+        if not isinstance(config, dict) or config.get('lsfg4') is not True or config.get('enabled') is False:
+            return None
+        state = self._state()
+        paused = state.get('paused') if isinstance(state.get('paused'), dict) else {}
+        prior = state['profiles'].get(appid) or paused.get(appid)
+        if isinstance(prior, dict) and prior.get('lsfg4') is True:
+            return None
+        v5 = state.get('v5') if isinstance(state.get('v5'), dict) else {}
+        version = v5.get('version', VERSION5) if self._installed(state, 5) else None
+        supported = platform.machine().lower() in ('x86_64', 'amd64')
+        return self._lsfg4_status(supported, version, self._dll())
 
     @staticmethod
     def _process_started(pid, ticks):

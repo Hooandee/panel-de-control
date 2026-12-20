@@ -346,7 +346,7 @@ export const FrameGenRow: FC<{
       const lossless4Error: Record<string, string> = {
         lsfg4_timeout: "up.lsfg4.timeout", lsfg4_offline: "up.lsfg4.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.lsfg4.branchFailed",
         lsfg_branch_timeout: "up.lsfg4.branchFailed", lsfg_branch_update_failed: "up.lsfg4.branchFailed", lsfg_branch_unsupported: "up.lsfg4.branchFailed",
-        lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
+        lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
       };
       if (code === "lsfg4_cancelled" || code === "lsfg_branch_cancelled") return;
       setMessage({ key: lossless4Error[code] ?? (code === "mako_identity_ambiguous" ? "up.mako.identity" : code === "mako_foreign" ? "up.mako.foreignProfile" : code === "launch_failed" ? "up.lsfg.launchFailed" : ["mako_dll_missing", "mako_dll_incompatible"].includes(code) ? "up.mako.requirement" : "up.error.generic") });
@@ -406,14 +406,20 @@ export const FrameGenRow: FC<{
     lossless4Abort.current?.abort();
     const abort = new AbortController();
     lossless4Abort.current = abort;
-    const ready = await prepareLossless4(appid, setLossless4Phase, abort.signal);
+    const { status: ready, rollback } = await prepareLossless4(appid, setLossless4Phase, abort.signal);
     setMako(ready);
     setLossless4Phase("migrate");
     const start = makoProfile ? { ...makoProfile, ...lossless4Profile(profile), scaling_enabled: makoProfile.scaling_enabled, hdr: makoProfile.hdr } : lossless4Profile(profile);
-    await transitionFrameGen([
-      { apply: () => saveMako(start, true, consent), restore: () => restoreMako(consent) },
-      ...retireOther("mako", consent),
-    ]);
+    try {
+      await transitionFrameGen([
+        { apply: () => saveMako(start, true, consent), restore: () => restoreMako(consent) },
+        ...retireOther("mako", consent),
+      ]);
+    } catch (error) {
+      // This game stays as it was, so the other games keep the branch they work with.
+      await rollback();
+      throw error;
+    }
     onOptiscaler("off", null);
     setSelection("lsfg4");
     reportMigration(await moveGamesToLossless4(status, appid, consent));
@@ -457,15 +463,21 @@ export const FrameGenRow: FC<{
       } else if (!status?.foreign && (status?.dll || lsfgAutoBranch) && (!installedRoute || onApplyOptiscaler)) {
         // One click like Lossless Scaling 4: without lsfg-vk.dll, switch Steam to the lsfg-vk beta and wait for it.
         let ready = status;
+        let rollback = async () => {};
         if (!ready?.dll) {
           lossless4Abort.current?.abort();
           const abort = new AbortController();
           lossless4Abort.current = abort;
-          ready = await prepareLossless3(setLossless4Phase, abort.signal);
+          ({ status: ready, rollback } = await prepareLossless3(setLossless4Phase, abort.signal));
           setStatus(ready);
           setLossless4Phase("migrate3");
         }
-        await enableLossless(ready);
+        try {
+          await enableLossless(ready);
+        } catch (error) {
+          await rollback();
+          throw error;
+        }
       }
       return;
     }

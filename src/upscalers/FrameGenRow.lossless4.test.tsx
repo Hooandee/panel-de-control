@@ -72,7 +72,7 @@ it("activates in one click: prepares, saves an LSFG 4.0 Mako profile, retires 3.
   api.getMakoStatus.mockResolvedValue(mako());
   api.setMakoGame.mockResolvedValue({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/mako-launch"], profile: { engine: 5, lsfg4: true } });
   api.setLsfgGame.mockResolvedValue({ env: {}, profile: null });
-  flow.prepareLossless4.mockImplementation(async (_appid: string, phase: (value: string) => void) => { phase("download"); return mako(); });
+  flow.prepareLossless4.mockImplementation(async (_appid: string, phase: (value: string) => void) => { phase("download"); return { status: mako(), rollback: async () => {} }; });
   flow.moveGamesToLossless4.mockResolvedValue({ moved: 2, failed: 0 });
   render(<FrameGenRow {...props} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
@@ -175,4 +175,18 @@ it("says the other games are back on 3.1, not on a new version", async () => {
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
   fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
   expect(await screen.findByText("up.lsfg4.moved3:1")).toBeTruthy();
+});
+
+
+it("puts the branch back when this game cannot be switched after preparing", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { multiplier: 2, flow_scale: 0.75, performance: true } }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  api.setMakoGame.mockRejectedValue(new Error("mako_conflict"));
+  const rollback = vi.fn(async () => {});
+  flow.prepareLossless4.mockResolvedValue({ status: mako(), rollback });
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.save:Lossless Scaling 4" }));
+  await waitFor(() => expect(rollback).toHaveBeenCalledOnce());
+  expect(flow.moveGamesToLossless4).not.toHaveBeenCalled();
 });

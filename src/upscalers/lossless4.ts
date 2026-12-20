@@ -5,7 +5,7 @@ import {
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { transitionFrameGen } from "./frameGenTransition";
-import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch } from "./losslessBranch";
+import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
 
@@ -72,16 +72,10 @@ function aborted(signal?: AbortSignal) {
  * Leaves this machine able to run Lossless Scaling 4: Steam on the default Lossless Scaling branch, Mako 5.9+,
  * and the DLL Steam downloads holding LSFG 4.0. Waits for Steam's download, which needs Steam online.
  */
-export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<MakoStatus> {
-  const branch = await readLosslessBranch(1500, signal);
-  const needsBranch = branch.supported && !isLosslessBranch(branch.selected, "public");
-  if (needsBranch && steamOnline() === false) throw new Error("lsfg4_offline");
-  if (needsBranch) {
-    onPhase("branch");
-    await switchLosslessBranch(15000, signal, "public");
-  }
-  aborted(signal);
+export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<Prepared<MakoStatus>> {
+  // Mako first: a failed engine update must not leave Steam on a branch that breaks the games still on 3.1.
   let status = await getMakoStatus(appid, true);
+  if (!status.supported) throw new Error("mako_arch");
   if (!status.v5?.installed) {
     onPhase("engine");
     await installMako(5);
@@ -94,57 +88,87 @@ export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4
     status = await getMakoStatus(appid, true);
     if (!makoSupportsLossless4(status.v5?.version)) throw new Error("lsfg4_engine_failed");
   }
-  const started = Date.now();
-  let queued = false;
-  while (!status.v5?.lsfg4?.ready) {
-    aborted(signal);
-    if (!status.supported) throw new Error("mako_arch");
-    if (Date.now() - started > WAIT_MS) {
-      recordUiEvent("upscalers", "lsfg4_wait", { reason: status.v5?.lsfg4?.reason ?? null, advice: status.v5?.lsfg4?.branch_advice ?? null }, false);
-      throw new Error("lsfg4_timeout");
+  aborted(signal);
+  const rollback = await joinBranch("public", "branch", onPhase, signal);
+  try {
+    const started = Date.now();
+    let queued = false;
+    while (!status.v5?.lsfg4?.ready) {
+      aborted(signal);
+      if (Date.now() - started > WAIT_MS) {
+        recordUiEvent("upscalers", "lsfg4_wait", { reason: status.v5?.lsfg4?.reason ?? null, advice: status.v5?.lsfg4?.branch_advice ?? null }, false);
+        throw new Error("lsfg4_timeout");
+      }
+      // Steam signed out: nothing downloads, say so now instead of after ten minutes.
+      if (steamOnline() === false && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") throw new Error("lsfg4_offline");
+      onPhase("download");
+      // A default branch already selected (or joined earlier) can still hold an old build: ask Steam for it once.
+      if (!queued && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") queued = queueLosslessUpdate();
+      await pause(signal);
+      status = await getMakoStatus(appid, true);
     }
-    // Steam signed out: nothing downloads, say so now instead of after ten minutes.
-    if (steamOnline() === false && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") throw new Error("lsfg4_offline");
-    onPhase("download");
-    // A default branch already selected (or joined earlier) can still hold an old build: ask Steam for it once.
-    if (!queued && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") queued = queueLosslessUpdate();
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, POLL_MS);
-      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-    });
-    status = await getMakoStatus(appid, true);
+  } catch (error) {
+    await rollback();
+    throw error;
   }
-  return status;
+  return { status, rollback };
 }
 
 /**
  * The way back, also one click: Steam on the `lsfg-vk` beta and lsfg-vk.dll downloaded. Same rules as above: the
  * switch needs Steam online and the download is queued explicitly.
  */
-export async function prepareLossless3(onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<LsfgStatus> {
-  const branch = await readLosslessBranch(1500, signal);
-  const needsBranch = branch.supported && !isLosslessBranch(branch.selected, "lsfg-vk");
-  if (needsBranch && steamOnline() === false) throw new Error("lsfg4_offline");
-  if (needsBranch) {
-    onPhase("branch3");
-    await switchLosslessBranch(15000, signal, "lsfg-vk");
-  }
+export async function prepareLossless3(onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<Prepared<LsfgStatus>> {
+  const rollback = await joinBranch("lsfg-vk", "branch3", onPhase, signal);
   let status = await getLsfgStatus();
-  const started = Date.now();
-  let queued = needsBranch;
-  while (!status.dll) {
-    aborted(signal);
-    if (steamOnline() === false) throw new Error("lsfg4_offline");
-    if (Date.now() - started > WAIT_MS) throw new Error("lsfg4_timeout");
-    onPhase("download3");
-    if (!queued) queued = queueLosslessUpdate();
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, POLL_MS);
-      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-    });
-    status = await getLsfgStatus();
+  try {
+    const started = Date.now();
+    let queued = false;
+    while (!status.dll) {
+      aborted(signal);
+      if (steamOnline() === false) throw new Error("lsfg4_offline");
+      if (Date.now() - started > WAIT_MS) throw new Error("lsfg4_timeout");
+      onPhase("download3");
+      if (!queued) queued = queueLosslessUpdate();
+      await pause(signal);
+      status = await getLsfgStatus();
+    }
+  } catch (error) {
+    await rollback();
+    throw error;
   }
-  return status;
+  return { status, rollback };
+}
+
+/** What a preparation leaves ready, and how to put Steam's branch back if the activation after it fails. */
+export interface Prepared<T> { status: T; rollback: () => Promise<void> }
+
+/** A running game would lose its frame generation mid-session when Steam swaps the DLL under it. */
+function gameRunning(): boolean {
+  const id = (window as unknown as { SteamUIStore?: { MainRunningAppID?: unknown } }).SteamUIStore?.MainRunningAppID;
+  return typeof id === "number" && id > 0;
+}
+
+async function joinBranch(target: LosslessBranch, phase: Lossless4Phase, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<() => Promise<void>> {
+  const branch = await readLosslessBranch(1500, signal);
+  if (!branch.supported || isLosslessBranch(branch.selected, target)) return async () => {};
+  if (steamOnline() === false) throw new Error("lsfg4_offline");
+  if (gameRunning()) throw new Error("lsfg4_game_running");
+  const previous: LosslessBranch | null = isLosslessBranch(branch.selected, "lsfg-vk") ? "lsfg-vk" : isLosslessBranch(branch.selected, "public") ? "public" : null;
+  onPhase(phase);
+  await switchLosslessBranch(15000, signal, target);
+  return async () => {
+    if (!previous) return;
+    try { await switchLosslessBranch(15000, undefined, previous); } catch { /* Steam reverts a branch joined offline by itself. */ }
+    recordUiEvent("upscalers", "lsfg4_branch_restored", { branch: previous });
+  };
+}
+
+async function pause(signal?: AbortSignal) {
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, POLL_MS);
+    signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
 }
 
 export interface Migration { moved: number; failed: number }

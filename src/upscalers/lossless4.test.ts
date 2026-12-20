@@ -51,11 +51,11 @@ it("switches Steam to the default branch, updates Mako and waits for Steam's dow
   const phases: string[] = [];
   const done = prepareLossless4("1", (phase) => phases.push(phase));
   await vi.advanceTimersByTimeAsync(3000);
-  await expect(done).resolves.toMatchObject({ v5: { version: "5.9.0", lsfg4: ready } });
+  await expect(done).resolves.toMatchObject({ status: { v5: { version: "5.9.0", lsfg4: ready } } });
   expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "public");
   expect(api.refreshFrameGenEngine).toHaveBeenCalledWith("mako5", true);
   expect(api.getMakoStatus).toHaveBeenCalledWith("1", true);
-  expect(phases).toEqual(["branch", "engine", "download"]);
+  expect(phases).toEqual(["engine", "branch", "download"]);
 });
 
 it("installs Mako 5 when missing and leaves the branch alone when it is already the default", async () => {
@@ -125,6 +125,7 @@ it("moves Lossless Scaling 4 games back to 3.1, shortcuts included", async () =>
 
 it("refuses at once while Steam is signed out: a branch joined offline is dropped and nothing downloads", async () => {
   (window as unknown as { App?: unknown }).App = { cm: { m_bLoggedOn: false } };
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
   try {
     await expect(prepareLossless4("1", () => {})).rejects.toThrow("lsfg4_offline");
     expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
@@ -162,7 +163,46 @@ it("goes back to the lsfg-vk beta in one step and waits for lsfg-vk.dll", async 
   const phases: string[] = [];
   const done = prepareLossless3((phase) => phases.push(phase));
   await vi.advanceTimersByTimeAsync(3000);
-  await expect(done).resolves.toMatchObject({ dll: "/lsfg-vk.dll" });
+  await expect(done).resolves.toMatchObject({ status: { dll: "/lsfg-vk.dll" } });
   expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "lsfg-vk");
   expect(phases).toEqual(["branch3", "download3"]);
+});
+
+
+it("never touches the branch when Mako cannot be updated", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.8.0"));
+  api.refreshFrameGenEngine.mockResolvedValue({ state: "failed", version: "5.8.0", code: "engine_network" });
+  await expect(prepareLossless4("1", () => {})).rejects.toThrow("lsfg4_engine_failed");
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+});
+
+it("puts Steam back on the previous branch when the download never arrives or is cancelled", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0", { ready: false, reason: "mako_lsfg4_unavailable", branch_advice: "public" }));
+  const controller = new AbortController();
+  const done = prepareLossless4("1", () => {}, controller.signal);
+  const failed = expect(done).rejects.toThrow("lsfg4_cancelled");
+  await vi.advanceTimersByTimeAsync(100);
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(3000);
+  await failed;
+  expect(branch.switchLosslessBranch).toHaveBeenNthCalledWith(1, 15000, expect.any(AbortSignal), "public");
+  expect(branch.switchLosslessBranch).toHaveBeenNthCalledWith(2, 15000, undefined, "lsfg-vk");
+});
+
+it("hands back a rollback for when activating the game fails after the switch", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
+  const { rollback } = await prepareLossless4("1", () => {});
+  await rollback();
+  expect(branch.switchLosslessBranch).toHaveBeenLastCalledWith(15000, undefined, "lsfg-vk");
+});
+
+it("refuses to swap the DLL under a running game", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
+  (window as unknown as { SteamUIStore?: unknown }).SteamUIStore = { MainRunningAppID: 883710 };
+  try {
+    await expect(prepareLossless4("1", () => {})).rejects.toThrow("lsfg4_game_running");
+    expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+  } finally {
+    delete (window as unknown as { SteamUIStore?: unknown }).SteamUIStore;
+  }
 });

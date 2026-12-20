@@ -1127,3 +1127,19 @@ def test_mako4_reports_a_lossless_dll_it_can_no_longer_read(setup, monkeypatch):
     assert len(mako4) == 1 and mako4[0][0][1:] == ['inspect-dll', '--dll', str(dll), '--lsfg'] and mako4[0][1] == str(manager.home)
     dll.unlink()
     assert manager.status(check_lsfg4=True)['dll_compatible'] is None
+
+
+def test_lossless4_edits_keep_working_when_steam_reverted_the_branch(setup, monkeypatch, tmp_path):
+    manager, _, dll, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, True)
+    manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
+    write(dll, b'lsfg-vk branch')
+    calls = _lsfg4_cli(monkeypatch, False, 'lsfg-vk')
+    config = Path(manager.set_game('9', 'Game', {'multiplier': 3})['env']['MAKO_CONFIG']).read_text()
+    assert 'multiplier = 3' in config and 'lsfg_model = "lsfg-4.0"' in config
+    manager.set_game('9', 'Game', {'enabled': False})
+    manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True, 'enabled': True})
+    assert not any('--lsfg-model' in call for call in calls)
+    with pytest.raises(mako.MakoError, match='mako_lsfg4_unavailable'):
+        manager.set_game('10', 'Other', {'engine': 5, 'lsfg4': True})
