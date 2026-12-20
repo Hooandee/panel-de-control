@@ -16,6 +16,19 @@ afterEach(() => {
 });
 
 describe("themeSurfaceReport", () => {
+  it("measures Loop inside its shadow root separately from the native carousel", () => {
+    document.body.innerHTML = `<div data-pdc-loop-home style="visibility:visible"></div>`;
+    const loop = document.body.firstElementChild!;
+    const shadow = loop.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<div class="stage" data-gl data-ready><canvas data-pdc-loop-canvas width="1386" height="866"></canvas></div>`;
+    vi.spyOn(loop, "getBoundingClientRect").mockReturnValue(box(0, window.innerWidth / 2, window.innerHeight));
+    const surface = themeSurfaceReport(window);
+    expect(themeLayoutSignals(surface)).toEqual(["theme_viewport_gap"]);
+    expect(surface).toMatchObject({ loop_ready: true, loop_webgl: true, loop_flat: false, loop_canvas_w: 1386, loop_canvas_h: 866 });
+    shadow.innerHTML = `<div class="stage" data-flat data-ready></div>`;
+    expect(themeSurfaceReport(window)).toMatchObject({ loop_webgl: false, loop_flat: true });
+  });
+
   it("only reports a recovery after seeing the stage cover the screen again", () => {
     vi.useFakeTimers();
     vi.stubGlobal("requestIdleCallback", (fn: () => void) => setTimeout(fn, 0));

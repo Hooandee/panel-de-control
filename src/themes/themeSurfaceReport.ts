@@ -103,7 +103,7 @@ export function themeLayoutSignals(surface: SurfaceReport): string[] {
 export function themeLayout(view: Window): SurfaceReport {
   const doc = view.document;
   const report: SurfaceReport = { vw: Math.round(view.innerWidth), vh: Math.round(view.innerHeight) };
-  const stage = doc.querySelector('[data-pdc-hyb-home]:not([inert], [data-pdc-hyb-motion-exit]), main.cromo[data-view="home"]:not([data-surface])');
+  const stage = doc.querySelector('[data-pdc-hyb-home]:not([inert], [data-pdc-hyb-motion-exit]), main.cromo[data-view="home"]:not([data-surface]), [data-pdc-loop-home]');
   const rect = rectOf(stage);
   if (rect && stage && !stage.closest('[inert], [aria-hidden="true"]')) {
     const style = view.getComputedStyle(stage);
@@ -185,6 +185,21 @@ export function themeSurfaceReport(view: Window | null | undefined): SurfaceRepo
   const doc = view?.document;
   if (!view || !doc) return {};
   const report = themeLayout(view);
+  const loop = doc.querySelector("[data-pdc-loop-home]");
+  if (loop) {
+    const stage = loop.shadowRoot?.querySelector(".stage");
+    const canvas = stage?.querySelector<HTMLCanvasElement>("canvas[data-pdc-loop-canvas]");
+    report.loop_active = doc.documentElement.hasAttribute("data-pdc-loop-active");
+    report.loop_ready = stage?.hasAttribute("data-ready") ?? false;
+    report.loop_flat = stage?.hasAttribute("data-flat") ?? false;
+    report.loop_lite = loop.hasAttribute("data-lite");
+    report.loop_travelling = stage?.hasAttribute("data-travelling") ?? false;
+    report.loop_webgl = stage?.hasAttribute("data-gl") ?? false;
+    if (canvas) {
+      report.loop_canvas_w = canvas.width;
+      report.loop_canvas_h = canvas.height;
+    }
+  }
   // Cromo mounts beside Steam's root, outside the native carousel counted below.
   const cromo = doc.querySelector<HTMLElement>("main.cromo");
   report.cromo_mounted = !!cromo;
