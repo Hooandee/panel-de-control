@@ -984,11 +984,13 @@ def _install_mako5(manager, monkeypatch, tmp_path, version=None):
     manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5, version=version)
 
 
-def _lsfg4_cli(monkeypatch, compatible, advice=None):
+def _lsfg4_cli(monkeypatch, compatible, advice=None, homes=None):
     calls = []
     def run(args, **kwargs):
         calls.append(args)
         if '--lsfg-model' in args:
+            if homes is not None:
+                homes.append(kwargs['env']['HOME'])
             kwargs['stdout'].write(json.dumps({'schema_version': 1, 'compatible': compatible, 'tested': None,
                                                'branch_advice': advice}).encode())
             return SimpleNamespace(returncode=0 if compatible else 1)
@@ -1001,7 +1003,8 @@ def _lsfg4_cli(monkeypatch, compatible, advice=None):
 def test_lossless4_runs_the_lsfg4_model_from_the_users_dll(setup, monkeypatch, tmp_path):
     manager, _, dll, _ = setup
     _install_mako5(manager, monkeypatch, tmp_path)
-    calls = _lsfg4_cli(monkeypatch, True)
+    homes = []
+    calls = _lsfg4_cli(monkeypatch, True, homes=homes)
     assert manager.status(check_lsfg4=True)['v5']['lsfg4'] == {'ready': True, 'reason': None, 'branch_advice': None}
     result = manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True, 'multiplier': 3, 'flow': 'balanced'}, live='4242')
     config = Path(result['env']['MAKO_CONFIG']).read_text()
@@ -1011,6 +1014,7 @@ def test_lossless4_runs_the_lsfg4_model_from_the_users_dll(setup, monkeypatch, t
     assert result['wrappers'] == [str(manager.prefix5 / 'bin/mako-launch')]
     inspected = [call for call in calls if '--lsfg-model' in call]
     assert inspected[0][1:] == ['inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', 'lsfg-4.0']
+    assert homes == [str(manager.home)]
     status = manager.status()
     assert status['profiles']['9']['lsfg4'] is True and status['lsfg4_games'] == ['4242']
     assert 'lsfg4' not in status['v5']
@@ -1055,6 +1059,22 @@ def test_lossless4_inspection_is_cached_per_dll(setup, monkeypatch, tmp_path):
     write(dll, b'updated by Steam')
     _lsfg4_cli(monkeypatch, True)
     assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is True
+
+
+def test_lossless4_negative_inspection_expires_while_steam_writes_the_dll(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, False)
+    clock = [100.0]
+    monkeypatch.setattr(mako.time, 'monotonic', lambda: clock[0])
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is False
+    calls = _lsfg4_cli(monkeypatch, True)
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is False
+    clock[0] += mako.LSFG4_NEGATIVE_S + 1
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is True
+    clock[0] += 3600
+    manager.status(check_lsfg4=True)
+    assert sum('--lsfg-model' in call for call in calls) == 1
 
 
 def test_lossless4_runtime_reports_the_fallback_to_mako_fg(setup, monkeypatch, tmp_path):

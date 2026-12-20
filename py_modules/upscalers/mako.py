@@ -44,6 +44,7 @@ SHADER_MIN = (5, 5, 0)
 # Lossless Scaling 4: MAKO 5.9 loads the LSFG 4.0 model from the user's Lossless.dll (default Steam branch only).
 LSFG4_MIN = (5, 9, 0)
 LSFG4_MODEL = "lsfg-4.0"
+LSFG4_NEGATIVE_S = 20
 PAYLOAD5_LEGACY = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
@@ -238,7 +239,7 @@ class Mako:
         self._namespace_candidates = {}
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
-        self._lsfg4_seen = (None, None)
+        self._lsfg4_seen = (None, None, 0.0)
 
     def _display_hdr(self, fresh=False):
         at, value = self._hdr_seen
@@ -426,21 +427,26 @@ class Mako:
             return status(False, 'mako_dll_missing')
         cli = self.prefix5 / 'bin/mako-cli'
         key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True), version)
-        seen_key, seen = self._lsfg4_seen
-        if seen_key == key and seen is not None:
+        seen_key, seen, at = self._lsfg4_seen
+        # A negative answer is kept briefly: Steam rewrites the DLL in place while downloading Lossless Scaling 3.3, and
+        # an inspection of the half-written file must not outlive it (seen on a Deck LCD, 2026-12-20).
+        if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return dict(seen)
-        result = self._inspect_lsfg4(dll, cli)
+        result = self._inspect_lsfg4(dll, cli, self.home)
         if result['reason'] != 'mako_unchecked':
-            self._lsfg4_seen = (key, dict(result))
+            self._lsfg4_seen = (key, dict(result), time.monotonic())
         return result
 
     @staticmethod
-    def _inspect_lsfg4(dll, cli):
+    def _inspect_lsfg4(dll, cli, home):
+        """LSFG 4.0 translates its model with Proton's libvkd3d-shader, which MAKO finds from the user's Steam library:
+        with root's HOME it reports the model missing (seen on a Deck LCD with Lossless Scaling 3.3)."""
         unknown = {'ready': False, 'reason': 'mako_unchecked', 'branch_advice': None}
         try:
             with tempfile.TemporaryFile() as output:
                 subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', LSFG4_MODEL],
-                               stdout=output, stderr=subprocess.DEVNULL, timeout=15, check=False)
+                               stdout=output, stderr=subprocess.DEVNULL, timeout=15, check=False,
+                               env={**os.environ, 'HOME': str(home)})
                 output.seek(0)
                 data = json.loads(output.read(8192))
         except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
