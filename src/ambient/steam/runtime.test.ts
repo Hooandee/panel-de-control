@@ -1082,6 +1082,9 @@ describe("AmbientRuntime", () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
       expect(rpcMock.recordAmbientEvent).toHaveBeenCalledWith("game_media", "trailer_host_recovered");
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
     } finally { runtime.stop(); }
   });
 

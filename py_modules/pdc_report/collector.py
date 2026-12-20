@@ -240,9 +240,17 @@ _LOOP_RUNTIME = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>runtime) "
     r'(?P<rest>result=(?:mounted|stopped|failed))(?=\s|"|$)'
 )
-_LOOP_HOME = re.compile(
-    r"\[(?P<theme>Loop)\] (?P<event>home) "
-    r'(?P<rest>result=(?:zero-size|flat|context-lost|recovered))(?=\s|"|$)'
+_THEME_HOME = re.compile(
+    r"\[(?P<theme>Loop|Cromo)\] (?P<event>home) "
+    r'(?P<rest>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))(?=\s|"|$)'
+)
+_CROMO_MENU = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>main-menu) "
+    r'(?P<rest>result=(?:foreground|gamescope|unknown))(?=\s|"|$)'
+)
+_CROMO_LOCK = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) "
+    r'(?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=\s|"|$)'
 )
 _LOOP_MENU = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
@@ -474,7 +482,8 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = (_THEME_LAUNCH.search(raw_line) or _LOOP_HOME.search(raw_line)
+            match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
+                     or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
                      or _THEME_LINE.search(raw_line))
             if not match:
@@ -490,7 +499,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
             }
-            if match.re is _THEME_LAUNCH or line["theme"] == "Loop":
+            if match.re is _THEME_LAUNCH or line["theme"] in ("Loop", "Cromo"):
                 stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
                 if stamp:
                     try:

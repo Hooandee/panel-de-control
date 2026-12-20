@@ -24,7 +24,7 @@ public sealed class ReportBundleTests : IDisposable
     }
 
     [Fact]
-    public void ThemeLogsKeepOnlyLaunchFieldsAcrossRotation()
+    public void ThemeLogsKeepOnlyStructuredFieldsAcrossRotation()
     {
         var logs = Directory.CreateDirectory(Path.Combine(folder, "logs")).FullName;
         File.WriteAllText(Path.Combine(logs, "webhelper_js.previous.txt"),
@@ -32,9 +32,15 @@ public sealed class ReportBundleTests : IDisposable
         File.WriteAllText(Path.Combine(logs, "webhelper_js.txt"),
             "[Vida] launch type=steam from=game result=private ms=5\n" +
             "[2026-12-17 15:09:11] SteamUI: INFO: [Blades] launch type=steam from=library result=window ms=2459\n" +
-            "[Cromo] launch type=steam from=game result=focus-failed ms=3010\n");
-        var lines = ReportBundleBuilder.ReadThemeLaunches(folder)["lines"]!.AsArray();
-        Assert.Equal(3, lines.Count);
+            "[Cromo] launch type=steam from=game result=focus-failed ms=3010\n" +
+            "[Cromo] home result=buffer-unavailable private\n" +
+            "[Cromo] lock-screen state=active scene=hidden private\n" +
+            "[Cromo] home result=recovered-private\n");
+        var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
+        Assert.Equal(5, lines.Count);
+        Assert.Equal("launch", lines[2]!["event"]!.GetValue<string>());
+        Assert.Equal("result=buffer-unavailable", lines[3]!["detail"]!.GetValue<string>());
+        Assert.Equal("lock-screen", lines[4]!["event"]!.GetValue<string>());
         Assert.Contains("focus-failed", lines[2]!["detail"]!.GetValue<string>());
         Assert.Equal("Duo", lines[0]!["theme"]!.GetValue<string>());
         Assert.Equal("2026-12-17 15:09:11", lines[1]!["steam_time"]!.GetValue<string>());

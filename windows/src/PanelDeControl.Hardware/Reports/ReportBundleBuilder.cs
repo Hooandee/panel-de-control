@@ -136,14 +136,16 @@ public static class ReportBundleBuilder
         }
     }
 
-    private static readonly Regex LaunchLine = new(
-        @"\[(?<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] launch " +
+    private static readonly Regex ThemeLine = new(
+        @"\[(?<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?<event>launch) " +
         @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
         @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
-        @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b",
+        @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
+        @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
+        @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible)))(?=\s|""|$)",
         RegexOptions.CultureInvariant);
 
-    internal static JsonObject ReadThemeLaunches(string steamPath)
+    internal static JsonObject ReadThemeLines(string steamPath)
     {
         var lines = new Queue<JsonNode>();
         foreach (var name in new[] { "webhelper_js.previous.txt", "webhelper_js.txt" })
@@ -159,12 +161,12 @@ public static class ReportBundleBuilder
             using var reader = new StringReader(text);
             while (reader.ReadLine() is { } raw)
             {
-                var match = LaunchLine.Match(raw);
+                var match = ThemeLine.Match(raw);
                 if (!match.Success) continue;
                 var line = new JsonObject
                 {
                     ["source"] = name, ["theme"] = match.Groups["theme"].Value,
-                    ["event"] = "launch", ["detail"] = match.Groups["detail"].Value,
+                    ["event"] = match.Groups["event"].Value, ["detail"] = match.Groups["detail"].Value,
                 };
                 var stamp = Regex.Match(raw, @"^\[([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\]");
                 if (stamp.Success) line["steam_time"] = stamp.Groups[1].Value;

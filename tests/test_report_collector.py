@@ -1724,6 +1724,25 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     ]
 
 
+def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] [Cromo] home result=buffer-unavailable\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[Cromo] home result=recovered /home/deck/private\n"
+        "[Cromo] main-menu result=foreground appid=123\n"
+        "[Cromo] lock-screen state=active scene=hidden private\n"
+        "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] home result=private\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-20 11:43:28"
+    assert [(line["event"], line["detail"]) for line in lines] == [
+        ("home", "result=buffer-unavailable"), ("home", "result=recovered"),
+        ("main-menu", "result=foreground"), ("lock-screen", "state=active scene=hidden"),
+        ("lock-screen", "state=inactive scene=visible"),
+    ]
+
+
 def test_loop_runtime_timeline_survives_log_rotation_without_private_text(tmp_path):
     (tmp_path / "webhelper_js.previous.txt").write_text(
         "[2026-12-20 11:43:28] SteamUI: INFO: [Loop] runtime result=mounted\n")

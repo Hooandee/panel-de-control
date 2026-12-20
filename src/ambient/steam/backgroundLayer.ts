@@ -243,6 +243,10 @@ export class BackgroundLayer {
     return !!this.root?.isConnected;
   }
 
+  get detachedTrailer(): boolean {
+    return this.current?.kind === "page" && !this.mounted;
+  }
+
   homeHost(): HTMLElement | null {
     const doc = this.getDocument();
     const hostClass = steamClass(HOST_KEY);
