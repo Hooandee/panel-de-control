@@ -1703,7 +1703,8 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
         assert fake.calls.count(restart) == 2
 
 
-def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path):
+@pytest.mark.parametrize("restart", [False, True])
+def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path, restart):
     fake = _FakeRunner("41%")
     eq = _make_eq(tmp_path, fake, conf_exists=True)
     assert eq.ensure_sink([0] * 10)
@@ -1711,6 +1712,30 @@ def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path):
     assert not eq.ensure_sink([0] * 10)
     fake._volume_channels["alsa_speaker"] = ("18%", "18%")
     fake._mutes["alsa_speaker"] = True
+    if restart:
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
+@pytest.mark.parametrize("operation", ["teardown", "handoff"])
+def test_switching_outputs_during_bypass_never_writes_to_the_released_speaker(tmp_path, operation):
+    fake = _FakeRunner(downstream_vol={"alsa_speaker": "81%", "bluez_output.headset": "31%"})
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    fake._default = fake._configured_default = "bluez_output.headset"
+    fake._sinks = (
+        "1\talsa_speaker\tPipeWire\t...\tIDLE\n"
+        "2\tbluez_output.headset\tPipeWire\t...\tRUNNING\n"
+        "3\tX EQ\tPipeWire\t...\tRUNNING\n"
+    )
+    if operation == "handoff":
+        assert eq.ensure_sink([0] * 10)
     assert eq.teardown()
     assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
     assert fake._mutes["alsa_speaker"]

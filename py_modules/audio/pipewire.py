@@ -543,7 +543,7 @@ class PipeWireEq:
             or not self._session
             or not downstream
             or not re.fullmatch(r"\d+%", str(volume or ""))
-            or phase not in ("prepared", "active", "releasing", "released")
+            or phase not in ("prepared", "active", "bypassed", "releasing", "released")
             or (phase == "releasing" and not isinstance(release_config, bool))
             or not isinstance(muted, bool)
             or not isinstance(physical_volumes, (list, tuple))
@@ -603,7 +603,7 @@ class PipeWireEq:
             not isinstance(state.get("sink"), str)
             or not state["sink"]
             or not re.fullmatch(r"\d+%", str(state.get("volume", "")))
-            or state.get("phase") not in ("prepared", "active", "releasing", "released")
+            or state.get("phase") not in ("prepared", "active", "bypassed", "releasing", "released")
             or (state.get("phase") == "releasing" and not isinstance(state.get("release_config"), bool))
             or not isinstance(state.get("muted"), bool)
             or not isinstance(state.get("physical_volumes"), list)
@@ -969,7 +969,7 @@ class PipeWireEq:
                 return True
         return False
 
-    def _bypass_eq_default(self, downstream):
+    def _bypass_eq_default(self, downstream, *, filter_loaded=False):
         current = self._runner(["pactl", "get-default-sink"])
         if not current:
             return False
@@ -1010,6 +1010,8 @@ class PipeWireEq:
             return True
         if not target:
             return False
+        if current == target and state and state["phase"] == "bypassed":
+            return True
         prepared = state is not None and state.get("phase") == "prepared"
         volume = (
             state["volume"]
@@ -1059,6 +1061,11 @@ class PipeWireEq:
         self._downstream_volumes.pop(target, None)
         self._downstream_mutes.pop(target, None)
         self._owns_sink = False
+        # Ownership follows the confirmed default, independently of retries and process lifetime.
+        if state and state["sink"] == target and (
+            state["phase"] == "active" or (prepared and filter_loaded)
+        ):
+            return self._persist_route_state(target, volume, "bypassed", muted, [volume], muted)
         return True
 
     def _pin_downstream(self, downstream, balance):
@@ -1095,7 +1102,7 @@ class PipeWireEq:
         return bool(values) or isinstance(muted, bool)
 
     def _restore_previous_route_state(self, state, downstream):
-        if state is None or state["sink"] == downstream:
+        if state is None or state["sink"] == downstream or state["phase"] == "bypassed":
             return True
         sinks = self._runner(["pactl", "list", "short", "sinks"])
         names = {name for name, _status in _sink_candidates(sinks, self._label)}
@@ -1192,7 +1199,7 @@ class PipeWireEq:
     ):
         self._defer_retry(request, recovery)
         if bypass:
-            details["bypass_confirmed"] = self._bypass_eq_default(downstream)
+            details["bypass_confirmed"] = self._bypass_eq_default(downstream, filter_loaded=recovery == "link")
         self._record_apply(False, reason, downstream=downstream, **details)
         return False
 
@@ -1331,15 +1338,11 @@ class PipeWireEq:
                 state = self._route_state()
         applied = (list(gains), bass, loudness)
         request = (tuple(gains), bass, bool(loudness), downstream)
-        # A recovered link clears the retry state before the next activation.
-        bypassed = self._retry_recovery == "link" and current_default == downstream
+        bypassed = bool(state and state["phase"] == "bypassed" and state["sink"] == current_default == downstream)
         if self._retry_blocked(request, downstream):
             return False
         # During bypass the user controls the downstream, not our inactive EQ.
-        if (
-            bypassed
-            and state and state["phase"] in ("prepared", "active") and state["sink"] == downstream
-        ):
+        if bypassed:
             volumes = self._sink_volume_pcts(downstream)
             muted = self._sink_muted(downstream)
             if not volumes or muted is None or not self._persist_route_state(
@@ -1439,7 +1442,7 @@ class PipeWireEq:
                         restart_state["pending_restores"]
                     )
                     if (
-                        restart_state["sink"] != downstream
+                        restart_state["phase"] != "bypassed" and restart_state["sink"] != downstream
                         and not any(
                             item["sink"] == restart_state["sink"]
                             for item in self._pending_restores
@@ -1861,7 +1864,6 @@ class PipeWireEq:
 
     def teardown(self):
         self.stop_test()
-        bypassed = self._retry_recovery == "link"
         path = self._conf_path()
         had_conf = bool(path and self._entry_exists(path))
         current_default = self._runner(["pactl", "get-default-sink"])
@@ -1873,7 +1875,7 @@ class PipeWireEq:
         if state is not None:
             self._pending_restores = list(state["pending_restores"])
             if (
-                (state["phase"] not in ("releasing", "released")
+                (state["phase"] not in ("bypassed", "releasing", "released")
                  or state["phase"] == "releasing" and eq_present and current_default == self._label)
                 and state["sink"] not in names
                 and not any(
@@ -1958,6 +1960,7 @@ class PipeWireEq:
             and current_default == state["sink"]
             and current_default != self._label
         ):
+            bypassed = state["phase"] == "bypassed"
             if bypassed:
                 transfer_volume = self._sink_volume_pct(current_default)
                 transfer_mute = self._sink_muted(current_default)
@@ -2032,6 +2035,11 @@ class PipeWireEq:
             or current_default == self._label
             or eq_present
         )
+        if state is not None and state["phase"] == "bypassed" and not runtime_pending:
+            # Nothing is pinned on this route. Never restore an old snapshot onto a user-owned sink.
+            if not self._clear_first_enable_pending():
+                return self._defer_failure(("teardown_marker",), "marker", "teardown_marker_cleanup_failed", state["sink"])
+            state = None
         if state is not None and not runtime_pending:
             retry_request = ("teardown_journal", state["sink"])
             downstream = state["sink"]
