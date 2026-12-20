@@ -5,7 +5,7 @@ import {
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { transitionFrameGen } from "./frameGenTransition";
-import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, switchLosslessBranch } from "./losslessBranch";
+import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
 
@@ -74,7 +74,9 @@ function aborted(signal?: AbortSignal) {
  */
 export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<MakoStatus> {
   const branch = await readLosslessBranch(1500, signal);
-  if (branch.supported && !isLosslessBranch(branch.selected, "public")) {
+  const needsBranch = branch.supported && !isLosslessBranch(branch.selected, "public");
+  if (needsBranch && steamOnline() === false) throw new Error("lsfg4_offline");
+  if (needsBranch) {
     onPhase("branch");
     await switchLosslessBranch(15000, signal, "public");
   }
@@ -101,6 +103,8 @@ export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4
       recordUiEvent("upscalers", "lsfg4_wait", { reason: status.v5?.lsfg4?.reason ?? null, advice: status.v5?.lsfg4?.branch_advice ?? null }, false);
       throw new Error("lsfg4_timeout");
     }
+    // Steam signed out: nothing downloads, say so now instead of after ten minutes.
+    if (steamOnline() === false && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") throw new Error("lsfg4_offline");
     onPhase("download");
     // A default branch already selected (or joined earlier) can still hold an old build: ask Steam for it once.
     if (!queued && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") queued = queueLosslessUpdate();

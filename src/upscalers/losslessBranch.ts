@@ -15,6 +15,15 @@ interface Details {
 interface Downloads { QueueAppUpdate?: (appid: number) => unknown }
 
 /**
+ * Whether Steam is signed in to its servers: false, true, or null when unknown. A branch joined while signed out is
+ * dropped at the next sign-in and nothing downloads meanwhile (seen on SteamOS), so the switch needs Steam online.
+ */
+export function steamOnline(): boolean | null {
+  const cm = (window as unknown as { App?: { cm?: { m_bLoggedOn?: unknown } } }).App?.cm;
+  return typeof cm?.m_bLoggedOn === "boolean" ? cm.m_bLoggedOn : null;
+}
+
+/**
  * Joining a branch only marks Lossless Scaling "Update Required"; Steam may leave it unqueued indefinitely
  * (seen on SteamOS). Queues the download the way the library's Update button does; needs Steam online.
  */

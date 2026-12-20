@@ -44,6 +44,8 @@ it("offers Lossless Scaling 4 as new beside 3.1 and warns that the version is gl
   const select = await screen.findByRole("combobox", { name: "up.fg.title" });
   await waitFor(() => expect(screen.getByRole("option", { name: "Lossless Scaling 4" })).toBeTruthy());
   expect(screen.getByRole("option", { name: "Lossless Scaling 3.1" })).toBeTruthy();
+  const order = [...(select as HTMLSelectElement).options].map((option) => option.value);
+  expect(order.indexOf("lsfg4")).toBe(order.indexOf("lsfg") - 1);
   fireEvent.change(select, { target: { value: "lsfg4" } });
   expect(await screen.findByText("up.fg.new")).toBeTruthy();
   expect(screen.getByText("up.lsfg4.global:1")).toBeTruthy();

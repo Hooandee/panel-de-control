@@ -122,3 +122,34 @@ it("moves Lossless Scaling 4 games back to 3.1, shortcuts included", async () =>
   expect(launch.applyManagedLaunch).toHaveBeenCalledWith(shortcut, 0x80000001, "lsfg", expect.anything(), expect.objectContaining({ isNonSteam: true }));
   expect(profiles.saveMakoProfile).toHaveBeenCalledWith(shortcut, 0x80000001, expect.objectContaining({ enabled: false, lsfg4: true }), true, expect.anything());
 });
+
+it("refuses at once while Steam is signed out: a branch joined offline is dropped and nothing downloads", async () => {
+  (window as unknown as { App?: unknown }).App = { cm: { m_bLoggedOn: false } };
+  try {
+    await expect(prepareLossless4("1", () => {})).rejects.toThrow("lsfg4_offline");
+    expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+    branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+    api.getMakoStatus.mockResolvedValue(mako("5.9.0", { ready: false, reason: "mako_lsfg4_unavailable", branch_advice: null }));
+    await expect(prepareLossless4("1", () => {})).rejects.toThrow("lsfg4_offline");
+  } finally {
+    delete (window as unknown as { App?: unknown }).App;
+  }
+});
+
+it("queues Steam's download once when the default branch still holds an old build", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  const queue = vi.fn();
+  (window as unknown as { SteamClient?: unknown }).SteamClient = { Downloads: { QueueAppUpdate: queue } };
+  api.getMakoStatus
+    .mockResolvedValueOnce(mako("5.9.0", { ready: false, reason: "mako_lsfg4_unavailable", branch_advice: null }))
+    .mockResolvedValueOnce(mako("5.9.0", { ready: false, reason: "mako_lsfg4_unavailable", branch_advice: null }))
+    .mockResolvedValueOnce(mako("5.9.0"));
+  try {
+    const done = prepareLossless4("1", () => {});
+    await vi.advanceTimersByTimeAsync(6000);
+    await done;
+    expect(queue).toHaveBeenCalledExactlyOnceWith(993090);
+  } finally {
+    delete (window as unknown as { SteamClient?: unknown }).SteamClient;
+  }
+});

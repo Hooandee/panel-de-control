@@ -333,7 +333,7 @@ export const FrameGenRow: FC<{
       restartCheck.current = null;
       const code = upscalerErrorCode(error);
       const lossless4Error: Record<string, string> = {
-        lsfg4_timeout: "up.lsfg4.timeout", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.lsfg4.branchFailed",
+        lsfg4_timeout: "up.lsfg4.timeout", lsfg4_offline: "up.lsfg4.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.lsfg4.branchFailed",
         lsfg_branch_timeout: "up.lsfg4.branchFailed", lsfg_branch_update_failed: "up.lsfg4.branchFailed", lsfg_branch_unsupported: "up.lsfg4.branchFailed",
         lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
       };
@@ -483,16 +483,18 @@ export const FrameGenRow: FC<{
       <span>{label}</span>
     </span>
   );
+  const lossless4Option = lossless4Offered ? [{ value: "lsfg4" as Pick, label: optionLabel(LOSSLESS4, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) }] : [];
   const options: { value: Pick; label: ReactNode }[] = [
     { value: "off", label: optionLabel(t("up.fg.pick.off")) },
     ...(mako ? (["mako5", "mako"] as const).map((value) => ({ value: value as Pick, label: optionLabel(makoNames[value], <GiSharkFin className="pdc-up-mako-icon" size={16} />) })) : []),
-    ...(lossless4Offered ? [{ value: "lsfg4" as Pick, label: optionLabel(LOSSLESS4, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) }] : []),
-    ...offer.options.map((value) => ({ value: value as Pick, label:
+    ...offer.options.flatMap((value) => [...(value === "lsfg" ? lossless4Option : []), { value: value as Pick, label:
       value === "lsfg" ? optionLabel(lossless3Name, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) :
       value === "optiscaler" || value === "game" ? optionLabel(t("up.fg.pick.optiscaler"), <LuLayers className="pdc-up-optiscaler-icon" size={16} />) :
       fgAddonRoute(value) ? optionLabel(t(`up.fg.pick.${value}`), <LuSparkles className="pdc-up-anr-icon" size={16} />) :
       optionLabel(t(`up.fg.pick.${value}`)),
-    })),
+    }]),
+    // Lossless Scaling 4 sits right above 3.1; without 3.1 on offer it closes the list.
+    ...(offer.options.includes("lsfg") ? [] : lossless4Option),
   ];
 
   const restore = current === "lsfg" && foreignBackup && (

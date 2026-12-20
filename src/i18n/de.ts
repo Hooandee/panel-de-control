@@ -353,6 +353,7 @@ export const de: Record<string, string> = {
   "up.lsfg4.phase.download": "Steam lädt Lossless Scaling 4 herunter…",
   "up.lsfg4.phase.migrate": "Deine Spiele wechseln zu Lossless Scaling 4…",
   "up.lsfg4.timeout": "Steam hat Lossless Scaling 4 noch nicht heruntergeladen. Prüfe, ob Steam online ist, und versuche es erneut.",
+  "up.lsfg4.offline": "Steam ist offline. Verbinde Steam, damit es Lossless Scaling 4 herunterladen kann, und versuche es erneut.",
   "up.lsfg4.unavailable": "Deine Kopie von Lossless Scaling enthält LSFG 4 nicht. Aktualisiere sie in Steam und versuche es erneut.",
   "up.lsfg4.branchFailed": "Steam konnte die Version von Lossless Scaling nicht wechseln. Versuche es erneut.",
   "up.lsfg4.moved": "{count} weitere Spiele nutzen jetzt die neue Version von Lossless Scaling.",
