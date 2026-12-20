@@ -8,6 +8,7 @@ import { transitionFrameGen } from "./frameGenTransition";
 import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
+import { upscalerErrorCode } from "./errorCode";
 
 /**
  * Lossless Scaling 4: the LSFG 4.0 model, run by Mako 5.9+ from the user's Lossless.dll. Steam installs one
@@ -171,7 +172,13 @@ async function pause(signal?: AbortSignal) {
   });
 }
 
-export interface Migration { moved: number; failed: number }
+export interface Migration { moved: number; failed: number; skipped?: number }
+
+/** A game no longer installed keeps its saved profile for when it comes back: skipping it is not a failure. */
+function countFailure(result: Migration, error: unknown) {
+  if (upscalerErrorCode(error) === "not_installed") result.skipped = (result.skipped ?? 0) + 1;
+  else result.failed += 1;
+}
 
 /** Moves every other game that uses Lossless Scaling 3.1 (lsfg-vk) to Lossless Scaling 4, one game at a time. */
 export async function moveGamesToLossless4(lsfg: LsfgStatus | null, current: string, consent: Consent): Promise<Migration> {
@@ -185,8 +192,8 @@ export async function moveGamesToLossless4(lsfg: LsfgStatus | null, current: str
         { apply: () => saveLossless3(appid, null, profile, consent), restore: () => saveLossless3(appid, profile, null, consent, true) },
       ]);
       result.moved += 1;
-    } catch {
-      result.failed += 1;
+    } catch (error) {
+      countFailure(result, error);
     }
   }
   recordUiEvent("upscalers", "lsfg4_migrate", { to: 4, ...result }, result.failed === 0, consent);
@@ -208,8 +215,8 @@ export async function moveGamesToLossless3(mako: MakoStatus | null, lsfg: LsfgSt
           restore: async () => { await saveMakoProfile(appid, Number(appid), profile, isNonSteamId(appid), { restoring: true, consent }); } },
       ]);
       result.moved += 1;
-    } catch {
-      result.failed += 1;
+    } catch (error) {
+      countFailure(result, error);
     }
   }
   recordUiEvent("upscalers", "lsfg4_migrate", { to: 3, ...result }, result.failed === 0, consent);

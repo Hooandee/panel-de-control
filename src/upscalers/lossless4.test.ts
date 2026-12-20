@@ -95,7 +95,7 @@ it("does not report Mako 5.9 ready when the update is deferred", async () => {
 it("moves every other Lossless Scaling 3.1 game to 4 and counts the ones it could not", async () => {
   const lsfg = { profiles: { "1": { multiplier: 2 }, "20": { multiplier: 3, flow_scale: 1 }, "30": { multiplier: 2, flow_scale: 0.75 } } } as unknown as LsfgStatus;
   profiles.saveMakoProfile.mockImplementation(async (appid: string, _live: number, config: { lsfg4?: boolean }) => {
-    if (appid === "30" && config.lsfg4) throw new Error("not_installed");
+    if (appid === "30" && config.lsfg4) throw new Error("mako_conflict");
     return null;
   });
   await expect(moveGamesToLossless4(lsfg, "1", null)).resolves.toEqual({ moved: 1, failed: 1 });
@@ -205,4 +205,11 @@ it("refuses to swap the DLL under a running game", async () => {
   } finally {
     delete (window as unknown as { SteamUIStore?: unknown }).SteamUIStore;
   }
+});
+
+
+it("does not count a game that is no longer installed as a failed switch", async () => {
+  const lsfg = { profiles: { "20": { multiplier: 2, flow_scale: 0.75 }, "30": { multiplier: 2, flow_scale: 0.75 } } } as unknown as LsfgStatus;
+  profiles.saveMakoProfile.mockImplementation(async (appid: string) => { if (appid === "20") throw new Error("not_installed"); return null; });
+  await expect(moveGamesToLossless4(lsfg, "1", null)).resolves.toEqual({ moved: 1, failed: 0, skipped: 1 });
 });
