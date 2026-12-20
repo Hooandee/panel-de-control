@@ -83,6 +83,19 @@ def test_a_module_folder_panel_did_not_put_there_is_left_alone(port):
     assert (root / "mhgurecomp.ini").read_text() == INI
 
 
+def test_a_linked_modules_folder_is_never_written_through(port, tmp_path):
+    root, game, cache, proc = port
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (root / "engine_modules").symlink_to(elsewhere)
+
+    with pytest.raises(mhgu_recomp.RecompError) as error:
+        mhgu_recomp.enable(game, "quality", cache, proc=proc)
+
+    assert error.value.code == "foreign_module"
+    assert list(elsewhere.iterdir()) == []
+
+
 def test_verdict_reads_only_the_last_start_after_the_install(port):
     root, _, _, _ = port
     log = root / "log.txt"

@@ -71,6 +71,14 @@ def linux_build(installed) -> bool:
     return (root / "mhgurecomp").is_file() and (root / "mhgugame.so").is_file()
 
 
+def _check_paths(root: Path) -> None:
+    """Panel writes here as root: every path it touches must be a real entry of the port's own folder."""
+    real = os.path.realpath(root)
+    for path in (root / MODULES, root / SETTINGS, *(root / MODULES / name for name in (FSR4, GPUINFO, ENABLED, RECEIPT))):
+        if path.is_symlink() or os.path.commonpath([real, os.path.realpath(path)]) != real:
+            raise RecompError("foreign_module")
+
+
 def _receipt(root: Path) -> dict | None:
     try:
         data = json.loads((root / MODULES / RECEIPT).read_text())
@@ -225,6 +233,7 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
         raise RecompError("bundle_missing")
     if games.running_under(root, proc):
         raise RecompError("game_running")
+    _check_paths(root)
     modules = root / MODULES
     receipt = _receipt(root)
     text = _settings(root)
@@ -243,6 +252,7 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
         shutil.copyfile(GPUINFO_DLL, staging / GPUINFO / f"{GPUINFO}.dll")
         if games.running_under(root, proc):
             raise RecompError("game_running")
+        _check_paths(root)
         for name in (FSR4, GPUINFO):
             if not (staging / name).exists():
                 continue
@@ -272,6 +282,7 @@ def disable(installed, proc: str = "/proc") -> None:
         return
     if games.running_under(root, proc):
         raise RecompError("game_running")
+    _check_paths(root)
     modules = root / MODULES
     lines = [line for line in _enabled(root) if line and line not in receipt.get("enabled_added", ())]
     if (modules / ENABLED).exists():
