@@ -5,6 +5,7 @@ import os
 import pwd
 
 from user_session import UserSession, spawn_args
+from user_session import spawn_for_home as spawn_for_home
 
 from .host_env import resolve_bin
 

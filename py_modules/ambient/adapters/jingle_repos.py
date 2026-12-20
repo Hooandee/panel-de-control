@@ -140,7 +140,6 @@ class JingleCatalog:
         return self.status(canonical)
 
     def prune(self, keep: list[str]) -> None:
-        """Bound the working set when packs are removed or replaced."""
         active = {slug.lower() for slug in keep}
         with self._lock:
             for key in (self._packs.keys() | self._errors.keys()) - active:

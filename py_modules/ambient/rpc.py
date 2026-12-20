@@ -24,6 +24,7 @@ class AmbientRpc:
     _ambient_service: Optional[AmbientService] = None
     _ambient_pools: Optional[dict[str, ThreadPoolExecutor]] = None
     _ambient_closed: bool = False
+    _soundtrack_revision = 0
     _ambient_lock = threading.Lock()
 
     def _ambient_service_factory(self) -> AmbientService:
@@ -78,6 +79,7 @@ class AmbientRpc:
         return await self._ambient_call(lambda s: s.save_settings(settings))
 
     async def cancel_ambient_jobs(self) -> bool:
+        self._soundtrack_revision += 1
         with self._ambient_lock:
             if self._ambient_closed or self._ambient_service is None:
                 return False
@@ -122,11 +124,15 @@ class AmbientRpc:
         def lookup(s: AmbientService):
             if not isinstance(appid, str) or not s.soundtrack_mode():
                 return {"url": None, "pending": False}
+            pending = s.soundtracks.pending(appid)
             url = s.soundtrack(appid, name)
-            return {"url": url, "pending": not url and s.soundtracks.pending(appid)}
+            return {"url": url, "pending": pending or (not url and s.soundtracks.pending(appid))}
         return await self._ambient_call(lookup)
 
     async def sync_ambient_soundtracks(self, games: list, paused: bool) -> None:
+        self._soundtrack_revision += 1
+        revision = self._soundtrack_revision
+
         def sync(s: AmbientService):
             mode = s.soundtrack_mode()
             if not mode:
@@ -137,7 +143,9 @@ class AmbientRpc:
                 for item in games:
                     if isinstance(item, list) and len(item) == 2 and isinstance(item[0], str):
                         ordered[item[0]] = item[1]
-            s.soundtracks.sync(ordered, paused is not False)
+            with s.soundtracks.lock:
+                if revision == self._soundtrack_revision and not self._ambient_closed:
+                    s.soundtracks.sync(ordered, paused is not False)
         await self._ambient_call(sync)
 
     async def ambient_soundtrack_status(self) -> dict:

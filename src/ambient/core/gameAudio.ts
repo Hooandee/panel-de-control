@@ -4,7 +4,6 @@ export const GAME_AUDIO_SOURCES: readonly GameAudioSource[] = ["auto", "trailerF
 
 export type GameAudioPick = "theme" | "trailer" | null;
 
-/** The music branch can be a jingle or the soundtrack preview. */
 export function pickGameAudio(source: GameAudioSource, available: { theme: boolean; trailer: boolean }): GameAudioPick {
   const theme = available.theme ? "theme" : null;
   const trailer = available.trailer ? "trailer" : null;

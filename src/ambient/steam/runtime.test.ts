@@ -1148,6 +1148,19 @@ describe("AmbientRuntime", () => {
     }
   });
 
+  it("starts downloads when another setting changes before the first save completes", async () => {
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      rpcMock.syncSoundtracks.mockClear();
+      await Promise.all([
+        runtime.updateSettings((s) => ({ ...s, background: { ...s.background, gameThemes: true, soundtracks: "focus" } })),
+        runtime.updateSettings((s) => ({ ...s, music: { ...s.music, volume: 0.25 } })),
+      ]);
+      expect(rpcMock.syncSoundtracks).toHaveBeenCalledWith([], false);
+    } finally { runtime.stop(); }
+  });
+
   it("uses a download completed during a jingle and recovers with iTunes if it cannot play", async () => {
     const configured = settings();
     Object.assign(configured.background, { gameThemes: true, soundtracks: "focus", jingleEnd: "soundtrack" });

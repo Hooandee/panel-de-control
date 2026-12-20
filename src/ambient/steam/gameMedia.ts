@@ -34,12 +34,12 @@ export interface GameSelection {
 /** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
 
-async function optionalLookup<T>(lookup: Promise<T>): Promise<T | null> {
+async function optionalLookup<T>(lookup: Promise<T>, timeout = 1200): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       lookup,
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1200); }),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeout); }),
     ]);
   } catch {
     return null;
@@ -125,6 +125,13 @@ export class GameMediaDirector {
     else this.requestPreview(selection);
   }
 
+  refreshDownload(appid: string): void {
+    if (this.settled?.appid !== appid) return;
+    this.cancelDownloadCheck();
+    this.settled = { ...this.settled };
+    void this.checkDownload(this.settled, 0);
+  }
+
   private cancelDownloadCheck(): void {
     if (this.downloadTimer !== null) clearTimeout(this.downloadTimer);
     this.downloadTimer = null;
@@ -138,9 +145,7 @@ export class GameMediaDirector {
       selection.download = result.url;
       selection.themeState = "ready";
       this.onChange();
-      return;
-    }
-    if (!attempt) this.requestPreview(selection);
+    } else if (!attempt || selection.download) this.requestPreview(selection);
     if (result?.pending && attempt < 60) {
       this.downloadTimer = setTimeout(() => void this.checkDownload(selection, attempt + 1), 2500);
     }
@@ -162,10 +167,8 @@ export class GameMediaDirector {
     const key = `${kind}:${appid}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
-    const pending = new Promise<GameMedia>((resolve, reject) => {
-      const timeout = setTimeout(reject, 5000);
-      void this.lookup(appid, kind).then(resolve, reject).finally(() => clearTimeout(timeout));
-    }).catch(() => {
+    const pending = optionalLookup(this.lookup(appid, kind), 5000).then((media) => {
+      if (media) return media;
       this.cache.delete(key);
       return { trailer: null, theme: null };
     });

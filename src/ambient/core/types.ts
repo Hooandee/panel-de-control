@@ -45,7 +45,6 @@ export interface AmbientSettings {
     /** On Home, the selected game's official trailer plays as the background and its soundtrack plays. */
     gameTrailers: boolean;
     gameThemes: boolean;
-    /** Priority of game music (jingle or soundtrack) and trailer audio. */
     gameAudio: GameAudioSource;
     jinglePacks?: JinglePack[];
     jingleEnd?: JingleEnd;

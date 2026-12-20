@@ -34,6 +34,19 @@ def test_state_and_save_roundtrip(host):
     assert saved["music"]["inGameRadio"] == "pause"
 
 
+def test_game_launch_supersedes_a_waiting_soundtrack_sync(host, monkeypatch):
+    service = host._ambient_get_service()
+    service.save_settings({"background": {"soundtracks": "focus", "gameThemes": True}})
+
+    async def delayed(fn):
+        await host.cancel_ambient_jobs()
+        return fn(service)
+
+    monkeypatch.setattr(host, "_ambient_call", delayed)
+    run(host.sync_ambient_soundtracks([], False))
+    assert service.soundtracks.paused
+
+
 def test_jingle_catalog_only_refreshes_active_music_and_persists_choices(host, monkeypatch):
     service = host._ambient_get_service()
     refreshed = []

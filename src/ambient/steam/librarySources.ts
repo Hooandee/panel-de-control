@@ -10,49 +10,42 @@ interface Overview {
 const APP_TYPE_GAME = 1;
 const MAX_GAMES = 60;
 
-export function soundtrackGames() {
+function libraryApps(): Overview[] {
   try {
     const store = (globalThis as unknown as { collectionStore?: { allAppsCollection?: { allApps?: Overview[] } } }).collectionStore;
-    return (store?.allAppsCollection?.allApps ?? []).flatMap((app) => {
-      const shortcut = app.app_type === 1073741824;
-      if ((!shortcut && app.app_type !== APP_TYPE_GAME && app.app_type !== 8) || !app.appid || !app.display_name?.trim()) return [];
-      return [{ id: String(app.appid >>> 0), name: app.display_name.trim(), last: app.rt_last_time_played ?? 0,
-        installed: shortcut || (app.local_per_client_data?.installed ?? app.installed ?? false) }];
-    }).sort((a, b) => b.last - a.last);
+    return store?.allAppsCollection?.allApps ?? [];
   } catch {
     return [];
   }
 }
 
+export function soundtrackGames() {
+  return libraryApps().flatMap((app) => {
+    const shortcut = app.app_type === 1073741824;
+    if ((!shortcut && app.app_type !== APP_TYPE_GAME && app.app_type !== 8) || !app.appid || !app.display_name?.trim()) return [];
+    return [{ id: String(app.appid >>> 0), name: app.display_name.trim(), last: app.rt_last_time_played ?? 0,
+      installed: shortcut || (app.local_per_client_data?.installed ?? app.installed ?? false) }];
+  }).sort((a, b) => b.last - a.last);
+}
+
+function installedApps() {
+  return libraryApps().filter((app): app is Overview & { appid: number } =>
+    typeof app.appid === "number" && app.app_type === APP_TYPE_GAME && app.local_per_client_data?.installed === true);
+}
+
 /** Installed Steam games whose hero art Steam already caches locally (no network, no fan-art). */
 export function installedGameAppIds(): number[] {
-  try {
-    const store = (globalThis as unknown as { collectionStore?: { allAppsCollection?: { allApps?: Overview[] } } }).collectionStore;
-    const apps = store?.allAppsCollection?.allApps ?? [];
-    return apps
-      .filter((app) => typeof app.appid === "number" && app.app_type === APP_TYPE_GAME && app.local_per_client_data?.installed === true)
-      .map((app) => app.appid as number)
-      .slice(0, MAX_GAMES);
-  } catch {
-    return [];
-  }
+  return installedApps().slice(0, MAX_GAMES).map((app) => app.appid);
 }
 
 export interface InstalledGame { appid: number; name: string; lastPlayed: number }
 
 /** Installed games, most recently played first, with the name Steam shows. */
 export function installedGames(): InstalledGame[] {
-  try {
-    const store = (globalThis as unknown as { collectionStore?: { allAppsCollection?: { allApps?: Overview[] } } }).collectionStore;
-    const apps = store?.allAppsCollection?.allApps ?? [];
-    return apps
-      .filter((app) => typeof app.appid === "number" && app.app_type === APP_TYPE_GAME && app.local_per_client_data?.installed === true)
-      .map((app) => ({ appid: app.appid as number, name: app.display_name ?? "", lastPlayed: app.rt_last_time_played ?? 0 }))
-      .sort((a, b) => b.lastPlayed - a.lastPlayed)
-      .slice(0, MAX_GAMES);
-  } catch {
-    return [];
-  }
+  return installedApps()
+    .map((app) => ({ appid: app.appid, name: app.display_name ?? "", lastPlayed: app.rt_last_time_played ?? 0 }))
+    .sort((a, b) => b.lastPlayed - a.lastPlayed)
+    .slice(0, MAX_GAMES);
 }
 
 /** The name Steam shows for a game, when its overview is known. */

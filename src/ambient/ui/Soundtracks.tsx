@@ -1,10 +1,10 @@
 import { TextField } from "@decky/ui";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "../../i18n";
 import type { AmbientSettings } from "../core/types";
 import { soundtrackGames } from "../steam/librarySources";
-import { searchSoundtracks, setSoundtrack, soundtrackStatus, type SoundtrackStatus } from "../steam/rpc";
+import { searchSoundtracks, soundtrackStatus, type SoundtrackStatus } from "../steam/rpc";
 import type { AmbientRuntime } from "../steam/runtime";
 import { Button, Hint, MoreSettings, Row, ToggleRow, ValueRow } from "./primitives";
 
@@ -39,6 +39,7 @@ function Manager({ background, runtime }: Props) {
   const [open, setOpen] = useState("");
   const [error, setError] = useState(false);
   const games = useMemo(soundtrackGames, []);
+  const known = useMemo(() => new Set(games.map((game) => game.id)), [games]);
   const selected = background.soundtrackIds ?? [];
   useEffect(() => {
     let active = true;
@@ -50,18 +51,17 @@ function Manager({ background, runtime }: Props) {
     return () => { active = false; clearInterval(timer); };
   }, []);
   const list = useMemo(() => {
-    const known = new Set(games.map((game) => game.id));
     const missing = Object.keys(status?.files ?? {}).filter((id) => !known.has(id)).map((id) => ({ id, name: id }));
     const search = filter.trim().toLowerCase();
     return [...missing, ...games].filter((game) => game.name.toLowerCase().includes(search));
-  }, [games, status, filter]);
+  }, [games, known, status, filter]);
   const toggle = (id: string, on: boolean) => void runtime.updateSettings((s) => {
     const ids = s.background.soundtrackIds ?? [];
     return { ...s, background: { ...s.background, soundtrackIds: on ? [...ids, id] : ids.filter((i) => i !== id) } };
   });
   const update = (id: string, video: string | null = null) => {
     setError(false);
-    void setSoundtrack(id, video).then(setStatus).catch(() => setError(true));
+    void runtime.setSoundtrack(id, video).then(setStatus).catch(() => setError(true));
   };
   return <>
     {status && <Hint>{t("ambient.ost.progress", {
@@ -76,21 +76,24 @@ function Manager({ background, runtime }: Props) {
       const size = status?.files[id];
       const subtitle = status?.current === id ? t("ambient.ost.downloading") : size ? `${mb(size)} MB` :
         status?.failed.includes(id) ? t("ambient.ost.missing") : undefined;
-      return <GameRow key={id} name={name} subtitle={subtitle} open={open === id}
-        toggleOpen={() => setOpen(open === id ? "" : id)} remove={size ? () => update(id) : undefined}
-        choose={(video) => update(id, video)}
-        selected={background.soundtracks === "selected" ? selected.includes(id) : undefined}
-        toggle={(on) => toggle(id, on)} />;
+      const chosen = background.soundtracks === "selected" && selected.includes(id);
+      return <Fragment key={id}>
+        <Row title={name} subtitle={subtitle} selected={open === id} trailing={chosen ? "✓" : undefined}
+          onActivate={() => setOpen(open === id ? "" : id)} />
+        {open === id && <>
+          {background.soundtracks === "selected" && <ToggleRow label={t("ambient.ost.auto")}
+            checked={chosen} onChange={(on) => toggle(id, on)} />}
+          {!!size && <Button label={t("ambient.lib.remove")} onActivate={() => update(id)} />}
+          <TrackSearch name={name} choose={(video) => update(id, video)} />
+        </>}
+      </Fragment>;
     })}
     {page > 0 && <Button label={t("ambient.player.previous")} onActivate={() => setPage(page - 1)} />}
     {(page + 1) * 8 < list.length && <Button label={t("ambient.player.next")} onActivate={() => setPage(page + 1)} />}
   </>;
 }
 
-function GameRow({ name, subtitle, open, toggleOpen, remove, choose, selected, toggle }: {
-  name: string; subtitle?: string; open: boolean; toggleOpen: () => void; remove?: () => void;
-  choose: (video: string) => void; selected?: boolean; toggle: (on: boolean) => void;
-}) {
+function TrackSearch({ name, choose }: { name: string; choose: (video: string) => void }) {
   const { t } = useI18n();
   const [query, setQuery] = useState(`${name} OST`);
   const [results, setResults] = useState<Awaited<ReturnType<typeof searchSoundtracks>>>();
@@ -105,17 +108,12 @@ function GameRow({ name, subtitle, open, toggleOpen, remove, choose, selected, t
     finally { setBusy(false); }
   };
   return <>
-    <Row title={name} subtitle={subtitle} selected={open} onActivate={toggleOpen} />
-    {open && <>
-      {selected !== undefined && <ToggleRow label={t("ambient.ost.auto")} checked={selected} onChange={toggle} />}
-      {remove && <Button label={t("ambient.lib.remove")} onActivate={remove} />}
-      <TextField label="YouTube" value={query} disabled={busy} onChange={(e) => setQuery(e.target.value)} />
-      <Button label={t(busy ? "ambient.radio.searching" : "ambient.radio.searchAction")}
-        disabled={busy || !query.trim()} onActivate={() => void search()} />
-      {error && <Hint>{t("ambient.ost.error")}</Hint>}
-      {results?.length === 0 && <Hint>{t("ambient.radio.noResults")}</Hint>}
-      {results?.map(({ id, title }) => <Row key={id} title={title} subtitle={t("ambient.ost.download")}
-        onActivate={() => { choose(id); setResults(undefined); }} />)}
-    </>}
+    <TextField label="YouTube" value={query} disabled={busy} onChange={(e) => setQuery(e.target.value)} />
+    <Button label={t(busy ? "ambient.radio.searching" : "ambient.radio.searchAction")}
+      disabled={busy || !query.trim()} onActivate={() => void search()} />
+    {error && <Hint>{t("ambient.ost.error")}</Hint>}
+    {results?.length === 0 && <Hint>{t("ambient.radio.noResults")}</Hint>}
+    {results?.map(({ id, title }) => <Row key={id} title={title} subtitle={t("ambient.ost.download")}
+      onActivate={() => { choose(id); setResults(undefined); }} />)}
   </>;
 }

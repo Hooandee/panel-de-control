@@ -14,7 +14,7 @@ import type { AmbientSettings, ClaimOwner, MediaKind, Channel, PlaylistContents,
 import { AudioLoaderBridge } from "./audioLoader";
 import { BackgroundLayer } from "./backgroundLayer";
 import { GameMediaDirector, ThemeAudio, type GameSelection } from "./gameMedia";
-import { gameHero, installedGameAppIds, isStoreApp, legacyThemeSelection, neighborAppIdsIn, selectedAppIdIn, soundtrackGames } from "./librarySources";
+import { gameHero, gameName as libraryName, installedGameAppIds, isStoreApp, legacyThemeSelection, neighborAppIdsIn, selectedAppIdIn, soundtrackGames } from "./librarySources";
 import { linkKind, linkName } from "../core/linkName";
 import { isLiveEmbed, parseEmbedStream } from "../core/streams";
 import { parseYouTube } from "../core/youtube";
@@ -125,12 +125,7 @@ function spDocument(): Document | null {
 }
 
 export function gameName(appid: string): string {
-  try {
-    const store = (globalThis as unknown as { appStore?: { GetAppOverviewByAppID?: (id: number) => { display_name?: string } | null } }).appStore;
-    return store?.GetAppOverviewByAppID?.(Number(appid))?.display_name || appid;
-  } catch {
-    return appid;
-  }
+  return libraryName(appid) || appid;
 }
 
 export function stationSubtitle(station: Station): string {
@@ -229,6 +224,7 @@ export class AmbientRuntime {
   private lastQueue: Pick<PlayerSnapshot, "queue" | "repeat" | "shuffle"> = EMPTY_QUEUE_VIEW;
   private saveChain: Promise<void> = Promise.resolve();
   private saveSequence = 0;
+  private downloadsChanged = false;
   private librarySession: LibrarySession | null = null;
 
   private readonly undecodable = new Set<string>();
@@ -1238,6 +1234,12 @@ export class AmbientRuntime {
     return bg?.gameThemes && bg.gameAudio !== "trailerOnly" && bg.soundtracks !== "off" ? bg.soundtracks : undefined;
   }
 
+  async setSoundtrack(appid: string, video: string | null) {
+    const status = await rpc.setSoundtrack(appid, video);
+    if (this.downloadMode()) this.gameMedia.refreshDownload(appid);
+    return status;
+  }
+
   private syncSoundtracks(periodic = false): void {
     const mode = this.downloadMode();
     if (!mode || (periodic && (mode === "focus" || this.inGame))) return;
@@ -1683,6 +1685,7 @@ export class AmbientRuntime {
     const previousMode = this.downloadMode();
     const next = change(state.settings);
     this.patch({ state: { ...state, settings: next } });
+    this.downloadsChanged ||= previousMode !== this.downloadMode() || next.background.soundtrackIds !== state.settings.background.soundtrackIds;
     const levels = (m: AmbientSettings["music"]) => `${m.inGameMediaLevel}/${m.inGameGameLevel}`;
     if (this.inGame && levels(next.music) !== levels(state.settings.music)) this.applyGamePlan();
     const sequence = ++this.saveSequence;
@@ -1693,7 +1696,8 @@ export class AmbientRuntime {
       const latest = this.snapshot.state;
       if (latest && sequence === this.saveSequence) {
         this.patch({ state: { ...latest, settings: saved }, error: null });
-        if (previousMode !== this.downloadMode() || next.background.soundtrackIds !== state.settings.background.soundtrackIds) {
+        if (this.downloadsChanged && !this.stopped) {
+          this.downloadsChanged = false;
           this.syncSoundtracks();
           this.gameMedia.select(null);
         }

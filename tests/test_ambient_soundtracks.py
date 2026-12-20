@@ -1,6 +1,8 @@
 import threading
 import urllib.request
 
+import pytest
+
 from ambient.adapters.soundtracks import candidates, Soundtracks
 from ambient.core.settings import normalize_settings
 from ambient.service import AmbientService
@@ -28,13 +30,51 @@ def test_search_prefers_matching_original_track():
     assert not candidates("Silent Hill", rows)
 
 
-def test_cached_track_only_serves_valid_audio(tmp_path):
+def test_cached_track_rejects_invalid_paths_and_symlinks(tmp_path):
     songs = Soundtracks(str(tmp_path), str(tmp_path))
     assert not songs.path("../123")
     assert not songs.path("123")
     songs.root.mkdir()
     (songs.root / "123.m4a").symlink_to(__file__)
     assert not songs.path("123")
+
+
+def test_automatic_queue_skips_saved_removed_and_unrelated_entries(tmp_path, monkeypatch):
+    songs = Soundtracks(str(tmp_path), str(tmp_path))
+    songs.root.mkdir()
+    (songs.root / "5.m4a").write_bytes(b"saved")
+    (songs.root / "8.skip").touch()
+    attempts = []
+    monkeypatch.setattr(songs, "_download", lambda appid, *_: attempts.append(appid) or "missing")
+    songs.sync({"5": "Saved", "8": "Removed", "13": "Battle.net", "9": "Game", "2": "Other"}, False)
+    worker = songs.worker
+    if worker:
+        worker.join(2)
+    assert attempts == ["9", "2"]
+
+
+def test_manual_choice_is_not_dropped_during_game(tmp_path, monkeypatch):
+    songs = Soundtracks(str(tmp_path), str(tmp_path))
+    attempts = []
+    monkeypatch.setattr(songs, "_download", lambda appid, name, video, cancel: attempts.append(video) or "")
+    songs.sync({}, True)
+    songs.enqueue("123", "Game", "abcdefghijk")
+    assert songs.worker is None
+    songs.sync({}, False)
+    worker = songs.worker
+    if worker:
+        worker.join(2)
+    assert attempts == ["abcdefghijk"]
+
+
+def test_a_symlink_cannot_replace_the_download_folder(tmp_path, monkeypatch):
+    songs = Soundtracks(str(tmp_path), str(tmp_path))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    songs.root.symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(songs, "_run", lambda *_: pytest.fail("download outside cache"))
+    assert songs._download("123", "Game", "abcdefghijk", threading.Event()) == "unavailable"
+    assert not list(outside.iterdir())
 
 
 def test_game_launch_preserves_manual_choice_over_automatic_queue(tmp_path, monkeypatch):

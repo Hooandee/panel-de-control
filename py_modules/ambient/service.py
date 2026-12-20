@@ -560,7 +560,7 @@ class AmbientService:
         """What the media server sends: scaled theme pictures are made here, on the server's client thread.
         When a copy cannot be made the original goes out instead, so a stale URL still shows the picture."""
         if media_id.startswith("ost:"):
-            return self.soundtracks.path(media_id[4:])
+            return self.soundtracks.path(media_id[4:].partition(":")[0])
         if not media_id.startswith("sized:"):
             return self._resolve(media_id)
         _, bucket_text, ref = media_id.split(":", 2)
@@ -614,8 +614,10 @@ class AmbientService:
         mode = self.soundtrack_mode()
         if not mode or not isinstance(appid, str):
             return None
-        if self.soundtracks.path(appid):
-            return self._server.url_for(f"ost:{appid}") if self._ensure_server() else None
+        path = self.soundtracks.path(appid)
+        if path:
+            version = os.stat(path).st_mtime_ns
+            return self._server.url_for(f"ost:{appid}:{version}") if self._ensure_server() else None
         if mode == "focus":
             self.soundtracks.enqueue(appid, name, first=True)
         return None

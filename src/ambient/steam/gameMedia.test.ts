@@ -8,6 +8,24 @@ describe("GameMediaDirector", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("picks up a replacement and removal without moving the focus", async () => {
+    const download = vi.fn()
+      .mockResolvedValueOnce({ url: "old", pending: true })
+      .mockResolvedValueOnce({ url: "new", pending: false })
+      .mockResolvedValueOnce({ url: null, pending: false });
+    const director = new GameMediaDirector(async () => MEDIA, () => undefined, undefined, undefined, undefined, download);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    director.refreshDownload("1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(director.current()?.download).toBe("old");
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(director.current()?.download).toBe("new");
+    director.refreshDownload("1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(director.current()?.download).toBeNull();
+  });
+
   it("does not hold the trailer or the preview behind stalled optional sources", async () => {
     const stalled = () => new Promise<never>(() => undefined);
     const director = new GameMediaDirector(async () => MEDIA, () => undefined, undefined, undefined, stalled, stalled);

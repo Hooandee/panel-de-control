@@ -9,7 +9,10 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
+
+from pdc_platform.user_session import spawn_for_home
 
 from ..core.jingles import rom_title, title_keys, tokens
 
@@ -17,6 +20,7 @@ LIMIT = 500_000_000
 APP = re.compile(r"[1-9][0-9]{0,9}")
 VIDEO = re.compile(r"[A-Za-z0-9_-]{11}")
 TOOL = str(Path(__file__).with_name("youtube_tool.py"))
+NON_GAME = re.compile(r"(?:launchers?|\.appimage|\.exe|battle\.net|chiaki-ng)$", re.I)
 
 
 def matches_game(game, words):
@@ -62,7 +66,7 @@ class Soundtracks:
         self.home = home
         self.report = report
         self.lock = threading.RLock()
-        self.queue = {}
+        self.queue = OrderedDict()
         self.active = ""
         self.manual = ""
         self.failed = {}
@@ -93,7 +97,13 @@ class Soundtracks:
                 self.queue.setdefault(self.active, (self.active, self.manual))
             self.cancel.set()
             self.search_cancel.set()
-            self.queue = {k: v for k, v in self.queue.items() if resume and v[1]}
+            if resume:
+                self._keep_manual()
+            else:
+                self.queue.clear()
+
+    def _keep_manual(self):
+        self.queue = OrderedDict((key, job) for key, job in self.queue.items() if job[1])
 
     def sync(self, games, paused):
         with self.lock:
@@ -103,7 +113,7 @@ class Soundtracks:
             if self.paused:
                 self.search_cancel = threading.Event()
             self.paused = False
-            self.queue = {k: v for k, v in self.queue.items() if v[1]}
+            self._keep_manual()
             for appid, name in games.items():
                 self.enqueue(appid, name)
             if self.active and self.active not in games and not self.manual:
@@ -111,7 +121,7 @@ class Soundtracks:
             self._start()
 
     def _start(self):
-        if self.queue and self.worker is None:
+        if not self.paused and self.queue and self.worker is None:
             self.worker = threading.Thread(target=self._work, daemon=True, name="ambient-ost")
             self.worker.start()
 
@@ -119,21 +129,37 @@ class Soundtracks:
         with self.lock:
             return self.active == appid or appid in self.queue
 
+    def _auto_title(self, appid, name):
+        if self.paused or time.monotonic() < max(self.retry_after, self.failed.get(appid, 0)):
+            return None
+        if self.active == appid and not self.cancel.is_set():
+            return None
+        title = name.strip()[:120]
+        if int(appid) >= 2**31:
+            title = rom_title(title)
+        if not title or title == appid or NON_GAME.search(title):
+            return None
+        if self.path(appid) or (self.root / f"{appid}.skip").exists():
+            return None
+        return title
+
     def enqueue(self, appid, name, video="", first=False):
         with self.lock:
-            if self.paused or not isinstance(appid, str) or not APP.fullmatch(appid) or not isinstance(name, str) or not name.strip():
+            if not isinstance(appid, str) or not APP.fullmatch(appid) or not isinstance(name, str):
                 return
             if not isinstance(video, str) or (video and not VIDEO.fullmatch(video)):
                 return
-            if not video and (self.retry_after > time.monotonic() or self.path(appid) or (self.root / f"{appid}.skip").exists() or
-                              self.failed.get(appid, 0) > time.monotonic() or (self.active == appid and not self.cancel.is_set())):
-                return
-            if video and appid == self.active:
-                self.cancel.set()
-            if video or appid not in self.queue:
-                self.queue[appid] = (name.strip()[:120], video)
+            if video:
+                if appid == self.active:
+                    self.cancel.set()
+                self.queue[appid] = (appid, video)
+            else:
+                title = self._auto_title(appid, name)
+                if not title:
+                    return
+                self.queue.setdefault(appid, (title, ""))
             if first or video:
-                self.queue = {appid: self.queue[appid], **self.queue}
+                self.queue.move_to_end(appid, last=False)
             self._start()
 
     def remove(self, appid):
@@ -151,8 +177,6 @@ class Soundtracks:
             self.failed.pop(appid, None)
 
     def _run(self, args, output, cancel):
-        from user_session import spawn_for_home
-
         spawn = spawn_for_home(self.home, ["/usr/bin/python3", "-I", TOOL, *args])
         if not spawn or cancel.is_set():
             raise RuntimeError("unavailable")
@@ -179,16 +203,15 @@ class Soundtracks:
             return candidates(game, [json.loads(line) for line in output.read(128 * 1024).splitlines()])
 
     def _download(self, appid, name, video, cancel):
+        if self.root.is_symlink():
+            return "unavailable"
         self.root.mkdir(parents=True, exist_ok=True)
         files = self.status()["files"]
         remaining = LIMIT - sum(files.values()) + files.get(appid, 0)
         if remaining < 500_000 or shutil.disk_usage(self.root).free < 512 * 1024**2:
             return "full"
         if not video:
-            title = rom_title(name) if int(appid) >= 2**31 else name
-            if not title.strip() or title == appid or re.search(r"(?i)(?:launcher[s]?|\.appimage|\.exe|battle\.net|chiaki-ng)$", title):
-                return "missing"
-            rows = self.search(f"{title} OST main theme", title, cancel)
+            rows = self.search(f"{name} OST main theme", name, cancel)
             if not rows:
                 return "missing"
             video = rows[0]["id"]
@@ -216,8 +239,8 @@ class Soundtracks:
                 if self.paused or not self.queue:
                     self.worker = None
                     return
-                appid = self.active = next(iter(self.queue))
-                name, video = self.queue.pop(appid)
+                appid, (name, video) = self.queue.popitem(last=False)
+                self.active = appid
                 self.manual = video
                 self.cancel = threading.Event()
             try:
@@ -234,7 +257,7 @@ class Soundtracks:
                     self.failed[appid] = time.monotonic() + 3600
                     if error == "full" or self.failures >= 3:
                         self.retry_after = time.monotonic() + 600
-                        self.queue = {k: v for k, v in self.queue.items() if v[1]}
+                        self._keep_manual()
                 else:
                     self.retry_after = 0
                     self.failed.pop(appid, None)
