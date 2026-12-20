@@ -243,6 +243,15 @@ def test_link_readback_requires_exact_node_names():
         ["alsa_output.hdmi-stereo", "alsa_output.hdmi-stereo-extra1"],
     ) == "alsa_output.hdmi-stereo-extra1"
 
+
+def test_split_eq_channels_do_not_confirm_either_destination():
+    links = (
+        "effect_output.pdc_eq:output_FL\n  |-> GO S EQ:playback_FL\n"
+        "effect_output.pdc_eq:output_FR\n  |-> alsa_speaker:playback_FR\n"
+    )
+    assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")
+    assert not _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
+
 class _FakeRunner:
     def __init__(self, downstream_vol="40%"):
         self.calls = []
@@ -1634,6 +1643,46 @@ def test_default_confirmation_failure_has_one_finite_retry_budget(tmp_path):
     ) == 1
     assert fake.calls.count(["pactl", "set-default-sink", "X EQ"]) == 9
     assert eq.apply_diagnostics()["reason"] == "default_sink_retry_exhausted"
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers):
+    fake = _FakeRunner("81%")
+    speaker = "alsa_output.pci-0000_c3_00.6.HiFi__Speaker__sink"
+    fake._default = "GO S EQ"
+    fake._sinks = (
+        "44\tGO S EQ\tPipeWire\t...\tRUNNING\n"
+        f"65\t{speaker}\tPipeWire\t...\tRUNNING\n"
+        "681\tLegion Go S EQ\tPipeWire\t...\tRUNNING\n"
+    )
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    eq._label = "Legion Go S EQ"
+    now = 100.0
+    eq._monotonic = lambda: now
+    restart = ["systemctl", "--user", "restart", "filter-chain.service"]
+
+    def run(argv, timeout=8):
+        result = fake(argv, timeout)
+        if argv == restart and (not recovers or fake.calls.count(restart) == 1):
+            fake._link_target = speaker
+        return result
+
+    eq._runner = run
+    gains = [0, 1, 2, 1, -1, -2, -2, -1, 0, 1]
+    assert not eq.ensure_sink(gains)
+    assert fake._default == "GO S EQ"
+    fake._volume_channels["GO S EQ"] = ("31%", "31%")
+    fake._mutes["GO S EQ"] = True
+    for _ in range(6):
+        now += 120
+        active = eq.ensure_sink(gains)
+        assert eq._sink_volume_pct(fake._default) == "31%"
+        assert fake._mutes[fake._default]
+    assert active is recovers
+    assert fake.calls.count(restart) == 2
+    assert fake._default == ("Legion Go S EQ" if recovers else "GO S EQ")
+    if not recovers:
+        assert eq.apply_diagnostics()["reason"] == "target_link_retry_exhausted"
 
 
 def test_link_readback_failure_does_not_restart_same_config_repeatedly(tmp_path):

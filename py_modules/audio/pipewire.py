@@ -131,6 +131,7 @@ def choose_downstream(
 
 def _link_reaches(pw_link_text, source, target):
     in_source = False
+    found = False
     for line in (pw_link_text or "").splitlines():
         if line[:1] not in (" ", "\t"):
             in_source = line.strip().rsplit(":", 1)[0] == source
@@ -138,9 +139,10 @@ def _link_reaches(pw_link_text, source, target):
             peer = line.strip()
             if peer.startswith("|->") or peer.startswith("|<-"):
                 peer = peer[3:].strip().rsplit(":", 1)[0]
-                if peer == target:
-                    return True
-    return False
+                if peer != target:
+                    return False
+                found = True
+    return found
 
 
 def _linked_downstream(pw_link_text, source, candidates):
@@ -920,6 +922,15 @@ class PipeWireEq:
                 return True
         return False
 
+    def _link_misdirected(self, downstream):
+        links = self._runner(["pw-link", "-l"])
+        source = f"effect_output.{_SINK}"
+        if _link_reaches(links, source, downstream):
+            return False
+        sinks = self._runner(["pactl", "list", "short", "sinks"])
+        candidates = [name for name, _ in _sink_candidates(sinks, self._label)]
+        return downstream in candidates and _linked_downstream(links, source, candidates) is not None
+
     def _sink_absent_confirmed(self, sink):
         for delay in _CONFIRM_DELAYS:
             if delay:
@@ -1302,6 +1313,19 @@ class PipeWireEq:
         request = (tuple(gains), bass, bool(loudness), downstream)
         if self._retry_blocked(request, downstream):
             return False
+        # During bypass the user controls the downstream, not our inactive EQ.
+        if (
+            self._retry_recovery == "link" and current_default == downstream
+            and state and state["phase"] == "prepared" and state["sink"] == downstream
+        ):
+            volumes = self._sink_volume_pcts(downstream)
+            muted = self._sink_muted(downstream)
+            if not volumes or muted is None or not self._persist_route_state(
+                downstream, volumes[0], "prepared", muted, volumes, muted,
+            ):
+                self._record_apply(False, "bypass_snapshot_failed", downstream=downstream)
+                return False
+            state = self._route_state()
         unchanged = (
             self._orig_default is not None
             and applied == self._last_applied
@@ -1343,6 +1367,17 @@ class PipeWireEq:
                     downstream,
                 )
         configured_same = self._configured_request == request and not first_ever
+        # A filter can be loaded but bound to a different sink. Use the last
+        # retry to rebind it, only while the intended bypass is still default.
+        rebind = (
+            configured_same and not unchanged
+            and self._retry_recovery == "link"
+            and self._retry_attempts == _RETRY_MAX_ATTEMPTS - 1
+            and current_default == downstream
+            and self._link_misdirected(downstream)
+        )
+        if rebind:
+            configured_same = False
         service_restarted = False
         if not unchanged and not configured_same:
             try:
@@ -1489,6 +1524,7 @@ class PipeWireEq:
                     "target_link_not_confirmed",
                     downstream,
                     bypass=True,
+                    **({"rebind": True} if rebind else {}),
                 )
         state = self._route_state()
         if state is not None and state["pending_restores"]:
@@ -1721,7 +1757,7 @@ class PipeWireEq:
         self._active = True
         self._cleanup_pending = False
         self._clear_retry()
-        self._record_apply(True, downstream=downstream, unchanged=unchanged)
+        self._record_apply(True, downstream=downstream, unchanged=unchanged, **({"rebind": True} if rebind else {}))
         return True
 
     def set_gains(self, gains, bass=0, loudness=False, balance=0):
