@@ -1730,6 +1730,8 @@ def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "[Cromo] home result=recovered /home/deck/private\n"
         "[Cromo] main-menu result=foreground appid=123\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203 private\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203-private\n"
         "[Cromo] lock-screen state=active scene=hidden private\n"
         "[Cromo] lock-screen state=inactive scene=visible\n"
         "[Cromo] main-menu result=foreground-private\n"
@@ -1738,7 +1740,9 @@ def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
     assert lines[0]["steam_time"] == "2026-12-20 11:43:28"
     assert [(line["event"], line["detail"]) for line in lines] == [
         ("home", "result=buffer-unavailable"), ("home", "result=recovered"),
-        ("main-menu", "result=foreground"), ("lock-screen", "state=active scene=hidden"),
+        ("main-menu", "result=foreground"),
+        ("qam", "viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203"),
+        ("lock-screen", "state=active scene=hidden"),
         ("lock-screen", "state=inactive scene=visible"),
     ]
 

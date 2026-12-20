@@ -248,6 +248,11 @@ _CROMO_MENU = re.compile(
     r"\[(?P<theme>Cromo)\] (?P<event>main-menu) "
     r'(?P<rest>result=(?:foreground|gamescope|unknown))(?=\s|"|$)'
 )
+_CROMO_QAM = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>qam) "
+    r"(?P<rest>viewport=[0-9]{1,5}x[0-9]{1,5} sheet=[0-9]{1,5}x[0-9]{1,5} "
+    r'panel=[0-9]{1,5} overflow=[0-9]{1,5} dpr=[0-9]{1,4})(?=\s|"|$)'
+)
 _CROMO_LOCK = re.compile(
     r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) "
     r'(?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=\s|"|$)'
@@ -483,7 +488,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
             continue
         for raw_line in text.splitlines():
             match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
-                     or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line)
+                     or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
                      or _THEME_LINE.search(raw_line))
             if not match:
