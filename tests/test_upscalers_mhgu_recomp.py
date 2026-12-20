@@ -94,6 +94,31 @@ def test_a_module_folder_panel_did_not_put_there_is_left_alone(port):
     assert (root / "mhgurecomp.ini").read_text() == INI
 
 
+def test_a_module_the_player_installed_survives_a_quality_change(port):
+    root, game, cache, proc = port
+    (root / "engine_modules" / "fsr4").mkdir(parents=True)
+    for name, digest in mhgu_recomp.MODULE_FILES.items():
+        (root / "engine_modules" / "fsr4" / name).write_bytes(f"{name} bytes".encode())
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    (root / "engine_modules" / "fsr4" / "fsr4.dll").write_bytes(b"the player's newer build")
+
+    with pytest.raises(mhgu_recomp.RecompError) as error:
+        mhgu_recomp.enable(game, "performance", cache, proc=proc)
+
+    assert error.value.code == "foreign_module"
+    assert (root / "engine_modules" / "fsr4" / "fsr4.dll").read_bytes() == b"the player's newer build"
+
+
+def test_fsr_goes_back_off_when_the_ini_had_no_such_key(port):
+    root, game, cache, proc = port
+    (root / "mhgurecomp.ini").write_text("[Graphics]\nDrawDistance = 1\n")
+
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    mhgu_recomp.disable(game, proc=proc)
+
+    assert "FSR=Off" in (root / "mhgurecomp.ini").read_text().replace(" ", "")
+
+
 def test_a_linked_modules_folder_is_never_written_through(port, tmp_path):
     root, game, cache, proc = port
     elsewhere = tmp_path / "elsewhere"

@@ -747,7 +747,6 @@ export const fr: Record<string, string> = {
   "up.mhgu.fsrOff": "FSR est désactivé dans le menu du jeu",
   "up.mhgu.changed": "L’installation a changé. Désactivez-le puis réactivez-le.",
   "up.mhgu.noGameFiles": "Copiez l’exefs et le romfs de votre jeu dans le dossier data du recomp",
-  "up.mhgu.linuxTitle": "Version Linux",
   "up.mhgu.linux": "FSR 4 nécessite la version Windows du recomp lancée avec Proton",
   "up.mhgu.quality": "Appliquée au lancement du jeu. Vous pouvez aussi la changer dans son menu.",
   "up.error.mhgu_foreign_module": "Il y a déjà un autre module FSR 4 dans engine_modules. Retirez-le d’abord.",

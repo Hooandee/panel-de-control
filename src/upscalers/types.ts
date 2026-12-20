@@ -250,6 +250,8 @@ export type MhguRecompState =
     verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
   };
 
+export type MhguRecompWindows = Exclude<MhguRecompState, { state: "linux_build" }>;
+
 export interface VerifyResult {
   result: UpscalerStatus;
   facts: HistoryEntry["facts"] & { present?: boolean };

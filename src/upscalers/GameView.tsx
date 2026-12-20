@@ -827,7 +827,7 @@ export const GameView: FC<{
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
   // MHGU Recomp draws its own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
-  const recomp = detail?.mhgu_recomp ?? null;
+  const recomp = detail?.mhgu_recomp && detail.mhgu_recomp.state !== "linux_build" ? detail.mhgu_recomp : null;
   const recompLine = recomp ? mhguStatusLine(recomp, t) : null;
   const ownRecipe = !!standalone || !!recomp;
   const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
@@ -864,7 +864,7 @@ export const GameView: FC<{
           ) : spatialInstalled && (spatial || !install) ? (
             <StatusLine title={t("up.state.installed", { name: "Mako" })} />
           ) : detail.native ? (
-            <StatusLine title={t("up.native.title")} sub={t("up.native")} />
+            <StatusLine title={t("up.native.title")} sub={detail.mhgu_recomp?.state === "linux_build" ? t("up.mhgu.linux") : t("up.native")} />
           ) : playing ? (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.md }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>

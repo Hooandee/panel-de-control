@@ -102,9 +102,24 @@ def _settings(root: Path) -> str:
         return ""
 
 
+_DIGESTS: dict[tuple, str] = {}
+
+
+def _digest(path: Path) -> str:
+    """The game page reads ~36 MB of AMD DLLs: hash each file once per version on disk."""
+    info = path.stat()
+    key = (str(path), info.st_size, info.st_mtime_ns, info.st_ino)
+    if key not in _DIGESTS:
+        if len(_DIGESTS) > 64:
+            _DIGESTS.clear()
+        _DIGESTS[key] = sha256(path)
+    return _DIGESTS[key]
+
+
 def _files_match(directory: Path, expected: dict[str, str]) -> bool:
     try:
-        return all((directory / name).is_file() and sha256(directory / name) == digest for name, digest in expected.items())
+        return bool(expected) and all((directory / name).is_file() and _digest(directory / name) == digest
+                                      for name, digest in expected.items())
     except OSError:
         return False
 
@@ -132,9 +147,11 @@ def verdict(root: Path, since: float = 0.0) -> dict:
         model = _MODEL.search(line)
         if model:
             result["model"] = model.group(3).strip()
-        if "[Upscaler] FSR is Off" in line:
+        if "[fsr4]" not in line:
+            continue
+        if "FSR is Off" in line:
             result["state"] = "fsr_off"
-        elif "offers no FSR 4" in line or "not loaded" in line:
+        elif "offers no FSR 4" in line:
             result["state"] = "fsr3"
         elif "first FSR 4" in line and "dispatch recorded" in line:
             result["state"] = "active"
@@ -152,26 +169,26 @@ def status(installed) -> dict | None:
     root = folder(installed)
     if root is None:
         return None
-    if not (root / "data" / "exefs").exists() or not (root / "data" / "romfs").exists():
-        base = {"state": "no_game_files"}
-    else:
-        base = {"state": "off"}
     receipt = _receipt(root)
     text = _settings(root)
     quality = next((key for key, value in QUALITIES.items()
                     if (ini.read(text, "Upscaler.FSRQuality") or "").casefold() == value.casefold()), None)
-    result = {**base, "quality": quality or "native", "bundled": GPUINFO_DLL.is_file()}
+    result = {"state": "off", "quality": quality or "native", "bundled": GPUINFO_DLL.is_file()}
     if receipt is None:
+        if not (root / "data" / "exefs").exists() or not (root / "data" / "romfs").exists():
+            result["state"] = "no_game_files"
         return result
     enabled = _enabled(root)
+    # A plugin update that ships a newer pdc-gpuinfo shows as changed until it is turned on again.
     intact = (FSR4 in enabled and GPUINFO in enabled and enabled.index(GPUINFO) < enabled.index(FSR4)
               and _files_match(root / MODULES / FSR4, MODULE_FILES)
-              and _files_match(root / MODULES / GPUINFO, receipt.get("gpuinfo") or {"-": ""})
-              and (ini.read(text, "Upscaler.FSR") or "").casefold() == "on")
-    if base["state"] == "off":
-        result["state"] = "active" if intact else "changed"
-    # Panel never changes the port while it runs, so the log is always from a start after the last change.
-    result["verdict"] = verdict(root, float(receipt.get("at") or 0))
+              and _files_match(root / MODULES / GPUINFO, _gpuinfo_files() or receipt.get("gpuinfo") or {}))
+    result["state"] = "active" if intact else "changed"
+    if (ini.read(text, "Upscaler.FSR") or "").casefold() != "on":
+        result["verdict"] = {"state": "fsr_off"}
+    else:
+        # Panel never changes the port while it runs, so the log is always from a start after the last change.
+        result["verdict"] = verdict(root, float(receipt.get("at") or 0))
     return result
 
 
@@ -240,14 +257,22 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
     modules = root / MODULES
     receipt = _receipt(root)
     text = _settings(root)
+    created = receipt.get("created", []) if receipt else []
+    for name, expected in ((FSR4, MODULE_FILES), (GPUINFO, _gpuinfo_files())):
+        if name not in created and (modules / name).exists() and not _files_match(modules / name, expected):
+            raise RecompError("foreign_module")
     if receipt is None:
-        for name, expected in ((FSR4, MODULE_FILES), (GPUINFO, _gpuinfo_files())):
-            if (modules / name).exists() and not _files_match(modules / name, expected):
-                raise RecompError("foreign_module")
         receipt = {"version": 1, "at": 0, "created": [], "enabled_added": [],
-                   "ini": {key: ini.read(text, key) for key in _INI_KEYS}, "ini_existed": (root / SETTINGS).is_file(),
+                   "ini": {key: ini.read(text, key) for key in _INI_KEYS},
                    "enabled_existed": (modules / ENABLED).is_file()}
     modules.mkdir(exist_ok=True)
+    try:
+        _install(root, modules, receipt, text, quality, cache, progress, cancelled, proc)
+    finally:
+        ownership.own_like(root, [modules, root / SETTINGS])
+
+
+def _install(root, modules, receipt, text, quality, cache, progress, cancelled, proc) -> None:
     with tempfile.TemporaryDirectory(prefix=".pdc-", dir=modules) as tmp:
         staging = Path(tmp)
         if not _files_match(modules / FSR4, MODULE_FILES):
@@ -274,7 +299,6 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
     receipt["applied"] = applied
     receipt["at"] = time.time()
     atomic_json_save(modules / RECEIPT, receipt)
-    ownership.own_like(root, [modules, root / SETTINGS])
 
 
 def disable(installed, proc: str = "/proc") -> None:
@@ -287,6 +311,13 @@ def disable(installed, proc: str = "/proc") -> None:
     if games.running_under(root, proc):
         raise RecompError("game_running")
     _check_paths(root)
+    try:
+        _remove(root, receipt)
+    finally:
+        ownership.own_like(root, [root / MODULES, root / SETTINGS])
+
+
+def _remove(root: Path, receipt: dict) -> None:
     modules = root / MODULES
     lines = [line for line in _enabled(root) if line and line not in receipt.get("enabled_added", ())]
     if not lines and not receipt.get("enabled_existed", True):
@@ -299,12 +330,11 @@ def disable(installed, proc: str = "/proc") -> None:
             shutil.rmtree(modules / name, ignore_errors=True)
     text = _settings(root)
     applied = receipt.get("applied") or {}
-    restore = {key: value for key, value in (receipt.get("ini") or {}).items()
+    original = receipt.get("ini") or {}
+    # Keys Panel added keep their place; only FSR itself goes back to the port's default.
+    original = {**original, "Upscaler.FSR": original.get("Upscaler.FSR") or "Off"}
+    restore = {key: value for key, value in original.items()
                if value is not None and (ini.read(text, key) or "") == applied.get(key)}
-    if restore:
+    if restore and (root / SETTINGS).is_file():
         _write_text(root / SETTINGS, ini.replace_existing(text, restore))
-    if (not receipt.get("ini_existed") and (ini.read(_settings(root), "Upscaler.FSR") or "") == "On"
-            and (root / SETTINGS).is_file()):
-        _write_text(root / SETTINGS, ini.replace_existing(_settings(root), {"Upscaler.FSR": "Off"}))
     (modules / RECEIPT).unlink(missing_ok=True)
-    ownership.own_like(root, [modules, root / SETTINGS])

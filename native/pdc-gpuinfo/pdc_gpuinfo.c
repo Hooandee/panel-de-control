@@ -65,7 +65,7 @@ static const FamilyRule RULES[] = {
     {"NAVI24", 0x8f, 0x28, "FSR 4 INT8 (RDNA 2)"},
 };
 
-static volatile LONG g_resolved;
+static INIT_ONCE g_resolved = INIT_ONCE_STATIC_INIT;
 static uint32_t g_family, g_revision;
 
 typedef struct { uint32_t sType; const void *pNext; const char *app; uint32_t appv; const char *eng; uint32_t engv; uint32_t api; } VkAppInfo;
@@ -88,18 +88,19 @@ static bool parse_override(void) {
     return true;
 }
 
-// The AMD GPU Vulkan sees, by its RADV codename. Called from the SDK's provider query, never under the loader lock.
-static void resolve_family(void) {
-    if (InterlockedCompareExchange(&g_resolved, 1, 0) != 0) return;
-    if (parse_override()) return;
+// The AMD GPU Vulkan sees, by its RADV codename. Called from the SDK's provider query, never under the loader lock;
+// every thread waits for the first one to finish.
+static BOOL CALLBACK resolve_once(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    (void)once, (void)param, (void)ctx;
+    if (parse_override()) return TRUE;
     HMODULE vk = LoadLibraryA("vulkan-1.dll");
     PfnGetInstanceProcAddr gipa = vk ? (PfnGetInstanceProcAddr)(void *)GetProcAddress(vk, "vkGetInstanceProcAddr") : NULL;
-    if (!gipa) { LOG("vulkan-1.dll unavailable: family left unknown\n"); return; }
+    if (!gipa) { LOG("vulkan-1.dll unavailable: family left unknown\n"); return TRUE; }
     PfnCreateInstance create = (PfnCreateInstance)gipa(NULL, "vkCreateInstance");
     VkAppInfo app = {0, NULL, "pdc-gpuinfo", 1, "pdc-gpuinfo", 1, (1u << 22)};
     VkInstInfo info = {1, NULL, 0, &app, 0, NULL, 0, NULL};
     void *inst = NULL;
-    if (!create || create(&info, NULL, &inst) != 0 || !inst) { LOG("vkCreateInstance failed: family left unknown\n"); return; }
+    if (!create || create(&info, NULL, &inst) != 0 || !inst) { LOG("vkCreateInstance failed: family left unknown\n"); return TRUE; }
     PfnEnumDevices enumerate = (PfnEnumDevices)gipa(inst, "vkEnumeratePhysicalDevices");
     PfnGetProps props = (PfnGetProps)gipa(inst, "vkGetPhysicalDeviceProperties");
     PfnDestroyInstance destroy = (PfnDestroyInstance)gipa(inst, "vkDestroyInstance");
@@ -124,6 +125,11 @@ static void resolve_family(void) {
         }
     }
     if (destroy) destroy(inst, NULL);
+    return TRUE;
+}
+
+static void resolve_family(void) {
+    InitOnceExecuteOnce(&g_resolved, resolve_once, NULL, NULL);
 }
 
 // ------------------------------------------------------------------ D3DKMT answers for the upscaler DLL
@@ -188,7 +194,6 @@ static bool patch_iat(HMODULE mod) {
             if (strcmp((char *)ibn->Name, "GetProcAddress")) continue;
             DWORD old;
             if (!VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, PAGE_READWRITE, &old)) return false;
-            if (!real_gpa) real_gpa = (FARPROC (WINAPI *)(HMODULE, LPCSTR))(void *)slots->u1.Function;
             slots->u1.Function = (ULONG_PTR)(void *)hook_gpa;
             VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, old, &old);
             return true;
@@ -222,6 +227,10 @@ MHGU_ENGINE_MODULE_EXPORT const uint32_t mhgu_engine_module_api = MHGU_ENGINE_MO
 
 MHGU_ENGINE_MODULE_EXPORT bool mhgu_engine_module_entry(const MhguHost *host, MhguEngineModule *out) {
     g_host = host;
+    real_gpa = GetProcAddress;
+    // The upscaler DLL keeps calling hook_gpa until the process ends: this module must never unload before it.
+    HMODULE self;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)(void *)hook_gpa, &self);
     out->name = "GPU family for FSR 4 under Proton";
     out->shutdown = module_shutdown;
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");

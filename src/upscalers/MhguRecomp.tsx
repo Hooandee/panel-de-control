@@ -4,14 +4,13 @@ import { useI18n } from "../i18n";
 import { upscalerErrorCode } from "./errorCode";
 import { QUALITIES } from "./model";
 import { Label, ListCard, ListRow, Note, SegmentRow } from "./parts";
-import type { GameDetail, MhguRecompState, Quality } from "./types";
+import type { GameDetail, MhguRecompWindows, Quality } from "./types";
 
 export const MHGU_FSR4 = "FSR 4.1.2";
 
 /** Status line of the game card: title, caption and tone from what the port logged. */
-export function mhguStatusLine(mod: MhguRecompState, t: (key: string, params?: Record<string, string | number>) => string):
+export function mhguStatusLine(mod: MhguRecompWindows, t: (key: string, params?: Record<string, string | number>) => string):
   { title: string; sub?: string; tone?: "warn"; ok?: boolean } {
-  if (mod.state === "linux_build") return { title: t("up.mhgu.linuxTitle"), sub: t("up.mhgu.linux"), tone: "warn" };
   if (mod.state === "no_game_files") return { title: t("up.state.none"), sub: t("up.mhgu.noGameFiles"), tone: "warn" };
   if (mod.state === "off") return { title: t("up.state.none"), sub: t("up.mhgu.offer") };
   if (mod.state === "changed") return { title: t("up.state.installed", { name: MHGU_FSR4 }), sub: t("up.mhgu.changed"), tone: "warn" };
@@ -23,15 +22,15 @@ export function mhguStatusLine(mod: MhguRecompState, t: (key: string, params?: R
 }
 
 export function MhguRecomp({ appid, mod, disabled, onDetail }: {
-  appid: string; mod: MhguRecompState; disabled: boolean; onDetail: (next: GameDetail) => void;
+  appid: string; mod: MhguRecompWindows; disabled: boolean; onDetail: (next: GameDetail) => void;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Quality>(
     // The port ships at native resolution; FSR 4 earns its keep from Quality down.
-    "quality" in mod && (mod.state !== "off" || mod.quality !== "native") ? mod.quality : "quality");
-  if (mod.state === "linux_build" || mod.state === "no_game_files") return null;
+    (mod.state !== "off" || mod.quality !== "native") ? mod.quality : "quality");
+  if (mod.state === "no_game_files") return null;
   const on = mod.state !== "off";
 
   const change = async (quality: Quality | null) => {
