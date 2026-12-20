@@ -401,7 +401,8 @@ export const FrameGenRow: FC<{
   };
 
   /** One click: default Steam branch, Mako 5.9, Steam's download, every Lossless Scaling 3.1 game, then this one. */
-  const enableLossless4 = async () => {
+  /** `beforeSave` runs once everything is ready and before this game changes, e.g. to retire another plugin's Mako setup. */
+  const enableLossless4 = async (beforeSave?: () => Promise<void>) => {
     const consent = analyticsConsent();
     lossless4Abort.current?.abort();
     const abort = new AbortController();
@@ -409,6 +410,9 @@ export const FrameGenRow: FC<{
     const { status: ready, rollback } = await prepareLossless4(appid, setLossless4Phase, abort.signal);
     setMako(ready);
     setLossless4Phase("migrate");
+    if (beforeSave) {
+      try { await beforeSave(); } catch (error) { await rollback(); throw error; }
+    }
     const start = makoProfile ? { ...makoProfile, ...lossless4Profile(profile), scaling_enabled: makoProfile.scaling_enabled, hdr: makoProfile.hdr } : lossless4Profile(profile);
     try {
       await transitionFrameGen([
@@ -622,6 +626,11 @@ export const FrameGenRow: FC<{
             {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
             {makoLeftover.clearable && <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => {
+                if (isLossless4) {
+                  await enableLossless4(() => makoLeftover.clear());
+                  focusFirstIn(picker.current);
+                  return;
+                }
                 const consent = analyticsConsent();
                 try { await ensureMako(startEngine); } catch { setMessage({ key: "up.engine.failed" }); return; }
                 await makoLeftover.clear();

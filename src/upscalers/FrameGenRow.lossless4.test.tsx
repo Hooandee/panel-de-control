@@ -20,6 +20,12 @@ vi.mock("./parts", () => ({
 }));
 const flow = vi.hoisted(() => ({ prepareLossless4: vi.fn(), moveGamesToLossless4: vi.fn(), moveGamesToLossless3: vi.fn() }));
 vi.mock("./lossless4", async () => ({ ...(await vi.importActual<object>("./lossless4")), ...flow }));
+const makoLeftover = vi.hoisted(() => ({ useMakoLeftover: vi.fn(), showMakoLeftover: vi.fn() }));
+vi.mock("./makoLeftover", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("./makoLeftover");
+  return { ...actual, useMakoLeftover: (...args: unknown[]) => makoLeftover.useMakoLeftover(...args) ?? (actual.useMakoLeftover as (...a: unknown[]) => unknown)(...args),
+    showMakoLeftover: (...args: unknown[]) => makoLeftover.showMakoLeftover(...args) ?? (actual.showMakoLeftover as (...a: unknown[]) => unknown)(...args) };
+});
 import { FrameGenRow } from "./FrameGenRow";
 
 const props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd", onOptiscaler: vi.fn() };
@@ -189,4 +195,22 @@ it("puts the branch back when this game cannot be switched after preparing", asy
   fireEvent.click(await screen.findByRole("button", { name: "up.save:Lossless Scaling 4" }));
   await waitFor(() => expect(rollback).toHaveBeenCalledOnce());
   expect(flow.moveGamesToLossless4).not.toHaveBeenCalled();
+});
+
+
+it("takes over another plugin's Mako setup with Lossless Scaling 4, not Mako 5", async () => {
+  const order: string[] = [];
+  const leftover = { leftover: true, clearable: true, clear: vi.fn(async () => { order.push("clear"); }) };
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako());
+  api.setMakoGame.mockImplementation(async (_appid: string, config: unknown) => { order.push("save"); return { env: {}, wrappers: [], profile: config }; });
+  flow.prepareLossless4.mockImplementation(async () => { order.push("prepare"); return { status: mako(), rollback: async () => {} }; });
+  makoLeftover.useMakoLeftover.mockReturnValue(leftover);
+  makoLeftover.showMakoLeftover.mockReturnValue(true);
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.mako.usePanel" }));
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenCalled());
+  expect(order.slice(0, 3)).toEqual(["prepare", "clear", "save"]);
+  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true }));
 });
