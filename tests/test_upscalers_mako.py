@@ -1109,3 +1109,21 @@ def test_paused_lossless4_profile_keeps_its_engine(setup, monkeypatch, tmp_path)
     manager.set_game('9', 'Game', {'enabled': False})
     paused = manager._state()['paused']['9']
     assert paused['engine'] == 5 and paused['lsfg4'] is True
+
+
+def test_mako4_reports_a_lossless_dll_it_can_no_longer_read(setup, monkeypatch):
+    manager, cache, dll, _ = setup
+    manager.install(cache)
+    calls = []
+    def run(args, **kwargs):
+        calls.append((args, kwargs.get('env', {}).get('HOME')))
+        kwargs['stdout'].write(b'{"schema_version":1,"compatible":false}')
+        return SimpleNamespace(returncode=1)
+    monkeypatch.setattr(mako.subprocess, 'run', run)
+    assert 'dll_compatible' not in manager.status()
+    assert manager.status(check_lsfg4=True)['dll_compatible'] is False
+    assert manager.status(check_lsfg4=True)['dll_compatible'] is False
+    mako4 = [call for call in calls if str(manager.prefix) in call[0][0]]
+    assert len(mako4) == 1 and mako4[0][0][1:] == ['inspect-dll', '--dll', str(dll), '--lsfg'] and mako4[0][1] == str(manager.home)
+    dll.unlink()
+    assert manager.status(check_lsfg4=True)['dll_compatible'] is None

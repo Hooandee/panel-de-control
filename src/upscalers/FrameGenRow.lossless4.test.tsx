@@ -139,3 +139,29 @@ it("says when Mako runs its own model because the DLL lacks LSFG 4.0, instead of
   expect(screen.queryByText("up.mako.restart")).toBeNull();
   vi.useRealTimers();
 });
+
+it("warns on Mako 4.6 Lossless when the installed Lossless Scaling no longer works with it", async () => {
+  const mako4 = { engine: 4, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockImplementation(async (_appid: string, inspect?: boolean) => mako({ profiles: { "1": mako4 }, ...(inspect ? { dll_compatible: false } : {}) }));
+  render(<FrameGenRow {...props} />);
+  expect(await screen.findByText("up.mako.dllUnsupported")).toBeTruthy();
+  expect(api.getMakoStatus).toHaveBeenCalledWith("1", true);
+});
+
+it("does not warn on Mako 4.6 Lossless while its DLL still works", async () => {
+  const mako4 = { engine: 4, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockImplementation(async (_appid: string, inspect?: boolean) => mako({ profiles: { "1": mako4 }, ...(inspect ? { dll_compatible: true } : {}) }));
+  render(<FrameGenRow {...props} />);
+  await waitFor(() => expect(api.getMakoStatus).toHaveBeenCalledWith("1", true));
+  expect(screen.queryByText("up.mako.dllUnsupported")).toBeNull();
+});
+
+it("tells before activating Lossless Scaling 4 that Mako 4.6 Lossless games will stop generating", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "292030": { engine: 4, enabled: true }, "20": { engine: 5, enabled: true } } }));
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
+  expect(await screen.findByText("up.lsfg4.mako4:1")).toBeTruthy();
+});

@@ -347,6 +347,8 @@ export const ptBR: Record<string, string> = {
   "up.fg.new": "Novo",
   "up.lsfg4.globalNone": "O Steam mantém uma versão do Lossless Scaling por vez: a partir de agora todos os seus jogos usarão a 4.",
   "up.lsfg4.global": "O Steam mantém uma versão do Lossless Scaling por vez: todos os seus jogos usarão a 4, inclusive os {count} que usam a 3.1.",
+  "up.lsfg4.mako4": "{count} jogos usam o Mako 4.6 Lossless, que não funciona com o Lossless Scaling 4: eles deixarão de gerar quadros até você escolher para eles o Mako 5.9 ou o Lossless Scaling 4.",
+  "up.mako.dllUnsupported": "O Lossless Scaling 3.3 não funciona mais com o Mako 4.6 Lossless: o jogo inicia sem geração de quadros. Escolha o Mako 5.9 ou o Lossless Scaling 4.",
   "up.lsfg4.backGlobal": "O Steam mantém uma versão do Lossless Scaling por vez: os {count} jogos com a 4 voltarão para a 3.1.",
   "up.lsfg4.phase.branch": "Mudando o Lossless Scaling para a versão 4…",
   "up.lsfg4.phase.engine": "Preparando o Mako 5.9…",

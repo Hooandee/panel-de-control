@@ -347,6 +347,8 @@ export const it: Record<string, string> = {
   "up.fg.new": "Nuovo",
   "up.lsfg4.globalNone": "Steam tiene una sola versione di Lossless Scaling alla volta: da ora tutti i tuoi giochi useranno la 4.",
   "up.lsfg4.global": "Steam tiene una sola versione di Lossless Scaling alla volta: tutti i tuoi giochi useranno la 4, anche i {count} che ora usano la 3.1.",
+  "up.lsfg4.mako4": "{count} giochi usano Mako 4.6 Lossless, che non funziona con Lossless Scaling 4: smetteranno di generare frame finché non sceglierai per loro Mako 5.9 o Lossless Scaling 4.",
+  "up.mako.dllUnsupported": "Lossless Scaling 3.3 non funziona più con Mako 4.6 Lossless: il gioco parte senza generazione di frame. Scegli Mako 5.9 o Lossless Scaling 4.",
   "up.lsfg4.backGlobal": "Steam tiene una sola versione di Lossless Scaling alla volta: i {count} giochi con la 4 torneranno alla 3.1.",
   "up.lsfg4.phase.branch": "Passaggio di Lossless Scaling alla versione 4…",
   "up.lsfg4.phase.engine": "Preparazione di Mako 5.9…",

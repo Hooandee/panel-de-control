@@ -146,6 +146,9 @@ export const FrameGenRow: FC<{
   const lossless4Offered = !!mako?.supported && !status?.arm && (lossless || makoPick === "lsfg4");
   const otherLossless3 = Object.keys(status?.profiles ?? {}).filter((id) => id !== appid).length;
   const otherLossless4 = (mako?.lsfg4_games ?? []).filter((id) => id !== appid).length;
+  // Mako 4.6 Lossless reads LSFG 3.1 from Lossless.dll; Lossless Scaling 3.3 (default branch) moved it away.
+  const otherMako4 = Object.entries(mako?.profiles ?? {}).filter(([id, entry]) => id !== appid && entry.engine !== 5 && entry.enabled !== false).length;
+  const [mako4Dll, setMako4Dll] = useState<boolean | null>(null);
   const current: Pick = selection ?? (makoPick ?? (profile ? "lsfg" : optiscaler.fg === "on" && offer.options.includes(optiscaler.route) ? optiscaler.route : "off"));
   const isMako = current === "mako" || current === "mako5";
   const makoEngine = current === "mako5" ? 5 : 4;
@@ -259,6 +262,14 @@ export const FrameGenRow: FC<{
     void refresh();
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [engineKey, appid, mako !== null, status !== null, mako?.installed, mako?.v5?.installed, status?.installed]);
+
+  useEffect(() => {
+    setMako4Dll(null);
+    if (current !== "mako" || !mako?.installed || !mako.dll) return;
+    let alive = true;
+    void getMakoStatus(appid, true).then((next) => { if (alive) setMako4Dll(next.dll_compatible ?? null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [current, appid, mako?.installed, mako?.dll]);
 
   const foreignNotice = showMakoLeftover(isMako || isLossless4, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr);
   const rowLabel = engineName || t(`up.fg.pick.${current}`);
@@ -529,8 +540,10 @@ export const FrameGenRow: FC<{
         {(isMako || isLossless4) && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
         {isLossless4 && !selectedActive && <Notice icon={<LuArrowLeftRight size={16} />}>{otherLossless3
           ? t("up.lsfg4.global", { count: String(otherLossless3) }) : t("up.lsfg4.globalNone")}</Notice>}
+        {isLossless4 && !selectedActive && otherMako4 > 0 && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.lsfg4.mako4", { count: String(otherMako4) })}</Notice>}
         {current === "lsfg" && !profile && otherLossless4 > 0 && <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg4.backGlobal", { count: String(otherLossless4) })}</Notice>}
         {current === "mako" && !mako?.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
+        {current === "mako" && mako4Dll === false && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.mako.dllUnsupported")}</Notice>}
         {(isMako || isLossless4) && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}
         {current === "lsfg" && profile && (
           <ListCard>

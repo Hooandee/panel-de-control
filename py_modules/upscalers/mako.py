@@ -240,6 +240,7 @@ class Mako:
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
         self._lsfg4_seen = (None, None, 0.0)
+        self._mako4_seen = (None, None)
 
     def _display_hdr(self, fresh=False):
         at, value = self._hdr_seen
@@ -408,7 +409,31 @@ class Mako:
         if check_lsfg4:
             # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build.
             v5['lsfg4'] = self._lsfg4_status(supported, v5['version'], dll)
+            result['dll_compatible'] = self._mako4_dll_status(supported and installed, dll)
         return result
+
+    def _mako4_dll_status(self, usable, dll):
+        """Whether Mako 4.6 still reads LSFG 3.1 from this Lossless.dll: Lossless Scaling 3.3 (default branch) moved its
+        resources and Mako 4.6 then runs games without frame generation, silently. None when unknown."""
+        if not usable or dll is None:
+            return None
+        cli = self.prefix / 'bin/mako-cli'
+        key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True))
+        seen_key, seen = self._mako4_seen
+        if seen_key == key:
+            return seen
+        try:
+            with tempfile.TemporaryFile() as output:
+                subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg'], stdout=output, stderr=subprocess.DEVNULL,
+                               timeout=15, check=False, env={**os.environ, 'HOME': str(self.home)})
+                output.seek(0)
+                data = json.loads(output.read(8192))
+        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+            return None
+        compatible = data.get('compatible') if isinstance(data, dict) and type(data.get('compatible')) is bool else None
+        if compatible is not None:
+            self._mako4_seen = (key, compatible)
+        return compatible
 
     def _lsfg4_status(self, supported, version, dll):
         """Whether this Lossless.dll carries LSFG 4.0 for the installed MAKO 5 line (5.9+)."""
