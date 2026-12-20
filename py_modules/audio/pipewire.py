@@ -129,21 +129,31 @@ def choose_downstream(
     return pick_downstream(short_sinks_text, our_name)
 
 
-def _link_targets(pw_link_text, source):
+def _output_links(pw_link_text, source):
     in_source = False
-    targets = set()
     for line in (pw_link_text or "").splitlines():
         if line[:1] not in (" ", "\t"):
-            in_source = line.strip().rsplit(":", 1)[0] == source
+            node, _, port = line.strip().rpartition(":")
+            in_source = node == source
         elif in_source:
             peer = line.strip()
             if peer.startswith("|->") or peer.startswith("|<-"):
-                targets.add(peer[3:].strip().rsplit(":", 1)[0])
-    return targets
+                yield port, peer[3:].strip().rsplit(":", 1)[0]
+
+
+def _link_targets(pw_link_text, source):
+    return {target for _, target in _output_links(pw_link_text, source)}
 
 
 def _link_reaches(pw_link_text, source, target):
-    return _link_targets(pw_link_text, source) == {target}
+    ports = set()
+    for port, peer in _output_links(pw_link_text, source):
+        if peer != target:
+            return False
+        ports.add(port)
+    if "output_FL" in ports or "output_FR" in ports:
+        return {"output_FL", "output_FR"} <= ports
+    return bool(ports)
 
 
 def _linked_downstream(pw_link_text, source, candidates):
@@ -1321,7 +1331,7 @@ class PipeWireEq:
         # During bypass the user controls the downstream, not our inactive EQ.
         if (
             bypassed
-            and state and state["phase"] == "prepared" and state["sink"] == downstream
+            and state and state["phase"] in ("prepared", "active") and state["sink"] == downstream
         ):
             volumes = self._sink_volume_pcts(downstream)
             muted = self._sink_muted(downstream)
@@ -1600,7 +1610,7 @@ class PipeWireEq:
                 )
             else:
                 same_route_recovery = (
-                    service_restarted
+                    (service_restarted or bypassed)
                     and state is not None
                     and state["sink"] == downstream
                 )

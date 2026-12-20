@@ -230,6 +230,8 @@ def test_link_readback_requires_exact_node_names():
     links = (
         "effect_output.pdc_eq:output_FL\n"
         "  |-> alsa_output.hdmi-stereo-extra1:playback_FL\n"
+        "effect_output.pdc_eq:output_FR\n"
+        "  |-> alsa_output.hdmi-stereo-extra1:playback_FR\n"
     )
 
     assert not _link_reaches(
@@ -251,6 +253,11 @@ def test_split_eq_channels_do_not_confirm_either_destination():
     )
     assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")
     assert not _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
+
+
+def test_missing_right_eq_channel_does_not_confirm_stereo():
+    links = "effect_output.pdc_eq:output_FL\n  |-> GO S EQ:playback_FL\n"
+    assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")
 
 class _FakeRunner:
     def __init__(self, downstream_vol="40%"):
@@ -323,6 +330,8 @@ class _FakeRunner:
             return (
                 "effect_output.pdc_eq:output_FL\n"
                 f"  |-> {self._link_target}:playback_FL\n"
+                "effect_output.pdc_eq:output_FR\n"
+                f"  |-> {self._link_target}:playback_FR\n"
             )
         if argv == ["pw-metadata", "-n", "default"]:
             if self._configured_default:
@@ -1666,7 +1675,7 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
         if argv == restart and (not recovers or fake.calls.count(restart) == 1):
             fake._link_target = speaker
         if split and argv == ["pw-link", "-l"] and fake._link_target == speaker:
-            result += "effect_output.pdc_eq:output_FR\n  |-> GO S EQ:playback_FR\n"
+            result = result.replace(f"{speaker}:playback_FR", "GO S EQ:playback_FR")
         return result
 
     eq._runner = run
@@ -1692,6 +1701,22 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
         assert eq.eq_volume() == "17%"
         assert not fake._mutes[fake._default]
         assert fake.calls.count(restart) == 2
+
+
+def test_reconnected_active_filter_keeps_changes_during_bypass(tmp_path):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    assert fake._default == "alsa_speaker"
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    fake._link_target = "alsa_speaker"
+    eq._monotonic = lambda: eq._retry_at + 1
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == "18%"
+    assert fake._mutes["X EQ"]
 
 
 def test_link_readback_failure_does_not_restart_same_config_repeatedly(tmp_path):
@@ -3094,6 +3119,8 @@ def test_hot_unplug_restore_survives_retry_exhaustion_and_replug(tmp_path):
 
 _PW_LINK = """effect_output.pdc_eq:output_FL
   |-> alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FL
+effect_output.pdc_eq:output_FR
+  |-> alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FR
 alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FL
   |<- alsa_loopback_stream.alsa_output.pci-0000_c2_00.6.analog-stereo:output_FL
 some_unrelated_node:port
