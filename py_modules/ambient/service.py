@@ -612,6 +612,7 @@ class AmbientService:
         # A successful soundtrack lookup must not keep a missing trailer cached for a week (or vice versa).
         entry = dict(cached) if isinstance(cached, dict) else {}
         outcomes = []
+        retry = False
         changed = False
         for key, lookup, arg in (("trailer", game_trailer, appid), ("theme", game_theme, name)):
             if key == "trailer" and not store:
@@ -625,6 +626,7 @@ class AmbientService:
                 try:
                     entry[key] = lookup(arg)
                 except MediaLookupUnavailable:
+                    retry = True
                     outcomes.append(f"{key}=unavailable")
                     continue
                 entry[timestamp] = now
@@ -633,6 +635,8 @@ class AmbientService:
             outcomes.append(f"{key}={status}{':cached' if cached_result else ''}")
         self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
         result = {"trailer": entry.get("trailer") if store else None, "theme": entry.get("theme")}
+        if retry:
+            result["retry"] = True
         if not changed:
             return result
         entry["at"] = now

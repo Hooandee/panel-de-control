@@ -11,6 +11,7 @@ export interface GameTheme {
 }
 
 export interface GameMedia {
+  retry?: boolean;
   trailer: GameTrailer | null;
   theme: GameTheme | null;
 }
@@ -82,7 +83,7 @@ export class GameMediaDirector {
     const cached = this.cache.get(appid);
     if (cached && cached.expires > Date.now()) return cached.media;
     const media = await this.lookup(appid);
-    const ttl = media.trailer && media.theme ? 7 * 24 * 60 : 30;
+    const ttl = media.retry ? 1 : media.trailer && media.theme ? 7 * 24 * 60 : 30;
     this.cache.set(appid, { media, expires: Date.now() + ttl * 60_000 });
     return media;
   }
@@ -96,7 +97,7 @@ export class GameMediaDirector {
     const cached = this.cache.get(appid);
     const media = result ?? cached?.media;
     if (!result) this.schedule(appid, 60_000);
-    else if (cached && (!result.trailer || !result.theme)) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
+    else if (cached && (result.retry || !result.trailer || !result.theme)) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
     this.resolved = appid;
     this.settled = media && (media.trailer || media.theme) ? { appid, media } : null;
     this.onChange();

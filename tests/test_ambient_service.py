@@ -301,7 +301,7 @@ def test_offline_soundtrack_recovers_without_discarding_the_trailer(service, mon
     theme = {"url": "https://example.org/song"}
     monkeypatch.setattr("ambient.service.game_trailer", lambda appid: trailer)
     monkeypatch.setattr("ambient.adapters.game_media._fetch_json", lambda *_: None)
-    assert service.game_media("275850", "Game", now=1000) == {"trailer": trailer, "theme": None}
+    assert service.game_media("275850", "Game", now=1000) == {"trailer": trailer, "theme": None, "retry": True}
     assert "theme=unavailable" in service.diagnostics()["events"][-1]["detail"]
     monkeypatch.setattr("ambient.service.game_theme", lambda name: theme)
     assert service.game_media("275850", "Game", now=1060) == {"trailer": trailer, "theme": theme}

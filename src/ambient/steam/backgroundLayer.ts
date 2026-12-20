@@ -243,12 +243,16 @@ export class BackgroundLayer {
     return !!this.root?.isConnected;
   }
 
-  private ensureMounted(): boolean {
+  homeHost(): HTMLElement | null {
     const doc = this.getDocument();
     const hostClass = steamClass(HOST_KEY);
-    if (!doc || !hostClass) return false;
-    const host = doc.querySelector<HTMLElement>(`.${hostClass}`);
+    return doc && hostClass ? doc.getElementsByClassName(hostClass)[0] as HTMLElement ?? null : null;
+  }
+
+  private ensureMounted(): boolean {
+    const host = this.homeHost();
     if (!host) return false;
+    const doc = host.ownerDocument;
     if (this.root?.isConnected && this.root.parentElement === host) return true;
     this.unmount();
     if (!doc.getElementById(STYLE_ID)) {

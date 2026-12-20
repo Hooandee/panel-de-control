@@ -207,6 +207,7 @@ export class AmbientRuntime {
   private stopped = false;
   private renderGeneration = 0;
   private mountRetries = 0;
+  private waitingForTrailerHost = false;
   private mountRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetries = 0;
@@ -880,23 +881,36 @@ export class AmbientRuntime {
       if (selectedAppId !== this.themeSilencedFor) this.themeSilencedFor = null;
       this.lastSelectedAppId = selectedAppId;
     }
-    if (selectedAppId !== this.snapshot.selectedGame?.appid) {
+    if (selectedAppId !== (this.snapshot.selectedGame?.appid ?? null)) {
+      this.waitingForTrailerHost = false;
+      this.mountRetries = 0;
       this.patch({ selectedGame: selectedAppId ? { appid: selectedAppId, name: gameName(selectedAppId) } : null });
     }
     const wantsTrailers = settings.background.enabled && settings.background.gameTrailers;
     const wantsGameMedia = wantsTrailers || settings.background.gameThemes;
     this.gameMedia.select(wantsGameMedia && surface === "home" && !this.inGame && motion === "play" ? selectedAppId : null);
     const settled = this.gameMedia.current();
-    const trailerSound = this.syncGameTheme(settled && settled.appid !== this.themeSilencedFor ? settled.media : null, settings);
+    const audio = settled && settled.appid !== this.themeSilencedFor && settings.background.gameThemes && !this.librarySession ? settled.media : null;
     const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
+    const wasWaiting = this.waitingForTrailerHost;
+    this.waitingForTrailerHost = false;
     if (trailer && owns) {
+      const trailerSound = !!audio && pickGameAudio(settings.background.gameAudio, { theme: !!audio.theme, trailer: true }) === "trailer";
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
-        doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
-        return;
+      if (page && !this.trailerFailedRecently(page)) {
+        if (this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
+          if (wasWaiting) void rpc.recordAmbientEvent("game_media", "trailer_host_recovered").catch(() => undefined);
+          this.syncGameTheme(audio, settings, true);
+          this.mountRetries = 0;
+          doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
+          return;
+        }
+        if (!wasWaiting) void rpc.recordAmbientEvent("game_media", "trailer_host_missing").catch(() => undefined);
+        this.waitingForTrailerHost = true;
       }
     }
+    this.syncGameTheme(audio, settings, false);
     // Until the trailer is ready the selected game shows its own background, or Steam's art for it.
     const artMode = wantsTrailers && this.gameMedia.pending() ? "game" : settings.background.gameArt;
     const choice = chooseBackground(artMode, this.snapshot.current?.ref ?? null, selectedAppId, settings.background.perGame);
@@ -963,25 +977,24 @@ export class AmbientRuntime {
     const settings = this.settings();
     if (!settings || this.inGame || this.snapshot.surface !== "home") return;
     if (!settings.background.gameTrailers && !settings.background.gameThemes && Object.keys(settings.background.perGame).length === 0) return;
-    if (this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)) void this.render();
+    if (this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)
+      || (this.waitingForTrailerHost && this.layer.homeHost())) void this.render();
   }
 
   /**
    * The game's soundtrack or its trailer's own audio replaces Ambiente's media while its game is selected,
    * as `background.gameAudio` chooses (by default the soundtrack, and the trailer when there is none).
-   * Returns whether the trailer should sound.
    */
-  private syncGameTheme(media: GameMedia | null, settings: AmbientSettings): boolean {
+  private syncGameTheme(media: GameMedia | null, settings: AmbientSettings, mounted: boolean): void {
     if (this.librarySession) {
       this.themeAudio.stop();
-      return false;
+      return;
     }
-    const wanted = settings.background.gameThemes ? media : null;
     const pick = pickGameAudio(settings.background.gameAudio, {
-      theme: !!wanted?.theme,
-      trailer: !!wanted?.trailer && settings.background.enabled && settings.background.gameTrailers,
+      theme: !!media?.theme,
+      trailer: !!media?.trailer && mounted,
     });
-    const theme = pick === "theme" ? wanted?.theme ?? null : null;
+    const theme = pick === "theme" ? media?.theme ?? null : null;
     const trailerSound = pick === "trailer";
     if (theme) this.themeAudio.play(theme.url, settings.music.volume);
     else this.themeAudio.stop();
@@ -993,7 +1006,6 @@ export class AmbientRuntime {
       this.themePausedMusic = false;
       this.player.resume();
     }
-    return trailerSound;
   }
 
   private trailerFailedRecently(page: string): boolean {

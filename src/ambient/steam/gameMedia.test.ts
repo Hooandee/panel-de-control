@@ -48,6 +48,18 @@ describe("GameMediaDirector", () => {
     expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
   });
 
+  it("rechecks an offline provider after a minute while the other resource plays", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => ({ ...MEDIA, theme })).mockResolvedValueOnce({ ...MEDIA, retry: true });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.dispose();
+  });
+
   it("lets a missing trailer recover while the soundtrack is cached", async () => {
     const theme = { url: "https://example.org/song", artist: "", title: "" };
     const lookup = vi.fn(async (): Promise<GameMedia> => MEDIA).mockResolvedValueOnce({ trailer: null, theme });
