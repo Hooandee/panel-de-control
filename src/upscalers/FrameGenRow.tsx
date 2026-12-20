@@ -624,7 +624,7 @@ export const FrameGenRow: FC<{
           <>
             <MakoForeignNotice hdr={mako?.foreign_hdr} />
             {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
-            {makoLeftover.clearable && <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
+            {makoLeftover.clearable && <Row><ActionButton primary label={lossless4Phase ? t(`up.lsfg4.phase.${lossless4Phase}`) : activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => {
                 if (isLossless4) {
                   await enableLossless4(() => makoLeftover.clear());

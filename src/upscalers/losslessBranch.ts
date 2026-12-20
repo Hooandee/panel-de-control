@@ -12,7 +12,7 @@ interface Details {
   eAppUpdateError?: number;
 }
 
-interface Downloads { QueueAppUpdate?: (appid: number) => unknown }
+interface Downloads { QueueAppUpdate?: (appid: number, remoteClientId: string) => unknown }
 
 /**
  * Whether Steam is signed in to its servers: false, true, or null when unknown. A branch joined while signed out is
@@ -25,13 +25,14 @@ export function steamOnline(): boolean | null {
 
 /**
  * Joining a branch only marks Lossless Scaling "Update Required"; Steam may leave it unqueued indefinitely.
- * Queues the download the way the library's Update button does; needs Steam online.
+ * Queues the download the way the library's Update button does, for this machine (remote client "0"): without that
+ * argument Steam ignores the request for an update it has delayed. Needs Steam online.
  */
 export function queueLosslessUpdate(): boolean {
   const downloads = (window as unknown as { SteamClient?: { Downloads?: Downloads } }).SteamClient?.Downloads;
   if (typeof downloads?.QueueAppUpdate !== "function") return false;
   try {
-    void Promise.resolve(downloads.QueueAppUpdate(APPID)).catch(() => {});
+    void Promise.resolve(downloads.QueueAppUpdate(APPID, "0")).catch(() => {});
     return true;
   } catch {
     return false;

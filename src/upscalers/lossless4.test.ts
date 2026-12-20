@@ -149,7 +149,7 @@ it("queues Steam's download once when the default branch still holds an old buil
     const done = prepareLossless4("1", () => {});
     await vi.advanceTimersByTimeAsync(6000);
     await done;
-    expect(queue).toHaveBeenCalledExactlyOnceWith(993090);
+    expect(queue).toHaveBeenCalledExactlyOnceWith(993090, "0");
   } finally {
     delete (window as unknown as { SteamClient?: unknown }).SteamClient;
   }

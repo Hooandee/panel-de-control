@@ -146,7 +146,7 @@ it("queues Steam's download after changing branch, which Steam does not always d
   emit(available);
   emit({ ...available, strSelectedBeta: "lsfg-vk" });
   await promise;
-  expect(queue).toHaveBeenCalledExactlyOnceWith(993090);
+  expect(queue).toHaveBeenCalledExactlyOnceWith(993090, "0");
   expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "lsfg_branch_confirmed", { appid: 993090, branch: "lsfg-vk", requested: true, queued: true });
 });
 
