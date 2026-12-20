@@ -1,5 +1,5 @@
 import { findModule } from "@decky/ui";
-import { getSteamClassBridge } from "../../themes/classTranslation/bridge";
+import { translateSteamClass } from "../../platform/steamClass";
 
 const cache = new Map<string, string>();
 const homeClasses = new Map([
@@ -13,7 +13,7 @@ const homeClasses = new Map([
 export function steamClass(key: string): string | null {
   // Vite strips CSS module keys. The bridge may arrive after Ambiente starts.
   const alias = homeClasses.get(key);
-  const translated = alias && getSteamClassBridge()?.translate(alias);
+  const translated = alias && translateSteamClass(alias);
   if (translated && translated !== alias) return translated;
   if (cache.has(key)) return cache.get(key) ?? null;
   let value: string | null = null;
