@@ -97,10 +97,13 @@ function TrackSearch({ name, choose }: { name: string; choose: (video: string) =
   const { t } = useI18n();
   const [query, setQuery] = useState(`${name} OST`);
   const [results, setResults] = useState<Awaited<ReturnType<typeof searchSoundtracks>>>();
+  const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const search = async () => {
+    if (busy || !query.trim()) return;
     setBusy(true);
+    setChoice("");
     setError(false);
     setResults(undefined);
     try { setResults(await searchSoundtracks(query)); }
@@ -109,11 +112,10 @@ function TrackSearch({ name, choose }: { name: string; choose: (video: string) =
   };
   return <>
     <TextField label="YouTube" value={query} disabled={busy} onChange={(e) => setQuery(e.target.value)} />
-    <Button label={t(busy ? "ambient.radio.searching" : "ambient.radio.searchAction")}
-      disabled={busy || !query.trim()} onActivate={() => void search()} />
+    <Button label={t(busy ? "ambient.radio.searching" : "ambient.radio.searchAction")} onActivate={() => void search()} />
     {error && <Hint>{t("ambient.ost.error")}</Hint>}
     {results?.length === 0 && <Hint>{t("ambient.radio.noResults")}</Hint>}
     {results?.map(({ id, title }) => <Row key={id} title={title} subtitle={t("ambient.ost.download")}
-      onActivate={() => { choose(id); setResults(undefined); }} />)}
+      selected={choice === id} onActivate={() => { setChoice(id); choose(id); }} />)}
   </>;
 }
