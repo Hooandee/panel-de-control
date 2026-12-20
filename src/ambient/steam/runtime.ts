@@ -978,7 +978,7 @@ export class AmbientRuntime {
     if (!settings || this.inGame || this.snapshot.surface !== "home") return;
     if (!settings.background.gameTrailers && !settings.background.gameThemes && Object.keys(settings.background.perGame).length === 0) return;
     if (this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)
-      || ((this.waitingForTrailerHost || this.layer.detachedTrailer) && this.layer.homeHost())) void this.render();
+      || (this.waitingForTrailerHost ? this.layer.homeHost() : this.layer.detachedTrailer)) void this.render();
   }
 
   /**

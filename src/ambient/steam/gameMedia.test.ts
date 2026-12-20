@@ -26,6 +26,20 @@ describe("GameMediaDirector", () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
+  it("does not replace fresh media with a late failed lookup of the same game", async () => {
+    let finish!: (media: GameMedia) => void;
+    const lookup = vi.fn(async () => MEDIA).mockImplementationOnce(() => new Promise<GameMedia>(resolve => { finish = resolve; }));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    for (let i = 0; i < 3; i++) {
+      director.select(null);
+      director.select("1");
+      await vi.advanceTimersByTimeAsync(SETTLE_MS);
+      if (i === 1) finish({ trailer: null, theme: null, retry: true });
+    }
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    director.dispose();
+  });
+
   it("remembers what each game had", async () => {
     const lookup = vi.fn(async () => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined);

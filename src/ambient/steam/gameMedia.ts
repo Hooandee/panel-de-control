@@ -79,10 +79,11 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
-  private async load(appid: string): Promise<GameMedia> {
+  private async load(appid: string, generation = this.generation): Promise<GameMedia> {
     const cached = this.cache.get(appid);
     if (cached && cached.expires > Date.now()) return cached.media;
     const media = await this.lookup(appid);
+    if (generation !== this.generation) return media;
     const ttl = media.retry ? 1 : media.trailer && media.theme ? 7 * 24 * 60 : 30;
     this.cache.set(appid, { media, expires: Date.now() + ttl * 60_000 });
     return media;
@@ -92,7 +93,7 @@ export class GameMediaDirector {
     if ((this.cache.get(appid)?.expires ?? 0) <= Date.now()) {
       try { this.onRequest(appid); } catch {}
     }
-    const result = await this.load(appid).catch(() => null);
+    const result = await this.load(appid, generation).catch(() => null);
     if (generation !== this.generation) return;
     const cached = this.cache.get(appid);
     const media = result ?? cached?.media;

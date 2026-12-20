@@ -1063,18 +1063,24 @@ describe("AmbientRuntime", () => {
 
   it("retries a settled Cromo trailer if Home mounts after the media response", async () => {
     vi.useFakeTimers();
+    audioStub();
     vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
     document.body.replaceChildren();
     const configured = settings();
     configured.background.gameTrailers = true;
     configured.background.collections = [];
+    configured.background.gameThemes = true;
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
     rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
     rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
     const channel = new AmbientThemeChannel();
-    channel.select("hooandee-cromo", "292030");
     const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts, channel);
     try {
       await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
       await vi.advanceTimersByTimeAsync(6500);
       expect(rpcMock.getAmbientVideoPage).toHaveBeenCalled();
       expect(rpcMock.recordAmbientEvent).toHaveBeenCalledWith("game_media", "trailer_host_missing");
@@ -1082,9 +1088,14 @@ describe("AmbientRuntime", () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
       expect(rpcMock.recordAmbientEvent).toHaveBeenCalledWith("game_media", "trailer_host_recovered");
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      document.body.replaceChildren();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runtime.getSnapshot().player.status).toBe("playing");
       document.body.innerHTML = '<div class="h-BasicHome"></div>';
       await vi.advanceTimersByTimeAsync(1000);
       expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(runtime.getSnapshot().player.status).toBe("paused");
     } finally { runtime.stop(); }
   });
 
