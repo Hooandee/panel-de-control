@@ -63,7 +63,8 @@ function makoReloaded(runtime: MakoRuntime | null, saved: Partial<MakoProfile> |
   const engine = saved.engine ?? 4;
   const lsfg4 = engine === 5 && !!saved.lsfg4;
   if (engine === 5 && !lsfg4 && saved.fg_mode && requested.mako_fg_mode !== undefined && requested.mako_fg_mode !== saved.fg_mode) return false;
-  if (requested.frame_generation_model !== undefined && (requested.frame_generation_model === "mako-fg") !== (engine === 5 && !lsfg4)) return false;
+  // After a fallback MAKO reports mako-fg as requested too: for Lossless Scaling 4 only the LSFG model tells.
+  if (!lsfg4 && requested.frame_generation_model !== undefined && (requested.frame_generation_model === "mako-fg") !== (engine === 5)) return false;
   if (lsfg4 && requested.lsfg_model !== undefined && requested.lsfg_model !== "lsfg-4.0") return false;
   return true;
 }
@@ -313,7 +314,8 @@ export const FrameGenRow: FC<{
     }
     // A game that closed while waiting has nothing left to restart; a message another action set is not this check's to touch.
     const needs = gameRunningNow.current && (!makoReloaded(runtime, saved) || makoNeedsRestart(runtime, before, saved));
-    if (saved?.lsfg4 && runtime?.lsfg4_fallback && !needs) { setMessage(current => current ?? { key: "up.lsfg4.fallback" }); return; }
+    // MAKO FG is running instead of LSFG 4.0: restarting only helps once Lossless Scaling is up to date, which the message says.
+    if (gameRunningNow.current && saved?.lsfg4 && runtime?.lsfg4_fallback) { setMessage(current => current === null || current.key === "up.mako.restart" ? { key: "up.lsfg4.fallback" } : current); return; }
     const restart = "up.mako.restart";
     setMessage(current => (needs ? (current === null ? { key: restart } : current) : current?.key === restart ? null : current));
   };

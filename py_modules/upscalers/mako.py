@@ -1127,8 +1127,10 @@ class Mako:
                 projected['lsfg_model'] = model
             return projected
         requested, applied = projection(data.get('requested')), projection(data.get('applied'))
-        # LSFG 4.0 asked for, MAKO FG running: the DLL lacks the model or it failed to load.
-        lsfg4_fallback = (requested.get('lsfg_model') == LSFG4_MODEL and requested.get('frame_generation_model') == 'lossless-scaling'
+        # Lossless Scaling 4 saved, MAKO FG running: the DLL lacks LSFG 4.0 or it failed to load. MAKO 5.9 then
+        # reports mako-fg as both requested and applied (verified with vkcube), keeping lsfg_model = lsfg-4.0.
+        profile = self._state()['profiles'].get(appid)
+        lsfg4_fallback = (isinstance(profile, dict) and profile.get('lsfg4') is True
                           and applied.get('frame_generation_model') == 'mako-fg')
         pending = data.get('pending', {})
         spatial = data.get('spatial_scaling', {})

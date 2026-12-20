@@ -120,3 +120,20 @@ it("going back to 3.1 warns and moves the Lossless Scaling 4 games with it", asy
   await waitFor(() => expect(flow.moveGamesToLossless3).toHaveBeenCalledOnce());
   expect(await screen.findByText("up.lsfg4.someFailed:1")).toBeTruthy();
 });
+
+it("says when Mako runs its own model because the DLL lacks LSFG 4.0, instead of asking for a restart", async () => {
+  const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
+  api.setMakoGame.mockResolvedValue({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/mako-launch"], profile: { ...active, multiplier: 3 } });
+  api.getMakoRuntime.mockResolvedValue({ observed: true, lsfg4_fallback: true, pending: {}, launched: { engine: 5, fg_mode: null, lsfg4: true },
+    requested: { frame_generation_model: "mako-fg", lsfg_model: "lsfg-4.0", multiplier: 3 }, applied: { frame_generation_model: "mako-fg", lsfg_model: "lsfg-4.0", multiplier: 3 } });
+  render(<FrameGenRow {...props} gameRunning />);
+  const multiplier = await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fireEvent.change(multiplier, { target: { value: "3" } });
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(await screen.findByText("up.lsfg4.fallback")).toBeTruthy();
+  expect(screen.queryByText("up.mako.restart")).toBeNull();
+  vi.useRealTimers();
+});

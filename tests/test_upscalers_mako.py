@@ -1066,13 +1066,19 @@ def test_lossless4_runtime_reports_the_fallback_to_mako_fg(setup, monkeypatch, t
     snapshot = {'frame_generation_model': 'lossless-scaling', 'lsfg_model': 'lsfg-4.0', 'multiplier': 2}
     write(state / 'fg.json', json.dumps({
         'schema_version': 5, 'role': 'frame-generation', 'updated_unix_ms': int(time.time() * 1000), 'pid': 1, 'process_start_ticks': 1,
-        'requested': {**snapshot, 'name': 'pdc-9'}, 'applied': {**snapshot, 'frame_generation_model': 'mako-fg'},
+        'requested': {**snapshot, 'frame_generation_model': 'mako-fg', 'name': 'pdc-9'}, 'applied': {**snapshot, 'frame_generation_model': 'mako-fg'},
         'frame_generation_active': True}).encode())
     monkeypatch.setattr(mako.Mako, '_runtime_locked', staticmethod(lambda path: True))
     monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(mako.Mako, '_process_start_unix', classmethod(lambda cls, ticks: time.time() + 10))
     runtime = manager.runtime('9')
     assert runtime['requested']['lsfg_model'] == 'lsfg-4.0' and runtime['lsfg4_fallback'] is True
     assert runtime['applied']['frame_generation_model'] == 'mako-fg'
+    assert runtime['launched'] == {'engine': 5, 'fg_mode': None, 'hdr': False, 'lsfg4': True}
+    write(state / 'fg.json', json.dumps({
+        'schema_version': 5, 'role': 'frame-generation', 'updated_unix_ms': int(time.time() * 1000), 'pid': 1, 'process_start_ticks': 1,
+        'requested': {**snapshot, 'name': 'pdc-9'}, 'applied': snapshot, 'frame_generation_active': True}).encode())
+    assert manager.runtime('9')['lsfg4_fallback'] is False
 
 
 def test_paused_lossless4_profile_keeps_its_engine(setup, monkeypatch, tmp_path):
