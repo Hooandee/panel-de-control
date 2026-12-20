@@ -27,7 +27,8 @@ export class GameMediaDirector {
   private resolved: string | null = null;
   private settled: { appid: string; media: GameMedia } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly cache = new Map<string, GameMedia>();
+  private generation = 0;
+  private readonly cache = new Map<string, { media: GameMedia; expires: number }>();
 
   private readonly prefetching = new Set<string>();
 
@@ -41,6 +42,7 @@ export class GameMediaDirector {
   select(appid: string | null): void {
     if (appid === this.selected) return;
     this.selected = appid;
+    this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (this.settled) {
@@ -48,10 +50,14 @@ export class GameMediaDirector {
       this.onChange();
     }
     if (!appid) return;
+    this.schedule(appid, SETTLE_MS);
+  }
+
+  private schedule(appid: string, delay: number): void {
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.resolve(appid);
-    }, SETTLE_MS);
+      void this.resolve(appid, this.generation);
+    }, delay);
   }
 
   current(): { appid: string; media: GameMedia } | null {
@@ -64,6 +70,7 @@ export class GameMediaDirector {
   }
 
   dispose(): void {
+    this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.selected = null;
@@ -71,16 +78,27 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
-  private async resolve(appid: string): Promise<void> {
+  private async load(appid: string): Promise<GameMedia> {
     const cached = this.cache.get(appid);
-    if (!cached) {
+    if (cached && cached.expires > Date.now()) return cached.media;
+    const media = await this.lookup(appid);
+    const ttl = media.trailer && media.theme ? 7 * 24 * 60 : 30;
+    this.cache.set(appid, { media, expires: Date.now() + ttl * 60_000 });
+    return media;
+  }
+
+  private async resolve(appid: string, generation: number): Promise<void> {
+    if ((this.cache.get(appid)?.expires ?? 0) <= Date.now()) {
       try { this.onRequest(appid); } catch {}
     }
-    const media = cached ?? await this.lookup(appid).catch(() => ({ trailer: null, theme: null }));
-    this.cache.set(appid, media);
-    if (appid !== this.selected) return;
+    const result = await this.load(appid).catch(() => null);
+    if (generation !== this.generation) return;
+    const cached = this.cache.get(appid);
+    const media = result ?? cached?.media;
+    if (!result) this.schedule(appid, 60_000);
+    else if (cached && (!result.trailer || !result.theme)) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
     this.resolved = appid;
-    if (media.trailer || media.theme) this.settled = { appid, media };
+    this.settled = media && (media.trailer || media.theme) ? { appid, media } : null;
     this.onChange();
     void this.prefetch(appid);
   }
@@ -92,7 +110,7 @@ export class GameMediaDirector {
       if (this.cache.has(appid) || this.prefetching.has(appid)) continue;
       this.prefetching.add(appid);
       try {
-        this.cache.set(appid, await this.lookup(appid));
+        await this.load(appid);
       } catch {
         /* a failed lookup is retried when the game is selected */
       } finally {

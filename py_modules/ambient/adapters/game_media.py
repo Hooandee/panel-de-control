@@ -68,14 +68,25 @@ def pick_track(lookup: Any) -> Optional[dict[str, str]]:
     return None
 
 
+class MediaLookupUnavailable(Exception):
+    """The provider did not return usable JSON; this is not a catalog miss."""
+
+
+def _lookup(url: str, opener: Opener) -> Any:
+    result = _fetch_json(url, opener)
+    if result is None:
+        raise MediaLookupUnavailable
+    return result
+
+
 def game_trailer(appid: str, opener: Opener = default_opener) -> Optional[dict[str, str]]:
     if not appid.isdigit():
         return None
-    return pick_trailer(_fetch_json(_STORE.format(appid=appid), opener), appid)
+    return pick_trailer(_lookup(_STORE.format(appid=appid), opener), appid)
 
 
 def game_theme(name: str, opener: Opener = default_opener) -> Optional[dict[str, str]]:
     if not name.strip():
         return None
-    album = pick_album(_fetch_json(_ALBUMS.format(term=urllib.parse.quote(f"{name} soundtrack")), opener), name)
-    return pick_track(_fetch_json(_TRACKS.format(album=album), opener)) if album else None
+    album = pick_album(_lookup(_ALBUMS.format(term=urllib.parse.quote(f"{name} soundtrack")), opener), name)
+    return pick_track(_lookup(_TRACKS.format(album=album), opener)) if album else None

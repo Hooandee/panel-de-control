@@ -17,7 +17,7 @@ from .adapters import lan_firewall, radio_browser, remote_sources
 from .adapters.game_audio import GameAudio
 from .adapters.generated_cache import GeneratedCache
 from .adapters.installed_games import snapshot as installed_snapshot
-from .adapters.game_media import game_theme, game_trailer
+from .adapters.game_media import MediaLookupUnavailable, game_theme, game_trailer
 from .adapters.known_paths import known_folders
 from .adapters.library_scan import media_id as local_media_id, scan_folder
 from .adapters.media_server import MediaServer
@@ -49,11 +49,11 @@ DISCOVER_TTL_SEC = 600
 PLAYLIST_TTL_SEC = 6 * 3600
 DISCOVER_CACHE_SIZE = 64
 _log = logging.getLogger(__name__)
-_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art"}
+_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art", "game_media"}
 
 
 _GAME_MEDIA_TTL_S = 7 * 24 * 3600
-_GAME_MEDIA_MISS_TTL_S = 24 * 3600
+_GAME_MEDIA_MISS_TTL_S = 30 * 60
 _GAME_MEDIA_MAX = 300
 
 
@@ -609,10 +609,33 @@ class AmbientService:
                 except (OSError, ValueError):
                     self._game_media = {}
             cached = self._game_media.get(appid)
-        if isinstance(cached, dict) and now - cached.get("at", 0) < (_GAME_MEDIA_TTL_S if cached.get("trailer") or cached.get("theme") else _GAME_MEDIA_MISS_TTL_S):
-            return {"trailer": cached.get("trailer"), "theme": cached.get("theme")}
-        # A non-Steam shortcut has no store page; only its name can find a soundtrack.
-        entry = {"trailer": game_trailer(appid) if store else None, "theme": game_theme(name), "at": now}
+        # A successful soundtrack lookup must not keep a missing trailer cached for a week (or vice versa).
+        entry = dict(cached) if isinstance(cached, dict) else {}
+        outcomes = []
+        changed = False
+        for key, lookup, arg in (("trailer", game_trailer, appid), ("theme", game_theme, name)):
+            if key == "trailer" and not store:
+                outcomes.append("trailer=skipped")
+                continue
+            timestamp = key + "_at"
+            previous = entry.setdefault(timestamp, entry.get("at", 0))
+            ttl = _GAME_MEDIA_TTL_S if entry.get(key) else _GAME_MEDIA_MISS_TTL_S
+            cached_result = key in entry and now - previous < ttl
+            if not cached_result:
+                try:
+                    entry[key] = lookup(arg)
+                except MediaLookupUnavailable:
+                    outcomes.append(f"{key}=unavailable")
+                    continue
+                entry[timestamp] = now
+                changed = True
+            status = "found" if entry[key] else "missing"
+            outcomes.append(f"{key}={status}{':cached' if cached_result else ''}")
+        self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
+        result = {"trailer": entry.get("trailer") if store else None, "theme": entry.get("theme")}
+        if not changed:
+            return result
+        entry["at"] = now
         with self._lock:
             self._game_media[appid] = entry
             if len(self._game_media) > _GAME_MEDIA_MAX:
@@ -624,7 +647,7 @@ class AmbientService:
                 atomic_json_save(self._game_media_path, self._game_media)
             except OSError:
                 pass
-        return {"trailer": entry["trailer"], "theme": entry["theme"]}
+        return result
 
     def set_game_volume(self, percent: int) -> dict[str, Any]:
         return self._game_audio.set_level(percent)

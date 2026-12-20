@@ -36,6 +36,47 @@ describe("GameMediaDirector", () => {
     expect(lookup).toHaveBeenCalledTimes(2);
   });
 
+  it("retries after a transient RPC failure without restarting Steam", async () => {
+    const lookup = vi.fn(async () => MEDIA).mockRejectedValueOnce(new Error("offline"));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()).toBeNull();
+    director.select(null);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+  });
+
+  it("lets a missing trailer recover while the soundtrack is cached", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => MEDIA).mockResolvedValueOnce({ trailer: null, theme });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("292030");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.select(null);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    director.select("292030");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+  });
+
+  it("keeps a playable trailer and retries a failed audio refresh while still selected", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => ({ ...MEDIA, theme }))
+      .mockResolvedValueOnce(MEDIA)
+      .mockRejectedValueOnce(new Error("offline"));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 30 * 60_000);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("looks up the neighbours only after the selected game settles, so moving next to it needs no lookup", async () => {
     const lookup = vi.fn(async (_appid: string) => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined, () => ["2", "3"]);
