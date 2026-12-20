@@ -1712,6 +1712,7 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
         "[Cromo] launch type=shortcut from=game result=no-actions ms=497 /home/deck/private\n"
+        "[Cromo] launch type=steam from=game result=focus-requested ms=3010\n"
         "[Cromo] launch type=shortcut from=game result=private ms=0\n"
         "[Cromo] title Secret\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
@@ -1719,6 +1720,7 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     assert [(line["theme"], line["detail"]) for line in lines] == [
         ("Cromo", "type=shortcut from=home result=sent ms=452"),
         ("Cromo", "type=shortcut from=game result=no-actions ms=497"),
+        ("Cromo", "type=steam from=game result=focus-requested ms=3010"),
     ]
 
 

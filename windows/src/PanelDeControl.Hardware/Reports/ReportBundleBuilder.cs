@@ -139,7 +139,7 @@ public static class ReportBundleBuilder
     private static readonly Regex LaunchLine = new(
         @"\[(?<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] launch " +
         @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
-        @"result=(?:requested|sent|running|window|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
+        @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
         @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b",
         RegexOptions.CultureInvariant);
 
