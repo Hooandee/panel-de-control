@@ -165,3 +165,14 @@ it("tells before activating Lossless Scaling 4 that Mako 4.6 Lossless games will
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
   expect(await screen.findByText("up.lsfg4.mako4:1")).toBeTruthy();
 });
+
+it("says the other games are back on 3.1, not on a new version", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako({ lsfg4_games: ["20"] }));
+  api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
+  flow.moveGamesToLossless3.mockResolvedValue({ moved: 1, failed: 0 });
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
+  expect(await screen.findByText("up.lsfg4.moved3:1")).toBeTruthy();
+});

@@ -362,6 +362,7 @@ export const de: Record<string, string> = {
   "up.lsfg4.unavailable": "Deine Kopie von Lossless Scaling enthält LSFG 4 nicht. Aktualisiere sie in Steam und versuche es erneut.",
   "up.lsfg4.branchFailed": "Steam konnte die Version von Lossless Scaling nicht wechseln. Versuche es erneut.",
   "up.lsfg4.moved": "{count} weitere Spiele nutzen jetzt die neue Version von Lossless Scaling.",
+  "up.lsfg4.moved3": "{count} weitere Spiele nutzen wieder Lossless Scaling 3.1.",
   "up.lsfg4.someFailed": "{count} Spiele konnten die Version nicht wechseln. Prüfe sie auf ihrer Seite.",
   "up.lsfg4.fallback": "Lossless Scaling 4 ist in diesem Spiel nicht gestartet, Mako nutzt sein eigenes Modell. Aktualisiere Lossless Scaling in Steam und starte das Spiel neu.",
   "up.fg.hint.anr": "Panel stellt das Spiel auf OptiScaler 10 um (bei Bedarf mit FSR 4.1.2) und fügt ANR hinzu. Aktiviere sie danach im Spiel als DLSS Frame Generation.",

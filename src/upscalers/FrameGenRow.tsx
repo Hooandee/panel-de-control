@@ -392,12 +392,12 @@ export const FrameGenRow: FC<{
     onOptiscaler("off", null);
     setSelection("lsfg");
     // One Lossless Scaling branch at a time: games left on Lossless Scaling 4 go back to 3.1 with it.
-    if (otherLossless4) reportMigration(await moveGamesToLossless3(mako, ready, appid, consent));
+    if (otherLossless4) reportMigration(await moveGamesToLossless3(mako, ready, appid, consent), "up.lsfg4.moved3");
   };
 
-  const reportMigration = ({ moved, failed }: Migration) => {
+  const reportMigration = ({ moved, failed }: Migration, movedKey = "up.lsfg4.moved") => {
     if (failed) setMessage({ key: "up.lsfg4.someFailed", params: { count: String(failed) } });
-    else if (moved) setMessage({ key: "up.lsfg4.moved", params: { count: String(moved) } });
+    else if (moved) setMessage({ key: movedKey, params: { count: String(moved) } });
   };
 
   /** One click: default Steam branch, Mako 5.9, Steam's download, every Lossless Scaling 3.1 game, then this one. */
