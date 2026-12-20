@@ -1703,6 +1703,19 @@ def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
         assert fake.calls.count(restart) == 2
 
 
+def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
 def test_reconnected_active_filter_keeps_changes_during_bypass(tmp_path):
     fake = _FakeRunner("41%")
     eq = _make_eq(tmp_path, fake, conf_exists=True)
@@ -3129,6 +3142,10 @@ some_unrelated_node:port
 
 
 def test_link_reaches_requires_the_eq_output_to_reach_the_expected_sink():
+    assert not _link_reaches(
+        _PW_LINK.replace("playback_FR", "playback_FL"), "effect_output.pdc_eq",
+        "alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo",
+    )
     assert _link_reaches(
         _PW_LINK,
         "effect_output.pdc_eq",

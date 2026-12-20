@@ -138,21 +138,28 @@ def _output_links(pw_link_text, source):
         elif in_source:
             peer = line.strip()
             if peer.startswith("|->") or peer.startswith("|<-"):
-                yield port, peer[3:].strip().rsplit(":", 1)[0]
+                node, _, destination = peer[3:].strip().rpartition(":")
+                yield port, node, destination
 
 
 def _link_targets(pw_link_text, source):
-    return {target for _, target in _output_links(pw_link_text, source)}
+    return {target for _, target, _ in _output_links(pw_link_text, source)}
 
 
 def _link_reaches(pw_link_text, source, target):
     ports = set()
-    for port, peer in _output_links(pw_link_text, source):
+    destinations = set()
+    for port, peer, destination in _output_links(pw_link_text, source):
         if peer != target:
             return False
+        if port in ("output_FL", "output_FR"):
+            channel = destination.rsplit("_", 1)[-1]
+            if channel in ("FL", "FR") and not port.endswith(channel):
+                return False
+            destinations.add(destination)
         ports.add(port)
     if "output_FL" in ports or "output_FR" in ports:
-        return {"output_FL", "output_FR"} <= ports
+        return {"output_FL", "output_FR"} <= ports and len(destinations) >= 2
     return bool(ports)
 
 
@@ -1854,6 +1861,7 @@ class PipeWireEq:
 
     def teardown(self):
         self.stop_test()
+        bypassed = self._retry_recovery == "link"
         path = self._conf_path()
         had_conf = bool(path and self._entry_exists(path))
         current_default = self._runner(["pactl", "get-default-sink"])
@@ -1950,18 +1958,19 @@ class PipeWireEq:
             and current_default == state["sink"]
             and current_default != self._label
         ):
-            transfer_volume = (
-                self._sink_volume_pct(self._label)
-                if state["phase"] in ("active", "releasing") and eq_present
-                else None
-            ) or state["volume"]
-            transfer_mute = (
-                self._sink_muted(self._label)
-                if state["phase"] in ("active", "releasing") and eq_present
-                else None
-            )
-            if transfer_mute is None:
-                transfer_mute = state["muted"]
+            if bypassed:
+                transfer_volume = self._sink_volume_pct(current_default)
+                transfer_mute = self._sink_muted(current_default)
+                if not transfer_volume or transfer_mute is None:
+                    return self._defer_failure(
+                        ("teardown_bypass",), "link", "bypass_snapshot_failed", current_default
+                    )
+            else:
+                read_eq = state["phase"] in ("active", "releasing") and eq_present
+                transfer_volume = (self._sink_volume_pct(self._label) if read_eq else None) or state["volume"]
+                transfer_mute = self._sink_muted(self._label) if read_eq else None
+                if transfer_mute is None:
+                    transfer_mute = state["muted"]
             state = self._prepare_release_state(
                 state, state["sink"], transfer_volume, transfer_mute, had_conf,
             )
@@ -1969,7 +1978,7 @@ class PipeWireEq:
                 return self._defer_failure(
                     ("teardown_marker",), "marker", "teardown_marker_write_failed", current_default
                 )
-            if (
+            if not bypassed and (
                 not self._set_sink_volume_confirmed(
                     state["sink"],
                     transfer_volume,
