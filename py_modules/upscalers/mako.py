@@ -1031,7 +1031,8 @@ class Mako:
                 fact = {'role': last['role'], 'active': active if type(active) is bool else None,
                         'error': bool(last.get('error'))}
                 if reason == 'writer_unlocked':
-                    empty['last_run'] = fact | {'writer_lock': 'released', 'ended_s_ago': age}
+                    empty['last_run'] = fact | {'writer_lock': 'released', 'ended_s_ago': age,
+                                                'updated_unix_ms': last['updated_unix_ms']}
                 else:
                     empty['last_seen'] = fact | {'writer_lock': 'held', 'process_identity': 'unmatched',
                                                  'state_age_s': age}

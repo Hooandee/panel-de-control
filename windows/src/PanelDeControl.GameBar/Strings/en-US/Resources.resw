@@ -723,4 +723,9 @@
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>View on GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Close</value></data>
   <data name="UpdateNotesEmpty" xml:space="preserve"><value>No notes for this release.</value></data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve"><value>Usage analytics</value></data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve"><value>Helps improve Panel de Control. No private data is sent.</value></data>
+  <data name="AnalyticsDisable" xml:space="preserve"><value>Disable analytics and save</value></data>
+  <data name="AnalyticsError" xml:space="preserve"><value>Could not save the change. Try again.</value></data>
+  <data name="AnalyticsReadError" xml:space="preserve"><value>Could not read the preference. Reopen Settings.</value></data>
 </root>

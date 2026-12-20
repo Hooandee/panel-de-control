@@ -89,10 +89,11 @@ public static class Program
                 readProfileKey: () => localCollector.ProfileKey,
                 clock: clock);
             var focusReturner = new GameBarFocusReturner(themeEngine);
+            var analytics = ProductAnalytics.FromEnvironment(Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!, () => localCollector.CachedProfile);
             var themesServer = new ThemesPipeServer(
                 ThemesPipeServer.PackagedPipeName,
                 new ThemesController(themeService, themeEngine, focusReturner),
-                PackageNamedPipeServerFactory.CreateControl);
+                PackageNamedPipeServerFactory.CreateControl) { Analytics = analytics };
 
             var upscalerData = UpscalerData.LoadEmbedded();
             var upscalerStore = new UpscalerStateStore(UpscalerPaths.StateFile);
@@ -168,7 +169,8 @@ public static class Program
                         upscalerService.Device,
                         appId,
                         game => System.Text.Json.Nodes.JsonNode.Parse(UpscalersWireCodec.SerializeResponse(
-                            upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"])),
+                            upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"]))
+                { Analytics = analytics, SteamPath = () => OperatingSystem.IsWindows() ? steam.SteamPath : null },
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var updateHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };

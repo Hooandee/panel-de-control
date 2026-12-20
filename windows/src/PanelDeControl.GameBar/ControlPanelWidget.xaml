@@ -716,6 +716,16 @@
                         AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
             </Border>
+            <Border x:Name="AnalyticsCard" Tag="settings.analytics" Style="{StaticResource PdcCardStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="AnalyticsTitle" Style="{StaticResource PdcTitleStyle}" TextWrapping="WrapWholeWords" />
+                    <TextBlock x:Name="AnalyticsDescription" Style="{StaticResource PdcMutedStyle}" TextWrapping="WrapWholeWords" />
+                    <ToggleSwitch x:Name="AnalyticsToggle" IsEnabled="False" Style="{StaticResource PdcToggleStyle}"
+                                  Toggled="AnalyticsToggle_Toggled" AutomationProperties.LabeledBy="{Binding ElementName=AnalyticsTitle}" />
+                    <TextBlock x:Name="AnalyticsError" Style="{StaticResource PdcMutedStyle}" TextWrapping="WrapWholeWords" Visibility="Collapsed" />
+                    <Button x:Name="AnalyticsDisable" Style="{StaticResource PdcActionButtonStyle}" Visibility="Collapsed" Click="AnalyticsDisable_Click" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Page>

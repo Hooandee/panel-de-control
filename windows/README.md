@@ -178,6 +178,24 @@ El paquete de la CI no está firmado, así que se registra desde su contenido
 descomprimido, como hace Visual Studio. Registrar de nuevo borra la
 instalación anterior del widget.
 
+## Analítica opcional
+
+Las versiones oficiales incluyen el token público de proyecto y activan por defecto
+**Ajustes → Analíticas de uso**. Desactivarlo cancela el envío, descarta la cola y
+guarda la elección en `%LOCALAPPDATA%\PanelDeControl\analytics-disabled`.
+En desarrollo se requiere `PDC_POSTHOG_PROJECT_TOKEN`. Usa `PDC_ANALYTICS_TEST=1`
+para separar las pruebas de producción. `PDC_ANALYTICS_OPT_IN=0` fuerza el apagado.
+
+Reutiliza las respuestas de Temas para registrar el resultado de operaciones,
+los temas oficiales instalados y habilitados y la sección visible al abrir o
+recuperar el primer plano de Game Bar. No cuenta cada cambio de pestaña.
+Solo admite los identificadores de `shared/contracts/analytics/v1.json`.
+Los envíos se agrupan en memoria y pueden perderse al cerrar, sin conexión o con la cola llena.
+El identificador aleatorio se guarda en `%LOCALAPPDATA%\PanelDeControl\analytics-id`.
+El perfil de PostHog muestra el modelo del catálogo cuando está disponible, un código corto,
+la referencia de soporte, el entorno, la versión y los temas oficiales instalados y activos.
+Los reportes incluyen `environment.support_ref` cuando su hash ya está disponible.
+
 ## Validación física pendiente
 
 Esta validación no bloquea el desarrollo automatizado, pero sí cualquier

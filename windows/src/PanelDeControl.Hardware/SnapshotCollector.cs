@@ -56,7 +56,8 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
     private readonly IPowerStatusReader powerReader;
     private readonly ISensorAccessProbe accessProbe;
     private readonly object identityGate = new();
-    private DeviceIdentity? cachedIdentity;
+    private volatile DeviceIdentity? cachedIdentity;
+    internal Core.Devices.DeviceProfile? CachedProfile => cachedIdentity?.Profile;
 
     internal string? ProfileKey => ReadIdentity().Profile?.Key;
 

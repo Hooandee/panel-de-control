@@ -53,5 +53,5 @@ const EqCurveModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => (
 
 /** Open the big-screen EQ editor; `onClosed` re-syncs the inline section. */
 export function openEqCurveModal(onClosed: () => void): void {
-  showModal(<EqCurveModal />, window, { fnOnClose: onClosed });
+  showModal(<EqCurveModal />, window, { fnOnClose: onClosed }, "eq_curve");
 }

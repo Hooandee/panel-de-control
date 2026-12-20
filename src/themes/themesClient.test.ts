@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
+import { applyAnalyticsPreference, startProductAnalytics } from "../system/productAnalytics";
 
 import { ThemeActivationError, ThemeActivator, type ThemeActivationAdapter } from "./activation";
 import { CssLoaderOperationError, type CssLoaderReadySnapshot } from "./cssLoaderAdapter";
@@ -71,6 +72,22 @@ function dependencies(overrides: Partial<ThemesDependencies> = {}): ThemesDepend
 }
 
 describe("ThemesClient", () => {
+  it("does not attribute a pending download or its result to a later opt-in", async () => {
+    const client = new ThemesClient(dependencies());
+    await client.refresh();
+    vi.useFakeTimers();
+    const send = vi.fn(async () => "queued" as const);
+    const stop = startProductAnalytics(async () => true, send);
+    try {
+      await Promise.resolve();
+      const installing = client.install(RELEASE.catalogId);
+      applyAnalyticsPreference(false);
+      applyAnalyticsPreference(true);
+      expect(await installing).toBe(true);
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(send).not.toHaveBeenCalled();
+    } finally { stop(); vi.useRealTimers(); }
+  });
   it("turns off a keyboard theme a runtime replaced, even one Panel does not publish, and answers false without a writer", async () => {
     const keyboard = { ...INSTALLED_THEME, id: "Keyboard", name: "Keyboard", displayName: "Keyboard" };
     const winner = { ...INSTALLED_THEME, id: "Winner", name: "Winner", displayName: "Winner" };

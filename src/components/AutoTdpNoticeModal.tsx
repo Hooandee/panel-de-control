@@ -1,6 +1,7 @@
 import { FC, ReactNode } from "react";
 import { ModalRoot, Focusable, DialogButton } from "@decky/ui";
 import { showModal } from "../navigation/showModal";
+import { analyticsConsent, trackProductEvent } from "../system/productAnalytics";
 import { LuGauge, LuShieldCheck, LuTarget, LuZap } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
@@ -120,5 +121,15 @@ const AutoTdpNoticeModal: FC<Props> = ({ onConfirm, onCancel, levels, closeModal
 );
 
 export function openAutoTdpNoticeModal(opts: { onConfirm: () => void; onCancel: () => void; levels?: boolean }): void {
-  showModal(<AutoTdpNoticeModal onConfirm={opts.onConfirm} onCancel={opts.onCancel} levels={opts.levels} />, window);
+  let confirmed = false;
+  const consent = analyticsConsent();
+  const confirm = () => {
+    confirmed = true;
+    opts.onConfirm();
+  };
+  showModal(<AutoTdpNoticeModal onConfirm={confirm} onCancel={opts.onCancel} levels={opts.levels} />, window, {
+    fnOnClose: () => {
+      if (!confirmed) trackProductEvent("feature_result", "set_auto_tdp:cancelled", consent);
+    },
+  }, "auto_tdp_notice");
 }

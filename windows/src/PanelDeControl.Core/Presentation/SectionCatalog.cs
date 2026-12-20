@@ -123,6 +123,7 @@ public static class SectionCatalog
             new BlockDefinition("diagnostics", "BlockDiagnostics", "", implementedOnWindows: true),
             new BlockDefinition("reports", "BlockReports", "", implementedOnWindows: true),
             new BlockDefinition("updates", "BlockUpdates", "", implementedOnWindows: true),
+            new BlockDefinition("analytics", "BlockAnalytics", "", implementedOnWindows: true),
         }),
     };
 

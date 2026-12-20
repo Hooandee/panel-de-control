@@ -143,7 +143,9 @@ public sealed class ThemesController : IThemesController
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Response(engine.Status);
+            var response = Response(engine.Status);
+            response.ReadbackTimedOut = true;
+            return response;
         }
     }
 
@@ -163,6 +165,8 @@ public sealed class ThemesController : IThemesController
 /// </summary>
 public sealed class ThemesPipeServer
 {
+    internal ProductAnalytics? Analytics { get; init; }
+
     public const string PackagedPipeName = @"LOCAL\PanelDeControl.Themes";
 
     private readonly string pipeName;
@@ -216,20 +220,43 @@ public sealed class ThemesPipeServer
                 return;
             }
 
+            ThemesRequest? request = null;
             ThemesResponse response;
             try
             {
-                var request = ThemesWireCodec.DeserializeRequest(payload);
-                response = await controller.HandleAsync(request, cancellationToken).ConfigureAwait(false);
+                request = ThemesWireCodec.DeserializeRequest(payload);
+                if (request.ReadUsageAnalytics || request.UsageAnalytics.HasValue)
+                {
+                    if (request.UsageAnalytics is bool enabled)
+                    {
+                        Analytics?.SetEnabled(enabled);
+                    }
+                    response = new ThemesResponse { PendingUsageAnalytics = Analytics?.PendingPreference };
+                    if (response.PendingUsageAnalytics.HasValue)
+                    {
+                        response.Status = ThemesResponseStatus.Rejected;
+                        response.ErrorCode = "analytics_preference_write_failed";
+                    }
+                }
+                else
+                {
+                    response = await controller.HandleAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                response.UsageAnalytics = Analytics?.Enabled;
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException or System.Runtime.Serialization.SerializationException)
             {
+                request = null;
                 response = new ThemesResponse { Status = ThemesResponseStatus.Rejected, ErrorCode = "invalid_themes_request" };
             }
 
             try
             {
                 await writer.WriteLineAsync(ThemesWireCodec.SerializeResponse(response)).ConfigureAwait(false);
+                if (request is not null && request.UsageAnalytics is null)
+                {
+                    Analytics?.Observe(request, response);
+                }
             }
             catch (IOException)
             {

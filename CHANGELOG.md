@@ -1,5 +1,141 @@
 # Changelog
 
+## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
+
+### Español
+
+* En los temas que te dejan elegir qué aparece en la ficha de cada juego, ahora encontrarás todas esas opciones juntas en Detalles del juego.
+
+### English
+
+* In themes that let you choose what appears on each game page, you’ll now find all those settings together under Game details.
+
+### Italiano
+
+* Nei temi che ti permettono di scegliere cosa mostrare nella scheda di ogni gioco, ora trovi tutte le opzioni riunite in Dettagli del gioco.
+
+### Deutsch
+
+* Bei Themes, in denen du die Spielseite anpassen kannst, findest du jetzt alle Anzeigeoptionen dafür unter Spieldetails.
+
+### Português (Brasil)
+
+* Nos temas que permitem escolher o que aparece na página de cada jogo, agora você encontra todas essas opções em Detalhes do jogo.
+
+### Français
+
+* Dans les thèmes qui te laissent choisir ce qui apparaît sur la fiche de chaque jeu, tu retrouveras désormais toutes ces options dans Détails du jeu.
+
+## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
+
+### Español
+
+* He corregido los tirones que se repetían cada pocos instantes en Monster Hunter: World con FSR 4. Si ya lo tenías activado, vuelve a configurar el escalador y reinicia el juego.
+
+### English
+
+* I’ve fixed the frequent stutters in Monster Hunter: World with FSR 4. If you already had FSR 4 enabled, reconfigure the upscaler and restart the game.
+
+### Italiano
+
+* Ho risolto il problema che faceva scattare Monster Hunter: World a intervalli regolari con FSR 4. Se lo avevi già attivato, configura di nuovo l’upscaler e riavvia il gioco.
+
+### Deutsch
+
+* Ich habe die regelmäßigen Ruckler in Monster Hunter: World mit FSR 4 behoben. Wenn du FSR 4 schon aktiviert hattest, richte den Upscaler erneut ein und starte das Spiel neu.
+
+### Português (Brasil)
+
+* Corrigi as travadinhas frequentes em Monster Hunter: World com o FSR 4. Se você já tinha ativado o FSR 4, configure o upscaler de novo e reinicie o jogo.
+
+### Français
+
+* J’ai corrigé les saccades qui revenaient à intervalles réguliers dans Monster Hunter: World avec FSR 4. Si tu avais déjà activé FSR 4, configure à nouveau la mise à l’échelle et redémarre le jeu.
+
+## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
+
+### Español
+
+* He mejorado los registros de diagnóstico para que sea más fácil saber qué pasó antes de un fallo.
+
+### English
+
+* I’ve improved the diagnostic logs to make it easier to see what happened before an error.
+
+### Italiano
+
+* Ho migliorato i registri di diagnostica per rendere più facile capire cosa è successo prima di un errore.
+
+### Deutsch
+
+* Ich habe die Diagnoseprotokolle verbessert, damit sich leichter nachvollziehen lässt, was vor einem Fehler passiert ist.
+
+### Português (Brasil)
+
+* Melhorei os registros de diagnóstico para facilitar a identificação do que aconteceu antes de uma falha.
+
+### Français
+
+* J’ai amélioré les journaux de diagnostic pour mieux comprendre ce qui s’est passé avant une erreur.
+
+## [0.113.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.112.0...panel-de-control-v0.113.0) (2026-12-17)
+
+### Español
+
+* Si un juego no se abre desde un tema compatible, el reporte de fallo ayuda a saber si Steam llegó a iniciarlo y si apareció la ventana del juego.
+* Mejoras en analíticas de uso.
+
+### English
+
+* If a game won’t open from a supported theme, the bug report helps us check whether Steam started it and whether the game window appeared.
+* Improved usage analytics.
+
+### Italiano
+
+* Se un gioco non si apre da un tema compatibile, la segnalazione ci aiuta a capire se Steam lo ha avviato e se è comparsa la finestra del gioco.
+* Migliorate le statistiche di utilizzo.
+
+### Deutsch
+
+* Wenn sich ein Spiel über ein unterstütztes Design nicht öffnen lässt, können wir im Fehlerbericht nachsehen, ob Steam es gestartet hat und ob das Spielfenster erschienen ist.
+* Verbesserungen bei der Nutzungsanalyse.
+
+### Português (Brasil)
+
+* Se um jogo não abrir em um tema compatível, o relatório de erro nos ajuda a verificar se o Steam iniciou o jogo e se a janela apareceu.
+* Melhorias nas análises de uso.
+
+### Français
+
+* Si un jeu ne s’ouvre pas depuis un thème compatible, le rapport de bug nous aide à vérifier si Steam a lancé le jeu et si sa fenêtre est apparue.
+* Amélioration des statistiques d’utilisation.
+
+## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
+
+### Español
+
+* Mejoras en los logs de rendimiento y nuevas analíticas de uso.
+
+### English
+
+* Improved performance logs and added usage analytics.
+
+### Italiano
+
+* Migliorati i log delle prestazioni e aggiunte le statistiche di utilizzo.
+
+### Deutsch
+
+* Verbesserte Leistungsprotokolle und neue Nutzungsanalyse.
+
+### Português (Brasil)
+
+* Melhorias nos logs de desempenho e novas análises de uso.
+
+### Français
+
+* Amélioration des journaux de performance et ajout de statistiques d’utilisation.
+
 ## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
 
 

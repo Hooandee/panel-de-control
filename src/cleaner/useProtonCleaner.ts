@@ -7,6 +7,7 @@ import {
   scanProtonCleaner,
 } from "../api";
 import { recordUiDiagnostic } from "../system/uiDiagnostics";
+import { analyticsConsent } from "../system/productAnalytics";
 import { cleanerErrorCode } from "./errors";
 import type { ProtonResult, ProtonState } from "./protonTypes";
 
@@ -23,6 +24,7 @@ export function useProtonCleaner() {
   const [result, setResult] = useState<ProtonResult | null>(null);
 
   const refresh = useCallback(async () => {
+    const consent = analyticsConsent();
     const revision = epoch.current;
     try {
       const next = await getProtonCleanerState();
@@ -31,7 +33,7 @@ export function useProtonCleaner() {
         setError(null);
       }
     } catch (failure) {
-      recordUiDiagnostic("proton", cleanerErrorCode(failure), "refresh");
+      recordUiDiagnostic("proton", cleanerErrorCode(failure), "refresh", consent);
     }
   }, []);
 
@@ -64,13 +66,14 @@ export function useProtonCleaner() {
   };
 
   const scan = async () => {
+    const consent = analyticsConsent();
     const revision = start("scan");
     if (revision === null) return;
     try {
       const next = await scanProtonCleaner();
       if (mounted.current && revision === epoch.current) setState(next);
     } catch (failure) {
-      recordUiDiagnostic("proton", cleanerErrorCode(failure), "scan");
+      recordUiDiagnostic("proton", cleanerErrorCode(failure), "scan", consent);
     } finally {
       finish(revision);
     }

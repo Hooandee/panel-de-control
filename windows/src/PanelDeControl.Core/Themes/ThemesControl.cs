@@ -131,7 +131,20 @@ public sealed class ThemesRequest
     [DataMember(Name = "archive_path", Order = 8, EmitDefaultValue = false)]
     public string? ArchivePath { get; private set; }
 
-    public static ThemesRequest Get() => new(ThemesOperation.Get);
+    [DataMember(Name = "section", Order = 9, EmitDefaultValue = false)]
+    public string? Section { get; private set; }
+
+    [DataMember(Name = "usage_analytics", Order = 10, EmitDefaultValue = false)]
+    public bool? UsageAnalytics { get; private set; }
+
+    [DataMember(Name = "read_usage_analytics", Order = 11, EmitDefaultValue = false)]
+    public bool ReadUsageAnalytics { get; private set; }
+
+    public static ThemesRequest GetUsageAnalytics() => new(ThemesOperation.Get) { ReadUsageAnalytics = true, Section = "settings" };
+
+    public static ThemesRequest SetUsageAnalytics(bool enabled) => new(ThemesOperation.Get) { UsageAnalytics = enabled };
+
+    public static ThemesRequest Get(string? section = null) => new(ThemesOperation.Get) { Section = section };
 
     public static ThemesRequest RefreshCatalog() => new(ThemesOperation.RefreshCatalog);
 
@@ -181,7 +194,10 @@ public sealed class ThemesRequest
             ThemesOperation.SetOption => Present(Name) && Present(Option) && Present(Value) && Absent(CatalogId) && Absent(Version) && Enabled is null,
             _ => false,
         };
-        if (!valid || !pathValid || (ArchivePath is not null) != pathExpected)
+        if (!valid || !pathValid || (ArchivePath is not null) != pathExpected ||
+            (UsageAnalytics.HasValue && (Operation != ThemesOperation.Get || Section is not null)) ||
+            (ReadUsageAnalytics && Section != "settings") ||
+            (Section is not null && (Operation != ThemesOperation.Get || !Present(Section))))
         {
             throw new InvalidDataException("Themes request is invalid.");
         }
@@ -275,6 +291,9 @@ public sealed class ThemeOption
 [DataContract]
 public sealed class ThemeEntry
 {
+    // Companion only: CatalogId can also come from a catalog name match without an installed marker.
+    public string? OfficialId { get; set; }
+
     [DataMember(Name = "catalog_id", Order = 1, EmitDefaultValue = false)]
     public string? CatalogId { get; set; }
 
@@ -350,6 +369,18 @@ public sealed class ThemeEntry
 [DataContract]
 public sealed class ThemesResponse
 {
+    [DataMember(Name = "usage_analytics", Order = 15, EmitDefaultValue = false)]
+    public bool? UsageAnalytics { get; set; }
+
+    [DataMember(Name = "pending_usage_analytics", Order = 16, EmitDefaultValue = false)]
+    public bool? PendingUsageAnalytics { get; set; }
+
+    [IgnoreDataMember]
+    public bool ReadbackTimedOut { get; set; }
+
+    [IgnoreDataMember]
+    public bool HostPresent { get; set; }
+
     [DataMember(Name = "status", Order = 1, IsRequired = true)]
     public ThemesResponseStatus Status { get; set; }
 

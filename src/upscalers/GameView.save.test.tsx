@@ -99,7 +99,7 @@ it("saves quality and sharpness with one button", async () => {
   expect(screen.getAllByText("up.save")).toHaveLength(1);
   await act(async () => { fireEvent.click(screen.getByText("up.save")); });
   expect(state.imageSaves).toBe(1);
-  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced" }));
+  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced" }), null);
 });
 
 it("shows the Vulkan native exhausted correction message instead of the version message", async () => {
@@ -131,7 +131,7 @@ it("keeps the installed frame generation multiplier when saving image settings",
   await act(async () => { fireEvent.click(screen.getByText("change sharpness")); });
   await act(async () => { fireEvent.click(screen.getByText("up.quality.balanced")); });
   await act(async () => { fireEvent.click(screen.getByText("up.save")); });
-  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced", fg: "on", fg_route: "game", fg_multiplier: 2 }));
+  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced", fg: "on", fg_route: "game", fg_multiplier: 2 }), null);
 });
 
 it("hands the render size back to the game's own preset", async () => {
@@ -143,10 +143,10 @@ it("hands the render size back to the game's own preset", async () => {
     await act(async () => { fireEvent.click(screen.getByText("up.quality.balanced")); });
     await act(async () => { fireEvent.click(screen.getByText("up.quality.useGame")); });
     await act(async () => { fireEvent.click(screen.getByText("up.save")); });
-    expect(configureUpscaler).toHaveBeenLastCalledWith("777", expect.objectContaining({ quality: null }));
+    expect(configureUpscaler).toHaveBeenLastCalledWith("777", expect.objectContaining({ quality: null }), null);
     await act(async () => { fireEvent.click(screen.getByText("up.quality.useGame")); });
     await act(async () => { fireEvent.click(screen.getByText("up.save")); });
-    expect(configureUpscaler).toHaveBeenLastCalledWith("777", expect.objectContaining({ quality: "balanced" }));
+    expect(configureUpscaler).toHaveBeenLastCalledWith("777", expect.objectContaining({ quality: "balanced" }), null);
   } finally {
     state.advancedRows = false;
   }

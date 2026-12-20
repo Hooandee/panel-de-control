@@ -127,7 +127,7 @@ describe("Steam Cleaner controller", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(() => result.current.scan());
     expect(result.current.error).toBeNull();
-    expect(diagnostics.record).toHaveBeenCalledWith("cleaner", "unsafe_path", "scan");
+    expect(diagnostics.record).toHaveBeenCalledWith("cleaner", "unsafe_path", "scan", null);
     expect(result.current.state?.entries).toEqual([entry]);
     expect(api.execute).not.toHaveBeenCalled();
   });

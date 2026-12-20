@@ -21,6 +21,7 @@ import { themeActionText, useThemeActionsListening, type ThemeAction } from "../
 import { useThemeActions } from "../themes/useThemeActions";
 import { themeActionsChannel } from "../themes/runtime/themeActions";
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent, trackProductEvent } from "../system/productAnalytics";
 import { FocusRoot } from "./FocusRoot";
 import { EarlyBadge, FIT_HEIGHT_COVER_STYLE } from "./ThemeCard";
 import { ThemePatchControl } from "./ThemePatchControl";
@@ -306,6 +307,10 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingThemeConfirmation | null>(null);
   const [failedCover, setFailedCover] = useState<string>();
   const card = controller.cards.find((candidate) => candidate.id === themeId);
+  const [viewConsent] = useState(analyticsConsent);
+  useEffect(() => {
+    if (card?.id) trackProductEvent("theme_viewed", card.id, viewConsent);
+  }, [card?.id, viewConsent]);
   const patchLabels = useThemePatchLabels(themeId, card?.cssLoaderTheme?.name, card?.installedVersion);
   const themeActions = useThemeActions(themeId, card?.cssLoaderTheme?.name, card?.installedVersion);
   const actionsListening = useThemeActionsListening(themeId);

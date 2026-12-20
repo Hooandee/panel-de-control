@@ -6,6 +6,7 @@ import { adoptedMakoReceipt, hasMakoLeftover, isMakoWrapper } from "./makoLeftov
 import { applyManagedLaunch } from "./managedLaunch";
 import { planLaunchOverlay, type LaunchOverlay } from "./launchOwnership";
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent, type Consent } from "../system/productAnalytics";
 import { upscalerErrorCode } from "./errorCode";
 
 const writing = new Set<string>();
@@ -41,7 +42,9 @@ function launchOverlay({ env, wrappers }: { env: Record<string, string>; wrapper
 }
 
 /** `reclaim`: the user asked for Mako here, so options that vanished from the launch options go back in. */
-export async function saveMakoProfile(appid: string, liveAppid: number, config: Partial<MakoProfile> | null, isNonSteam = false, reclaim = false, restoreMissing = false) {
+export async function saveMakoProfile(appid: string, liveAppid: number, config: Partial<MakoProfile> | null, isNonSteam = false,
+  { reclaim = false, restoreMissing = false, consent = analyticsConsent(), restoring = false }:
+  { reclaim?: boolean; restoreMissing?: boolean; consent?: Consent; restoring?: boolean } = {}) {
   if (writing.has(appid)) throw new Error("mako_busy");
   writing.add(appid);
   const steamAppid = isNonSteam ? undefined : String(liveAppid);
@@ -74,6 +77,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
         await adoptOwnMako(appid, liveAppid, desired, expected, steamAppid);
       }
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, {
+        consent, restoring,
         isNonSteam, requireComplete: result.profile !== null, restoreMissing: restoreMissing && config !== null && result.profile !== null,
       });
       pending = !!applied.pending;

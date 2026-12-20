@@ -478,7 +478,7 @@ def test_unlocked_writer_reports_that_the_layer_ran_and_ended(setup, monkeypatch
     assert result['observed'] is False
     assert result['rejections'] == {'writer_unlocked': 1}
     assert result['last_run'] == {'role': 'frame-generation', 'ended_s_ago': pytest.approx(90, abs=3),
-                                  'active': True, 'error': False, 'writer_lock': 'released'}
+                                  'active': True, 'error': False, 'writer_lock': 'released', 'updated_unix_ms': ended}
 
 
 def test_lock_held_by_another_process_is_not_reported_as_ended(setup, monkeypatch):

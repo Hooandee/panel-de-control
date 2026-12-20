@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using PanelDeControl.Core.Reports;
 
 namespace PanelDeControl.Hardware.Reports;
@@ -133,6 +134,45 @@ public static class ReportBundleBuilder
             default:
                 return node?.DeepClone();
         }
+    }
+
+    private static readonly Regex LaunchLine = new(
+        @"\[(?<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] launch " +
+        @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
+        @"result=(?:requested|sent|running|window|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
+        @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b",
+        RegexOptions.CultureInvariant);
+
+    internal static JsonObject ReadThemeLaunches(string steamPath)
+    {
+        var lines = new Queue<JsonNode>();
+        foreach (var name in new[] { "webhelper_js.previous.txt", "webhelper_js.txt" })
+        {
+            string text;
+            try
+            {
+                var path = Path.Combine(steamPath, "logs", name);
+                if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                text = Tail(path, 512 * 1024);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { continue; }
+            using var reader = new StringReader(text);
+            while (reader.ReadLine() is { } raw)
+            {
+                var match = LaunchLine.Match(raw);
+                if (!match.Success) continue;
+                var line = new JsonObject
+                {
+                    ["source"] = name, ["theme"] = match.Groups["theme"].Value,
+                    ["event"] = "launch", ["detail"] = match.Groups["detail"].Value,
+                };
+                var stamp = Regex.Match(raw, @"^\[([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\]");
+                if (stamp.Success) line["steam_time"] = stamp.Groups[1].Value;
+                lines.Enqueue(line);
+                if (lines.Count > 50) lines.Dequeue();
+            }
+        }
+        return new JsonObject { ["schema"] = 1, ["lines"] = new JsonArray(lines.ToArray()) };
     }
 
     private static string Tail(string path, int maximumBytes)

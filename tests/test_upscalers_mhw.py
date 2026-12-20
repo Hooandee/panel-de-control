@@ -54,6 +54,7 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world, bom):
     assert not (root / 're2_fw_config.txt').exists()
     assert ini.read((root / 'OptiScaler.ini').read_text(), 'Log.LogLevel') == '2'
     assert ini.read((root / 'OptiScaler.ini').read_text(), 'Plugins.LoadAsiPlugins') == 'true'
+    assert ini.read((root / 'OptiScaler.ini').read_text(), 'fakenvapi.LowLatencyOutput') == '7'
     plugin = root / 'OptiScaler/plugins/MHW-FSR.ini'
     assert plugin.with_suffix('.asi').is_file()
     assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Quality'
@@ -78,16 +79,39 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world, bom):
     assert graphics.read_bytes() == bom + b'[GraphicsOption]\r\nResolution=1280x720\r\nNVIDIA DLSS=Off\r\nDirectX12Enable=Off\r\n'
 
 
-def test_world_repair_keeps_custom_plugin_settings(world):
+def test_world_reconfigures_legacy_auto_latency_but_respects_manual_output(world):
+    service, root, _ = world
+    choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality', 'model': 'lite'}
+    token = service.begin_scaler_transition('582010')['token']
+    service.install('582010', choice)
+    service.finish_scaler_transition('582010', token)
+    path = root / 'OptiScaler.ini'
+    key = 'fakenvapi.LowLatencyOutput'
+    path.write_text(ini.apply(path.read_text(), {key: 'auto'}))
+    service.configure('582010', {**choice, 'quality': 'balanced'})
+    assert ini.read(path.read_text(), key) == '7'
+    service.set_ini('582010', key, '3')
+    service.configure('582010', choice)
+    assert ini.read(path.read_text(), key) == '3'
+
+
+@pytest.mark.parametrize('manual', [False, True])
+def test_world_repair_keeps_custom_plugin_settings(world, manual):
     service, root, _ = world
     choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality', 'model': 'lite'}
     plugin = root / 'OptiScaler/plugins/MHW-FSR.ini'
+    config = root / 'OptiScaler.ini'
+    key = 'fakenvapi.LowLatencyOutput'
     for quality in ('quality', 'balanced'):
         checkpoint = service.begin_scaler_transition('582010')
         service.install('582010', {**choice, 'quality': quality})
         service.finish_scaler_transition('582010', checkpoint['token'])
         if quality == 'quality':
+            service.set_ini('582010', key, '3')
+            if manual:
+                config.write_text(ini.apply(config.read_text(), {key: '4'}))
             plugin.write_text(plugin.read_text() + '\n[Keys]\nToggle=F10\n')
+    assert ini.read(config.read_text(), key) == ('4' if manual else '3')
     assert ini.read(plugin.read_text(), 'Keys.Toggle') == 'F10'
     assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Balanced'
 

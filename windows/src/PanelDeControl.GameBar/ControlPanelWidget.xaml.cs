@@ -56,6 +56,79 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private readonly ThemesView themesView = new();
     private readonly UpscalersView upscalersView = new();
     private readonly ThemesClient steamHomeClient = new();
+    private static readonly SemaphoreSlim AnalyticsGate = new(1, 1);
+    private static event Action<ControlPanelWidget, ThemesResponse>? AnalyticsChanged;
+    private static volatile ThemesResponse? latestPreference;
+    private bool syncingAnalytics;
+
+    private void AnalyticsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!syncingAnalytics && AnalyticsToggle.IsEnabled)
+            _ = SyncAnalyticsAsync(AnalyticsToggle.IsOn);
+    }
+
+    private void AnalyticsDisable_Click(object sender, RoutedEventArgs e) => _ = SyncAnalyticsAsync(false);
+
+    private void ShowPreference(ThemesResponse response)
+    {
+        AnalyticsToggle.Visibility = Visibility.Visible;
+        AnalyticsToggle.IsEnabled = false;
+        AnalyticsToggle.IsOn = response.UsageAnalytics == true;
+        AnalyticsToggle.IsEnabled = response.UsageAnalytics.HasValue;
+        AnalyticsError.Text = Localized("AnalyticsError");
+        AnalyticsError.Visibility = response.Status == ThemesResponseStatus.Ok ? Visibility.Collapsed : Visibility.Visible;
+        AnalyticsDisable.Visibility = response.PendingUsageAnalytics == false ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnAnalyticsChanged(ControlPanelWidget source, ThemesResponse response)
+    {
+        if (ReferenceEquals(this, source)) return;
+        try
+        {
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (!disposed && !syncingAnalytics && response == latestPreference) ShowPreference(response);
+            });
+        }
+        catch (Exception)
+        {
+            // The other view may have closed while dispatching.
+        }
+    }
+
+    private async Task SyncAnalyticsAsync(bool? change = null)
+    {
+        if (syncingAnalytics || disposed) return;
+        syncingAnalytics = true;
+        AnalyticsToggle.IsEnabled = false;
+        AnalyticsDisable.IsEnabled = false;
+        await AnalyticsGate.WaitAsync();
+        try
+        {
+            var response = change.HasValue
+                ? await steamHomeClient.SetUsageAnalyticsAsync(change.Value)
+                : await steamHomeClient.GetUsageAnalyticsAsync();
+            if (!response.UsageAnalytics.HasValue && (change.HasValue || response.Status != ThemesResponseStatus.Ok))
+                throw new InvalidOperationException();
+            latestPreference = response;
+            AnalyticsChanged?.Invoke(this, response);
+            if (!disposed) ShowPreference(response);
+        }
+        catch (Exception)
+        {
+            if (disposed) return;
+            AnalyticsError.Text = Localized(change.HasValue ? "AnalyticsError" : "AnalyticsReadError");
+            AnalyticsToggle.Visibility = Visibility.Collapsed;
+            AnalyticsError.Visibility = Visibility.Visible;
+            AnalyticsDisable.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            AnalyticsGate.Release();
+            syncingAnalytics = false;
+            if (!disposed) AnalyticsDisable.IsEnabled = true;
+        }
+    }
     private bool steamHomeRefreshInProgress;
     private bool reloadGameOnRefresh;
     private CancellationTokenSource? cpuDebounce;
@@ -196,6 +269,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         disposed = true;
+        AnalyticsChanged -= OnAnalyticsChanged;
         UpdateAmbient(allowed: false);
         refreshTimer.Stop();
         heroTimer.Stop();
@@ -219,6 +293,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
+        AnalyticsChanged += OnAnalyticsChanged;
         UpdateAmbient();
         if (gameBarWidget is null || gameBarWidget.Visible)
         {
@@ -230,6 +305,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        AnalyticsChanged -= OnAnalyticsChanged;
         UpdateAmbient(allowed: false);
         refreshTimer.Stop();
         heroTimer.Stop();
@@ -401,7 +477,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         steamHomeRefreshInProgress = true;
         try
         {
-            var response = await steamHomeClient.GetAsync();
+            var response = await steamHomeClient.GetAsync(sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null);
             if (!disposed)
             {
                 var offered = response.Status == ThemesResponseStatus.Ok
@@ -1748,6 +1824,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         FanTwoLabel.Text = Localized("FanTwo");
         EarlyBadgeText.Text = Localized("EarlyBadge");
         ReportTitle.Text = Localized("ReportTitle");
+        AnalyticsTitle.Text = Localized("BlockAnalyticsTitle");
+        AnalyticsDescription.Text = Localized("BlockAnalyticsDesc");
+        AnalyticsDisable.Content = Localized("AnalyticsDisable");
         ReportKindLabel.Text = Localized("ReportKindLabel");
         ReportKindBug.Content = Localized("ReportKindBug");
         ReportKindFeature.Content = Localized("ReportKindFeature");
@@ -2001,9 +2080,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             _ = upscalersView.RefreshAsync();
         }
-        else if (previous != next && next == "settings")
+        else if (next == "settings")
         {
-            _ = RefreshUpdatesAsync();
+            if (previous != next) _ = RefreshUpdatesAsync();
+            if (previous != next || !AnalyticsToggle.IsEnabled) _ = SyncAnalyticsAsync();
         }
 
         var current = sections[index].Definition;

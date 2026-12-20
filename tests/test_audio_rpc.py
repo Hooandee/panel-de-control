@@ -612,9 +612,14 @@ def test_audio_transitions_reach_the_log(tmp_path, monkeypatch):
 def test_audio_recovery_after_failed_applies_reaches_the_log(tmp_path, monkeypatch):
     fake = _FakePipeWireEq(apply_ok=False)
     p, _ = _make_plugin(tmp_path, monkeypatch, audio=fake)
+    signals = []
+    monkeypatch.setattr(p, "_health_signal", signals.append)
+    monkeypatch.setattr(fake, "apply_diagnostics", lambda: {"ok": False, "reason": "target_link_not_confirmed",
+                                                           "bypass_confirmed": True}, raising=False)
     lines = []
     monkeypatch.setattr(sys.modules["decky"].logger, "info", lambda *args, **kwargs: lines.append(args[0] % args[1:]))
     asyncio.run(p.set_audio_enabled(True))
     fake._apply_ok = True
     p._reapply_audio_sync()
     assert any('"action":"recovered"' in line and '"failures":1' in line for line in lines)
+    assert signals == ["audio_eq_link_unconfirmed", "audio_eq_reapplied"]

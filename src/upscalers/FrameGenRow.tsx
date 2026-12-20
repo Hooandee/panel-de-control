@@ -19,6 +19,7 @@ import type { FgRoute } from "./types";
 import { applyManagedLaunch } from "./managedLaunch";
 import { showMakoLeftover, useMakoLeftover } from "./makoLeftover";
 import { saveMakoProfile } from "./makoProfile";
+import { analyticsConsent, type Consent } from "../system/productAnalytics";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
 import { MakoControls } from "./MakoControls";
@@ -83,7 +84,7 @@ export const FrameGenRow: FC<{
   onOptiscaler: (fg: "on" | "off", route: FgRoute | null) => void;
   onMultiplier?: (multiplier: 2 | 3 | 4) => void;
   onApplyMultiplier?: (multiplier: 2 | 3 | 4) => Promise<void>;
-  onApplyOptiscaler?: (fg: "on" | "off", route: FgRoute | null) => Promise<void>;
+  onApplyOptiscaler?: (fg: "on" | "off", route: FgRoute | null, consent: Consent) => Promise<void>;
   disabled?: boolean;
   optiscalerDisabled?: boolean;
   canConfigureModFg?: boolean;
@@ -249,11 +250,11 @@ export const FrameGenRow: FC<{
   }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice, anrOffered]);
   useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
-  const saveLsfg = async (next: Partial<LsfgProfile> | null) => {
+  const saveLsfg = async (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => {
     const result = await setLsfgGame(appid, next);
     let pending = false;
     try {
-      const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", { env: result.env }, { isNonSteam, requireComplete: next !== null });
+      const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", { env: result.env }, { isNonSteam, requireComplete: next !== null, consent, restoring });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");
       window.dispatchEvent(new Event("pdc-lsfg-changed"));
@@ -265,7 +266,7 @@ export const FrameGenRow: FC<{
     }
   };
 
-  const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false) => {
+  const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false, consent = analyticsConsent()) => {
     restartToken.current += 1;
     if (next?.engine === 5 && next.shaders_enabled && !mako?.v5?.shaders_ready) setMako(await installMako(5));
     const patch = next ? {
@@ -277,7 +278,7 @@ export const FrameGenRow: FC<{
       ...(next.shader_effect ? { shader_effect: next.shader_effect } : {}),
     } : { enabled: false, ...(makoProfile?.shaders_enabled ? { shaders_enabled: false } : {}) };
     const before = storedMako;
-    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim, reclaim);
+    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, { reclaim, restoreMissing: reclaim, consent });
     restartCheck.current = next && gameRunning ? { before, saved } : null;
   };
 
@@ -299,7 +300,7 @@ export const FrameGenRow: FC<{
   };
 
   // Puts back exactly what was stored, engine and spatial scaling included, not a fresh frame generation profile.
-  const restoreMako = async () => { await saveMakoProfile(appid, liveAppid, storedMako, isNonSteam); };
+  const restoreMako = async (consent: Consent) => { await saveMakoProfile(appid, liveAppid, storedMako, isNonSteam, { restoring: true, consent }); };
 
   const run = async (work: () => Promise<void>, activate = false) => {
     setBusy(true);
@@ -325,28 +326,29 @@ export const FrameGenRow: FC<{
     if (!(engine === 5 ? mako?.v5?.installed : mako?.installed)) setMako(await installMako(engine));
   };
 
-  const startMako = async (engine: 4 | 5) => {
+  const startMako = async (engine: 4 | 5, consent: Consent) => {
     const start: MakoProfile = engine === 5
       ? { engine: 5, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false }
       : { engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
     await transitionFrameGen([
-      { apply: () => saveMako(start, true), restore: restoreMako },
-      ...retireOther("mako"),
+      { apply: () => saveMako(start, true, consent), restore: () => restoreMako(consent) },
+      ...retireOther("mako", consent),
     ]);
     onOptiscaler("off", null);
   };
 
-  const retireOther = (keep: "lsfg" | "mako" | "opti"): FrameGenStep[] => [
-    ...(profile && keep !== "lsfg" ? [{ apply: () => saveLsfg(null), restore: () => saveLsfg(profile) }] : []),
-    ...(makoProfile && keep !== "mako" ? [{ apply: () => saveMako(null), restore: restoreMako }] : []),
-    ...(installedRoute && onApplyOptiscaler && keep !== "opti" ? [{ apply: () => onApplyOptiscaler("off", null), restore: () => onApplyOptiscaler("on", installedRoute) }] : []),
+  const retireOther = (keep: "lsfg" | "mako" | "opti", consent: Consent): FrameGenStep[] => [
+    ...(profile && keep !== "lsfg" ? [{ apply: () => saveLsfg(null, consent), restore: () => saveLsfg(profile, consent, true) }] : []),
+    ...(makoProfile && keep !== "mako" ? [{ apply: () => saveMako(null, false, consent), restore: () => restoreMako(consent) }] : []),
+    ...(installedRoute && onApplyOptiscaler && keep !== "opti" ? [{ apply: () => onApplyOptiscaler("off", null, consent), restore: () => onApplyOptiscaler("on", installedRoute, null) }] : []),
   ];
   const enableLossless = async (ready: LsfgStatus | null) => {
+    const consent = analyticsConsent();
     if (!ready?.installed) setStatus(await installLsfg());
     const settings = ready?.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
-      { apply: () => saveLsfg(settings), restore: () => saveLsfg(profile) },
-      ...retireOther("lsfg"),
+      { apply: () => saveLsfg(settings, consent), restore: () => saveLsfg(profile, consent, true) },
+      ...retireOther("lsfg", consent),
     ]);
     onOptiscaler("off", null);
     setSelection("lsfg");
@@ -364,14 +366,15 @@ export const FrameGenRow: FC<{
   const modFgNeedsInstall = current === "skyrim" && !canConfigureModFg;
   const modFgGameRunning = gameRunning && (current === "skyrim" || installedRoute === "skyrim");
   const applySelection = () => run(async () => {
+    const consent = analyticsConsent();
     if (blocked || modFgNeedsInstall || modFgGameRunning) return;
     if (isMako) {
       if (selectedActive) { await saveMako(null); setSelection("off"); }
       else {
         if (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous") return;
         await ensureMako(makoEngine);
-        if (makoProfile) await saveMako({ ...makoProfile, engine: makoEngine }, true);
-        else await startMako(makoEngine);
+        if (makoProfile) await saveMako({ ...makoProfile, engine: makoEngine }, true, consent);
+        else await startMako(makoEngine, consent);
       }
       return;
     }
@@ -388,7 +391,7 @@ export const FrameGenRow: FC<{
     }
     if (current === "off" && (profile || makoProfile) && !installedRoute) {
       if (profile) await saveLsfg(null);
-      if (makoProfile) await saveMako(null);
+      if (makoProfile) await saveMako(null, false, consent);
       return;
     }
     if (!onApplyOptiscaler || optiscalerDisabled) return;
@@ -398,8 +401,8 @@ export const FrameGenRow: FC<{
       return;
     }
     await transitionFrameGen([
-      ...retireOther("opti"),
-      { apply: () => onApplyOptiscaler(next === "off" ? "off" : "on", next === "off" ? null : next), restore: () => onApplyOptiscaler(installedRoute ? "on" : "off", installedRoute) },
+      ...retireOther("opti", consent),
+      { apply: () => onApplyOptiscaler(next === "off" ? "off" : "on", next === "off" ? null : next, consent), restore: () => onApplyOptiscaler(installedRoute ? "on" : "off", installedRoute, null) },
     ]);
     if (selectedActive) {
       setSelection("off");
@@ -434,8 +437,9 @@ export const FrameGenRow: FC<{
 
   const restore = current === "lsfg" && foreignBackup && (
     <ListRow label={t("up.lsfg.restore")} busy={busy} onPress={() => void run(async () => {
+      const consent = analyticsConsent();
       const restored = await restoreForeignLsfg();
-      await clearLsfgLaunch(restored.cleared ?? []);
+      await clearLsfgLaunch(restored.cleared ?? [], consent);
       setStatus(restored);
     })} />
   );
@@ -515,9 +519,10 @@ export const FrameGenRow: FC<{
             {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
             {makoLeftover.clearable && <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => {
+                const consent = analyticsConsent();
                 try { await ensureMako(startEngine); } catch { setMessage({ key: "up.engine.failed" }); return; }
                 await makoLeftover.clear();
-                await startMako(startEngine);
+                await startMako(startEngine, consent);
                 setSelection(startEngine === 5 ? "mako5" : "mako");
                 focusFirstIn(picker.current);
               }, true)} /></Row>}
@@ -561,12 +566,12 @@ export const FrameGenRow: FC<{
   );
 };
 
-async function clearLsfgLaunch(appids: string[]) {
+async function clearLsfgLaunch(appids: string[], consent: Consent) {
   let failed = false;
   for (const id of appids) {
     const live = Number(id);
     try {
-      const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff });
+      const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff, consent, restoring: true });
       if (!result.ok || result.pending || !await confirmLsfgClear(id)) failed = true;
     } catch {
       failed = true;

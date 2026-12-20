@@ -510,6 +510,8 @@ def test_remote_prepare_uses_only_the_confirmed_identity_and_version(theme_rpc):
 
 def test_remote_prepare_sanitizes_service_failures(theme_rpc):
     main, plugin, _ = theme_rpc
+    signals = []
+    plugin._health_signal = signals.append
 
     def fail(*_args):
         raise main.theme_remote.ThemeRemoteError("publication_changed", "private detail")
@@ -525,6 +527,7 @@ def test_remote_prepare_sanitizes_service_failures(theme_rpc):
         "code": "publication_changed",
         "theme_id": "example-theme",
     }
+    assert signals == ["theme_publication_changed"]
 
 
 def test_remote_prepare_names_the_package_check_that_failed(theme_rpc):

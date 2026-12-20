@@ -138,5 +138,5 @@ const GameProfilesModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => (
 
 /** Open the full-screen per-game profile overview (Ajustes). */
 export function openGameProfilesModal(): void {
-  showModal(<GameProfilesModal />, window);
+  showModal(<GameProfilesModal />, window, undefined, "game_profiles");
 }

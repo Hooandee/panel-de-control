@@ -4,6 +4,7 @@ import { parse, serialize } from "../launch/compose";
 import { launchAfterJob, type LaunchChange } from "./model";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent, type Consent } from "../system/productAnalytics";
 import { GE_OVERLAP_KEYS, geLaunchOverlay, planLaunchOverlay, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
 export interface ManagedLaunchResult {
@@ -12,6 +13,8 @@ export interface ManagedLaunchResult {
   preserved: LaunchOverlayPlan["preserved"];
 }
 export interface ManagedLaunchOptions {
+  consent?: Consent;
+  restoring?: boolean;
   recipe?: LaunchChange | null;
   isNonSteam?: boolean;
   transform?: (launch: string) => string | null;
@@ -68,10 +71,12 @@ function recipePlan(launch: string, desired: LaunchChange | null, previous?: Lau
 
 export async function applyManagedLaunch(appid: string, liveAppid: number, owner: "lsfg" | "mako" | "upscaler" | "eclipse", desired: LaunchOverlay, options: ManagedLaunchOptions = {}): Promise<ManagedLaunchResult> {
   let preserved: ManagedLaunchResult["preserved"] = { env: [], wrappers: [] };
+  const { consent = analyticsConsent() } = options;
   let pending = false;
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
   const finish = (ok: boolean, reason: string, restoredMissing = 0): ManagedLaunchResult => {
-    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(restoredMissing ? { restoredMissing } : {}) }, ok);
+    if (ok && (options.restoring || options.rollbackGe)) reason = "restored";
+    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(restoredMissing ? { restoredMissing } : {}) }, ok, consent);
     return { ok, preserved, ...(pending ? { pending: true } : {}) };
   };
   if (writing.has(appid)) return finish(false, "busy");

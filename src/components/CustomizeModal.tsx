@@ -473,5 +473,5 @@ const CustomizeModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => (
 /** Open the full-screen customization editor. Saves are live (module store),
  *  so the shell/sections update behind the modal with no onClose plumbing. */
 export function openCustomizeModal(): void {
-  showModal(<CustomizeModal />, window);
+  showModal(<CustomizeModal />, window, undefined, "customize");
 }

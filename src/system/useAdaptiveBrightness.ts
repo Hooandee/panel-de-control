@@ -1,6 +1,7 @@
 import { findModuleChild } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { recordUiEvent } from "./uiEvents";
+import { analyticsConsent, type Consent } from "./productAnalytics";
 
 type Store = {
   msgSettings?: { is_adaptive_brightness_available?: boolean; display_adaptive_brightness_enabled?: boolean };
@@ -31,6 +32,7 @@ export function useAdaptiveBrightness(watch = true) {
     let active = true;
     let store: Store | undefined;
     let requested: boolean | undefined;
+    let consent: Consent = null;
     let confirmation: ReturnType<typeof setTimeout> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let subscription: { unregister?(): void } | undefined;
@@ -42,7 +44,7 @@ export function useAdaptiveBrightness(watch = true) {
       const enabled = store?.msgSettings?.display_adaptive_brightness_enabled;
       if (requested !== undefined && (final || enabled === requested)) {
         clearTimeout(confirmation);
-        recordUiEvent("display", "adaptive_readback", { requested, enabled }, enabled === requested);
+        recordUiEvent("display", "adaptive_readback", { requested, enabled }, enabled === requested, consent);
         requested = undefined;
       }
       setControl(typeof available === "boolean" ? { available, enabled, setEnabled } : undefined);
@@ -52,6 +54,7 @@ export function useAdaptiveBrightness(watch = true) {
       if (!active || !store?.msgSettings?.is_adaptive_brightness_available) return;
       clearTimeout(confirmation);
       try {
+        consent = analyticsConsent();
         store.SetDisplayAdaptiveBrightnessEnabled(enabled);
         requested = enabled;
         confirmation = setTimeout(() => refresh(true), 500);

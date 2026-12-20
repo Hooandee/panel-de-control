@@ -12,6 +12,7 @@ import types
 import pytest
 
 from device_profiles import DEVICE_TABLE
+from pdc_report import collector as report_collector
 from tdp.backend import NullBackend
 from tdp.factory import select_backend as real_select_backend
 from tdp.types import TdpLimits, TdpResult
@@ -1317,12 +1318,10 @@ def test_report_environment_lists_installed_decky_plugins(Plugin, monkeypatch, t
 
 
 def test_report_environment_survives_a_failing_plugin_listing(Plugin, monkeypatch):
-    import main as main_mod
-
     def boom(_root):
         raise RuntimeError("listing")
 
-    monkeypatch.setattr(main_mod.report_collector, "decky_plugins", boom)
+    monkeypatch.setattr(report_collector, "decky_plugins", boom)
     plugin = Plugin()
     plugin._init()
 
@@ -1330,12 +1329,10 @@ def test_report_environment_survives_a_failing_plugin_listing(Plugin, monkeypatc
 
 
 def test_report_environment_survives_a_failing_steam_client_probe(Plugin, monkeypatch):
-    import main as main_mod
-
     def boom(_root):
         raise RuntimeError("probe")
 
-    monkeypatch.setattr(main_mod.report_collector, "steam_client_diagnostics", boom)
+    monkeypatch.setattr(report_collector, "steam_client_diagnostics", boom)
     plugin = Plugin()
     plugin._init()
 

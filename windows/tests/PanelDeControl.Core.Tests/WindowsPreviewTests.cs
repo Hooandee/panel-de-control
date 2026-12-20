@@ -33,7 +33,7 @@ public sealed class WindowsPreviewTests
         Assert.All(
             SectionCatalog.All.Where(section => section.Id is not ("themes" or "upscalers")),
             section => Assert.All(
-                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates")),
+                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates" or "analytics")),
                 block => Assert.True(WindowsPreview.IsReadOnly(section, block))));
     }
 }

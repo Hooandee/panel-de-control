@@ -1,4 +1,5 @@
 import { readRunningGame } from "../tdp/runningGame";
+import { analyticsConsent } from "../system/productAnalytics";
 import { upscalerErrorCode } from "./errorCode";
 import { startInstallJob, trackJob, waitForJobCompletion, type JobGame } from "./jobRunner";
 import type { UpscalerChoice } from "./types";
@@ -33,7 +34,10 @@ function restore(): void {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Pending[];
     for (const item of Array.isArray(saved) ? saved : []) {
-      if (item?.game?.appid && item.choice?.build && !pending.has(item.game.appid)) pending.set(item.game.appid, item);
+      if (item?.game?.appid && item.choice?.build && !pending.has(item.game.appid)) {
+        item.game.consent = null;
+        pending.set(item.game.appid, item);
+      }
     }
   } catch { /* unreadable storage: nothing queued */ }
   if (pending.size) watch();
@@ -44,7 +48,7 @@ function notify(): void {
 }
 
 async function run(item: Pending): Promise<void> {
-  const job = await startInstallJob(item.game, item.choice);
+  const job = await startInstallJob({ ...item.game, retryable: TRANSIENT }, item.choice);
   trackJob(job, item.game, item.choice);
   await waitForJobCompletion(job.id);
 }
@@ -111,7 +115,8 @@ export function resumePendingInstalls(): void {
 export function queueForGameExit(game: JobGame, choice: UpscalerChoice): void {
   restore();
   failures.delete(game.appid);
-  put({ game, choice });
+  const { consent = analyticsConsent() } = game;
+  put({ game: { ...game, consent }, choice });
 }
 
 export function pendingInstall(appid: string): UpscalerChoice | null {

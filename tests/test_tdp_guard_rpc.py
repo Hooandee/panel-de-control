@@ -9,6 +9,8 @@ from dataclasses import replace
 import pytest
 
 from device_profiles import DEVICE_TABLE
+from pdc_report import client as report_client
+from pdc_report import collector as report_collector
 from tdp.backend import TDPBackend
 from tdp.overshoot import SUSTAIN_S, VERIFY_S, PlatformProfileWatch
 from tdp.reconcile import ReconcileMemory
@@ -1476,25 +1478,23 @@ def test_write_only_guard_uses_backend_heartbeat(plugin):
 
 
 def test_report_contains_tdp_transition_history(plugin, monkeypatch):
-    import main as main_module
-
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "tail_logs",
         lambda *a, **k: [],
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "sysfs_snapshot",
         lambda *a, **k: {},
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "kernel_logs",
         lambda *a, **k: [],
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "build_bundle",
         lambda **kwargs: kwargs,
     )
@@ -1615,11 +1615,11 @@ def test_report_collects_autotdp_diagnostics_for_an_unrelated_category(
     import main as main_module
 
     monkeypatch.setattr(main_module, "_monotonic", lambda: 100.0)
-    monkeypatch.setattr(main_module.report_collector, "tail_logs", lambda *a, **k: [])
-    monkeypatch.setattr(main_module.report_collector, "sysfs_snapshot", lambda *a, **k: {})
-    monkeypatch.setattr(main_module.report_collector, "kernel_logs", lambda *a, **k: {})
+    monkeypatch.setattr(report_collector, "tail_logs", lambda *a, **k: [])
+    monkeypatch.setattr(report_collector, "sysfs_snapshot", lambda *a, **k: {})
+    monkeypatch.setattr(report_collector, "kernel_logs", lambda *a, **k: {})
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "build_bundle",
         lambda **kwargs: kwargs,
     )
@@ -1751,8 +1751,6 @@ def test_autotdp_diagnostics_apply_configured_range_to_learning(
 
 
 def test_incomplete_feature_report_keeps_its_kind(plugin, monkeypatch):
-    import main as main_module
-
     async def fail_bundle(*_args, **_kwargs):
         raise RuntimeError("incomplete")
 
@@ -1763,9 +1761,9 @@ def test_incomplete_feature_report_keeps_its_kind(plugin, monkeypatch):
         return kwargs
 
     monkeypatch.setattr(plugin, "_build_report_bundle", fail_bundle)
-    monkeypatch.setattr(main_module.report_collector, "build_bundle", build_bundle)
+    monkeypatch.setattr(report_collector, "build_bundle", build_bundle)
     monkeypatch.setattr(
-        main_module.report_client,
+        report_client,
         "submit",
         lambda *_args, **_kwargs: {"ok": True, "code": "PDC-TEST"},
     )
@@ -2234,6 +2232,27 @@ def test_stable_guard_does_not_add_history_or_logs(plugin):
 
     assert len(plugin._tdp_history) == history_size
     assert plugin._test_logs["info"] == []
+
+
+def test_tdp_health_only_reports_recovery_in_same_game_and_power_source(plugin, monkeypatch):
+    signals = []
+    monkeypatch.setattr(plugin, "_health_signal", signals.append)
+
+    def transition(game, status, ac=True):
+        plugin._current_appid = game
+        plugin._tdp_status = status
+        plugin._record_tdp_transition("manual", action="apply", on_ac=ac)
+
+    transition("1", "settling")
+    transition("0", "rejected")
+    transition("1", "rejected")
+    transition("2", "in_sync")
+    transition("2", "rejected")
+    transition("2", "in_sync", False)
+    transition("2", "rejected", False)
+    transition("2", "settling", False)
+    transition("2", "in_sync", False)
+    assert signals == ["tdp_rejected"] * 4 + ["tdp_recovered"]
 
 
 def test_rejected_write_warns_and_later_recovery_is_logged(plugin, monkeypatch):

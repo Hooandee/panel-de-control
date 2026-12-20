@@ -315,6 +315,28 @@ class StateWatcher:
         self._band = 0
         self._low_draw_samples = 0
         self._low_draw = False
+        self._gpu_game = None
+        self._slow_samples = 0
+        self._slow_gpu = False
+
+    def gpu_signal(self, sample: dict) -> str | None:
+        game = sample.get("game")
+        if game != self._gpu_game:
+            self._gpu_game = game
+            self._slow_samples = 0
+            self._slow_gpu = False
+        mhz = sample.get("gpu_mhz") or 0
+        if not game or (sample.get("gpu_busy") or 0) < _LOW_DRAW_GPU_BUSY or mhz <= 0:
+            self._slow_samples = 0
+            return None
+        self._slow_samples = self._slow_samples + 1 if mhz < 500 else 0
+        if self._slow_samples == 2 and not self._slow_gpu:
+            self._slow_gpu = True
+            return "gpu_low_clock_busy"
+        if self._slow_gpu and mhz >= 600:
+            self._slow_gpu = False
+            return "gpu_clock_recovered"
+        return None
 
     def observe(self, sample: dict, now: float) -> str | None:
         temps = [value for value in (sample.get("cpu_c"), sample.get("gpu_c")) if isinstance(value, (int, float))]

@@ -75,6 +75,8 @@ vi.mock("./api", () => ({
   acknowledgeThemeInstallRollback: vi.fn(),
   recordThemeFailure: vi.fn(),
   recordUiEvent: vi.fn(async () => true),
+  productAnalyticsEnabled: vi.fn(async () => false),
+  recordProductEvents: vi.fn(),
   beginThemeActivation: vi.fn(),
   checkThemeReleases: vi.fn(),
   commitThemeInstall: vi.fn(),

@@ -52,6 +52,7 @@ function fixture({ symlink = false }: { symlink?: boolean } = {}): string {
     "py_modules/module.py",
     "game-recipes/1462040.json",
     "shared/upscalers/catalog.json",
+    "shared/contracts/analytics/v1.json",
     "data/steam-classes/map.json",
     "shared/fixtures/auto_tdp.json",
     "assets/icon.png",
@@ -130,7 +131,7 @@ describe("plugin release payload", () => {
     const result = spawnSync(process.execPath, [copier, source, output], { encoding: "utf8" });
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
-    expect(files(output, "shared")).toEqual(["shared/upscalers/catalog.json"]);
+    expect(files(output, "shared")).toEqual(["shared/contracts/analytics/v1.json", "shared/upscalers/catalog.json"]);
   });
 
   it("ships the Steam class map without hidden files", () => {
