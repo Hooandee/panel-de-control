@@ -146,6 +146,7 @@ that keeps going while you play. More on it below.
 ✨ **Themes.** Change how Steam looks from top to bottom with themes you install and update right
 from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+In supported themes, **Game details** groups the settings for what appears on each game's page.
 If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 Panel prevents a black screen when returning to Quick Access after enabling Duo with Decky. With Duo 0.9.0 it also keeps Home mounted while applying appearance changes.
 
