@@ -1,0 +1,159 @@
+import {
+  getMakoStatus, installMako, refreshFrameGenEngine, setLsfgGame,
+  type LsfgProfile, type LsfgStatus, type MakoProfile, type MakoStatus,
+} from "../api";
+import type { Consent } from "../system/productAnalytics";
+import { recordUiEvent } from "../system/uiEvents";
+import { transitionFrameGen } from "./frameGenTransition";
+import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, switchLosslessBranch } from "./losslessBranch";
+import { applyManagedLaunch } from "./managedLaunch";
+import { saveMakoProfile } from "./makoProfile";
+
+/**
+ * Lossless Scaling 4: the LSFG 4.0 model, run by Mako 5.9+ from the user's Lossless.dll. Steam installs one
+ * Lossless Scaling branch at a time and only the default one carries LSFG 4.0, while lsfg-vk (Lossless Scaling 3.1)
+ * needs the `lsfg-vk` beta. So the version is global: choosing it in one game moves every game to it.
+ */
+export type Lossless4Phase = "branch" | "engine" | "download" | "migrate";
+
+const LSFG4_MIN = [5, 9, 0];
+const WAIT_MS = 10 * 60_000;
+const POLL_MS = 3000;
+const FLOWS = { quality: 1, balanced: 0.75, performance: 0.5, fastest: 0.25 } as const;
+
+export const isNonSteamId = (appid: string) => Number(appid) > 0x7fffffff;
+
+export function makoSupportsLossless4(version: string | null | undefined): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? "");
+  if (!match) return false;
+  const parts = match.slice(1).map(Number);
+  for (let index = 0; index < 3; index++) if (parts[index] !== LSFG4_MIN[index]) return parts[index] > LSFG4_MIN[index];
+  return true;
+}
+
+/** The Mako profile that runs LSFG 4.0 with a game's Lossless Scaling 3.1 settings, when it had any. */
+export function lossless4Profile(previous?: LsfgProfile | null): MakoProfile {
+  const scale = previous?.flow_scale ?? 0.75;
+  const preset = !previous ? "balanced" : previous.flow_manual ? undefined
+    : (Object.entries(FLOWS).find(([, value]) => Math.abs(value - scale) < 0.001)?.[0] as keyof typeof FLOWS | undefined);
+  return {
+    engine: 5, lsfg4: true, enabled: true, mode: "fixed", target_fps: 120, max_multiplier: 3, fg_mode: "balanced", performance: false,
+    multiplier: Math.min(5, Math.max(2, previous?.multiplier ?? 2)) as MakoProfile["multiplier"],
+    flow: preset ?? "manual", ...(preset ? {} : { flow_scale: scale }),
+  };
+}
+
+/** The Lossless Scaling 3.1 settings that match a Lossless Scaling 4 profile. */
+export function lossless3Profile(profile: MakoProfile, saved?: LsfgProfile | null): Partial<LsfgProfile> {
+  const scale = profile.flow === "manual" ? profile.flow_scale ?? 0.75 : FLOWS[profile.flow];
+  return { multiplier: profile.multiplier, flow_scale: scale, flow_manual: profile.flow === "manual", performance: saved?.performance ?? true };
+}
+
+/** Writes or clears a game's lsfg-vk profile and its launch options, undoing the profile if Steam keeps the old ones. */
+async function saveLossless3(appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) {
+  const live = Number(appid);
+  const result = await setLsfgGame(appid, next);
+  let pending = false;
+  try {
+    const applied = await applyManagedLaunch(appid, live, "lsfg", { env: result.env }, { isNonSteam: isNonSteamId(appid), requireComplete: next !== null, consent, restoring });
+    pending = !!applied.pending;
+    if (!applied.ok) throw new Error("launch_failed");
+  } catch (error) {
+    if (!pending || next === null) await setLsfgGame(appid, previous);
+    throw error;
+  }
+}
+
+function aborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error("lsfg4_cancelled");
+}
+
+/**
+ * Leaves this machine able to run Lossless Scaling 4: Steam on the default Lossless Scaling branch, Mako 5.9+,
+ * and the DLL Steam downloads holding LSFG 4.0. Waits for Steam's download, which needs Steam online.
+ */
+export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<MakoStatus> {
+  const branch = await readLosslessBranch(1500, signal);
+  if (branch.supported && !isLosslessBranch(branch.selected, "public")) {
+    onPhase("branch");
+    await switchLosslessBranch(15000, signal, "public");
+  }
+  aborted(signal);
+  let status = await getMakoStatus(appid, true);
+  if (!status.v5?.installed) {
+    onPhase("engine");
+    await installMako(5);
+    status = await getMakoStatus(appid, true);
+  }
+  if (!makoSupportsLossless4(status.v5?.version)) {
+    onPhase("engine");
+    const update = await refreshFrameGenEngine("mako5", true);
+    if (update.state !== "updated" && update.state !== "current") throw new Error(update.state === "deferred" ? "lsfg4_engine_deferred" : "lsfg4_engine_failed");
+    status = await getMakoStatus(appid, true);
+    if (!makoSupportsLossless4(status.v5?.version)) throw new Error("lsfg4_engine_failed");
+  }
+  const started = Date.now();
+  let queued = false;
+  while (!status.v5?.lsfg4?.ready) {
+    aborted(signal);
+    if (!status.supported) throw new Error("mako_arch");
+    if (Date.now() - started > WAIT_MS) {
+      recordUiEvent("upscalers", "lsfg4_wait", { reason: status.v5?.lsfg4?.reason ?? null, advice: status.v5?.lsfg4?.branch_advice ?? null }, false);
+      throw new Error("lsfg4_timeout");
+    }
+    onPhase("download");
+    // A default branch already selected (or joined earlier) can still hold an old build: ask Steam for it once.
+    if (!queued && status.v5?.lsfg4?.reason === "mako_lsfg4_unavailable") queued = queueLosslessUpdate();
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, POLL_MS);
+      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    status = await getMakoStatus(appid, true);
+  }
+  return status;
+}
+
+export interface Migration { moved: number; failed: number }
+
+/** Moves every other game that uses Lossless Scaling 3.1 (lsfg-vk) to Lossless Scaling 4, one game at a time. */
+export async function moveGamesToLossless4(lsfg: LsfgStatus | null, current: string, consent: Consent): Promise<Migration> {
+  const result: Migration = { moved: 0, failed: 0 };
+  for (const [appid, profile] of Object.entries(lsfg?.profiles ?? {})) {
+    if (appid === current || !/^\d{1,20}$/.test(appid)) continue;
+    try {
+      await transitionFrameGen([
+        { apply: async () => { await saveMakoProfile(appid, Number(appid), lossless4Profile(profile), isNonSteamId(appid), { reclaim: true, consent }); },
+          restore: async () => { await saveMakoProfile(appid, Number(appid), { enabled: false }, isNonSteamId(appid), { restoring: true, consent }); } },
+        { apply: () => saveLossless3(appid, null, profile, consent), restore: () => saveLossless3(appid, profile, null, consent, true) },
+      ]);
+      result.moved += 1;
+    } catch {
+      result.failed += 1;
+    }
+  }
+  recordUiEvent("upscalers", "lsfg4_migrate", { to: 4, ...result }, result.failed === 0, consent);
+  return result;
+}
+
+/** Moves every other game on Lossless Scaling 4 back to Lossless Scaling 3.1 (lsfg-vk). */
+export async function moveGamesToLossless3(mako: MakoStatus | null, lsfg: LsfgStatus | null, current: string, consent: Consent): Promise<Migration> {
+  const result: Migration = { moved: 0, failed: 0 };
+  for (const appid of mako?.lsfg4_games ?? []) {
+    if (appid === current || !/^\d{1,20}$/.test(appid)) continue;
+    try {
+      const profile = (await getMakoStatus(appid)).profiles[appid];
+      if (!profile?.lsfg4) continue;
+      await transitionFrameGen([
+        { apply: () => saveLossless3(appid, lossless3Profile(profile, lsfg?.saved_profiles?.[appid]), null, consent),
+          restore: () => saveLossless3(appid, null, null, consent, true) },
+        { apply: async () => { await saveMakoProfile(appid, Number(appid), { ...profile, enabled: false }, isNonSteamId(appid), { consent }); },
+          restore: async () => { await saveMakoProfile(appid, Number(appid), profile, isNonSteamId(appid), { restoring: true, consent }); } },
+      ]);
+      result.moved += 1;
+    } catch {
+      result.failed += 1;
+    }
+  }
+  recordUiEvent("upscalers", "lsfg4_migrate", { to: 3, ...result }, result.failed === 0, consent);
+  return result;
+}

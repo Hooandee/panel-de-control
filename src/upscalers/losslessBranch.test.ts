@@ -118,7 +118,7 @@ it("traces requested and confirmed selection without claiming a download", async
   expect(recordUiEvent).toHaveBeenCalledExactlyOnceWith("upscalers", "lsfg_branch_requested", { appid: 993090, branch: "lsfg-vk" });
   emit({ ...available, strSelectedBeta: "lsfg-vk" });
   await promise;
-  expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "lsfg_branch_confirmed", { appid: 993090, branch: "lsfg-vk", requested: true });
+  expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "lsfg_branch_confirmed", { appid: 993090, branch: "lsfg-vk", requested: true, queued: false });
 });
 
 it("records a bounded failure code without exception details", async () => {
@@ -128,4 +128,42 @@ it("records a bounded failure code without exception details", async () => {
   emit(available);
   await assertion;
   expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "lsfg_branch_failed", { appid: 993090, branch: "lsfg-vk", error: "lsfg_branch_failed" }, false);
+});
+
+it("opts out of the beta the way Steam's Betas page does for Lossless Scaling 4", async () => {
+  const promise = switchLosslessBranch(15000, undefined, "public");
+  emit({ strSelectedBeta: "lsfg-vk", vecBetas: [{ strName: "public" }, { strName: "lsfg-vk" }] });
+  expect(join).toHaveBeenCalledExactlyOnceWith(993090, "");
+  emit({ strSelectedBeta: "public", vecBetas: [{ strName: "public" }, { strName: "lsfg-vk" }] });
+  await expect(promise).resolves.toMatchObject({ selected: "public" });
+  expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "lsfg_branch_requested", { appid: 993090, branch: "public" });
+});
+
+it("queues Steam's download after changing branch, which Steam does not always do by itself", async () => {
+  const queue = vi.fn();
+  (host.SteamClient as { Downloads?: unknown }).Downloads = { QueueAppUpdate: queue };
+  const promise = switchLosslessBranch();
+  emit(available);
+  emit({ ...available, strSelectedBeta: "lsfg-vk" });
+  await promise;
+  expect(queue).toHaveBeenCalledExactlyOnceWith(993090);
+  expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "lsfg_branch_confirmed", { appid: 993090, branch: "lsfg-vk", requested: true, queued: true });
+});
+
+it("does not queue anything when the branch was already selected", async () => {
+  const queue = vi.fn();
+  (host.SteamClient as { Downloads?: unknown }).Downloads = { QueueAppUpdate: queue };
+  const promise = switchLosslessBranch();
+  emit({ ...available, strSelectedBeta: "lsfg-vk" });
+  await promise;
+  expect(queue).not.toHaveBeenCalled();
+});
+
+it("treats the default branch as already selected whichever way Steam names it", async () => {
+  for (const selected of ["public", ""]) {
+    const promise = switchLosslessBranch(15000, undefined, "public");
+    emit({ strSelectedBeta: selected, vecBetas: [] });
+    await promise;
+  }
+  expect(join).not.toHaveBeenCalled();
 });

@@ -100,7 +100,8 @@ export interface UpscalersOverview {
   /** Mako and Lossless Scaling per game: they never show up as an install. */
   engines?: Record<string, {
     mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5; version?: string | null };
-    lossless?: { multiplier: number | null };
+    /** `generation` 4: Lossless Scaling 4 (LSFG 4.0 run by Mako); absent: Lossless Scaling 3.1 (lsfg-vk). */
+    lossless?: { multiplier: number | null; generation?: 4 };
   }>;
   job: UpscalerJob | null;
   helixsr?: { downloaded: boolean };

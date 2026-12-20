@@ -85,7 +85,7 @@ def test_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog
     assert manager.launcher_summary()['valid'] == 1
     assert manager.set_game(appid, title, None)['profile'] is None
     assert foreign.read_bytes() == b'foreign profile'
-    manager.install(cache, line=line, version='4.6.1' if line == 4 else '5.5.1')
+    manager.install(cache, line=line, version='4.6.1' if line == 4 else '5.9.1')
     assert manager.set_game(appid, title, {'engine': line})['profile']['engine'] == line
 
 
@@ -970,3 +970,116 @@ def test_existing_mako5_install_gains_shaders_without_losing_profile(setup, tmp_
     shader.unlink()
     manager.install(SimpleNamespace(ensure=lambda *args: new_archive), asset=asset, line=5)
     assert shader.is_file() and manager.status()['profiles']['7']['multiplier'] == 3
+
+
+def _install_mako5(manager, monkeypatch, tmp_path, version=None):
+    archive = tmp_path / 'mako5-lsfg4.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            content = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(content)
+            handle.addfile(info, io.BytesIO(content))
+    monkeypatch.setattr(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest()))
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5, version=version)
+
+
+def _lsfg4_cli(monkeypatch, compatible, advice=None):
+    calls = []
+    def run(args, **kwargs):
+        calls.append(args)
+        if '--lsfg-model' in args:
+            kwargs['stdout'].write(json.dumps({'schema_version': 1, 'compatible': compatible, 'tested': None,
+                                               'branch_advice': advice}).encode())
+            return SimpleNamespace(returncode=0 if compatible else 1)
+        kwargs['stdout'].write(b'{"schema_version":1,"compatible":true}')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(mako.subprocess, 'run', run)
+    return calls
+
+
+def test_lossless4_runs_the_lsfg4_model_from_the_users_dll(setup, monkeypatch, tmp_path):
+    manager, _, dll, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    calls = _lsfg4_cli(monkeypatch, True)
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4'] == {'ready': True, 'reason': None, 'branch_advice': None}
+    result = manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True, 'multiplier': 3, 'flow': 'balanced'}, live='4242')
+    config = Path(result['env']['MAKO_CONFIG']).read_text()
+    assert 'frame_generation_model = "lossless-scaling"' in config and 'lsfg_model = "lsfg-4.0"' in config
+    assert 'mako-fg' not in config and 'mako_fg_mode' not in config
+    assert f'dll = {json.dumps(str(dll))}' in config and 'multiplier = 3' in config and 'flow_scale = 0.75' in config
+    assert result['wrappers'] == [str(manager.prefix5 / 'bin/mako-launch')]
+    inspected = [call for call in calls if '--lsfg-model' in call]
+    assert inspected[0][1:] == ['inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', 'lsfg-4.0']
+    status = manager.status()
+    assert status['profiles']['9']['lsfg4'] is True and status['lsfg4_games'] == ['4242']
+    assert 'lsfg4' not in status['v5']
+
+
+def test_lossless4_refuses_a_dll_without_the_model_and_names_the_branch(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, False, 'public')
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4'] == {'ready': False, 'reason': 'mako_lsfg4_unavailable', 'branch_advice': 'public'}
+    with pytest.raises(mako.MakoError, match='mako_lsfg4_unavailable'):
+        manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
+    assert '9' not in manager.status()['profiles']
+
+
+def test_lossless4_needs_mako_59_and_the_dll(setup, monkeypatch, tmp_path):
+    manager, _, dll, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path, version='5.8.0')
+    _lsfg4_cli(monkeypatch, True)
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['reason'] == 'mako_update'
+    with pytest.raises(mako.MakoError, match='mako_update'):
+        manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
+    manager.install(SimpleNamespace(ensure=lambda *args: tmp_path / 'mako5-lsfg4.tar.xz'), line=5, version='5.9.0')
+    dll.unlink()
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['reason'] == 'mako_dll_missing'
+
+
+@pytest.mark.parametrize('config', [{'engine': 4, 'lsfg4': True}, {'engine': 5, 'lsfg4': 'yes'}])
+def test_lossless4_options_are_bounded(setup, config):
+    manager, _, _, _ = setup
+    with pytest.raises(mako.MakoError, match='mako_options'):
+        mako._options(config)
+
+
+def test_lossless4_inspection_is_cached_per_dll(setup, monkeypatch, tmp_path):
+    manager, _, dll, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    calls = _lsfg4_cli(monkeypatch, False, 'public')
+    manager.status(check_lsfg4=True)
+    manager.status(check_lsfg4=True)
+    assert sum('--lsfg-model' in call for call in calls) == 1
+    write(dll, b'updated by Steam')
+    _lsfg4_cli(monkeypatch, True)
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is True
+
+
+def test_lossless4_runtime_reports_the_fallback_to_mako_fg(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, True)
+    result = manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
+    state = Path(result['env']['MAKO_CONFIG']).parent / 'runtime-state'
+    snapshot = {'frame_generation_model': 'lossless-scaling', 'lsfg_model': 'lsfg-4.0', 'multiplier': 2}
+    write(state / 'fg.json', json.dumps({
+        'schema_version': 5, 'role': 'frame-generation', 'updated_unix_ms': int(time.time() * 1000), 'pid': 1, 'process_start_ticks': 1,
+        'requested': {**snapshot, 'name': 'pdc-9'}, 'applied': {**snapshot, 'frame_generation_model': 'mako-fg'},
+        'frame_generation_active': True}).encode())
+    monkeypatch.setattr(mako.Mako, '_runtime_locked', staticmethod(lambda path: True))
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    runtime = manager.runtime('9')
+    assert runtime['requested']['lsfg_model'] == 'lsfg-4.0' and runtime['lsfg4_fallback'] is True
+    assert runtime['applied']['frame_generation_model'] == 'mako-fg'
+
+
+def test_paused_lossless4_profile_keeps_its_engine(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, True)
+    manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
+    manager.set_game('9', 'Game', {'enabled': False})
+    paused = manager._state()['paused']['9']
+    assert paused['engine'] == 5 and paused['lsfg4'] is True

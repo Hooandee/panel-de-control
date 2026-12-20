@@ -17,7 +17,7 @@ class FakeMako:
     def install(self, cache):
         return self.status()
 
-    def set_game(self, appid, name, config, exe=None, *, heroic=False):
+    def set_game(self, appid, name, config, exe=None, *, heroic=False, live=None):
         self.heroic = heroic
         return {"env": {"MAKO": "private-command"}, "wrappers": ["private-wrapper"], "profile": config}
 
@@ -148,7 +148,7 @@ class StoredMako(FakeMako):
         self.profiles = {}
     def status(self):
         return {"profiles": dict(self.profiles)}
-    def set_game(self, appid, name, config, exe=None, *, heroic=False):
+    def set_game(self, appid, name, config, exe=None, *, heroic=False, live=None):
         self.profiles[appid] = config
         return {"profile": config}
     def runtime(self, appid):
