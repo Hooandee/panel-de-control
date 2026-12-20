@@ -56,6 +56,7 @@ import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameC
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { EclipseMod } from "./EclipseMod";
+import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
 import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
@@ -825,12 +826,16 @@ export const GameView: FC<{
   ].filter((line): line is string => !!line);
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
+  // MHGU Recomp draws its own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
+  const recomp = detail?.mhgu_recomp ?? null;
+  const recompLine = recomp ? mhguStatusLine(recomp, t) : null;
+  const ownRecipe = !!standalone || !!recomp;
   const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
   useEffect(() => {
     if (!modState || running || gameRunning || foreignBusy) return;
     void recoverEclipse(appid, modState).catch(() => setMessage(t("up.error.mod_launch_conflict")));
   }, [appid, modState, running, gameRunning, foreignBusy, t]);
-  const subtitle = !detail || standalone ? null
+  const subtitle = !detail || ownRecipe ? null
     : detail.native ? null
     : playing ? t("up.sub.playing")
     : install ? (fallback?.observed ?? runs)
@@ -852,7 +857,9 @@ export const GameView: FC<{
 
       {detail ? (
         <div style={{ ...theme.card, padding: `${theme.space.md}px`, display: "flex", flexDirection: "column", gap: 6 }}>
-          {standalone ? (
+          {recompLine ? (
+            <StatusLine icon={<StatusIcon status={recompLine.ok ? "active" : null} />} title={recompLine.title} sub={recompLine.sub} tone={recompLine.tone} />
+          ) : standalone ? (
             <StatusLine title={detail.eclipse?.state === "changed" ? t("up.eclipse.changed") : t("up.state.installed", { name: standalone })} />
           ) : spatialInstalled && (spatial || !install) ? (
             <StatusLine title={t("up.state.installed", { name: "Mako" })} />
@@ -910,7 +917,7 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          {!standalone && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
+          {!ownRecipe && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
           {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={next => {
             setDetail(next);
@@ -921,13 +928,15 @@ export const GameView: FC<{
             <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy} ready={finishImport}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
           )}
-          {!standalone && modCard && (
+          {recomp && <MhguRecomp key={appid} appid={appid} mod={recomp} onDetail={setDetail}
+            disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
+          {!ownRecipe && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
               name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
               ready={detail.recipe_info?.needs.includes("mod") ? finishImport : undefined} onApply={install ? reinstall : undefined} />
           )}
-          {(detail.native || externalHelix) && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
+          {(detail.native || externalHelix) && !recomp && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
           {wikiUpdating && (
             <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <Spinner size={10} /> {t("up.wiki.updating")}
@@ -964,7 +973,7 @@ export const GameView: FC<{
       )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}
 
-      {!standalone && <>
+      {!ownRecipe && <>
       {detail && !detail.native && (
         <>
           {detail.analysis.foreign && detail.analysis.foreign_identity?.engine !== "helixsr" && !install && (
@@ -1104,7 +1113,7 @@ export const GameView: FC<{
       )}
 
       </>}
-      {detail && (!standalone || appid === "12210") && (
+      {detail && !recomp && (!standalone || appid === "12210") && (
         <FrameGenRow duo={duo} disabled={running || foreignBusy}
           onApplyOptiscaler={(fg, route, consent) => applyFrameGeneration(fg, route, undefined, consent)} optiscalerDisabled={blocked || !!standalone}
           appid={appid}

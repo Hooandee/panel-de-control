@@ -20,7 +20,7 @@ from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -292,6 +292,7 @@ class UpscalerService:
         self.user_mods = user_mods.Store(Path(state_dir) / "user-mods")
         self.eclipse = eclipse.Store(Path(home) / ".local/share/panel-de-control/eclipse")
         self._eclipse_busy = False
+        self._mhgu_busy = False
         self._lock = threading.Lock()
         self._compat: dict[str, tuple[float, bool]] = {}
         self._job: dict | None = None
@@ -1226,6 +1227,7 @@ class UpscalerService:
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
             "eclipse": self.eclipse.status(installed),
+            "mhgu_recomp": self._mhgu_status(installed),
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1321,6 +1323,34 @@ class UpscalerService:
         finally:
             with self._lock:
                 self._eclipse_busy = False
+        return self.game(appid)
+
+    def _mhgu_status(self, installed) -> dict | None:
+        root = mhgu_recomp.folder(installed)
+        return mhgu_recomp.status(installed, bool(root and games.running_under(root, self.proc)))
+
+    def set_mhgu_recomp(self, appid: str, quality: str | None) -> dict:
+        """FSR 4 in MHGU Recomp on (with that FSR quality) or off (None)."""
+        with self._lock:
+            self._require_idle_locked()
+            self._mhgu_busy = True
+        try:
+            installed = self._find(appid)
+            if mhgu_recomp.folder(installed) is None:
+                raise UpscalerError("not_installed")
+            if quality is None:
+                mhgu_recomp.disable(installed, self.proc)
+            else:
+                mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc)
+        except mhgu_recomp.RecompError as error:
+            if error.code == "game_running":
+                raise UpscalerError("game_running") from None
+            raise UpscalerError(f"mhgu_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_copy") from None
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
         return self.game(appid)
 
     def _sparking_settings(self, installed, active):
@@ -1457,7 +1487,7 @@ class UpscalerService:
             self._image_lock.release()
 
     def _require_idle_locked(self) -> None:
-        if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
+        if self._eclipse_busy or self._mhgu_busy or (self._job and self._job.get("state") == "running"):
             raise UpscalerError("busy")
 
     def _idle(self) -> None:

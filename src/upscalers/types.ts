@@ -238,7 +238,17 @@ export interface GameDetail {
   mod?: GameMod | null;
   mod_download?: string | null;
   eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
+  mhgu_recomp?: MhguRecompState | null;
 }
+
+export type MhguRecompState =
+  | { state: "linux_build" }
+  | {
+    state: "off" | "active" | "changed" | "no_game_files";
+    quality: Quality;
+    bundled: boolean;
+    verdict?: { state: "not_run" | "pending" | "running" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
+  };
 
 export interface VerifyResult {
   result: UpscalerStatus;
