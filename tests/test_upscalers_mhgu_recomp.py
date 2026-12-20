@@ -70,6 +70,17 @@ def test_enable_keeps_the_players_modules_and_ini_spacing_and_disable_puts_them_
     assert mhgu_recomp.status(game)["state"] == "off"
 
 
+def test_a_fresh_port_is_left_as_it_was(port):
+    root, game, cache, proc = port
+
+    mhgu_recomp.enable(game, "performance", cache, proc=proc)
+    assert (root / "engine_modules" / "enabled.txt").stat().st_mode & 0o777 == 0o644
+    mhgu_recomp.disable(game, proc=proc)
+
+    assert list((root / "engine_modules").iterdir()) == []
+    assert (root / "mhgurecomp.ini").read_text() == INI
+
+
 def test_a_module_folder_panel_did_not_put_there_is_left_alone(port):
     root, game, cache, proc = port
     (root / "engine_modules" / "fsr4").mkdir(parents=True)

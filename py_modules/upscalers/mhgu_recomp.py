@@ -182,6 +182,8 @@ def _write_text(path: Path, text: str) -> None:
             handle.write(text)
         if path.exists():
             shutil.copymode(path, tmp)
+        else:
+            os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     finally:
         try:
@@ -243,7 +245,8 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
             if (modules / name).exists() and not _files_match(modules / name, expected):
                 raise RecompError("foreign_module")
         receipt = {"version": 1, "at": 0, "created": [], "enabled_added": [],
-                   "ini": {key: ini.read(text, key) for key in _INI_KEYS}, "ini_existed": (root / SETTINGS).is_file()}
+                   "ini": {key: ini.read(text, key) for key in _INI_KEYS}, "ini_existed": (root / SETTINGS).is_file(),
+                   "enabled_existed": (modules / ENABLED).is_file()}
     modules.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pdc-", dir=modules) as tmp:
         staging = Path(tmp)
@@ -286,7 +289,9 @@ def disable(installed, proc: str = "/proc") -> None:
     _check_paths(root)
     modules = root / MODULES
     lines = [line for line in _enabled(root) if line and line not in receipt.get("enabled_added", ())]
-    if (modules / ENABLED).exists():
+    if not lines and not receipt.get("enabled_existed", True):
+        (modules / ENABLED).unlink(missing_ok=True)
+    elif (modules / ENABLED).exists():
         _write_text(modules / ENABLED, "\n".join(lines) + "\n" if lines else "")
     expected = {FSR4: MODULE_FILES, GPUINFO: receipt.get("gpuinfo") or {}}
     for name in receipt.get("created", ()):
