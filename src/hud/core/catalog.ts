@@ -15,5 +15,5 @@ export const FIRST_SHAPE: Partial<Record<MetricId, Shape>> = {
   fps: "pill", fg_mult: "pill", fg_base: "pill", frametime: "graph", cpu_temp: "ring", gpu_temp: "ring", battery_temp: "ring", cpu_load: "bar", gpu_load: "bar", battery: "ring",
 };
 
-/** A text piece has no value to draw, so it only offers the two shapes made of plain text. */
-export const shapesFor = (piece: Pick<HudPiece, "kind">): readonly Shape[] => (piece.kind === "metric" ? SHAPES : ["text", "pill"]);
+/** A text piece has no value to draw, and the generator piece reads as words ("LSFG 4.0 ×2"): both only take the two text shapes. */
+export const shapesFor = (piece: Pick<HudPiece, "kind" | "metric">): readonly Shape[] => (piece.kind === "metric" && piece.metric !== "fg_mult" ? SHAPES : ["text", "pill"]);

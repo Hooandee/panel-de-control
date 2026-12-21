@@ -12022,19 +12022,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         service = getattr(self, "_upscaler_service", None)
         if service is not None and app:
             try:
-                runtime = service.mako_runtime(str(app))
+                # Resolving a game's Mako owner reads shortcuts.vdf: only for a game that has a Mako profile at all.
+                runtime = service.mako_runtime(str(app)) if service.mako.has_profile(str(app)) else {}
                 applied = runtime.get("applied") or {}
                 if runtime.get("observed") and runtime.get("active") and applied.get("frame_generation_enabled"):
                     model = applied.get("frame_generation_model")
                     lsfg = applied.get("lsfg_model")
                     name = "MAKO FG" if model == "mako-fg" else "LSFG 4.0" if lsfg == "lsfg-4.0" else "LSFG 3.1"
                     multiplier = applied.get("multiplier")
-                    result = {"model": name, "multiplier": int(multiplier)} if type(multiplier) in (int, float) else None
+                    # Adaptive Mako changes the multiplier on the fly and does not publish it: name the model only.
+                    fixed = not applied.get("adaptive") and type(multiplier) in (int, float)
+                    result = {"model": name, "multiplier": int(multiplier) if fixed else None}
                 else:
                     lsfg = service.lsfg.status()
                     profile = (lsfg.get("profiles") or {}).get(str(app))
-                    # Without lsfg-vk.dll (Steam on another Lossless Scaling branch) the profile generates nothing.
-                    if lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
+                    # Only Panel's own lsfg-vk with its DLL there (Steam on the lsfg-vk branch) generates for the profile.
+                    if lsfg.get("installed") and not lsfg.get("foreign") and lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
                         result = {"model": "LSFG 3.1", "multiplier": profile["multiplier"]}
             except Exception:  # noqa: BLE001 — the HUD draws a dash rather than failing its whole snapshot
                 result = None

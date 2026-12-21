@@ -52,7 +52,7 @@ function dateText(locale: string): string {
 
 function textOf(piece: HudPiece, value: number | null, locale: string, snapshot?: HudSnapshot | null): { text: string; unit: string } {
   // The generator's name is part of the reading: "LSFG 4.0 ×2" is what tells the models apart.
-  if (piece.metric === "fg_mult" && value !== null && snapshot?.framegen?.model) return { text: `${snapshot.framegen.model} ×${value}`, unit: "" };
+  if (piece.metric === "fg_mult" && snapshot?.framegen?.model) return { text: value !== null ? `${snapshot.framegen.model} ×${value}` : snapshot.framegen.model, unit: "" };
   if (piece.metric === "clock") return { text: clockText(locale), unit: "" };
   if (piece.metric === "date") return { text: dateText(locale), unit: "" };
   return piece.metric ? formatValue(piece.metric, value, locale) : { text: piece.text ?? "", unit: "" };

@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { convertMakoProfile, lossless3Profile, lossless4Profile, makoSupportsLossless4, moveOtherGames, prepareVersion } from "./losslessSwitch";
+import { convertMakoProfile, currentSwitch, lossless3Profile, lossless4Profile, makoSupportsLossless4, moveOtherGames, prepareVersion, switchVersion } from "./losslessSwitch";
 import type { Lossless4Readiness, MakoProfile, MakoStatus } from "../api";
 
 const ready: Lossless4Readiness = { ready: true, reason: null, branch_advice: null };
@@ -122,14 +122,47 @@ it("refuses while Steam is signed out, has no branch API or runs a game, and put
   await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg4_game_running");
   delete (window as unknown as { SteamUIStore?: unknown }).SteamUIStore;
 
-  const timedOut = prepareVersion("lsfg4", "1", () => {}).catch((error: Error) => error.message);
+  // Steam answers the way back: lsfg-vk again on the read after it.
+  branch.readLosslessBranch.mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true }).mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true });
+  const phases: string[] = [];
+  const timedOut = prepareVersion("lsfg4", "1", (phase) => phases.push(phase)).catch((error: Error) => error.message);
   await vi.advanceTimersByTimeAsync(11 * 60_000);
   await expect(timedOut).resolves.toBe("lsfg4_timeout");
   expect(branch.switchLosslessBranch).toHaveBeenLastCalledWith(15000, undefined, "lsfg-vk");
+  expect(phases[phases.length - 1]).toBe("restore");
 
-  branch.switchLosslessBranch.mockRejectedValueOnce(new Error("lsfg_branch_cancelled"));
-  await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg_branch_cancelled");
+  branch.switchLosslessBranch.mockRejectedValueOnce(new Error("lsfg_branch_timeout"));
+  branch.readLosslessBranch.mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true }).mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true });
+  await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg_branch_timeout");
   expect(branch.switchLosslessBranch).toHaveBeenLastCalledWith(15000, undefined, "lsfg-vk");
+});
+
+it("says so when Steam stays on the new branch after a failed switch (it went offline meanwhile)", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0", unavailable));
+  branch.readLosslessBranch.mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true }).mockResolvedValue({ selected: "public", available: true, supported: true });
+  branch.switchLosslessBranch.mockResolvedValueOnce({ selected: "public", available: true, supported: true }).mockRejectedValue(new Error("lsfg_branch_failed"));
+  const done = prepareVersion("lsfg4", "1", () => {}).catch((error: Error) => error.message);
+  await vi.advanceTimersByTimeAsync(1);
+  branch.steamOnline.mockReturnValue(false);
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(done).resolves.toBe("lsfg4_branch_stuck");
+});
+
+it("runs one switch at a time across Panel and publishes its step", async () => {
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0", unavailable));
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  api.getMakoStatus.mockResolvedValueOnce(mako("5.9.0")).mockResolvedValueOnce(mako("5.9.0", unavailable));
+  let release: () => void = () => {};
+  const first = switchVersion("lsfg4", "1", () => new Promise<void>((resolve) => { release = resolve; }), null);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(currentSwitch()).toMatchObject({ version: "lsfg4" });
+  await expect(switchVersion("lsfg3", "2", async () => {}, null)).rejects.toThrow("lsfg4_busy");
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
+  await vi.advanceTimersByTimeAsync(3000);
+  release();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(first).resolves.toEqual({ moved: 0, failed: 0, skipped: 0 });
+  expect(currentSwitch()).toBeNull();
 });
 
 it("to Lossless Scaling 4: moves the 3.1 and Mako 4.6 games, skips uninstalled ones and counts failures", async () => {

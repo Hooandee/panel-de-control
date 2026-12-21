@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FC, type ReactNode } from "react";
 import { GiPlasticDuck, GiSharkFin } from "react-icons/gi";
 import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-icons/lu";
 
@@ -10,7 +10,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { convertMakoProfile, lossless3Profile, lossless4Profile, moveOtherGames, prepareVersion, type LosslessVersion, type Migration, type SwitchPhase } from "./losslessSwitch";
+import { convertMakoProfile, currentSwitch, lossless3Profile, lossless4Profile, switchVersion as runSwitch, watchSwitch, type LosslessVersion, type Migration, type SwitchState } from "./losslessSwitch";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
@@ -115,9 +115,8 @@ export const FrameGenRow: FC<{
   const [activating, setActivating] = useState(false);
   const [engineUpdate, setEngineUpdate] = useState<{ engine: string; available: string } | null>(null);
   const [message, setMessage] = useState<{ key: string; params?: Record<string, string> } | null>(null);
-  const [switching, setSwitching] = useState<{ phase: SwitchPhase; version: LosslessVersion } | null>(null);
-  // Not aborted on unmount: closing the menu while Steam downloads must not undo the switch.
-  const switchAbort = useRef<AbortController | null>(null);
+  // A switch started from any game page: its step shows here too, and no other can start meanwhile.
+  const switching = useSyncExternalStore(watchSwitch, currentSwitch);
 
   useEffect(() => {
     let alive = true;
@@ -147,7 +146,7 @@ export const FrameGenRow: FC<{
   const isMako = current === "mako" || current === "mako5";
   const makoEngine = current === "mako5" ? 5 : 4;
   const isLossless4 = current === "lsfg4";
-  const blocked = busy || disabled || enginePhase !== null;
+  const blocked = busy || disabled || enginePhase !== null || switching !== null;
   const lossless3Name = lossless4Offered ? "Lossless Scaling 3.1" : "Lossless Scaling";
   const engineName = current === "lsfg" ? lossless3Name : isLossless4 ? LOSSLESS4 : isMako ? makoNames[current] : "";
   // Lossless Scaling 4 keeps the Mako 5 line up to date like Mako 5 itself.
@@ -332,15 +331,14 @@ export const FrameGenRow: FC<{
       const lossless4Error: Record<string, string> = {
         lsfg4_timeout: "up.switch.timeout", lsfg4_offline: "up.switch.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.switch.branchFailed",
         lsfg_branch_timeout: "up.switch.branchFailed", lsfg_branch_update_failed: "up.switch.branchFailed", lsfg_branch_unsupported: "up.switch.branchFailed",
-        mako_arch: "up.mako.unsupported", lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
+        mako_arch: "up.mako.unsupported", lsfg4_busy: "up.switch.busy", lsfg4_branch_stuck: "up.switch.stuck", lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
       };
-      if (code === "lsfg4_cancelled" || code === "lsfg_branch_cancelled") return;
+      if (code === "lsfg_branch_cancelled") return;
       setMessage({ key: lossless4Error[code] ?? (code === "mako_identity_ambiguous" ? "up.mako.identity" : code === "mako_foreign" ? "up.mako.foreignProfile" : code === "launch_failed" ? "up.lsfg.launchFailed" : ["mako_dll_missing", "mako_dll_incompatible"].includes(code) ? "up.mako.requirement" : "up.error.generic") });
     } finally {
       await Promise.allSettled([getLsfgStatus().then(setStatus), getMakoStatus(appid).then(setMako)]);
       setBusy(false);
       setActivating(false);
-      setSwitching(null);
       const check = restartCheck.current;
       restartCheck.current = null;
       if (check) void checkMakoRestart(check);
@@ -381,8 +379,8 @@ export const FrameGenRow: FC<{
   };
 
   const versionName = (version: LosslessVersion) => version === "lsfg4" ? LOSSLESS4 : version === "mako4" ? makoNames.mako : lossless3Name;
-  const switchText = ({ phase, version }: { phase: SwitchPhase; version: LosslessVersion }) =>
-    t(`up.switch.${phase}`, { name: phase === "engine" ? (version === "lsfg4" ? "Mako 5.9" : "Mako 4.6") : versionName(version) });
+  const switchText = ({ phase, version }: SwitchState) => !phase ? t("up.activating")
+    : t(`up.switch.${phase}`, { name: phase === "engine" ? (version === "lsfg4" ? "Mako 5.9" : "Mako 4.6") : versionName(version) });
 
   const reportMigration = ({ moved, failed, skipped }: Migration, version: LosslessVersion) => {
     if (failed) setMessage({ key: "up.switch.someFailed", params: { count: String(failed) } });
@@ -397,18 +395,7 @@ export const FrameGenRow: FC<{
    */
   const switchVersion = async (version: LosslessVersion, activate: (consent: Consent) => Promise<void>) => {
     const consent = analyticsConsent();
-    switchAbort.current?.abort();
-    const abort = new AbortController();
-    switchAbort.current = abort;
-    const rollback = await prepareVersion(version, appid, (phase) => setSwitching({ phase, version }), abort.signal);
-    try {
-      await activate(consent);
-    } catch (error) {
-      await rollback();
-      throw error;
-    }
-    setSwitching({ phase: "migrate", version });
-    reportMigration(await moveOtherGames(version, appid, consent), version);
+    reportMigration(await runSwitch(version, appid, () => activate(consent), consent), version);
   };
 
   /** `beforeSave` runs once Steam is ready and before this game changes, e.g. to retire another plugin's Mako setup. */
@@ -438,7 +425,7 @@ export const FrameGenRow: FC<{
     if (blocked || modFgNeedsInstall || modFgGameRunning) return;
     if (isLossless4) {
       if (selectedActive) { await saveMako(null); setSelection("off"); }
-      else if (mako?.supported && mako.reason !== "mako_identity_ambiguous" && (!installedRoute || !!makoProfile || onApplyOptiscaler)) await enableLossless4();
+      else if (mako?.supported && mako.dll && mako.reason !== "mako_identity_ambiguous" && (!installedRoute || !!makoProfile || onApplyOptiscaler)) await enableLossless4();
       return;
     }
     if (isMako) {
@@ -550,7 +537,7 @@ export const FrameGenRow: FC<{
           shaderInstallBlocked={gameRunning}
           profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
         {(isMako || isLossless4) && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
-        {current === "mako" && !mako?.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
+        {(current === "mako" || (isLossless4 && !selectedActive)) && mako && !mako.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
         {(isMako || isLossless4) && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}
         {current === "lsfg" && profile && (
           <ListCard>
@@ -633,7 +620,7 @@ export const FrameGenRow: FC<{
           <ActionButton
             label={switching ? switchText(switching) : enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako || isLossless4 ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? lossless3Name : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
-            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && ((!status?.dll && !lsfgAutoBranch) || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
+            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || !mako.dll || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && ((!status?.dll && !lsfgAutoBranch) || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
           />
         )}

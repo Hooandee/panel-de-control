@@ -958,8 +958,9 @@ class UpscalerService:
         try:
             for key, profile in (self.lsfg.status().get("profiles") or {}).items():
                 if isinstance(profile, dict):
-                    summaries.setdefault(str(key), {})["lossless"] = {
-                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
+                    # Lossless Scaling 4 wins over a leftover 3.1 profile (an uninstalled game a switch skipped).
+                    summaries.setdefault(str(key), {}).setdefault("lossless", {
+                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None})
         except Exception as error:  # noqa: BLE001
             if self.logger:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
@@ -4340,7 +4341,7 @@ class UpscalerService:
     def mako_status(self, appid: str | None = None, check: str | None = None) -> dict:
         """`check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6)."""
         # Profiles saved before they recorded their game are keyed by launch identity: name the shortcut they belong to.
-        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in self.state["games"].items()
+        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in list(self.state["games"].items())
                   if isinstance(entry, dict) and isinstance(entry.get("launch_identity"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["launch_identity"])}
         status = self.mako.status(**({f"check_{check}": True} if check in ("lsfg4", "mako4") else {}), owners=owners)
         if appid is None:

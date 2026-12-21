@@ -17,7 +17,8 @@ import { saveMakoProfile } from "./makoProfile";
  * moves the games that relied on the other one.
  */
 export type LosslessVersion = "lsfg4" | "mako4" | "lsfg3";
-export type SwitchPhase = "engine" | "branch" | "download" | "migrate";
+export type SwitchPhase = "engine" | "branch" | "download" | "migrate" | "restore";
+export interface SwitchState { version: LosslessVersion; phase: SwitchPhase | null }
 export interface Migration { moved: number; failed: number; skipped: number }
 
 const BRANCH: Record<LosslessVersion, LosslessBranch> = { lsfg4: "public", mako4: "lsfg-vk", lsfg3: "lsfg-vk" };
@@ -117,20 +118,15 @@ function gameRunning(): boolean {
   return typeof id === "number" && id > 0;
 }
 
-function aborted(signal?: AbortSignal) {
-  if (signal?.aborted) throw new Error("lsfg4_cancelled");
-}
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
 
-async function pause(signal?: AbortSignal) {
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, POLL_MS);
-    signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-}
-
-/** Puts Steam on `target` and returns how to put the previous branch back; `noop` when Steam was already there. */
-async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) => void, signal?: AbortSignal): Promise<() => Promise<void>> {
-  const branch = await readLosslessBranch(1500, signal);
+/**
+ * Puts Steam on `target` and returns how to put the previous branch back; `noop` when Steam was already there. The
+ * way back throws `lsfg4_branch_stuck` when Steam stays on `target` (it went offline meanwhile): no game was switched,
+ * so the user has to know.
+ */
+async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
+  const branch = await readLosslessBranch();
   // Without Steam's branch API nothing would ever arrive: say so instead of waiting.
   if (!branch.supported) throw new Error("lsfg_branch_unsupported");
   if (isLosslessBranch(branch.selected, target)) return noop;
@@ -140,11 +136,14 @@ async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) 
   onPhase("branch");
   const rollback = async () => {
     if (!previous) return;
-    try { await switchLosslessBranch(15000, undefined, previous); } catch { /* Steam reverts a branch joined offline by itself. */ }
-    recordUiEvent("upscalers", "lsfg4_branch_restored", { branch: previous });
+    onPhase("restore");
+    try { await switchLosslessBranch(15000, undefined, previous); } catch { /* read back below */ }
+    const restored = isLosslessBranch((await readLosslessBranch()).selected, previous);
+    recordUiEvent("upscalers", "lsfg4_branch_restored", { branch: previous }, restored);
+    if (!restored) throw new Error("lsfg4_branch_stuck");
   };
   try {
-    await switchLosslessBranch(15000, signal, target);
+    await switchLosslessBranch(15000, undefined, target);
   } catch (error) {
     // Cancelled or timed out after Steam was asked: it may already be on the new branch with no game switched.
     await rollback();
@@ -157,13 +156,12 @@ async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) 
  * Leaves this machine able to run `version`: its Mako line, Steam on its branch and the DLL Steam downloads for it,
  * which needs Steam online. Returns how to put the branch back if activating the game afterwards fails.
  */
-export async function prepareVersion(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void, signal?: AbortSignal): Promise<() => Promise<void>> {
+export async function prepareVersion(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
   // The engine first: a failed install must not leave Steam on a branch that breaks the other games.
   await prepareEngine(version, appid, onPhase);
-  aborted(signal);
   let state = await readiness(version, appid);
   if (state === "ready") return noop;
-  const rollback = await joinBranch(BRANCH[version], onPhase, signal);
+  const rollback = await joinBranch(BRANCH[version], onPhase);
   // Already on the right branch with a check that gives no answer: nothing to wait for.
   if (state === "unknown" && rollback === noop) return noop;
   try {
@@ -175,7 +173,6 @@ export async function prepareVersion(version: LosslessVersion, appid: string, on
         silentSince ??= Date.now();
         if (Date.now() - silentSince >= NO_ANSWER_MS) break;
       } else silentSince = null;
-      aborted(signal);
       // Signed out of Steam nothing downloads: say so now instead of after ten minutes.
       if (steamOnline() === false) throw new Error("lsfg4_offline");
       if (Date.now() - started > WAIT_MS) {
@@ -185,7 +182,7 @@ export async function prepareVersion(version: LosslessVersion, appid: string, on
       onPhase("download");
       // The right branch already selected can still hold an old build: ask Steam for it once.
       if (!queued) queued = queueLosslessUpdate();
-      await pause(signal);
+      await pause();
       state = await readiness(version, appid);
     }
   } catch (error) {
@@ -243,4 +240,39 @@ export async function moveOtherGames(to: LosslessVersion, current: string, conse
   }
   if (games.length) recordUiEvent("upscalers", "lsfg4_migrate", { to, ...result }, result.failed === 0, consent);
   return result;
+}
+
+let running: SwitchState | null = null;
+const watchers = new Set<() => void>();
+const publish = (state: SwitchState | null) => { running = state; watchers.forEach((watch) => watch()); };
+
+/** The switch in progress anywhere in Panel, for every game page to show and wait for. */
+export const currentSwitch = () => running;
+export function watchSwitch(watch: () => void): () => void {
+  watchers.add(watch);
+  return () => void watchers.delete(watch);
+}
+
+/**
+ * The whole switch, one at a time across Panel: prepare `version`, `activate` this game (the branch goes back if it
+ * fails), then move the games that relied on the other branch. It outlives the page that started it, so closing the
+ * menu while Steam downloads doesn't undo it.
+ */
+export async function switchVersion(version: LosslessVersion, appid: string, activate: () => Promise<void>, consent: Consent): Promise<Migration> {
+  if (running) throw new Error("lsfg4_busy");
+  const onPhase = (phase: SwitchPhase) => publish({ version, phase });
+  publish({ version, phase: null });
+  try {
+    const rollback = await prepareVersion(version, appid, onPhase);
+    try {
+      await activate();
+    } catch (error) {
+      await rollback();
+      throw error;
+    }
+    onPhase("migrate");
+    return await moveOtherGames(version, appid, consent);
+  } finally {
+    publish(null);
+  }
 }

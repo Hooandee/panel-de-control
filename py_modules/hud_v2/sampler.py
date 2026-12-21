@@ -81,12 +81,14 @@ class HudSampler:
         if live and metrics & FRAMEGEN_METRICS and self._read_framegen is not None:
             framegen = self._read_framegen(app) or {}
             multiplier = framegen.get("multiplier")
-            if type(multiplier) is int and multiplier > 1 and isinstance(framegen.get("model"), str):
-                # gamescope counts every presented frame, generated ones included: the game's own are a share of them.
-                values["fg_mult"] = multiplier
-                if values.get("fps") is not None:
-                    values["fg_base"] = values["fps"] / multiplier
+            if isinstance(framegen.get("model"), str):
                 details["framegen"] = {"model": framegen["model"]}
+                # An adaptive multiplier isn't published: the model is named, without a multiplier or base FPS.
+                if type(multiplier) is int and multiplier > 1:
+                    # gamescope counts every presented frame, generated ones included: the game's own are a share of them.
+                    values["fg_mult"] = multiplier
+                    if values.get("fps") is not None:
+                        values["fg_base"] = values["fps"] / multiplier
         if "session" in metrics:
             values["session"] = round(now - self._started)
         wanted = metrics - FRAME_METRICS - LOCAL_METRICS

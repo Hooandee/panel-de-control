@@ -1089,6 +1089,24 @@ def test_lossless4_options_are_bounded(setup, config):
         mako._options(config)
 
 
+def test_lossless4_inspection_runs_as_the_home_owner_with_a_clean_environment(setup, monkeypatch, tmp_path):
+    # LSFG 4.0 loads Proton's libvkd3d-shader from the user's Steam library: root must not load it.
+    manager, _, dll, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    seen = []
+    def run(args, **kwargs):
+        seen.append(kwargs)
+        kwargs['stdout'].write(b'{"schema_version":1,"compatible":true}')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(mako.subprocess, 'run', run)
+    monkeypatch.setattr(mako.os, 'geteuid', lambda: 0)
+    monkeypatch.setenv('LD_PRELOAD', '/root/evil.so')
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['ready'] is True
+    owner = manager.home.stat()
+    assert seen[-1]['user'] == owner.st_uid and seen[-1]['group'] == owner.st_gid and seen[-1]['extra_groups'] == []
+    assert seen[-1]['env']['HOME'] == str(manager.home) and 'LD_PRELOAD' not in seen[-1]['env']
+
+
 def test_lossless4_inspection_is_cached_per_dll(setup, monkeypatch, tmp_path):
     manager, _, dll, _ = setup
     _install_mako5(manager, monkeypatch, tmp_path)

@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from controllers.detect import resolve_bin
+from controllers.detect import clean_env, resolve_bin
 from user_session import spawn_for_home, x11_displays
 
 from . import games, ownership
@@ -90,13 +90,18 @@ _CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_expo
 
 def _inspect_dll(cli, dll, home, *model):
     """`mako-cli inspect-dll --lsfg` on the user's Lossless.dll: its JSON answer, or None (logged) when it gives none.
-    Runs with the user's HOME: LSFG 4.0 finds Proton's libvkd3d-shader there, and as root reports the model missing."""
+    Runs as the owner of `home`: LSFG 4.0 loads Proton's libvkd3d-shader from the user's Steam library, which root must
+    not load, and as root it reports the model missing."""
     started = time.monotonic()
+    owner = Path(home).stat()
+    identity = {'user': owner.st_uid, 'group': owner.st_gid, 'extra_groups': []} if os.geteuid() == 0 else {}
+    # Nothing of the backend's own environment: no root XDG paths, no bundled libraries of the frozen loader.
+    env = {'HOME': str(home), 'PATH': clean_env().get('PATH') or '/usr/bin:/bin', 'XDG_RUNTIME_DIR': f'/run/user/{owner.st_uid}'}
     try:
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
             try:
                 subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', *model], stdout=output, stderr=errors,
-                               timeout=LSFG4_INSPECT_S, check=False, env={**os.environ, 'HOME': str(home)})
+                               timeout=LSFG4_INSPECT_S, check=False, cwd=str(home), env=env, **identity)
                 output.seek(0)
                 data = json.loads(output.read(8192))
                 if isinstance(data, dict) and type(data.get('compatible')) is bool:
@@ -266,6 +271,8 @@ class Mako:
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
         self._lsfg4_seen = (None, None, 0.0)
+        # One mako-cli inspection at a time: a poll that arrives meanwhile waits for its answer instead of starting another.
+        self._inspecting = threading.Lock()
         self._mako4_seen = (None, None, 0.0)
 
     def _display_hdr(self, fresh=False):
@@ -396,6 +403,11 @@ class Mako:
                 and all((self.prefix5 / name).is_file() and not (self.prefix5 / name).is_symlink()
                         for name in SHADER_PAYLOAD))
 
+    def has_profile(self, live):
+        """Whether any active profile belongs to this Steam or shortcut id; cheap enough for the HUD's polling."""
+        profiles = self._state()['profiles']
+        return live in profiles or any(isinstance(entry, dict) and entry.get('live') == live for entry in profiles.values())
+
     def status(self, check_lsfg4=False, check_mako4=False, owners=None):
         screen_hdr = self._display_hdr()
         with self._lock:
@@ -429,10 +441,11 @@ class Mako:
                     if not isinstance(entry, dict) or not entry.get('enabled', True) or not match(key, entry):
                         continue
                     live = entry.get('live')
-                    # Profiles from before Panel recorded `live`: a Steam game is keyed by its appid, a shortcut by its
-                    # launch identity, which `owners` maps back to the shortcut.
+                    # Profiles from before Panel recorded `live`: a Steam game or a shortcut sharing an emulator's
+                    # identity is keyed by its own 32-bit id, any other shortcut by its 64-bit launch identity, which
+                    # `owners` maps back to the shortcut.
                     if live is None:
-                        live = (owners or {}).get(key) or (key if re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0x7FFFFFFF else None)
+                        live = (owners or {}).get(key) or (key if re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0xFFFFFFFF else None)
                     if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
                         games.append(live)
                 return games[:256]
@@ -459,14 +472,15 @@ class Mako:
             return None
         cli = self.prefix / 'bin/mako-cli'
         key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True))
-        seen_key, seen, at = self._mako4_seen
-        # No answer is kept briefly too: a poll must not start another inspection while one is timing out.
-        if seen_key == key and (seen is not None or time.monotonic() - at < LSFG4_NEGATIVE_S):
-            return seen
-        data = _inspect_dll(cli, dll, self.home)
-        compatible = data['compatible'] if data else None
-        self._mako4_seen = (key, compatible, time.monotonic())
-        return compatible
+        with self._inspecting:
+            seen_key, seen, at = self._mako4_seen
+            # No answer is kept briefly too: a poll must not start another inspection while one is timing out.
+            if seen_key == key and (seen is not None or time.monotonic() - at < LSFG4_NEGATIVE_S):
+                return seen
+            data = _inspect_dll(cli, dll, self.home)
+            compatible = data['compatible'] if data else None
+            self._mako4_seen = (key, compatible, time.monotonic())
+            return compatible
 
     def _lsfg4_status(self, supported, version, dll):
         """Whether this Lossless.dll carries LSFG 4.0 for the installed MAKO 5 line (5.9+)."""
@@ -485,21 +499,22 @@ class Mako:
             return status(False, 'mako_dll_missing')
         cli = self.prefix5 / 'bin/mako-cli'
         key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True), version)
-        seen_key, seen, at = self._lsfg4_seen
-        # A negative answer is kept briefly: Steam rewrites the DLL in place while downloading Lossless Scaling 3.3, and
-        # an inspection of the half-written file must not outlive it.
-        if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
-            return dict(seen)
-        data = _inspect_dll(cli, dll, self.home, '--lsfg-model', LSFG4_MODEL)
-        if data is None:
-            result = status(False, 'mako_unchecked')
-        elif data['compatible']:
-            result = status(True, None)
-        else:
-            advice = data.get('branch_advice')
-            result = status(False, 'mako_lsfg4_unavailable', advice if isinstance(advice, str) and re.fullmatch(r'[a-z0-9._-]{1,32}', advice) else None)
-        self._lsfg4_seen = (key, dict(result), time.monotonic())
-        return result
+        with self._inspecting:
+            seen_key, seen, at = self._lsfg4_seen
+            # A negative answer is kept briefly: Steam rewrites the DLL in place while downloading Lossless Scaling 3.3,
+            # and an inspection of the half-written file must not outlive it.
+            if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
+                return dict(seen)
+            data = _inspect_dll(cli, dll, self.home, '--lsfg-model', LSFG4_MODEL)
+            if data is None:
+                result = status(False, 'mako_unchecked')
+            elif data['compatible']:
+                result = status(True, None)
+            else:
+                advice = data.get('branch_advice')
+                result = status(False, 'mako_lsfg4_unavailable', advice if isinstance(advice, str) and re.fullmatch(r'[a-z0-9._-]{1,32}', advice) else None)
+            self._lsfg4_seen = (key, dict(result), time.monotonic())
+            return result
 
     def _foreign_hdr(self):
         """Where another Mako setup turns HDR exposure on (its wrapper or the user-level launcher.conf), if anywhere."""
@@ -1191,9 +1206,11 @@ class Mako:
         requested, applied = projection(data.get('requested')), projection(data.get('applied'))
         # Lossless Scaling 4 saved, MAKO FG running: the DLL lacks LSFG 4.0 or it failed to load. MAKO 5.9 then
         # reports mako-fg as both requested and applied, keeping lsfg_model = lsfg-4.0.
+        launched = self._launched(appid, data.get('pid'), data.get('process_start_ticks'), data.get('applied'))
         profile = self._state()['profiles'].get(appid)
-        lsfg4_fallback = (isinstance(profile, dict) and profile.get('lsfg4') is True
-                          and applied.get('frame_generation_model') == 'mako-fg')
+        # What the running process launched with, when known: a profile edited since says nothing about it.
+        asked_lsfg4 = launched.get('lsfg4') is True if launched else isinstance(profile, dict) and profile.get('lsfg4') is True
+        lsfg4_fallback = asked_lsfg4 and applied.get('frame_generation_model') == 'mako-fg'
         pending = data.get('pending', {})
         spatial = data.get('spatial_scaling', {})
         scaling_active = spatial.get('active') if isinstance(spatial, dict) else None
@@ -1213,7 +1230,7 @@ class Mako:
                 'requested': requested, 'applied': applied, 'lsfg4_fallback': lsfg4_fallback,
                 'pending': {key: pending[key] for key in ('frame_generation_private', 'spatial_private', 'swapchain_recreation', 'process_restart')
                             if isinstance(pending, dict) and type(pending.get(key)) is bool},
-                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks'), data.get('applied')),
+                'launched': launched,
                 'error': 'mako_runtime_error' if data.get('error') else None}
 
     def report(self):

@@ -18,7 +18,28 @@ vi.mock("./parts", () => ({
   ListRow: ({ label, onPress, disabled }: any) => onPress ? <button onClick={onPress} disabled={disabled}>{label}</button> : <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
   focusFirstIn: vi.fn(),
 }));
-const flow = vi.hoisted(() => ({ prepareVersion: vi.fn(), moveOtherGames: vi.fn() }));
+// The switch itself is covered in losslessSwitch.test.ts: here it runs its steps through these mocks.
+const flow = vi.hoisted(() => {
+  type State = { version: string; phase: string | null } | null;
+  let state: State = null;
+  const watchers = new Set<() => void>();
+  const publish = (next: State) => { state = next; watchers.forEach((watch) => watch()); };
+  const prepareVersion = vi.fn();
+  const moveOtherGames = vi.fn();
+  return {
+    prepareVersion, moveOtherGames,
+    currentSwitch: () => state,
+    watchSwitch: (watch: () => void) => { watchers.add(watch); return () => void watchers.delete(watch); },
+    switchVersion: async (version: string, appid: string, activate: () => Promise<void>, consent: unknown) => {
+      publish({ version, phase: null });
+      try {
+        const rollback = await prepareVersion(version, appid, (phase: string) => publish({ version, phase }));
+        try { await activate(); } catch (error) { await rollback(); throw error; }
+        return await moveOtherGames(version, appid, consent);
+      } finally { publish(null); }
+    },
+  };
+});
 vi.mock("./losslessSwitch", async () => ({ ...(await vi.importActual<object>("./losslessSwitch")), ...flow }));
 const makoLeftover = vi.hoisted(() => ({ useMakoLeftover: vi.fn(), showMakoLeftover: vi.fn() }));
 vi.mock("./makoLeftover", async () => {
@@ -83,7 +104,7 @@ it("activates in one click: prepares, saves an LSFG 4.0 Mako profile, retires 3.
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
   fireEvent.click(await screen.findByRole("button", { name: "up.save:Lossless Scaling 4" }));
   await waitFor(() => expect(flow.moveOtherGames).toHaveBeenCalledWith("lsfg4", "1", null));
-  expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function), expect.any(AbortSignal));
+  expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function));
   expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3, flow: "performance" }));
   expect(api.setLsfgGame).toHaveBeenCalledWith("1", null);
   expect(props.onOptiscaler).toHaveBeenCalledWith("off", null);
@@ -156,7 +177,7 @@ it("activates Mako 4.6 Lossless in one click: the lsfg-vk branch, then this game
   fireEvent.click(await screen.findByRole("button", { name: "up.activate:Mako 4.6 Lossless" }));
   expect(await screen.findByText("up.switch.moved:1")).toBeTruthy();
   expect(order).toEqual(["prepare", "save", "move"]);
-  expect(flow.prepareVersion).toHaveBeenCalledWith("mako4", "1", expect.any(Function), expect.any(AbortSignal));
+  expect(flow.prepareVersion).toHaveBeenCalledWith("mako4", "1", expect.any(Function));
   expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 4, lsfg4: false }));
 });
 
