@@ -101,6 +101,7 @@ On SteamOS, the game page shows the Proton version tested with your game build. 
 Close the game and turn on the mod. On Decky, Panel de Control downloads compatible Steam Deck Base and GitHub packages, checks the files and installs the Steam edition. If the site needs your input, select **Download** and save the archive in Downloads without extracting it. Panel de Control detects the file and continues. You can also choose an existing archive. Turning Eclipse off restores the original files while keeping Steam updates.
 On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.
 If the system’s 7-Zip lacks RAR5 support, Panel uses `bsdtar` when available to read local mods.
+If the game was running when the Eclipse download finished, close it and select **Try again**. If the file changed, select it again.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.

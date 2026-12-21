@@ -55,6 +55,49 @@ it("offers Eclipse on a newer build and adopts its download without reinstalling
   expect(takePendingReinstall("1903340")).toBe(false);
 });
 
+it.each([false, true])("retries the same Dawnwalker download after closing the game (replaced: %s)", async replaced => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  vi.mocked(setEclipseMod).mockClear().mockRejectedValueOnce(new Error("game_running"));
+  const filename = "The_Blood_of_Dawnwalker_v1.2.0_Graphics_Opt_Mod_22.11.2026.rar";
+  const mod = { state: "off" as const, older: true, url: `https://file.steamdeckbase.org/Eclipse_Mods/${filename}` };
+  const card = <EclipseMod appid="3751260" mod={mod} disabled={false} onDetail={vi.fn()} />;
+  api.candidates = [];
+  render(card);
+  fireEvent.click(screen.getByText("up.eclipse.enable | up.eclipse.older"));
+  await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
+  cleanup();
+  const file = { filename, path: `/downloads/${filename}`, size: 145456291, modified: "1" };
+  api.candidates = [file];
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  render(card);
+  expect(screen.getByText("up.engine.gameRunning")).toBeTruthy();
+  if (replaced) api.candidates = [{ ...file, modified: "2" }];
+  await act(async () => fireEvent.click(screen.getByText("up.retry")));
+  expect(setEclipseMod).toHaveBeenCalledTimes(replaced ? 1 : 2);
+  if (replaced) expect(screen.getByText("up.userFile.choose")).toBeTruthy();
+  expect(screen.queryByText("up.retry")).toBeNull();
+});
+
+it("replaces a stale running-game warning when Eclipse rejects the archive on retry", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  vi.mocked(setEclipseMod).mockRejectedValueOnce(new Error("game_running")).mockRejectedValueOnce(new Error("mod_layout"));
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/Dawnwalker.rar" };
+  const card = <EclipseMod appid="3751260" mod={mod} disabled={false} onDetail={vi.fn()} />;
+  api.candidates = [];
+  render(card);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
+  api.candidates = [{ filename: "Dawnwalker.rar", path: "/downloads/Dawnwalker.rar", size: 145456291, modified: "1" }];
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  await act(async () => fireEvent.click(screen.getByText("up.retry")));
+  cleanup();
+  render(card);
+  expect(screen.getByText("up.eclipse.failed")).toBeTruthy();
+  expect(screen.queryByText("up.retry")).toBeNull();
+});
+
 it("selects the exact community archive even when another Eclipse download finishes first", async () => {
   vi.useFakeTimers();
   const { setEclipseMod } = await import("../api");

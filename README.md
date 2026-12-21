@@ -100,6 +100,7 @@ Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque 
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
 Si el 7-Zip del sistema no admite RAR5, Panel usa `bsdtar` cuando está disponible para leer los mods locales.
+Si el juego estaba abierto al terminar la descarga de Eclipse, ciérralo y pulsa **Reintentar**. Si el archivo cambió, vuelve a elegirlo.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8

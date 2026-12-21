@@ -51,15 +51,42 @@ export function updateImportAction(appid: string, ready: AfterImport, modRequire
 }
 
 // Steam's browser closes the QAM and unmounts the cards: how a wait failed has to outlive them.
-const failures = new Map<string, string>();
+const failures = new Map<string, { code: string; download?: Found }>();
 
-export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`) ?? null;
+export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`)?.code ?? null;
+
+export const canRetryEclipse = (appid: string) => !!failures.get(`${appid}:eclipse`)?.download;
+
+export async function retryEclipse(appid: string): Promise<GameDetail | null> {
+  const key = `${appid}:eclipse`;
+  const file = failures.get(key)?.download;
+  if (!file) return null;
+  const { candidates } = await getUpscalerModCandidates(appid);
+  if (failures.get(key)?.download !== file) return null;
+  if (!candidates.some(candidate => fileKey(candidate) === fileKey(file) && candidate.size === file.size)) {
+    failures.delete(key);
+    recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "download_changed" }, false);
+    return null;
+  }
+  recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "retry" });
+  try {
+    const detail = await changeEclipse(appid, file.path);
+    if (failures.get(key)?.download === file) failures.delete(key);
+    return detail;
+  } catch (error) {
+    const code = upscalerErrorCode(error);
+    if (failures.get(key)?.download === file) {
+      emit({ type: "failed", appid, dependency: "eclipse", code }, code === "game_running" || code === "busy" ? file : undefined);
+    }
+    throw error;
+  }
+}
 
 export const forgetWatchFailure = (appid: string, dependency: string): void => { failures.delete(`${appid}:${dependency}`); };
 
-function emit(event: UserFileWatchEvent): void {
+function emit(event: UserFileWatchEvent, download?: Found): void {
   const key = `${event.appid}:${event.dependency}`;
-  if (event.type === "failed") failures.set(key, event.code);
+  if (event.type === "failed") failures.set(key, { code: event.code, download });
   else if (event.type === "watching" || event.type === "adopted") failures.delete(key);
   // Never the file's path.
   recordUiEvent("upscalers", "file_watch", { appid: event.appid, dependency: event.dependency, event: event.type,
@@ -128,7 +155,8 @@ async function tick(): Promise<void> {
       const code = upscalerErrorCode(error);
       if (watch !== current || code === "busy") return;
       stop();
-      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path });
+      const retryable = current.dependency === "eclipse" && code === "game_running" && fresh.modified && fresh.size;
+      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path }, retryable ? fresh : undefined);
       return;
     }
     if (watch !== current) {
