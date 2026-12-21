@@ -205,9 +205,6 @@
     "set_mako_game": {
       "windows": "not_applicable"
     },
-    "dismiss_mako_notice": {
-      "windows": "not_applicable"
-    },
     "get_upscaler_mhgu_hd_candidates": {
       "windows": "pending",
       "note": "On Windows the recomp runs natively; the HD pack card is not ported yet."

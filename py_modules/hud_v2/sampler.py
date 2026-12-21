@@ -6,7 +6,9 @@ from typing import Callable
 from .frames import downsample, frame_stats
 
 FRAME_TARGETS = {"margin_30": 30, "margin_40": 40, "margin_60": 60}
-FRAME_METRICS = {"fps", "low1", "frametime", "fps_per_watt", *FRAME_TARGETS}
+# Frame generation: the multiplier in use and the game's own frames, read from what Panel configured and observed.
+FRAMEGEN_METRICS = {"fg_mult", "fg_base"}
+FRAME_METRICS = {"fps", "low1", "frametime", "fps_per_watt", *FRAME_TARGETS, *FRAMEGEN_METRICS}
 # playtime is Steam's own count: the frontend adds it to the session the sampler reports.
 LOCAL_METRICS = {"clock", "date", "session", "playtime"}
 HISTORY_S = 10.0
@@ -27,10 +29,12 @@ class HudSampler:
         app_id: Callable[[], int | None],
         read_sensors: Callable[[set[str]], dict],
         clock: Callable[[], float] = time.monotonic,
+        read_framegen: Callable[[int], dict | None] | None = None,
     ):
         self._perf = perf
         self._app_id = app_id
         self._read_sensors = read_sensors
+        self._read_framegen = read_framegen
         self._clock = clock
         self._frames: deque[tuple[float, float]] = deque()
         self._after = float("-inf")
@@ -73,12 +77,23 @@ class HudSampler:
             if stats["frametime_ms"] is not None:
                 for metric in metrics & FRAME_TARGETS.keys():
                     values[metric] = 1000 / FRAME_TARGETS[metric] - stats["frametime_ms"]
+        details = {}
+        if live and metrics & FRAMEGEN_METRICS and self._read_framegen is not None:
+            framegen = self._read_framegen(app) or {}
+            multiplier = framegen.get("multiplier")
+            if isinstance(framegen.get("model"), str):
+                details["framegen"] = {"model": framegen["model"]}
+                # An adaptive multiplier isn't published: the model is named, without a multiplier or base FPS.
+                if type(multiplier) is int and multiplier > 1:
+                    # gamescope counts every presented frame, generated ones included: the game's own are a share of them.
+                    values["fg_mult"] = multiplier
+                    if values.get("fps") is not None:
+                        values["fg_base"] = values["fps"] / multiplier
         if "session" in metrics:
             values["session"] = round(now - self._started)
         wanted = metrics - FRAME_METRICS - LOCAL_METRICS
         if "fps_per_watt" in metrics:
             wanted.add("battery_power")
-        details = {}
         if wanted:
             read = self._read_sensors(wanted) or {}
             values.update({metric: read.get(metric) for metric in wanted})

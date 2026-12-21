@@ -1,7 +1,7 @@
 /** Mirrors shared/contracts/hud: py_modules/hud_v2/model.py normalizes every saved design. */
 export const METRICS = [
   "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "battery_temp", "tdp", "power",
-  "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime",
+  "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime", "fg_mult", "fg_base",
 ] as const;
 export type MetricId = (typeof METRICS)[number];
 
@@ -110,6 +110,8 @@ export interface HudSnapshot {
   at: number;
   appid: number | null;
   batteryDetail?: { status: string | null; seconds: number | null };
+  /** The frame generator running in the game, when one does: names the multiplier piece. */
+  framegen?: { model: string };
   values: Partial<Record<MetricId, number | null>>;
   series: { frametime: number[]; fps: number[] };
   sources: { fps: "gamescope" | "missing" };

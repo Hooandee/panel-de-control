@@ -178,3 +178,13 @@ it.each(["prepared", "loaded"] as const)("shows HelixSR-FG as %s without claimin
     .toContain(stage === "loaded" ? "up.overlay.fgLoaded" : "up.overlay.fgPrepared");
   expect(screen.queryByText("up.overlay.generating")).toBeNull();
 });
+
+it("names Lossless Scaling 4 when Mako runs LSFG 4.0, and Mako after a fallback to MAKO FG", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoFgName: "Lossless Scaling 4", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
+  const { rerender } = render(<InGameBadge />);
+  expect(screen.getByText("Lossless Scaling 4 ×2")).toBeTruthy();
+  expect(screen.queryByText("Mako 5.9 ×2")).toBeNull();
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
+  rerender(<InGameBadge />);
+  expect(screen.getByText("Mako 5.9 ×2")).toBeTruthy();
+});

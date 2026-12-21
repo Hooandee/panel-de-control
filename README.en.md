@@ -105,6 +105,8 @@ version when OptiScaler logs its initialization or confirms that the DX12 driver
 If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (INT8), FSR4-i8-2
 (RDNA2 INT8), FSR4L-i8 (INT8 Lite), or FSR3.
 In compatible DirectX 12 games with DLSS Frame Generation, you can choose HelixSR-FG ×2 alongside Apex ANR. Enable DLSS Frame Generation in the game.
+
+On x86-64 Linux you can choose Mako 5.9, **Lossless Scaling 4** (the LSFG 4 model through Mako 5.9 with your copy of Lossless Scaling), Mako 4.6 Lossless or Lossless Scaling 3.1. Steam installs one Lossless Scaling version at a time: Panel sets the one each option needs, waits for the download and moves along the games that depended on the other version. Mako 5.9 uses its own model and doesn't depend on Lossless Scaling. The HUD can show the generator, its multiplier and the game's base FPS.
 [OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 On Linux, supported profiles with a Vulkan game plan offer Native Vulkan in Advanced. This
 experimental option uses the available Vulkan driver. Turn it off to restore the D3D12 bridge.
