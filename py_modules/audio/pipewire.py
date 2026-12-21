@@ -1172,19 +1172,21 @@ class PipeWireEq:
             return False
         return True
 
-    def _restore_downstream(self, downstream):
-        values = self._current_layout(downstream, self._downstream_volumes.get(downstream))
-        muted = self._downstream_mutes.get(downstream)
-        if values and not self._set_sink_volume_confirmed(downstream, *values):
-            return False
-        if isinstance(muted, bool) and not self._set_sink_mute_confirmed(
-            downstream,
-            muted,
-        ):
-            return False
+    def _restore_snapshot(self, downstream, values, muted):
+        # A reconnected profile owns both its levels and its mute setting.
+        if not values or len(self._current_layout(downstream, values)) == len(values):
+            if values and not self._set_sink_volume_confirmed(downstream, *values):
+                return False
+            if isinstance(muted, bool) and not self._set_sink_mute_confirmed(downstream, muted):
+                return False
         self._downstream_volumes.pop(downstream, None)
         self._downstream_mutes.pop(downstream, None)
         return bool(values) or isinstance(muted, bool)
+
+    def _restore_downstream(self, downstream):
+        return self._restore_snapshot(
+            downstream, self._downstream_volumes.get(downstream), self._downstream_mutes.get(downstream),
+        )
 
     def _restore_previous_route_state(self, state, downstream):
         if state is None or state["sink"] == downstream:
@@ -1200,16 +1202,7 @@ class PipeWireEq:
                     "muted": state["physical_muted"],
                 })
             return True
-        if not self._set_sink_volume_confirmed(
-            previous,
-            *self._current_layout(previous, state["physical_volumes"]),
-        ):
-            return False
-        if not self._set_sink_mute_confirmed(previous, state["physical_muted"]):
-            return False
-        self._downstream_volumes.pop(previous, None)
-        self._downstream_mutes.pop(previous, None)
-        return True
+        return self._restore_snapshot(previous, state["physical_volumes"], state["physical_muted"])
 
     def _restore_pending_routes(self, names):
         remaining = []
@@ -1217,13 +1210,8 @@ class PipeWireEq:
             if item["sink"] not in names:
                 remaining.append(item)
                 continue
-            if not self._set_sink_volume_confirmed(
-                item["sink"],
-                *self._current_layout(item["sink"], item["volumes"]),
-            ) or not self._set_sink_mute_confirmed(item["sink"], item["muted"]):
+            if not self._restore_snapshot(item["sink"], item["volumes"], item["muted"]):
                 return False
-            self._downstream_volumes.pop(item["sink"], None)
-            self._downstream_mutes.pop(item["sink"], None)
         self._pending_restores = remaining
         return True
 
@@ -2116,8 +2104,8 @@ class PipeWireEq:
                     "teardown_downstream_missing",
                     downstream,
                 )
-            if not transferred_default:
-                volumes = tuple(state["physical_volumes"])
+            volumes = tuple(state["physical_volumes"])
+            if not transferred_default and len(self._current_layout(downstream, volumes)) == len(volumes):
                 muted = state["physical_muted"]
                 state = self._prepare_release_state(
                     state, downstream, _master_volume(volumes), muted, had_conf, restore_original=True,

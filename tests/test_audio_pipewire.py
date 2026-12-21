@@ -3408,6 +3408,7 @@ def test_surround_profile_can_switch_to_stereo_under_the_same_name(tmp_path, han
 
     eq._runner = stereo
     if handoff != "pin":
+        fake._mutes[sink] = True
         state = eq._route_state()
         if handoff == "replug":
             fake._sinks = "2\tother\tPipeWire\t...\tRUNNING\n"
@@ -3418,6 +3419,7 @@ def test_surround_profile_can_switch_to_stereo_under_the_same_name(tmp_path, han
         else:
             assert eq._restore_previous_route_state(state, "other")
         assert eq._sink_volume_pcts(sink) == ("70%", "70%")
+        assert fake._mutes[sink] is True
         return
     assert eq._pin_downstream(sink, 0)
     assert eq._sink_volume_pcts(sink) == ("100%", "100%")
