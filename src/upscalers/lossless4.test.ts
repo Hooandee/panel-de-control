@@ -246,3 +246,26 @@ it("moves Mako 4.6 Lossless games to Lossless Scaling 4 and back, keeping multip
   await expect(moveGamesToMako4({ ...mako("5.9.0"), lsfg4_games: ["40"] }, "1", null)).resolves.toEqual({ moved: 1, failed: 0 });
   expect(profiles.saveMakoProfile).toHaveBeenLastCalledWith("40", 40, expect.objectContaining({ engine: 4, lsfg4: false, multiplier: 3, flow: "quality" }), false, { consent: null });
 });
+
+it("goes ahead with Lossless Scaling 4 when the DLL check keeps giving no answer", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  api.getMakoStatus.mockResolvedValue(mako("5.9.0", { ready: false, reason: "mako_unchecked", branch_advice: null }));
+  const done = prepareLossless4("1", () => {});
+  await vi.advanceTimersByTimeAsync(25_000);
+  await expect(done).resolves.toMatchObject({ status: { v5: { lsfg4: { reason: "mako_unchecked" } } } });
+});
+
+it("does not block a Mako 4.6 user already on lsfg-vk when its DLL check gives no answer", async () => {
+  api.getMakoStatus.mockResolvedValue({ ...mako("5.9.0"), installed: true, dll_compatible: null });
+  await expect(prepareMako4("1", () => {})).resolves.toMatchObject({ status: { dll_compatible: null } });
+  expect(api.getMakoStatus).toHaveBeenCalledWith("1", "mako4");
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+});
+
+it("puts the branch back when the switch is cancelled after Steam was asked", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  branch.switchLosslessBranch.mockRejectedValueOnce(new Error("lsfg_branch_cancelled")).mockResolvedValue({ selected: "public", available: true, supported: true });
+  api.getMakoStatus.mockResolvedValue({ ...mako("5.9.0"), installed: true, dll_compatible: false });
+  await expect(prepareMako4("1", () => {})).rejects.toThrow("lsfg_branch_cancelled");
+  expect(branch.switchLosslessBranch).toHaveBeenLastCalledWith(15000, undefined, "public");
+});

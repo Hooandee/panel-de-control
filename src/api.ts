@@ -1631,7 +1631,8 @@ export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; lsfg4?: boolea
 export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; notice_dismissed?: boolean; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null; lsfg4?: Lossless4Readiness }; profiles: Record<string, MakoProfile>; lsfg4_games?: string[]; mako4_games?: string[]; /** Mako 4.6 can still read LSFG 3.1 from the installed Lossless.dll; only when asked for. */ dll_compatible?: boolean | null }
 /** Whether the user's Lossless.dll carries LSFG 4.0 for the installed MAKO 5 line; only filled when asked for. */
 export interface Lossless4Readiness { ready: boolean; reason: "mako_arch" | "mako_not_installed" | "mako_update" | "mako_dll_missing" | "mako_lsfg4_unavailable" | "mako_unchecked" | null; branch_advice: string | null }
-export const getMakoStatus = callable<[appid?: string, lsfg4?: boolean], MakoStatus>("get_mako_status");
+/** `check` inspects Lossless.dll for one line: true or "lsfg4" for LSFG 4.0 on Mako 5, "mako4" for Mako 4.6. */
+export const getMakoStatus = callable<[appid?: string, check?: boolean | "lsfg4" | "mako4"], MakoStatus>("get_mako_status");
 export const installMako = callable<[line?: 4 | 5], MakoStatus>("install_mako");
 export const dismissMakoNotice = callable<[], MakoStatus>("dismiss_mako_notice");
 interface MakoLaunch { env: Record<string, string>; wrappers: string[] }

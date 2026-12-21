@@ -1796,8 +1796,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         _upscalers_journal("INFO", "lsfg_game", appid=str(appid), profile=result.get("profile"))
         return result
 
-    async def get_mako_status(self, appid: str | None = None, lsfg4: bool = False) -> dict:
-        return await self._upscalers_call("mako_status", str(appid) if appid is not None else None, lsfg4 is True)
+    async def get_mako_status(self, appid: str | None = None, check: bool | str = False) -> dict:
+        return await self._upscalers_call("mako_status", str(appid) if appid is not None else None,
+                                          check if check is True or check in ("lsfg4", "mako4") else False)
 
     async def install_mako(self, line: int = 4) -> dict:
         return await self._upscalers_call("mako5_install" if line == 5 else "mako_install")

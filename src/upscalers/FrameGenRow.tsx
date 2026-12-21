@@ -382,8 +382,10 @@ export const FrameGenRow: FC<{
     if (otherLossless4) reportMigration(await moveGamesToLossless3(mako, ready, appid, consent), "up.lsfg4.moved3");
   };
 
-  const reportMigration = ({ moved, failed }: Migration, movedKey = "up.lsfg4.moved") => {
+  const reportMigration = ({ moved, failed, skipped }: Migration, movedKey = "up.lsfg4.moved") => {
     if (failed) setMessage({ key: "up.lsfg4.someFailed", params: { count: String(failed) } });
+    // A game that isn't installed keeps the other version: say so, or it would run without generation once reinstalled.
+    else if (skipped) setMessage({ key: "up.lsfg4.skipped", params: { count: String(skipped) } });
     else if (moved) setMessage({ key: movedKey, params: { count: String(moved) } });
   };
 

@@ -232,3 +232,15 @@ it("takes over another plugin's Mako setup with Lossless Scaling 4, not Mako 5",
   expect(order.slice(0, 3)).toEqual(["prepare", "clear", "save"]);
   expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true }));
 });
+
+it("says when games that aren't installed kept the other version", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako({ lsfg4_games: ["20", "30"] }));
+  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/mako-launch"], profile: { engine: 4 } });
+  flow.prepareMako4.mockResolvedValue({ status: mako(), rollback: async () => {} });
+  flow.moveGamesToMako4.mockResolvedValue({ moved: 1, failed: 0, skipped: 1 });
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Mako 4.6 Lossless" }));
+  expect(await screen.findByText("up.lsfg4.skipped:1")).toBeTruthy();
+});

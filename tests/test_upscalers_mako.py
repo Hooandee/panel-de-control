@@ -1059,6 +1059,10 @@ def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypa
         return SimpleNamespace(returncode=0)
     monkeypatch.setattr(mako.subprocess, 'run', run)
     assert manager.status(check_lsfg4=True)['v5']['lsfg4']['reason'] == 'mako_unchecked'
+    inspections = []
+    monkeypatch.setattr(mako.subprocess, 'run', lambda args, **kwargs: inspections.append(args) or run(args, **kwargs))
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['reason'] == 'mako_unchecked'
+    assert not inspections  # a poll right after a check with no answer does not start another one
     config = Path(manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})['env']['MAKO_CONFIG']).read_text()
     assert 'lsfg_model = "lsfg-4.0"' in config
 
@@ -1154,12 +1158,12 @@ def test_mako4_reports_a_lossless_dll_it_can_no_longer_read(setup, monkeypatch):
         return SimpleNamespace(returncode=1)
     monkeypatch.setattr(mako.subprocess, 'run', run)
     assert 'dll_compatible' not in manager.status()
-    assert manager.status(check_lsfg4=True)['dll_compatible'] is False
-    assert manager.status(check_lsfg4=True)['dll_compatible'] is False
+    assert manager.status(check_mako4=True)['dll_compatible'] is False
+    assert manager.status(check_mako4=True)['dll_compatible'] is False
     mako4 = [call for call in calls if str(manager.prefix) in call[0][0]]
     assert len(mako4) == 1 and mako4[0][0][1:] == ['inspect-dll', '--dll', str(dll), '--lsfg'] and mako4[0][1] == str(manager.home)
     dll.unlink()
-    assert manager.status(check_lsfg4=True)['dll_compatible'] is None
+    assert manager.status(check_mako4=True)['dll_compatible'] is None
 
 
 def test_lossless4_edits_keep_working_when_steam_reverted_the_branch(setup, monkeypatch, tmp_path):

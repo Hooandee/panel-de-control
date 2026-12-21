@@ -361,6 +361,7 @@ export const ptBR: Record<string, string> = {
   "up.lsfg4.moved3": "O Lossless Scaling 3.1 voltou a ficar ativo em {count} dos seus jogos.",
   "up.lsfg4.movedMako4": "O Mako 4.6 Lossless também está ativo em {count} dos seus jogos.",
   "up.lsfg4.someFailed": "Não foi possível mudar a versão em {count} dos seus jogos.",
+  "up.lsfg4.skipped": "{count} dos seus jogos não estão instalados e não foram trocados: escolha a geração ao reinstalá-los.",
   "up.lsfg4.fallback": "O LSFG 4 não iniciou: o Mako usa o próprio modelo. Atualize o Lossless Scaling.",
   "up.fg.hint.anr": "O Panel coloca o jogo no OptiScaler 10 (com FSR 4.1.2 se precisar) e adiciona o ANR. Depois ative-a no jogo como DLSS Frame Generation.",
   "up.fg.hint.anrGame": "Ative-a nas configurações gráficas do jogo como DLSS Frame Generation.",

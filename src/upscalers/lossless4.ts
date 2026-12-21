@@ -20,6 +20,9 @@ export type Lossless4Phase = "branch" | "engine" | "download" | "migrate" | "bra
 const LSFG4_MIN = [5, 9, 0];
 const WAIT_MS = 10 * 60_000;
 const POLL_MS = 3000;
+// A DLL check that keeps giving no answer this long (a busy machine past mako-cli's timeout) proves nothing either way:
+// the activation goes ahead and MAKO reports its own fallback if the model does not load.
+const NO_ANSWER_MS = 20_000;
 const FLOWS = { quality: 1, balanced: 0.75, performance: 0.5, fastest: 0.25 } as const;
 
 export const isNonSteamId = (appid: string) => Number(appid) > 0x7fffffff;
@@ -94,7 +97,8 @@ export async function prepareLossless4(appid: string, onPhase: (phase: Lossless4
   try {
     const started = Date.now();
     let queued = false;
-    while (!status.v5?.lsfg4?.ready) {
+    const silent = silence();
+    while (!status.v5?.lsfg4?.ready && !silent(status.v5?.lsfg4?.reason === "mako_unchecked")) {
       aborted(signal);
       if (Date.now() - started > WAIT_MS) {
         recordUiEvent("upscalers", "lsfg4_wait", { reason: status.v5?.lsfg4?.reason ?? null, advice: status.v5?.lsfg4?.branch_advice ?? null }, false);
@@ -128,15 +132,31 @@ export async function prepareLossless3(onPhase: (phase: Lossless4Phase) => void,
  * 3.1, with Mako 4.6 installed first so a failed install leaves the branch alone.
  */
 export async function prepareMako4(appid: string, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<Prepared<MakoStatus>> {
-  let status = await getMakoStatus(appid, true);
+  let status = await getMakoStatus(appid, "mako4");
   if (!status.supported) throw new Error("mako_arch");
   if (!status.installed) {
     onPhase("engine");
     await installMako(4);
-    status = await getMakoStatus(appid, true);
+    status = await getMakoStatus(appid, "mako4");
   }
   if (status.dll_compatible === true) return { status, rollback: async () => {} };
-  return prepareLsfgVkBranch(() => getMakoStatus(appid, true), (next) => next.dll_compatible === true, onPhase, signal);
+  // No answer on the branch Mako 4.6 needs is not a reason to block someone whose Mako 4.6 already worked.
+  if (status.dll_compatible == null) {
+    const branch = await readLosslessBranch(1500, signal);
+    if (!branch.supported || isLosslessBranch(branch.selected, "lsfg-vk")) return { status, rollback: async () => {} };
+  }
+  const silent = silence();
+  return prepareLsfgVkBranch(() => getMakoStatus(appid, "mako4"), (next) => next.dll_compatible === true || silent(next.dll_compatible == null), onPhase, signal);
+}
+
+/** True once `noAnswer` has held for NO_ANSWER_MS in a row. */
+function silence(): (noAnswer: boolean) => boolean {
+  let since: number | null = null;
+  return (noAnswer) => {
+    if (!noAnswer) { since = null; return false; }
+    since ??= Date.now();
+    return Date.now() - since >= NO_ANSWER_MS;
+  };
 }
 
 async function prepareLsfgVkBranch<T>(read: () => Promise<T>, done: (status: T) => boolean, onPhase: (phase: Lossless4Phase) => void, signal?: AbortSignal): Promise<Prepared<T>> {
@@ -177,12 +197,19 @@ async function joinBranch(target: LosslessBranch, phase: Lossless4Phase, onPhase
   if (gameRunning()) throw new Error("lsfg4_game_running");
   const previous: LosslessBranch | null = isLosslessBranch(branch.selected, "lsfg-vk") ? "lsfg-vk" : isLosslessBranch(branch.selected, "public") ? "public" : null;
   onPhase(phase);
-  await switchLosslessBranch(15000, signal, target);
-  return async () => {
+  const rollback = async () => {
     if (!previous) return;
     try { await switchLosslessBranch(15000, undefined, previous); } catch { /* Steam reverts a branch joined offline by itself. */ }
     recordUiEvent("upscalers", "lsfg4_branch_restored", { branch: previous });
   };
+  try {
+    await switchLosslessBranch(15000, signal, target);
+  } catch (error) {
+    // Cancelled or timed out after Steam was asked: it may already be on the new branch with no game switched.
+    await rollback();
+    throw error;
+  }
+  return rollback;
 }
 
 async function pause(signal?: AbortSignal) {

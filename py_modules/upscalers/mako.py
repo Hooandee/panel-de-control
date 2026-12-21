@@ -242,7 +242,7 @@ class Mako:
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
         self._lsfg4_seen = (None, None, 0.0)
-        self._mako4_seen = (None, None)
+        self._mako4_seen = (None, None, 0.0)
 
     def _display_hdr(self, fresh=False):
         at, value = self._hdr_seen
@@ -372,7 +372,7 @@ class Mako:
                 and all((self.prefix5 / name).is_file() and not (self.prefix5 / name).is_symlink()
                         for name in SHADER_PAYLOAD))
 
-    def status(self, check_lsfg4=False):
+    def status(self, check_lsfg4=False, check_mako4=False):
         screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
@@ -405,7 +405,8 @@ class Mako:
                     if not isinstance(entry, dict) or not entry.get('enabled', True) or not match(key, entry):
                         continue
                     live = entry.get('live')
-                    # Profiles from before Panel recorded `live` are keyed by the Steam appid itself.
+                    # Profiles from before Panel recorded `live` are keyed by the Steam appid itself. Shortcuts and shared
+                    # launch identities are keyed above 0x7FFFFFFF, so they never take this path.
                     if live is None and re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0x7FFFFFFF:
                         live = key
                     if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
@@ -420,9 +421,11 @@ class Mako:
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                       'profiles': profiles, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
+        # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build. Each
+        # flow asks only for the line it activates, so a poll never pays for both inspections.
         if check_lsfg4:
-            # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build.
             v5['lsfg4'] = self._lsfg4_status(supported, v5['version'], dll)
+        if check_mako4:
             result['dll_compatible'] = self._mako4_dll_status(supported and installed, dll)
         return result
 
@@ -433,20 +436,20 @@ class Mako:
             return None
         cli = self.prefix / 'bin/mako-cli'
         key = (str(dll), json.dumps(self._signature(dll), sort_keys=True), json.dumps(self._signature(cli), sort_keys=True))
-        seen_key, seen = self._mako4_seen
-        if seen_key == key:
+        seen_key, seen, at = self._mako4_seen
+        # No answer is kept briefly too: a poll must not start another inspection while one is timing out.
+        if seen_key == key and (seen is not None or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return seen
         try:
             with tempfile.TemporaryFile() as output:
                 subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg'], stdout=output, stderr=subprocess.DEVNULL,
-                               timeout=15, check=False, env={**os.environ, 'HOME': str(self.home)})
+                               timeout=LSFG4_INSPECT_S, check=False, env={**os.environ, 'HOME': str(self.home)})
                 output.seek(0)
                 data = json.loads(output.read(8192))
+            compatible = data.get('compatible') if isinstance(data, dict) and type(data.get('compatible')) is bool else None
         except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
-            return None
-        compatible = data.get('compatible') if isinstance(data, dict) and type(data.get('compatible')) is bool else None
-        if compatible is not None:
-            self._mako4_seen = (key, compatible)
+            compatible = None
+        self._mako4_seen = (key, compatible, time.monotonic())
         return compatible
 
     def _lsfg4_status(self, supported, version, dll):
@@ -472,8 +475,7 @@ class Mako:
         if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return dict(seen)
         result = self._inspect_lsfg4(dll, cli, self.home)
-        if result['reason'] != 'mako_unchecked':
-            self._lsfg4_seen = (key, dict(result), time.monotonic())
+        self._lsfg4_seen = (key, dict(result), time.monotonic())
         return result
 
     @staticmethod
