@@ -122,12 +122,13 @@ describe("previewRows", () => {
   });
 
   it("tints the fps value with its own (solid) colour, not text colour", () => {
-    const [row] = previewRows({
+    const [row, avg] = previewRows({
       ...DEFAULT_MODEL,
-      items: metrics("fps"),
-      colors: { ...DEFAULT_MODEL.colors, fps: "abcdef", text: "111111" },
+      items: metrics("fps", "fps_metrics"),
+      colors: { ...DEFAULT_MODEL.colors, fps: "abcdef", fpsLabel: "ff00ff", text: "111111" },
     });
-    if (row.kind === "line") expect(row.valueColor).toBe("#abcdef");
+    expect(row).toMatchObject({ kind: "line", labelColor: "#ff00ff", valueColor: "#abcdef" });
+    expect(avg).toMatchObject({ kind: "line", labelColor: "#ff00ff", valueColor: "#111111" });
   });
 
   it("tints frametime with frametime colour and other values with text colour", () => {

@@ -76,7 +76,8 @@ Panel warns you and lets you clear the saved preference.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
-screenshots. For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
+screenshots. In MangoHud you can choose separate colors for the FPS label and its value.
+For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
 **Add → Temperatures**. Each temperature depends on the sensors your device exposes and can be
 shown without a load or charge percentage. **Battery life** shows charge, estimated runtime and
 battery power. **Session** shows the clock, current session duration and total playtime. The compact

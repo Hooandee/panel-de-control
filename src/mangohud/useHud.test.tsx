@@ -23,6 +23,8 @@ import {
 import { syncSteamOverlayForGame } from "./hudGameSync";
 import { DEFAULT_MODEL, HudState } from "./model";
 import { useHud, useHudValues } from "./useHud";
+import { setUiEventSink } from "../system/uiEvents";
+import { startProductAnalytics, type ProductEvent } from "../system/productAnalytics";
 
 const state = (
   model = DEFAULT_MODEL,
@@ -87,6 +89,27 @@ describe("useHud coordination", () => {
     expect(setHudConfig).toHaveBeenCalledTimes(1);
     expect(setHudConfig).toHaveBeenCalledWith(latest, "global", null, null);
     expect(result.current.state?.model).toEqual(latest);
+  });
+
+  it("reports a collapsed FPS palette once without disclosing colours", async () => {
+    const sent: ProductEvent[] = [];
+    const journal = vi.fn();
+    setUiEventSink(journal);
+    const stop = startProductAnalytics(async () => true, async batch => { sent.push(...batch); return "queued"; });
+    try {
+      const { result } = await renderHud();
+      vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+      for (const fpsLabel of ["ff00aa", "ff00ff"]) {
+        act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel } }));
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(18000); });
+      expect(journal).toHaveBeenCalledExactlyOnceWith("hud", "fps_colors_readback",
+        JSON.stringify({ requested_split: true, returned_split: false, apply_status: "disabled" }), false);
+      expect(sent.map(([name, value]) => [name, value])).toEqual([["operation_failed", "hud:fps_colors_readback"]]);
+    } finally {
+      stop();
+      setUiEventSink(null);
+    }
   });
 
   it("keeps one request in flight and replaces the queued model with the latest edit", async () => {

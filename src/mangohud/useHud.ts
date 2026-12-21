@@ -12,6 +12,8 @@ import {
   setHudFollowGlobal,
 } from "../api";
 import { useMountedRef } from "../hooks/useMountedRef";
+import { analyticsConsent } from "../system/productAnalytics";
+import { recordUiEvent } from "../system/uiEvents";
 import { RunningGame, useRunningGame } from "../tdp/useRunningGame";
 import { useScopeSync } from "../useScopeSync";
 import { noteHudScope, syncSteamOverlayForGame } from "./hudGameSync";
@@ -123,6 +125,7 @@ export function useHud(): HudController {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const mounted = useMountedRef();
   const stateRef = useRef<HudState | null>(null);
+  const savedColors = useRef<HudModel["colors"] | null>(null);
   const modelRef = useRef<HudModel | null>(null);
   const dirtyRef = useRef(false);
   const pendingRef = useRef(0);
@@ -143,6 +146,7 @@ export function useHud(): HudController {
   const controlSignatureRef = useRef<string | null>(null);
 
   const accept = (remote: HudState) => {
+    savedColors.current = remote.model.colors;
     const signature = hudControlSignature(remote);
     stateRef.current = remote;
     modelRef.current = remote.model;
@@ -251,16 +255,35 @@ export function useHud(): HudController {
       clearSaveFeedback();
       setSaveStatus("saving");
     }
+    const previous = savedColors.current;
+    const { fps, fpsLabel } = model.colors;
+    const checkFps = previous && (previous.fps !== fps || previous.fpsLabel !== fpsLabel);
+    const consent = analyticsConsent();
     const request = setHudConfig(model, target.scope, target.appid, target.context);
     void withHudTimeout(request)
       .then((remote) => {
         if (!mounted.current || revision !== revisionRef.current) return;
+        if (checkFps) {
+          const actual = remote.model.colors;
+          const matched = actual.fps === fps && actual.fpsLabel === fpsLabel;
+          recordUiEvent("hud", "fps_colors_readback", {
+            requested_split: fps !== fpsLabel,
+            returned_split: actual.fps !== actual.fpsLabel,
+            apply_status: remote.applyStatus,
+          }, matched && !isApplyError(remote.applyStatus) && remote.applyStatus !== "unavailable", consent);
+        }
         accept(remote);
         setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
         if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
       })
-      .catch(() => {
+      .catch((error) => {
         if (!mounted.current) return;
+        if (checkFps && revision === revisionRef.current) {
+          recordUiEvent("hud", "fps_colors_readback", {
+            requested_split: fps !== fpsLabel,
+            apply_status: error instanceof HudRpcTimeout ? "timeout" : "rejected",
+          }, false, consent);
+        }
         setSaveStatus("error");
       });
     void request

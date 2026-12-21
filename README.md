@@ -74,7 +74,8 @@ Panel te avisa y permite borrar la preferencia guardada.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
-capturas de Steam. Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
+capturas de Steam. En MangoHud puedes elegir por separado el color de la etiqueta «FPS» y el de la cifra.
+Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
 en **Añadir → Temperaturas**. Cada temperatura depende del sensor de tu dispositivo y se puede
 mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
