@@ -426,6 +426,7 @@ export const ptBR: Record<string, string> = {
   "up.mode.dll": "Modo DLL",
   "up.mode.noDll": "Este jogo não tem uma DLL FSR substituível.",
   "up.activate": "Ativar {name}",
+  "up.reactivate": "Reativar {name}",
   "up.activating": "Ativando…",
   "up.engine.checking": "Buscando atualizações…",
   "up.engine.updating": "Atualizando…",

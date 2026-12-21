@@ -217,7 +217,7 @@ it("a game saved for the branch Steam no longer has isn't shown as active: activ
   api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
   render(<FrameGenRow {...props} />);
   await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg"));
-  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
+  fireEvent.click(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 3.1" }));
   await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg3", "1", expect.any(Function)));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.5 })));
 });
@@ -228,7 +228,7 @@ it("the same for Lossless Scaling 4 saved while Steam is on lsfg-vk", async () =
   api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
   api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/mako-launch"], profile: active });
   render(<FrameGenRow {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 4" }));
+  fireEvent.click(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 4" }));
   await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
   expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3 }));
 });

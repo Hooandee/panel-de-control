@@ -474,7 +474,8 @@ export const FrameGenRow: FC<{
     }
   }, !selectedActive && current !== "off");
 
-  const action = lsfgNeedsRepair ? "up.repair" : selectedActive || current === "off" ? "up.deactivate" : !offBranch && (installedRoute || profile || makoProfile) ? "up.save" : "up.activate";
+  // Saved for the other branch: it was on until another game moved Steam's branch, so it's turned back on.
+  const action = lsfgNeedsRepair ? "up.repair" : offBranch ? "up.reactivate" : selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate";
   const startEngine: 4 | 5 = isMako ? makoEngine : mako?.v5?.installed ? 5 : 4;
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;

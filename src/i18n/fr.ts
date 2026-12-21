@@ -426,6 +426,7 @@ export const fr: Record<string, string> = {
   "up.mode.dll": "Mode DLL",
   "up.mode.noDll": "Ce jeu ne possède pas de DLL FSR remplaçable.",
   "up.activate": "Activer {name}",
+  "up.reactivate": "Réactiver {name}",
   "up.activating": "Activation…",
   "up.engine.checking": "Recherche de mises à jour…",
   "up.engine.updating": "Mise à jour…",
