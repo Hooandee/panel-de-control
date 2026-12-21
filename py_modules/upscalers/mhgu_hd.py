@@ -1,0 +1,272 @@
+"""PixelCover's MHGU HD Pixel Pack 4.0 as a mod of MHGU Recomp.
+
+The pack ships as an Inno Setup installer inside a ZIP on MediaFire, which only hands it to a browser: the user
+downloads it, Panel finds it in Downloads and never runs it. Inno Setup keeps each file in its own LZMA2 chunk, and
+`mhgu_hd_pack.json` (built by scripts/build-mhgu-hd-index.py) records where the chunks of the textures and of the
+HD UI for Xbox buttons start. Panel reads the installer once, front to back, straight out of the ZIP, writes those
+files into the port's `mods/HDPixelPack/romfs` and keeps them only if the whole installer has the expected SHA-256.
+"""
+
+import functools
+import hashlib
+import json
+import lzma
+import os
+import shutil
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+from json_store import atomic_json_save
+
+from . import games, ownership
+
+PAGE = "https://www.mediafire.com/file/kq4f9pvzyjzues7/MHGU_HD_Pixel_Pack_4.0_Installer.zip/file"
+ZIP_SIZE = 1835225164
+INDEX = Path(__file__).with_name("mhgu_hd_pack.json")
+MODS = "mods"
+FOLDER = "HDPixelPack"
+LOAD_ORDER = "load_order.txt"
+RECEIPT = ".panel-de-control-hd.json"
+LOG = "log.txt"
+MAGIC = b"zlb\x1a"
+BLOCK = 1 << 20
+# Room for the pack plus the port's own log and caches.
+MARGIN = 256 * 1024 * 1024
+
+
+class PackError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@functools.lru_cache(maxsize=1)
+def _index() -> dict:
+    return json.loads(INDEX.read_text())
+
+
+def _sizes() -> tuple[int, int]:
+    index = _index()
+    return index["installer"]["size"], sum(entry[3] for entry in index["files"])
+
+
+def candidates(folders, limit: int = 4) -> list[dict]:
+    """The pack's ZIP or its installer among the downloads, newest first, told apart by their exact size."""
+    installer_size = _index()["installer"]["size"]
+    found = []
+    for folder in folders:
+        try:
+            for entry in os.scandir(folder):
+                name = entry.name.lower()
+                if not entry.is_file(follow_symlinks=False) or not name.endswith((".zip", ".exe")):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if info.st_size == (ZIP_SIZE if name.endswith(".zip") else installer_size):
+                    found.append((info.st_mtime_ns, entry.path, info.st_size))
+        except OSError:
+            continue
+    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime)}
+            for mtime, path, size in sorted(found, reverse=True)[:limit]]
+
+
+def _check_paths(root: Path) -> None:
+    """Panel writes here as root: every path it touches must be a real entry of the port's own folder."""
+    real = os.path.realpath(root)
+    mods = root / MODS
+    for path in (mods, mods / FOLDER, mods / LOAD_ORDER, mods / RECEIPT):
+        if path.is_symlink() or os.path.commonpath([real, os.path.realpath(path)]) != real:
+            raise PackError("foreign")
+
+
+def _receipt(root: Path) -> dict | None:
+    try:
+        data = json.loads((root / MODS / RECEIPT).read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("version") == 1 else None
+
+
+def _intact(root: Path) -> bool:
+    base = root / MODS / FOLDER / "romfs"
+    try:
+        return all((base / entry[0]).stat().st_size == entry[3] for entry in _index()["files"])
+    except OSError:
+        return False
+
+
+def _loaded(root: Path, since: float) -> str:
+    """What the port's log says about the pack since Panel put it in place."""
+    log = root / LOG
+    try:
+        if log.stat().st_mtime < since:
+            return "not_run"
+        with log.open("rb") as handle:
+            text = handle.read(2 * 1024 * 1024).decode("utf-8", "replace")
+    except OSError:
+        return "not_run"
+    if f"[mods] {FOLDER}: romfs" in text:
+        return "loaded"
+    return "not_loaded" if "[mods]" in text else "not_run"
+
+
+def status(root: Path) -> dict:
+    _, files_size = _sizes()
+    result = {"state": "off", "page": PAGE, "download_size": ZIP_SIZE, "size": files_size}
+    receipt = _receipt(root)
+    if receipt is None:
+        return result
+    result["state"] = "installed" if _intact(root) else "changed"
+    if result["state"] == "installed":
+        result["log"] = _loaded(root, float(receipt.get("at") or 0))
+    return result
+
+
+class _Reader:
+    """The installer read once from start to end, hashed as it goes."""
+
+    def __init__(self, handle, progress, cancelled):
+        self.handle, self.progress, self.cancelled = handle, progress, cancelled
+        self.position = 0
+        self.digest = hashlib.sha256()
+
+    def read(self, size: int) -> bytes:
+        parts = []
+        while size > 0:
+            if self.cancelled():
+                raise PackError("cancelled")
+            part = self.handle.read(min(size, BLOCK))
+            if not part:
+                raise PackError("mismatch")
+            self.digest.update(part)
+            self.position += len(part)
+            size -= len(part)
+            parts.append(part)
+            self.progress(self.position)
+        return b"".join(parts)
+
+    def skip_to(self, offset: int) -> None:
+        if offset < self.position:
+            raise PackError("mismatch")
+        while self.position < offset:
+            self.read(min(offset - self.position, BLOCK))
+
+
+def _unpack(data: bytes, size: int) -> bytes:
+    if data[:4] != MAGIC:
+        raise PackError("mismatch")
+    prop = data[4]
+    if prop > 40:
+        raise PackError("mismatch")
+    dict_size = (2 | (prop & 1)) << (prop // 2 + 11)
+    decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": dict_size}])
+    try:
+        out = decoder.decompress(data[5:], max_length=size + 1)
+    except lzma.LZMAError:
+        raise PackError("mismatch") from None
+    if len(out) != size:
+        raise PackError("mismatch")
+    return out
+
+
+def _open(source: Path, installer_size: int):
+    """The installer itself, or the one ZIP member of exactly its size."""
+    if source.suffix.lower() == ".exe":
+        return open(source, "rb")
+    try:
+        package = zipfile.ZipFile(source)
+        member = next((info for info in package.infolist()
+                       if info.filename.lower().endswith(".exe") and info.file_size == installer_size), None)
+        if member is None:
+            package.close()
+            raise PackError("mismatch")
+        return package.open(member)
+    except (zipfile.BadZipFile, OSError):
+        raise PackError("mismatch") from None
+
+
+def _extract(source: Path, staging: Path, progress, cancelled) -> None:
+    index = _index()
+    installer = index["installer"]
+    by_chunk: dict[int, list] = {}
+    for target, offset, length, size in index["files"]:
+        relative = Path(target)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise PackError("mismatch")
+        by_chunk.setdefault(offset, [length, size, []])[2].append(relative)
+    with _open(source, installer["size"]) as handle:
+        reader = _Reader(handle, progress, cancelled)
+        for offset in sorted(by_chunk):
+            length, size, targets = by_chunk[offset]
+            reader.skip_to(offset)
+            data = _unpack(reader.read(length), size)
+            for relative in targets:
+                out = staging / "romfs" / relative
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(data)
+        reader.skip_to(installer["size"])
+        if handle.read(1) or reader.digest.hexdigest() != installer["sha256"]:
+            raise PackError("mismatch")
+
+
+def _set_load_order(mods: Path) -> bool:
+    """A load order the player set keeps its mods and gets the pack last; without one the port loads every folder."""
+    path = mods / LOAD_ORDER
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return False
+    if FOLDER in (line.strip() for line in text.splitlines()):
+        return False
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(("" if not text or text.endswith("\n") else "\n") + FOLDER + "\n")
+    return True
+
+
+def install(root: Path, source: Path, progress=lambda _done, _total: None, cancelled=lambda: False,
+            proc: str = "/proc") -> None:
+    if games.running_under(root, proc):
+        raise PackError("game_running")
+    _check_paths(root)
+    mods = root / MODS
+    receipt = _receipt(root)
+    if receipt is None and (mods / FOLDER).exists():
+        raise PackError("foreign")
+    installer_size, files_size = _sizes()
+    mods.mkdir(exist_ok=True)
+    if shutil.disk_usage(mods).free < files_size + MARGIN:
+        raise PackError("space")
+    try:
+        with tempfile.TemporaryDirectory(prefix=".pdc-hd-", dir=mods) as tmp:
+            staging = Path(tmp) / FOLDER
+            _extract(source, staging, lambda done: progress(done, installer_size), cancelled)
+            if games.running_under(root, proc):
+                raise PackError("game_running")
+            _check_paths(root)
+            receipt = receipt or {"version": 1, "load_order_added": False}
+            receipt["at"] = time.time()
+            atomic_json_save(mods / RECEIPT, receipt)
+            if (mods / FOLDER).exists():
+                shutil.rmtree(mods / FOLDER)
+            staging.rename(mods / FOLDER)
+            receipt["load_order_added"] = _set_load_order(mods) or receipt["load_order_added"]
+            receipt["at"] = time.time()
+            atomic_json_save(mods / RECEIPT, receipt)
+    finally:
+        ownership.own_like(root, [mods])
+
+
+def remove(root: Path, proc: str = "/proc") -> None:
+    receipt = _receipt(root)
+    if receipt is None:
+        return
+    if games.running_under(root, proc):
+        raise PackError("game_running")
+    _check_paths(root)
+    mods = root / MODS
+    shutil.rmtree(mods / FOLDER, ignore_errors=True)
+    if receipt.get("load_order_added") and (mods / LOAD_ORDER).is_file():
+        lines = (mods / LOAD_ORDER).read_text(encoding="utf-8", errors="replace").splitlines()
+        (mods / LOAD_ORDER).write_text("".join(f"{line}\n" for line in lines if line.strip() != FOLDER), encoding="utf-8")
+    (mods / RECEIPT).unlink(missing_ok=True)

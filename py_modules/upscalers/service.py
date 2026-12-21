@@ -20,7 +20,7 @@ from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -1200,6 +1200,8 @@ class UpscalerService:
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
         mhgu = mhgu_recomp.status(installed)
         self._mhgu_mark(appid, mhgu)
+        if mhgu and mhgu["state"] not in ("linux_build", "no_game_files"):
+            mhgu["hd"] = mhgu_hd.status(mhgu_recomp.folder(installed))
         return {
             **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
             "solution": selected, "solutions": solutions,
@@ -1350,6 +1352,52 @@ class UpscalerService:
             raise UpscalerError(f"mhgu_{error.code}") from None
         except OSError:
             raise UpscalerError("mhgu_copy") from None
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
+        return self.game(appid)
+
+    def _download_folders(self) -> list[Path]:
+        home = Path(self.home)
+        return [home / "Downloads", home / "Descargas", home / "Desktop", home / "Escritorio"]
+
+    def mhgu_hd_candidates(self, appid: str) -> dict:
+        return {"candidates": mhgu_hd.candidates(self._download_folders())}
+
+    def mhgu_hd_install(self, appid: str, path: str) -> dict:
+        """PixelCover's HD pack into the port's mods, read from the download the user picked up."""
+        installed = self._find(appid)
+        root = mhgu_recomp.folder(installed)
+        if root is None:
+            raise UpscalerError("not_installed")
+        # Panel runs as root: only a file the watcher found among the user's downloads.
+        if path not in {candidate["path"] for candidate in mhgu_hd.candidates(self._download_folders())}:
+            raise UpscalerError("mhgu_hd_mismatch")
+        self._update_job(phase="extract")
+        try:
+            mhgu_hd.install(root, Path(path), lambda done, total: self._update_job(done=done, total=total),
+                            self._cancel.is_set, self.proc)
+        except mhgu_hd.PackError as error:
+            if error.code in ("game_running", "cancelled"):
+                raise UpscalerError("running" if error.code == "game_running" else "cancelled") from None
+            raise UpscalerError(f"mhgu_hd_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_hd_copy") from None
+        return self.game(appid)
+
+    def remove_mhgu_hd(self, appid: str) -> dict:
+        with self._lock:
+            self._require_idle_locked()
+            self._mhgu_busy = True
+        try:
+            root = mhgu_recomp.folder(self._find(appid))
+            if root is None:
+                raise UpscalerError("not_installed")
+            mhgu_hd.remove(root, self.proc)
+        except mhgu_hd.PackError as error:
+            raise UpscalerError("running" if error.code == "game_running" else f"mhgu_hd_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_hd_copy") from None
         finally:
             with self._lock:
                 self._mhgu_busy = False

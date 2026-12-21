@@ -1,9 +1,10 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getMhguHdCandidates, getUpscalerModCandidates, getUpscalerUserFileCandidates, getUpscalersGame, installMhguHd } from "../api";
 import { changeEclipse } from "./eclipseLaunch";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
+import { trackJob, type JobGame } from "./jobRunner";
 import { holdPage } from "./pageMemory";
 import type { GameDetail, UserFile } from "./types";
 
@@ -186,4 +187,24 @@ export function downloadEclipse(appid: string, url: string): Promise<void> {
       ? nexus.test(candidate.filename)
       : candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === filename),
     (path) => changeEclipse(appid, path));
+}
+
+/** The HD pack's page: once its ZIP or installer is in Downloads, the backend unpacks it as a job with progress. */
+export const MHGU_HD_WATCH = "mhgu_hd";
+
+export function downloadMhguHd(game: JobGame, url: string): Promise<void> {
+  return startWatch(game.appid, MHGU_HD_WATCH, url,
+    async () => (await getMhguHdCandidates(game.appid)).candidates,
+    async (path) => {
+      trackJob(await installMhguHd(game.appid, path), game);
+      return getUpscalersGame(game.appid);
+    });
+}
+
+/** A pack already in Downloads needs no page. */
+export async function installFoundMhguHd(game: JobGame): Promise<boolean> {
+  const [found] = (await getMhguHdCandidates(game.appid)).candidates;
+  if (!found) return false;
+  trackJob(await installMhguHd(game.appid, found.path), game);
+  return true;
 }

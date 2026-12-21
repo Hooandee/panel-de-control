@@ -27,7 +27,7 @@ export interface UpscalerJob {
   kind: "install" | "uninstall";
   appid: string;
   state: "running" | "done" | "error";
-  phase: "prepare" | "resolve" | "dependencies" | "download" | "unpack" | "copy" | "restore" | "done";
+  phase: "prepare" | "resolve" | "dependencies" | "download" | "unpack" | "extract" | "copy" | "restore" | "done";
   detail?: string | null;
   done: number;
   total: number;
@@ -250,7 +250,17 @@ export type MhguRecompState =
     quality: Quality;
     bundled: boolean;
     verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
+    hd?: MhguHdPack;
   };
+
+/** PixelCover's HD Pixel Pack in the port's mods: `log` is what the port logged since Panel put it there. */
+export interface MhguHdPack {
+  state: "off" | "installed" | "changed";
+  page: string;
+  download_size: number;
+  size: number;
+  log?: "loaded" | "not_loaded" | "not_run";
+}
 
 export type MhguRecompWindows = Exclude<MhguRecompState, { state: "linux_build" }>;
 
