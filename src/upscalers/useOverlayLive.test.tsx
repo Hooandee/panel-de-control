@@ -213,3 +213,16 @@ it("expires spatial evidence and ignores late readings and previous games", asyn
   await act(async () => {});
   expect(result.current.makoSpatial).toBeNull();
 });
+
+it("labels frame generation Lossless Scaling 4 only while Mako really runs LSFG 4.0", async () => {
+  const running = { observed: true, active: true, role: "frame-generation", engine: 5 as const, version: "5.9.0", pending: {},
+    applied: { frame_generation_enabled: true, multiplier: 2, frame_generation_model: "lossless-scaling", lsfg_model: "lsfg-4.0" } };
+  vi.mocked(getMakoRuntime).mockResolvedValue(running);
+  const { result } = renderHook(() => useOverlayLive("1", false));
+  await act(async () => {});
+  expect(result.current.makoFgName).toBe("Lossless Scaling 4");
+  expect(result.current.makoName).toBe("Mako 5.9");
+  vi.mocked(getMakoRuntime).mockResolvedValue({ ...running, applied: { ...running.applied, frame_generation_model: "mako-fg" } });
+  await act(async () => vi.advanceTimersByTimeAsync(1500));
+  expect(result.current.makoFgName).toBeUndefined();
+});

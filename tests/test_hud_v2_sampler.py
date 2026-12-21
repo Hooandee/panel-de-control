@@ -148,3 +148,38 @@ def test_relaunching_the_same_game_restarts_the_session_timer():
     assert sampler.snapshot({"session"})["values"]["session"] == 0
     now[0] = 3710.0
     assert sampler.snapshot({"session"})["values"]["session"] == 10
+
+
+def test_frame_generation_names_the_model_and_derives_the_games_own_fps():
+    perf = FakePerf()
+    perf.frames = [(99.0 + i / 120, 8_333_333) for i in range(120)]
+    perf.newest = perf.frames[-1][0]
+    asked = []
+    def framegen(app):
+        asked.append(app)
+        return {"model": "LSFG 4.0", "multiplier": 2}
+    sampler = HudSampler(perf, app_id=lambda: 7, read_sensors=lambda wanted: {}, clock=lambda: 100.0, read_framegen=framegen)
+    snap = sampler.snapshot({"fps", "fg_mult", "fg_base"})
+    assert snap["values"]["fg_mult"] == 2 and round(snap["values"]["fg_base"]) == 60
+    assert snap["framegen"] == {"model": "LSFG 4.0"} and asked == [7]
+    assert "framegen" not in sampler.snapshot({"fps"})
+
+
+def test_adaptive_frame_generation_names_the_model_without_guessing_a_multiplier():
+    perf = FakePerf()
+    perf.frames = [(99.0 + i / 120, 8_333_333) for i in range(120)]
+    perf.newest = perf.frames[-1][0]
+    sampler = HudSampler(perf, app_id=lambda: 7, read_sensors=lambda wanted: {}, clock=lambda: 100.0,
+                         read_framegen=lambda app: {"model": "MAKO FG", "multiplier": None})
+    snap = sampler.snapshot({"fps", "fg_mult", "fg_base"})
+    assert snap["framegen"] == {"model": "MAKO FG"}
+    assert snap["values"]["fg_mult"] is None and snap["values"]["fg_base"] is None
+
+
+def test_frame_generation_pieces_stay_empty_without_a_generator():
+    perf = FakePerf()
+    perf.frames = [(99.0 + i / 60, 16_666_667) for i in range(60)]
+    perf.newest = perf.frames[-1][0]
+    sampler = HudSampler(perf, app_id=lambda: 7, read_sensors=lambda wanted: {}, clock=lambda: 100.0, read_framegen=lambda app: None)
+    snap = sampler.snapshot({"fps", "fg_mult", "fg_base"})
+    assert snap["values"]["fg_mult"] is None and snap["values"]["fg_base"] is None and "framegen" not in snap

@@ -200,9 +200,6 @@
     },
     "set_mako_game": {
       "windows": "not_applicable"
-    },
-    "dismiss_mako_notice": {
-      "windows": "not_applicable"
     }
   },
   "features": {

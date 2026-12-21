@@ -943,18 +943,24 @@ class UpscalerService:
             for key, profile in (mako_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
                     engine = 5 if profile.get("engine") == 5 else 4
-                    summaries.setdefault(str(key), {})["mako"] = {
-                        "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": engine,
-                        "version": mako.line_version(mako_status, engine),
-                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
+                    multiplier = profile.get("multiplier") if type(profile.get("multiplier")) is int else None
+                    # Lossless Scaling 4 runs on Mako, but the user picked Lossless: it is listed as Lossless.
+                    lsfg4 = engine == 5 and profile.get("lsfg4") is True and bool(profile.get("enabled"))
+                    if lsfg4:
+                        summaries.setdefault(str(key), {})["lossless"] = {"multiplier": multiplier, "generation": 4}
+                    if not lsfg4 or profile.get("scaling_enabled"):
+                        summaries.setdefault(str(key), {})["mako"] = {
+                            "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")) and not lsfg4, "engine": engine,
+                            "version": mako.line_version(mako_status, engine), "multiplier": multiplier}
         except Exception as error:  # noqa: BLE001 — the list still shows every scaler install without it
             if self.logger:
                 self.logger.info(f"Mako summary unavailable: {type(error).__name__}")
         try:
             for key, profile in (self.lsfg.status().get("profiles") or {}).items():
                 if isinstance(profile, dict):
-                    summaries.setdefault(str(key), {})["lossless"] = {
-                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
+                    # Lossless Scaling 4 wins over a leftover 3.1 profile (an uninstalled game a switch skipped).
+                    summaries.setdefault(str(key), {}).setdefault("lossless", {
+                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None})
         except Exception as error:  # noqa: BLE001
             if self.logger:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
@@ -4332,8 +4338,10 @@ class UpscalerService:
                 return True
         return False
 
-    def mako_status(self, appid: str | None = None) -> dict:
-        status = self.mako.status()
+    def mako_status(self, appid: str | None = None, check: str | None = None) -> dict:
+        """`check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6)."""
+        self._record_mako_games()
+        status = self.mako.status(**({f"check_{check}": True} if check in ("lsfg4", "mako4") else {}))
         if appid is None:
             return status
         try:
@@ -4391,9 +4399,6 @@ class UpscalerService:
     def mako5_install(self, origin: dict | None = None) -> dict:
         return self.mako_install(5, origin)
 
-    def mako_dismiss_notice(self) -> dict:
-        return self.mako.dismiss_notice()
-
     def mako_game(self, appid: str, config: dict | None) -> dict:
         installed = self._find(appid)
         if installed is None:
@@ -4405,9 +4410,23 @@ class UpscalerService:
             exe = games.analyze(installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)["exe"]
         try:
             heroic = bool(installed.launcher and installed.launcher[0] == "heroic")
-            return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe, heroic=heroic)
+            return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe, heroic=heroic, live=appid)
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
+
+    def _record_mako_games(self) -> None:
+        """Once per run: names the game of Mako profiles saved before they recorded it, so every later read (moving
+        games between Lossless Scaling branches, the HUD) can find them by the game's own id."""
+        if getattr(self, "_mako_games_recorded", False):
+            return
+        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in list(self.state["games"].items())
+                  if isinstance(entry, dict) and isinstance(entry.get("launch_identity"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["launch_identity"])}
+        self.mako.record_games(owners)
+        self._mako_games_recorded = True
+
+    def mako_has_profile(self, appid: str) -> bool:
+        self._record_mako_games()
+        return self.mako.has_profile(appid)
 
     def mako_runtime(self, appid: str) -> dict:
         try:
