@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
+
+### Español
+
+* Ya puedes generar fotogramas con Lossless Scaling 4. Funciona con Mako 5.9 y tu copia de Lossless Scaling, y aparece en la lista junto a Mako 5.9, Mako 4.6 Lossless y Lossless Scaling 3.1.
+* Steam solo instala una versión de Lossless Scaling a la vez. Al elegir una opción, Panel de Control pone la versión que necesita, espera a que se descargue y pasa a ella los juegos que usaban la otra, con su multiplicador y sus ajustes. Los juegos que ya tenías configurados no cambian hasta que elijas otra opción.
+* Si cambias la versión de Lossless Scaling desde Steam, la página del juego te lo indica y con Reactivar vuelve a quedar como estaba.
+* El HUD puede mostrar el generador con su multiplicador y los FPS base del juego.
+* La activación ya no se queda bloqueada cuando el equipo tarda en comprobar tu copia de Lossless Scaling.
+
+### English
+
+* You can now generate frames with Lossless Scaling 4. It runs through Mako 5.9 with your copy of Lossless Scaling, and it sits in the list next to Mako 5.9, Mako 4.6 Lossless and Lossless Scaling 3.1.
+* Steam only installs one version of Lossless Scaling at a time. When you pick an option, Panel de Control switches to the version it needs, waits for the download and moves the games that used the other version over to it, keeping their multiplier and settings. Games you already set up stay as they are until you pick another option.
+* If you change the Lossless Scaling version in Steam, the game page tells you and lets you turn it back on with one button.
+* The HUD can show the generator with its multiplier and the game's base FPS.
+* Turning it on no longer gets stuck when your device takes a while to check your copy of Lossless Scaling.
+
+### Italiano
+
+* Ora puoi generare fotogrammi con Lossless Scaling 4. Funziona con Mako 5.9 e la tua copia di Lossless Scaling, e lo trovi nell’elenco accanto a Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* Steam installa una sola versione di Lossless Scaling alla volta. Quando scegli un’opzione, Panel de Control imposta la versione che serve, aspetta il download e ci sposta i giochi che usavano l’altra, mantenendo moltiplicatore e impostazioni. I giochi che avevi già configurato restano come sono finché non scegli un’altra opzione.
+* Se cambi la versione di Lossless Scaling da Steam, la pagina del gioco te lo segnala e con Riattiva torna tutto com’era.
+* L’HUD può mostrare il generatore con il suo moltiplicatore e gli FPS di base del gioco.
+* L’attivazione non si blocca più quando il dispositivo impiega un po’ a controllare la tua copia di Lossless Scaling.
+
+### Deutsch
+
+* Du kannst jetzt Frames mit Lossless Scaling 4 generieren. Es läuft über Mako 5.9 mit deiner Kopie von Lossless Scaling und steht in der Liste neben Mako 5.9, Mako 4.6 Lossless und Lossless Scaling 3.1.
+* Steam installiert immer nur eine Version von Lossless Scaling. Wenn du eine Option wählst, stellt Panel de Control die passende Version ein, wartet den Download ab und stellt die Spiele, die die andere Version genutzt haben, mit Multiplikator und Einstellungen darauf um. Spiele, die du schon eingerichtet hast, bleiben unverändert, bis du eine andere Option wählst.
+* Wenn du die Version von Lossless Scaling in Steam änderst, zeigt dir die Spielseite das an, und mit einem Tipp ist alles wieder wie vorher.
+* Das HUD kann den Generator mit seinem Multiplikator und die Basis-FPS des Spiels anzeigen.
+* Das Aktivieren hängt nicht mehr, wenn dein Gerät länger braucht, um deine Kopie von Lossless Scaling zu prüfen.
+
+### Português (Brasil)
+
+* Agora você pode gerar quadros com o Lossless Scaling 4. Ele funciona com o Mako 5.9 e a sua cópia do Lossless Scaling, e aparece na lista ao lado de Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* A Steam instala só uma versão do Lossless Scaling por vez. Quando você escolhe uma opção, o Panel de Control coloca a versão necessária, espera o download e passa para ela os jogos que usavam a outra, mantendo o multiplicador e os ajustes. Os jogos que você já tinha configurado continuam iguais até você escolher outra opção.
+* Se você trocar a versão do Lossless Scaling pela Steam, a página do jogo avisa, e com Reativar tudo volta a ficar como estava.
+* O HUD pode mostrar o gerador com o multiplicador e os FPS base do jogo.
+* A ativação não trava mais quando o aparelho demora para verificar a sua cópia do Lossless Scaling.
+
+### Français
+
+* Tu peux maintenant générer des images avec Lossless Scaling 4. Il passe par Mako 5.9 avec ta copie de Lossless Scaling, et il apparaît dans la liste à côté de Mako 5.9, Mako 4.6 Lossless et Lossless Scaling 3.1.
+* Steam n’installe qu’une version de Lossless Scaling à la fois. Quand tu choisis une option, Panel de Control installe la version nécessaire, attend la fin du téléchargement et y bascule les jeux qui utilisaient l’autre, en gardant leur multiplicateur et leurs réglages. Les jeux que tu avais déjà configurés restent tels quels jusqu’à ce que tu choisisses une autre option.
+* Si tu changes la version de Lossless Scaling dans Steam, la page du jeu te le signale, et Réactiver remet tout comme avant.
+* Le HUD peut afficher le générateur avec son multiplicateur et les FPS de base du jeu.
+* L’activation ne reste plus bloquée quand l’appareil met du temps à vérifier ta copie de Lossless Scaling.
+
 ## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
 
 ### Español
