@@ -17,6 +17,7 @@ import stat
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -35,6 +36,10 @@ MAGIC = b"zlb\x1a"
 BLOCK = 1 << 20
 # Room for the pack plus the port's own log and caches.
 MARGIN = 256 * 1024 * 1024
+STAGING = ".pdc-hd-"
+# Checking every file stats 9,115 of them: the game page reads the result again only after this long.
+INTACT_TTL_S = 60
+_intact_seen: dict[tuple, tuple[float, bool]] = {}
 
 
 class PackError(Exception):
@@ -89,12 +94,33 @@ def _receipt(root: Path) -> dict | None:
     return data if isinstance(data, dict) and data.get("version") == 1 else None
 
 
-def _intact(root: Path) -> bool:
+def _intact(root: Path, at: float) -> bool:
     base = root / MODS / FOLDER / "romfs"
     try:
-        return all((base / entry[0]).stat().st_size == entry[3] for entry in _index()["files"])
+        key = (str(root), at, base.stat().st_mtime_ns)
     except OSError:
         return False
+    seen = _intact_seen.get(key)
+    if seen and time.monotonic() - seen[0] < INTACT_TTL_S:
+        return seen[1]
+    try:
+        intact = all((base / entry[0]).stat().st_size == entry[3] for entry in _index()["files"])
+    except OSError:
+        intact = False
+    _intact_seen.clear()
+    _intact_seen[key] = (time.monotonic(), intact)
+    return intact
+
+
+def _sweep(mods: Path) -> None:
+    """Staging left by a plugin restart mid-extraction: root's, so the user can't delete it."""
+    try:
+        entries = list(os.scandir(mods))
+    except OSError:
+        return
+    for entry in entries:
+        if entry.name.startswith(STAGING) and entry.is_dir(follow_symlinks=False):
+            shutil.rmtree(entry.path, ignore_errors=True)
 
 
 def _loaded(root: Path, since: float) -> str:
@@ -118,9 +144,10 @@ def status(root: Path) -> dict:
     receipt = _receipt(root)
     if receipt is None:
         return result
-    result["state"] = "installed" if _intact(root) else "changed"
+    at = float(receipt.get("at") or 0)
+    result["state"] = "installed" if _intact(root, at) else "changed"
     if result["state"] == "installed":
-        result["log"] = _loaded(root, float(receipt.get("at") or 0))
+        result["log"] = _loaded(root, at)
     return result
 
 
@@ -137,7 +164,10 @@ class _Reader:
         while size > 0:
             if self.cancelled():
                 raise PackError("cancelled")
-            part = self.handle.read(min(size, BLOCK))
+            try:
+                part = self.handle.read(min(size, BLOCK))
+            except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+                raise PackError("mismatch") from None
             if not part:
                 raise PackError("mismatch")
             self.digest.update(part)
@@ -191,13 +221,30 @@ def _open(source: Path, installer_size: int):
                        if info.filename.lower().endswith(".exe") and info.file_size == installer_size), None)
         if member is None:
             raise PackError("mismatch")
-        return package.open(member)
-    except (zipfile.BadZipFile, OSError):
+        return _Member(package.open(member), package, handle)
+    except (zipfile.BadZipFile, NotImplementedError, OSError):
         handle.close()
         raise PackError("mismatch") from None
     except PackError:
         handle.close()
         raise
+
+
+class _Member:
+    """The ZIP member, closing the archive and the download with it."""
+
+    def __init__(self, member, package, handle):
+        self.member, self.package, self.handle = member, package, handle
+
+    def read(self, size: int) -> bytes:
+        return self.member.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        for item in (self.member, self.package, self.handle):
+            item.close()
 
 
 def _extract(source: Path, staging: Path, progress, cancelled) -> None:
@@ -211,6 +258,7 @@ def _extract(source: Path, staging: Path, progress, cancelled) -> None:
         by_chunk.setdefault(offset, [length, size, []])[2].append(relative)
     with _open(source, installer["size"]) as handle:
         reader = _Reader(handle, progress, cancelled)
+        progress(0)
         for offset in sorted(by_chunk):
             length, size, targets = by_chunk[offset]
             reader.skip_to(offset)
@@ -224,20 +272,6 @@ def _extract(source: Path, staging: Path, progress, cancelled) -> None:
             raise PackError("mismatch")
 
 
-def _set_load_order(mods: Path) -> bool:
-    """A load order the player set keeps its mods and gets the pack last; without one the port loads every folder."""
-    path = mods / LOAD_ORDER
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except FileNotFoundError:
-        return False
-    if FOLDER in (line.strip() for line in text.splitlines()):
-        return False
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(("" if not text or text.endswith("\n") else "\n") + FOLDER + "\n")
-    return True
-
-
 def install(root: Path, source: Path, progress=lambda _done, _total: None, cancelled=lambda: False,
             proc: str = "/proc") -> None:
     if games.running_under(root, proc):
@@ -248,27 +282,55 @@ def install(root: Path, source: Path, progress=lambda _done, _total: None, cance
     if receipt is None and (mods / FOLDER).exists():
         raise PackError("foreign")
     installer_size, files_size = _sizes()
-    mods.mkdir(exist_ok=True)
-    if shutil.disk_usage(mods).free < files_size + MARGIN:
-        raise PackError("space")
     try:
-        with tempfile.TemporaryDirectory(prefix=".pdc-hd-", dir=mods) as tmp:
+        mods.mkdir(exist_ok=True)
+        _sweep(mods)
+        if shutil.disk_usage(mods).free < files_size + MARGIN:
+            raise PackError("space")
+        with tempfile.TemporaryDirectory(prefix=STAGING, dir=mods) as tmp:
             staging = Path(tmp) / FOLDER
             _extract(source, staging, lambda done: progress(done, installer_size), cancelled)
             if games.running_under(root, proc):
                 raise PackError("game_running")
             _check_paths(root)
-            receipt = receipt or {"version": 1, "load_order_added": False}
-            receipt["at"] = time.time()
-            atomic_json_save(mods / RECEIPT, receipt)
-            if (mods / FOLDER).exists():
-                shutil.rmtree(mods / FOLDER)
-            staging.rename(mods / FOLDER)
-            receipt["load_order_added"] = _set_load_order(mods) or receipt["load_order_added"]
-            receipt["at"] = time.time()
-            atomic_json_save(mods / RECEIPT, receipt)
+            _place(mods, staging, receipt or {"version": 1, "load_order_added": False})
     finally:
         ownership.own_like(root, [mods])
+
+
+def _place(mods: Path, staging: Path, receipt: dict) -> None:
+    """The receipt is written before each change it describes, so removal always knows what to undo."""
+    previous = staging.parent / "previous"
+    if (mods / FOLDER).exists():
+        (mods / FOLDER).rename(previous)
+    receipt["at"] = time.time()
+    adds_line = _needs_load_order(mods)
+    receipt["load_order_added"] = receipt["load_order_added"] or adds_line
+    try:
+        atomic_json_save(mods / RECEIPT, receipt)
+        staging.rename(mods / FOLDER)
+    except OSError:
+        if previous.exists() and not (mods / FOLDER).exists():
+            previous.rename(mods / FOLDER)
+        raise
+    if adds_line:
+        _add_load_order(mods)
+
+
+def _needs_load_order(mods: Path) -> bool:
+    """A load order the player set keeps its mods and gets the pack last; without one the port loads every folder."""
+    try:
+        text = (mods / LOAD_ORDER).read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return False
+    return FOLDER not in (line.strip() for line in text.splitlines())
+
+
+def _add_load_order(mods: Path) -> None:
+    path = mods / LOAD_ORDER
+    text = path.read_text(encoding="utf-8", errors="replace")
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(("" if not text or text.endswith("\n") else "\n") + FOLDER + "\n")
 
 
 def remove(root: Path, proc: str = "/proc") -> None:
@@ -279,7 +341,10 @@ def remove(root: Path, proc: str = "/proc") -> None:
         raise PackError("game_running")
     _check_paths(root)
     mods = root / MODS
+    _sweep(mods)
     shutil.rmtree(mods / FOLDER, ignore_errors=True)
+    if (mods / FOLDER).exists():
+        raise PackError("copy")
     if receipt.get("load_order_added") and (mods / LOAD_ORDER).is_file():
         lines = (mods / LOAD_ORDER).read_text(encoding="utf-8", errors="replace").splitlines()
         (mods / LOAD_ORDER).write_text("".join(f"{line}\n" for line in lines if line.strip() != FOLDER), encoding="utf-8")

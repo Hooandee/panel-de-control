@@ -18,6 +18,9 @@ export type UserFileWatchEvent =
   | { type: "adopted"; appid: string; dependency: string; detail: GameDetail }
   | { type: "failed"; appid: string; dependency: string; code: string; path?: string };
 
+/** Downloads that start their own change: the upscaler's import follow-up never runs after them. */
+const OWN_JOB = new Set(["eclipse", "mhgu_hd"]);
+
 /** Mods have no fixed content to check: a new archive counts once its size holds still between two looks. */
 export const MOD_WATCH = "mod";
 
@@ -46,7 +49,7 @@ const reinstall = new Set<string>();
 const listeners = new Set<(event: UserFileWatchEvent) => void>();
 
 export function updateImportAction(appid: string, ready: AfterImport, modRequired: boolean) {
-  if (watch?.appid === appid && watch.dependency !== "eclipse") {
+  if (watch?.appid === appid && !OWN_JOB.has(watch.dependency)) {
     watch.ready = watch.dependency === MOD_WATCH && !modRequired ? undefined : ready;
   }
 }
@@ -138,7 +141,7 @@ async function tick(): Promise<void> {
     }
     stop();
     current.ready?.(detail);
-    if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
+    if (detail.install && !OWN_JOB.has(current.dependency)) reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
     /* the next tick tries again */

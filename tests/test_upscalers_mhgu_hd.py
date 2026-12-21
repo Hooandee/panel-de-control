@@ -109,3 +109,13 @@ def test_the_shipped_index_points_inside_the_installer():
     assert len(index["files"]) > 9000
     assert all(not Path(target).is_absolute() and ".." not in Path(target).parts and 0 < offset and offset + length <= size
                for target, offset, length, _ in index["files"])
+
+
+def test_staging_left_by_a_restart_mid_extraction_is_swept(pack):
+    root = pack["root"]
+    orphan = root / "mods" / ".pdc-hd-abc123"
+    (orphan / "HDPixelPack").mkdir(parents=True)
+
+    mhgu_hd.install(root, pack["archive"], proc=str(root / "noproc"))
+
+    assert not orphan.exists()

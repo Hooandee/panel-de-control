@@ -6,7 +6,7 @@ import { MHGU_FSR4, QUALITIES } from "./model";
 import { Label, ListCard, ListRow, Note, SegmentRow } from "./parts";
 import type { JobGame } from "./jobRunner";
 import type { GameDetail, MhguHdPack, MhguRecompWindows, Quality } from "./types";
-import { cancelUserFileWatch, downloadMhguHd, installFoundMhguHd, MHGU_HD_WATCH, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, downloadMhguHd, forgetWatchFailure, installFoundMhguHd, MHGU_HD_WATCH, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
 
 /** Status line of the game card: title, caption and tone from what the port logged. */
 export function mhguStatusLine(mod: MhguRecompWindows, t: (key: string, params?: Record<string, string | number>) => string):
@@ -83,6 +83,7 @@ function MhguHd({ game, pack, disabled, onDetail }: {
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
+    forgetWatchFailure(appid, MHGU_HD_WATCH);
     try {
       await action();
     } catch (failure) {

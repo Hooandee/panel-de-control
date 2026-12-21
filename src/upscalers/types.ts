@@ -24,7 +24,7 @@ export interface BuildInfo {
 
 export interface UpscalerJob {
   id: string;
-  kind: "install" | "uninstall";
+  kind: "install" | "uninstall" | "mhgu_hd";
   appid: string;
   state: "running" | "done" | "error";
   phase: "prepare" | "resolve" | "dependencies" | "download" | "unpack" | "extract" | "copy" | "restore" | "done";
