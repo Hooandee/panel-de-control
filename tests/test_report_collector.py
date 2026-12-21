@@ -1741,6 +1741,18 @@ def test_loop_runtime_timeline_survives_log_rotation_without_private_text(tmp_pa
     ]
 
 
+def test_cromo_main_menu_records_only_the_foreground_decision(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] main-menu result=foreground /home/deck/private\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] main-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert len(lines) == 1
+    assert lines[0]["steam_time"] == "2026-12-21 22:12:02"
+    assert lines[0]["event"] == "main-menu"
+    assert lines[0]["detail"] == "result=foreground"
+
+
 def test_loop_menu_records_only_the_result(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "SteamUI: INFO: [Loop] game-menu result=requested appid=1790600\n"
