@@ -175,6 +175,7 @@ portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad 
 
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
+Si Inicio tarda en cargar, Ambiente vuelve a intentar mostrar tu fondo fijado automáticamente.
 
 Además es un reproductor para todo: tu música, radios de todo el mundo en un mapa, YouTube, Twitch
 o canales de tele con listas M3U. Lo pones en cola, eliges repetir o aleatorio y te lo llevas a la

@@ -177,6 +177,7 @@ blur or darken the background, or add a vignette, as much as you like.
 
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for
 Panel while keeping your images and settings.
+If Home is slow to load, Ambient automatically retries showing your pinned background.
 
 It's also a player for everything: your music, radio from around the world on a map, YouTube,
 Twitch or TV channels from M3U lists. Queue it up, pick repeat or shuffle and take it into your game

@@ -405,6 +405,10 @@ export default definePlugin(() => {
     notify: (title, body) => toaster.toast({ title, body }),
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
+    backgroundHealth: code => {
+      queueUiEvent("ambient", code, {}, code === "ambient_host_recovered");
+      trackProductEvent("health_signal", code);
+    },
   });
   const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
