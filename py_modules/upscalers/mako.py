@@ -396,7 +396,7 @@ class Mako:
                 and all((self.prefix5 / name).is_file() and not (self.prefix5 / name).is_symlink()
                         for name in SHADER_PAYLOAD))
 
-    def status(self, check_lsfg4=False, check_mako4=False):
+    def status(self, check_lsfg4=False, check_mako4=False, owners=None):
         screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
@@ -429,10 +429,10 @@ class Mako:
                     if not isinstance(entry, dict) or not entry.get('enabled', True) or not match(key, entry):
                         continue
                     live = entry.get('live')
-                    # Profiles from before Panel recorded `live` are keyed by the Steam appid itself. Shortcuts and shared
-                    # launch identities are keyed above 0x7FFFFFFF, so they never take this path.
-                    if live is None and re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0x7FFFFFFF:
-                        live = key
+                    # Profiles from before Panel recorded `live`: a Steam game is keyed by its appid, a shortcut by its
+                    # launch identity, which `owners` maps back to the shortcut.
+                    if live is None:
+                        live = (owners or {}).get(key) or (key if re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0x7FFFFFFF else None)
                     if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
                         games.append(live)
                 return games[:256]
@@ -441,7 +441,6 @@ class Mako:
             mako4_games = live_games(lambda key, entry: self._engine_of(key, entry) == 4)
             result = {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
-                      'notice_dismissed': state.get('notice_dismissed') is True,
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                       'profiles': profiles, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
@@ -601,13 +600,6 @@ class Mako:
         if not self._installed(state, line):
             return None
         return state['v5'].get('version', VERSION5) if line == 5 else state.get('version', VERSION)
-
-    def dismiss_notice(self):
-        with self._lock:
-            state = self._state()
-            state['notice_dismissed'] = True
-            self._save(state)
-            return self.status()
 
     def install(self, cache, progress=None, cancelled=None, *, asset=None, version=None, before_commit=None, line=4, require_installed=False):
         asset = asset or (ASSET if line == 4 else ASSET5)

@@ -4339,7 +4339,10 @@ class UpscalerService:
 
     def mako_status(self, appid: str | None = None, check: str | None = None) -> dict:
         """`check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6)."""
-        status = self.mako.status(**{f"check_{check}": True}) if check in ("lsfg4", "mako4") else self.mako.status()
+        # Profiles saved before they recorded their game are keyed by launch identity: name the shortcut they belong to.
+        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in self.state["games"].items()
+                  if isinstance(entry, dict) and isinstance(entry.get("launch_identity"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["launch_identity"])}
+        status = self.mako.status(**({f"check_{check}": True} if check in ("lsfg4", "mako4") else {}), owners=owners)
         if appid is None:
             return status
         try:
@@ -4396,9 +4399,6 @@ class UpscalerService:
 
     def mako5_install(self, origin: dict | None = None) -> dict:
         return self.mako_install(5, origin)
-
-    def mako_dismiss_notice(self) -> dict:
-        return self.mako.dismiss_notice()
 
     def mako_game(self, appid: str, config: dict | None) -> dict:
         installed = self._find(appid)

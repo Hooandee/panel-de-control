@@ -1803,9 +1803,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def install_mako(self, line: int = 4) -> dict:
         return await self._upscalers_call("mako5_install" if line == 5 else "mako_install")
 
-    async def dismiss_mako_notice(self) -> dict:
-        return await self._upscalers_call("mako_dismiss_notice")
-
     async def set_mako_game(self, appid: str, config: dict | None = None) -> dict:
         return await self._upscalers_call("mako_game", str(appid), config)
 
@@ -12034,8 +12031,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     multiplier = applied.get("multiplier")
                     result = {"model": name, "multiplier": int(multiplier)} if type(multiplier) in (int, float) else None
                 else:
-                    profile = (service.lsfg.status().get("profiles") or {}).get(str(app))
-                    if isinstance(profile, dict) and type(profile.get("multiplier")) is int:
+                    lsfg = service.lsfg.status()
+                    profile = (lsfg.get("profiles") or {}).get(str(app))
+                    # Without lsfg-vk.dll (Steam on another Lossless Scaling branch) the profile generates nothing.
+                    if lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
                         result = {"model": "LSFG 3.1", "multiplier": profile["multiplier"]}
             except Exception:  # noqa: BLE001 — the HUD draws a dash rather than failing its whole snapshot
                 result = None

@@ -131,7 +131,9 @@ async function pause(signal?: AbortSignal) {
 /** Puts Steam on `target` and returns how to put the previous branch back; `noop` when Steam was already there. */
 async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) => void, signal?: AbortSignal): Promise<() => Promise<void>> {
   const branch = await readLosslessBranch(1500, signal);
-  if (!branch.supported || isLosslessBranch(branch.selected, target)) return noop;
+  // Without Steam's branch API nothing would ever arrive: say so instead of waiting.
+  if (!branch.supported) throw new Error("lsfg_branch_unsupported");
+  if (isLosslessBranch(branch.selected, target)) return noop;
   if (steamOnline() === false) throw new Error("lsfg4_offline");
   if (gameRunning()) throw new Error("lsfg4_game_running");
   const previous: LosslessBranch | null = isLosslessBranch(branch.selected, "lsfg-vk") ? "lsfg-vk" : isLosslessBranch(branch.selected, "public") ? "public" : null;

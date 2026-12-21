@@ -10,7 +10,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { convertMakoProfile, lossless4Profile, moveOtherGames, prepareVersion, type LosslessVersion, type Migration, type SwitchPhase } from "./losslessSwitch";
+import { convertMakoProfile, lossless3Profile, lossless4Profile, moveOtherGames, prepareVersion, type LosslessVersion, type Migration, type SwitchPhase } from "./losslessSwitch";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
@@ -116,8 +116,8 @@ export const FrameGenRow: FC<{
   const [engineUpdate, setEngineUpdate] = useState<{ engine: string; available: string } | null>(null);
   const [message, setMessage] = useState<{ key: string; params?: Record<string, string> } | null>(null);
   const [switching, setSwitching] = useState<{ phase: SwitchPhase; version: LosslessVersion } | null>(null);
+  // Not aborted on unmount: closing the menu while Steam downloads must not undo the switch.
   const switchAbort = useRef<AbortController | null>(null);
-  useEffect(() => () => switchAbort.current?.abort(), []);
 
   useEffect(() => {
     let alive = true;
@@ -332,7 +332,7 @@ export const FrameGenRow: FC<{
       const lossless4Error: Record<string, string> = {
         lsfg4_timeout: "up.switch.timeout", lsfg4_offline: "up.switch.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.switch.branchFailed",
         lsfg_branch_timeout: "up.switch.branchFailed", lsfg_branch_update_failed: "up.switch.branchFailed", lsfg_branch_unsupported: "up.switch.branchFailed",
-        lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
+        mako_arch: "up.mako.unsupported", lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
       };
       if (code === "lsfg4_cancelled" || code === "lsfg_branch_cancelled") return;
       setMessage({ key: lossless4Error[code] ?? (code === "mako_identity_ambiguous" ? "up.mako.identity" : code === "mako_foreign" ? "up.mako.foreignProfile" : code === "launch_failed" ? "up.lsfg.launchFailed" : ["mako_dll_missing", "mako_dll_incompatible"].includes(code) ? "up.mako.requirement" : "up.error.generic") });
@@ -370,7 +370,8 @@ export const FrameGenRow: FC<{
   const enableLossless = async (consent: Consent) => {
     const ready = await getLsfgStatus();
     if (!ready.installed) setStatus(await installLsfg());
-    const settings = ready.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
+    const saved = ready.saved_profiles?.[appid];
+    const settings = makoProfile?.lsfg4 ? lossless3Profile(makoProfile, saved) : saved ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
       { apply: () => saveLsfg(settings, consent), restore: () => saveLsfg(profile, consent, true) },
       ...retireOther("lsfg", consent),
@@ -380,10 +381,8 @@ export const FrameGenRow: FC<{
   };
 
   const versionName = (version: LosslessVersion) => version === "lsfg4" ? LOSSLESS4 : version === "mako4" ? makoNames.mako : lossless3Name;
-  const switchText = (state: { phase: SwitchPhase; version: LosslessVersion }) => t(`up.switch.${state.phase}`, {
-    name: state.phase === "engine" ? (state.version === "lsfg4" ? "Mako 5.9" : "Mako 4.6") : versionName(state.version),
-    version: state.version === "lsfg4" ? "4" : "3.1",
-  });
+  const switchText = ({ phase, version }: { phase: SwitchPhase; version: LosslessVersion }) =>
+    t(`up.switch.${phase}`, { name: phase === "engine" ? (version === "lsfg4" ? "Mako 5.9" : "Mako 4.6") : versionName(version) });
 
   const reportMigration = ({ moved, failed, skipped }: Migration, version: LosslessVersion) => {
     if (failed) setMessage({ key: "up.switch.someFailed", params: { count: String(failed) } });

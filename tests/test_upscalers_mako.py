@@ -1039,11 +1039,14 @@ def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_pa
     state = json.loads(manager.manifest_path.read_text())
     state['profiles']['10'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '10'}
     state['profiles']['11'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '11', 'enabled': False}
-    # Mako 4 profiles from older Panel versions carry neither `live` nor `engine`.
+    # Mako 4 profiles from older Panel versions carry neither `live` nor `engine`: a Steam game by its appid, a
+    # shortcut by its launch identity, which Panel maps back to the shortcut.
     state['profiles']['601150'] = {'enabled': True}
+    state['profiles']['99999999999'] = {'enabled': True}
     manager.manifest_path.write_text(json.dumps(state))
-    status = manager.status()
-    assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10', '601150']
+    assert manager.status()['mako4_games'] == ['10', '601150']
+    status = manager.status(owners={'99999999999': '3000000000'})
+    assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10', '601150', '3000000000']
 
 
 def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):

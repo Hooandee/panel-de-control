@@ -109,13 +109,15 @@ it("goes ahead when the DLL check gives no answer: at once on the right branch, 
   expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "public");
 });
 
-it("refuses while Steam is signed out or a game runs, and puts the branch back on timeout or cancel", async () => {
+it("refuses while Steam is signed out, has no branch API or runs a game, and puts the branch back on timeout or cancel", async () => {
   api.getMakoStatus.mockResolvedValue(mako("5.9.0", unavailable));
   branch.steamOnline.mockReturnValue(false);
   await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg4_offline");
   expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
 
   branch.steamOnline.mockReturnValue(true);
+  branch.readLosslessBranch.mockResolvedValueOnce({ selected: null, available: false, supported: false });
+  await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg_branch_unsupported");
   (window as unknown as { SteamUIStore: unknown }).SteamUIStore = { MainRunningAppID: 7 };
   await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg4_game_running");
   delete (window as unknown as { SteamUIStore?: unknown }).SteamUIStore;
