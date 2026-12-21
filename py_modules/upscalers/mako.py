@@ -400,12 +400,20 @@ class Mako:
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
             hdr_source = self._foreign_hdr()
             def live_games(match):
-                return [str(entry['live']) for entry in state['profiles'].values()
-                        if isinstance(entry, dict) and match(entry) and entry.get('enabled', True)
-                        and isinstance(entry.get('live'), str) and re.fullmatch(r'[0-9]{1,20}', entry['live'])][:256]
-            lsfg4_games = live_games(lambda entry: entry.get('lsfg4') is True)
+                games = []
+                for key, entry in state['profiles'].items():
+                    if not isinstance(entry, dict) or not entry.get('enabled', True) or not match(key, entry):
+                        continue
+                    live = entry.get('live')
+                    # Profiles from before Panel recorded `live` are keyed by the Steam appid itself.
+                    if live is None and re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0x7FFFFFFF:
+                        live = key
+                    if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
+                        games.append(live)
+                return games[:256]
+            lsfg4_games = live_games(lambda key, entry: entry.get('lsfg4') is True)
             # Mako 4.6 Lossless reads LSFG 3.1, which only the lsfg-vk branch carries: these move with the branch.
-            mako4_games = live_games(lambda entry: entry.get('engine', 4) == 4)
+            mako4_games = live_games(lambda key, entry: self._engine_of(key, entry) == 4)
             result = {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                       'notice_dismissed': state.get('notice_dismissed') is True,

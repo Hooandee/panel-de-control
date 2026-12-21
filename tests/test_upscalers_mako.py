@@ -1039,9 +1039,11 @@ def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_pa
     state = json.loads(manager.manifest_path.read_text())
     state['profiles']['10'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '10'}
     state['profiles']['11'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '11', 'enabled': False}
+    # Deck LCD, 21-12-2026: Mako 4 profiles from older Panel versions carry neither `live` nor `engine`.
+    state['profiles']['601150'] = {'enabled': True}
     manager.manifest_path.write_text(json.dumps(state))
     status = manager.status()
-    assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10']
+    assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10', '601150']
 
 
 def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):
