@@ -172,6 +172,8 @@ Put your photos, your videos or your games' art behind Home, and let a game's so
 its trailer show when you land on it, and pick which of the two leads. If the covers are hard to read,
 blur or darken the background, or add a vignette, as much as you like.
 
+If a trailer fails, Ambient resumes available music and retries the video without making you select another game.
+
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for
 Panel while keeping your images and settings.
 
