@@ -346,6 +346,23 @@ describe("GE-Proton ownership", () => {
     } finally { setUiEventSink(null); stop(); vi.useRealTimers(); }
   });
 
+  it.each(["prefix_unavailable", "prefix_install_failed"])("keeps FSR failures and identifies %s", async error => {
+    vi.useFakeTimers();
+    const events: ProductEvent[] = [];
+    const stop = startProductAnalytics(async () => true, async batch => { events.push(...batch); return "queued"; });
+    try {
+      await Promise.resolve();
+      state.launch = "%command%";
+      state.job = { id: error, appid: game.appid, kind: "install", state: "running" };
+      const job = await startInstallJob(game, { ...request, build: "fsr-4.1.2-beta", fg: "off" });
+      state.job = { ...job, state: "error", error };
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(events.map(([event, value]) => [event, value])).toEqual([
+        ["feature_result", "fsr4:failed"], ["operation_failed", `upscalers:${error}`],
+      ]);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
   it("distinguishes a conflict, a cancellation and a completed FSR 4 + FG install without sending the game", async () => {
     vi.useFakeTimers();
     const events: ProductEvent[] = [];
