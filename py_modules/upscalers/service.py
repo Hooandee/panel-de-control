@@ -1310,7 +1310,9 @@ class UpscalerService:
             raise UpscalerError("mod_unreadable")
         return resolved
 
-    def set_eclipse(self, appid: str, path: str | None) -> dict:
+    def set_eclipse(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None and (not isinstance(expected, str) or not expected or path in (None, "download")):
+            raise UpscalerError("mod_download_changed")
         with self._lock:
             self._require_idle_locked()
             self._eclipse_busy = True
@@ -1325,8 +1327,13 @@ class UpscalerService:
             if appid in eclipse.STANDALONE and path is not None and (
                     self._game_state(appid).get("install") or self.scaler_transitions.pending(appid)):
                 raise UpscalerError("busy")
-            archive = path if path in (None, "download") else self._local_mod_file(path)
-            self.eclipse.change(installed, archive, self.home)
+            try:
+                archive = path if path in (None, "download") else self._local_mod_file(path)
+            except UpscalerError:
+                if expected is not None:
+                    raise UpscalerError("mod_download_changed") from None
+                raise
+            self.eclipse.change(installed, archive, self.home, expected)
             if appid == eclipse.DBSZ:
                 try:
                     self._sparking_settings(installed, path is not None)

@@ -435,6 +435,10 @@ def downloading(folders) -> dict | None:
     return {"filename": name, "size": size}
 
 
+def download_identity(info: os.stat_result) -> str:
+    return f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}:{info.st_mtime_ns}:{info.st_size}"
+
+
 def candidates(folders, limit: int = 6) -> list[dict]:
     """Archives in Downloads, newest first. A mod has no fixed content to check, so the user picks it; the size lets
     a download watcher wait until the file stops growing."""
@@ -443,12 +447,12 @@ def candidates(folders, limit: int = 6) -> list[dict]:
         try:
             for entry in os.scandir(folder):
                 if entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(user_deps.ARCHIVES):
-                    info = entry.stat()
-                    found.append((info.st_mtime_ns, entry.path, info.st_size))
+                    info = entry.stat(follow_symlinks=False)
+                    found.append((info.st_mtime_ns, entry.path, info.st_size, download_identity(info)))
         except OSError:
             continue
-    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime)}
-            for mtime, path, size in sorted(found, reverse=True)[:limit]]
+    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime), "identity": identity}
+            for mtime, path, size, identity in sorted(found, reverse=True)[:limit]]
 
 
 class Store:

@@ -37,10 +37,14 @@ def test_eclipse_report_identifies_rar_reader_without_filename(plugin, monkeypat
     monkeypatch.setattr(plugin, "_init", lambda: None)
     monkeypatch.setattr(service, "set_eclipse", Mock(return_value={}))
     monkeypatch.setattr(user_mods, "archive_reader", lambda path: "bsdtar")
-    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", "/var/home/deck/Descargas/private-mod.rar"))
+    path = "/var/home/deck/Descargas/private-mod.rar"
+    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", path))
+    service.set_eclipse.assert_called_once_with("2124490", path)
+    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", path, "private-identity"))
+    service.set_eclipse.assert_called_with("2124490", path, "private-identity")
     bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
     rendered = json.dumps(bundle)
-    assert "rar_bsdtar" in rendered and "private-mod" not in rendered
+    assert "rar_bsdtar" in rendered and "private-mod" not in rendered and "private-identity" not in rendered
 
 
 def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_path):

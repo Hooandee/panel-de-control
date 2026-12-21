@@ -1662,7 +1662,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_upscaler_mod_candidates(self, appid: str) -> dict:
         return await self._upscalers_call("mod_candidates", str(appid))
 
-    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None) -> dict:
+    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None:
+            return await self._upscalers_call("set_eclipse", str(appid), path, expected)
         return await self._upscalers_call("set_eclipse", str(appid), path)
 
     async def add_upscaler_mod(self, appid: str, path: str, password: str | None = None) -> dict:

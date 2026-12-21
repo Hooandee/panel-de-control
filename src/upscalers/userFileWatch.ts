@@ -20,7 +20,7 @@ export type UserFileWatchEvent =
 /** Mods have no fixed content to check: a new archive counts once its size holds still between two looks. */
 export const MOD_WATCH = "mod";
 
-interface Found { path: string; size?: number; modified?: string }
+interface Found { path: string; size?: number; modified?: string; identity?: string }
 export type AfterImport = (detail: GameDetail) => void;
 
 // Steam may rename a completed duplicate back over the original path.
@@ -60,22 +60,25 @@ export const canRetryEclipse = (appid: string) => !!failures.get(`${appid}:eclip
 export async function retryEclipse(appid: string): Promise<GameDetail | null> {
   const key = `${appid}:eclipse`;
   const file = failures.get(key)?.download;
-  if (!file) return null;
+  if (!file?.identity) return null;
   const { candidates } = await getUpscalerModCandidates(appid);
   if (failures.get(key)?.download !== file) return null;
-  if (!candidates.some(candidate => fileKey(candidate) === fileKey(file) && candidate.size === file.size)) {
+  const changed = () => {
     failures.delete(key);
     recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "download_changed" }, false);
     return null;
-  }
+  };
+  if (!candidates.some(candidate => fileKey(candidate) === fileKey(file) && candidate.size === file.size
+    && candidate.identity === file.identity)) return changed();
   recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "retry" });
   try {
-    const detail = await changeEclipse(appid, file.path);
+    const detail = await changeEclipse(appid, file.path, file.identity);
     if (failures.get(key)?.download === file) failures.delete(key);
     return detail;
   } catch (error) {
     const code = upscalerErrorCode(error);
     if (failures.get(key)?.download === file) {
+      if (code === "mod_download_changed") return changed();
       emit({ type: "failed", appid, dependency: "eclipse", code }, code === "game_running" || code === "busy" ? file : undefined);
     }
     throw error;
@@ -155,7 +158,7 @@ async function tick(): Promise<void> {
       const code = upscalerErrorCode(error);
       if (watch !== current || code === "busy") return;
       stop();
-      const retryable = current.dependency === "eclipse" && code === "game_running" && fresh.modified && fresh.size;
+      const retryable = current.dependency === "eclipse" && code === "game_running" && fresh.identity && fresh.modified && fresh.size;
       emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path }, retryable ? fresh : undefined);
       return;
     }

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  candidates: [] as { path: string; filename: string; size: number; modified?: string }[],
+  candidates: [] as { path: string; filename: string; size: number; modified?: string; identity?: string }[],
   added: null as unknown,
   opened: null as unknown,
 }));
@@ -55,7 +55,7 @@ it("offers Eclipse on a newer build and adopts its download without reinstalling
   expect(takePendingReinstall("1903340")).toBe(false);
 });
 
-it.each([false, true])("retries the same Dawnwalker download after closing the game (replaced: %s)", async replaced => {
+it.each(["unchanged", "before retry", "during RPC"])("retries the same Dawnwalker download after closing the game (replacement: %s)", async replacement => {
   vi.useFakeTimers();
   const { setEclipseMod } = await import("../api");
   vi.mocked(setEclipseMod).mockClear().mockRejectedValueOnce(new Error("game_running"));
@@ -67,15 +67,17 @@ it.each([false, true])("retries the same Dawnwalker download after closing the g
   fireEvent.click(screen.getByText("up.eclipse.enable | up.eclipse.older"));
   await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
   cleanup();
-  const file = { filename, path: `/downloads/${filename}`, size: 145456291, modified: "1" };
+  const file = { filename, path: `/downloads/${filename}`, size: 145456291, modified: "1", identity: "original" };
   api.candidates = [file];
   await act(async () => vi.advanceTimersByTimeAsync(10000));
   render(card);
   expect(screen.getByText("up.engine.gameRunning")).toBeTruthy();
-  if (replaced) api.candidates = [{ ...file, modified: "2" }];
+  if (replacement === "before retry") api.candidates = [{ ...file, modified: "2" }];
+  if (replacement === "during RPC") vi.mocked(setEclipseMod).mockRejectedValueOnce(new Error("mod_download_changed"));
   await act(async () => fireEvent.click(screen.getByText("up.retry")));
-  expect(setEclipseMod).toHaveBeenCalledTimes(replaced ? 1 : 2);
-  if (replaced) expect(screen.getByText("up.userFile.choose")).toBeTruthy();
+  expect(setEclipseMod).toHaveBeenCalledTimes(replacement === "before retry" ? 1 : 2);
+  if (replacement !== "before retry") expect(setEclipseMod).toHaveBeenLastCalledWith("3751260", file.path, file.identity);
+  if (replacement !== "unchanged") expect(screen.getByText("up.userFile.choose")).toBeTruthy();
   expect(screen.queryByText("up.retry")).toBeNull();
 });
 
@@ -89,7 +91,7 @@ it("replaces a stale running-game warning when Eclipse rejects the archive on re
   render(card);
   fireEvent.click(screen.getByText("up.eclipse.enable"));
   await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
-  api.candidates = [{ filename: "Dawnwalker.rar", path: "/downloads/Dawnwalker.rar", size: 145456291, modified: "1" }];
+  api.candidates = [{ filename: "Dawnwalker.rar", path: "/downloads/Dawnwalker.rar", size: 145456291, modified: "1", identity: "original" }];
   await act(async () => vi.advanceTimersByTimeAsync(10000));
   await act(async () => fireEvent.click(screen.getByText("up.retry")));
   cleanup();
