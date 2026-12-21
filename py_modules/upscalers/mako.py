@@ -45,6 +45,8 @@ SHADER_MIN = (5, 5, 0)
 LSFG4_MIN = (5, 9, 0)
 LSFG4_MODEL = "lsfg-4.0"
 LSFG4_NEGATIVE_S = 20
+# mako-cli takes about 4 s on a Steam Deck; with a game and a screen recording running it went past 15 s.
+LSFG4_INSPECT_S = 45
 PAYLOAD5_LEGACY = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
@@ -467,14 +469,23 @@ class Mako:
         """LSFG 4.0 translates its model with Proton's libvkd3d-shader, which MAKO finds from the user's Steam library:
         with root's HOME it reports the model missing."""
         unknown = {'ready': False, 'reason': 'mako_unchecked', 'branch_advice': None}
+        started = time.monotonic()
+        code = None
         try:
-            with tempfile.TemporaryFile() as output:
-                subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', LSFG4_MODEL],
-                               stdout=output, stderr=subprocess.DEVNULL, timeout=15, check=False,
-                               env={**os.environ, 'HOME': str(home)})
-                output.seek(0)
-                data = json.loads(output.read(8192))
-        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+            with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+                try:
+                    code = subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', LSFG4_MODEL],
+                                          stdout=output, stderr=errors, timeout=LSFG4_INSPECT_S, check=False,
+                                          env={**os.environ, 'HOME': str(home)}).returncode
+                    output.seek(0)
+                    data = json.loads(output.read(8192))
+                except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
+                    errors.seek(max(0, errors.seek(0, os.SEEK_END) - 300))
+                    tail = errors.read(300).decode('utf-8', 'replace').strip().replace('\n', ' | ')
+                    LOG.warning('MAKO action=lsfg4_inspect code=%s error=%s elapsed=%.1f stderr=%s',
+                                code, type(error).__name__, time.monotonic() - started, tail)
+                    return unknown
+        except OSError:
             return unknown
         if not isinstance(data, dict) or data.get('schema_version') != 1 or type(data.get('compatible')) is not bool:
             return unknown
@@ -902,7 +913,11 @@ class Mako:
                 lsfg4 = options['enabled'] and options['lsfg4']
                 if lsfg4 and lsfg4_readiness is not None:
                     readiness = lsfg4_readiness
-                    if not readiness['ready']:
+                    # An inspection that gave no answer (busy machine, cli crash) proves nothing: only MAKO's own "not
+                    # compatible" blocks. If the model cannot load in the game, the runtime reports its fallback.
+                    if readiness['reason'] == 'mako_unchecked':
+                        LOG.warning('MAKO action=lsfg4 appid=%s reason=mako_unchecked result=allowed', appid)
+                    elif not readiness['ready']:
                         LOG.warning('MAKO action=lsfg4 appid=%s reason=%s advice=%s', appid, readiness['reason'], readiness['branch_advice'])
                         raise MakoError(readiness['reason'] if readiness['reason'] in ('mako_update', 'mako_dll_missing') else 'mako_lsfg4_unavailable')
                 def boolean(value):

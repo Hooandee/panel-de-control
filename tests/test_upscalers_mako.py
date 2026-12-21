@@ -1030,6 +1030,23 @@ def test_lossless4_refuses_a_dll_without_the_model_and_names_the_branch(setup, m
     assert '9' not in manager.status()['profiles']
 
 
+def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):
+    # Steam Deck LCD with a game and a screen recording running: mako-cli ran past its timeout and Panel refused
+    # LSFG 4.0 as "not available" although the DLL carries it.
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    def run(args, **kwargs):
+        if '--lsfg-model' in args:
+            kwargs['stderr'].write(b'loading model')
+            raise mako.subprocess.TimeoutExpired(args, kwargs['timeout'])
+        kwargs['stdout'].write(b'{"schema_version":1,"compatible":true}')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(mako.subprocess, 'run', run)
+    assert manager.status(check_lsfg4=True)['v5']['lsfg4']['reason'] == 'mako_unchecked'
+    config = Path(manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})['env']['MAKO_CONFIG']).read_text()
+    assert 'lsfg_model = "lsfg-4.0"' in config
+
+
 def test_lossless4_needs_mako_59_and_the_dll(setup, monkeypatch, tmp_path):
     manager, _, dll, _ = setup
     _install_mako5(manager, monkeypatch, tmp_path, version='5.8.0')
