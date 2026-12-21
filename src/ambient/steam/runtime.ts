@@ -245,7 +245,8 @@ export class AmbientRuntime {
       (detail) => void rpc.recordAmbientEvent("playback_error", detail).catch(() => undefined),
       (url) => this.decodeFallback(url),
       (url) => {
-        this.mediaRetryAt.set(url, Date.now() + TRAILER_RETRY_AFTER_MS);
+        const stream = new URL(url).searchParams.get("src");
+        if (stream) this.mediaRetryAt.set(stream, Date.now() + TRAILER_RETRY_AFTER_MS);
         void this.render();
       },
     );
@@ -906,7 +907,7 @@ export class AmbientRuntime {
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
       if (!page) this.mediaRetryAt.set(trailer.url, Date.now() + 60_000);
-      if (page && !this.mediaRetryAt.has(page)) {
+      if (page) {
         if (this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
           if (wasWaiting) void rpc.recordAmbientEvent("game_media", "trailer_host_recovered").catch(() => undefined);
           this.syncGameTheme(audio, settings, true);

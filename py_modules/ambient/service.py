@@ -57,6 +57,12 @@ _GAME_MEDIA_MISS_TTL_S = 30 * 60
 _GAME_MEDIA_MAX = 300
 
 
+def _media_expiry(entry: dict[str, Any], key: str) -> float:
+    # Older caches have one timestamp for both resources.
+    timestamp = entry.get(key + "_at", entry.get("at", 0))
+    return timestamp + (_GAME_MEDIA_TTL_S if entry.get(key) else _GAME_MEDIA_MISS_TTL_S)
+
+
 class AmbientService:
     """Ambient domain use cases. Blocking by design: callers run it off the event loop."""
 
@@ -598,7 +604,6 @@ class AmbientService:
         return self._server.stream_url(url)
 
     def game_media(self, appid: str, name: str, now: Optional[float] = None, store: bool = True) -> dict[str, Any]:
-        """Official trailer and a soundtrack preview for a game; found once, remembered for a week."""
         now = time.time() if now is None else now
         with self._lock:
             if self._game_media is None:
@@ -609,19 +614,17 @@ class AmbientService:
                 except (OSError, ValueError):
                     self._game_media = {}
             cached = self._game_media.get(appid)
-        # A successful soundtrack lookup must not keep a missing trailer cached for a week (or vice versa).
         entry = dict(cached) if isinstance(cached, dict) else {}
-        outcomes = []
+        resources = [("theme", game_theme, name)]
+        if store:
+            resources.insert(0, ("trailer", game_trailer, appid))
+        outcomes = [] if store else ["trailer=skipped"]
         retry = False
         changed = False
-        for key, lookup, arg in (("trailer", game_trailer, appid), ("theme", game_theme, name)):
-            if key == "trailer" and not store:
-                outcomes.append("trailer=skipped")
-                continue
+        for key, lookup, arg in resources:
             timestamp = key + "_at"
-            previous = entry.setdefault(timestamp, entry.get("at", 0))
-            ttl = _GAME_MEDIA_TTL_S if entry.get(key) else _GAME_MEDIA_MISS_TTL_S
-            cached_result = key in entry and now - previous < ttl
+            entry.setdefault(timestamp, entry.get("at", 0))
+            cached_result = key in entry and now < _media_expiry(entry, key)
             if not cached_result:
                 try:
                     entry[key] = lookup(arg)
@@ -659,10 +662,7 @@ class AmbientService:
         if retry:
             result["retry"] = True
         else:
-            remaining = min(
-                entry[key + "_at"] + (_GAME_MEDIA_TTL_S if entry[key] else _GAME_MEDIA_MISS_TTL_S) - now
-                for key in (("theme", "trailer") if store else ("theme",))
-            )
+            remaining = min(_media_expiry(entry, key) for key, _, _ in resources) - now
             result["refreshAfterMs"] = max(1000, int(remaining * 1000))
         return result
 

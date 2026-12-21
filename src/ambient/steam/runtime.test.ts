@@ -1106,6 +1106,9 @@ describe("AmbientRuntime", () => {
         report("error");
         await vi.advanceTimersByTimeAsync(500);
         expect(runtime.getSnapshot().player.status).toBe("playing");
+        await runtime.updateSettings(s => ({ ...s, music: { ...s.music, volume: 0.21 } }));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(document.querySelector("#pdc-ambient-layer iframe")).toBeNull();
       } else expect(attempts).toBe(2);
     } finally { runtime.stop(); }
   });

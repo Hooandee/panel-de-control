@@ -17,16 +17,12 @@ export interface GameMedia {
   theme: GameTheme | null;
 }
 
-/** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
+const RETRY_MS = 60_000;
 
-/**
- * Follows the game selected on Home and, once the selection settles, looks up its official media.
- * Only the settled game's media is ever reported, so a late answer for a game already left is dropped.
- */
 export class GameMediaDirector {
   private selected: string | null = null;
-  private resolved: string | null = null;
+  private waiting = false;
   private settled: { appid: string; media: GameMedia } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private generation = 0;
@@ -44,6 +40,7 @@ export class GameMediaDirector {
   select(appid: string | null): void {
     if (appid === this.selected) return;
     this.selected = appid;
+    this.waiting = appid !== null;
     this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -51,8 +48,7 @@ export class GameMediaDirector {
       this.settled = null;
       this.onChange();
     }
-    if (!appid) return;
-    this.schedule(appid, SETTLE_MS);
+    if (appid) this.schedule(appid, SETTLE_MS);
   }
 
   private schedule(appid: string, delay: number): void {
@@ -66,9 +62,8 @@ export class GameMediaDirector {
     return this.settled;
   }
 
-  /** A game is selected and its media is not known yet: the settle wait or the lookup is running. */
   pending(): boolean {
-    return this.selected !== null && this.resolved !== this.selected;
+    return this.waiting;
   }
 
   dispose(): void {
@@ -76,45 +71,45 @@ export class GameMediaDirector {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.selected = null;
-    this.resolved = null;
+    this.waiting = false;
     this.settled = null;
   }
 
-  private async load(appid: string, generation = this.generation): Promise<GameMedia> {
-    const cached = this.cache.get(appid);
-    if (cached && cached.expires > Date.now()) return cached.media;
+  private fresh(appid: string): boolean {
+    return (this.cache.get(appid)?.expires ?? 0) > Date.now();
+  }
+
+  private async load(appid: string, generation: number): Promise<void> {
     const media = await this.lookup(appid);
-    if (generation !== this.generation) return media;
+    if (generation !== this.generation) return;
     const fallback = media.trailer && media.theme ? 7 * 24 * 60 : 30;
-    const ttl = media.retry ? 60_000 : media.refreshAfterMs ?? fallback * 60_000;
+    const ttl = media.retry ? RETRY_MS : media.refreshAfterMs ?? fallback * 60_000;
     this.cache.set(appid, { media, expires: Date.now() + ttl });
-    return media;
   }
 
   private async resolve(appid: string, generation: number): Promise<void> {
-    if ((this.cache.get(appid)?.expires ?? 0) <= Date.now()) {
+    if (!this.fresh(appid)) {
       try { this.onRequest(appid); } catch {}
+      await this.load(appid, generation).catch(() => undefined);
     }
-    const result = await this.load(appid, generation).catch(() => null);
     if (generation !== this.generation) return;
     const cached = this.cache.get(appid);
-    const media = result ?? cached?.media;
-    if (!result) this.schedule(appid, 60_000);
-    else if (cached) this.schedule(appid, Math.max(1, cached.expires - Date.now()));
-    this.resolved = appid;
+    const media = cached?.media;
+    const remaining = (cached?.expires ?? 0) - Date.now();
+    this.schedule(appid, remaining > 0 ? remaining : RETRY_MS);
+    this.waiting = false;
     this.settled = media && (media.trailer || media.theme) ? { appid, media } : null;
     this.onChange();
-    void this.prefetch(appid);
+    void this.prefetch(generation);
   }
 
-  /** Once a game has settled, its neighbours' links are looked up one at a time; no media is loaded. */
-  private async prefetch(from: string): Promise<void> {
+  private async prefetch(generation: number): Promise<void> {
     for (const appid of this.neighbors()) {
-      if (this.selected !== from) return;
-      if (this.cache.has(appid) || this.prefetching.has(appid)) continue;
+      if (generation !== this.generation) return;
+      if (this.fresh(appid) || this.prefetching.has(appid)) continue;
       this.prefetching.add(appid);
       try {
-        await this.load(appid);
+        await this.load(appid, generation);
       } catch {
         /* a failed lookup is retried when the game is selected */
       } finally {

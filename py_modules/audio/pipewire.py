@@ -1960,43 +1960,28 @@ class PipeWireEq:
             and current_default == state["sink"]
             and current_default != self._label
         ):
-            bypassed = state["phase"] == "bypassed"
-            if bypassed:
-                transfer_volume = self._sink_volume_pct(current_default)
-                transfer_mute = self._sink_muted(current_default)
-                if not transfer_volume or transfer_mute is None:
-                    return self._defer_failure(
-                        ("teardown_bypass",), "link", "bypass_snapshot_failed", current_default
-                    )
-            else:
+            # A bypass already belongs to the user. Keep that phase across failed cleanup attempts.
+            if state["phase"] != "bypassed":
                 read_eq = state["phase"] in ("active", "releasing") and eq_present
                 transfer_volume = (self._sink_volume_pct(self._label) if read_eq else None) or state["volume"]
                 transfer_mute = self._sink_muted(self._label) if read_eq else None
                 if transfer_mute is None:
                     transfer_mute = state["muted"]
-            state = self._prepare_release_state(
-                state, state["sink"], transfer_volume, transfer_mute, had_conf,
-            )
-            if state is None:
-                return self._defer_failure(
-                    ("teardown_marker",), "marker", "teardown_marker_write_failed", current_default
+                state = self._prepare_release_state(
+                    state, current_default, transfer_volume, transfer_mute, had_conf,
                 )
-            if not bypassed and (
-                not self._set_sink_volume_confirmed(
-                    state["sink"],
-                    transfer_volume,
-                )
-                or not self._set_sink_mute_confirmed(
-                    state["sink"],
-                    transfer_mute,
-                )
-            ):
-                return self._defer_failure(
-                    ("teardown_owned_default", state["sink"]),
-                    "teardown",
-                    "teardown_owned_default_restore_not_confirmed",
-                    state["sink"],
-                )
+                if state is None:
+                    return self._defer_failure(
+                        ("teardown_marker",), "marker", "teardown_marker_write_failed", current_default
+                    )
+                if (
+                    not self._set_sink_volume_confirmed(current_default, transfer_volume)
+                    or not self._set_sink_mute_confirmed(current_default, transfer_mute)
+                ):
+                    return self._defer_failure(
+                        ("teardown_owned_default", current_default), "teardown",
+                        "teardown_owned_default_restore_not_confirmed", current_default,
+                    )
             self._downstream_volumes.pop(state["sink"], None)
             self._downstream_mutes.pop(state["sink"], None)
         if (

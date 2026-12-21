@@ -1719,6 +1719,22 @@ def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path, restar
     assert fake._mutes["alsa_speaker"]
 
 
+def test_teardown_retry_does_not_restore_inactive_eq_over_bypass(tmp_path, monkeypatch):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    monkeypatch.setattr(eq, "_remove_entry", lambda path: False)
+    assert not eq.teardown()
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
 @pytest.mark.parametrize("operation", ["teardown", "handoff"])
 def test_switching_outputs_during_bypass_never_writes_to_the_released_speaker(tmp_path, operation):
     fake = _FakeRunner(downstream_vol={"alsa_speaker": "81%", "bluez_output.headset": "31%"})

@@ -324,6 +324,14 @@ def test_offline_soundtrack_recovers_without_discarding_the_trailer(service, mon
     assert "trailer=found:cached theme=found" in service.diagnostics()["events"][-1]["detail"]
 
 
+@pytest.mark.parametrize("reply", [{"error": "rate limited"}, {"results": "invalid"}])
+def test_provider_errors_are_not_cached_as_misses(service, monkeypatch, reply):
+    monkeypatch.setattr("ambient.adapters.game_media._fetch_json", lambda *_: reply)
+    assert service.game_media("10", "Game", now=1000)["retry"]
+    monkeypatch.setattr("ambient.service.game_theme", lambda _: {"url": "https://example.org/song"})
+    assert service.game_media("10", "Game", now=1060)["theme"]
+
+
 def test_shortcuts_never_ask_the_store(service, monkeypatch):
     monkeypatch.setattr("ambient.service.game_trailer", lambda appid: pytest.fail("store asked for a shortcut"))
     monkeypatch.setattr("ambient.service.game_theme", lambda name: None)

@@ -49,6 +49,18 @@ describe("GameMediaDirector", () => {
     director.dispose();
   });
 
+  it("keeps the game's own art while settling on a previously selected title", async () => {
+    const director = new GameMediaDirector(async () => MEDIA, () => undefined);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    director.select("2");
+    director.select("1");
+    expect(director.pending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.appid).toBe("1");
+    director.dispose();
+  });
+
   it("remembers what each game had", async () => {
     const lookup = vi.fn(async () => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined);
