@@ -45,7 +45,7 @@ SHADER_MIN = (5, 5, 0)
 LSFG4_MIN = (5, 9, 0)
 LSFG4_MODEL = "lsfg-4.0"
 LSFG4_NEGATIVE_S = 20
-# mako-cli takes about 4 s on a Steam Deck; with a game and a screen recording running it went past 15 s.
+# mako-cli takes a few seconds, far longer on a machine busy running a game.
 LSFG4_INSPECT_S = 45
 PAYLOAD5_LEGACY = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
@@ -86,6 +86,30 @@ _LAUNCHER_KEYS = ('disable_hdr_exposure', 'disable_steam_overlay', 'enable_zink'
 _CONSOLE_STAMP = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] ')
 _CONSOLE_MODE = re.compile(r'MAKO Renderer: swapchain colour pipeline: .*?\bmode=([a-z0-9][a-z0-9-]{0,40})')
 _CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_exposure=(allowed|enabled|disabled)\b')
+
+
+def _inspect_dll(cli, dll, home, *model):
+    """`mako-cli inspect-dll --lsfg` on the user's Lossless.dll: its JSON answer, or None (logged) when it gives none.
+    Runs with the user's HOME: LSFG 4.0 finds Proton's libvkd3d-shader there, and as root reports the model missing."""
+    started = time.monotonic()
+    try:
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+            try:
+                subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', *model], stdout=output, stderr=errors,
+                               timeout=LSFG4_INSPECT_S, check=False, env={**os.environ, 'HOME': str(home)})
+                output.seek(0)
+                data = json.loads(output.read(8192))
+                if isinstance(data, dict) and type(data.get('compatible')) is bool:
+                    return data
+                error = 'schema'
+            except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as failure:
+                error = type(failure).__name__
+            errors.seek(max(0, errors.seek(0, os.SEEK_END) - 300))
+            tail = errors.read(300).decode('utf-8', 'replace').strip().replace('\n', ' | ')
+            LOG.warning('MAKO action=inspect_dll cli=%s error=%s elapsed=%.1f stderr=%s', cli.parent.parent.name, error, time.monotonic() - started, tail)
+    except OSError:
+        pass
+    return None
 
 
 def _renderer_version(value):
@@ -440,15 +464,8 @@ class Mako:
         # No answer is kept briefly too: a poll must not start another inspection while one is timing out.
         if seen_key == key and (seen is not None or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return seen
-        try:
-            with tempfile.TemporaryFile() as output:
-                subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg'], stdout=output, stderr=subprocess.DEVNULL,
-                               timeout=LSFG4_INSPECT_S, check=False, env={**os.environ, 'HOME': str(self.home)})
-                output.seek(0)
-                data = json.loads(output.read(8192))
-            compatible = data.get('compatible') if isinstance(data, dict) and type(data.get('compatible')) is bool else None
-        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
-            compatible = None
+        data = _inspect_dll(cli, dll, self.home)
+        compatible = data['compatible'] if data else None
         self._mako4_seen = (key, compatible, time.monotonic())
         return compatible
 
@@ -474,40 +491,16 @@ class Mako:
         # an inspection of the half-written file must not outlive it.
         if seen_key == key and seen is not None and (seen['ready'] or time.monotonic() - at < LSFG4_NEGATIVE_S):
             return dict(seen)
-        result = self._inspect_lsfg4(dll, cli, self.home)
+        data = _inspect_dll(cli, dll, self.home, '--lsfg-model', LSFG4_MODEL)
+        if data is None:
+            result = status(False, 'mako_unchecked')
+        elif data['compatible']:
+            result = status(True, None)
+        else:
+            advice = data.get('branch_advice')
+            result = status(False, 'mako_lsfg4_unavailable', advice if isinstance(advice, str) and re.fullmatch(r'[a-z0-9._-]{1,32}', advice) else None)
         self._lsfg4_seen = (key, dict(result), time.monotonic())
         return result
-
-    @staticmethod
-    def _inspect_lsfg4(dll, cli, home):
-        """LSFG 4.0 translates its model with Proton's libvkd3d-shader, which MAKO finds from the user's Steam library:
-        with root's HOME it reports the model missing."""
-        unknown = {'ready': False, 'reason': 'mako_unchecked', 'branch_advice': None}
-        started = time.monotonic()
-        code = None
-        try:
-            with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-                try:
-                    code = subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', '--lsfg-model', LSFG4_MODEL],
-                                          stdout=output, stderr=errors, timeout=LSFG4_INSPECT_S, check=False,
-                                          env={**os.environ, 'HOME': str(home)}).returncode
-                    output.seek(0)
-                    data = json.loads(output.read(8192))
-                except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
-                    errors.seek(max(0, errors.seek(0, os.SEEK_END) - 300))
-                    tail = errors.read(300).decode('utf-8', 'replace').strip().replace('\n', ' | ')
-                    LOG.warning('MAKO action=lsfg4_inspect code=%s error=%s elapsed=%.1f stderr=%s',
-                                code, type(error).__name__, time.monotonic() - started, tail)
-                    return unknown
-        except OSError:
-            return unknown
-        if not isinstance(data, dict) or data.get('schema_version') != 1 or type(data.get('compatible')) is not bool:
-            return unknown
-        if data['compatible']:
-            return {'ready': True, 'reason': None, 'branch_advice': None}
-        advice = data.get('branch_advice')
-        return {'ready': False, 'reason': 'mako_lsfg4_unavailable',
-                'branch_advice': advice if isinstance(advice, str) and re.fullmatch(r'[a-z0-9._-]{1,32}', advice) else None}
 
     def _foreign_hdr(self):
         """Where another Mako setup turns HDR exposure on (its wrapper or the user-level launcher.conf), if anywhere."""

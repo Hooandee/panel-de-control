@@ -4337,14 +4337,9 @@ class UpscalerService:
                 return True
         return False
 
-    def mako_status(self, appid: str | None = None, check: bool | str = False) -> dict:
-        """`check` inspects the DLL for one line: True or "lsfg4" for LSFG 4.0 on Mako 5, "mako4" for Mako 4.6."""
-        if check is True or check == "lsfg4":
-            status = self.mako.status(check_lsfg4=True)
-        elif check == "mako4":
-            status = self.mako.status(check_mako4=True)
-        else:
-            status = self.mako.status()
+    def mako_status(self, appid: str | None = None, check: str | None = None) -> dict:
+        """`check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6)."""
+        status = self.mako.status(**{f"check_{check}": True}) if check in ("lsfg4", "mako4") else self.mako.status()
         if appid is None:
             return status
         try:

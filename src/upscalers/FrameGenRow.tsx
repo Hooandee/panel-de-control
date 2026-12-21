@@ -10,7 +10,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { lossless4Profile, moveGamesToLossless3, moveGamesToMako4, moveMako4GamesToLossless4, prepareLossless3, prepareMako4, moveGamesToLossless4, prepareLossless4, sumMigrations, type Lossless4Phase, type Migration } from "./lossless4";
+import { convertMakoProfile, lossless4Profile, moveOtherGames, prepareVersion, type LosslessVersion, type Migration, type SwitchPhase } from "./losslessSwitch";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
@@ -115,9 +115,9 @@ export const FrameGenRow: FC<{
   const [activating, setActivating] = useState(false);
   const [engineUpdate, setEngineUpdate] = useState<{ engine: string; available: string } | null>(null);
   const [message, setMessage] = useState<{ key: string; params?: Record<string, string> } | null>(null);
-  const [lossless4Phase, setLossless4Phase] = useState<Lossless4Phase | null>(null);
-  const lossless4Abort = useRef<AbortController | null>(null);
-  useEffect(() => () => lossless4Abort.current?.abort(), []);
+  const [switching, setSwitching] = useState<{ phase: SwitchPhase; version: LosslessVersion } | null>(null);
+  const switchAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => switchAbort.current?.abort(), []);
 
   useEffect(() => {
     let alive = true;
@@ -143,7 +143,6 @@ export const FrameGenRow: FC<{
   const makoPick = makoProfile ? (makoProfile.engine === 5 ? (makoProfile.lsfg4 ? "lsfg4" : "mako5") : "mako") : null;
   // Lossless Scaling 4 runs on Mako 5.9 (x86_64) with the user's own copy of Lossless Scaling.
   const lossless4Offered = !!mako?.supported && !status?.arm && (lossless || makoPick === "lsfg4");
-  const otherLossless4 = (mako?.lsfg4_games ?? []).filter((id) => id !== appid).length;
   const current: Pick = selection ?? (makoPick ?? (profile ? "lsfg" : optiscaler.fg === "on" && offer.options.includes(optiscaler.route) ? optiscaler.route : "off"));
   const isMako = current === "mako" || current === "mako5";
   const makoEngine = current === "mako5" ? 5 : 4;
@@ -331,8 +330,8 @@ export const FrameGenRow: FC<{
       restartCheck.current = null;
       const code = upscalerErrorCode(error);
       const lossless4Error: Record<string, string> = {
-        lsfg4_timeout: "up.lsfg4.timeout", lsfg4_offline: "up.lsfg4.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.lsfg4.branchFailed",
-        lsfg_branch_timeout: "up.lsfg4.branchFailed", lsfg_branch_update_failed: "up.lsfg4.branchFailed", lsfg_branch_unsupported: "up.lsfg4.branchFailed",
+        lsfg4_timeout: "up.switch.timeout", lsfg4_offline: "up.switch.offline", mako_lsfg4_unavailable: "up.lsfg4.unavailable", lsfg_branch_failed: "up.switch.branchFailed",
+        lsfg_branch_timeout: "up.switch.branchFailed", lsfg_branch_update_failed: "up.switch.branchFailed", lsfg_branch_unsupported: "up.switch.branchFailed",
         lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed", mako_update: "up.engine.updateFailed",
       };
       if (code === "lsfg4_cancelled" || code === "lsfg_branch_cancelled") return;
@@ -341,7 +340,7 @@ export const FrameGenRow: FC<{
       await Promise.allSettled([getLsfgStatus().then(setStatus), getMakoStatus(appid).then(setMako)]);
       setBusy(false);
       setActivating(false);
-      setLossless4Phase(null);
+      setSwitching(null);
       const check = restartCheck.current;
       restartCheck.current = null;
       if (check) void checkMakoRestart(check);
@@ -368,75 +367,61 @@ export const FrameGenRow: FC<{
     ...(makoProfile && keep !== "mako" ? [{ apply: () => saveMako(null, false, consent), restore: () => restoreMako(consent) }] : []),
     ...(installedRoute && onApplyOptiscaler && keep !== "opti" ? [{ apply: () => onApplyOptiscaler("off", null, consent), restore: () => onApplyOptiscaler("on", installedRoute, null) }] : []),
   ];
-  const enableLossless = async (ready: LsfgStatus | null) => {
-    const consent = analyticsConsent();
-    if (!ready?.installed) setStatus(await installLsfg());
-    const settings = ready?.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
+  const enableLossless = async (consent: Consent) => {
+    const ready = await getLsfgStatus();
+    if (!ready.installed) setStatus(await installLsfg());
+    const settings = ready.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
       { apply: () => saveLsfg(settings, consent), restore: () => saveLsfg(profile, consent, true) },
       ...retireOther("lsfg", consent),
     ]);
     onOptiscaler("off", null);
     setSelection("lsfg");
-    // One Lossless Scaling branch at a time: games left on Lossless Scaling 4 go back to 3.1 with it.
-    if (otherLossless4) reportMigration(await moveGamesToLossless3(mako, ready, appid, consent), "up.lsfg4.moved3");
   };
 
-  const reportMigration = ({ moved, failed, skipped }: Migration, movedKey = "up.lsfg4.moved") => {
-    if (failed) setMessage({ key: "up.lsfg4.someFailed", params: { count: String(failed) } });
+  const versionName = (version: LosslessVersion) => version === "lsfg4" ? LOSSLESS4 : version === "mako4" ? makoNames.mako : lossless3Name;
+  const switchText = (state: { phase: SwitchPhase; version: LosslessVersion }) => t(`up.switch.${state.phase}`, {
+    name: state.phase === "engine" ? (state.version === "lsfg4" ? "Mako 5.9" : "Mako 4.6") : versionName(state.version),
+    version: state.version === "lsfg4" ? "4" : "3.1",
+  });
+
+  const reportMigration = ({ moved, failed, skipped }: Migration, version: LosslessVersion) => {
+    if (failed) setMessage({ key: "up.switch.someFailed", params: { count: String(failed) } });
     // A game that isn't installed keeps the other version: say so, or it would run without generation once reinstalled.
-    else if (skipped) setMessage({ key: "up.lsfg4.skipped", params: { count: String(skipped) } });
-    else if (moved) setMessage({ key: movedKey, params: { count: String(moved) } });
+    else if (skipped) setMessage({ key: "up.switch.skipped", params: { count: String(skipped) } });
+    else if (moved) setMessage({ key: "up.switch.moved", params: { count: String(moved), name: versionName(version) } });
   };
 
-  /** One click: default Steam branch, Mako 5.9, Steam's download, every Lossless Scaling 3.1 game, then this one. */
-  /** `beforeSave` runs once everything is ready and before this game changes, e.g. to retire another plugin's Mako setup. */
-  const enableLossless4 = async (beforeSave?: () => Promise<void>) => {
+  /**
+   * One click for the options that read Lossless Scaling: Steam on the branch `version` needs, this game, then the
+   * games that relied on the other branch. If this game can't be switched, the branch goes back for the others.
+   */
+  const switchVersion = async (version: LosslessVersion, activate: (consent: Consent) => Promise<void>) => {
     const consent = analyticsConsent();
-    lossless4Abort.current?.abort();
+    switchAbort.current?.abort();
     const abort = new AbortController();
-    lossless4Abort.current = abort;
-    const { status: ready, rollback } = await prepareLossless4(appid, setLossless4Phase, abort.signal);
-    setMako(ready);
-    setLossless4Phase("migrate");
-    if (beforeSave) {
-      try { await beforeSave(); } catch (error) { await rollback(); throw error; }
-    }
-    const start = makoProfile ? { ...makoProfile, ...lossless4Profile(profile), scaling_enabled: makoProfile.scaling_enabled, hdr: makoProfile.hdr } : lossless4Profile(profile);
+    switchAbort.current = abort;
+    const rollback = await prepareVersion(version, appid, (phase) => setSwitching({ phase, version }), abort.signal);
     try {
-      await transitionFrameGen([
-        { apply: () => saveMako(start, true, consent), restore: () => restoreMako(consent) },
-        ...retireOther("mako", consent),
-      ]);
+      await activate(consent);
     } catch (error) {
-      // This game stays as it was, so the other games keep the branch they work with.
       await rollback();
       throw error;
     }
+    setSwitching({ phase: "migrate", version });
+    reportMigration(await moveOtherGames(version, appid, consent), version);
+  };
+
+  /** `beforeSave` runs once Steam is ready and before this game changes, e.g. to retire another plugin's Mako setup. */
+  const enableLossless4 = (beforeSave?: () => Promise<void>) => switchVersion("lsfg4", async (consent) => {
+    await beforeSave?.();
+    await transitionFrameGen([
+      { apply: () => saveMako(makoProfile ? convertMakoProfile(makoProfile, "lsfg4") : lossless4Profile(profile), true, consent), restore: () => restoreMako(consent) },
+      ...retireOther("mako", consent),
+    ]);
     onOptiscaler("off", null);
     setSelection("lsfg4");
-    reportMigration(sumMigrations(await moveGamesToLossless4(status, appid, consent), await moveMako4GamesToLossless4(ready, appid, consent)));
-  };
-
-  /** One click like Lossless Scaling 4: Mako 4.6, the lsfg-vk branch it reads LSFG 3.1 from, then the Lossless Scaling 4 games. */
-  const enableMako4 = async (consent: Consent) => {
-    lossless4Abort.current?.abort();
-    const abort = new AbortController();
-    lossless4Abort.current = abort;
-    const { status: ready, rollback } = await prepareMako4(appid, setLossless4Phase, abort.signal);
-    setMako(ready);
-    try {
-      if (makoProfile) await saveMako({ ...makoProfile, engine: 4, lsfg4: false }, true, consent);
-      else await startMako(4, consent);
-    } catch (error) {
-      await rollback();
-      throw error;
-    }
-    if (otherLossless4) {
-      setLossless4Phase("migrateMako4");
-      reportMigration(await moveGamesToMako4(mako, appid, consent), "up.lsfg4.movedMako4");
-    }
-  };
+  });
 
   const choose = (pick: Pick) => {
     if (blocked) return;
@@ -461,7 +446,10 @@ export const FrameGenRow: FC<{
       if (selectedActive) { await saveMako(null); setSelection("off"); }
       else {
         if (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous") return;
-        if (makoEngine === 4) { await enableMako4(consent); return; }
+        if (makoEngine === 4) {
+          await switchVersion("mako4", (consent) => makoProfile ? saveMako(convertMakoProfile(makoProfile, "mako4"), true, consent) : startMako(4, consent));
+          return;
+        }
         await ensureMako(makoEngine);
         if (makoProfile) await saveMako({ ...makoProfile, engine: makoEngine, lsfg4: false }, true, consent);
         else await startMako(makoEngine, consent);
@@ -475,23 +463,7 @@ export const FrameGenRow: FC<{
         await saveLsfg(null);
         setSelection("off");
       } else if (!status?.foreign && (status?.dll || lsfgAutoBranch) && (!installedRoute || onApplyOptiscaler)) {
-        // One click like Lossless Scaling 4: without lsfg-vk.dll, switch Steam to the lsfg-vk beta and wait for it.
-        let ready = status;
-        let rollback = async () => {};
-        if (!ready?.dll) {
-          lossless4Abort.current?.abort();
-          const abort = new AbortController();
-          lossless4Abort.current = abort;
-          ({ status: ready, rollback } = await prepareLossless3(setLossless4Phase, abort.signal));
-          setStatus(ready);
-          setLossless4Phase("migrate3");
-        }
-        try {
-          await enableLossless(ready);
-        } catch (error) {
-          await rollback();
-          throw error;
-        }
+        await switchVersion("lsfg3", enableLossless);
       }
       return;
     }
@@ -632,7 +604,7 @@ export const FrameGenRow: FC<{
           <>
             <MakoForeignNotice hdr={mako?.foreign_hdr} />
             {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
-            {makoLeftover.clearable && <Row><ActionButton primary label={lossless4Phase ? t(`up.lsfg4.phase.${lossless4Phase}`) : activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
+            {makoLeftover.clearable && <Row><ActionButton primary label={switching ? switchText(switching) : activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => {
                 if (isLossless4) {
                   await enableLossless4(() => makoLeftover.clear());
@@ -660,7 +632,7 @@ export const FrameGenRow: FC<{
         )}
         {(current !== "off" || !!profile || !!makoProfile || !!installedRoute) && !(current === "lsfg" && status?.foreign) && !((isMako || isLossless4) && !makoProfile && makoLeftover.leftover) && (
           <ActionButton
-            label={lossless4Phase ? t(`up.lsfg4.phase.${lossless4Phase}`) : enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako || isLossless4 ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? lossless3Name : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
+            label={switching ? switchText(switching) : enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako || isLossless4 ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? lossless3Name : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
             disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && ((!status?.dll && !lsfgAutoBranch) || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
