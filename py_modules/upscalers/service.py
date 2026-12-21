@@ -196,6 +196,21 @@ NATIVE_ANALYSIS = {
 }
 
 
+def _keep_component_attempt(restored: dict, current: dict) -> None:
+    """Keep the latest diagnostic without treating a rolled-back transition as installed."""
+    attempt = current.get("windows_components")
+    if attempt and attempt != restored.get("windows_components"):
+        restored["windows_components"] = {**attempt, "game_entry_restored": True}
+
+
+def _component_error(report: dict, error: prefix_dependencies.DependencyError | OSError) -> str:
+    code = getattr(error, "code", type(error).__name__)
+    report["error"] = code
+    if isinstance(error, prefix_dependencies.DependencyError) and error.detail:
+        report["detail"] = str(error.detail)[:300]
+    return code
+
+
 class UpscalerError(Exception):
     def __init__(self, code: str, detail: str = ""):
         super().__init__(code)
@@ -1655,8 +1670,7 @@ class UpscalerService:
                     with self._state_lock:
                         restored = copy.deepcopy(checkpoint["entry"])
                         current = self.state["games"].get(appid, {})
-                        if (current.get("windows_components") or {}).get("error"):
-                            restored["windows_components"] = current["windows_components"]
+                        _keep_component_attempt(restored, current)
                         for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
                             if key in current:
                                 restored[key] = current[key]
@@ -1768,8 +1782,7 @@ class UpscalerService:
             self._rollback_skyrim(installed, restored)
         with self._state_lock:
             current = self.state["games"].get(appid, {})
-            if (current.get("windows_components") or {}).get("error"):
-                restored["entry"]["windows_components"] = current["windows_components"]
+            _keep_component_attempt(restored["entry"], current)
             self.state["games"][appid] = restored["entry"]
             self._save()
         if restored.get("recipe_dependencies"):
@@ -1847,10 +1860,7 @@ class UpscalerService:
             receipt = prefix_dependencies.prepare(self.home, installed, verbs, self.logger, self.proc, attempts,
                                                   cancelled=self._cancel.is_set)
         except (prefix_dependencies.DependencyError, OSError) as error:
-            code = getattr(error, "code", type(error).__name__)
-            report["error"] = code
-            if getattr(error, "detail", ""):
-                report["detail"] = str(error.detail)[:300]
+            code = _component_error(report, error)
             if code in ("running", "cancelled"):
                 raise UpscalerError(code) from None
             prefix_dependencies.abandon(self.home, installed, self.proc)
@@ -1875,8 +1885,11 @@ class UpscalerService:
             prefix_dependencies.publish(receipt, installed.root, self.proc)
             if checkpoint is None:
                 prefix_dependencies.finish(receipt, self.proc)
-        except prefix_dependencies.DependencyError as error:
-            raise UpscalerError(error.code) from None
+        except (prefix_dependencies.DependencyError, OSError) as error:
+            code = _component_error(report, error)
+            if isinstance(error, OSError):
+                raise
+            raise UpscalerError(code) from None
         return None
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:

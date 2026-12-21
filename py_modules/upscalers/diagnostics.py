@@ -957,6 +957,7 @@ def windows_components(record) -> dict | None:
                  **({"detail": str(item["detail"])[:300]} if item.get("detail") else {})}
                 for item in record.get("attempts", [])[:8] if isinstance(item, dict)]
     return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts,
+            **({"game_entry_restored": True} if record.get("game_entry_restored") is True else {}),
             **({"detail": str(record["detail"])[:300]} if record.get("detail") else {}),
             **({"msvcp140": str(record["msvcp140"])[:40]} if record.get("msvcp140") else {})}
 
