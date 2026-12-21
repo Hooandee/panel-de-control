@@ -1655,7 +1655,7 @@ class UpscalerService:
                     with self._state_lock:
                         restored = copy.deepcopy(checkpoint["entry"])
                         current = self.state["games"].get(appid, {})
-                        if "windows_components" in current:
+                        if (current.get("windows_components") or {}).get("error"):
                             restored["windows_components"] = current["windows_components"]
                         for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
                             if key in current:
@@ -1768,7 +1768,7 @@ class UpscalerService:
             self._rollback_skyrim(installed, restored)
         with self._state_lock:
             current = self.state["games"].get(appid, {})
-            if "windows_components" in current:
+            if (current.get("windows_components") or {}).get("error"):
                 restored["entry"]["windows_components"] = current["windows_components"]
             self.state["games"][appid] = restored["entry"]
             self._save()
