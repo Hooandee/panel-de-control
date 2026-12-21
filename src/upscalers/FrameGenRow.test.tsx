@@ -353,10 +353,12 @@ it("retires newly configured Mako when the previous generator cannot be disabled
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByRole("option", { name: "Mako 4 Lossless" });
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  fireEvent.click((await screen.findByRole("button", { name: "up.save" })));
+  const button = await screen.findByRole("button", { name: "up.save" });
+  const reads = api.getLsfgStatus.mock.calls.length;
+  fireEvent.click(button);
   expect(await screen.findByText("up.error.generic")).toBeTruthy();
   expect(api.setMakoGame).toHaveBeenLastCalledWith("1", null);
-  await waitFor(() => expect(api.getLsfgStatus).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.getLsfgStatus.mock.calls.length).toBeGreaterThan(reads));
 });
 
 it("explains ambiguous shortcuts and prevents claiming another entry's Mako settings", async () => {

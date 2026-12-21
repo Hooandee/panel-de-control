@@ -9,7 +9,7 @@ import {
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { isLosslessBranch, readLosslessBranch, watchLosslessBranch } from "./losslessBranch";
+import { isLosslessBranch, readLosslessBranch, watchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { BRANCH, convertMakoProfile, lossless3Profile, lossless4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion as runSwitch, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 import { fgAddonRoute, fgOffer } from "./model";
@@ -116,15 +116,25 @@ export const FrameGenRow: FC<{
   const [message, setMessage] = useState<{ key: string; params?: Record<string, string> } | null>(null);
   // A switch started from any game page: its step shows here too, and no other can start meanwhile.
   const switching = useSyncExternalStore(watchSwitch, currentSwitch);
-  // Steam's Lossless Scaling branch, kept current: an option saved for the other branch isn't running.
-  const [steamBranch, setSteamBranch] = useState<string | null>(null);
+  // Steam's Lossless Scaling branch, kept current: an option saved for the other branch isn't running. When it changes,
+  // or a switch started on another page ends, this game's profiles are read again: they may have moved with it.
+  const [steamBranch, setSteamBranch] = useState<LosslessBranch | null>(null);
   useEffect(() => {
     let alive = true;
-    const read = () => void readLosslessBranch().then((state) => { if (alive) setSteamBranch(state.supported ? state.selected : null); }).catch(() => {});
-    read();
-    const stop = watchLosslessBranch(read);
-    return () => { alive = false; stop(); };
-  }, []);
+    const reload = () => {
+      void readLosslessBranch().then((state) => {
+        if (!alive) return;
+        // Another beta (or none known) says nothing about which option runs: no option is shown as off.
+        setSteamBranch(!state.supported ? null : isLosslessBranch(state.selected, "public") ? "public" : isLosslessBranch(state.selected, "lsfg-vk") ? "lsfg-vk" : null);
+      }).catch(() => {});
+      void getLsfgStatus().then((next) => { if (alive) setStatus(next); }).catch(() => {});
+      void getMakoStatus(appid).then((next) => { if (alive) setMako(next); }).catch(() => {});
+    };
+    reload();
+    const stopBranch = watchLosslessBranch(reload);
+    const stopSwitch = watchSwitch(() => { if (!currentSwitch()) reload(); });
+    return () => { alive = false; stopBranch(); stopSwitch(); };
+  }, [appid]);
 
   useEffect(() => {
     let alive = true;
@@ -414,7 +424,7 @@ export const FrameGenRow: FC<{
   // Saved for the branch Steam no longer has (changed in Steam, or skipped while uninstalled): not running, so the
   // button activates it again, which switches the branch back.
   const saved = isMako || isLossless4 ? makoPick === current : current === "lsfg" && !!profile;
-  const offBranch = saved && !!version && steamBranch !== null && !isLosslessBranch(steamBranch, BRANCH[version]);
+  const offBranch = saved && !!version && steamBranch !== null && steamBranch !== BRANCH[version];
   const selectedActive = !offBranch && (isMako || isLossless4 ? makoPick === current : current === "lsfg" ? !!profile && !lsfgNeedsRepair : current !== "off" && current === installedRoute && !profile && !makoProfile);
   const xemfg = xemfgAvailable && gpu === "intel" && (current === "game" || current === "optiscaler")
     && (routes[current] as { output?: string } | undefined)?.output === "xefg";
@@ -620,7 +630,7 @@ export const FrameGenRow: FC<{
           <ActionButton
             label={switching ? switchStepText(t, switching) : enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako || isLossless4 ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? lossless3Name : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
-            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || !mako.dll || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!lsfgCanStart || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
+            disabled={disabled || enginePhase !== null || modFgNeedsInstall || modFgGameRunning || (isLossless4 ? (!selectedActive && (!mako?.supported || !mako.dll || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || (!selectedActive && !lsfgNeedsRepair && (!lsfgCanStart || (!!installedRoute && !onApplyOptiscaler)))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
           />
         )}
