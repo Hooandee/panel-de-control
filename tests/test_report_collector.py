@@ -1722,6 +1722,35 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     ]
 
 
+def test_loop_runtime_timeline_survives_log_rotation_without_private_text(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] SteamUI: INFO: [Loop] runtime result=mounted\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-20 11:43:29] SteamUI: WARNING: [Loop] home result=zero-size\n"
+        "[2026-12-20 11:43:30] SteamUI: WARNING: [Loop] home result=context-lost\n"
+        "[2026-02-31 11:43:31] SteamUI: INFO: [Loop] runtime result=stopped /home/deck/private\n"
+        "[Loop] runtime result=mounted-private\n"
+        "[Loop] runtime result=failed appid=1790600\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [(line.get("steam_time"), line["detail"]) for line in lines] == [
+        ("2026-12-20 11:43:28", "result=mounted"),
+        ("2026-12-20 11:43:29", "result=zero-size"),
+        ("2026-12-20 11:43:30", "result=context-lost"),
+        (None, "result=stopped"),
+        (None, "result=failed"),
+    ]
+
+
+def test_loop_menu_records_only_the_result(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "SteamUI: INFO: [Loop] game-menu result=requested appid=1790600\n"
+        "SteamUI: WARNING: [Loop] game-menu result=missing-component\n"
+        "SteamUI: WARNING: [Loop] game-menu result=requested-failed\n"
+        "SteamUI: WARNING: [Loop] game-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == ["result=requested", "result=missing-component"]
+
+
 def test_theme_diagnostic_lines_read_webhelper_js_without_private_text(tmp_path):
     (tmp_path / "webhelper_js.previous.txt").write_text(
         "[2026-11-14 17:00:00] SteamUI: WARNING: [Duo] login waiting for account\n", encoding="utf-8")

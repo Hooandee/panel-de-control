@@ -21,6 +21,7 @@ import re
 import stat
 import time
 import urllib.parse
+from datetime import datetime
 
 import device_tree
 from decky_diagnostics import (
@@ -235,6 +236,18 @@ _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # Hooandee themes write their own diagnostics as `[Duo] home-hidden reason path=/x` (PDC-VB97). Only the event name
 # and short, plain tokens leave the device; anything else on the line is dropped.
 _THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_LOOP_RUNTIME = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>runtime) "
+    r'(?P<rest>result=(?:mounted|stopped|failed))(?=\s|"|$)'
+)
+_LOOP_HOME = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>home) "
+    r'(?P<rest>result=(?:zero-size|flat|context-lost|recovered))(?=\s|"|$)'
+)
+_LOOP_MENU = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
+    r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
+)
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
@@ -461,7 +474,9 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = _THEME_LAUNCH.search(raw_line) or _THEME_LINE.search(raw_line)
+            match = (_THEME_LAUNCH.search(raw_line) or _LOOP_HOME.search(raw_line)
+                     or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
+                     or _THEME_LINE.search(raw_line))
             if not match:
                 continue
             tokens = [
@@ -475,10 +490,15 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
             }
-            if match.re is _THEME_LAUNCH:
+            if match.re is _THEME_LAUNCH or line["theme"] == "Loop":
                 stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
                 if stamp:
-                    line["steam_time"] = stamp.group(1)
+                    try:
+                        datetime.fromisoformat(stamp.group(1))
+                    except ValueError:
+                        pass
+                    else:
+                        line["steam_time"] = stamp.group(1)
             lines.append(line)
     return {"schema": 1, "files": files, "lines": lines[-_MAX_THEME_LINES:]}
 

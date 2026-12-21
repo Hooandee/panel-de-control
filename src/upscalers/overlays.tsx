@@ -105,9 +105,11 @@ function applyOverview(overview: UpscalersOverview): void {
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
     const mako = makoLabels[appid] ?? "Mako";
-    const label = engines.mako?.spatial ? mako
+    const lossless = engines.lossless ? `Lossless${engines.lossless.generation === 4 ? " 4" : ""}${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+    // Mako's spatial scaler and Lossless Scaling 4 can run together: the cover names both.
+    const label = engines.mako?.spatial ? [mako, lossless].filter(Boolean).join(" - ")
       : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
-      : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+      : lossless;
     if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, fg: false, fgRoute: null, modFg: null, fallback: null };
   }
   engineCovers = covers;
@@ -776,7 +778,7 @@ export const InGameBadge: FC = () => {
             {t("up.overlay.makoResolution")}
           </div>}
           {makoMultiplier !== null && <div style={badgePill}>
-            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
+            <span>{`${live_.makoFgName ?? makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
           </div>}
           {fgLabel && <div style={badgePill}>
             <span>{fgLabel}</span><span style={badgeDetail}>{fgState}</span>

@@ -337,7 +337,8 @@ def test_mako5_check_reports_pinned_version_and_asks_github_again(service, monke
 
 
 def test_mako5_at_pinned_version_still_fails_when_github_is_limited(service, monkeypatch):
-    mako5_service(service, monkeypatch, installed='5.5.0')
+    from upscalers import mako
+    mako5_service(service, monkeypatch, installed=mako.VERSION5)
     result = service.refresh_engine('mako5', True)
     assert result['state'] == 'failed' and result['code'] == 'engine_network'
     engine_updates.prepare.assert_not_called()

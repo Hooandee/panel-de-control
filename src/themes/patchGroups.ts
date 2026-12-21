@@ -1,7 +1,7 @@
 import type { CssLoaderPatch } from "./cssLoaderTypes";
 import { patchLabelGroup, type ThemePatchLabels } from "./themePatchLabels";
 
-export type ThemePatchGroupId = "appearance" | "grid" | "animations" | "performance" | "compatibility" | "sections" | "extra";
+export type ThemePatchGroupId = "appearance" | "gameDetails" | "grid" | "animations" | "performance" | "compatibility" | "sections" | "extra";
 
 export interface ThemePatchGroup {
   id: ThemePatchGroupId;
@@ -10,6 +10,7 @@ export interface ThemePatchGroup {
 
 const GROUP_ORDER: readonly ThemePatchGroupId[] = [
   "appearance",
+  "gameDetails",
   "grid",
   "animations",
   "performance",
@@ -19,6 +20,7 @@ const GROUP_ORDER: readonly ThemePatchGroupId[] = [
 ];
 
 const GROUP_MATCHERS: Readonly<Record<Exclude<ThemePatchGroupId, "appearance" | "sections" | "extra">, RegExp>> = {
+  gameDetails: /^ficha: /,
   grid: /grid|parrilla|cover|portada|carátula|caratula|column|row|fila|library|biblioteca|card|tarjeta/,
   animations: /anim|motion|movimiento|flota|float|transition|transición|transicion|spring|parallax/,
   performance: /performance|rendimiento|quality|calidad|blur|desenfoque|effect|efecto|fps|budget/,

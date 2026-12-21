@@ -29,10 +29,13 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
   const [makoMultiplier, setMakoMultiplier] = useState<number | null>(null);
   const [makoResolutionWarning, setMakoResolutionWarning] = useState(false);
   const [makoName, setMakoName] = useState<string | null>(null);
+  // Frame generation's own label: Lossless Scaling 4 when Mako really runs LSFG 4.0, not after a fallback to MAKO FG.
+  const [makoFgName, setMakoFgName] = useState<string | null>(null);
   useEffect(() => {
     setMakoResolutionWarning(false);
     setMakoMultiplier(null);
     setMakoSpatial(null);
+    setMakoFgName(null);
     if (!appid) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -41,7 +44,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
       let expired = false;
       expiry = setTimeout(() => {
         expired = true;
-        if (alive) { setMakoResolutionWarning(false); setMakoMultiplier(null); setMakoSpatial(null); }
+        if (alive) { setMakoResolutionWarning(false); setMakoMultiplier(null); setMakoSpatial(null); setMakoFgName(null); }
       }, 5000);
       const mako = await getMakoRuntime(appid).catch(() => null);
       clearTimeout(expiry);
@@ -59,6 +62,8 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
         && [...spatial.render, ...spatial.output].every(value => Number.isInteger(value) && value > 0 && value <= 32768)
         ? spatial : null);
       setMakoName(mako?.observed === true ? labelMako(mako.engine ?? (mako.applied?.frame_generation_model === "mako-fg" ? 5 : 4), mako.version) : null);
+      setMakoFgName(mako?.observed === true && mako.applied?.frame_generation_model === "lossless-scaling" && mako.applied?.lsfg_model === "lsfg-4.0"
+        ? "Lossless Scaling 4" : null);
       const multiplier = mako?.applied?.multiplier;
       setMakoMultiplier(mako?.observed === true && mako.active === true
         && mako.role === "frame-generation" && mako.applied?.frame_generation_enabled === true
@@ -73,5 +78,5 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     void read();
     return () => { alive = false; clearTimeout(timer); clearTimeout(expiry); };
   }, [appid]);
-  return { ...state, makoResolutionWarning, makoMultiplier, makoSpatial, makoName };
+  return { ...state, makoResolutionWarning, makoMultiplier, makoSpatial, makoName, ...(makoFgName ? { makoFgName } : {}) };
 }
