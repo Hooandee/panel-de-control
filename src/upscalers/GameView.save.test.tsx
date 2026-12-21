@@ -80,6 +80,7 @@ import { readAppDetails } from "../launch/steamApi";
 import { GameView } from "./GameView";
 import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
+import { readInstallJobId } from "./jobRunner";
 
 const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
 const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], job: null,
@@ -93,17 +94,21 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }
 afterEach(async () => {
   cleanup();
   // Job tracking outlives the page. Finish the mock install before the next page subscribes.
-  if (state.job) {
-    state.job = { ...state.job, state: "done", result: { launcher: true } };
-    await vi.advanceTimersByTimeAsync(300);
+  try {
+    if (state.job) {
+      state.job = { ...state.job, state: "done", result: { launcher: true } };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(readInstallJobId("777")).toBeUndefined();
+    }
+  } finally {
     state.job = null;
+    vi.useRealTimers();
+    state.running = null;
+    state.live = { ...state.live, active: false };
+    state.imageSaves = 0;
+    releasePage();
+    vi.clearAllMocks();
   }
-  vi.useRealTimers();
-  state.running = null;
-  state.live = { ...state.live, active: false };
-  state.imageSaves = 0;
-  releasePage();
-  vi.clearAllMocks();
 });
 
 it("saves quality and sharpness with one button", async () => {
