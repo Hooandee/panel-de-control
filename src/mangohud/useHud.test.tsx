@@ -55,8 +55,9 @@ async function renderHud() {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 describe("useHud coordination", () => {
@@ -294,6 +295,43 @@ describe("useHud coordination", () => {
     expect(reloadHud).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["rejection", "mismatch"])("keeps a save %s visible after a successful reload", async failure => {
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise);
+    const { result } = await renderHud();
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+    act(() => vi.advanceTimersByTime(750));
+    expect(setHudConfig).toHaveBeenCalledOnce();
+    act(() => result.current.reload());
+    if (failure === "rejection") pending.reject(new Error("failed"));
+    else pending.resolve(state());
+    await settle();
+
+    expect(result.current.reloadStatus).toBe("ok");
+    expect(result.current.state?.model).toEqual(DEFAULT_MODEL);
+    expect(result.current.saveStatus).toBe("error");
+  });
+
+  it("preserves a newer edit when a save fails during reload", async () => {
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise);
+    const { result } = await renderHud();
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 30 }));
+    act(() => vi.advanceTimersByTime(750));
+    act(() => result.current.reload());
+    const latest = { ...DEFAULT_MODEL, fontSize: 44 };
+    act(() => result.current.setModel(latest));
+    pending.reject(new Error("failed"));
+    await settle();
+
+    expect(result.current.state?.model).toEqual(latest);
+    expect(result.current.saveStatus).toBe("idle");
+    expect(result.current.reloadStatus).toBe("idle");
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(setHudConfig).toHaveBeenLastCalledWith(latest, "global", null, null);
+    expect(result.current.saveStatus).toBe("saved");
+  });
+
   it("waits for the latest persistence before reloading MangoHud", async () => {
     const saveRequest = deferred<HudState>();
     vi.mocked(setHudConfig).mockReturnValueOnce(saveRequest.promise);
@@ -312,6 +350,7 @@ describe("useHud coordination", () => {
     await settle();
 
     expect(reloadHud).toHaveBeenCalledTimes(1);
+    expect(result.current.saveStatus).toBe("saved");
   });
 
   it("drains a queued save before acquiring the manual command slot", async () => {
@@ -332,9 +371,11 @@ describe("useHud coordination", () => {
     await settle();
     act(() => result.current.reload());
 
-    firstRequest.resolve(state(first));
+    firstRequest.resolve({ ...state(first), applyStatus: "failed" });
     await settle();
 
+    expect(result.current.saveStatus).toBe("saving");
+    expect(result.current.state?.model).toEqual(latest);
     expect(setHudConfig).toHaveBeenCalledTimes(2);
     expect(setHudConfig).toHaveBeenLastCalledWith(latest, "global", null, null);
     expect(reloadHud).not.toHaveBeenCalled();
@@ -343,6 +384,7 @@ describe("useHud coordination", () => {
     await settle();
 
     expect(reloadHud).toHaveBeenCalledTimes(1);
+    expect(result.current.saveStatus).toBe("saved");
   });
 
   it("waits for the latest persistence before resolving an ownership conflict", async () => {

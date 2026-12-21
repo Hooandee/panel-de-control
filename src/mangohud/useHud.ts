@@ -217,6 +217,9 @@ export function useHud(): HudController {
       pendingRef.current = Math.max(0, pendingRef.current - 1);
       commandPendingRef.current = false;
       commandInFlightRef.current = false;
+      if (mounted.current && revision !== revisionRef.current) {
+        setReloadStatus(status => status === "busy" ? "idle" : status);
+      }
       const queued = queuedPersistRef.current;
       queuedPersistRef.current = null;
       if (queued) persist(queued.model, queued.revision, queued.target);
@@ -446,8 +449,9 @@ export function useHud(): HudController {
     const hadUnsavedModel = dirtyRef.current;
     clearDebounce();
     dirtyRef.current = false;
-    const revision = revisionRef.current + 1;
-    revisionRef.current = revision;
+    // Reload waits for the latest save; only invalidate an outstanding poll.
+    if (!persistingRef.current) revisionRef.current += 1;
+    const revision = revisionRef.current;
     if (hadUnsavedModel) persist(latest, revision, dirtyTargetRef.current);
     clearReloadFeedback();
     setReloadStatus("busy");
