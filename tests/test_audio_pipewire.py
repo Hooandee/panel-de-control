@@ -255,6 +255,15 @@ def test_split_eq_channels_do_not_confirm_either_destination():
     assert not _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
 
 
+def test_a_recorder_tapping_the_eq_does_not_hide_its_destination():
+    links = (
+        "effect_output.pdc_eq:output_FL\n  |-> alsa_speaker:playback_FL\n  |-> recorder:input_FL\n"
+        "effect_output.pdc_eq:output_FR\n  |-> alsa_speaker:playback_FR\n  |-> recorder:input_FR\n"
+    )
+    assert _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
+    assert _linked_downstream(links, "effect_output.pdc_eq", ["alsa_speaker"]) == "alsa_speaker"
+
+
 def test_missing_right_eq_channel_does_not_confirm_stereo():
     links = "effect_output.pdc_eq:output_FL\n  |-> GO S EQ:playback_FL\n"
     assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")

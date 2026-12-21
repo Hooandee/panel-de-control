@@ -150,8 +150,9 @@ def _link_reaches(pw_link_text, source, target):
     ports = set()
     destinations = set()
     for port, peer, destination in _output_links(pw_link_text, source):
+        # A recorder can tap the same ports.
         if peer != target:
-            return False
+            continue
         if port in ("output_FL", "output_FR"):
             channel = destination.rsplit("_", 1)[-1]
             if channel in ("FL", "FR") and not port.endswith(channel):
@@ -164,11 +165,8 @@ def _link_reaches(pw_link_text, source, target):
 
 
 def _linked_downstream(pw_link_text, source, candidates):
-    targets = _link_targets(pw_link_text, source)
-    if len(targets) != 1:
-        return None
-    target = targets.pop()
-    return target if target in candidates else None
+    targets = _link_targets(pw_link_text, source).intersection(candidates)
+    return targets.pop() if len(targets) == 1 else None
 
 
 def _configured_default_sink(pw_metadata_text):
