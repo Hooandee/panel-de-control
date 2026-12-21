@@ -13,6 +13,7 @@ import json
 import lzma
 import os
 import shutil
+import stat
 import tempfile
 import time
 import zipfile
@@ -171,19 +172,32 @@ def _unpack(data: bytes, size: int) -> bytes:
 
 
 def _open(source: Path, installer_size: int):
-    """The installer itself, or the one ZIP member of exactly its size."""
-    if source.suffix.lower() == ".exe":
-        return open(source, "rb")
+    """The installer itself, or the one ZIP member of exactly its size.
+
+    Panel reads as root a file in the user's Downloads: never through a link, and only a regular file."""
     try:
-        package = zipfile.ZipFile(source)
+        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise PackError("mismatch") from None
+    handle = os.fdopen(fd, "rb")
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        handle.close()
+        raise PackError("mismatch")
+    if source.suffix.lower() == ".exe":
+        return handle
+    try:
+        package = zipfile.ZipFile(handle)
         member = next((info for info in package.infolist()
                        if info.filename.lower().endswith(".exe") and info.file_size == installer_size), None)
         if member is None:
-            package.close()
             raise PackError("mismatch")
         return package.open(member)
     except (zipfile.BadZipFile, OSError):
+        handle.close()
         raise PackError("mismatch") from None
+    except PackError:
+        handle.close()
+        raise
 
 
 def _extract(source: Path, staging: Path, progress, cancelled) -> None:
