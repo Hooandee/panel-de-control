@@ -1017,6 +1017,7 @@ def test_lossless4_runs_the_lsfg4_model_from_the_users_dll(setup, monkeypatch, t
     assert homes == [str(manager.home)]
     status = manager.status()
     assert status['profiles']['9']['lsfg4'] is True and status['lsfg4_games'] == ['4242']
+    assert status['mako4_games'] == []
     assert 'lsfg4' not in status['v5']
 
 
@@ -1028,6 +1029,19 @@ def test_lossless4_refuses_a_dll_without_the_model_and_names_the_branch(setup, m
     with pytest.raises(mako.MakoError, match='mako_lsfg4_unavailable'):
         manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True})
     assert '9' not in manager.status()['profiles']
+
+
+def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    _install_mako5(manager, monkeypatch, tmp_path)
+    _lsfg4_cli(monkeypatch, True)
+    manager.set_game('9', 'Game', {'engine': 5, 'lsfg4': True}, live='4242')
+    state = json.loads(manager.manifest_path.read_text())
+    state['profiles']['10'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '10'}
+    state['profiles']['11'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '11', 'enabled': False}
+    manager.manifest_path.write_text(json.dumps(state))
+    status = manager.status()
+    assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10']
 
 
 def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):

@@ -11,7 +11,7 @@ import { NoticeCard } from "../components/NoticeCard";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { lossless4Profile, moveGamesToLossless3, prepareLossless3, moveGamesToLossless4, prepareLossless4, type Lossless4Phase, type Migration } from "./lossless4";
+import { lossless4Profile, moveGamesToLossless3, moveGamesToMako4, moveMako4GamesToLossless4, prepareLossless3, prepareMako4, moveGamesToLossless4, prepareLossless4, sumMigrations, type Lossless4Phase, type Migration } from "./lossless4";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
@@ -144,11 +144,7 @@ export const FrameGenRow: FC<{
   const makoPick = makoProfile ? (makoProfile.engine === 5 ? (makoProfile.lsfg4 ? "lsfg4" : "mako5") : "mako") : null;
   // Lossless Scaling 4 runs on Mako 5.9 (x86_64) with the user's own copy of Lossless Scaling.
   const lossless4Offered = !!mako?.supported && !status?.arm && (lossless || makoPick === "lsfg4");
-  const otherLossless3 = Object.keys(status?.profiles ?? {}).filter((id) => id !== appid).length;
   const otherLossless4 = (mako?.lsfg4_games ?? []).filter((id) => id !== appid).length;
-  // Mako 4.6 Lossless reads LSFG 3.1 from Lossless.dll; Lossless Scaling 3.3 (default branch) moved it away.
-  const otherMako4 = Object.entries(mako?.profiles ?? {}).filter(([id, entry]) => id !== appid && entry.engine !== 5 && entry.enabled !== false).length;
-  const [mako4Dll, setMako4Dll] = useState<boolean | null>(null);
   const current: Pick = selection ?? (makoPick ?? (profile ? "lsfg" : optiscaler.fg === "on" && offer.options.includes(optiscaler.route) ? optiscaler.route : "off"));
   const isMako = current === "mako" || current === "mako5";
   const makoEngine = current === "mako5" ? 5 : 4;
@@ -262,14 +258,6 @@ export const FrameGenRow: FC<{
     void refresh();
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [engineKey, appid, mako !== null, status !== null, mako?.installed, mako?.v5?.installed, status?.installed]);
-
-  useEffect(() => {
-    setMako4Dll(null);
-    if (current !== "mako" || !mako?.installed || !mako.dll) return;
-    let alive = true;
-    void getMakoStatus(appid, true).then((next) => { if (alive) setMako4Dll(next.dll_compatible ?? null); }).catch(() => {});
-    return () => { alive = false; };
-  }, [current, appid, mako?.installed, mako?.dll]);
 
   const foreignNotice = showMakoLeftover(isMako || isLossless4, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr);
   const rowLabel = engineName || t(`up.fg.pick.${current}`);
@@ -426,7 +414,27 @@ export const FrameGenRow: FC<{
     }
     onOptiscaler("off", null);
     setSelection("lsfg4");
-    reportMigration(await moveGamesToLossless4(status, appid, consent));
+    reportMigration(sumMigrations(await moveGamesToLossless4(status, appid, consent), await moveMako4GamesToLossless4(ready, appid, consent)));
+  };
+
+  /** One click like Lossless Scaling 4: Mako 4.6, the lsfg-vk branch it reads LSFG 3.1 from, then the Lossless Scaling 4 games. */
+  const enableMako4 = async (consent: Consent) => {
+    lossless4Abort.current?.abort();
+    const abort = new AbortController();
+    lossless4Abort.current = abort;
+    const { status: ready, rollback } = await prepareMako4(appid, setLossless4Phase, abort.signal);
+    setMako(ready);
+    try {
+      if (makoProfile) await saveMako({ ...makoProfile, engine: 4, lsfg4: false }, true, consent);
+      else await startMako(4, consent);
+    } catch (error) {
+      await rollback();
+      throw error;
+    }
+    if (otherLossless4) {
+      setLossless4Phase("migrateMako4");
+      reportMigration(await moveGamesToMako4(mako, appid, consent), "up.lsfg4.movedMako4");
+    }
   };
 
   const choose = (pick: Pick) => {
@@ -452,6 +460,7 @@ export const FrameGenRow: FC<{
       if (selectedActive) { await saveMako(null); setSelection("off"); }
       else {
         if (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous") return;
+        if (makoEngine === 4) { await enableMako4(consent); return; }
         await ensureMako(makoEngine);
         if (makoProfile) await saveMako({ ...makoProfile, engine: makoEngine, lsfg4: false }, true, consent);
         else await startMako(makoEngine, consent);
@@ -523,17 +532,20 @@ export const FrameGenRow: FC<{
     </span>
   );
   const lossless4Option = lossless4Offered ? [{ value: "lsfg4" as Pick, label: optionLabel(LOSSLESS4, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) }] : [];
+  const makoOption = (value: "mako" | "mako5") => mako ? [{ value: value as Pick, label: optionLabel(makoNames[value], <GiSharkFin className="pdc-up-mako-icon" size={16} />) }] : [];
+  // The four that run Mako or Lossless Scaling come first, newest of each family first: Panel switches Steam's
+  // Lossless Scaling branch for whichever is picked, so the list itself is the explanation.
   const options: { value: Pick; label: ReactNode }[] = [
     { value: "off", label: optionLabel(t("up.fg.pick.off")) },
-    ...(mako ? (["mako5", "mako"] as const).map((value) => ({ value: value as Pick, label: optionLabel(makoNames[value], <GiSharkFin className="pdc-up-mako-icon" size={16} />) })) : []),
-    ...offer.options.flatMap((value) => [...(value === "lsfg" ? lossless4Option : []), { value: value as Pick, label:
-      value === "lsfg" ? optionLabel(lossless3Name, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) :
+    ...makoOption("mako5"),
+    ...lossless4Option,
+    ...makoOption("mako"),
+    ...(offer.options.includes("lsfg") ? [{ value: "lsfg" as Pick, label: optionLabel(lossless3Name, <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) }] : []),
+    ...offer.options.filter((value) => value !== "lsfg").map((value) => ({ value: value as Pick, label:
       value === "optiscaler" || value === "game" ? optionLabel(t("up.fg.pick.optiscaler"), <LuLayers className="pdc-up-optiscaler-icon" size={16} />) :
       fgAddonRoute(value) ? optionLabel(t(`up.fg.pick.${value}`), <LuSparkles className="pdc-up-anr-icon" size={16} />) :
       optionLabel(t(`up.fg.pick.${value}`)),
-    }]),
-    // Lossless Scaling 4 sits right above 3.1; without 3.1 on offer it closes the list.
-    ...(offer.options.includes("lsfg") ? [] : lossless4Option),
+    })),
   ];
 
   const restore = current === "lsfg" && foreignBackup && (
@@ -566,12 +578,7 @@ export const FrameGenRow: FC<{
           shaderInstallBlocked={gameRunning}
           profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
         {(isMako || isLossless4) && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
-        {isLossless4 && !selectedActive && <Notice icon={<LuArrowLeftRight size={16} />}>{otherLossless3
-          ? t("up.lsfg4.global", { count: String(otherLossless3) }) : t("up.lsfg4.globalNone")}</Notice>}
-        {isLossless4 && !selectedActive && otherMako4 > 0 && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.lsfg4.mako4", { count: String(otherMako4) })}</Notice>}
-        {current === "lsfg" && !profile && otherLossless4 > 0 && <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg4.backGlobal", { count: String(otherLossless4) })}</Notice>}
         {current === "mako" && !mako?.dll && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.requirement")}</Notice>}
-        {current === "mako" && mako4Dll === false && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.mako.dllUnsupported")}</Notice>}
         {(isMako || isLossless4) && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}
         {current === "lsfg" && profile && (
           <ListCard>

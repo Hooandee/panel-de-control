@@ -208,7 +208,7 @@ it("shows a failed OptiScaler commit in the frame generation section", async () 
   expect(await screen.findByText("up.error.generic")).toBeTruthy();
 });
 
-const makoReady = { supported: true, installed: true, dll: true, ready: true, foreign: false, profiles: {} };
+const makoReady = { dll_compatible: true, supported: true, installed: true, dll: true, ready: true, foreign: false, profiles: {} };
 it("applies and removes a Mako visual effect through the game profile and launch options", async () => {
   const saved = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2 as const,
     target_fps: 120, max_multiplier: 3 as const, flow: "balanced" as const, performance: false,

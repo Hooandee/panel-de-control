@@ -399,15 +399,19 @@ class Mako:
                   'reason': 'mako_arch' if not supported else None if installed5 else 'mako_not_installed',
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
             hdr_source = self._foreign_hdr()
-            lsfg4_games = [str(entry['live']) for entry in state['profiles'].values()
-                           if isinstance(entry, dict) and entry.get('lsfg4') is True and entry.get('enabled', True)
-                           and isinstance(entry.get('live'), str) and re.fullmatch(r'[0-9]{1,20}', entry['live'])][:256]
+            def live_games(match):
+                return [str(entry['live']) for entry in state['profiles'].values()
+                        if isinstance(entry, dict) and match(entry) and entry.get('enabled', True)
+                        and isinstance(entry.get('live'), str) and re.fullmatch(r'[0-9]{1,20}', entry['live'])][:256]
+            lsfg4_games = live_games(lambda entry: entry.get('lsfg4') is True)
+            # Mako 4.6 Lossless reads LSFG 3.1, which only the lsfg-vk branch carries: these move with the branch.
+            mako4_games = live_games(lambda entry: entry.get('engine', 4) == 4)
             result = {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                       'notice_dismissed': state.get('notice_dismissed') is True,
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
-                      'profiles': profiles, 'lsfg4_games': lsfg4_games}
+                      'profiles': profiles, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
         if check_lsfg4:
             # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build.
             v5['lsfg4'] = self._lsfg4_status(supported, v5['version'], dll)

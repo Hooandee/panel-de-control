@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { lossless3Profile, lossless4Profile, makoSupportsLossless4, moveGamesToLossless3, moveGamesToLossless4, prepareLossless3, prepareLossless4 } from "./lossless4";
+import { lossless3Profile, lossless4Profile, makoSupportsLossless4, moveGamesToLossless3, moveGamesToLossless4, moveGamesToMako4, moveMako4GamesToLossless4, prepareLossless3, prepareLossless4, prepareMako4 } from "./lossless4";
 import type { Lossless4Readiness, LsfgStatus, MakoStatus } from "../api";
 
 const ready: Lossless4Readiness = { ready: true, reason: null, branch_advice: null };
@@ -212,4 +212,37 @@ it("does not count a game that is no longer installed as a failed switch", async
   const lsfg = { profiles: { "20": { multiplier: 2, flow_scale: 0.75 }, "30": { multiplier: 2, flow_scale: 0.75 } } } as unknown as LsfgStatus;
   profiles.saveMakoProfile.mockImplementation(async (appid: string) => { if (appid === "20") throw new Error("not_installed"); return null; });
   await expect(moveGamesToLossless4(lsfg, "1", null)).resolves.toEqual({ moved: 1, failed: 0, skipped: 1 });
+});
+
+it("prepares Mako 4.6 Lossless: installs it, switches to lsfg-vk and waits until Mako 4.6 reads the DLL", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
+  branch.switchLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
+  api.getMakoStatus
+    .mockResolvedValueOnce({ ...mako("5.9.0"), installed: false })
+    .mockResolvedValueOnce({ ...mako("5.9.0"), installed: true, dll_compatible: false })
+    .mockResolvedValueOnce({ ...mako("5.9.0"), installed: true, dll_compatible: false })
+    .mockResolvedValueOnce({ ...mako("5.9.0"), installed: true, dll_compatible: true });
+  const phases: string[] = [];
+  const done = prepareMako4("1", (phase) => phases.push(phase));
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(done).resolves.toMatchObject({ status: { dll_compatible: true } });
+  expect(api.installMako).toHaveBeenCalledWith(4);
+  expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "lsfg-vk");
+  expect(phases).toEqual(["engine", "branch3", "download3"]);
+});
+
+it("leaves the branch alone when Mako 4.6 already reads the DLL", async () => {
+  api.getMakoStatus.mockResolvedValue({ ...mako("5.9.0"), installed: true, dll_compatible: true });
+  await expect(prepareMako4("1", () => {})).resolves.toMatchObject({ status: { dll_compatible: true } });
+  expect(branch.readLosslessBranch).not.toHaveBeenCalled();
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+});
+
+it("moves Mako 4.6 Lossless games to Lossless Scaling 4 and back, keeping multiplier and flow", async () => {
+  const mako4 = { engine: 4, enabled: true, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "quality", performance: true } as const;
+  api.getMakoStatus.mockImplementation(async (appid: string) => ({ ...mako("5.9.0"), profiles: { [appid]: appid === "30" ? mako4 : { ...mako4, engine: 5, lsfg4: true } } }));
+  await expect(moveMako4GamesToLossless4({ ...mako("5.9.0"), mako4_games: ["1", "30"] }, "1", null)).resolves.toEqual({ moved: 1, failed: 0 });
+  expect(profiles.saveMakoProfile).toHaveBeenLastCalledWith("30", 30, expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3, flow: "quality", performance: false }), false, { consent: null });
+  await expect(moveGamesToMako4({ ...mako("5.9.0"), lsfg4_games: ["40"] }, "1", null)).resolves.toEqual({ moved: 1, failed: 0 });
+  expect(profiles.saveMakoProfile).toHaveBeenLastCalledWith("40", 40, expect.objectContaining({ engine: 4, lsfg4: false, multiplier: 3, flow: "quality" }), false, { consent: null });
 });
