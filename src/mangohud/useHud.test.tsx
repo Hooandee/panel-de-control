@@ -97,11 +97,12 @@ describe("useHud coordination", () => {
     setUiEventSink(journal);
     const stop = startProductAnalytics(async () => true, async batch => { sent.push(...batch); return "queued"; });
     try {
-      const { result } = await renderHud();
+      const { result, unmount } = await renderHud();
       vi.mocked(setHudConfig).mockResolvedValueOnce(state());
       for (const fpsLabel of ["ff00aa", "ff00ff"]) {
         act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel } }));
       }
+      unmount();
       await act(async () => { await vi.advanceTimersByTimeAsync(18000); });
       expect(journal).toHaveBeenCalledExactlyOnceWith("hud", "fps_colors_readback",
         JSON.stringify({ requested_split: true, returned_split: false, apply_status: "disabled" }), false);
@@ -441,6 +442,23 @@ describe("useHud coordination", () => {
 
   describe("per-game scope", () => {
     const game = { appid: "ns:cube a", liveAppid: 777, name: "Cube A" };
+
+    it("does not compare a closing game's colours against the global HUD", async () => {
+      running.game = game;
+      vi.mocked(getHudState).mockResolvedValue(state(DEFAULT_MODEL, { appid: game.appid, followsGlobal: false }));
+      vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+      const journal = vi.fn();
+      setUiEventSink(journal);
+      try {
+        const { result } = await renderHud();
+        act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+        expect(setHudConfig).toHaveBeenCalledOnce();
+        expect(journal).not.toHaveBeenCalled();
+      } finally {
+        setUiEventSink(null);
+      }
+    });
 
     it("shows the global tab for a game that follows global and edits go to global", async () => {
       running.game = game;

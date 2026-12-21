@@ -262,8 +262,9 @@ export function useHud(): HudController {
     const request = setHudConfig(model, target.scope, target.appid, target.context);
     void withHudTimeout(request)
       .then((remote) => {
-        if (!mounted.current || revision !== revisionRef.current) return;
-        if (checkFps) {
+        if (revision !== revisionRef.current) return;
+        // A late save can return the newly active profile instead of the edited one.
+        if (checkFps && remote.appid === target.context && remote.followsGlobal === (target.scope === "global")) {
           const actual = remote.model.colors;
           const matched = actual.fps === fps && actual.fpsLabel === fpsLabel;
           recordUiEvent("hud", "fps_colors_readback", {
@@ -272,19 +273,19 @@ export function useHud(): HudController {
             apply_status: remote.applyStatus,
           }, matched && !isApplyError(remote.applyStatus) && remote.applyStatus !== "unavailable", consent);
         }
+        if (!mounted.current) return;
         accept(remote);
         setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
         if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
       })
       .catch((error) => {
-        if (!mounted.current) return;
         if (checkFps && revision === revisionRef.current) {
           recordUiEvent("hud", "fps_colors_readback", {
             requested_split: fps !== fpsLabel,
             apply_status: error instanceof HudRpcTimeout ? "timeout" : "rejected",
           }, false, consent);
         }
-        setSaveStatus("error");
+        if (mounted.current) setSaveStatus("error");
       });
     void request
       .catch(() => {})
