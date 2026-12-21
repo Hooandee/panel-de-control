@@ -68,3 +68,16 @@ it("installs a pack already in Downloads without opening the page", async () => 
   expect(api.opened).toBeNull();
   expect(api.installed).toBe("/home/deck/Desktop/pack.exe");
 });
+
+it("keeps waiting for a slow download well past fifteen minutes", async () => {
+  vi.useFakeTimers();
+  api.candidates = [];
+  render(<MhguRecomp game={game} mod={mod} disabled={false} onDetail={vi.fn()} />);
+  await act(async () => { fireEvent.click(screen.getByText("up.mhgu.hd.install")); });
+
+  await act(async () => { vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000); await vi.advanceTimersByTimeAsync(3000); });
+  api.candidates = [{ path: "/home/deck/Downloads/pack.zip", filename: "pack.zip", size: 1835225164 }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+
+  expect(api.installed).toBe("/home/deck/Downloads/pack.zip");
+});

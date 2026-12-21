@@ -8,6 +8,7 @@ command -v zig >/dev/null 2>&1 || { echo "missing required tool: zig" >&2; exit 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "${1:-bin}"
 outdir="$(cd "${1:-bin}" && pwd)"
-zig cc -target x86_64-windows-gnu -O2 -shared -Wall -Werror -Wno-unused-function \
+# -s also leaves out the build timestamp: Panel compares the DLL by hash, so the same source must give the same file.
+zig cc -target x86_64-windows-gnu -O2 -shared -s -Wall -Werror -Wno-unused-function \
   -o "$outdir/pdc-gpuinfo.dll" "$here/native/pdc-gpuinfo/pdc_gpuinfo.c"
 rm -f "$outdir"/pdc*gpuinfo.lib "$outdir"/pdc*gpuinfo.pdb

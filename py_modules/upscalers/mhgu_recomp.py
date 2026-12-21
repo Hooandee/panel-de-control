@@ -7,6 +7,7 @@ answers that one query from the GPU RADV reports. Everything Panel adds is liste
 without touching what the player changed afterwards.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -45,6 +46,7 @@ QUALITIES = {"native": "NativeAA", "quality": "Quality", "balanced": "Balanced",
              "ultra": "UltraPerformance"}
 _INI_KEYS = ("Upscaler.FSR", "Upscaler.Method", "Upscaler.FSRQuality")
 _MAX_LOG = 2 * 1024 * 1024
+STAGING = ".pdc-"
 _CONTEXT = re.compile(r"context (\d+)x(\d+) -> (\d+)x(\d+)")
 _MODEL = re.compile(r"\[pdc-gpuinfo\] .*?: family (0x[0-9a-f]+) revision (0x[0-9a-f]+), (.+)$")
 
@@ -77,7 +79,7 @@ def _check_paths(root: Path) -> None:
     real = os.path.realpath(root)
     for path in (root / MODULES, root / SETTINGS, *(root / MODULES / name for name in (FSR4, GPUINFO, ENABLED, RECEIPT))):
         if path.is_symlink() or os.path.commonpath([real, os.path.realpath(path)]) != real:
-            raise RecompError("foreign_module")
+            raise RecompError("link")
 
 
 def _receipt(root: Path) -> dict | None:
@@ -90,7 +92,7 @@ def _receipt(root: Path) -> dict | None:
 
 def _enabled(root: Path) -> list[str]:
     try:
-        text = (root / MODULES / ENABLED).read_text(encoding="utf-8", errors="replace")
+        text = (root / MODULES / ENABLED).read_bytes().decode("utf-8", "surrogateescape")
     except OSError:
         return []
     return [line.strip() for line in text.splitlines()]
@@ -98,7 +100,7 @@ def _enabled(root: Path) -> list[str]:
 
 def _settings(root: Path) -> str:
     try:
-        return (root / SETTINGS).read_text(encoding="utf-8", errors="replace")
+        return (root / SETTINGS).read_bytes().decode("utf-8", "surrogateescape")
     except OSError:
         return ""
 
@@ -135,9 +137,11 @@ def verdict(root: Path, since: float = 0.0) -> dict:
     try:
         if path.stat().st_mtime < since:
             return {"state": "not_run"}
+        # The start and the first dispatch are logged at the top; a long session's latest state, at the end.
         with path.open("rb") as handle:
-            handle.seek(max(0, path.stat().st_size - _MAX_LOG))
-            lines = handle.read().decode("utf-8", "replace").splitlines()
+            data = handle.read(_MAX_LOG)
+            handle.seek(max(len(data), path.stat().st_size - _MAX_LOG))
+            lines = (data + b"\n" + handle.read(_MAX_LOG)).decode("utf-8", "replace").splitlines()
     except OSError:
         return {"state": "not_run"}
     start = max((i for i, line in enumerate(lines) if "[fsr4] starting" in line), default=-1)
@@ -216,20 +220,7 @@ def live(installed) -> dict | None:
 
 
 def _write_text(path: Path, text: str) -> None:
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        if path.exists():
-            shutil.copymode(path, tmp)
-        else:
-            os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    finally:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
+    ownership.replace_bytes(path, text.encode("utf-8", "surrogateescape"))
 
 
 def _set_ini(text: str, values: dict[str, str]) -> str:
@@ -249,13 +240,32 @@ def _set_enabled(root: Path, wanted: list[str]) -> list[str]:
     return added
 
 
-def _stage_module(cache, staging: Path, progress, cancelled) -> None:
+def _retire(folder: Path, *known: dict[str, str]) -> None:
+    """Take away a module folder Panel made. One holding files Panel didn't put there is set aside, not deleted, so it
+    never blocks turning FSR 4 on again."""
+    def ours(path: Path) -> bool:
+        return path.is_file() and not path.is_symlink() and any(files.get(path.name) == _digest(path) for files in known)
+
+    if all(ours(path) for path in folder.iterdir()):
+        shutil.rmtree(folder)
+        return
+    number = 1
+    while os.path.lexists(aside := folder.with_name(f"{folder.name}.old{number if number > 1 else ''}")):
+        number += 1
+    folder.rename(aside)
+
+
+def _module_archive(cache, progress, cancelled) -> Path:
     try:
         archive = cache.ensure(MODULE, progress, cancelled)
     except AssetError as error:
         raise RecompError("download" if error.code != "cancelled" else "cancelled") from None
     if sha256(archive) != MODULE.sha256:
         raise RecompError("download")
+    return archive
+
+
+def _stage_module(archive, staging: Path) -> None:
     target = staging / FSR4
     target.mkdir(parents=True)
     with zipfile.ZipFile(archive) as package:
@@ -266,7 +276,8 @@ def _stage_module(cache, staging: Path, progress, cancelled) -> None:
                 raise RecompError("download")
 
 
-def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=lambda: False, proc: str = "/proc") -> None:
+def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=lambda: False, proc: str = "/proc",
+           home=None) -> None:
     root = folder(installed)
     if root is None:
         raise RecompError("not_recomp")
@@ -279,43 +290,52 @@ def enable(installed, quality: str, cache, progress=lambda _: None, cancelled=la
     _check_paths(root)
     modules = root / MODULES
     receipt = _receipt(root)
-    text = _settings(root)
     created = receipt.get("created", []) if receipt else []
-    for name, expected in ((FSR4, MODULE_FILES), (GPUINFO, _gpuinfo_files())):
+    gpuinfo = _gpuinfo_files()
+    for name, expected in ((FSR4, MODULE_FILES), (GPUINFO, gpuinfo)):
         if name not in created and (modules / name).exists() and not _files_match(modules / name, expected):
             raise RecompError("foreign_module")
-    if receipt is None:
-        receipt = {"version": 1, "at": 0, "created": [], "enabled_added": [],
-                   "ini": {key: ini.read(text, key) for key in _INI_KEYS},
-                   "enabled_existed": (modules / ENABLED).is_file()}
-    modules.mkdir(exist_ok=True)
-    try:
-        _install(root, modules, receipt, text, quality, cache, progress, cancelled, proc)
-    finally:
-        ownership.own_like(root, [modules, root / SETTINGS])
-
-
-def _install(root, modules, receipt, text, quality, cache, progress, cancelled, proc) -> None:
-    with tempfile.TemporaryDirectory(prefix=".pdc-", dir=modules) as tmp:
-        staging = Path(tmp)
+    # Panel's cache and plugin folder are root's: both files are opened before giving up root.
+    with contextlib.ExitStack() as opened:
+        archive = None
         if not _files_match(modules / FSR4, MODULE_FILES):
-            _stage_module(cache, staging, progress, cancelled)
+            archive = opened.enter_context(_module_archive(cache, progress, cancelled).open("rb"))
+        dll = GPUINFO_DLL.read_bytes()
+        with ownership.as_owner(home):
+            modules.mkdir(exist_ok=True)
+            ownership.sweep(modules, STAGING)
+            _install(root, modules, receipt, quality, archive, dll, gpuinfo, proc)
+
+
+def _install(root, modules, receipt, quality, archive, dll, gpuinfo, proc) -> None:
+    with tempfile.TemporaryDirectory(prefix=STAGING, dir=modules) as tmp:
+        staging = Path(tmp)
+        if archive:
+            _stage_module(archive, staging)
         (staging / GPUINFO).mkdir()
-        shutil.copyfile(GPUINFO_DLL, staging / GPUINFO / f"{GPUINFO}.dll")
+        (staging / GPUINFO / f"{GPUINFO}.dll").write_bytes(dll)
         if games.running_under(root, proc):
             raise RecompError("game_running")
         _check_paths(root)
-        for name in (FSR4, GPUINFO):
+        # Read only now: the player may have opened the port and changed its settings during the download.
+        text = _settings(root)
+        if receipt is None:
+            receipt = {"version": 1, "at": 0, "created": [], "enabled_added": [],
+                       "ini": {key: ini.read(text, key) for key in _INI_KEYS},
+                       "enabled_existed": (modules / ENABLED).is_file()}
+        before = receipt.get("gpuinfo") or {}
+        for name, known in ((FSR4, (MODULE_FILES,)), (GPUINFO, (before, gpuinfo))):
             if not (staging / name).exists():
                 continue
             if name not in receipt["created"] and not (modules / name).exists():
                 receipt["created"].append(name)
+            if name == GPUINFO:
+                receipt["gpuinfo"] = gpuinfo
             receipt["at"] = time.time()
             atomic_json_save(modules / RECEIPT, receipt)
             if (modules / name).exists():
-                shutil.rmtree(modules / name)
+                _retire(modules / name, *known)
             (staging / name).rename(modules / name)
-    receipt["gpuinfo"] = _gpuinfo_files()
     receipt["enabled_added"] = sorted({*receipt["enabled_added"], *_set_enabled(root, [GPUINFO, FSR4])})
     applied = {"Upscaler.FSR": "On", "Upscaler.Method": "FSR3", "Upscaler.FSRQuality": QUALITIES[quality]}
     _write_text(root / SETTINGS, _set_ini(text, applied))
@@ -324,7 +344,7 @@ def _install(root, modules, receipt, text, quality, cache, progress, cancelled, 
     atomic_json_save(modules / RECEIPT, receipt)
 
 
-def disable(installed, proc: str = "/proc") -> None:
+def disable(installed, proc: str = "/proc", home=None) -> None:
     root = folder(installed)
     if root is None:
         raise RecompError("not_recomp")
@@ -334,10 +354,9 @@ def disable(installed, proc: str = "/proc") -> None:
     if games.running_under(root, proc):
         raise RecompError("game_running")
     _check_paths(root)
-    try:
+    with ownership.as_owner(home):
+        ownership.sweep(root / MODULES, STAGING)
         _remove(root, receipt)
-    finally:
-        ownership.own_like(root, [root / MODULES, root / SETTINGS])
 
 
 def _remove(root: Path, receipt: dict) -> None:
@@ -349,8 +368,8 @@ def _remove(root: Path, receipt: dict) -> None:
         _write_text(modules / ENABLED, "\n".join(lines) + "\n" if lines else "")
     expected = {FSR4: MODULE_FILES, GPUINFO: receipt.get("gpuinfo") or {}}
     for name in receipt.get("created", ()):
-        if name in expected and _files_match(modules / name, expected[name]):
-            shutil.rmtree(modules / name, ignore_errors=True)
+        if name in expected and (modules / name).exists():
+            _retire(modules / name, expected[name])
     text = _settings(root)
     applied = receipt.get("applied") or {}
     original = receipt.get("ini") or {}

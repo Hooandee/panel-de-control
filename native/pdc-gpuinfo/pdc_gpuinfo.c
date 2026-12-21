@@ -34,6 +34,7 @@ typedef struct MhguEngineModule {
 #define UPSCALER_DLL L"amd_fidelityfx_upscaler_vk.dll"
 #define FAKE_ADAPTER 0x50444301u
 #define STATUS_OK 0
+#define VK_TYPE_DISCRETE 2u
 
 static const MhguHost *g_host;
 
@@ -107,11 +108,18 @@ static BOOL CALLBACK resolve_once(PINIT_ONCE once, PVOID param, PVOID *ctx) {
     void *devs[8];
     uint32_t n = 8;
     if (enumerate && props && enumerate(inst, &n, devs) >= 0) {
-        for (uint32_t i = 0; i < n && !g_family; i++) {
-            VkProps p;
+        // A desktop Ryzen's own graphics must not answer for the card next to them.
+        VkProps p;
+        bool discrete = false;
+        for (uint32_t i = 0; i < n; i++) {
             memset(&p, 0, sizeof p);
             props(devs[i], &p);
-            if (p.vendor != 0x1002) continue;
+            discrete |= p.type == VK_TYPE_DISCRETE;
+        }
+        for (uint32_t i = 0; i < n && !g_family; i++) {
+            memset(&p, 0, sizeof p);
+            props(devs[i], &p);
+            if (p.vendor != 0x1002 || (discrete && p.type != VK_TYPE_DISCRETE)) continue;
             const char *radv = strstr(p.name, "(RADV ");
             if (!radv) { LOG("%s is not driven by RADV: left to AMD's own query\n", p.name); break; }
             for (size_t r = 0; r < sizeof RULES / sizeof *RULES; r++) {

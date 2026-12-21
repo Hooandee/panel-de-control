@@ -346,9 +346,15 @@ export const GameView: FC<{
     return () => clearTimeout(slow);
   }, [load]);
 
+  const shownJob = useRef<string | null>(null);
   useEffect(() => onJobUpdate(({ job: next, finished, notice }) => {
     if (next.appid !== appid || !mounted.current) return;
     setJob(next);
+    if (!next.automatic && shownJob.current !== next.id) {
+      // Cards that start their own job don't go through start(): what the last one said no longer applies.
+      shownJob.current = next.id;
+      setMessage(null);
+    }
     if (!finished) return;
     if (next.automatic) {
       void load(true);

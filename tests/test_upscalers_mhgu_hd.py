@@ -119,3 +119,63 @@ def test_staging_left_by_a_restart_mid_extraction_is_swept(pack):
     mhgu_hd.install(root, pack["archive"], proc=str(root / "noproc"))
 
     assert not orphan.exists()
+
+
+@pytest.mark.parametrize("order", ["Música HD\r\n".encode("cp1252"), "Mine\n".encode("utf-16"), b"\xef\xbb\xbfMine\r\nOther\r\n"])
+def test_the_players_load_order_keeps_every_byte(pack, order):
+    root = pack["root"]
+    (root / "mods" / "load_order.txt").write_bytes(order)
+
+    mhgu_hd.install(root, pack["archive"], proc=str(root / "noproc"))
+    mhgu_hd.remove(root, proc=str(root / "noproc"))
+
+    assert (root / "mods" / "load_order.txt").read_bytes() == order
+
+
+def test_a_damaged_download_is_not_offered_again_until_it_changes(pack):
+    archive, root = pack["archive"], pack["root"]
+    data = bytearray(archive.read_bytes())
+    data[len(data) // 2] ^= 0xFF
+    archive.write_bytes(data)
+    assert mhgu_hd.candidates([pack["downloads"]])
+
+    with pytest.raises(mhgu_hd.PackError, match="mismatch"):
+        mhgu_hd.install(root, archive, proc=str(root / "noproc"))
+
+    assert mhgu_hd.candidates([pack["downloads"]]) == []
+    os.utime(archive, ns=(1, 1))
+    assert mhgu_hd.candidates([pack["downloads"]])
+
+
+def test_a_failure_while_placing_puts_the_previous_state_back(pack, monkeypatch):
+    root, mods = pack["root"], pack["root"] / "mods"
+    (mods / "load_order.txt").write_bytes(b"Mine\n")
+
+    def full(path, data):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(mhgu_hd.ownership, "replace_bytes", full)
+        with pytest.raises(mhgu_hd.PackError, match="space"):
+            mhgu_hd.install(root, pack["archive"], proc=str(root / "noproc"))
+
+    assert os.listdir(mods) == ["load_order.txt"]
+    assert mhgu_hd.status(root)["state"] == "off"
+
+
+def test_the_space_check_counts_whole_clusters(pack, monkeypatch):
+    root = pack["root"]
+    monkeypatch.setattr(mhgu_hd.os, "statvfs", lambda _: type("Drive", (), {"f_frsize": 128 * 1024})())
+    monkeypatch.setattr(mhgu_hd.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 200 * 1024})())
+
+    with pytest.raises(mhgu_hd.PackError, match="space"):
+        mhgu_hd.install(root, pack["archive"], proc=str(root / "noproc"))
+
+
+def test_cancelling_leaves_nothing_behind(pack):
+    root, seen = pack["root"], []
+
+    with pytest.raises(mhgu_hd.PackError, match="cancelled"):
+        mhgu_hd.install(root, pack["archive"], lambda done, _: seen.append(done), lambda: len(seen) > 3, proc=str(root / "noproc"))
+
+    assert list((root / "mods").iterdir()) == []

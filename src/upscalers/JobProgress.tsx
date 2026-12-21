@@ -32,7 +32,7 @@ export const JobProgress: FC<{ job: UpscalerJob }> = ({ job }) => {
   const label = determinate
     ? t(extracting ? "up.phase.extract" : "up.phase.download", { done: megabytes(job.done), total: megabytes(job.total) })
     : downloading ? t("up.phase.downloading")
-    : t(phaseKey) === phaseKey ? t("up.phase.prepare") : t(phaseKey);
+    : extracting || t(phaseKey) === phaseKey ? t("up.phase.prepare") : t(phaseKey);
   const rate = pace ? (pace.rate / (1024 * 1024)).toFixed(1) : "";
   const step = !downloading || !pace ? null
     : pace.rate < 1024 ? t("up.phase.stalled")

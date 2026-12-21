@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
+from ambient.adapters.known_paths import download_folders
 from json_store import atomic_json_save
 
 from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
@@ -1201,6 +1202,7 @@ class UpscalerService:
         mhgu = mhgu_recomp.status(installed)
         self._mhgu_mark(appid, mhgu)
         if mhgu and mhgu["state"] not in ("linux_build", "no_game_files"):
+            self._mhgu_sweep(mhgu_recomp.folder(installed))
             mhgu["hd"] = mhgu_hd.status(mhgu_recomp.folder(installed))
         return {
             **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
@@ -1341,9 +1343,9 @@ class UpscalerService:
                 raise UpscalerError("not_installed")
             try:
                 if quality is None:
-                    mhgu_recomp.disable(installed, self.proc)
+                    mhgu_recomp.disable(installed, self.proc, self.home)
                 else:
-                    mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc)
+                    mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc, home=self.home)
             finally:
                 self._mhgu_mark(appid, mhgu_recomp.status(installed))
         except mhgu_recomp.RecompError as error:
@@ -1359,7 +1361,17 @@ class UpscalerService:
 
     def _download_folders(self) -> list[Path]:
         home = Path(self.home)
-        return [home / "Downloads", home / "Descargas", home / "Desktop", home / "Escritorio"]
+        named = [Path(folder) for folder in download_folders(self.home)]
+        return list(dict.fromkeys([*named, home / "Downloads", home / "Descargas", home / "Desktop", home / "Escritorio"]))
+
+    def _mhgu_sweep(self, root: Path) -> None:
+        """What a restart in the middle of an install left behind; never the staging of one that just began."""
+        with self._lock:
+            if self._mhgu_busy or (self._job and self._job.get("state") == "running"):
+                return
+        with ownership.as_owner(self.home):
+            ownership.sweep(root / mhgu_hd.MODS, mhgu_hd.STAGING, 60)
+            ownership.sweep(root / mhgu_recomp.MODULES, mhgu_recomp.STAGING, 60)
 
     def mhgu_hd_candidates(self, appid: str) -> dict:
         return {"candidates": mhgu_hd.candidates(self._download_folders())}
@@ -1375,12 +1387,13 @@ class UpscalerService:
             raise UpscalerError("mhgu_hd_mismatch")
         self._update_job(phase="extract")
         try:
-            mhgu_hd.install(root, Path(path), lambda done, total: self._update_job(done=done, total=total),
-                            self._cancel.is_set, self.proc)
+            with ownership.as_owner(self.home):
+                mhgu_hd.install(root, Path(path), lambda done, total: self._update_job(done=done, total=total),
+                                self._cancel.is_set, self.proc)
         except mhgu_hd.PackError as error:
             if error.code in ("game_running", "cancelled"):
                 raise UpscalerError("running" if error.code == "game_running" else "cancelled") from None
-            raise UpscalerError(f"mhgu_hd_{error.code}") from None
+            raise UpscalerError("mhgu_link" if error.code == "link" else f"mhgu_hd_{error.code}") from None
         except OSError:
             raise UpscalerError("mhgu_hd_copy") from None
         return self.game(appid)
@@ -1393,9 +1406,10 @@ class UpscalerService:
             root = mhgu_recomp.folder(self._find(appid))
             if root is None:
                 raise UpscalerError("not_installed")
-            mhgu_hd.remove(root, self.proc)
+            with ownership.as_owner(self.home):
+                mhgu_hd.remove(root, self.proc)
         except mhgu_hd.PackError as error:
-            raise UpscalerError("running" if error.code == "game_running" else f"mhgu_hd_{error.code}") from None
+            raise UpscalerError({"game_running": "running", "link": "mhgu_link"}.get(error.code, f"mhgu_hd_{error.code}")) from None
         except OSError:
             raise UpscalerError("mhgu_hd_copy") from None
         finally:

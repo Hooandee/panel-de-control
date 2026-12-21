@@ -128,7 +128,7 @@ def test_a_linked_modules_folder_is_never_written_through(port, tmp_path):
     with pytest.raises(mhgu_recomp.RecompError) as error:
         mhgu_recomp.enable(game, "quality", cache, proc=proc)
 
-    assert error.value.code == "foreign_module"
+    assert error.value.code == "link"
     assert list(elsewhere.iterdir()) == []
 
 
@@ -172,3 +172,78 @@ def test_the_pill_names_what_the_port_logged(port):
 
     (root / "log.txt").write_text("[fsr4] starting (port 0.23.2)\n[fsr4] this loader offers no FSR 4 (4.x) upscaler on this GPU\n")
     assert mhgu_recomp.live(game)["provider_version"] == "3.1"
+
+
+def test_turning_off_and_on_repairs_a_damaged_module(port):
+    root, game, cache, proc = port
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    (root / "engine_modules" / "fsr4" / "LICENSE.txt").unlink()
+    assert mhgu_recomp.status(game)["state"] == "changed"
+
+    mhgu_recomp.disable(game, proc=proc)
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+
+    assert mhgu_recomp.status(game)["state"] == "active"
+    assert not (root / "engine_modules" / "fsr4.old").exists()
+
+
+def test_a_build_the_player_put_in_panels_folder_is_set_aside_not_deleted(port):
+    root, game, cache, proc = port
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    (root / "engine_modules" / "fsr4" / "fsr4.dll").write_bytes(b"the player's newer build")
+
+    mhgu_recomp.disable(game, proc=proc)
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+
+    assert (root / "engine_modules" / "fsr4.old" / "fsr4.dll").read_bytes() == b"the player's newer build"
+    assert mhgu_recomp.status(game)["state"] == "active"
+
+
+def test_an_install_cut_short_can_be_turned_off_and_on_after_a_plugin_update(port, monkeypatch):
+    root, game, cache, proc = port
+
+    class Killed(BaseException):
+        pass
+
+    def killed(*_):
+        raise Killed
+
+    with monkeypatch.context() as patched:
+        patched.setattr(mhgu_recomp, "_set_enabled", killed)
+        with pytest.raises(Killed):
+            mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    (root / "engine_modules" / ".pdc-dead").mkdir()
+    mhgu_recomp.disable(game, proc=proc)
+    assert list((root / "engine_modules").iterdir()) == []
+
+    mhgu_recomp.GPUINFO_DLL.write_bytes(b"newer gpuinfo")
+    mhgu_recomp.enable(game, "quality", cache, proc=proc)
+    assert mhgu_recomp.status(game)["state"] == "active"
+
+
+def test_settings_changed_during_the_download_and_other_encodings_survive(port):
+    root, game, cache, proc = port
+    settings = root / "mhgurecomp.ini"
+    settings.write_bytes(settings.read_bytes() + "\r\n[Application]\r\nPath = Muñoz\r\n".encode("cp1252"))
+
+    class Slow:
+        def ensure(self, *args):
+            settings.write_bytes(settings.read_bytes().replace(b"Sharpness = 0.8", b"Sharpness = 0.3"))
+            return cache.ensure(*args)
+
+    mhgu_recomp.enable(game, "quality", Slow(), proc=proc)
+
+    data = settings.read_bytes()
+    assert b"Sharpness = 0.3" in data and b"FSRQuality = Quality" in data
+    assert data.endswith("\r\n[Application]\r\nPath = Muñoz\r\n".encode("cp1252"))
+
+
+def test_a_long_session_keeps_its_verdict(port, monkeypatch):
+    root, _, _, _ = port
+    monkeypatch.setattr(mhgu_recomp, "_MAX_LOG", 4096)
+    log = root / "log.txt"
+    start = "[fsr4] starting (port 0.23.2)\n[fsr4] first FSR 4.1.2 dispatch recorded\n"
+    log.write_text(start + "[net] a line\n" * 2000)
+    assert mhgu_recomp.verdict(root)["state"] == "active"
+    log.write_text(start + "[net] a line\n" * 2000 + "[fsr4] FSR 3.1 carries on\n")
+    assert mhgu_recomp.verdict(root)["state"] == "fsr3"

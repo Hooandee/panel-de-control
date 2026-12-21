@@ -10,6 +10,8 @@ import type { GameDetail, UserFile } from "./types";
 
 const POLL_MS = 3000;
 const LIMIT_MS = 15 * 60 * 1000;
+// 1.8 GB on a slow connection, and the console may sleep halfway.
+const HD_LIMIT_MS = 12 * 60 * 60 * 1000;
 
 export type UserFileWatchEvent =
   | { type: "watching"; appid: string; dependency: string }
@@ -36,6 +38,7 @@ interface Watch {
   known: Set<string>;
   sizes: Map<string, number>;
   until: number;
+  expired: string;
   timer: ReturnType<typeof setInterval>;
   busy: boolean;
   list: () => Promise<Found[]>;
@@ -108,7 +111,7 @@ async function tick(): Promise<void> {
   if (!current || current.busy) return;
   if (Date.now() > current.until) {
     stop();
-    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: "watch_expired" });
+    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: current.expired });
     return;
   }
   current.busy = true;
@@ -151,7 +154,8 @@ async function tick(): Promise<void> {
 }
 
 /** Opens the file's download page in Steam's browser and picks the archive up as soon as it lands in Downloads. */
-async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport): Promise<void> {
+async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport,
+  limit = { ms: LIMIT_MS, expired: "watch_expired" }): Promise<void> {
   cancelUserFileWatch();
   const press = generation;
   let known: Set<string>;
@@ -162,7 +166,7 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
     return;
   }
   if (press !== generation) return;
-  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
+  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + limit.ms, expired: limit.expired, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
   emit({ type: "watching", appid, dependency });
   // Steam's browser closes the QAM: the game page comes back with the panel.
   holdPage();
@@ -201,7 +205,7 @@ export function downloadMhguHd(game: JobGame, url: string): Promise<void> {
     async (path) => {
       trackJob(await installMhguHd(game.appid, path), game);
       return getUpscalersGame(game.appid);
-    });
+    }, undefined, { ms: HD_LIMIT_MS, expired: "mhgu_hd_expired" });
 }
 
 /** A pack already in Downloads needs no page. */

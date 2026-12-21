@@ -7,6 +7,8 @@ HD UI for Xbox buttons start. Panel reads the installer once, front to back, str
 files into the port's `mods/HDPixelPack/romfs` and keeps them only if the whole installer has the expected SHA-256.
 """
 
+import codecs
+import errno
 import functools
 import hashlib
 import json
@@ -40,6 +42,8 @@ STAGING = ".pdc-hd-"
 # Checking every file stats 9,115 of them: the game page reads the result again only after this long.
 INTACT_TTL_S = 60
 _intact_seen: dict[tuple, tuple[float, bool]] = {}
+# Downloads of the right size that turned out not to be the pack: not offered again until the file changes.
+_rejected: set[tuple[str, int]] = set()
 
 
 class PackError(Exception):
@@ -69,6 +73,8 @@ def candidates(folders, limit: int = 4) -> list[dict]:
                 if not entry.is_file(follow_symlinks=False) or not name.endswith((".zip", ".exe")):
                     continue
                 info = entry.stat(follow_symlinks=False)
+                if (entry.path, info.st_mtime_ns) in _rejected:
+                    continue
                 if info.st_size == (ZIP_SIZE if name.endswith(".zip") else installer_size):
                     found.append((info.st_mtime_ns, entry.path, info.st_size))
         except OSError:
@@ -78,12 +84,12 @@ def candidates(folders, limit: int = 4) -> list[dict]:
 
 
 def _check_paths(root: Path) -> None:
-    """Panel writes here as root: every path it touches must be a real entry of the port's own folder."""
+    """Every path Panel touches must be a real entry of the port's own folder."""
     real = os.path.realpath(root)
     mods = root / MODS
     for path in (mods, mods / FOLDER, mods / LOAD_ORDER, mods / RECEIPT):
         if path.is_symlink() or os.path.commonpath([real, os.path.realpath(path)]) != real:
-            raise PackError("foreign")
+            raise PackError("link")
 
 
 def _receipt(root: Path) -> dict | None:
@@ -110,17 +116,6 @@ def _intact(root: Path, at: float) -> bool:
     _intact_seen.clear()
     _intact_seen[key] = (time.monotonic(), intact)
     return intact
-
-
-def _sweep(mods: Path) -> None:
-    """Staging left by a plugin restart mid-extraction: root's, so the user can't delete it."""
-    try:
-        entries = list(os.scandir(mods))
-    except OSError:
-        return
-    for entry in entries:
-        if entry.name.startswith(STAGING) and entry.is_dir(follow_symlinks=False):
-            shutil.rmtree(entry.path, ignore_errors=True)
 
 
 def _loaded(root: Path, since: float) -> str:
@@ -202,9 +197,7 @@ def _unpack(data: bytes, size: int) -> bytes:
 
 
 def _open(source: Path, installer_size: int):
-    """The installer itself, or the one ZIP member of exactly its size.
-
-    Panel reads as root a file in the user's Downloads: never through a link, and only a regular file."""
+    """The installer itself, or the one ZIP member of exactly its size: never through a link, only a regular file."""
     try:
         fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
@@ -272,6 +265,12 @@ def _extract(source: Path, staging: Path, progress, cancelled) -> None:
             raise PackError("mismatch")
 
 
+def _needed(mods: Path) -> int:
+    """What the pack takes on this drive: an SD card in exFAT gives every small file a whole cluster."""
+    cluster = max(1, os.statvfs(mods).f_frsize)
+    return sum(-(-entry[3] // cluster) * cluster for entry in _index()["files"]) + MARGIN
+
+
 def install(root: Path, source: Path, progress=lambda _done, _total: None, cancelled=lambda: False,
             proc: str = "/proc") -> None:
     if games.running_under(root, proc):
@@ -281,56 +280,83 @@ def install(root: Path, source: Path, progress=lambda _done, _total: None, cance
     receipt = _receipt(root)
     if receipt is None and (mods / FOLDER).exists():
         raise PackError("foreign")
-    installer_size, files_size = _sizes()
+    installer_size, _ = _sizes()
     try:
         mods.mkdir(exist_ok=True)
-        _sweep(mods)
-        if shutil.disk_usage(mods).free < files_size + MARGIN:
+        ownership.sweep(mods, STAGING)
+        if shutil.disk_usage(mods).free < _needed(mods):
             raise PackError("space")
         with tempfile.TemporaryDirectory(prefix=STAGING, dir=mods) as tmp:
             staging = Path(tmp) / FOLDER
-            _extract(source, staging, lambda done: progress(done, installer_size), cancelled)
+            read_at = os.lstat(source).st_mtime_ns
+            try:
+                _extract(source, staging, lambda done: progress(done, installer_size), cancelled)
+            except PackError as error:
+                if error.code == "mismatch":
+                    _rejected.add((str(source), read_at))
+                raise
             if games.running_under(root, proc):
                 raise PackError("game_running")
             _check_paths(root)
-            _place(mods, staging, receipt or {"version": 1, "load_order_added": False})
-    finally:
-        ownership.own_like(root, [mods])
+            _place(mods, staging, receipt)
+    except OSError as error:
+        if error.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise PackError("space") from None
+        raise
 
 
-def _place(mods: Path, staging: Path, receipt: dict) -> None:
-    """The receipt is written before each change it describes, so removal always knows what to undo."""
+def _read(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _place(mods: Path, staging: Path, before: dict | None) -> None:
+    """The receipt goes first, so removal always knows what to undo; a step that fails puts everything back."""
+    order = _read(mods / LOAD_ORDER)
+    adds_line = _needs_line(order)
+    added = bool(before and before.get("load_order_added")) or adds_line
     previous = staging.parent / "previous"
     if (mods / FOLDER).exists():
         (mods / FOLDER).rename(previous)
-    receipt["at"] = time.time()
-    adds_line = _needs_load_order(mods)
-    receipt["load_order_added"] = receipt["load_order_added"] or adds_line
     try:
-        atomic_json_save(mods / RECEIPT, receipt)
+        atomic_json_save(mods / RECEIPT, {"version": 1, "load_order_added": added, "at": time.time()})
+        if adds_line:
+            ownership.replace_bytes(mods / LOAD_ORDER, _with_line(order))
         staging.rename(mods / FOLDER)
     except OSError:
-        if previous.exists() and not (mods / FOLDER).exists():
+        if previous.exists():
             previous.rename(mods / FOLDER)
+        if before is None:
+            (mods / RECEIPT).unlink(missing_ok=True)
+        else:
+            atomic_json_save(mods / RECEIPT, before)
+        if adds_line and _read(mods / LOAD_ORDER) != order:
+            ownership.replace_bytes(mods / LOAD_ORDER, order)
         raise
-    if adds_line:
-        _add_load_order(mods)
 
 
-def _needs_load_order(mods: Path) -> bool:
-    """A load order the player set keeps its mods and gets the pack last; without one the port loads every folder."""
-    try:
-        text = (mods / LOAD_ORDER).read_text(encoding="utf-8", errors="replace")
-    except FileNotFoundError:
+# load_order.txt is the player's: Panel adds and takes away its own line and leaves every other byte as it is.
+def _needs_line(order: bytes | None) -> bool:
+    """A load order the player set gets the pack last; without one the port loads every folder."""
+    if order is None or order.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return False
-    return FOLDER not in (line.strip() for line in text.splitlines())
+    return FOLDER.encode() not in (line.strip() for line in order.removeprefix(codecs.BOM_UTF8).splitlines())
 
 
-def _add_load_order(mods: Path) -> None:
-    path = mods / LOAD_ORDER
-    text = path.read_text(encoding="utf-8", errors="replace")
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(("" if not text or text.endswith("\n") else "\n") + FOLDER + "\n")
+def _with_line(order: bytes) -> bytes:
+    newline = b"\r\n" if b"\r\n" in order else b"\n"
+    return order + (b"" if not order or order.endswith((b"\n", b"\r")) else newline) + FOLDER.encode() + newline
+
+
+def _without_line(order: bytes) -> bytes:
+    lines = order.splitlines(keepends=True)
+    for index in reversed(range(len(lines))):
+        if lines[index].strip() == FOLDER.encode():
+            del lines[index]
+            break
+    return b"".join(lines)
 
 
 def remove(root: Path, proc: str = "/proc") -> None:
@@ -341,11 +367,10 @@ def remove(root: Path, proc: str = "/proc") -> None:
         raise PackError("game_running")
     _check_paths(root)
     mods = root / MODS
-    _sweep(mods)
-    shutil.rmtree(mods / FOLDER, ignore_errors=True)
+    ownership.sweep(mods, STAGING)
     if (mods / FOLDER).exists():
-        raise PackError("copy")
-    if receipt.get("load_order_added") and (mods / LOAD_ORDER).is_file():
-        lines = (mods / LOAD_ORDER).read_text(encoding="utf-8", errors="replace").splitlines()
-        (mods / LOAD_ORDER).write_text("".join(f"{line}\n" for line in lines if line.strip() != FOLDER), encoding="utf-8")
+        shutil.rmtree(mods / FOLDER)
+    order = _read(mods / LOAD_ORDER)
+    if receipt.get("load_order_added") and order is not None:
+        ownership.replace_bytes(mods / LOAD_ORDER, _without_line(order))
     (mods / RECEIPT).unlink(missing_ok=True)
