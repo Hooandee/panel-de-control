@@ -13,7 +13,7 @@ export const SWITCH_ERRORS: Record<string, string> = {
   lsfg_branch_failed: "up.switch.branchFailed", lsfg_branch_timeout: "up.switch.branchFailed", lsfg_branch_update_failed: "up.switch.branchFailed",
   lsfg_branch_unsupported: "up.switch.branchFailed", mako_lsfg4_unavailable: "up.lsfg4.unavailable", mako_arch: "up.mako.unsupported",
   lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed",
-  mako_update: "up.engine.updateFailed",
+  mako_update: "up.engine.updateFailed", lsfg_foreign: "up.lsfg.foreign",
 };
 
 /** The button text for a switch's step, wherever it shows. */
@@ -34,17 +34,17 @@ export function watchSwitch(watch: () => void): () => void {
 
 /**
  * The whole switch, one at a time across Panel: prepare `version`, `activate` the game it was picked in (the branch
- * goes back if that fails), then move the games that relied on the other branch. Without a game it only brings the
- * other games over. It outlives the page that started it, so closing the menu while Steam downloads doesn't undo it.
+ * goes back if that fails), then move the games that relied on the other branch. It outlives the page that started
+ * it, so closing the menu while Steam downloads doesn't undo it.
  */
-export async function switchVersion(version: LosslessVersion, appid: string | undefined, activate: (() => Promise<void>) | null, consent: Consent): Promise<Migration> {
+export async function switchVersion(version: LosslessVersion, appid: string, activate: () => Promise<void>, consent: Consent): Promise<Migration> {
   if (running) throw new Error("lsfg4_busy");
   const onPhase = (phase: SwitchPhase) => publish({ version, phase });
   publish({ version, phase: null });
   try {
     const rollback = await prepareVersion(version, appid, onPhase);
     try {
-      await activate?.();
+      await activate();
     } catch (error) {
       await rollback();
       throw error;

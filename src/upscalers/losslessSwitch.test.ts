@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { convertMakoProfile, findDrift, lossless3Profile, lossless4Profile, makoSupportsLossless4, moveOtherGames, prepareVersion } from "./losslessSwitch";
+import { convertMakoProfile, lossless3Profile, lossless4Profile, makoSupportsLossless4, moveOtherGames, prepareVersion } from "./losslessSwitch";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
 import type { Lossless4Readiness, MakoProfile, MakoStatus } from "../api";
 
@@ -92,7 +92,10 @@ it("Mako 4.6: installs it, switches to lsfg-vk and waits until it reads the DLL"
   expect([...new Set(phases)]).toEqual(["engine", "branch", "download"]);
 });
 
-it("Lossless Scaling 3.1: installs lsfg-vk when missing; already on lsfg-vk with its DLL, nothing to switch", async () => {
+it("Lossless Scaling 3.1: installs lsfg-vk when missing, refuses another tool's, and with its DLL there switches nothing", async () => {
+  api.getLsfgStatus.mockResolvedValueOnce({ installed: false, foreign: true, dll: "/lsfg-vk.dll", profiles: {} });
+  await expect(prepareVersion("lsfg3", "1", () => {})).rejects.toThrow("lsfg_foreign");
+  expect(api.installLsfg).not.toHaveBeenCalled();
   api.getLsfgStatus.mockResolvedValueOnce({ installed: false, dll: "/lsfg-vk.dll", profiles: {} });
   await prepareVersion("lsfg3", "1", () => {});
   expect(api.installLsfg).toHaveBeenCalledOnce();
@@ -111,30 +114,9 @@ it("Mako 4.6 waits for a definite answer after a switch: a DLL it can't read wou
   await expect(done).resolves.toBeTypeOf("function");
 });
 
-it("finds installed games set up for the branch Steam doesn't have, and nothing on ARM", async () => {
-  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
-  api.getLsfgStatus.mockResolvedValue({ installed: true, dll: null, profiles: { "20": {}, "21": {} } });
-  api.getMakoStatus.mockResolvedValue(mako("5.9.0", ready, { mako4_games: ["30"], lsfg4_games: ["40"] }));
-  await expect(findDrift((appid) => appid !== "21")).resolves.toEqual({ to: "lsfg4", count: 2 });
-  branch.readLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
-  await expect(findDrift(() => true)).resolves.toEqual({ to: "lsfg3", count: 1 });
-  api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
-  await expect(findDrift(() => true)).resolves.toBeNull();
-  api.getLsfgStatus.mockResolvedValue({ installed: true, arm: true, dll: "/native", profiles: { "20": {} } });
-  branch.readLosslessBranch.mockResolvedValue({ selected: "public", available: true, supported: true });
-  await expect(findDrift(() => true)).resolves.toBeNull();
-});
-
 it("says the other games weren't checked when they can't be listed, instead of failing the switch", async () => {
   api.getMakoStatus.mockRejectedValue(new Error("busy"));
   await expect(moveOtherGames("lsfg4", "1", null)).resolves.toEqual({ moved: 0, failed: 0, skipped: 0, unchecked: true });
-});
-
-it("without a game only brings the other games over", async () => {
-  api.getMakoStatus.mockResolvedValue(mako("5.9.0", ready, { mako4_games: ["30"], profiles: { "30": mako4 } }));
-  api.getLsfgStatus.mockResolvedValue({ installed: true, dll: null, profiles: {} });
-  await expect(switchVersion("lsfg4", undefined, null, null)).resolves.toEqual({ moved: 1, failed: 0, skipped: 0 });
-  expect(profiles.saveMakoProfile).toHaveBeenCalledWith("30", 30, expect.objectContaining({ engine: 5, lsfg4: true }), false, { consent: null });
 });
 
 it("goes ahead when the DLL check gives no answer: at once on the right branch, after twenty seconds after a switch", async () => {
@@ -197,7 +179,7 @@ it("runs one switch at a time across Panel and publishes its step", async () => 
   const first = switchVersion("lsfg4", "1", () => new Promise<void>((resolve) => { release = resolve; }), null);
   await vi.advanceTimersByTimeAsync(3000);
   expect(currentSwitch()).toMatchObject({ version: "lsfg4" });
-  await expect(switchVersion("lsfg3", "2", null, null)).rejects.toThrow("lsfg4_busy");
+  await expect(switchVersion("lsfg3", "2", async () => {}, null)).rejects.toThrow("lsfg4_busy");
   api.getMakoStatus.mockResolvedValue(mako("5.9.0"));
   await vi.advanceTimersByTimeAsync(3000);
   release();

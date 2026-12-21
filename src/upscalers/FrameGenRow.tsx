@@ -9,7 +9,8 @@ import {
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { convertMakoProfile, lossless3Profile, lossless4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
+import { isLosslessBranch, readLosslessBranch, watchLosslessBranch } from "./losslessBranch";
+import { BRANCH, convertMakoProfile, lossless3Profile, lossless4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion as runSwitch, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
@@ -115,6 +116,15 @@ export const FrameGenRow: FC<{
   const [message, setMessage] = useState<{ key: string; params?: Record<string, string> } | null>(null);
   // A switch started from any game page: its step shows here too, and no other can start meanwhile.
   const switching = useSyncExternalStore(watchSwitch, currentSwitch);
+  // Steam's Lossless Scaling branch, kept current: an option saved for the other branch isn't running.
+  const [steamBranch, setSteamBranch] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const read = () => void readLosslessBranch().then((state) => { if (alive) setSteamBranch(state.supported ? state.selected : null); }).catch(() => {});
+    read();
+    const stop = watchLosslessBranch(read);
+    return () => { alive = false; stop(); };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -353,7 +363,7 @@ export const FrameGenRow: FC<{
   const enableLossless = async (consent: Consent) => {
     const ready = await getLsfgStatus();
     setStatus(ready);
-    const saved = ready.saved_profiles?.[appid];
+    const saved = ready.profiles[appid] ?? ready.saved_profiles?.[appid];
     const settings = makoProfile?.lsfg4 ? lossless3Profile(makoProfile, saved) : saved ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
       { apply: () => saveLsfg(settings, consent), restore: () => saveLsfg(profile, consent, true) },
@@ -400,7 +410,12 @@ export const FrameGenRow: FC<{
     if (pick !== "lsfg" && pick !== "lsfg4" && pick !== "mako" && pick !== "mako5") onOptiscaler(pick === "off" ? "off" : "on", pick === "off" ? null : pick);
   };
   const lsfgNeedsRepair = current === "lsfg" && !!profile && !status?.installed;
-  const selectedActive = isMako || isLossless4 ? makoPick === current : current === "lsfg" ? !!profile && !lsfgNeedsRepair : current !== "off" && current === installedRoute && !profile && !makoProfile;
+  const version: LosslessVersion | null = isLossless4 ? "lsfg4" : current === "mako" ? "mako4" : current === "lsfg" && !status?.arm ? "lsfg3" : null;
+  // Saved for the branch Steam no longer has (changed in Steam, or skipped while uninstalled): not running, so the
+  // button activates it again, which switches the branch back.
+  const saved = isMako || isLossless4 ? makoPick === current : current === "lsfg" && !!profile;
+  const offBranch = saved && !!version && steamBranch !== null && !isLosslessBranch(steamBranch, BRANCH[version]);
+  const selectedActive = !offBranch && (isMako || isLossless4 ? makoPick === current : current === "lsfg" ? !!profile && !lsfgNeedsRepair : current !== "off" && current === installedRoute && !profile && !makoProfile);
   const xemfg = xemfgAvailable && gpu === "intel" && (current === "game" || current === "optiscaler")
     && (routes[current] as { output?: string } | undefined)?.output === "xefg";
   const modFgNeedsInstall = current === "skyrim" && !canConfigureModFg;
@@ -430,7 +445,7 @@ export const FrameGenRow: FC<{
     if (current === "lsfg") {
       if (lsfgNeedsRepair) {
         if (!status?.foreign && !status?.unavailable) setStatus(await installLsfg());
-      } else if (profile) {
+      } else if (profile && selectedActive) {
         await saveLsfg(null);
         setSelection("off");
       } else if (lsfgCanStart && (!installedRoute || onApplyOptiscaler)) {
@@ -459,7 +474,7 @@ export const FrameGenRow: FC<{
     }
   }, !selectedActive && current !== "off");
 
-  const action = lsfgNeedsRepair ? "up.repair" : selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate";
+  const action = lsfgNeedsRepair ? "up.repair" : selectedActive || current === "off" ? "up.deactivate" : !offBranch && (installedRoute || profile || makoProfile) ? "up.save" : "up.activate";
   const startEngine: 4 | 5 = isMako ? makoEngine : mako?.v5?.installed ? 5 : 4;
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;

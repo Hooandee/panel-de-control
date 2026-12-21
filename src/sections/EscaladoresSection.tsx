@@ -11,7 +11,6 @@ import { onUpscalersGameRequest, takePendingUpscalersGame } from "../upscalers/d
 import { theme } from "../theme";
 import { BulkPanel } from "../upscalers/BulkPanel";
 import { GameView } from "../upscalers/GameView";
-import { LosslessDrift } from "../upscalers/LosslessDrift";
 import { IN_GAME_MODES, publishOverview, readCoverBadges, readInGameMode, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
 import { badgeLabel, fallbackLine } from "../upscalers/model";
 import { Fold, Label, MOTION_CSS, Note, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
@@ -125,10 +124,7 @@ export const EscaladoresSection: FC = () => {
     return () => clearTimeout(timer);
   }, [listShown]);
   const listed = useMemo(() => rows.filter((game) => !compat[String(game.liveAppid)]?.unavailable), [rows, compat]);
-  const installed = useMemo(() => {
-    const ids = new Set(games.map((game) => String(game.liveAppid)));
-    return (appid: string) => ids.has(appid);
-  }, [games]);
+
 
   useEffect(() => {
     if (!overview) {
@@ -188,7 +184,6 @@ export const EscaladoresSection: FC = () => {
               </div>
             </>
           )}
-          {overview && <LosslessDrift installed={installed} onChanged={() => void refresh()} />}
           {overview?.catalog_error && <Note tone="warn">{t("up.catalogError")}</Note>}
           {overview && !!inventory?.unavailable_libraries && (
             <Note tone="warn">{t("up.librariesOffline", { count: inventory.unavailable_libraries })}</Note>

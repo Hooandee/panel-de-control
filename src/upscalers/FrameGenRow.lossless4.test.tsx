@@ -5,7 +5,9 @@ const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: v
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: () => null }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
-vi.mock("./losslessBranch", () => ({ readLosslessBranch: vi.fn(async () => ({ selected: "lsfg-vk", available: true, supported: true })), switchLosslessBranch: vi.fn() }));
+const steam = vi.hoisted(() => ({ branch: "lsfg-vk" }));
+vi.mock("./losslessBranch", async () => ({ ...(await vi.importActual<object>("./losslessBranch")),
+  readLosslessBranch: vi.fn(async () => ({ selected: steam.branch, available: true, supported: true })), switchLosslessBranch: vi.fn(), watchLosslessBranch: () => () => {} }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: api.readAppDetails, writeLaunchOptions: vi.fn() }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string, params?: Record<string, string>) => params?.count ? `${key}:${params.count}` : params?.name ? `${key}:${params.name}` : key }) }));
 vi.mock("../components/NoticeCard", () => ({ NoticeCard: () => null }));
@@ -41,6 +43,7 @@ beforeEach(() => {
   api.managedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
   flow.prepareVersion.mockResolvedValue(async () => {});
   flow.moveOtherGames.mockResolvedValue({ moved: 0, failed: 0, skipped: 0 });
+  steam.branch = "lsfg-vk";
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
@@ -106,6 +109,7 @@ it("shows Steam's download as the button state and explains a timeout", async ()
 });
 
 it("shows an active Lossless Scaling 4 game with Lossless controls, no MAKO FG modes", async () => {
+  steam.branch = "";
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false } }, lsfg4_games: ["1"] }));
   render(<FrameGenRow {...props} />);
@@ -129,6 +133,7 @@ it("going back to 3.1 moves the Lossless Scaling 4 games with it", async () => {
 });
 
 it("says when Mako runs its own model because the DLL lacks LSFG 4.0, instead of asking for a restart", async () => {
+  steam.branch = "";
   const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
@@ -203,4 +208,27 @@ it("says when games that aren't installed kept the other version", async () => {
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
   fireEvent.click(await screen.findByRole("button", { name: "up.activate:Mako 4.6 Lossless" }));
   expect(await screen.findByText("up.switch.skipped:1")).toBeTruthy();
+});
+
+it("a game saved for the branch Steam no longer has isn't shown as active: activating it switches the branch back", async () => {
+  steam.branch = "";
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 3, flow_scale: 0.5, flow_manual: false, performance: true } }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
+  render(<FrameGenRow {...props} />);
+  await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg"));
+  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
+  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg3", "1", expect.any(Function)));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.5 })));
+});
+
+it("the same for Lossless Scaling 4 saved while Steam is on lsfg-vk", async () => {
+  const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
+  api.getLsfgStatus.mockResolvedValue(lsfg());
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
+  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/mako-launch"], profile: active });
+  render(<FrameGenRow {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 4" }));
+  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
+  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3 }));
 });

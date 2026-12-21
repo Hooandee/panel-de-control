@@ -18,10 +18,11 @@ import { saveMakoProfile } from "./makoProfile";
  */
 export type LosslessVersion = "lsfg4" | "mako4" | "lsfg3";
 export type SwitchPhase = "engine" | "branch" | "download" | "migrate" | "restore";
-/** `unchecked`: the other games could not even be listed; the drift check in Escaladores finds them later. */
+/** `unchecked`: the other games could not even be listed. */
 export interface Migration { moved: number; failed: number; skipped: number; unchecked?: boolean }
 
-const BRANCH: Record<LosslessVersion, LosslessBranch> = { lsfg4: "public", mako4: "lsfg-vk", lsfg3: "lsfg-vk" };
+/** The Steam branch each option reads Lossless Scaling from. */
+export const BRANCH: Record<LosslessVersion, LosslessBranch> = { lsfg4: "public", mako4: "lsfg-vk", lsfg3: "lsfg-vk" };
 const LSFG4_MIN = [5, 9, 0];
 const WAIT_MS = 10 * 60_000;
 const POLL_MS = 3000;
@@ -84,7 +85,7 @@ async function saveLossless3(appid: string, next: Partial<LsfgProfile> | null, p
 }
 
 /** Whether this machine runs `version` now; "unknown" when the DLL check gave no answer. */
-async function readiness(version: LosslessVersion, appid?: string): Promise<"ready" | "waiting" | "unknown"> {
+async function readiness(version: LosslessVersion, appid: string): Promise<"ready" | "waiting" | "unknown"> {
   if (version === "lsfg3") return (await getLsfgStatus()).dll ? "ready" : "waiting";
   const status = await getMakoStatus(appid, version);
   if (version === "lsfg4") return status.v5?.lsfg4?.ready ? "ready" : status.v5?.lsfg4?.reason === "mako_unchecked" ? "unknown" : "waiting";
@@ -92,9 +93,12 @@ async function readiness(version: LosslessVersion, appid?: string): Promise<"rea
 }
 
 /** The engine `version` runs, installed (Mako 5 updated to 5.9 for Lossless Scaling 4) before Steam's branch moves. */
-async function prepareEngine(version: LosslessVersion, appid: string | undefined, onPhase: (phase: SwitchPhase) => void) {
+async function prepareEngine(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void) {
   if (version === "lsfg3") {
-    if (!(await getLsfgStatus()).installed) { onPhase("engine"); await installLsfg(); }
+    const lsfg = await getLsfgStatus();
+    // Another tool's lsfg-vk is left alone: Panel can't set up 3.1 games on top of it.
+    if (lsfg.foreign) throw new Error("lsfg_foreign");
+    if (!lsfg.installed) { onPhase("engine"); await installLsfg(); }
     return;
   }
   let status = await getMakoStatus(appid);
@@ -159,7 +163,7 @@ async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) 
  * Leaves this machine able to run `version`: its Mako line, Steam on its branch and the DLL Steam downloads for it,
  * which needs Steam online. Returns how to put the branch back if activating the game afterwards fails.
  */
-export async function prepareVersion(version: LosslessVersion, appid: string | undefined, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
+export async function prepareVersion(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
   // The engine first: a failed install must not leave Steam on a branch that breaks the other games.
   await prepareEngine(version, appid, onPhase);
   let state = await readiness(version, appid);
@@ -204,22 +208,6 @@ function gamesNeeding(branch: LosslessBranch, mako: MakoStatus, lsfg: LsfgStatus
   return games.filter(([appid]) => /^\d{1,20}$/.test(appid));
 }
 
-/**
- * Installed games set up for the option Steam's current branch can't run: they generate no frames until moved. The
- * one check that catches every way this happens (the branch changed in Steam, a switch cut short, a game skipped
- * while uninstalled and installed again). `to` is the option they move to, the one for the branch Steam has.
- */
-export async function findDrift(installed: (appid: string) => boolean): Promise<{ to: LosslessVersion; count: number } | null> {
-  const branch = await readLosslessBranch();
-  const current = isLosslessBranch(branch.selected, "public") ? "public" : isLosslessBranch(branch.selected, "lsfg-vk") ? "lsfg-vk" : null;
-  if (!current) return null;
-  const [mako, lsfg] = await Promise.all([getMakoStatus(), getLsfgStatus()]);
-  // On ARM lsfg-vk runs its own native layer: no Steam branch is involved.
-  if (lsfg.arm) return null;
-  const count = gamesNeeding(current === "public" ? "lsfg-vk" : "public", mako, lsfg).filter(([appid]) => installed(appid)).length;
-  return count ? { to: current === "public" ? "lsfg4" : "lsfg3", count } : null;
-}
-
 /** Moves one game to `to`; false when it no longer uses the version it was listed under. */
 async function moveGame(appid: string, from: LosslessVersion, to: LosslessVersion, lsfg: LsfgStatus, consent: Consent): Promise<boolean> {
   const saveMako = async (profile: Partial<MakoProfile>, options: { reclaim?: boolean; restoring?: boolean } = {}) => {
@@ -251,7 +239,7 @@ async function moveGame(appid: string, from: LosslessVersion, to: LosslessVersio
  * and Mako 4.6 games, to either of those the Lossless Scaling 4 games. A game that isn't installed keeps its profile
  * and counts as skipped, not failed.
  */
-export async function moveOtherGames(to: LosslessVersion, current: string | undefined, consent: Consent): Promise<Migration> {
+export async function moveOtherGames(to: LosslessVersion, current: string, consent: Consent): Promise<Migration> {
   let mako: MakoStatus, lsfg: LsfgStatus;
   try {
     [mako, lsfg] = await Promise.all([getMakoStatus(), getLsfgStatus()]);
