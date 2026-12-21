@@ -5,6 +5,9 @@ import loboSurface from "./fixtures/lobo-keyboard-surface.json";
 import terciopeloFocus from "./fixtures/terciopelo-keyboard-focus.json";
 
 import { floatingDiagnostics } from "./floatingDiagnostics";
+import { setQamDocument } from "../../qamDocument";
+
+vi.mock("@decky/ui", () => ({ quickAccessMenuClasses: { ViewPlaceholder: "vAH3wKorak0-" } }));
 
 const captures = [
   { machine: "Ally", showing: false, windows: null, want: { observed: false, active: false, main: false, windows: null, observed_windows: null, showing_windows: null } },
@@ -15,6 +18,7 @@ const captures = [
 
 describe("floatingDiagnostics", () => {
   afterEach(() => {
+    setQamDocument(document);
     document.body.replaceChildren();
     document.documentElement.removeAttribute("data-hooandee-keyboard");
     vi.restoreAllMocks();
@@ -40,6 +44,16 @@ describe("floatingDiagnostics", () => {
       widget: { mounted: false, visible: false },
       keyboard: want,
     });
+  });
+
+  it("measures Jupiter's separate QuickAccess window using the current Steam class", () => {
+    document.body.innerHTML = '<main class="cromo"></main><iframe></iframe>';
+    const qam = document.querySelector("iframe")!.contentDocument!;
+    setQamDocument(qam);
+    Object.defineProperty(qam.defaultView, "innerHeight", { value: 534, configurable: true });
+    qam.body.innerHTML = '<div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
+    vi.spyOn(qam.body.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 854, 255));
+    expect(floatingDiagnostics(document, true).keyboard.qam_bottom_gap_px).toBe(279);
   });
 
   it.each([0, 279])("measures Cromo's bottom clearance with Steam's keyboard active: %i px", gap => {

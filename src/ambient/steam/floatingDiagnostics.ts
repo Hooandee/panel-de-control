@@ -1,3 +1,6 @@
+import { quickAccessMenuClasses } from "@decky/ui";
+import { getQamDocument } from "../../qamDocument";
+
 interface KeyboardWindow {
   VirtualKeyboardManager?: { IsShowingVirtualKeyboard?: { Value?: unknown } };
 }
@@ -163,9 +166,14 @@ export function floatingDiagnostics(
   const focus = observed ? terciopeloFocus(doc) : undefined;
   // Keep the existing keyboard theme measurements within the journal's 400-character limit.
   const gap = observed && doc && !surface && !focus ? read(() => {
-    const view = doc.defaultView;
-    if (!view || !doc.querySelector("main.cromo")) return;
-    const rect = doc.querySelector(".quickaccessmenu_ViewPlaceholder_2orc8.OSKActive")?.getBoundingClientRect();
+    if (!doc.querySelector("main.cromo")) return;
+    const qam = getQamDocument() ?? doc;
+    const view = qam.defaultView;
+    if (!view || view.closed || qam.hidden) return;
+    const name = (quickAccessMenuClasses as { ViewPlaceholder?: string } | undefined)?.ViewPlaceholder;
+    const placeholder = (name && qam.getElementsByClassName(name)[0])
+      || qam.querySelector(".quickaccessmenu_ViewPlaceholder_2orc8.OSKActive");
+    const rect = placeholder?.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= view.innerHeight) return;
     return measured(Math.max(0, view.innerHeight - rect.bottom));
   }) : undefined;
