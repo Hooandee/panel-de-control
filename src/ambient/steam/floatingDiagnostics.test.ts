@@ -42,6 +42,19 @@ describe("floatingDiagnostics", () => {
     });
   });
 
+  it.each([0, 279])("measures Cromo's bottom clearance with Steam's keyboard active: %i px", gap => {
+    document.body.innerHTML = `<main class="cromo" hidden></main>
+      <div class="quickaccessmenu_ViewPlaceholder_2orc8 OSKActive">private conversation</div>`;
+    const placeholder = document.querySelector(".OSKActive")!;
+    vi.spyOn(placeholder, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 924, window.innerHeight - gap));
+    const report = floatingDiagnostics(document, true);
+    expect(report.keyboard).toMatchObject({ qam_bottom_gap_px: gap });
+    expect(JSON.stringify(report)).not.toContain("private");
+    expect(floatingDiagnostics(document, false).keyboard).not.toHaveProperty("qam_bottom_gap_px");
+    document.querySelector("main")!.remove();
+    expect(floatingDiagnostics(document, true).keyboard).not.toHaveProperty("qam_bottom_gap_px");
+  });
+
   it("captures only the recognized Lobo face geometry and nine-slice values from the LCD observation", () => {
     document.documentElement.setAttribute("data-hooandee-keyboard", loboSurface.owner);
     document.body.innerHTML = '<input value="private draft"><div id="virtual keyboard"><div role="grid"><div data-key-row="0" data-key="private character"><div id="own-face"></div></div></div></div>';

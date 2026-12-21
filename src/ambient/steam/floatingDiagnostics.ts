@@ -35,6 +35,7 @@ interface FloatingDiagnostics {
     windows: number | null;
     observed_windows: number | null;
     showing_windows: number | null;
+    qam_bottom_gap_px?: number;
     surface?: KeyboardSurface;
     focus?: KeyboardFocus;
   };
@@ -160,6 +161,14 @@ export function floatingDiagnostics(
   const values = Array.isArray(windows) ? windows.map(showing) : null;
   const surface = observed ? loboSurface(doc) : undefined;
   const focus = observed ? terciopeloFocus(doc) : undefined;
+  // Keep the existing keyboard theme measurements within the journal's 400-character limit.
+  const gap = observed && doc && !surface && !focus ? read(() => {
+    const view = doc.defaultView;
+    if (!view || !doc.querySelector("main.cromo")) return;
+    const rect = doc.querySelector(".quickaccessmenu_ViewPlaceholder_2orc8.OSKActive")?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= view.innerHeight) return;
+    return measured(Math.max(0, view.innerHeight - rect.bottom));
+  }) : undefined;
   return {
     widget,
     keyboard: {
@@ -169,6 +178,7 @@ export function floatingDiagnostics(
       windows: values?.length ?? null,
       observed_windows: values?.filter((value) => value !== null).length ?? null,
       showing_windows: values?.filter((value) => value === true).length ?? null,
+      ...(gap != null ? { qam_bottom_gap_px: gap } : {}),
       ...(surface ? { surface } : {}),
       ...(focus ? { focus } : {}),
     },
