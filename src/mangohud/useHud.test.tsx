@@ -60,6 +60,36 @@ function deferred<T>() {
 }
 
 describe("useHud coordination", () => {
+  it("does not confirm a save that merged the requested FPS colors", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(result.current.saveStatus).toBe("error");
+  });
+
+  it.each(["mismatch", "rejection"])("records a late FPS %s without marking the new edit as failed", async failure => {
+    const journal = vi.fn();
+    setUiEventSink(journal);
+    try {
+      const { result } = await renderHud();
+      const pending = deferred<HudState>();
+      vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise.then(remote => {
+        if (failure === "rejection") throw new Error("failed");
+        return remote;
+      }));
+      act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+      act(() => result.current.setModel(DEFAULT_MODEL));
+      pending.resolve(state());
+      await settle();
+      expect(result.current.saveStatus).not.toBe("error");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+      expect(journal).toHaveBeenCalledExactlyOnceWith("hud", "fps_colors_readback", expect.any(String), false);
+      expect(result.current.saveStatus).not.toBe("error");
+    } finally { setUiEventSink(null); }
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     vi.mocked(getHudState).mockResolvedValue(state());

@@ -262,30 +262,33 @@ export function useHud(): HudController {
     const request = setHudConfig(model, target.scope, target.appid, target.context);
     void withHudTimeout(request)
       .then((remote) => {
-        if (revision !== revisionRef.current) return;
+        let failed = isApplyError(remote.applyStatus);
         // A late save can return the newly active profile instead of the edited one.
         if (checkFps && remote.appid === target.context && remote.followsGlobal === (target.scope === "global")) {
           const actual = remote.model.colors;
-          const matched = actual.fps === fps && actual.fpsLabel === fpsLabel;
+          failed ||= actual.fps !== fps || actual.fpsLabel !== fpsLabel;
           recordUiEvent("hud", "fps_colors_readback", {
             requested_split: fps !== fpsLabel,
             returned_split: actual.fps !== actual.fpsLabel,
             apply_status: remote.applyStatus,
-          }, matched && !isApplyError(remote.applyStatus) && remote.applyStatus !== "unavailable", consent);
+          }, !failed && remote.applyStatus !== "unavailable", consent);
         }
-        if (!mounted.current) return;
+        if (!mounted.current || revision !== revisionRef.current) return;
         accept(remote);
-        setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
-        if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
+        setSaveStatus(failed ? "error" : "saved");
+        if (!failed) scheduleSaveFeedbackReset();
       })
       .catch((error) => {
-        if (checkFps && revision === revisionRef.current) {
+        if (checkFps) {
           recordUiEvent("hud", "fps_colors_readback", {
             requested_split: fps !== fpsLabel,
             apply_status: error instanceof HudRpcTimeout ? "timeout" : "rejected",
           }, false, consent);
         }
-        if (mounted.current) setSaveStatus("error");
+        // A timed-out RPC still blocks every queued save until it settles.
+        if (mounted.current && (revision === revisionRef.current || error instanceof HudRpcTimeout)) {
+          setSaveStatus("error");
+        }
       });
     void request
       .catch(() => {})
