@@ -93,11 +93,11 @@ def _inspect_dll(cli, dll, home, *model):
     Runs as the owner of `home`: LSFG 4.0 loads Proton's libvkd3d-shader from the user's Steam library, which root must
     not load, and as root it reports the model missing."""
     started = time.monotonic()
-    owner = Path(home).stat()
-    identity = {'user': owner.st_uid, 'group': owner.st_gid, 'extra_groups': []} if os.geteuid() == 0 else {}
-    # Nothing of the backend's own environment: no root XDG paths, no bundled libraries of the frozen loader.
-    env = {'HOME': str(home), 'PATH': clean_env().get('PATH') or '/usr/bin:/bin', 'XDG_RUNTIME_DIR': f'/run/user/{owner.st_uid}'}
     try:
+        owner = Path(home).stat()
+        identity = {'user': owner.st_uid, 'group': owner.st_gid, 'extra_groups': []} if os.geteuid() == 0 else {}
+        # Nothing of the backend's own environment: no root XDG paths, no bundled libraries of the frozen loader.
+        env = {'HOME': str(home), 'PATH': clean_env().get('PATH') or '/usr/bin:/bin', 'XDG_RUNTIME_DIR': f'/run/user/{owner.st_uid}'}
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
             try:
                 subprocess.run([str(cli), 'inspect-dll', '--dll', str(dll), '--lsfg', *model], stdout=output, stderr=errors,
@@ -408,7 +408,25 @@ class Mako:
         profiles = self._state()['profiles']
         return live in profiles or any(isinstance(entry, dict) and entry.get('live') == live for entry in profiles.values())
 
-    def status(self, check_lsfg4=False, check_mako4=False, owners=None):
+    def record_games(self, owners):
+        """Fills in `live` on profiles saved before Panel recorded which game they belong to. A Steam game, or a shortcut
+        sharing an emulator's identity, is keyed by its own 32-bit id; any other shortcut by its 64-bit launch identity,
+        which `owners` maps back to the shortcut. Run once: afterwards every profile names its game."""
+        with self._lock:
+            state = self._state()
+            paused = state.get('paused') if isinstance(state.get('paused'), dict) else {}
+            changed = False
+            for key, entry in [*state['profiles'].items(), *paused.items()]:
+                if not isinstance(entry, dict) or entry.get('live') is not None:
+                    continue
+                live = owners.get(key) or (key if re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0xFFFFFFFF else None)
+                if live:
+                    entry['live'] = live
+                    changed = True
+            if changed:
+                self._save(state)
+
+    def status(self, check_lsfg4=False, check_mako4=False):
         screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
@@ -441,11 +459,6 @@ class Mako:
                     if not isinstance(entry, dict) or not entry.get('enabled', True) or not match(key, entry):
                         continue
                     live = entry.get('live')
-                    # Profiles from before Panel recorded `live`: a Steam game or a shortcut sharing an emulator's
-                    # identity is keyed by its own 32-bit id, any other shortcut by its 64-bit launch identity, which
-                    # `owners` maps back to the shortcut.
-                    if live is None:
-                        live = (owners or {}).get(key) or (key if re.fullmatch(r'[0-9]{1,10}', key) and int(key) <= 0xFFFFFFFF else None)
                     if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
                         games.append(live)
                 return games[:256]
@@ -933,7 +946,7 @@ class Mako:
                         LOG.warning('MAKO action=lsfg4 appid=%s reason=mako_unchecked result=allowed', appid)
                     elif not readiness['ready']:
                         LOG.warning('MAKO action=lsfg4 appid=%s reason=%s advice=%s', appid, readiness['reason'], readiness['branch_advice'])
-                        raise MakoError(readiness['reason'] if readiness['reason'] in ('mako_update', 'mako_dll_missing') else 'mako_lsfg4_unavailable')
+                        raise MakoError(readiness['reason'] if readiness['reason'] in ('mako_update', 'mako_dll_missing', 'mako_arch', 'mako_not_installed') else 'mako_lsfg4_unavailable')
                 def boolean(value):
                     return str(value).lower()
                 flow = round(options['flow_scale'], 2) if options['flow'] == 'manual' else FLOW[options['flow']]

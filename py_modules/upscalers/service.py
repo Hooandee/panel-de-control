@@ -4340,10 +4340,8 @@ class UpscalerService:
 
     def mako_status(self, appid: str | None = None, check: str | None = None) -> dict:
         """`check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6)."""
-        # Profiles saved before they recorded their game are keyed by launch identity: name the shortcut they belong to.
-        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in list(self.state["games"].items())
-                  if isinstance(entry, dict) and isinstance(entry.get("launch_identity"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["launch_identity"])}
-        status = self.mako.status(**({f"check_{check}": True} if check in ("lsfg4", "mako4") else {}), owners=owners)
+        self._record_mako_games()
+        status = self.mako.status(**({f"check_{check}": True} if check in ("lsfg4", "mako4") else {}))
         if appid is None:
             return status
         try:
@@ -4415,6 +4413,20 @@ class UpscalerService:
             return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe, heroic=heroic, live=appid)
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
+
+    def _record_mako_games(self) -> None:
+        """Once per run: names the game of Mako profiles saved before they recorded it, so every later read (moving
+        games between Lossless Scaling branches, the HUD) can find them by the game's own id."""
+        if getattr(self, "_mako_games_recorded", False):
+            return
+        owners = {str(int(entry["launch_identity"][:16], 16)): game for game, entry in list(self.state["games"].items())
+                  if isinstance(entry, dict) and isinstance(entry.get("launch_identity"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["launch_identity"])}
+        self.mako.record_games(owners)
+        self._mako_games_recorded = True
+
+    def mako_has_profile(self, appid: str) -> bool:
+        self._record_mako_games()
+        return self.mako.has_profile(appid)
 
     def mako_runtime(self, appid: str) -> dict:
         try:

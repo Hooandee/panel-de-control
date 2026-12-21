@@ -1044,9 +1044,10 @@ def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_pa
     state['profiles']['601150'] = {'enabled': True}
     state['profiles']['99999999999'] = {'enabled': True}
     manager.manifest_path.write_text(json.dumps(state))
-    assert manager.status()['mako4_games'] == ['10', '601150']
-    status = manager.status(owners={'99999999999': '3000000000'})
+    manager.record_games({'99999999999': '3000000000'})
+    status = manager.status()
     assert status['lsfg4_games'] == ['4242'] and status['mako4_games'] == ['10', '601150', '3000000000']
+    assert manager.has_profile('3000000000') and manager.has_profile('601150') and not manager.has_profile('7')
 
 
 def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):

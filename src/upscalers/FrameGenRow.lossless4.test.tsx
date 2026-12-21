@@ -18,28 +18,8 @@ vi.mock("./parts", () => ({
   ListRow: ({ label, onPress, disabled }: any) => onPress ? <button onClick={onPress} disabled={disabled}>{label}</button> : <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
   focusFirstIn: vi.fn(),
 }));
-// The switch itself is covered in losslessSwitch.test.ts: here it runs its steps through these mocks.
-const flow = vi.hoisted(() => {
-  type State = { version: string; phase: string | null } | null;
-  let state: State = null;
-  const watchers = new Set<() => void>();
-  const publish = (next: State) => { state = next; watchers.forEach((watch) => watch()); };
-  const prepareVersion = vi.fn();
-  const moveOtherGames = vi.fn();
-  return {
-    prepareVersion, moveOtherGames,
-    currentSwitch: () => state,
-    watchSwitch: (watch: () => void) => { watchers.add(watch); return () => void watchers.delete(watch); },
-    switchVersion: async (version: string, appid: string, activate: () => Promise<void>, consent: unknown) => {
-      publish({ version, phase: null });
-      try {
-        const rollback = await prepareVersion(version, appid, (phase: string) => publish({ version, phase }));
-        try { await activate(); } catch (error) { await rollback(); throw error; }
-        return await moveOtherGames(version, appid, consent);
-      } finally { publish(null); }
-    },
-  };
-});
+// The switch's steps are covered in losslessSwitch.test.ts; here they're mocked and the real runner drives them.
+const flow = vi.hoisted(() => ({ prepareVersion: vi.fn(), moveOtherGames: vi.fn() }));
 vi.mock("./losslessSwitch", async () => ({ ...(await vi.importActual<object>("./losslessSwitch")), ...flow }));
 const makoLeftover = vi.hoisted(() => ({ useMakoLeftover: vi.fn(), showMakoLeftover: vi.fn() }));
 vi.mock("./makoLeftover", async () => {

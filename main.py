@@ -12023,7 +12023,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if service is not None and app:
             try:
                 # Resolving a game's Mako owner reads shortcuts.vdf: only for a game that has a Mako profile at all.
-                runtime = service.mako_runtime(str(app)) if service.mako.has_profile(str(app)) else {}
+                runtime = service.mako_runtime(str(app)) if service.mako_has_profile(str(app)) else {}
                 applied = runtime.get("applied") or {}
                 if runtime.get("observed") and runtime.get("active") and applied.get("frame_generation_enabled"):
                     model = applied.get("frame_generation_model")

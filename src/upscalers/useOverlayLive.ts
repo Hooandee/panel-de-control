@@ -35,6 +35,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     setMakoResolutionWarning(false);
     setMakoMultiplier(null);
     setMakoSpatial(null);
+    setMakoFgName(null);
     if (!appid) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -43,7 +44,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
       let expired = false;
       expiry = setTimeout(() => {
         expired = true;
-        if (alive) { setMakoResolutionWarning(false); setMakoMultiplier(null); setMakoSpatial(null); }
+        if (alive) { setMakoResolutionWarning(false); setMakoMultiplier(null); setMakoSpatial(null); setMakoFgName(null); }
       }, 5000);
       const mako = await getMakoRuntime(appid).catch(() => null);
       clearTimeout(expiry);

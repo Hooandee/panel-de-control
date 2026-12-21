@@ -1,6 +1,6 @@
 import {
-  getLsfgStatus, getMakoStatus, installMako, refreshFrameGenEngine, setLsfgGame,
-  type LsfgProfile, type LsfgStatus, type MakoProfile,
+  getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine, setLsfgGame,
+  type LsfgProfile, type LsfgStatus, type MakoProfile, type MakoStatus,
 } from "../api";
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
@@ -18,8 +18,8 @@ import { saveMakoProfile } from "./makoProfile";
  */
 export type LosslessVersion = "lsfg4" | "mako4" | "lsfg3";
 export type SwitchPhase = "engine" | "branch" | "download" | "migrate" | "restore";
-export interface SwitchState { version: LosslessVersion; phase: SwitchPhase | null }
-export interface Migration { moved: number; failed: number; skipped: number }
+/** `unchecked`: the other games could not even be listed; the drift check in Escaladores finds them later. */
+export interface Migration { moved: number; failed: number; skipped: number; unchecked?: boolean }
 
 const BRANCH: Record<LosslessVersion, LosslessBranch> = { lsfg4: "public", mako4: "lsfg-vk", lsfg3: "lsfg-vk" };
 const LSFG4_MIN = [5, 9, 0];
@@ -84,16 +84,19 @@ async function saveLossless3(appid: string, next: Partial<LsfgProfile> | null, p
 }
 
 /** Whether this machine runs `version` now; "unknown" when the DLL check gave no answer. */
-async function readiness(version: LosslessVersion, appid: string): Promise<"ready" | "waiting" | "unknown"> {
+async function readiness(version: LosslessVersion, appid?: string): Promise<"ready" | "waiting" | "unknown"> {
   if (version === "lsfg3") return (await getLsfgStatus()).dll ? "ready" : "waiting";
   const status = await getMakoStatus(appid, version);
   if (version === "lsfg4") return status.v5?.lsfg4?.ready ? "ready" : status.v5?.lsfg4?.reason === "mako_unchecked" ? "unknown" : "waiting";
   return status.dll_compatible === true ? "ready" : status.dll_compatible == null ? "unknown" : "waiting";
 }
 
-/** The Mako line `version` runs, installed (and for Lossless Scaling 4 updated to 5.9) before Steam's branch moves. */
-async function prepareEngine(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void) {
-  if (version === "lsfg3") return;
+/** The engine `version` runs, installed (Mako 5 updated to 5.9 for Lossless Scaling 4) before Steam's branch moves. */
+async function prepareEngine(version: LosslessVersion, appid: string | undefined, onPhase: (phase: SwitchPhase) => void) {
+  if (version === "lsfg3") {
+    if (!(await getLsfgStatus()).installed) { onPhase("engine"); await installLsfg(); }
+    return;
+  }
   let status = await getMakoStatus(appid);
   if (!status.supported) throw new Error("mako_arch");
   if (version === "mako4") {
@@ -156,7 +159,7 @@ async function joinBranch(target: LosslessBranch, onPhase: (phase: SwitchPhase) 
  * Leaves this machine able to run `version`: its Mako line, Steam on its branch and the DLL Steam downloads for it,
  * which needs Steam online. Returns how to put the branch back if activating the game afterwards fails.
  */
-export async function prepareVersion(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
+export async function prepareVersion(version: LosslessVersion, appid: string | undefined, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
   // The engine first: a failed install must not leave Steam on a branch that breaks the other games.
   await prepareEngine(version, appid, onPhase);
   let state = await readiness(version, appid);
@@ -169,7 +172,8 @@ export async function prepareVersion(version: LosslessVersion, appid: string, on
     let silentSince: number | null = null;
     let queued = false;
     while (state !== "ready") {
-      if (state === "unknown") {
+      // Only for Lossless Scaling 4, whose fallback to MAKO FG shows in the game; Mako 4.6 would fail silently.
+      if (state === "unknown" && version === "lsfg4") {
         silentSince ??= Date.now();
         if (Date.now() - silentSince >= NO_ANSWER_MS) break;
       } else silentSince = null;
@@ -190,6 +194,30 @@ export async function prepareVersion(version: LosslessVersion, appid: string, on
     throw error;
   }
   return rollback;
+}
+
+/** The games whose option needs `branch`, each with the version it uses. */
+function gamesNeeding(branch: LosslessBranch, mako: MakoStatus, lsfg: LsfgStatus): [string, LosslessVersion][] {
+  const games: [string, LosslessVersion][] = branch === "lsfg-vk"
+    ? [...Object.keys(lsfg.profiles).map((id): [string, LosslessVersion] => [id, "lsfg3"]), ...(mako.mako4_games ?? []).map((id): [string, LosslessVersion] => [id, "mako4"])]
+    : (mako.lsfg4_games ?? []).map((id): [string, LosslessVersion] => [id, "lsfg4"]);
+  return games.filter(([appid]) => /^\d{1,20}$/.test(appid));
+}
+
+/**
+ * Installed games set up for the option Steam's current branch can't run: they generate no frames until moved. The
+ * one check that catches every way this happens (the branch changed in Steam, a switch cut short, a game skipped
+ * while uninstalled and installed again). `to` is the option they move to, the one for the branch Steam has.
+ */
+export async function findDrift(installed: (appid: string) => boolean): Promise<{ to: LosslessVersion; count: number } | null> {
+  const branch = await readLosslessBranch();
+  const current = isLosslessBranch(branch.selected, "public") ? "public" : isLosslessBranch(branch.selected, "lsfg-vk") ? "lsfg-vk" : null;
+  if (!current) return null;
+  const [mako, lsfg] = await Promise.all([getMakoStatus(), getLsfgStatus()]);
+  // On ARM lsfg-vk runs its own native layer: no Steam branch is involved.
+  if (lsfg.arm) return null;
+  const count = gamesNeeding(current === "public" ? "lsfg-vk" : "public", mako, lsfg).filter(([appid]) => installed(appid)).length;
+  return count ? { to: current === "public" ? "lsfg4" : "lsfg3", count } : null;
 }
 
 /** Moves one game to `to`; false when it no longer uses the version it was listed under. */
@@ -223,14 +251,17 @@ async function moveGame(appid: string, from: LosslessVersion, to: LosslessVersio
  * and Mako 4.6 games, to either of those the Lossless Scaling 4 games. A game that isn't installed keeps its profile
  * and counts as skipped, not failed.
  */
-export async function moveOtherGames(to: LosslessVersion, current: string, consent: Consent): Promise<Migration> {
-  const [mako, lsfg] = await Promise.all([getMakoStatus(), getLsfgStatus()]);
-  const games: [string, LosslessVersion][] = to === "lsfg4"
-    ? [...Object.keys(lsfg.profiles).map((id): [string, LosslessVersion] => [id, "lsfg3"]), ...(mako.mako4_games ?? []).map((id): [string, LosslessVersion] => [id, "mako4"])]
-    : (mako.lsfg4_games ?? []).map((id): [string, LosslessVersion] => [id, "lsfg4"]);
+export async function moveOtherGames(to: LosslessVersion, current: string | undefined, consent: Consent): Promise<Migration> {
+  let mako: MakoStatus, lsfg: LsfgStatus;
+  try {
+    [mako, lsfg] = await Promise.all([getMakoStatus(), getLsfgStatus()]);
+  } catch {
+    return { moved: 0, failed: 0, skipped: 0, unchecked: true };
+  }
+  const games = gamesNeeding(BRANCH[to] === "public" ? "lsfg-vk" : "public", mako, lsfg);
   const result: Migration = { moved: 0, failed: 0, skipped: 0 };
   for (const [appid, from] of games) {
-    if (appid === current || !/^\d{1,20}$/.test(appid)) continue;
+    if (appid === current) continue;
     try {
       if (await moveGame(appid, from, to, lsfg, consent)) result.moved += 1;
     } catch (error) {
@@ -242,37 +273,3 @@ export async function moveOtherGames(to: LosslessVersion, current: string, conse
   return result;
 }
 
-let running: SwitchState | null = null;
-const watchers = new Set<() => void>();
-const publish = (state: SwitchState | null) => { running = state; watchers.forEach((watch) => watch()); };
-
-/** The switch in progress anywhere in Panel, for every game page to show and wait for. */
-export const currentSwitch = () => running;
-export function watchSwitch(watch: () => void): () => void {
-  watchers.add(watch);
-  return () => void watchers.delete(watch);
-}
-
-/**
- * The whole switch, one at a time across Panel: prepare `version`, `activate` this game (the branch goes back if it
- * fails), then move the games that relied on the other branch. It outlives the page that started it, so closing the
- * menu while Steam downloads doesn't undo it.
- */
-export async function switchVersion(version: LosslessVersion, appid: string, activate: () => Promise<void>, consent: Consent): Promise<Migration> {
-  if (running) throw new Error("lsfg4_busy");
-  const onPhase = (phase: SwitchPhase) => publish({ version, phase });
-  publish({ version, phase: null });
-  try {
-    const rollback = await prepareVersion(version, appid, onPhase);
-    try {
-      await activate();
-    } catch (error) {
-      await rollback();
-      throw error;
-    }
-    onPhase("migrate");
-    return await moveOtherGames(version, appid, consent);
-  } finally {
-    publish(null);
-  }
-}

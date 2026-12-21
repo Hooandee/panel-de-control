@@ -11,6 +11,8 @@ from upscalers.service import UpscalerError
 
 
 class FakeMako:
+    def record_games(self, owners):
+        pass
     def status(self, **_):
         return {"installed": True, "ready": True}
 
@@ -111,6 +113,8 @@ def test_mako_rpc_tracks_safe_actions_and_never_receipt_values(plugin, monkeypat
 def test_mako_requested_and_applied_are_distinct_from_runtime(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     class Configured(FakeMako):
+        def record_games(self, owners):
+            pass
         def status(self, **_):
             return {"profiles": {APPID: {"mode": "fixed", "multiplier": 2, "target_fps": 60, "max_multiplier": 3}}}
     service.mako = Configured()
@@ -126,6 +130,8 @@ def test_mako_requested_and_applied_are_distinct_from_runtime(steam, fake_catalo
 def test_support_state_has_applied_mako_without_runtime_scan(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     class Configured(FakeMako):
+        def record_games(self, owners):
+            pass
         def status(self, **_):
             return {"installed": True, "ready": False, "reason": "mako_unchecked",
                     "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}},
@@ -146,6 +152,8 @@ def test_support_state_has_applied_mako_without_runtime_scan(steam, fake_catalog
 class StoredMako(FakeMako):
     def __init__(self):
         self.profiles = {}
+    def record_games(self, owners):
+        pass
     def status(self, **_):
         return {"profiles": dict(self.profiles)}
     def set_game(self, appid, name, config, exe=None, *, heroic=False, live=None):

@@ -264,15 +264,6 @@ it("names the installed Mako versions in the dropdown", async () => {
   await screen.findByRole("option", { name: "Mako 5.5" });
   expect(screen.getByRole("option", { name: "Mako 4.6 Lossless" })).toBeTruthy();
 });
-it("explains nothing on Mako 4 Lossless: its name already says it runs Lossless Scaling", async () => {
-  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
-  api.getMakoStatus.mockResolvedValue(makoReady);
-  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
-  await screen.findByRole("option", { name: "Mako 4 Lossless" });
-  fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
-  expect(screen.queryByText("up.mako.notice.title")).toBeNull();
-});
 it("replaces another tool's Mako setup with Panel's in one step, with a single notice", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockResolvedValue(makoReady);
@@ -605,15 +596,13 @@ it("keeps discouraged OptiFG selectable and warns only after selection", async (
   fireEvent.click(screen.getByRole("button", { name: "up.deactivate" }));
   await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null, null));
 });
-it("keeps ARM64 on the stable Lossless branch", async () => {
-  vi.mocked(readLosslessBranch).mockResolvedValue({ selected: "public", available: true, supported: true } as never);
-  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, installed: true, lossless: true, dll: "/lossless/Lossless.dll" });
+it("activates Lossless on ARM64 with its native layer, without touching Steam's branch", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, installed: true, lossless: true, dll: "/lossless/Lossless.dll", profiles: {} });
   render(<FrameGenRow appid="1868140" liveAppid={1868140} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} />);
   const select = await screen.findByRole("combobox", { name: "up.fg.title" });
   fireEvent.change(select, { target: { value: "lsfg" } });
-  await waitFor(() => expect(vi.mocked(readLosslessBranch)).toHaveBeenCalled());
-  expect(screen.queryByRole("button", { name: "up.lsfg.switchBranch" })).toBeNull();
-  expect(screen.queryByText("up.lsfg.needBranch")).toBeNull();
+  expect((await screen.findByRole("button", { name: "up.activate" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(vi.mocked(readLosslessBranch)).not.toHaveBeenCalled();
 });
 it("says why Lossless is unavailable on ARM64 without a native layer", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, unavailable: "lsfg_arm_no_layer", lossless: true, dll: "/lossless/Lossless.dll" });
