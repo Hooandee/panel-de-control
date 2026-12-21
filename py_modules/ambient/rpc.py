@@ -9,6 +9,7 @@ from typing import Any, Callable, Literal, Optional
 from .adapters.remote_sources import RemoteError, bing_images, nasa_images
 from .adapters.optimizer import CODECS, FRAME_RATES
 from .service import AmbientService
+from .core.jingles import MAX_TITLE, parse_slug
 
 _SCOPES = ("background", "radio")
 _FOLDER_SCOPES = ("background", "music", "library")
@@ -23,6 +24,7 @@ class AmbientRpc:
     _ambient_service: Optional[AmbientService] = None
     _ambient_pools: Optional[dict[str, ThreadPoolExecutor]] = None
     _ambient_closed: bool = False
+    _soundtrack_revision = 0
     _ambient_lock = threading.Lock()
 
     def _ambient_service_factory(self) -> AmbientService:
@@ -77,6 +79,7 @@ class AmbientRpc:
         return await self._ambient_call(lambda s: s.save_settings(settings))
 
     async def cancel_ambient_jobs(self) -> bool:
+        self._soundtrack_revision += 1
         with self._ambient_lock:
             if self._ambient_closed or self._ambient_service is None:
                 return False
@@ -116,6 +119,79 @@ class AmbientRpc:
         if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
             return {"trailer": None, "theme": None}
         return await self._ambient_call(lambda s: s.game_media(appid, name[:120], store=store is not False), pool="lookup")
+
+    async def get_ambient_soundtrack(self, appid: str, name: str) -> dict:
+        def lookup(s: AmbientService):
+            if not isinstance(appid, str) or not s.soundtrack_mode():
+                return {"url": None, "pending": False}
+            pending = s.soundtracks.pending(appid)
+            url = s.soundtrack(appid, name)
+            return {"url": url, "pending": pending or (not url and s.soundtracks.pending(appid))}
+        return await self._ambient_call(lookup)
+
+    async def sync_ambient_soundtracks(self, games: list, paused: bool) -> None:
+        self._soundtrack_revision += 1
+        revision = self._soundtrack_revision
+
+        def sync(s: AmbientService):
+            mode = s.soundtrack_mode()
+            if not mode:
+                s.soundtracks.stop()
+                return
+            ordered = {}
+            if isinstance(games, list) and mode != "focus":
+                for item in games:
+                    if isinstance(item, list) and len(item) == 2 and isinstance(item[0], str):
+                        ordered[item[0]] = item[1]
+            with s.soundtracks.lock:
+                if revision == self._soundtrack_revision and not self._ambient_closed:
+                    s.soundtracks.sync(ordered, paused is not False)
+        await self._ambient_call(sync)
+
+    async def ambient_soundtrack_status(self) -> dict:
+        return await self._ambient_call(lambda s: s.soundtracks.status())
+
+    async def set_ambient_soundtrack(self, appid: str, video: Optional[str]) -> dict:
+        def change(s: AmbientService):
+            if video and s.soundtrack_mode():
+                s.soundtracks.enqueue(appid, appid, video)
+            elif video is None:
+                s.soundtracks.remove(appid)
+            return s.soundtracks.status()
+        return await self._ambient_call(change)
+
+    async def search_ambient_soundtracks(self, query: str) -> list:
+        if not isinstance(query, str) or not query.strip():
+            return []
+        return await self._ambient_call(lambda s: s.soundtracks.search(query[:120]) if s.soundtrack_mode() else [], pool="network")
+
+    async def get_ambient_game_jingle(self, appid: str, name: str, store: bool = True) -> Optional[dict[str, Any]]:
+        if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
+            return None
+        return await self._ambient_call(lambda s: s.jingles.lookup(s.jingle_packs(), appid, name[:MAX_TITLE], store is not False))
+
+    async def refresh_ambient_jingle_packs(self) -> list[dict[str, Any]]:
+        def preload(service: AmbientService) -> list[str]:
+            slugs = service.jingle_packs()
+            service.jingles.preload(slugs)
+            return slugs
+
+        slugs = await self._ambient_call(preload, pool="network")
+        await asyncio.gather(*(self._ambient_call(
+            lambda s, slug=slug: s.jingles.refresh(slug) if slug in s.jingle_packs() else None, pool="network"
+        ) for slug in slugs))
+        return await self._ambient_call(lambda s: [s.jingles.status(slug) for slug in s.jingle_packs(False)])
+
+    async def check_ambient_jingle_pack(self, value: str) -> dict[str, Any]:
+        slug = parse_slug(value)
+        if not slug:
+            return {"slug": "", "name": "", "count": 0, "updated": 0, "error": "invalid"}
+
+        def check(service: AmbientService) -> dict[str, Any]:
+            service.jingles.prune(service.jingle_packs(False))
+            return service.jingles.refresh(slug)
+
+        return await self._ambient_call(check, pool="network")
 
     async def set_ambient_game_volume(self, percent: int) -> dict[str, Any]:
         if isinstance(percent, bool) or not isinstance(percent, (int, float)):

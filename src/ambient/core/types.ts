@@ -2,6 +2,12 @@ export type ClaimOwner = "panel" | "theme" | "other";
 export type InGameAction = "pause" | "continue" | "duck";
 export type GameArtMode = "mine" | "blend" | "game";
 export type GameAudioSource = "auto" | "trailerFirst" | "musicOnly" | "trailerOnly";
+export type JingleEnd = "music" | "soundtrack" | "loop";
+export interface JinglePack {
+  slug: string;
+  enabled: boolean;
+}
+
 export type MediaKind = "image" | "video" | "audio";
 export type RepeatMode = "all" | "one" | "off";
 
@@ -39,8 +45,11 @@ export interface AmbientSettings {
     /** On Home, the selected game's official trailer plays as the background and its soundtrack plays. */
     gameTrailers: boolean;
     gameThemes: boolean;
-    /** What sounds when a game is selected: its soundtrack (Apple Music), its trailer, and which comes first. */
     gameAudio: GameAudioSource;
+    jinglePacks?: JinglePack[];
+    jingleEnd?: JingleEnd;
+    soundtracks?: "off" | "focus" | "installed" | "all" | "selected";
+    soundtrackIds?: string[];
     lowBatteryPercent: number;
     optimizeVideos: boolean;
     videoQuality: VideoQuality;

@@ -1,0 +1,16 @@
+[
+  {"input": "Flapperultra02/Cocoon-Community-Jingles", "expect": "Flapperultra02/Cocoon-Community-Jingles"},
+  {"input": "  owner/repo.name  ", "expect": "owner/repo.name"},
+  {"input": "https://github.com/owner/repo", "expect": "owner/repo"},
+  {"input": "http://www.github.com/owner/repo.git", "expect": "owner/repo"},
+  {"input": "github.com/owner/repo/tree/main/jingles?tab=1", "expect": "owner/repo"},
+  {"input": "https://GitHub.com/owner/repo/", "expect": "owner/repo"},
+  {"input": "owner/repo/extra", "expect": null},
+  {"input": "https://gitlab.com/owner/repo", "expect": null},
+  {"input": "https://github.com/owner", "expect": null},
+  {"input": "-owner/repo", "expect": null},
+  {"input": "owner/..", "expect": null},
+  {"input": "owner/re po", "expect": null},
+  {"input": "", "expect": null},
+  {"input": 42, "expect": null}
+]

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   forwardRef,
   type HTMLAttributes,
@@ -437,12 +437,15 @@ describe("ControlCenterShell", () => {
       flushFrames();
       act(() => { vi.advanceTimersByTime(1000); });
       vi.useRealTimers();
-      expect(focusNavigation.focus).not.toHaveBeenCalled();
-      back.classList.add("gpfocus");
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: /Potencia/ }));
-      view.unmount();
-      panel.remove();
+      try {
+        expect(focusNavigation.focus).not.toHaveBeenCalled();
+        const power = screen.getByRole("button", { name: /Potencia/ });
+        back.classList.add("gpfocus");
+        await waitFor(() => expect(document.activeElement).toBe(power));
+      } finally {
+        view.unmount();
+        panel.remove();
+      }
     });
 
     it("leaves a missing focus to Steam on Home", () => {

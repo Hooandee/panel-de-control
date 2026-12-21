@@ -1,0 +1,23 @@
+{
+  "name": "Synthetic Jingles",
+  "pc steam & multiplat": [
+    {"game": "Star Voyage", "file": "jingles/pc steam & multiplat/Alice/Star Voyage (Alice).ogg", "regex": "ignored"},
+    {"game": "Star Voyage", "file": "jingles/pc steam & multiplat/Bob/Star Voyage (V2) (Bob).mp3", "regex": "ignored"},
+    {"game": "Star Voyage", "file": "jingles/pc steam & multiplat/Alice/Star Voyage (Alice).ogg", "regex": "duplicate file"},
+    {"game": "Iron Hammer", "file": "jingles/pc steam & multiplat/Alice/Iron Hammer (2016) (Alice).ogg"},
+    {"game": "Diablo-ish III", "file": "jingles/pc steam & multiplat/Carol/Diablo-ish III (Carol).ogg"},
+    {"game": "Puzzle Pop Deluxe", "file": "jingles/pc steam & multiplat/Carol/Puzzle Pop Deluxe (Carol).ogg"},
+    {"game": "Bad Path", "file": "jingles/../../etc/passwd.ogg"},
+    {"game": "Not Audio", "file": "jingles/pc steam & multiplat/Carol/Not Audio (Carol).txt"}
+  ],
+  "snes": [
+    {"game": "Star Voyage", "file": "jingles/snes/Dave/Star Voyage (Dave).ogg"},
+    {"game": "Iron Hammer", "file": "jingles/snes/Dave/Iron Hammer (Dave).ogg"},
+    {"game": "The Crystal Quest - Dawn of Ages", "file": "jingles/snes/Dave/The Crystal Quest - Dawn of Ages (Dave).ogg"},
+    {"game": "Pokémon Amber", "file": "jingles/snes/Dave/Pokémon Amber (Dave).ogg"},
+    {"game": "Robo Hero X", "file": "jingles/snes/Dave/Robo Hero X (Dave).ogg"}
+  ],
+  "wii": [
+    {"game": "(Wii) Party Bowl", "file": "jingles/wii/Erin/(Wii) Party Bowl (Official) (Erin).ogg"}
+  ]
+}

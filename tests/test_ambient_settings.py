@@ -118,3 +118,11 @@ def test_game_audio_source_is_kept_when_valid(value):
 @pytest.mark.parametrize("value", ["apple", "", None, 3, ["musicOnly"]])
 def test_game_audio_source_falls_back_to_auto(value):
     assert normalize_settings({"version": SETTINGS_VERSION, "background": {"gameAudio": value}})["background"]["gameAudio"] == "auto"
+
+
+def test_jingle_packs_survive_reload_with_order_and_limit():
+    packs = [{"slug": f"creator/pack-{i}", "enabled": i != 1} for i in range(10)]
+    saved = normalize_settings({"background": {"jinglePacks": packs, "jingleEnd": "soundtrack"}})
+    restored = normalize_settings(json.loads(json.dumps(saved)))["background"]
+    assert restored["jinglePacks"] == packs[:8]
+    assert restored["jingleEnd"] == "soundtrack"

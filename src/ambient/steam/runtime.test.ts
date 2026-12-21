@@ -9,6 +9,10 @@ import type { AmbientSettings } from "../core/types";
 import type { GameMedia } from "./gameMedia";
 
 const rpcMock = vi.hoisted(() => ({
+  getSoundtrack: vi.fn(async (): Promise<{ url: string | null; pending: boolean }> => ({ url: null, pending: false })),
+  syncSoundtracks: vi.fn(async () => undefined),
+  refreshJinglePacks: vi.fn(async () => []),
+  getGameJingle: vi.fn(async (): Promise<import("./gameMedia").Jingle | null> => null),
   getAmbientState: vi.fn(),
   scanAmbientSources: vi.fn(),
   saveAmbientSettings: vi.fn(async (s: unknown) => s),
@@ -1057,7 +1061,7 @@ describe("AmbientRuntime", () => {
         source: source === "theme" ? `theme:${selectionReport.themeId}` : "carousel",
         trailerRequested: true,
       }]);
-      expect(rpcMock.getAmbientGameMedia).toHaveBeenCalledWith(selectionReport.neighborAppId, expect.any(String), false);
+      expect(rpcMock.getAmbientGameMedia).not.toHaveBeenCalledWith(selectionReport.neighborAppId, expect.any(String), false);
     } finally { runtime.stop(); }
   });
 
@@ -1124,6 +1128,169 @@ describe("AmbientRuntime", () => {
       expect(document.querySelector("#pdc-ambient-layer iframe")).toBeNull();
     } finally { runtime.stop(); }
   }, 15000);
+
+  it("uses only the visible games column on Crossbar builds without selection events", async () => {
+    const root = document.documentElement;
+    root.setAttribute("data-pdc-xmb-active", "true");
+    document.body.innerHTML = `<div data-pdc-xmb-home><div data-pdc-xmb-column="games" data-pdc-xmb-shown="true">
+      <div data-pdc-xmb-kind="game" data-pdc-xmb-focus="true" data-pdc-xmb-item="g:1984270"></div>
+    </div></div>`;
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      expect(runtime.getSnapshot().selectedGame?.appid).toBe("1984270");
+      document.querySelector("[data-pdc-xmb-column]")!.removeAttribute("data-pdc-xmb-shown");
+      await runtime.updateSettings((s) => s);
+      expect(runtime.getSnapshot().selectedGame).toBeNull();
+    } finally {
+      runtime.stop();
+      root.removeAttribute("data-pdc-xmb-active");
+    }
+  });
+
+  it("starts downloads when another setting changes before the first save completes", async () => {
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      rpcMock.syncSoundtracks.mockClear();
+      await Promise.all([
+        runtime.updateSettings((s) => ({ ...s, background: { ...s.background, gameThemes: true, soundtracks: "focus" } })),
+        runtime.updateSettings((s) => ({ ...s, music: { ...s.music, volume: 0.25 } })),
+      ]);
+      expect(rpcMock.syncSoundtracks).toHaveBeenCalledWith([], false);
+    } finally { runtime.stop(); }
+  });
+
+  it("uses a download completed during a jingle and recovers with iTunes if it cannot play", async () => {
+    const configured = settings();
+    Object.assign(configured.background, { gameThemes: true, soundtracks: "focus", jingleEnd: "soundtrack" });
+    document.body.innerHTML = '<div class="h-BasicHome"><div class="h-RecentGamesContainer"><img src="/assets/413150/library_hero_blur.jpg"></div></div>';
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getGameJingle.mockResolvedValueOnce({ url: "https://audio.test/clip.ogg", game: "Demo", creator: "", pack: "a/b", tier: "exact" });
+    rpcMock.getSoundtrack.mockResolvedValueOnce({ url: null, pending: true })
+      .mockResolvedValueOnce({ url: "http://127.0.0.1:1234/song.m4a", pending: false });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: null, theme: { url: "https://audio.test/preview.m4a", title: "", artist: "" } });
+    const played: HTMLAudioElement[] = [];
+    vi.stubGlobal("Audio", function () {
+      const audio = document.createElement("audio");
+      vi.spyOn(audio, "play").mockImplementation(async () => { played.push(audio); });
+      vi.spyOn(audio, "load").mockImplementation(() => undefined);
+      return audio;
+    });
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.waitFor(() => expect(played[0]?.src).toContain("clip.ogg"), { timeout: 3500 });
+      await vi.waitFor(() => expect(rpcMock.getSoundtrack).toHaveBeenCalledTimes(2), { timeout: 3500 });
+      expect(played).toHaveLength(1);
+      played[0].dispatchEvent(new Event("ended"));
+      await vi.waitFor(() => expect(played[1]?.src).toContain("song.m4a"));
+      played[1].dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(played[2]?.src).toContain("preview.m4a"));
+    } finally { runtime.stop(); }
+  }, 9000);
+
+  it.each([false, true])("plays trailer audio without a background when the soundtrack is missing (clip=%s)", async (clip) => {
+    const configured = settings();
+    Object.assign(configured.background, { enabled: false, gameTrailers: false, gameThemes: true, gameAudio: "auto", jingleEnd: "soundtrack" });
+    document.body.innerHTML = '<div class="h-BasicHome"><div class="h-RecentGamesContainer"><img src="/assets/1790600/library_hero_blur.jpg"></div></div>';
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/master.m3u8", title: "", poster: "" }, theme: null });
+    const audio = document.createElement("audio");
+    vi.spyOn(audio, "play").mockResolvedValue();
+    vi.spyOn(audio, "load").mockImplementation(() => undefined);
+    vi.stubGlobal("Audio", function () { return audio; });
+    if (clip) rpcMock.getGameJingle.mockResolvedValueOnce({ url: "https://audio.test/clip.ogg", game: "Demo", creator: "", pack: "a/b", tier: "exact" });
+    const urls = new WeakMap<HTMLIFrameElement, string>();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(function (this: HTMLIFrameElement, value: string) { urls.set(this, value); });
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      if (clip) {
+        await vi.waitFor(() => expect(audio.src).toContain("clip.ogg"), { timeout: 3500 });
+        expect(document.querySelector("iframe")).toBeNull();
+        audio.dispatchEvent(new Event("ended"));
+      }
+      await vi.waitFor(() => expect(urls.get(document.querySelector("iframe")!)).toContain("audioOnly=1"), { timeout: 3500 });
+      expect(document.querySelector("#pdc-ambient-layer iframe")).toBeNull();
+      await runtime.updateSettings((s) => ({ ...s, background: { ...s.background, gameThemes: false } }));
+      expect(document.querySelector("iframe")).toBeNull();
+    } finally { runtime.stop(); }
+  });
+
+  it.each(["music", "loop", "soundtrack", "error"] as const)("prefers a jingle and handles %s without restarting it on render", async (end) => {
+    document.body.innerHTML = `<div class="h-BasicHome"><section></section><div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/1145360/library_hero_blur.jpg"></div></div>`;
+    const configured = settings();
+    Object.assign(configured.background, { gameThemes: true, jinglePacks: [{ slug: "demo/test", enabled: true }], jingleEnd: end === "error" ? "music" : end });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getGameJingle.mockResolvedValueOnce({ url: "https://audio.test/clip.ogg", game: "Hades", creator: "", pack: "demo/test", tier: "exact" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: null, theme: { url: "https://audio.test/song.m4a", title: "", artist: "" } });
+    const played: HTMLAudioElement[] = [];
+    vi.stubGlobal("Audio", function () {
+      const audio = document.createElement("audio");
+      vi.spyOn(audio, "play").mockImplementation(async () => { played.push(audio); });
+      vi.spyOn(audio, "load").mockImplementation(() => undefined);
+      return audio;
+    });
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.waitFor(() => expect(played.length).toBeGreaterThan(0), { timeout: 5000 });
+      expect(played[0].src).toContain("clip.ogg");
+      expect(played[0].loop).toBe(end === "loop");
+      if (end !== "soundtrack") expect(rpcMock.getAmbientGameMedia.mock.calls.every((args: unknown[]) => !args[1])).toBe(true);
+      if (end !== "loop") played[0].dispatchEvent(new Event(end === "error" ? "error" : "ended"));
+      await runtime.updateSettings((s) => s);
+      if (end === "soundtrack" || end === "error") await vi.waitFor(() => expect(played[1]?.src).toContain("song.m4a"));
+      expect(played).toHaveLength(end === "music" || end === "loop" ? 1 : 2);
+      if (end === "music") {
+        await runtime.updateSettings((s) => ({ ...s, background: { ...s.background, jingleEnd: "loop" } }));
+        await vi.waitFor(() => expect(played[1]?.loop).toBe(true));
+      }
+    } finally { runtime.stop(); }
+  });
+
+  it.each(["game", "soundtrack"])("keeps the user's music paused during the handoff to %s", async (next) => {
+    const configured = settings();
+    configured.background.gameThemes = true;
+    configured.background.jingleEnd = "soundtrack";
+    configured.music.enabled = true;
+    configured.music.inGameMediaLevel = 0;
+    configured.music.queue = [{ id: "remote:https://s.test/live", url: "https://s.test/live", title: "Radio", subtitle: "", art: "", kind: "audio", live: true }];
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getGameJingle.mockResolvedValueOnce({ url: "https://audio.test/clip.ogg", game: "Hades", creator: "", pack: "a/b", tier: "exact" });
+    let resolveSong!: (value: GameMedia) => void;
+    const song = new Promise<GameMedia>((resolve) => { resolveSong = resolve; });
+    rpcMock.getAmbientGameMedia.mockImplementation(async (...args: unknown[]) => args[1] ? song : { theme: null, trailer: null });
+    document.body.innerHTML = `<div class="h-BasicHome"><section></section><div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/1145360/library_hero_blur.jpg"></div></div>`;
+    let startClip: (() => void) | undefined;
+    let clip!: HTMLAudioElement;
+    vi.stubGlobal("Audio", function () {
+      const audio = document.createElement("audio");
+      vi.spyOn(audio, "play").mockImplementation(async () => {
+        if (audio.src.includes("clip.ogg")) await new Promise<void>((resolve) => { clip = audio; startClip = resolve; });
+        audio.dispatchEvent(new Event("playing"));
+      });
+      vi.spyOn(audio, "pause").mockImplementation(() => { audio.dispatchEvent(new Event("pause")); });
+      vi.spyOn(audio, "load").mockImplementation(() => undefined);
+      return audio;
+    });
+    const p = ports();
+    const runtime = new AmbientRuntime(p as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.waitFor(() => expect(startClip).toBeDefined(), { timeout: 5000 });
+      expect(runtime.getSnapshot().player.status).toBe("playing");
+      startClip!();
+      await vi.waitFor(() => expect(runtime.getSnapshot().player.status).toBe("paused"));
+      if (next === "game") p.fireGame({ appid: "1", liveAppid: 1, name: "g" });
+      else clip.dispatchEvent(new Event("ended"));
+      await runtime.updateSettings((s) => s);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      resolveSong({ theme: null, trailer: null });
+      if (next === "soundtrack") await vi.waitFor(() => expect(runtime.getSnapshot().player.status).toBe("playing"));
+    } finally { runtime.stop(); }
+  });
 
   it("music the user puts on silences the selected game's soundtrack until another game is selected", async () => {
     const home = (appid: string) => { document.body.innerHTML = `<div class="h-BasicHome"><section></section><div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/${appid}/library_hero_blur.jpg"></div></div>`; };
@@ -1192,6 +1359,8 @@ describe("AmbientRuntime", () => {
     ["trailerFirst", "trailer"],
     ["musicOnly", "theme"],
     ["trailerOnly", "trailer"],
+    ["auto", "fallback"],
+    ["trailerFirst", "missing page"],
   ] as const)("with the soundtrack and the trailer both found, game audio %s sounds the %s", async (gameAudio, sounds) => {
     const frameUrls = new WeakMap<HTMLIFrameElement, string>();
     vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(function (this: HTMLIFrameElement, value: string) { frameUrls.set(this, value); });
@@ -1203,11 +1372,18 @@ describe("AmbientRuntime", () => {
     configured.background.gameTrailers = true;
     configured.background.gameThemes = true;
     configured.background.gameAudio = gameAudio;
+    if (sounds === "missing page") rpcMock.getAmbientVideoPage.mockRejectedValue(new Error("offline"));
+    if (sounds === "fallback") rpcMock.getGameJingle.mockResolvedValueOnce({
+      url: "https://audio.test/clip.ogg", game: "Hades", creator: "", pack: "a/b", tier: "exact",
+    });
     rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
     const elements: HTMLAudioElement[] = [];
     vi.stubGlobal("Audio", function () {
       const audio = document.createElement("audio");
-      vi.spyOn(audio, "play").mockImplementation(async () => { audio.dispatchEvent(new Event("playing")); });
+      vi.spyOn(audio, "play").mockImplementation(async () => {
+        if (sounds === "fallback") throw new Error("decode");
+        audio.dispatchEvent(new Event("playing"));
+      });
       vi.spyOn(audio, "pause").mockImplementation(() => undefined);
       vi.spyOn(audio, "load").mockImplementation(() => undefined);
       elements.push(audio);
@@ -1217,15 +1393,27 @@ describe("AmbientRuntime", () => {
     const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
     try {
       await runtime.start();
+      if (sounds === "missing page") {
+        await vi.waitFor(() => expect(themePlays()).toHaveLength(1), { timeout: 4000 });
+        return;
+      }
       const frame = await vi.waitFor(() => {
         const found = document.querySelector<HTMLIFrameElement>("#pdc-ambient-layer iframe");
         if (!found) throw new Error("no trailer yet");
         return found;
       }, { timeout: 4000 });
+      if (sounds === "fallback") {
+        expect(elements.filter((audio) => vi.mocked(audio.play).mock.calls.length)).toHaveLength(2);
+        await vi.waitFor(() => expect(document.querySelector<HTMLIFrameElement>("#pdc-ambient-layer iframe")?.src).toMatch(/vol=[1-9]/));
+        return;
+      }
       expect(Number(new URL(frame.src).searchParams.get("vol")) > 0).toBe(sounds === "trailer");
       if (sounds === "theme") await vi.waitFor(() => expect(themePlays()).toHaveLength(1), { timeout: 5000 });
       else expect(themePlays()).toHaveLength(0);
-    } finally { runtime.stop(); }
+    } finally {
+      runtime.stop();
+      rpcMock.getAmbientVideoPage.mockReset();
+    }
   });
 
   it("says when Decky never draws the floating player, and not when it does", async () => {

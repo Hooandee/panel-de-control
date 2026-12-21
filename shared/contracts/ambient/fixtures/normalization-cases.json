@@ -86,13 +86,20 @@
       "version": 1,
       "background": {
         "gameArt": "sparkles",
-        "order": "random"
+        "order": "random",
+        "jingleEnd": "stop",
+        "jinglePacks": null
       },
       "music": {
         "inGameRadio": "explode"
       }
     },
     "patch": {}
+  },
+  {
+    "name": "removing every jingle pack does not restore the default",
+    "input": {"version": 1, "background": {"jinglePacks": [], "jingleEnd": "loop"}},
+    "patch": {"background": {"jinglePacks": [], "jingleEnd": "loop"}}
   },
   {
     "name": "claims keep only known owners",

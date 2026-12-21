@@ -65,12 +65,17 @@ export class VideoFrameEngine extends EventTarget implements MediaLike {
   constructor(
     private readonly pageUrl: () => Promise<string | null>,
     private readonly hostDocument: () => Document | null,
+    private readonly audioOnly = false,
   ) {
     super();
   }
 
   get src(): string {
     return this.url;
+  }
+
+  get playing(): boolean {
+    return this.lastState === "playing";
   }
 
   set src(url: string) {
@@ -145,9 +150,10 @@ export class VideoFrameEngine extends EventTarget implements MediaLike {
     const doc = this.hostDocument();
     if (!doc?.body) return null;
     if (this.stage && this.stage.ownerDocument === doc && this.stage.isConnected) return this.stage;
-    doc.getElementById(STAGE_ID)?.remove();
+    const id = this.audioOnly ? `${STAGE_ID}-trailer` : STAGE_ID;
+    doc.getElementById(id)?.remove();
     const stage = doc.createElement("div");
-    stage.id = STAGE_ID;
+    stage.id = id;
     // Rounded corners must clip the embedded page too; a composited iframe ignores overflow + radius.
     stage.style.cssText = `position:fixed;z-index:2147482999;overflow:hidden;border-radius:${RADIUS_PX}px;clip-path:inset(0 round ${RADIUS_PX}px);background:#000;pointer-events:none`;
     doc.body.appendChild(stage);
@@ -174,6 +180,10 @@ export class VideoFrameEngine extends EventTarget implements MediaLike {
     }
     this.key = randomKey();
     const params = new URLSearchParams({ vol: String(Math.round(this.level * 100)), k: this.key });
+    if (this.audioOnly) {
+      params.set("audioOnly", "1");
+      params.set("loop", "1");
+    }
     const ref = parseYouTube(url);
     const embed = ref ? null : parseEmbedStream(url);
     let page = base;
@@ -198,9 +208,14 @@ export class VideoFrameEngine extends EventTarget implements MediaLike {
     stage.appendChild(frame);
     this.frame = frame;
     this.dispatchEvent(new Event("waiting"));
+    this.watchLoad();
+  }
+
+  private watchLoad(): void {
+    if (this.loadTimer !== null) clearTimeout(this.loadTimer);
     this.loadTimer = setTimeout(() => {
-      if (!this.ready) this.fail(5);
-    }, LOAD_TIMEOUT_MS);
+      if (this.audioOnly ? !this.playing : !this.ready) this.fail(5);
+    }, this.audioOnly ? 8000 : LOAD_TIMEOUT_MS);
   }
 
   private send(command: Command, arg?: unknown): void {
@@ -244,6 +259,7 @@ export class VideoFrameEngine extends EventTarget implements MediaLike {
     this.dispatchEvent(new Event("timeupdate"));
     if (state.s !== this.lastState) {
       this.lastState = state.s;
+      if (this.audioOnly && !this.playing) this.watchLoad();
       this.dispatchEvent(new Event(STATE_EVENTS[state.s]));
     }
     if (state.id && (state.id !== this.videoId || (state.title && state.title !== this.trackTitle))) {

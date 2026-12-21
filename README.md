@@ -172,6 +172,19 @@ Pon de fondo en Inicio tus fotos, tus vídeos o el arte de tus juegos, y al pasa
 que suene su banda sonora o se vea su tráiler, y elige cuál de los dos manda. Si no se leen bien las
 portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad que quieras.
 
+En **Ambiente → Multimedia**, la música del juego busca primero un fragmento corto en
+[Cocoon Community Jingles](https://github.com/Flapperultra02/Cocoon-Community-Jingles), de
+Flapperultra02 y los creadores de la comunidad. Si no lo encuentra, busca la banda sonora.
+Por defecto, al terminar el jingle sigue la banda sonora. Si no está disponible, suena el tráiler
+sin cambiar tu fondo. También puedes escuchar solo el jingle una vez o repetirlo. En **Más ajustes**
+puedes añadir otros packs de Cocoon pegando su enlace de GitHub.
+
+En Decky, **Música completa de YouTube** descarga una canción por juego para escucharla sin conexión
+después del jingle. Puedes descargar al seleccionar, preparar los instalados y accesos externos,
+toda la biblioteca o solo los juegos que elijas. En **Elegir juegos y gestionar descargas** puedes
+buscar otra canción y borrar descargas. La primera búsqueda instala yt-dlp y Deno (unos 140 MB).
+Las canciones ocupan hasta 500 MB. Si YouTube falla, Ambiente sigue usando las otras fuentes.
+
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
 

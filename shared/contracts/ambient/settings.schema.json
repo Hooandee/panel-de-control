@@ -133,6 +133,31 @@
             "trailerOnly"
           ]
         },
+        "jinglePacks": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slug", "enabled"],
+            "properties": {
+              "slug": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$"
+              },
+              "enabled": { "type": "boolean" }
+            }
+          }
+        },
+        "jingleEnd": {
+          "enum": ["music", "soundtrack", "loop"]
+        },
+        "soundtracks": { "enum": ["off", "focus", "installed", "all", "selected"] },
+        "soundtrackIds": {
+          "type": "array", "maxItems": 5000, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[0-9]{1,10}$" }
+        },
         "pinned": {
           "type": "string",
           "pattern": "^$|^(local|url|opt|steam|remote):"
