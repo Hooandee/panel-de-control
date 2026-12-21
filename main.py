@@ -16498,6 +16498,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._audio_apply_failures or reason != (self._audio_last_apply or {}).get("reason"):
             if reason == "target_link_not_confirmed":
                 self._health_signal("audio_eq_link_unconfirmed")
+                if detail.get("mono_bluetooth_link"):
+                    self._health_signal("audio_eq_link_bluetooth_mono")
             elif reason == "target_link_retry_exhausted":
                 self._health_signal("audio_eq_link_exhausted")
             elif reason != "service_restart_backoff":

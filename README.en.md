@@ -66,7 +66,8 @@ If Panel enables HDR for a game and confirms the switch, it restores SDR on exit
 when the global profile calls for it.
 
 🎧 **Sound.** A real system-wide equalizer with presets, ten bands, separate curves for speakers
-and headphones, bass boost and volume leveling.
+and headphones, bass boost and volume leveling. On multichannel outputs, it preserves
+relative channel levels when you turn the equalizer on and off.
 
 🔋 **System.** Battery health and charge limit, CPU, GPU clock, exact brightness and volume, and a
 Download Mode that keeps your device grabbing games while using as little power as possible, with

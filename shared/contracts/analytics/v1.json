@@ -90,7 +90,7 @@
     "game_state": ["entered", "left"],
     "signal": [
       "loop_blocked", "loop_recovered", "previous_unclean_end", "previous_unclean_reboot",
-      "audio_eq_link_unconfirmed", "audio_eq_link_exhausted", "audio_eq_apply_failed", "audio_eq_reapplied",
+      "audio_eq_link_unconfirmed", "audio_eq_link_bluetooth_mono", "audio_eq_link_exhausted", "audio_eq_apply_failed", "audio_eq_reapplied",
       "theme_publication_changed", "panel_update_check_failed", "panel_update_install_failed", "panel_update_staged",
       "home_host_oversized", "home_host_recovered", "theme_viewport_gap", "theme_layout_recovered",
       "theme_native_page_covered", "theme_native_page_released",

@@ -64,7 +64,8 @@ permite. Si Panel activa el HDR para un juego y confirma el cambio, al salir vue
 cuando el perfil global lo pide.
 
 🎧 **Sonido.** Un ecualizador de verdad para todo el sistema, con presets, diez bandas, curvas
-separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
+separadas para altavoz y auriculares, realce de graves y nivelado de volumen. En salidas
+multicanal, conserva los niveles relativos al activar y desactivar el ecualizador.
 
 🔋 **Sistema.** Salud de la batería y límite de carga, CPU, frecuencia de la GPU, brillo y volumen
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
