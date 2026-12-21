@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
+
+
+### Features
+
+* **upscalers:** add Lossless Scaling 4 through Mako 5.9 ([#1910](https://github.com/Hooandee/panel-de-control/issues/1910)) ([355f639](https://github.com/Hooandee/panel-de-control/commit/355f639fcffef0a90393b9a2fcf71a541989fdb4))
+
 ## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
 
 ### Español
