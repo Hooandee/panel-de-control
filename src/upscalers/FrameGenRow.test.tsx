@@ -264,16 +264,14 @@ it("names the installed Mako versions in the dropdown", async () => {
   await screen.findByRole("option", { name: "Mako 5.5" });
   expect(screen.getByRole("option", { name: "Mako 4.6 Lossless" })).toBeTruthy();
 });
-it("tells once that Mako 4 uses Lossless Scaling and remembers the dismissal", async () => {
+it("explains nothing on Mako 4 Lossless: its name already says it runs Lossless Scaling", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockResolvedValue(makoReady);
-  api.dismissMakoNotice.mockResolvedValue({ ...makoReady, notice_dismissed: true });
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByRole("option", { name: "Mako 4 Lossless" });
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  fireEvent.click(await screen.findByRole("button", { name: "up.mako.notice.dismiss" }));
-  await waitFor(() => expect(screen.queryByText("up.mako.notice.title")).toBeNull());
-  expect(api.dismissMakoNotice).toHaveBeenCalled();
+  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
+  expect(screen.queryByText("up.mako.notice.title")).toBeNull();
 });
 it("replaces another tool's Mako setup with Panel's in one step, with a single notice", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
