@@ -121,3 +121,20 @@ export function readLosslessBranch(timeoutMs = 1500, signal?: AbortSignal): Prom
 export function switchLosslessBranch(timeoutMs = 15000, signal?: AbortSignal, branch: LosslessBranch = "lsfg-vk"): Promise<LosslessBranchState> {
   return observe(true, timeoutMs, signal, branch);
 }
+
+/** Calls `changed` each time Steam's selected Lossless Scaling branch changes, wherever it was changed from. */
+export function watchLosslessBranch(changed: () => void): () => void {
+  const apps = (window as unknown as { SteamClient?: { Apps?: Apps } }).SteamClient?.Apps;
+  if (typeof apps?.RegisterForAppDetails !== "function") return () => {};
+  let last: string | undefined;
+  let handle: { unregister?: () => void } | undefined;
+  try {
+    handle = apps.RegisterForAppDetails(APPID, (details) => {
+      if (!details || typeof details.strSelectedBeta !== "string" || details.strSelectedBeta === last) return;
+      const first = last === undefined;
+      last = details.strSelectedBeta;
+      if (!first) changed();
+    });
+  } catch { /* nothing to watch */ }
+  return () => { try { handle?.unregister?.(); } catch { /* already disposed */ } };
+}

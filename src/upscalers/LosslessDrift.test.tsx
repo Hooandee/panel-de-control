@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const drift = vi.hoisted(() => ({ findDrift: vi.fn(), switchVersion: vi.fn() }));
 vi.mock("./losslessSwitch", () => ({ findDrift: drift.findDrift }));
+const branch = vi.hoisted(() => ({ changed: null as (() => void) | null }));
+vi.mock("./losslessBranch", () => ({ watchLosslessBranch: (changed: () => void) => { branch.changed = changed; return () => {}; } }));
 vi.mock("./losslessSwitchRunner", async () => ({ ...(await vi.importActual<object>("./losslessSwitchRunner")), switchVersion: drift.switchVersion }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string, params?: Record<string, string>) => params ? `${key}:${Object.values(params).join(",")}` : key }) }));
 vi.mock("../components/QamAction", () => ({ QamAction: ({ children, onPress }: { children: unknown; onPress: () => void }) => <button onClick={onPress}>{children as never}</button> }));
@@ -30,4 +32,12 @@ it("shows nothing while the profiles match Steam's branch", async () => {
   const { container } = render(<LosslessDrift installed={() => true} onChanged={vi.fn()} />);
   await waitFor(() => expect(drift.findDrift).toHaveBeenCalled());
   expect(container.textContent).toBe("");
+});
+
+it("checks again when the branch changes in Steam while Escaladores is open", async () => {
+  drift.findDrift.mockResolvedValueOnce(null).mockResolvedValue({ to: "lsfg3", count: 1 });
+  render(<LosslessDrift installed={() => true} onChanged={vi.fn()} />);
+  await waitFor(() => expect(drift.findDrift).toHaveBeenCalledOnce());
+  branch.changed?.();
+  expect(await screen.findByText("up.switch.drift:1")).toBeTruthy();
 });

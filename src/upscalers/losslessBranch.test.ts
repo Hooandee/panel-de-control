@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readLosslessBranch, switchLosslessBranch } from "./losslessBranch";
+import { readLosslessBranch, switchLosslessBranch, watchLosslessBranch } from "./losslessBranch";
 import { recordUiEvent } from "../system/uiEvents";
 
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
@@ -166,4 +166,19 @@ it("treats the default branch as already selected whichever way Steam names it",
     await promise;
   }
   expect(join).not.toHaveBeenCalled();
+});
+
+it("watches Steam's branch: tells each change after the first reading, not repeats", () => {
+  let push: (details: { strSelectedBeta?: string }) => void = () => {};
+  const unregister = vi.fn();
+  (window as unknown as { SteamClient: unknown }).SteamClient = { Apps: { RegisterForAppDetails: (_appid: number, callback: typeof push) => { push = callback; return { unregister }; } } };
+  const changed = vi.fn();
+  const stop = watchLosslessBranch(changed);
+  push({ strSelectedBeta: "" });
+  push({ strSelectedBeta: "" });
+  expect(changed).not.toHaveBeenCalled();
+  push({ strSelectedBeta: "lsfg-vk" });
+  expect(changed).toHaveBeenCalledOnce();
+  stop();
+  expect(unregister).toHaveBeenCalledOnce();
 });

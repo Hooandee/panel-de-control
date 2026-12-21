@@ -4,6 +4,7 @@ import { NoticeRow } from "../components/NoticeRow";
 import { useI18n } from "../i18n";
 import { analyticsConsent } from "../system/productAnalytics";
 import { upscalerErrorCode } from "./errorCode";
+import { watchLosslessBranch } from "./losslessBranch";
 import { findDrift, type LosslessVersion } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 
@@ -18,7 +19,8 @@ export const LosslessDrift: FC<{ installed: (appid: string) => boolean; onChange
   const [drift, setDrift] = useState<{ to: LosslessVersion; count: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState(0);
-  // Checked again after every switch, from this notice or from a game page.
+  // Checked again after every switch, from this notice or from a game page, and when the branch changes in Steam.
+  useEffect(() => watchLosslessBranch(() => setChecks((count) => count + 1)), []);
   useEffect(() => {
     if (switching) return;
     let alive = true;
