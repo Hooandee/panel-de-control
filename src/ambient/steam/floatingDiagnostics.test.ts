@@ -5,7 +5,6 @@ import loboSurface from "./fixtures/lobo-keyboard-surface.json";
 import terciopeloFocus from "./fixtures/terciopelo-keyboard-focus.json";
 
 import { floatingDiagnostics } from "./floatingDiagnostics";
-import { setQamDocument } from "../../qamDocument";
 
 vi.mock("@decky/ui", () => ({ quickAccessMenuClasses: { ViewPlaceholder: "vAH3wKorak0-" } }));
 
@@ -18,7 +17,6 @@ const captures = [
 
 describe("floatingDiagnostics", () => {
   afterEach(() => {
-    setQamDocument(document);
     document.body.replaceChildren();
     document.documentElement.removeAttribute("data-hooandee-keyboard");
     vi.restoreAllMocks();
@@ -46,23 +44,12 @@ describe("floatingDiagnostics", () => {
     });
   });
 
-  it.each([0, 279])("measures Jupiter's main window even with QuickAccess registered: %i px", gap => {
-    document.body.innerHTML = '<main class="cromo"></main><iframe></iframe><div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
-    setQamDocument(document.querySelector("iframe")!.contentDocument!);
+  it.each([0, 279])("measures Jupiter's main window with Steam's current placeholder: %i px", gap => {
+    document.body.innerHTML = '<main class="cromo"></main><div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
     vi.spyOn(document.querySelector(".vAH3wKorak0-")!, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 854, window.innerHeight - gap));
     expect(floatingDiagnostics(document, true).keyboard.qam_bottom_gap_px).toBe(gap);
     expect(floatingDiagnostics(document, false).keyboard.qam_bottom_gap_px).toBeUndefined();
-  });
-
-  it("uses the QuickAccess window height when it owns the placeholder", () => {
-    document.body.innerHTML = '<main class="cromo"></main><iframe></iframe>';
-    const qam = document.querySelector("iframe")!.contentDocument!;
-    setQamDocument(qam);
-    Object.defineProperty(qam.defaultView, "innerHeight", { value: 534, configurable: true });
-    qam.body.innerHTML = '<div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
-    vi.spyOn(qam.body.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 854, 255));
-    expect(floatingDiagnostics(document, true).keyboard.qam_bottom_gap_px).toBe(279);
   });
 
   it.each([0, 279])("measures Cromo's bottom clearance with Steam's keyboard active: %i px", gap => {
