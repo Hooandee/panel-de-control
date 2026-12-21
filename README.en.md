@@ -38,6 +38,8 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 
 ## What it does
 
+Main menu cards keep their rounded corners as you move between sections.
+
 ⚡ **Power.** TDP across your device's real range, presets your way and a separate profile for
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
 FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see

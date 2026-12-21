@@ -36,6 +36,8 @@ portugués de Brasil y francés.
 
 ## Qué hace
 
+En el menú principal, las tarjetas conservan las esquinas redondeadas al pasar de una sección a otra.
+
 ⚡ **Potencia.** El TDP con el rango real de tu equipo, presets a tu gusto y un perfil distinto
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
 que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
