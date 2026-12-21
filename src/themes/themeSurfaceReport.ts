@@ -1,10 +1,11 @@
 // Report-time geometry and native web navigation, without titles, app ids, paths or URL contents.
 export const STEAM_HOME_ITEMS = '#Main [role="list"].ReactVirtualized__Grid__innerScrollContainer > [role="listitem"][data-id]';
 const LIBRARY_ITEM = "GoToLibrary";
+const HIDDEN_COLLECTION = "/library/collection/hidden";
 
 type UrlKind = "blank" | "store" | "community" | "http" | "other";
 interface NavigationReport {
-  route: "home" | "steamweb" | "externalweb" | "store" | "other" | null;
+  route: "home" | "hidden_collection" | "steamweb" | "externalweb" | "store" | "other" | null;
   expected: UrlKind | null;
   requested: UrlKind | null;
   loaded: UrlKind | null;
@@ -55,6 +56,7 @@ function navigationReport(): NavigationReport | null {
     const location = instance.m_history?.location;
     const path = location?.pathname;
     const route = typeof path !== "string" ? null : path === "/library/home" ? "home"
+      : path === HIDDEN_COLLECTION ? "hidden_collection"
       : /^\/steamweb(?:\/|$)/.test(path) ? "steamweb" : /^\/externalweb(?:\/|$)/.test(path) ? "externalweb"
         : path === "/store" ? "store" : "other";
     const browser = instance.m_StoreBrowser;
@@ -128,6 +130,7 @@ export function themeLayout(view: Window): SurfaceReport {
 
 export function watchThemeLayout(getDocument: () => Document | null, emit: (code: string, data: SurfaceReport) => void) {
   const active = new Set<string>();
+  let handoffReported = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let idle: number | undefined;
   let observed: Window | null = null;
@@ -137,18 +140,31 @@ export function watchThemeLayout(getDocument: () => Document | null, emit: (code
     try {
       const view = getDocument()?.defaultView;
       if (!view || view.closed) return;
+      const history = (globalThis as NavigationGlobals).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_history;
       if (view !== observed) {
         observed?.removeEventListener("resize", schedule);
         unlisten?.();
         active.clear();
         observed = view;
         observed.addEventListener("resize", schedule);
-        const history = (globalThis as NavigationGlobals).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_history;
+        handoffReported = false;
         unlisten = history?.listen?.(location => {
-          if (location?.pathname === "/library/home") schedule();
+          if (location?.pathname !== HIDDEN_COLLECTION) handoffReported = false;
+          if (location?.pathname === "/library/home" || location?.pathname === HIDDEN_COLLECTION) schedule();
         });
       }
       if (view.document.hidden || !view.innerWidth || !view.innerHeight) return;
+      if (!handoffReported && history?.location?.pathname === HIDDEN_COLLECTION) {
+        const root = view.document.documentElement;
+        const cromo = view.document.querySelector<HTMLElement>("main.cromo");
+        // A successful Steam navigation can still leave Cromo's public collections in front.
+        const covered = root.hasAttribute("data-cromo-stage") && cromo?.dataset.view === "library" && !cromo.hidden;
+        const released = root.hasAttribute("data-cromo-native") && cromo?.hidden;
+        if (covered || released) {
+          handoffReported = true;
+          emit(covered ? "theme_native_page_covered" : "theme_native_page_released", { cromo_visible: !!covered });
+        }
+      }
       const data = themeLayout(view);
       const signals = themeLayoutSignals(data);
       for (const code of signals) {

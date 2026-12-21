@@ -322,7 +322,7 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const layout = watchThemeLayout(themeDocument, (code, data) => {
-    queueUiEvent("themes", code, data, code !== "theme_viewport_gap");
+    queueUiEvent("themes", code, data, code !== "theme_viewport_gap" && code !== "theme_native_page_covered");
     trackProductEvent("health_signal", code);
   });
   const stopThemesRuntime = startThemesRuntime({
