@@ -194,6 +194,7 @@ from upscalers import UpscalerError, UpscalerService
 from upscalers import diagnostics as upscaler_diagnostics
 from upscalers import game_session as upscaler_game_session
 from upscalers import games as upscaler_games
+from upscalers.lsfg import supports_model as lsfg_supports_model
 from upscalers.service import REPORT_BUDGET_S as UPSCALER_REPORT_BUDGET_S
 from kiosk.controller import KioskController
 from remote_access import RemoteAccess
@@ -12038,7 +12039,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     profile = (lsfg.get("profiles") or {}).get(str(app))
                     # Only Panel's own lsfg-vk with its DLL there (Steam on the lsfg-vk branch) generates for the profile.
                     if lsfg.get("installed") and not lsfg.get("foreign") and lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
-                        result = {"model": "LSFG 3.1", "multiplier": profile["multiplier"]}
+                        # LSFG 4.0 needs lsfg-vk 2.1 and a DLL that carries it; otherwise lsfg-vk falls back to 3.1.
+                        lsfg4 = profile.get("model") == "lsfg-4.0" and lsfg.get("lsfg4") and lsfg_supports_model(lsfg.get("version"))
+                        result = {"model": "LSFG 4.0" if lsfg4 else "LSFG 3.1", "multiplier": profile["multiplier"]}
             except Exception:  # noqa: BLE001 — the HUD draws a dash rather than failing its whole snapshot
                 result = None
         self._hud_v2_framegen_cache = (app, now, result)
