@@ -167,15 +167,17 @@ export function floatingDiagnostics(
   // Keep the existing keyboard theme measurements within the journal's 400-character limit.
   const gap = observed && doc && !surface && !focus ? read(() => {
     if (!doc.querySelector("main.cromo")) return;
-    const qam = getQamDocument() ?? doc;
-    const view = qam.defaultView;
-    if (!view || view.closed || qam.hidden) return;
     const name = (quickAccessMenuClasses as { ViewPlaceholder?: string } | undefined)?.ViewPlaceholder;
-    const placeholder = (name && qam.getElementsByClassName(name)[0])
-      || qam.querySelector(".quickaccessmenu_ViewPlaceholder_2orc8.OSKActive");
-    const rect = placeholder?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= view.innerHeight) return;
-    return measured(Math.max(0, view.innerHeight - rect.bottom));
+    for (const owner of [doc, getQamDocument()]) {
+      const view = owner?.defaultView;
+      if (!owner || !view || view.closed || owner.hidden) continue;
+      const placeholder = (name && owner.getElementsByClassName(name)[0])
+        || owner.querySelector(".quickaccessmenu_ViewPlaceholder_2orc8.OSKActive");
+      const rect = placeholder?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= view.innerHeight) continue;
+      return measured(Math.max(0, view.innerHeight - rect.bottom));
+    }
+    return undefined;
   }) : undefined;
   return {
     widget,

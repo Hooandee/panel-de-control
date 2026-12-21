@@ -46,7 +46,16 @@ describe("floatingDiagnostics", () => {
     });
   });
 
-  it("measures Jupiter's separate QuickAccess window using the current Steam class", () => {
+  it.each([0, 279])("measures Jupiter's main window even with QuickAccess registered: %i px", gap => {
+    document.body.innerHTML = '<main class="cromo"></main><iframe></iframe><div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
+    setQamDocument(document.querySelector("iframe")!.contentDocument!);
+    vi.spyOn(document.querySelector(".vAH3wKorak0-")!, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 854, window.innerHeight - gap));
+    expect(floatingDiagnostics(document, true).keyboard.qam_bottom_gap_px).toBe(gap);
+    expect(floatingDiagnostics(document, false).keyboard.qam_bottom_gap_px).toBeUndefined();
+  });
+
+  it("uses the QuickAccess window height when it owns the placeholder", () => {
     document.body.innerHTML = '<main class="cromo"></main><iframe></iframe>';
     const qam = document.querySelector("iframe")!.contentDocument!;
     setQamDocument(qam);
