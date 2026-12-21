@@ -1039,7 +1039,7 @@ def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_pa
     state = json.loads(manager.manifest_path.read_text())
     state['profiles']['10'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '10'}
     state['profiles']['11'] = {**state['profiles']['9'], 'engine': 4, 'lsfg4': False, 'live': '11', 'enabled': False}
-    # Deck LCD, 21-12-2026: Mako 4 profiles from older Panel versions carry neither `live` nor `engine`.
+    # Mako 4 profiles from older Panel versions carry neither `live` nor `engine`.
     state['profiles']['601150'] = {'enabled': True}
     manager.manifest_path.write_text(json.dumps(state))
     status = manager.status()
@@ -1047,8 +1047,8 @@ def test_status_lists_mako4_games_by_their_live_appid(setup, monkeypatch, tmp_pa
 
 
 def test_lossless4_activates_when_the_inspection_gives_no_answer(setup, monkeypatch, tmp_path):
-    # Steam Deck LCD with a game and a screen recording running: mako-cli ran past its timeout and Panel refused
-    # LSFG 4.0 as "not available" although the DLL carries it.
+    # A busy machine: mako-cli ran past its timeout and Panel refused LSFG 4.0 as "not available" although the DLL
+    # carries it.
     manager, _, _, _ = setup
     _install_mako5(manager, monkeypatch, tmp_path)
     def run(args, **kwargs):
