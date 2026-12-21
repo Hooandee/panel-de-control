@@ -1578,6 +1578,48 @@ def test_lsfg_keeps_a_line_break_in_a_game_name_inside_its_comment(steam, tmp_pa
     assert [row["name"] for row in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"]] == ["pdc-1"]
 
 
+@pytest.mark.parametrize("name", ["Bad\nname", "Bad\x01\x7fname", "Bad\udce9name"])
+@pytest.mark.parametrize("arm", [False, True])
+def test_lsfg_writes_its_config_again_when_an_earlier_panel_left_it_broken(steam, tmp_path, name, arm):
+    import tomllib
+    if arm:
+        home, _ = steam
+        for relative in lsfg.NATIVE_LAYER_FILES:
+            _write(home / ".local" / relative, b"native")
+        tool = lsfg.Lsfg(str(home), tmp_path / "state", arm=True)
+        tool.install_native()
+    else:
+        home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", name, {"multiplier": 2}, name + ".exe")
+    config = home / lsfg.CONFIG
+    config.write_text(lsfg.MARKER + "\n# Bad\nname\n")
+    lsfg.Lsfg(str(home), tmp_path / "state", arm=arm).status()
+    rows = tomllib.loads(config.read_text())["game" if arm else "profile"]
+    assert [row["exe" if arm else "name"] for row in rows] == ["pdc-1"]
+    # Valid again: later sessions leave it, the user's edits included, byte for byte.
+    config.write_text(config.read_text() + "# mine\n")
+    lsfg.Lsfg(str(home), tmp_path / "state", arm=arm).status()
+    assert config.read_text().endswith("# mine\n")
+
+
+def test_lsfg_update_repairs_a_broken_config(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Game", {"multiplier": 2})
+    config = home / lsfg.CONFIG
+    config.write_text(lsfg.MARKER + "\n# Bad\nname\n")
+    tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    assert tomllib.loads(config.read_text())["profile"][0]["model"] == lsfg.LSFG3
+
+
+def test_lsfg_reads_the_dll_again_after_a_failed_read(tmp_path, monkeypatch):
+    dll = _write(tmp_path / "lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    with monkeypatch.context() as broken:
+        broken.setattr(lsfg.Path, "read_bytes", lambda _path: (_ for _ in ()).throw(OSError("EIO")))
+        assert not lsfg.has_lsfg4(dll)
+    assert lsfg.has_lsfg4(dll)
+
+
 def test_lsfg_does_not_read_a_huge_file_as_the_dll(tmp_path, monkeypatch):
     dll = _write(tmp_path / "lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
     monkeypatch.setattr(lsfg, "DLL_MAX_BYTES", 1024)

@@ -83,12 +83,12 @@ def find_dll(home: str, name: str = DLL_NAME) -> Path | None:
 
 
 def resource_ids(path: Path) -> frozenset:
-    """The RT_RCDATA ids in a PE32+ DLL, read the way lsfg-vk reads them; empty when it isn't one."""
+    """The RT_RCDATA ids in a PE32+ DLL, read the way lsfg-vk reads them; empty when it isn't one.
+    Raises OSError or MemoryError when it can't be read."""
+    if path.stat().st_size > DLL_MAX_BYTES:
+        return frozenset()
+    data = path.read_bytes()
     try:
-        if path.stat().st_size > DLL_MAX_BYTES:
-            return frozenset()
-        data = path.read_bytes()
-
         def u16(at):
             return struct.unpack_from("<H", data, at)[0]
 
@@ -117,7 +117,7 @@ def resource_ids(path: Path) -> frozenset:
         if rcdata is None:
             return frozenset()
         return frozenset(ident for ident, _ in entries(root + (rcdata & 0x7FFFFFFF)) if not ident & 0x80000000)
-    except (OSError, MemoryError, struct.error):
+    except struct.error:
         return frozenset()
 
 
@@ -130,13 +130,15 @@ def has_lsfg4(path: Path | None) -> bool:
         return False
     try:
         info = path.stat()
-    except OSError:
+        key = (str(path), info.st_size, info.st_mtime_ns)
+        if key not in _LSFG4_CHECKS:
+            carried = LSFG4_RESOURCES <= resource_ids(path)
+            _LSFG4_CHECKS.clear()
+            _LSFG4_CHECKS[key] = carried
+        return _LSFG4_CHECKS[key]
+    except (OSError, MemoryError):
+        # Not an answer about this file version: the next call reads it again.
         return False
-    key = (str(path), info.st_size, info.st_mtime_ns)
-    if key not in _LSFG4_CHECKS:
-        _LSFG4_CHECKS.clear()
-        _LSFG4_CHECKS[key] = LSFG4_RESOURCES <= resource_ids(path)
-    return _LSFG4_CHECKS[key]
 
 
 def supports_model(version) -> bool:
@@ -488,7 +490,7 @@ class Lsfg:
                     data.update(files=files, version=version)
                     self._save(data, publish)
                 # 2.1 runs LSFG 4.0 for a profile that names no model: the 3.1 ones get theirs.
-                upgraded = preserve_config and self._config_lacks_model(data)
+                upgraded = preserve_config and self._config_outdated(data)
                 if not preserve_config or upgraded:
                     if preserve_config:
                         known[self.config_path] = sha256(self.config_path)
@@ -675,28 +677,29 @@ class Lsfg:
                        "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
             return {"env": env, "profile": data["profiles"].get(appid)}
 
-    def _config_lacks_model(self, data: dict) -> bool:
-        """Whether lsfg-vk ≥ 2.1 would run LSFG 4.0 for a profile saved as 3.1, because the config names no model."""
-        if not supports_model(data.get("version")):
-            return False
+    def _config_outdated(self, data: dict) -> bool:
+        """Whether Panel's config has to be written again: it isn't valid TOML (an earlier Panel let a line break in a
+        game's name through), or lsfg-vk ≥ 2.1 would run LSFG 4.0 for a 3.1 profile because it names no model."""
         try:
-            written = {row.get("name"): row for row in tomllib.loads(self.config_path.read_text()).get("profile", [])
+            written = {row.get("name"): row for row in tomllib.loads(self.config_path.read_text(encoding="utf-8")).get("profile", [])
                        if isinstance(row, dict)}
-        except (OSError, ValueError):
+        except ValueError:
+            return True
+        if not supports_model(data.get("version")):
             return False
         return any(written.get(profile_name(appid), {}).get("model") != LSFG3
                    for appid, profile in data["profiles"].items() if profile.get("model") != LSFG4)
 
     def _sync_config(self) -> None:
         """Once per session: a layer an earlier Panel updated to 2.1 kept a config without models, so its 3.1 games ran
-        LSFG 4.0. Only then is Panel's config written again from its profiles; otherwise it stays byte for byte. A
-        failed check is retried on the next read."""
-        if self._config_synced or self.arm or self._closed:
+        LSFG 4.0. Only then, or when it isn't valid TOML, is Panel's config written again from its profiles; otherwise
+        it stays byte for byte. A failed check is retried on the next read."""
+        if self._config_synced or self._closed:
             return
         try:
             if self._ours() and not self._foreign() and self.config_path.is_file():
                 data = self._manifest()
-                if self._config_lacks_model(data):
+                if self._config_outdated(data):
                     self._write_config(data)
             self._config_synced = True
         except (OSError, LsfgError):
@@ -739,7 +742,7 @@ class Lsfg:
                 # LSFG 4.0 has no light variant.
                 f"performance_mode = {'true' if profile['performance'] and not lsfg4 else 'false'}",
             ]
-        return ("\n".join(lines) + "\n").encode()
+        return ("\n".join(lines) + "\n").encode(errors="replace")
 
     def _write_native_config(self, data: dict) -> None:
         dll = find_dll(str(self.home), NATIVE_DLL_NAME)
@@ -754,7 +757,7 @@ class Lsfg:
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
-        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(errors="replace"))
 
 
 def profile_name(appid: str) -> str:
@@ -781,9 +784,10 @@ def _nearest_preset(scale: float) -> str:
 
 
 def _comment(value: str) -> str:
-    """A game name on one comment line: a line break in a shortcut's name would start a TOML line of its own."""
-    return " ".join(str(value).split())
+    """A game name on one comment line: a line break in a shortcut's name would start a TOML line of its own, and TOML
+    allows no control character in a comment."""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(value)).split())
 
 
 def _toml(value: str) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")

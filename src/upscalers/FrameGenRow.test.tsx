@@ -605,7 +605,12 @@ it("activates Lossless on ARM64 with its native layer, without touching Steam's 
   render(<FrameGenRow appid="1868140" liveAppid={1868140} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} />);
   const select = await screen.findByRole("combobox", { name: "up.fg.title" });
   fireEvent.change(select, { target: { value: "lsfg" } });
-  expect((await screen.findByRole("button", { name: "up.activate" }) as HTMLButtonElement).disabled).toBe(false);
+  steam.branch = "public";
+  api.setLsfgGame.mockResolvedValue({ env: { LSFG_PROCESS: "pdc-1868140" } });
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "up.activate" }));
+    await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1868140", expect.objectContaining({ model: "lsfg-3.1" })));
+  } finally { steam.branch = "lsfg-vk"; }
   expect(vi.mocked(switchLosslessBranch)).not.toHaveBeenCalled();
 });
 it("says why Lossless is unavailable on ARM64 without a native layer", async () => {

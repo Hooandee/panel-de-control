@@ -84,25 +84,31 @@ async function readiness(version: LosslessVersion, appid: string): Promise<"read
   return status.dll_compatible === true ? "ready" : status.dll_compatible == null ? "unknown" : "waiting";
 }
 
-/** Panel's lsfg-vk, installed, and new enough to pick a model when `model` is asked for. */
-async function prepareLsfg(model: boolean, onPhase: (phase: SwitchPhase) => void) {
+/**
+ * Panel's lsfg-vk, installed, and new enough to pick a model when `model` is asked for. Returns whether it reads the
+ * DLL from Steam's `lsfg-vk` branch: ARM's native layer doesn't.
+ */
+async function prepareLsfg(model: boolean, onPhase: (phase: SwitchPhase) => void): Promise<boolean> {
   const lsfg = await getLsfgStatus();
   // Another tool's lsfg-vk is left alone: Panel can't set up its games on top of it.
   if (lsfg.foreign) throw new Error("lsfg_foreign");
   if (!lsfg.installed) { onPhase("engine"); await installLsfg(); }
-  if (!model || lsfgSupportsModel((await getLsfgStatus()).version)) return;
+  if (lsfg.arm) return false;
+  if (!model || lsfgSupportsModel((await getLsfgStatus()).version)) return true;
   onPhase("engine");
   const update = await refreshFrameGenEngine("lsfg", true);
   if (update.state !== "updated" && update.state !== "current") throw new Error(update.state === "deferred" ? "lsfg4_engine_deferred" : "lsfg4_engine_failed");
   if (!lsfgSupportsModel((await getLsfgStatus()).version)) throw new Error("lsfg4_engine_failed");
+  return true;
 }
 
-/** The engine `version` runs, installed before Steam's branch moves. */
-async function prepareEngine(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void) {
+/** The engine `version` runs, installed before Steam's branch moves. Returns whether it needs that branch. */
+async function prepareEngine(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void): Promise<boolean> {
   if (version !== "mako4") return prepareLsfg(version === "lsfg4", onPhase);
   const status = await getMakoStatus(appid);
   if (!status.supported) throw new Error("mako_arch");
   if (!status.installed) { onPhase("engine"); await installMako(4); }
+  return true;
 }
 
 /** A running game would lose its frame generation mid-session when Steam swaps the DLL under it. */
@@ -151,7 +157,7 @@ async function joinBranch(onPhase: (phase: SwitchPhase) => void): Promise<() => 
  */
 export async function prepareVersion(version: LosslessVersion, appid: string, onPhase: (phase: SwitchPhase) => void): Promise<() => Promise<void>> {
   // The engine first: a failed install must not leave Steam on a branch that breaks the other games.
-  await prepareEngine(version, appid, onPhase);
+  if (!await prepareEngine(version, appid, onPhase)) return noop;
   let state = await readiness(version, appid);
   // A DLL left from the other branch can pass the check: what decides is the branch Steam is on.
   if (state === "ready" && !await onOtherBranch()) return noop;

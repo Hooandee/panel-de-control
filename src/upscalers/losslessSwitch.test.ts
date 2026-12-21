@@ -105,6 +105,14 @@ it("Lossless Scaling 3.1: installs lsfg-vk when missing, refuses another tool's,
   expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
 });
 
+it("on ARM prepares the native layer with Steam offline and on the default branch", async () => {
+  branch.steamOnline.mockReturnValue(false);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ arm: true, installed: false, version: null, dll: "/Lossless.dll", lsfg4: false }));
+  await expect(prepareVersion("lsfg3", "1", () => {})).resolves.toBeTypeOf("function");
+  expect(api.installLsfg).toHaveBeenCalledOnce();
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+});
+
 it("moves Steam off the default branch even when a DLL left from lsfg-vk passes the check", async () => {
   await expect(prepareVersion("lsfg4", "1", () => {})).resolves.toBeTypeOf("function");
   expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "lsfg-vk");
