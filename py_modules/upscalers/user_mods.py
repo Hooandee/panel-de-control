@@ -232,6 +232,27 @@ def native_dlls(destinations) -> list[str]:
                    if "/" not in d and d.lower().endswith(".dll") and PurePosixPath(d).stem.lower() in SYSTEM_DLLS})
 
 
+@lru_cache(maxsize=2)
+def _supports_rar(tool: str) -> bool:
+    # Some distributions ship 7-Zip without the RAR codecs.
+    info = user_deps.run_archiver([tool, "i"], 5)
+    info.check_returncode()
+    return bool(re.search(rb"\bRar5\s+rar\b", info.stdout) and re.search(rb"\bD\s+40305\s+Rar5\b", info.stdout))
+
+
+def archive_reader(path: Path) -> str:
+    if path.suffix.lower() != ".rar":
+        return "7z" if user_deps.has_archiver("7z") else "bsdtar"
+    available = [tool for tool in ("7z", "7zz") if user_deps.has_archiver(tool)]
+    for tool in available:
+        try:
+            if _supports_rar(tool):
+                return tool
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return "bsdtar" if not available or user_deps.has_archiver("bsdtar") else available[0]
+
+
 def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, int]], bool]:
     """List sizes and encryption before copying files. Archive links are refused."""
     if path.suffix.lower() == ".dll":
@@ -250,9 +271,10 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 encrypted |= bool(info.flag_bits & 0x1)
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
-    if user_deps.has_archiver("7z"):
+    reader = archive_reader(path)
+    if reader != "bsdtar":
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
-        result = user_deps.run_archiver(["7z", "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
+        result = user_deps.run_archiver([reader, "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
             said = (result.stdout + result.stderr).decode("utf-8", "replace").lower()
             if "wrong password" in said or "encrypted" in said:
@@ -365,8 +387,9 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        if user_deps.has_archiver("7z"):
-            command = ["7z", "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
+        reader = archive_reader(path)
+        if reader != "bsdtar":
+            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
         else:
             command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
         try:

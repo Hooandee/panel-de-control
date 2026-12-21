@@ -26,6 +26,23 @@ def _steam_home(tmp_path):
     return home
 
 
+def test_eclipse_report_identifies_rar_reader_without_filename(plugin, monkeypatch, tmp_path):
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from upscalers import user_mods
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    service = UpscalerService(str(_steam_home(tmp_path)), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    monkeypatch.setattr(service, "set_eclipse", Mock(return_value={}))
+    monkeypatch.setattr(user_mods, "archive_reader", lambda path: "bsdtar")
+    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", "/var/home/deck/Descargas/private-mod.rar"))
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    rendered = json.dumps(bundle)
+    assert "rar_bsdtar" in rendered and "private-mod" not in rendered
+
+
 def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_path):
     from test_steam_cleaner_rpc import stub_other_report_sources
     from upscalers.service import UpscalerService

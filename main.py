@@ -192,8 +192,10 @@ from steam_cleaner import SteamCleanerError, SteamCleanerService
 from steam_cleaner.media import measure_screenshot_paths
 from upscalers import UpscalerError, UpscalerService
 from upscalers import diagnostics as upscaler_diagnostics
+from upscalers import eclipse as upscaler_eclipse
 from upscalers import game_session as upscaler_game_session
 from upscalers import games as upscaler_games
+from upscalers import user_mods as upscaler_mods
 from upscalers.service import REPORT_BUDGET_S as UPSCALER_REPORT_BUDGET_S
 from kiosk.controller import KioskController
 from remote_access import RemoteAccess
@@ -1512,7 +1514,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
         requested = upscaler_diagnostics.fields(args[1] if len(args) > 1 else None, upscaler_diagnostics.REQUEST_KEYS)
-        if method == "set_ini" and len(args) > 2:
+        if method in ("set_eclipse", "add_mod") and len(args) > 1 and str(args[1]).lower().endswith(".rar"):
+            if method == "set_eclipse" and "package_root" in upscaler_eclipse.CATALOG.get(appid, {}):
+                requested["source"] = "rar_pinned"
+            else:
+                reader = await loop.run_in_executor(None, upscaler_mods.archive_reader, Path(args[1]))
+                requested["source"] = f"rar_{reader}"
+        elif method == "set_ini" and len(args) > 2:
             requested = await loop.run_in_executor(None, lambda: service.diagnostic_ini_request(appid, args[1], args[2]))
         elif method == "lsfg_game":
             requested["enabled"] = len(args) > 1 and args[1] is not None
@@ -17790,7 +17798,7 @@ journal.trace_calls(
     }),
     automatic=frozenset({"load_theme_extension"}),
     hidden_arguments=frozenset({
-        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "prepare_early_theme_install",
+        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "set_upscaler_eclipse_mod", "prepare_early_theme_install",
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
         "save_accessory_drawing", "accessory_event",

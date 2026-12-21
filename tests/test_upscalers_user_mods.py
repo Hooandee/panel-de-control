@@ -1,10 +1,43 @@
 import hashlib
 import json
 import os
+from pathlib import Path
+import subprocess
 
 import pytest
 
 from upscalers import user_mods
+
+
+@pytest.mark.parametrize("formats,reader", [(b"0 ... 7z 7z", "bsdtar"), (b"0 ... Rar5  rar r00", "bsdtar"),
+                                             (b"0 ... Rar5  rar r00\n 0   D     40305 Rar5", "7z")])
+def test_silent_hill_rar_uses_a_capable_reader_for_both_steps(tmp_path, monkeypatch, formats, reader):
+    archive = tmp_path / "ECLIPSE_Mod_Steam_Deck_Silent_Hill_2.rar"
+    archive.touch()
+    member = "Silent Hill 2/SHProto/Content/Paks/SHProto-Windows_0_p.pak"
+    monkeypatch.setattr(user_mods.user_deps, "has_archiver", lambda tool: tool in ("bsdtar", "7z"))
+
+    def run(args, timeout):
+        if args[1] == "i":
+            return subprocess.CompletedProcess(args, 0, formats)
+        assert args[0] == reader
+        if args[1] in ("l", "-tvf"):
+            listing = f"Path = {member}\nSize = 3" if reader == "7z" else f"-rw-r--r-- 0 0 0 3 jul 2 2025 {member}"
+            return subprocess.CompletedProcess(args, 0, listing.encode())
+        destination = args[4][2:] if reader == "7z" else args[-1]
+        target = Path(destination) / member
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"pak")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+    user_mods._supports_rar.cache_clear()
+    try:
+        assert user_mods._readable(archive) == [member]
+        user_mods._extract_all(archive, {"game.pak": member}, tmp_path / "files")
+        assert (tmp_path / "files/game.pak").read_bytes() == b"pak"
+    finally:
+        user_mods._supports_rar.cache_clear()
 
 
 APPID = "1245620"

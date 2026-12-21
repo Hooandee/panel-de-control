@@ -105,7 +105,7 @@
     ],
     "issue_area": ["frontend", "themes", "cleaner", "proton", "media"],
     "operation": ["upscalers:launch", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector", "hud:fps_colors_readback",
-      "upscalers:prefix_unavailable", "upscalers:prefix_install_failed"],
+      "upscalers:prefix_unavailable", "upscalers:prefix_install_failed", "upscalers:eclipse_rar"],
     "section": [
       "home", "power", "system", "display", "fans", "audio", "mandos", "hud", "params",
       "upscalers", "cleaner", "accessories", "ambient", "themes", "settings", "custom"

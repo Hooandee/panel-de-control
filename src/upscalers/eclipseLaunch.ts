@@ -1,6 +1,6 @@
 import { setEclipseMod } from "../api";
 import { applyManagedLaunch } from "./managedLaunch";
-import { analyticsConsent, type Consent } from "../system/productAnalytics";
+import { analyticsConsent, trackProductEvent, type Consent } from "../system/productAnalytics";
 import type { GameDetail } from "./types";
 
 const recipes = new Map([
@@ -35,7 +35,12 @@ export async function changeEclipse(appid: string, path: string | null) {
   const consent = analyticsConsent();
   try {
     await recovering.get(appid)?.catch(() => undefined);
-    const detail = await setEclipseMod(appid, path);
+    const rar = path?.toLowerCase().endsWith(".rar");
+    const detail = await setEclipseMod(appid, path).catch(error => {
+      if (rar) trackProductEvent("operation_failed", "upscalers:eclipse_rar", consent);
+      throw error;
+    });
+    if (rar) trackProductEvent("operation_succeeded", "upscalers:eclipse_rar", consent);
     await sync(appid, path !== null, consent, false).catch(async error => {
       if (path !== null) {
         await setEclipseMod(appid, null);
