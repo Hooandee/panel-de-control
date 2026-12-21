@@ -13,7 +13,7 @@ vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
 import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion } from "./losslessSwitch";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
-import type { LsfgStatus, MakoProfile, MakoStatus } from "../api";
+import type { LsfgProfile, LsfgStatus, MakoProfile, MakoStatus } from "../api";
 
 const mako = (extra: Partial<MakoStatus> = {}): MakoStatus => ({
   installed: true, ready: true, supported: true, reason: null, dll: true, foreign: false, version: "4.6.0", profiles: {}, ...extra,
@@ -48,6 +48,8 @@ it("carries a game's settings off Lossless Scaling 4 on Mako and from Mako 5 to 
   expect(losslessProfile(onMako)).toEqual({ multiplier: 3, flow_scale: 1, flow_manual: false, performance: true });
   expect(losslessProfile({ ...onMako, flow: "manual", flow_scale: 0.6 }, { name: "pdc-1", multiplier: 2, flow_scale: 0.5, performance: false })).toEqual({ multiplier: 3, flow_scale: 0.6, flow_manual: true, performance: false });
   expect(mako4Profile({ ...mako4, engine: 5, fg_mode: "quality", performance: false })).toMatchObject({ ...mako4, lsfg4: false });
+  // lsfg-vk has no adaptive mode: the top multiplier stays.
+  expect(losslessProfile({ ...onMako, mode: "adaptive", multiplier: 2, max_multiplier: 4 })).toMatchObject({ multiplier: 4 });
 });
 
 it("Lossless Scaling 4: updates lsfg-vk to 2.1, switches to lsfg-vk, queues the download once and waits for LSFG 4.0", async () => {
@@ -95,11 +97,30 @@ it("Lossless Scaling 3.1: installs lsfg-vk when missing, refuses another tool's,
   api.getLsfgStatus.mockResolvedValueOnce(lsfg({ installed: false, foreign: true }));
   await expect(prepareVersion("lsfg3", "1", () => {})).rejects.toThrow("lsfg_foreign");
   expect(api.installLsfg).not.toHaveBeenCalled();
+  branch.readLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
   api.getLsfgStatus.mockResolvedValueOnce(lsfg({ installed: false })).mockResolvedValue(lsfg({ version: "lsfg-vk-2.0.0", lsfg4: false }));
   await prepareVersion("lsfg3", "1", () => {});
   expect(api.installLsfg).toHaveBeenCalledOnce();
   expect(api.refreshFrameGenEngine).not.toHaveBeenCalled();
-  expect(branch.readLosslessBranch).not.toHaveBeenCalled();
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
+});
+
+it("moves Steam off the default branch even when a DLL left from lsfg-vk passes the check", async () => {
+  await expect(prepareVersion("lsfg4", "1", () => {})).resolves.toBeTypeOf("function");
+  expect(branch.switchLosslessBranch).toHaveBeenCalledWith(15000, undefined, "lsfg-vk");
+});
+
+it("on lsfg-vk with a DLL still without LSFG 4.0: asks Steam for the update, then goes ahead and lsfg-vk runs 3.1 meanwhile", async () => {
+  branch.readLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
+  api.getLsfgStatus.mockResolvedValue(lsfg({ lsfg4: false }));
+  let settled = false;
+  const done = prepareVersion("lsfg4", "1", () => {}).finally(() => { settled = true; });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(settled).toBe(false);
+  expect(branch.queueLosslessUpdate).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(15_000);
+  await expect(done).resolves.toBeTypeOf("function");
+  expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
 });
 
 it("Mako 4.6 waits for a definite answer after a switch, and goes ahead at once on the right branch", async () => {
@@ -120,7 +141,7 @@ it("Mako 4.6 waits for a definite answer after a switch, and goes ahead at once 
 });
 
 it("refuses while Steam is signed out, has no branch API or runs a game, and puts the branch back on timeout or cancel", async () => {
-  api.getLsfgStatus.mockResolvedValue(lsfg({ lsfg4: false }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ dll: null, lsfg4: false }));
   branch.steamOnline.mockReturnValue(false);
   await expect(prepareVersion("lsfg4", "1", () => {})).rejects.toThrow("lsfg4_offline");
   expect(branch.switchLosslessBranch).not.toHaveBeenCalled();
@@ -146,7 +167,7 @@ it("refuses while Steam is signed out, has no branch API or runs a game, and put
 });
 
 it("says so when Steam stays on the new branch after a failed switch (it went offline meanwhile)", async () => {
-  api.getLsfgStatus.mockResolvedValue(lsfg({ lsfg4: false }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ dll: null, lsfg4: false }));
   branch.readLosslessBranch.mockResolvedValueOnce({ selected: "public", available: true, supported: true }).mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
   branch.switchLosslessBranch.mockResolvedValueOnce({ selected: "lsfg-vk", available: true, supported: true }).mockRejectedValue(new Error("lsfg_branch_failed"));
   const done = prepareVersion("lsfg4", "1", () => {}).catch((error: Error) => error.message);
@@ -179,7 +200,7 @@ it("says the other games weren't checked when they can't be listed, instead of f
 it("moves the games on Lossless Scaling 4 through Mako to lsfg-vk's, shortcuts included, skipping uninstalled ones", async () => {
   api.getMakoStatus.mockImplementation(async (appid?: string) => mako({ lsfg4_games: ["1", "40", "41", "3000000000"], profiles: appid ? { [appid]: onMako } : {} }));
   launch.applyManagedLaunch.mockImplementation(async (appid: string) => { if (appid === "41") throw new Error("not_installed"); return { ok: true, preserved: { env: [], wrappers: [] } }; });
-  await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 2, failed: 0, skipped: 1 });
+  await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 2, failed: 0, skipped: 1, to: "lsfg4" });
   expect(api.setLsfgGame).toHaveBeenCalledWith("40", { multiplier: 3, flow_scale: 1, flow_manual: false, performance: true, model: "lsfg-4.0" });
   expect(api.setLsfgGame).not.toHaveBeenCalledWith("1", expect.anything());
   expect(profiles.saveMakoProfile).toHaveBeenCalledWith("3000000000", 3000000000, expect.objectContaining({ enabled: false }), true, { consent: null, restoring: false });
@@ -187,9 +208,26 @@ it("moves the games on Lossless Scaling 4 through Mako to lsfg-vk's, shortcuts i
   expect(profiles.saveMakoProfile).not.toHaveBeenCalledWith("41", 41, expect.anything(), false, expect.anything());
 });
 
-it("leaves those games alone when lsfg-vk 2.1 can't be set up", async () => {
-  api.getMakoStatus.mockResolvedValue(mako({ lsfg4_games: ["40"] }));
+it("moves them to Mako 4.6 Lossless, which reads the same branch, when Panel's lsfg-vk can't take them", async () => {
+  api.getMakoStatus.mockImplementation(async (appid?: string) => mako({ lsfg4_games: ["40"], profiles: appid ? { [appid]: onMako } : {} }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true }));
+  await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 1, failed: 0, skipped: 0, to: "mako4" });
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
+  expect(profiles.saveMakoProfile).toHaveBeenCalledWith("40", 40, expect.objectContaining({ engine: 4, lsfg4: false, multiplier: 3 }), false, { consent: null, restoring: false });
+});
+
+it("leaves those games alone when neither lsfg-vk nor Mako 4.6 can run them", async () => {
+  api.getMakoStatus.mockResolvedValue(mako({ supported: false, lsfg4_games: ["40"] }));
   api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true }));
   await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 0, failed: 1, skipped: 0 });
-  expect(api.setLsfgGame).not.toHaveBeenCalled();
+  expect(profiles.saveMakoProfile).not.toHaveBeenCalled();
+});
+
+it("keeps an lsfg-vk profile a migrated game already had when its move is undone", async () => {
+  const existing: LsfgProfile = { name: "pdc-40", multiplier: 4, flow_scale: 0.5, performance: false };
+  api.getMakoStatus.mockImplementation(async (appid?: string) => mako({ lsfg4_games: ["40"], profiles: appid ? { [appid]: onMako } : {} }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ profiles: { "40": existing } }));
+  profiles.saveMakoProfile.mockRejectedValueOnce(new Error("mako_conflict"));
+  await expect(moveOtherGames("1", null)).resolves.toMatchObject({ moved: 0, failed: 1 });
+  expect(api.setLsfgGame).toHaveBeenLastCalledWith("40", existing);
 });

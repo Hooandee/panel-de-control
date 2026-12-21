@@ -204,7 +204,8 @@ export const FrameGenRow: FC<{
   };
 
   useEffect(() => {
-    if (!isLsfg || status?.dll) return;
+    // Also while Steam's DLL still lacks LSFG 4.0: the notice goes once the update lands.
+    if (!isLsfg || (status?.dll && !(isLossless4 && status.lsfg4 === false))) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
@@ -215,7 +216,7 @@ export const FrameGenRow: FC<{
     };
     timer = setTimeout(refresh, 3000);
     return () => { alive = false; clearTimeout(timer); };
-  }, [isLsfg, !!status?.dll]);
+  }, [isLsfg, isLossless4, !!status?.dll, status?.lsfg4]);
 
   useEffect(() => {
     if (current !== "mako" || mako?.dll) return;
@@ -232,7 +233,8 @@ export const FrameGenRow: FC<{
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
-      if (updating.current) { timer = setTimeout(refresh, 30000); return; }
+      // A switch installs or updates the engine itself: checking meanwhile would race it.
+      if (updating.current || currentSwitch()) { timer = setTimeout(refresh, 30000); return; }
       setEnginePhase("checking");
       try {
         let result = await refreshFrameGenEngine(engine, false);
@@ -382,12 +384,12 @@ export const FrameGenRow: FC<{
 
   /** What happened to the other games. A message this game's own save left (restart it, launch options kept) wins over
    * a plain count; problems with the other games win over it. */
-  const reportMigration = ({ moved, failed, skipped, unchecked }: Migration) => {
+  const reportMigration = ({ moved, failed, skipped, unchecked, to = "lsfg4" }: Migration) => {
     const problem = unchecked ? { key: "up.switch.unchecked" } : failed ? { key: "up.switch.someFailed", params: { count: String(failed) } }
       // A game that isn't installed keeps the other version until Escaladores offers to move it once it's back.
       : skipped ? { key: "up.switch.skipped", params: { count: String(skipped) } } : null;
     if (problem) setMessage(problem);
-    else if (moved) setMessage((shown) => shown ?? { key: "up.switch.moved", params: { count: String(moved), name: LOSSLESS4 } });
+    else if (moved) setMessage((shown) => shown ?? { key: "up.switch.moved", params: { count: String(moved), name: VERSION_NAMES[to] } });
   };
 
   /**
@@ -405,7 +407,7 @@ export const FrameGenRow: FC<{
     setSelection(pick);
     if (pick !== "lsfg" && pick !== "lsfg4" && pick !== "mako" && pick !== "mako5") onOptiscaler(pick === "off" ? "off" : "on", pick === "off" ? null : pick);
   };
-  const lsfgNeedsRepair = isLsfg && !!profile && !status?.installed;
+  const lsfgNeedsRepair = isLsfg && lsfgPick === current && !status?.installed;
   const version: LosslessVersion | null = isLossless4 ? "lsfg4" : current === "mako" ? "mako4" : current === "lsfg" && !status?.arm ? "lsfg3" : null;
   // Saved while Steam is on another branch (changed in Steam), or Lossless Scaling 4 still on Mako 5.9: not what the
   // option runs now, so the button activates it again, which puts Steam back on `lsfg-vk`.

@@ -1571,6 +1571,19 @@ def test_lsfg_names_3_1_for_a_layer_an_earlier_panel_already_updated_to_2_1(stea
     assert tomllib.loads(config.read_text())["profile"][0]["model"] == lsfg.LSFG3
 
 
+def test_lsfg_keeps_a_line_break_in_a_game_name_inside_its_comment(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Bad\n[[profile]]\nname = \"x\"", {"multiplier": 2})
+    assert [row["name"] for row in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"]] == ["pdc-1"]
+
+
+def test_lsfg_does_not_read_a_huge_file_as_the_dll(tmp_path, monkeypatch):
+    dll = _write(tmp_path / "lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    monkeypatch.setattr(lsfg, "DLL_MAX_BYTES", 1024)
+    assert lsfg.resource_ids(dll) == frozenset()
+
+
 def test_lsfg_reports_lsfg4_only_off_arm(steam, tmp_path):
     home, tool = _lsfg_tool(steam, tmp_path)
     dll = home / ".local/share/Steam/steamapps/common/Lossless Scaling/lsfg-vk.dll"

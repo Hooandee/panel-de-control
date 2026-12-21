@@ -48,6 +48,8 @@ LSFG3 = "lsfg-3.1"
 MODEL_MIN = (2, 1, 0)
 # lsfg-vk-pipeline/src/library.cpp: LSFG 4.0 reads these RT_RCDATA shaders, full and half precision.
 LSFG4_RESOURCES = frozenset(range(101, 164))
+# lsfg-vk.dll is a few MiB; anything far bigger isn't it, and the whole file is read.
+DLL_MAX_BYTES = 64 * 1024 * 1024
 CONFIG = ".config/lsfg-vk/conf.toml"
 MARKER = "# Managed by Panel de Control"
 MULTIPLIERS = (2, 3, 4, 5, 6)
@@ -83,6 +85,8 @@ def find_dll(home: str, name: str = DLL_NAME) -> Path | None:
 def resource_ids(path: Path) -> frozenset:
     """The RT_RCDATA ids in a PE32+ DLL, read the way lsfg-vk reads them; empty when it isn't one."""
     try:
+        if path.stat().st_size > DLL_MAX_BYTES:
+            return frozenset()
         data = path.read_bytes()
 
         def u16(at):
@@ -113,7 +117,7 @@ def resource_ids(path: Path) -> frozenset:
         if rcdata is None:
             return frozenset()
         return frozenset(ident for ident, _ in entries(root + (rcdata & 0x7FFFFFFF)) if not ident & 0x80000000)
-    except (OSError, struct.error):
+    except (OSError, MemoryError, struct.error):
         return frozenset()
 
 
@@ -685,15 +689,16 @@ class Lsfg:
 
     def _sync_config(self) -> None:
         """Once per session: a layer an earlier Panel updated to 2.1 kept a config without models, so its 3.1 games ran
-        LSFG 4.0. Anything else in Panel's config, the user's edits included, stays as it is."""
+        LSFG 4.0. Only then is Panel's config written again from its profiles; otherwise it stays byte for byte. A
+        failed check is retried on the next read."""
         if self._config_synced or self.arm or self._closed:
             return
-        self._config_synced = True
         try:
             if self._ours() and not self._foreign() and self.config_path.is_file():
                 data = self._manifest()
                 if self._config_lacks_model(data):
                     self._write_config(data)
+            self._config_synced = True
         except (OSError, LsfgError):
             pass
 
@@ -720,7 +725,7 @@ class Lsfg:
             lines += ["", "[[profile]]", "name = " + _toml(PLACEHOLDER)]
         models = supports_model(data.get("version"))
         for appid, profile in sorted(data["profiles"].items()):
-            lines += ["", f"# {profile['name']}", "[[profile]]", "name = " + _toml(profile_name(appid))]
+            lines += ["", "# " + _comment(profile['name']), "[[profile]]", "name = " + _toml(profile_name(appid))]
             if profile.get("exe"):
                 lines.append(f"active_in = [{_toml(profile['exe'])}]")
             lsfg4 = profile.get("model") == LSFG4
@@ -744,7 +749,7 @@ class Lsfg:
         lines.append("no_fp16 = false")
         for appid, profile in sorted(data["profiles"].items()):
             lines += [
-                "", f"# {profile['name']}", "[[game]]", "exe = " + _toml(profile_name(appid)),
+                "", "# " + _comment(profile['name']), "[[game]]", "exe = " + _toml(profile_name(appid)),
                 f"multiplier = {profile['multiplier']}",
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
@@ -773,6 +778,11 @@ def _flow_scale(config: dict) -> float | None:
 
 def _nearest_preset(scale: float) -> str:
     return min(FLOW_PRESETS, key=lambda name: abs(FLOW_PRESETS[name] - scale))
+
+
+def _comment(value: str) -> str:
+    """A game name on one comment line: a line break in a shortcut's name would start a TOML line of its own."""
+    return " ".join(str(value).split())
 
 
 def _toml(value: str) -> str:

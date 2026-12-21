@@ -956,12 +956,15 @@ class UpscalerService:
             if self.logger:
                 self.logger.info(f"Mako summary unavailable: {type(error).__name__}")
         try:
-            for key, profile in (self.lsfg.status().get("profiles") or {}).items():
+            lsfg_status = self.lsfg.status()
+            # Without LSFG 4.0 in Steam's DLL, or on a layer older than 2.1, lsfg-vk runs 3.1 whatever the profile says.
+            runs_lsfg4 = bool(lsfg_status.get("lsfg4")) and lsfg.supports_model(lsfg_status.get("version"))
+            for key, profile in (lsfg_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
                     # Lossless Scaling 4 on Mako wins over a leftover lsfg-vk profile (an uninstalled game a switch skipped).
                     summaries.setdefault(str(key), {}).setdefault("lossless", {
                         "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None,
-                        **({"generation": 4} if profile.get("model") == lsfg.LSFG4 else {})})
+                        **({"generation": 4} if runs_lsfg4 and profile.get("model") == lsfg.LSFG4 else {})})
         except Exception as error:  # noqa: BLE001
             if self.logger:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
