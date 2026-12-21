@@ -19,10 +19,9 @@ from pathlib import Path
 MAGIC = b"zlb\x1a"
 TEXTURES = "app/HD Textures v4/romfs"
 UI = "app/HD UI v4/romfs"
-# The HD UI variant for Xbox-style buttons with HD icons; innoextract numbers the installer's components in order.
+# Xbox buttons with HD icons. The button font lives both in each language's arcs and in loc/arc/resident.arc, and
+# the village HUD reads the latter: only the unsuffixed loc file carries the same font as the "$4" language arcs.
 UI_VARIANT = "$4"
-# loc/arc/resident.arc is picked by the installer's language; the port runs the game in English.
-LOC = "#HDUI\\English"
 
 
 def chunk(m, offset: int, end: int) -> bytes:
@@ -43,8 +42,6 @@ def wanted(root: Path) -> dict[str, Path]:
             name = path.name
             if UI_VARIANT in name:
                 target, priority = relative.split(UI_VARIANT)[0], 3
-            elif name.endswith(LOC):
-                target, priority = relative.split("#")[0], 3
             elif "$" in name or "#" in name:
                 continue
             else:
