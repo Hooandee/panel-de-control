@@ -1712,6 +1712,7 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
         "[Cromo] launch type=shortcut from=game result=no-actions ms=497 /home/deck/private\n"
+        "[Cromo] launch type=steam from=game result=focus-requested ms=3010\n"
         "[Cromo] launch type=shortcut from=game result=private ms=0\n"
         "[Cromo] title Secret\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
@@ -1719,6 +1720,30 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     assert [(line["theme"], line["detail"]) for line in lines] == [
         ("Cromo", "type=shortcut from=home result=sent ms=452"),
         ("Cromo", "type=shortcut from=game result=no-actions ms=497"),
+        ("Cromo", "type=steam from=game result=focus-requested ms=3010"),
+    ]
+
+
+def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] [Cromo] home result=buffer-unavailable\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[Cromo] home result=recovered /home/deck/private\n"
+        "[Cromo] main-menu result=foreground appid=123\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203 private\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203-private\n"
+        "[Cromo] lock-screen state=active scene=hidden private\n"
+        "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] home result=private\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-20 11:43:28"
+    assert [(line["event"], line["detail"]) for line in lines] == [
+        ("home", "result=buffer-unavailable"), ("home", "result=recovered"),
+        ("main-menu", "result=foreground"),
+        ("qam", "viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203"),
+        ("lock-screen", "state=active scene=hidden"),
+        ("lock-screen", "state=inactive scene=visible"),
     ]
 
 

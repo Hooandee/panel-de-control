@@ -1084,6 +1084,124 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  it.each(["page", "audio"])("recovers a failed game %s without changing selection", async failure => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    const song = "https://audio.test/theme.m4a";
+    let attempts = 0;
+    vi.stubGlobal("Audio", function () {
+      const el = document.createElement("audio");
+      vi.spyOn(el, "play").mockImplementation(async () => {
+        if (el.getAttribute("src") === song && ++attempts === 1) throw new Error("offline");
+        el.dispatchEvent(new Event("playing"));
+      });
+      vi.spyOn(el, "pause").mockImplementation(() => { el.dispatchEvent(new Event("pause")); });
+      vi.spyOn(el, "load").mockImplementation(() => undefined);
+      return el;
+    });
+    const configured = settings();
+    configured.background.gameThemes = configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    if (failure === "page") rpcMock.getAmbientVideoPage.mockRejectedValueOnce(new Error("offline"));
+    rpcMock.getAmbientGameMedia.mockResolvedValue(failure === "page"
+      ? { trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null }
+      : { trailer: null, theme: { url: song, title: "", artist: "" } });
+    const channel = new AmbientThemeChannel();
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(runtime.getSnapshot().player.status).toBe("playing");
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      if (failure === "page") {
+        const frame = document.querySelector<HTMLIFrameElement>("#pdc-ambient-layer iframe")!;
+        const report = (s: string) => window.dispatchEvent(new MessageEvent("message", { data: { pdc: { s } }, source: frame.contentWindow }));
+        report("playing");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(frame.closest("[data-active]")).not.toBeNull();
+        report("error");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(runtime.getSnapshot().player.status).toBe("playing");
+        await runtime.updateSettings(s => ({ ...s, music: { ...s.music, volume: 0.21 } }));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(document.querySelector("#pdc-ambient-layer iframe")).toBeNull();
+      } else expect(attempts).toBe(2);
+    } finally { runtime.stop(); }
+  });
+
+  it("retries a settled Cromo trailer if Home mounts after the media response", async () => {
+    vi.useFakeTimers();
+    audioStub();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    document.body.replaceChildren();
+    const configured = settings();
+    configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.background.gameThemes = true;
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
+    const channel = new AmbientThemeChannel();
+    const backgroundHealth = vi.fn();
+    const runtime = new AmbientRuntime({ ...ports(), backgroundHealth } as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(rpcMock.getAmbientVideoPage).toHaveBeenCalled();
+      expect(backgroundHealth.mock.calls).toEqual([["ambient_host_missing"]]);
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(backgroundHealth).toHaveBeenLastCalledWith("ambient_host_recovered");
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      document.body.replaceChildren();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runtime.getSnapshot().player.status).toBe("playing");
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+    } finally { runtime.stop(); }
+  });
+
+  it("mounts a waiting trailer when a hosting theme's Home appears late without reporting a missing host", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    document.body.replaceChildren();
+    const configured = settings();
+    configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.background.onReturnHome = true;
+    configured.claims = { "hooandee-cromo": "panel" };
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
+    const channel = new AmbientThemeChannel();
+    const backgroundHealth = vi.fn();
+    const runtime = new AmbientRuntime({ ...ports(), backgroundHealth } as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      channel.claim("hooandee-cromo", { name: "Cromo", surfaces: ["home"], mode: "host" });
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(channel.getState().media?.url).toContain("292030");
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(backgroundHealth).not.toHaveBeenCalled();
+    } finally { runtime.stop(); }
+  });
+
   it("a game resting selected on Home plays its trailer as the background, capped to a light rendition", async () => {
     // Keep the player URL observable without issuing real loopback requests in happy-dom.
     const frameUrls = new WeakMap<HTMLIFrameElement, string>();
@@ -1538,4 +1656,92 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  const stubSoundtrack = (play: (el: HTMLAudioElement) => void) => vi.stubGlobal("Audio", function () {
+    const el = document.createElement("audio");
+    vi.spyOn(el, "play").mockImplementation(async () => play(el));
+    vi.spyOn(el, "pause").mockImplementation(() => { el.dispatchEvent(new Event("pause")); });
+    vi.spyOn(el, "load").mockImplementation(() => undefined);
+    return el;
+  });
+  const trailerPlays = () => document.querySelectorAll<HTMLIFrameElement>("#pdc-ambient-layer iframe").forEach((frame) =>
+    window.dispatchEvent(new MessageEvent("message", { data: { pdc: { s: "playing" } }, source: frame.contentWindow })));
+  const TRAILER = { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" };
+  const THEME = { url: "https://audio.test/x.m4a", title: "", artist: "" };
+
+  it("does not restart the trailer every minute for a soundtrack that keeps failing", async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => { loads++; });
+    stubSoundtrack(() => { throw new Error("404"); });
+    const configured = settings();
+    configured.background.gameThemes = configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.music.enabled = false;
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: TRAILER, theme: THEME });
+    const channel = new AmbientThemeChannel();
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      channel.select("hooandee-cromo", "292030");
+      for (let i = 0; i < 305; i++) { await vi.advanceTimersByTimeAsync(1000); trailerPlays(); }
+      expect(loads).toBeGreaterThan(0);
+      expect(loads).toBeLessThanOrEqual(4);
+    } finally { runtime.stop(); }
+  });
+
+  it("takes the trailer down when a game starts and the chosen background is unavailable", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    const configured = settings();
+    configured.background.gameTrailers = configured.background.gameThemes = true;
+    configured.music.enabled = false;
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientMediaUrl.mockResolvedValue(null as unknown as string);
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: TRAILER, theme: null });
+    const channel = new AmbientThemeChannel();
+    const testPorts = ports();
+    const runtime = new AmbientRuntime(testPorts as unknown as AmbientPorts, channel);
+    const trailers = () => document.querySelectorAll("#pdc-ambient-layer iframe").length;
+    try {
+      await runtime.start();
+      channel.select("hooandee-cromo", "292030");
+      for (let i = 0; i < 6; i++) { await vi.advanceTimersByTimeAsync(1000); trailerPlays(); }
+      expect(trailers()).toBe(1);
+      testPorts.fireGame({ appid: "292030", liveAppid: 292030, name: "g" });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(trailers()).toBe(0);
+    } finally {
+      runtime.stop();
+      rpcMock.getAmbientMediaUrl.mockImplementation(async (id: string) => `http://127.0.0.1:1/m/t/${id}`);
+    }
+  });
+
+  it("keeps the user's music paused in game when a soundtrack had replaced it", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    stubSoundtrack((el) => { el.dispatchEvent(new Event("playing")); });
+    const configured = settings();
+    configured.background.gameThemes = true;
+    configured.background.collections = [];
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    configured.music.inGameMediaLevel = 0;
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: null, theme: THEME });
+    const channel = new AmbientThemeChannel();
+    const testPorts = ports();
+    const runtime = new AmbientRuntime(testPorts as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      testPorts.fireGame({ appid: "292030", liveAppid: 292030, name: "g" });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+    } finally { runtime.stop(); }
+  });
 });

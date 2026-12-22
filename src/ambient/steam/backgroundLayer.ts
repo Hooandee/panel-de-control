@@ -225,6 +225,7 @@ export class BackgroundLayer {
   /** The last medium that did not load, tried again once loads are allowed again (game over, layer shown). */
   private failed: { media: LayerMedia; attempt: number } | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopTrailerWatch?: () => void;
   private fadeTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setInterval> | null = null;
   private stall = { at: -1, checks: 0, reloads: 0, playing: 0, url: "" };
@@ -245,12 +246,24 @@ export class BackgroundLayer {
     return !!this.root?.isConnected;
   }
 
-  private ensureMounted(): boolean {
+  get showsTrailer(): boolean {
+    return this.current?.kind === "page";
+  }
+
+  get detachedTrailer(): boolean {
+    return this.current?.kind === "page" && !this.mounted;
+  }
+
+  homeHost(hostClass = steamClass(HOST_KEY)): HTMLElement | null {
     const doc = this.getDocument();
+    return doc && hostClass ? doc.getElementsByClassName(hostClass)[0] as HTMLElement ?? null : null;
+  }
+
+  private ensureMounted(): boolean {
     const hostClass = steamClass(HOST_KEY);
-    if (!doc || !hostClass) return false;
-    const host = doc.querySelector<HTMLElement>(`.${hostClass}`);
-    if (!host) return false;
+    const host = this.homeHost(hostClass);
+    if (!host || !hostClass) return false;
+    const doc = host.ownerDocument;
     if (this.root?.isConnected && this.root.parentElement === host) return true;
     this.unmount();
     if (!doc.getElementById(STYLE_ID)) {
@@ -314,6 +327,8 @@ export class BackgroundLayer {
   }
 
   private cancelPending(): void {
+    this.stopTrailerWatch?.();
+    this.stopTrailerWatch = undefined;
     this.load?.abort();
     this.load = null;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
@@ -396,6 +411,19 @@ export class BackgroundLayer {
       return;
     }
     this.failed = null;
+    if (media.kind === "page") {
+      // HLS can fail after startup. Only accept messages from the active player's window.
+      const frame = element as HTMLIFrameElement;
+      const view = frame.ownerDocument.defaultView;
+      const onMessage = (event: MessageEvent) => {
+        if (!frame.contentWindow || event.source !== frame.contentWindow || event.data?.pdc?.s !== "error") return;
+        this.stopTrailerWatch?.();
+        this.onLoadFailure("background page error after playing");
+        this.onTrailerGaveUp(media.url);
+      };
+      view?.addEventListener("message", onMessage);
+      this.stopTrailerWatch = () => view?.removeEventListener("message", onMessage);
+    }
     if (this.stallExhausted === media.url) {
       this.stallExhausted = "";
       this.stall.url = "";

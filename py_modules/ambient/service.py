@@ -17,7 +17,7 @@ from .adapters import lan_firewall, radio_browser, remote_sources
 from .adapters.game_audio import GameAudio
 from .adapters.generated_cache import GeneratedCache
 from .adapters.installed_games import snapshot as installed_snapshot
-from .adapters.game_media import game_theme, game_trailer
+from .adapters.game_media import MediaLookupUnavailable, game_theme, game_trailer
 from .adapters.known_paths import known_folders
 from .adapters.library_scan import media_id as local_media_id, scan_folder
 from .adapters.media_server import MediaServer
@@ -49,12 +49,18 @@ DISCOVER_TTL_SEC = 600
 PLAYLIST_TTL_SEC = 6 * 3600
 DISCOVER_CACHE_SIZE = 64
 _log = logging.getLogger(__name__)
-_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art"}
+_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art", "game_media"}
 
 
 _GAME_MEDIA_TTL_S = 7 * 24 * 3600
-_GAME_MEDIA_MISS_TTL_S = 24 * 3600
+_GAME_MEDIA_MISS_TTL_S = 30 * 60
 _GAME_MEDIA_MAX = 300
+
+
+def _media_expiry(entry: dict[str, Any], key: str) -> float:
+    # Older caches have one timestamp for both resources.
+    timestamp = entry.get(key + "_at", entry.get("at", 0))
+    return timestamp + (_GAME_MEDIA_TTL_S if entry.get(key) else _GAME_MEDIA_MISS_TTL_S)
 
 
 class AmbientService:
@@ -66,6 +72,7 @@ class AmbientService:
         self._share_rule: Optional[tuple[int, str]] = None
         self._game_media_path = os.path.join(cache_dir, "game-media.json")
         self._game_media: Optional[dict[str, Any]] = None
+        self._media_unavailable: Optional[str] = None
         self._cache_dir = cache_dir
         self._cache_index_path = os.path.join(cache_dir, "index.json")
         self._home = home
@@ -598,7 +605,6 @@ class AmbientService:
         return self._server.stream_url(url)
 
     def game_media(self, appid: str, name: str, now: Optional[float] = None, store: bool = True) -> dict[str, Any]:
-        """Official trailer and a soundtrack preview for a game; found once, remembered for a week."""
         now = time.time() if now is None else now
         with self._lock:
             if self._game_media is None:
@@ -609,22 +615,59 @@ class AmbientService:
                 except (OSError, ValueError):
                     self._game_media = {}
             cached = self._game_media.get(appid)
-        if isinstance(cached, dict) and now - cached.get("at", 0) < (_GAME_MEDIA_TTL_S if cached.get("trailer") or cached.get("theme") else _GAME_MEDIA_MISS_TTL_S):
-            return {"trailer": cached.get("trailer"), "theme": cached.get("theme")}
-        # A non-Steam shortcut has no store page; only its name can find a soundtrack.
-        entry = {"trailer": game_trailer(appid) if store else None, "theme": game_theme(name), "at": now}
+        entry = dict(cached) if isinstance(cached, dict) else {}
+        resources = [("theme", game_theme, name)]
+        if store:
+            resources.insert(0, ("trailer", game_trailer, appid))
+        outcomes = [] if store else ["trailer=skipped"]
+        retry = False
+        changed = False
+        for key, lookup, arg in resources:
+            timestamp = key + "_at"
+            entry.setdefault(timestamp, entry.get("at", 0))
+            cached_result = key in entry and entry[timestamp] <= now < _media_expiry(entry, key)
+            if not cached_result:
+                try:
+                    entry[key] = lookup(arg)
+                except MediaLookupUnavailable:
+                    retry = True
+                    outcomes.append(f"{key}=unavailable")
+                    continue
+                entry[timestamp] = now
+                changed = True
+            status = "found" if entry[key] else "missing"
+            outcomes.append(f"{key}={status}{':cached' if cached_result else ''}")
+        if changed or retry and self._media_unavailable != appid:
+            self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
+        self._media_unavailable = appid if retry else None
         with self._lock:
-            self._game_media[appid] = entry
-            if len(self._game_media) > _GAME_MEDIA_MAX:
-                oldest = sorted(self._game_media, key=lambda k: self._game_media[k].get("at", 0))
-                for key in oldest[: len(self._game_media) - _GAME_MEDIA_MAX]:
-                    del self._game_media[key]
-            try:
-                os.makedirs(self._cache_dir, exist_ok=True)
-                atomic_json_save(self._game_media_path, self._game_media)
-            except OSError:
-                pass
-        return {"trailer": entry["trailer"], "theme": entry["theme"]}
+            # A prefetch and the foreground lookup can finish out of order.
+            latest = self._game_media.get(appid)
+            if isinstance(latest, dict) and latest is not cached:
+                for key in ("trailer", "theme"):
+                    stamp = key + "_at"
+                    newer = latest.get(stamp, latest.get("at", 0))
+                    if key in latest and (key not in entry or newer > entry.get(stamp, 0)):
+                        entry[key], entry[stamp] = latest[key], newer
+            if changed:
+                entry["at"] = max(now, entry.get("theme_at", 0), entry.get("trailer_at", 0))
+                self._game_media[appid] = entry
+                if len(self._game_media) > _GAME_MEDIA_MAX:
+                    oldest = sorted(self._game_media, key=lambda k: self._game_media[k].get("at", 0))
+                    for key in oldest[: len(self._game_media) - _GAME_MEDIA_MAX]:
+                        del self._game_media[key]
+                try:
+                    os.makedirs(self._cache_dir, exist_ok=True)
+                    atomic_json_save(self._game_media_path, self._game_media)
+                except OSError:
+                    pass
+        result = {"trailer": entry.get("trailer") if store else None, "theme": entry.get("theme")}
+        if retry:
+            result["retry"] = True
+        else:
+            remaining = min(_media_expiry(entry, key) for key, _, _ in resources) - now
+            result["refreshAfterMs"] = max(1000, int(remaining * 1000))
+        return result
 
     def set_game_volume(self, percent: int) -> dict[str, Any]:
         return self._game_audio.set_level(percent)

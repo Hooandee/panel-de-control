@@ -180,6 +180,8 @@ Pon de fondo en Inicio tus fotos, tus vídeos o el arte de tus juegos, y al pasa
 que suene su banda sonora o se vea su tráiler, y elige cuál de los dos manda. Si no se leen bien las
 portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad que quieras.
 
+Si falla el tráiler, Ambiente recupera la música disponible y vuelve a intentar reproducir el vídeo sin que tengas que cambiar de juego.
+
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
 Si Inicio tarda en cargar, Ambiente vuelve a intentar mostrar tu fondo fijado automáticamente.

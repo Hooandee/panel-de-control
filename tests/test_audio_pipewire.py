@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import stat
+import threading
 import types
 from pathlib import Path
 
@@ -230,6 +231,8 @@ def test_link_readback_requires_exact_node_names():
     links = (
         "effect_output.pdc_eq:output_FL\n"
         "  |-> alsa_output.hdmi-stereo-extra1:playback_FL\n"
+        "effect_output.pdc_eq:output_FR\n"
+        "  |-> alsa_output.hdmi-stereo-extra1:playback_FR\n"
     )
 
     assert not _link_reaches(
@@ -242,6 +245,29 @@ def test_link_readback_requires_exact_node_names():
         "effect_output.pdc_eq",
         ["alsa_output.hdmi-stereo", "alsa_output.hdmi-stereo-extra1"],
     ) == "alsa_output.hdmi-stereo-extra1"
+
+
+def test_split_eq_channels_do_not_confirm_either_destination():
+    links = (
+        "effect_output.pdc_eq:output_FL\n  |-> GO S EQ:playback_FL\n"
+        "effect_output.pdc_eq:output_FR\n  |-> alsa_speaker:playback_FR\n"
+    )
+    assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")
+    assert not _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
+
+
+def test_a_recorder_tapping_the_eq_does_not_hide_its_destination():
+    links = (
+        "effect_output.pdc_eq:output_FL\n  |-> alsa_speaker:playback_FL\n  |-> recorder:input_FL\n"
+        "effect_output.pdc_eq:output_FR\n  |-> alsa_speaker:playback_FR\n  |-> recorder:input_FR\n"
+    )
+    assert _link_reaches(links, "effect_output.pdc_eq", "alsa_speaker")
+    assert _linked_downstream(links, "effect_output.pdc_eq", ["alsa_speaker"]) == "alsa_speaker"
+
+
+def test_missing_right_eq_channel_does_not_confirm_stereo():
+    links = "effect_output.pdc_eq:output_FL\n  |-> GO S EQ:playback_FL\n"
+    assert not _link_reaches(links, "effect_output.pdc_eq", "GO S EQ")
 
 class _FakeRunner:
     def __init__(self, downstream_vol="40%"):
@@ -314,6 +340,8 @@ class _FakeRunner:
             return (
                 "effect_output.pdc_eq:output_FL\n"
                 f"  |-> {self._link_target}:playback_FL\n"
+                "effect_output.pdc_eq:output_FR\n"
+                f"  |-> {self._link_target}:playback_FR\n"
             )
         if argv == ["pw-metadata", "-n", "default"]:
             if self._configured_default:
@@ -1634,6 +1662,351 @@ def test_default_confirmation_failure_has_one_finite_retry_budget(tmp_path):
     ) == 1
     assert fake.calls.count(["pactl", "set-default-sink", "X EQ"]) == 9
     assert eq.apply_diagnostics()["reason"] == "default_sink_retry_exhausted"
+
+
+@pytest.mark.parametrize("recovers,split", [(True, False), (False, False), (True, True)])
+def test_go_s_wrong_eq_link_gets_one_bounded_rebind(tmp_path, recovers, split):
+    fake = _FakeRunner("81%")
+    speaker = "alsa_output.pci-0000_c3_00.6.HiFi__Speaker__sink"
+    fake._default = "GO S EQ"
+    fake._sinks = (
+        "44\tGO S EQ\tPipeWire\t...\tRUNNING\n"
+        f"65\t{speaker}\tPipeWire\t...\tRUNNING\n"
+        "681\tLegion Go S EQ\tPipeWire\t...\tRUNNING\n"
+    )
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    eq._label = "Legion Go S EQ"
+    now = 100.0
+    eq._monotonic = lambda: now
+    restart = ["systemctl", "--user", "restart", "filter-chain.service"]
+
+    def run(argv, timeout=8):
+        result = fake(argv, timeout)
+        if argv == restart and (not recovers or fake.calls.count(restart) == 1):
+            fake._link_target = speaker
+        if split and argv == ["pw-link", "-l"] and fake._link_target == speaker:
+            result = result.replace(f"{speaker}:playback_FR", "GO S EQ:playback_FR")
+        return result
+
+    eq._runner = run
+    gains = [0, 1, 2, 1, -1, -2, -2, -1, 0, 1]
+    assert not eq.ensure_sink(gains)
+    assert fake._default == "GO S EQ"
+    fake._volume_channels["GO S EQ"] = ("31%", "31%")
+    fake._mutes["GO S EQ"] = True
+    for _ in range(6):
+        now += 120
+        active = eq.ensure_sink(gains)
+        assert eq._sink_volume_pct(fake._default) == "31%"
+        assert fake._mutes[fake._default]
+    assert active is recovers
+    assert fake.calls.count(restart) == 2
+    assert fake._default == ("Legion Go S EQ" if recovers else "GO S EQ")
+    if not recovers:
+        assert eq.apply_diagnostics()["reason"] == "target_link_retry_exhausted"
+        fake._volume_channels["GO S EQ"] = ("17%", "17%")
+        fake._mutes["GO S EQ"] = False
+        fake._link_target = "GO S EQ"
+        assert eq.ensure_sink(gains)
+        assert eq.eq_volume() == "17%"
+        assert not fake._mutes[fake._default]
+        assert fake.calls.count(restart) == 2
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_teardown_during_link_backoff_keeps_downstream_controls(tmp_path, restart):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    if restart:
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
+def test_teardown_retry_does_not_restore_inactive_eq_over_bypass(tmp_path, monkeypatch):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    monkeypatch.setattr(eq, "_remove_entry", lambda path: False)
+    assert not eq.teardown()
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
+@pytest.mark.parametrize("operation", ["teardown", "handoff"])
+def test_switching_outputs_during_bypass_never_writes_to_the_released_speaker(tmp_path, operation):
+    fake = _FakeRunner(downstream_vol={"alsa_speaker": "81%", "bluez_output.headset": "31%"})
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    fake._default = fake._configured_default = "bluez_output.headset"
+    fake._sinks = (
+        "1\talsa_speaker\tPipeWire\t...\tIDLE\n"
+        "2\tbluez_output.headset\tPipeWire\t...\tRUNNING\n"
+        "3\tX EQ\tPipeWire\t...\tRUNNING\n"
+    )
+    if operation == "handoff":
+        assert eq.ensure_sink([0] * 10)
+    assert eq.teardown()
+    assert eq._sink_volume_pcts("alsa_speaker") == ("18%", "18%")
+    assert fake._mutes["alsa_speaker"]
+
+
+def test_reconnected_active_filter_keeps_changes_during_bypass(tmp_path):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    assert fake._default == "alsa_speaker"
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    fake._link_target = "alsa_speaker"
+    eq._monotonic = lambda: eq._retry_at + 1
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == "18%"
+    assert fake._mutes["X EQ"]
+
+
+def test_surround_bypass_reconnects_and_releases_with_the_users_channel_levels(tmp_path):
+    fake = _FakeRunner()
+    sink = "alsa_speaker"
+    fake._volume_channels[sink] = ("100%", "100%", "120%", "87%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    chosen = ("40%", "60%", "72%", "50%")
+    fake._volume_channels[sink] = chosen
+    fake._link_target = sink
+    eq._monotonic = lambda: eq._retry_at + 1
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == "72%"
+    assert eq.teardown()
+    assert eq._sink_volume_pcts(sink) == chosen
+
+
+@pytest.mark.parametrize("low", [("0%",) * 4, ("2%",) * 4, ("2%", "2%", "2%", "1%")])
+def test_surround_bypass_keeps_the_channel_curve_at_low_volume(tmp_path, low):
+    fake = _FakeRunner()
+    sink = "alsa_speaker"
+    fake._volume_channels[sink] = ("100%", "100%", "120%", "87%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._volume_channels[sink] = low
+    fake._link_target = sink
+    eq._monotonic = lambda: eq._retry_at + 1
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == low[0]
+    fake._volume_channels["X EQ"] = ("50%", "50%")
+    assert eq.teardown()
+    assert eq._sink_volume_pcts(sink) == ("50%", "50%", "60%", "44%")
+
+
+@pytest.mark.parametrize("operation", ["reconnect", "teardown"])
+@pytest.mark.parametrize("failure", ["default", "service"])
+def test_failed_reconnect_during_bypass_keeps_the_users_volume(tmp_path, operation, failure):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    fake._link_target = "alsa_speaker"
+    now[0] += 200
+    run, restart = eq._runner, eq._restart
+    gains = [0] * 10
+    if failure == "default":
+        eq._runner = lambda argv, timeout=8: (
+            "" if argv == ["pactl", "set-default-sink", "X EQ"] else run(argv, timeout)
+        )
+    else:
+        gains = [1] * 10
+        eq._restart = lambda: False
+    assert not eq.ensure_sink(gains)
+    eq._runner, eq._restart = run, restart
+    fake._volume_channels["alsa_speaker"] = ("18%", "18%")
+    fake._mutes["alsa_speaker"] = True
+    now[0] += 200
+    if operation == "reconnect":
+        assert eq.ensure_sink(gains)
+        assert eq.eq_volume() == "18%"
+        assert fake._mutes["X EQ"]
+    assert eq.teardown()
+    assert set(eq._sink_volume_pcts("alsa_speaker")) == {"18%"}
+    assert fake._mutes["alsa_speaker"]
+
+
+def _active_eq(tmp_path, level="41%"):
+    fake = _FakeRunner(level)
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    assert eq.ensure_sink([0] * 10)
+
+    def wait():
+        now[0] += 200
+    return fake, eq, wait
+
+
+def _user_level(fake, eq, left="18%", right=None, muted=False):
+    fake._volume_channels["alsa_speaker"] = (left, right or left)
+    fake._mutes["alsa_speaker"] = muted
+
+
+def _lost_readback(eq):
+    """The default switch lands, but pactl stops answering before it is confirmed."""
+    run, lost = eq._runner, []
+
+    def runner(argv, timeout=8):
+        if argv[:2] == ["pactl", "set-default-sink"]:
+            lost.append(True)
+        return "" if lost and argv == ["pactl", "get-default-sink"] else run(argv, timeout)
+    eq._runner = runner
+    return run
+
+
+@pytest.mark.parametrize("bypassed", [False, True])
+def test_interrupted_output_switch_never_adopts_the_provisional_level(tmp_path, bypassed):
+    fake, eq, wait = _active_eq(tmp_path)
+    if bypassed:
+        fake._link_target = ""
+        assert not eq.ensure_sink([0] * 10)
+        _user_level(fake, eq)
+        fake._link_target = "alsa_speaker"
+        wait()
+    fake._default = "alsa_speaker"
+    run = _lost_readback(eq)
+    assert not eq.ensure_sink([0] * 10)
+    eq._runner = run
+    wait()
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == ("18%" if bypassed else "41%")
+
+
+@pytest.mark.parametrize("failure", ["service", "default"])
+@pytest.mark.parametrize("operation", ["retry", "teardown", "reload"])
+def test_failed_reapply_hands_the_output_back_to_the_user(tmp_path, failure, operation):
+    fake, eq, wait = _active_eq(tmp_path)
+    run, restart, gains = eq._runner, eq._restart, [1] * 10
+    if failure == "service":
+        eq._restart = lambda: False
+    else:
+        gains = [0] * 10
+        fake._default = "alsa_speaker"
+        eq._runner = lambda argv, timeout=8: (
+            "" if argv == ["pactl", "set-default-sink", eq._label] else run(argv, timeout)
+        )
+    assert not eq.ensure_sink(gains)
+    assert eq._sink_volume_pcts("alsa_speaker")[0] == "41%"
+    _user_level(fake, eq, muted=True)
+    eq._runner, eq._restart = run, restart
+    wait()
+    if operation == "reload":
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if operation == "teardown":
+        assert eq.teardown()
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+        assert fake._mutes["alsa_speaker"] is True
+    else:
+        assert eq.ensure_sink(gains)
+        assert eq.eq_volume() == "18%"
+        assert fake._mutes[eq._label] is True
+
+
+def test_failed_reconnect_keeps_the_users_stereo_balance(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    run = eq._runner
+    eq._runner = lambda argv, timeout=8: "" if argv == ["pw-link", "-l"] else run(argv, timeout)
+    assert not eq.ensure_sink([0] * 10)
+    _user_level(fake, eq, "30%", "60%")
+    wait()
+    assert not eq.ensure_sink([1] * 10)
+    assert eq._sink_volume_pcts("alsa_speaker") == ("30%", "60%")
+
+
+def test_volume_changed_while_the_filter_restarts_is_kept(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    wait()
+    restart = eq._restart
+
+    def restarting():
+        _user_level(fake, eq, "10%")
+        return restart()
+    eq._restart = restarting
+    assert eq.ensure_sink([1] * 10)
+    assert eq.eq_volume() == "10%"
+
+
+@pytest.mark.parametrize("operation", ["retry", "teardown"])
+def test_eq_picked_by_hand_during_bypass_starts_from_the_speaker_level(tmp_path, operation):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    _user_level(fake, eq, muted=True)
+    fake._default, fake._link_target = eq._label, "alsa_speaker"
+    wait()
+    if operation == "retry":
+        assert eq.ensure_sink([0] * 10)
+        assert eq.eq_volume() == "18%"
+        assert fake._mutes[eq._label] is True
+    else:
+        assert eq.teardown()
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+        assert fake._mutes["alsa_speaker"] is True
+
+
+def test_unsaved_bypass_still_leaves_the_user_in_control(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    persist = eq._persist_route_state
+    eq._persist_route_state = lambda *args, **kwargs: args[2] != "bypassed" and persist(*args, **kwargs)
+    assert not eq.ensure_sink([0] * 10)
+    eq._persist_route_state = persist
+    _user_level(fake, eq)
+    wait()
+    assert not eq.ensure_sink([0] * 10)
+    assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+
+
+def test_bypass_teardown_keeps_restores_for_a_disconnected_output(tmp_path):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    pending = [{"sink": "bluez_output.headset", "volumes": ["30%"], "muted": False}]
+    eq._pending_restores = pending
+    state = eq._route_state()
+    assert eq._persist_route_state(
+        state["sink"], state["volume"], "bypassed", state["muted"],
+        state["physical_volumes"], state["physical_muted"],
+    )
+    (tmp_path / "pdc-eq.conf").unlink()
+    fake._sinks = "1\talsa_speaker\tPipeWire\t...\tRUNNING\n"
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert not eq.teardown()
+    assert eq._route_state()["pending_restores"] == pending
 
 
 def test_link_readback_failure_does_not_restart_same_config_repeatedly(tmp_path):
@@ -3035,6 +3408,8 @@ def test_hot_unplug_restore_survives_retry_exhaustion_and_replug(tmp_path):
 
 _PW_LINK = """effect_output.pdc_eq:output_FL
   |-> alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FL
+effect_output.pdc_eq:output_FR
+  |-> alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FR
 alsa_output.pci-0000_c2_00.6.analog-stereo:playback_FL
   |<- alsa_loopback_stream.alsa_output.pci-0000_c2_00.6.analog-stereo:output_FL
 some_unrelated_node:port
@@ -3043,6 +3418,10 @@ some_unrelated_node:port
 
 
 def test_link_reaches_requires_the_eq_output_to_reach_the_expected_sink():
+    assert not _link_reaches(
+        _PW_LINK.replace("playback_FR", "playback_FL"), "effect_output.pdc_eq",
+        "alsa_loopback_device.alsa_output.pci-0000_c2_00.6.analog-stereo",
+    )
     assert _link_reaches(
         _PW_LINK,
         "effect_output.pdc_eq",
@@ -3682,3 +4061,150 @@ def test_journal_only_ambiguous_release_preserves_external_values_and_reports_fa
     assert marker.exists()
     assert not any(call[:2] in (["pactl", "set-sink-volume"], ["pactl", "set-sink-mute"])
                    and call[2] == "alsa_speaker" for call in fake.calls[checkpoint:])
+
+
+def test_unload_at_any_point_of_the_first_activation_keeps_the_users_volume(tmp_path):
+    def attempt(step, folder):
+        folder.mkdir()
+        fake = _FakeRunner(downstream_vol="11%")
+        eq = _make_eq(folder, fake, conf_exists=False)
+        calls, threads = [], []
+
+        def unload():
+            close = getattr(eq, "close", None)
+            if close:
+                close()
+            eq.teardown()
+
+        def run(argv, timeout=8):
+            if threading.current_thread() is main:
+                calls.append(argv)
+                if len(calls) == step:
+                    threads.append(threading.Thread(target=unload))
+                    threads[0].start()
+                    threads[0].join(0.02)
+            return fake(argv, timeout)
+
+        main = threading.current_thread()
+        eq._runner = run
+        eq.ensure_sink([0] * 10)
+        for thread in threads:
+            thread.join()
+        restarted = _make_eq(folder, fake, conf_exists=(folder / "pdc-eq.conf").exists())
+        if not (folder / "pdc-eq.conf").exists():
+            assert fake._default == "alsa_speaker"
+            assert restarted._sink_volume_pcts("alsa_speaker")[0] == "11%", f"after unload at call {step}"
+        assert restarted.ensure_sink([0] * 10)
+        assert restarted.eq_volume() == "11%", f"after reload at call {step}"
+        return len(calls)
+
+    total = attempt(0, tmp_path / "whole")
+    for step in range(1, total + 1):
+        attempt(step, tmp_path / str(step))
+
+
+_TO_EQ = ["pactl", "set-default-sink", "X EQ"]
+
+
+def _set_level(fake, sink, level, muted=False):
+    fake._volume_channels[sink] = (level, level)
+    fake._mutes[sink] = muted
+
+
+@pytest.mark.parametrize("failure", ["default", "service"])
+@pytest.mark.parametrize("then", ["retry", "teardown", "reload"])
+def test_a_quieter_level_chosen_after_a_failed_first_enable_is_kept(tmp_path, failure, then):
+    fake = _FakeRunner("60%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    run, restart = eq._runner, eq._restart
+    if failure == "default":
+        eq._runner = lambda argv, timeout=8: "" if argv == _TO_EQ else run(argv, timeout)
+    else:
+        eq._restart = lambda: False
+    assert eq.ensure_sink([0] * 10) is False
+
+    _set_level(fake, "alsa_speaker", "20%")
+    eq._runner, eq._restart = run, restart
+    now[0] += 200
+    if then == "reload":
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if then == "teardown":
+        assert eq.teardown() is True
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == "20%"
+    else:
+        assert eq.ensure_sink([0] * 10) is True
+        assert eq.eq_volume() == "20%"
+
+
+@pytest.mark.parametrize("then", ["retry", "teardown"])
+def test_the_eq_picked_by_hand_during_a_bypass_keeps_its_level_and_mute(tmp_path, then):
+    fake = _FakeRunner("80%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    assert eq.ensure_sink([0] * 10) is True
+    fake._link_target = ""
+    assert eq.ensure_sink([0] * 10) is False
+    assert eq._route_state()["phase"] == "bypassed"
+
+    fake._default = fake._configured_default = "X EQ"
+    _set_level(fake, "X EQ", "20%", muted=True)
+    fake._link_target = "alsa_speaker"
+    now[0] += 200
+    if then == "retry":
+        assert eq.ensure_sink([0] * 10) is True
+        assert (eq.eq_volume(), fake._mutes["X EQ"]) == ("20%", True)
+    else:
+        assert eq.teardown() is True
+        assert (eq._sink_volume_pcts("alsa_speaker")[0], fake._mutes["alsa_speaker"]) == ("20%", True)
+
+
+@pytest.mark.parametrize("chosen, expected", [("10%", "10%"), (None, "41%")])
+@pytest.mark.parametrize("then", ["retry", "teardown", "reload", "reload-teardown"])
+def test_an_unconfirmed_switch_never_raises_the_volume(tmp_path, chosen, expected, then):
+    fake = _FakeRunner("41%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    assert eq.ensure_sink([0] * 10) is True
+    fake._default = "alsa_speaker"
+    run, lost = eq._runner, []
+
+    def silent_after_switch(argv, timeout=8):
+        if argv[:2] == ["pactl", "set-default-sink"]:
+            lost.append(True)
+        return "" if lost and argv == ["pactl", "get-default-sink"] else run(argv, timeout)
+
+    eq._runner = silent_after_switch
+    assert eq.ensure_sink([0] * 10) is False
+    eq._runner = run
+    assert (fake._default, eq.eq_volume(), eq._route_state()["phase"]) == ("X EQ", "100%", "prepared")
+
+    if chosen:
+        _set_level(fake, "X EQ", chosen)
+    now[0] += 200
+    if then.startswith("reload"):
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if then.endswith("teardown"):
+        assert eq.teardown() is True
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == expected
+    else:
+        assert eq.ensure_sink([0] * 10) is True
+        assert eq.eq_volume() == expected
+
+
+def test_unload_retries_a_teardown_that_was_waiting(tmp_path):
+    fake = _FakeRunner("40%")
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.ensure_sink([0] * 10) is True
+    run = eq._runner
+    eq._runner = lambda argv, timeout=8: "" if argv == ["pactl", "set-default-sink", "alsa_speaker"] else run(argv, timeout)
+    assert eq.teardown() is False
+    eq._runner = run
+
+    eq.close()
+    assert eq.teardown() is True
+    assert fake._default == "alsa_speaker"
+    assert not Path(eq._conf_path()).exists()
