@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
+
+### Español
+
+* Panel de Control vuelve a poder actualizarse. Las versiones 0.117.0 y 0.118.0 salieron sin el archivo de instalación, así que esta trae también todas sus novedades.
+
+### English
+
+* Panel de Control can be updated again. Versions 0.117.0 and 0.118.0 came out without their install file, so this one also brings everything new in them.
+
+### Italiano
+
+* Panel de Control si può aggiornare di nuovo. Le versioni 0.117.0 e 0.118.0 sono uscite senza il file di installazione, quindi questa include anche tutte le loro novità.
+
+### Deutsch
+
+* Panel de Control lässt sich wieder aktualisieren. Die Versionen 0.117.0 und 0.118.0 erschienen ohne Installationsdatei, deshalb enthält diese auch alle ihre Neuerungen.
+
+### Português (Brasil)
+
+* O Panel de Control voltou a poder ser atualizado. As versões 0.117.0 e 0.118.0 saíram sem o arquivo de instalação, então esta também traz todas as novidades delas.
+
+### Français
+
+* Panel de Control peut de nouveau être mis à jour. Les versions 0.117.0 et 0.118.0 sont sorties sans leur fichier d’installation, celle-ci apporte donc aussi toutes leurs nouveautés.
+
 ## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
 
 ### Español
