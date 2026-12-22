@@ -192,8 +192,10 @@ from steam_cleaner import SteamCleanerError, SteamCleanerService
 from steam_cleaner.media import measure_screenshot_paths
 from upscalers import UpscalerError, UpscalerService
 from upscalers import diagnostics as upscaler_diagnostics
+from upscalers import eclipse as upscaler_eclipse
 from upscalers import game_session as upscaler_game_session
 from upscalers import games as upscaler_games
+from upscalers import user_mods as upscaler_mods
 from upscalers.service import REPORT_BUDGET_S as UPSCALER_REPORT_BUDGET_S
 from kiosk.controller import KioskController
 from remote_access import RemoteAccess
@@ -1512,7 +1514,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
         requested = upscaler_diagnostics.fields(args[1] if len(args) > 1 else None, upscaler_diagnostics.REQUEST_KEYS)
-        if method == "set_ini" and len(args) > 2:
+        if method in ("set_eclipse", "add_mod") and len(args) > 1 and str(args[1]).lower().endswith(".rar"):
+            if method == "set_eclipse" and "package_root" in upscaler_eclipse.CATALOG.get(appid, {}):
+                requested["source"] = "rar_pinned"
+            else:
+                try:
+                    reader = await loop.run_in_executor(None, upscaler_mods.archive_reader, Path(args[1]))
+                except upscaler_mods.ModError:
+                    reader = "unsupported"
+                requested["source"] = f"rar_{reader}"
+        elif method == "set_ini" and len(args) > 2:
             requested = await loop.run_in_executor(None, lambda: service.diagnostic_ini_request(appid, args[1], args[2]))
         elif method == "lsfg_game":
             requested["enabled"] = len(args) > 1 and args[1] is not None
@@ -1654,7 +1665,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_upscaler_mod_candidates(self, appid: str) -> dict:
         return await self._upscalers_call("mod_candidates", str(appid))
 
-    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None) -> dict:
+    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None:
+            return await self._upscalers_call("set_eclipse", str(appid), path, expected)
         return await self._upscalers_call("set_eclipse", str(appid), path)
 
     async def add_upscaler_mod(self, appid: str, path: str, password: str | None = None) -> dict:
@@ -3814,6 +3827,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ]
         values = state.get("values")
         values = values if isinstance(values, dict) else {}
+        colors = model.get("colors")
+        colors = colors if isinstance(colors, dict) else {}
         conflict = getattr(self, "_hud_conflict", None)
         conflict = conflict if isinstance(conflict, dict) else {}
         diagnostics = {
@@ -3824,6 +3839,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "position": model.get("position"),
             "item_count": len(items),
             "metric_ids": metric_ids,
+            "fps_colors_split": (
+                colors["fpsLabel"] != colors["fps"]
+                if "fps" in metric_ids and "fpsLabel" in colors and "fps" in colors
+                else None
+            ),
             "pdc_metric_ids": [
                 metric_id for metric_id in metric_ids
                 if metric_id in mangohud_config.PDC_IDS
@@ -16483,6 +16503,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._audio_apply_failures or reason != (self._audio_last_apply or {}).get("reason"):
             if reason == "target_link_not_confirmed":
                 self._health_signal("audio_eq_link_unconfirmed")
+                if detail.get("mono_bluetooth_link"):
+                    self._health_signal("audio_eq_link_bluetooth_mono")
             elif reason == "target_link_retry_exhausted":
                 self._health_signal("audio_eq_link_exhausted")
             elif reason != "service_restart_backoff":
@@ -17783,7 +17805,7 @@ journal.trace_calls(
     }),
     automatic=frozenset({"load_theme_extension"}),
     hidden_arguments=frozenset({
-        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "prepare_early_theme_install",
+        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "set_upscaler_eclipse_mod", "prepare_early_theme_install",
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
         "save_accessory_drawing", "accessory_event",

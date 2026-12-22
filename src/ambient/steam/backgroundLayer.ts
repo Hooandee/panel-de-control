@@ -70,6 +70,8 @@ const ART_ATTR = "data-pdc-ambient-art";
  * wrapper. Older clients only mark it by the blurred hero file; current ones load library_hero.jpg.
  */
 const LEGACY_NATIVE_ART = `div:has(> img[src*="library_hero_blur"])`;
+// Vite inlines the wrapper class. The editable Home hero follows Steam's file picker.
+const EDITABLE_HERO = `input[type="file"][name="fileupload"] + img:is([src*="/library_hero."],[src*="/customimages/"][src*="_hero."])`;
 const NATIVE_ART_KEY = "RecentGamesBackground";
 /**
  * The box holding those wrappers. Steam leaves it transparent, but CSS Loader themes tint it (Obsidian's
@@ -78,8 +80,8 @@ const NATIVE_ART_KEY = "RecentGamesBackground";
  */
 const NATIVE_ART_BOX_KEY = "RecentGamesBackgroundImages";
 
-function layerCss(nativeArtClass: string | null, nativeArtBoxClass: string | null): string {
-  const nativeArt = nativeArtClass ? [LEGACY_NATIVE_ART, `.${nativeArtClass}`] : [LEGACY_NATIVE_ART];
+function layerCss(hostClass: string, nativeArtClass: string | null, nativeArtBoxClass: string | null): string {
+  const nativeArt = [LEGACY_NATIVE_ART, nativeArtClass ? `.${nativeArtClass}` : `.${hostClass} ${EDITABLE_HERO}`];
   const forRoot = (state: string) => nativeArt.map((selector) => `:root[${ART_ATTR}=${state}] ${selector}`).join(",");
   const box = nativeArtBoxClass
     ? `:root[${ART_ATTR}=hide] .${nativeArtBoxClass},:root[${ART_ATTR}=blend] .${nativeArtBoxClass}{background:none!important}`
@@ -254,7 +256,7 @@ export class BackgroundLayer {
     if (!doc.getElementById(STYLE_ID)) {
       const style = doc.createElement("style");
       style.id = STYLE_ID;
-      style.textContent = layerCss(steamClass(NATIVE_ART_KEY), steamClass(NATIVE_ART_BOX_KEY));
+      style.textContent = layerCss(hostClass, steamClass(NATIVE_ART_KEY), steamClass(NATIVE_ART_BOX_KEY));
       doc.head.appendChild(style);
     }
     const root = doc.createElement("div");

@@ -196,6 +196,21 @@ NATIVE_ANALYSIS = {
 }
 
 
+def _keep_component_attempt(restored: dict, current: dict) -> None:
+    """Keep the latest diagnostic without treating a rolled-back transition as installed."""
+    attempt = current.get("windows_components")
+    if attempt and attempt != restored.get("windows_components"):
+        restored["windows_components"] = {**attempt, "game_entry_restored": True}
+
+
+def _component_error(report: dict, error: prefix_dependencies.DependencyError | OSError) -> str:
+    code = getattr(error, "code", type(error).__name__)
+    report["error"] = code
+    if isinstance(error, prefix_dependencies.DependencyError) and error.detail:
+        report["detail"] = str(error.detail)[:300]
+    return code
+
+
 class UpscalerError(Exception):
     def __init__(self, code: str, detail: str = ""):
         super().__init__(code)
@@ -1295,7 +1310,9 @@ class UpscalerService:
             raise UpscalerError("mod_unreadable")
         return resolved
 
-    def set_eclipse(self, appid: str, path: str | None) -> dict:
+    def set_eclipse(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None and (not isinstance(expected, str) or not expected or path in (None, "download")):
+            raise UpscalerError("mod_download_changed")
         with self._lock:
             self._require_idle_locked()
             self._eclipse_busy = True
@@ -1310,8 +1327,13 @@ class UpscalerService:
             if appid in eclipse.STANDALONE and path is not None and (
                     self._game_state(appid).get("install") or self.scaler_transitions.pending(appid)):
                 raise UpscalerError("busy")
-            archive = path if path in (None, "download") else self._local_mod_file(path)
-            self.eclipse.change(installed, archive, self.home)
+            try:
+                archive = path if path in (None, "download") else self._local_mod_file(path)
+            except UpscalerError:
+                if expected is not None:
+                    raise UpscalerError("mod_download_changed") from None
+                raise
+            self.eclipse.change(installed, archive, self.home, expected)
             if appid == eclipse.DBSZ:
                 try:
                     self._sparking_settings(installed, path is not None)
@@ -1655,6 +1677,7 @@ class UpscalerService:
                     with self._state_lock:
                         restored = copy.deepcopy(checkpoint["entry"])
                         current = self.state["games"].get(appid, {})
+                        _keep_component_attempt(restored, current)
                         for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
                             if key in current:
                                 restored[key] = current[key]
@@ -1765,6 +1788,8 @@ class UpscalerService:
         if skyrim.applies_to(installed):
             self._rollback_skyrim(installed, restored)
         with self._state_lock:
+            current = self.state["games"].get(appid, {})
+            _keep_component_attempt(restored["entry"], current)
             self.state["games"][appid] = restored["entry"]
             self._save()
         if restored.get("recipe_dependencies"):
@@ -1842,10 +1867,7 @@ class UpscalerService:
             receipt = prefix_dependencies.prepare(self.home, installed, verbs, self.logger, self.proc, attempts,
                                                   cancelled=self._cancel.is_set)
         except (prefix_dependencies.DependencyError, OSError) as error:
-            code = getattr(error, "code", type(error).__name__)
-            report["error"] = code
-            if getattr(error, "detail", ""):
-                report["detail"] = str(error.detail)[:300]
+            code = _component_error(report, error)
             if code in ("running", "cancelled"):
                 raise UpscalerError(code) from None
             prefix_dependencies.abandon(self.home, installed, self.proc)
@@ -1870,8 +1892,11 @@ class UpscalerService:
             prefix_dependencies.publish(receipt, installed.root, self.proc)
             if checkpoint is None:
                 prefix_dependencies.finish(receipt, self.proc)
-        except prefix_dependencies.DependencyError as error:
-            raise UpscalerError(error.code) from None
+        except (prefix_dependencies.DependencyError, OSError) as error:
+            code = _component_error(report, error)
+            if isinstance(error, OSError):
+                raise
+            raise UpscalerError(code) from None
         return None
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:

@@ -1,3 +1,5 @@
+import os
+import sys
 from pathlib import Path
 import pytest
 from upscalers import diagnostics, prefix_dependencies as pd
@@ -6,6 +8,17 @@ from upscalers.games import Installed
 QHQW_LAST_INSTALL = {'at': 1796087276.26, 'error': 'prefix_tool_unavailable',
                      'attempts': [{'via': 'flatpak-setup', 'result': 'prefix_tool_unavailable'}]}
 VERBS = ('vcrun2022', 'msvcrt40')
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Wine needs a linked stderr on Linux')
+def test_prerequisite_stderr_stays_linked_while_wine_runs():
+    # GE-Proton10-34 exits 245 when its inherited stderr is an unlinked file.
+    command = [sys.executable, '-c', 'import os, sys; print("installer", file=sys.stderr); '
+               'sys.exit(245 if not os.fstat(2).st_nlink else 1)']
+    with pytest.raises(pd.DependencyError) as error:
+        pd._execute(command, {}, os.getuid(), os.getgid(), 10)
+    assert error.value.exit_code == 1
+    assert error.value.detail == 'installer'
 
 
 @pytest.fixture

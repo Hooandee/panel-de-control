@@ -1,5 +1,6 @@
 """PipeWire filter-chain lifecycle for the system EQ."""
 import glob
+import hashlib
 import json
 import os
 import platform
@@ -73,6 +74,32 @@ def caps_plugin():
 
 def _is_digital(name):
     return any(h in (name or "").lower() for h in _DIGITAL_HINTS)
+
+
+def _master_volume(levels):
+    if not levels or len(levels) <= 2:
+        return levels[0] if levels else None
+    # A boosted center channel must not raise the shared EQ above unity.
+    return f"{min(100, max(int(v[:-1]) for v in levels))}%"
+
+
+def _output_levels(levels, master):
+    if not levels or len(levels) <= 2:
+        return (master,)
+    reference = int(_master_volume(levels)[:-1])
+    if not reference:
+        return (master,) * len(levels)
+    target = int(master[:-1])
+    peak = max(int(v[:-1]) for v in levels)
+    scale = min(target / reference, max(target, peak) / peak)
+    return tuple(f"{round(int(v[:-1]) * scale)}%" for v in levels)
+
+
+def _unity_levels(curve, levels, master):
+    # Don't apply the same boost on both the shared EQ and its output.
+    if int(master[:-1]) > 100:
+        return tuple(f"{round(int(v[:-1]) * 100 / int(master[:-1]))}%" for v in levels)
+    return _output_levels(curve, "100%")
 
 
 def _sink_candidates(short_sinks_text, our_name):
@@ -229,6 +256,7 @@ class PipeWireEq:
         self._cleanup_pending = False
         self._last_applied = None
         self._last_apply = None
+        self._mono_bluetooth_link = False
         self._active = False
         self._owns_sink = False
         self._user_vol = None
@@ -515,6 +543,7 @@ class PipeWireEq:
         physical_muted,
         *,
         release_config=None,
+        release_levels=None,
     ):
         path = self._pending_path()
         if (
@@ -545,6 +574,8 @@ class PipeWireEq:
         }
         if phase == "releasing":
             state["release_config"] = release_config
+            if release_levels:
+                state["release_levels"] = list(release_levels)
         return self._write_entry(path, json.dumps(state))
 
     def _route_state(self):
@@ -700,8 +731,64 @@ class PipeWireEq:
         return self._sink_volume_pct(self._label)
 
     def _sink_volume_pct(self, sink):
-        values = self._sink_volume_pcts(sink)
-        return values[0] if values else None
+        return self._channel_reference(sink, self._sink_volume_pcts(sink))[1]
+
+    def _channel_path(self, sink):
+        path = self._conf_path()
+        key = hashlib.sha256(sink.encode()).hexdigest()[:20]
+        return f"{path}.{key}.channels" if path else None
+
+    def _channel_reference(self, sink, levels):
+        # A low master rounds trims away (at zero, all channels read zero).
+        # Reuse the last curve only if the entire output still matches our write.
+        fallback = levels, _master_volume(levels)
+        if not levels or len(levels) <= 2 or not (path := self._channel_path(sink)):
+            return fallback
+        try:
+            saved = json.loads(self._read_entry(path) or "null")
+        except (ValueError, RecursionError):
+            return fallback
+        if not isinstance(saved, dict):
+            return fallback
+        curve = saved.get("levels")
+        if not isinstance(curve, list) or len(curve) != len(levels):
+            return fallback
+        valid = re.compile(r"(?:[0-9]{1,2}|1[0-4][0-9]|150)%")
+        if not all(isinstance(v, str) and valid.fullmatch(v) for v in curve):
+            return fallback
+        # A crash can leave either side of the volume transfer on the sink.
+        for master in (saved.get("master"), saved.get("previous")):
+            if isinstance(master, str) and valid.fullmatch(master) and _output_levels(curve, master) == tuple(levels):
+                return curve, master
+        return fallback
+
+    def _current_layout(self, sink, levels):
+        # A profile change can keep the sink name but replace its channel map.
+        if levels:
+            live = self._sink_volume_pcts(sink)
+            if live and len(live) != len(levels) and max(len(live), len(levels)) > 2:
+                return live
+        return levels
+
+    def _transfer_curve(self, sink, levels, volume):
+        curve, previous = self._channel_reference(sink, levels)
+        if len(levels) > 2 and previous != volume and int(previous[:-1]) > 100:
+            curve = _unity_levels(curve, levels, previous)
+        return curve, previous
+
+    def _transfer_volume(self, sink, volume, state):
+        levels = state["physical_volumes"] if state and state["sink"] == sink else self._downstream_volumes.get(sink)
+        levels = self._current_layout(sink, levels) or self._sink_volume_pcts(sink)
+        if not levels:
+            return False
+        curve, previous = self._transfer_curve(sink, levels, volume)
+        values = _output_levels(curve, volume)
+        if len(curve) > 2:
+            path = self._channel_path(sink)
+            saved = json.dumps({"levels": curve, "master": volume, "previous": previous})
+            if (not path or not self._write_entry(path, saved)) and journal.active:
+                journal.active.write("WARNING", "audio", "channel_reference_write_failed")
+        return self._set_sink_volume_confirmed(sink, *values)
 
     def _set_sink_volume_confirmed(self, sink, *values):
         before = self._sink_volume_pcts(sink) if journal.active else None
@@ -916,6 +1003,10 @@ class PipeWireEq:
             if delay:
                 self._sleep(delay)
             links = self._runner(["pw-link", "-l"], timeout=timeout)
+            self._mono_bluetooth_link = bool(re.search(
+                rf"^effect_output\.{_SINK}:output_MONO\n[ \t]+\|-> bluez_output\.[^\n]+:playback_MONO$",
+                links or "", re.M,
+            ))
             if _link_reaches(links, f"effect_output.{_SINK}", downstream):
                 return True
         return False
@@ -966,6 +1057,7 @@ class PipeWireEq:
                     state["physical_volumes"],
                     state["physical_muted"],
                     release_config=state.get("release_config"),
+                    release_levels=state.get("release_levels"),
                 )
             ):
                 return False
@@ -995,7 +1087,7 @@ class PipeWireEq:
         if (
             not volume
             or muted is None
-            or not self._set_sink_volume_confirmed(target, volume)
+            or not self._transfer_volume(target, volume, state)
             or not self._set_sink_mute_confirmed(target, muted)
         ):
             return False
@@ -1022,6 +1114,7 @@ class PipeWireEq:
                     state["physical_volumes"],
                     state["physical_muted"],
                     release_config=state.get("release_config"),
+                    release_levels=state.get("release_levels"),
                 )
             ):
                 return False
@@ -1043,25 +1136,57 @@ class PipeWireEq:
             self._downstream_mutes[downstream] = muted
         left, right = balance_channels(balance)
         values = ("100%",) if left == right else (f"{left}%", f"{right}%")
+        previous = self._downstream_volumes[downstream]
+        levels = self._current_layout(downstream, previous)
+        if len(levels) != len(previous):
+            state = self._route_state()
+            muted = self._sink_muted(downstream)
+            if not state or state["sink"] != downstream or state["phase"] not in ("prepared", "active") or muted is None:
+                return False
+            volume = self.eq_volume()
+            eq_muted = self._sink_muted(self._label)
+            if not volume or eq_muted is None:
+                return False
+            if not self._persist_route_state(
+                downstream, volume, state["phase"], eq_muted, levels, muted,
+            ):
+                return False
+            self._downstream_volumes[downstream] = levels
+            self._downstream_mutes[downstream] = muted
+        if len(levels) > 2:
+            curve, master = self._channel_reference(downstream, levels)
+            values = _unity_levels(curve, levels, master)
+            if left != right:
+                raw = self._runner(["pactl", "get-sink-volume", downstream])
+                positions = re.findall(r"([\w-]+):\s*\d+\s*/\s*\d+%", raw or "")
+                if len(positions) != len(values):
+                    return False
+                weights = {"left": left, "right": right}
+                values = tuple(
+                    f"{round(int(value[:-1]) * weights.get(position.split('-')[-1], 100) / 100)}%"
+                    for position, value in zip(positions, values)
+                )
         if not self._set_sink_volume_confirmed(downstream, *values):
             return False
         if not self._set_sink_mute_confirmed(downstream, False):
             return False
         return True
 
-    def _restore_downstream(self, downstream):
-        values = self._downstream_volumes.get(downstream)
-        muted = self._downstream_mutes.get(downstream)
-        if values and not self._set_sink_volume_confirmed(downstream, *values):
-            return False
-        if isinstance(muted, bool) and not self._set_sink_mute_confirmed(
-            downstream,
-            muted,
-        ):
-            return False
+    def _restore_snapshot(self, downstream, values, muted):
+        # A reconnected profile owns both its levels and its mute setting.
+        if not values or len(self._current_layout(downstream, values)) == len(values):
+            if values and not self._set_sink_volume_confirmed(downstream, *values):
+                return False
+            if isinstance(muted, bool) and not self._set_sink_mute_confirmed(downstream, muted):
+                return False
         self._downstream_volumes.pop(downstream, None)
         self._downstream_mutes.pop(downstream, None)
         return bool(values) or isinstance(muted, bool)
+
+    def _restore_downstream(self, downstream):
+        return self._restore_snapshot(
+            downstream, self._downstream_volumes.get(downstream), self._downstream_mutes.get(downstream),
+        )
 
     def _restore_previous_route_state(self, state, downstream):
         if state is None or state["sink"] == downstream:
@@ -1077,16 +1202,7 @@ class PipeWireEq:
                     "muted": state["physical_muted"],
                 })
             return True
-        if not self._set_sink_volume_confirmed(
-            previous,
-            *state["physical_volumes"],
-        ):
-            return False
-        if not self._set_sink_mute_confirmed(previous, state["physical_muted"]):
-            return False
-        self._downstream_volumes.pop(previous, None)
-        self._downstream_mutes.pop(previous, None)
-        return True
+        return self._restore_snapshot(previous, state["physical_volumes"], state["physical_muted"])
 
     def _restore_pending_routes(self, names):
         remaining = []
@@ -1094,13 +1210,8 @@ class PipeWireEq:
             if item["sink"] not in names:
                 remaining.append(item)
                 continue
-            if not self._set_sink_volume_confirmed(
-                item["sink"],
-                *item["volumes"],
-            ) or not self._set_sink_mute_confirmed(item["sink"], item["muted"]):
+            if not self._restore_snapshot(item["sink"], item["volumes"], item["muted"]):
                 return False
-            self._downstream_volumes.pop(item["sink"], None)
-            self._downstream_mutes.pop(item["sink"], None)
         self._pending_restores = remaining
         return True
 
@@ -1176,6 +1287,8 @@ class PipeWireEq:
     def _record_apply(self, ok, reason=None, **details):
         if not ok:
             self._active = False
+        if reason in ("target_link_not_confirmed", "target_link_retry_exhausted") and self._mono_bluetooth_link:
+            details["mono_bluetooth_link"] = True
         self._last_apply = {
             "ok": bool(ok),
             **({"reason": reason} if reason is not None else {}),
@@ -1291,6 +1404,7 @@ class PipeWireEq:
                     state["physical_volumes"],
                     state["physical_muted"],
                     release_config=state.get("release_config"),
+                    release_levels=state.get("release_levels"),
                 ):
                     return self._fail_activation(
                         "route_state_write_failed",
@@ -1315,11 +1429,7 @@ class PipeWireEq:
             self._first_enable_pending = True
             self._first_enable_downstream = downstream
             self._first_enable_volumes = self._sink_volume_pcts(downstream)
-            self._first_enable_volume = (
-                self._first_enable_volumes[0]
-                if self._first_enable_volumes
-                else None
-            )
+            _, self._first_enable_volume = self._channel_reference(downstream, self._first_enable_volumes)
             self._first_enable_mute = self._sink_muted(downstream)
             if not self._first_enable_volume:
                 self._record_apply(
@@ -1520,6 +1630,7 @@ class PipeWireEq:
                     state["physical_volumes"],
                     state["physical_muted"],
                     release_config=state.get("release_config"),
+                    release_levels=state.get("release_levels"),
                 ):
                     return self._fail_activation(
                         "route_state_write_failed",
@@ -1775,13 +1886,19 @@ class PipeWireEq:
             state["physical_volumes"], state["physical_muted"],
         )
 
-    def _prepare_release_state(self, state, downstream, volume, muted, had_conf):
+    def _prepare_release_state(self, state, downstream, volume, muted, had_conf, *, restore_original=False):
         same_sink = state is not None and state["sink"] == downstream
-        physical_volumes = state["physical_volumes"] if same_sink else self._sink_volume_pcts(downstream)
+        physical_volumes = (self._current_layout(downstream, state["physical_volumes"])
+                            if same_sink else self._sink_volume_pcts(downstream))
         physical_muted = state["physical_muted"] if same_sink else self._sink_muted(downstream)
+        release_levels = None
+        if physical_volumes and len(physical_volumes) > 2:
+            curve, _ = self._transfer_curve(downstream, physical_volumes, volume)
+            release_levels = physical_volumes if restore_original else _output_levels(curve, volume)
         if not self._persist_route_state(
             downstream, volume, "releasing", muted, physical_volumes, physical_muted,
             release_config=had_conf or bool(state and state.get("release_config")),
+            release_levels=release_levels,
         ):
             return None
         return self._route_state()
@@ -1848,6 +1965,7 @@ class PipeWireEq:
                 state["physical_volumes"],
                 state["physical_muted"],
                 release_config=state.get("release_config"),
+                release_levels=state.get("release_levels"),
             ):
                 return self._defer_failure(
                     ("teardown_pending_routes",),
@@ -1864,10 +1982,13 @@ class PipeWireEq:
             # Config removal follows confirmed volume/mute/default handoff. With
             # journal-only recovery there is no such proof; never overwrite an
             # external adjustment to guess which side of the write a crash hit.
-            confirmed = state["release_config"] or (
-                self._sink_volume_pct(state["sink"]) == state["volume"]
-                and self._sink_muted(state["sink"]) == state["muted"]
-            )
+            confirmed = state["release_config"]
+            if not confirmed:
+                actual = self._sink_volume_pcts(state["sink"])
+                expected = state.get("release_levels")
+                # Legacy markers recorded the first channel, including boosts above 100%.
+                matches = list(actual or ()) == expected if expected else actual and actual[0] == state["volume"]
+                confirmed = matches and self._sink_muted(state["sink"]) == state["muted"]
             if not confirmed:
                 return self._defer_failure(
                     ("teardown_release",), "teardown", "teardown_release_unconfirmed", state["sink"]
@@ -1893,6 +2014,7 @@ class PipeWireEq:
                 )
             self._record_apply(True, operation="teardown")
             return True
+        transferred_default = False
         if (
             state is not None
             and state["phase"] != "released"
@@ -1919,10 +2041,7 @@ class PipeWireEq:
                     ("teardown_marker",), "marker", "teardown_marker_write_failed", current_default
                 )
             if (
-                not self._set_sink_volume_confirmed(
-                    state["sink"],
-                    transfer_volume,
-                )
+                not self._transfer_volume(state["sink"], transfer_volume, state)
                 or not self._set_sink_mute_confirmed(
                     state["sink"],
                     transfer_mute,
@@ -1934,6 +2053,7 @@ class PipeWireEq:
                     "teardown_owned_default_restore_not_confirmed",
                     state["sink"],
                 )
+            transferred_default = True
             self._downstream_volumes.pop(state["sink"], None)
             self._downstream_mutes.pop(state["sink"], None)
         if (
@@ -1984,32 +2104,24 @@ class PipeWireEq:
                     "teardown_downstream_missing",
                     downstream,
                 )
-            active_target = current_default == downstream
-            volumes = (
-                (state["volume"],)
-                if active_target
-                else tuple(state["physical_volumes"])
-            )
-            muted = state["muted"] if active_target else state["physical_muted"]
-            state = self._prepare_release_state(state, downstream, volumes[0], muted, had_conf)
-            if state is None:
-                return self._defer_failure(
-                    retry_request, "marker", "teardown_marker_write_failed", downstream
+            volumes = tuple(state["physical_volumes"])
+            if not transferred_default and len(self._current_layout(downstream, volumes)) == len(volumes):
+                muted = state["physical_muted"]
+                state = self._prepare_release_state(
+                    state, downstream, _master_volume(volumes), muted, had_conf, restore_original=True,
                 )
-            if not self._set_sink_volume_confirmed(downstream, *volumes):
-                return self._defer_failure(
-                    retry_request,
-                    "teardown",
-                    "teardown_volume_not_confirmed",
-                    downstream,
-                )
-            if not self._set_sink_mute_confirmed(downstream, muted):
-                return self._defer_failure(
-                    retry_request,
-                    "teardown",
-                    "teardown_mute_not_confirmed",
-                    downstream,
-                )
+                if state is None:
+                    return self._defer_failure(
+                        retry_request, "marker", "teardown_marker_write_failed", downstream
+                    )
+                if not self._set_sink_volume_confirmed(downstream, *state["physical_volumes"]):
+                    return self._defer_failure(
+                        retry_request, "teardown", "teardown_volume_not_confirmed", downstream,
+                    )
+                if not self._set_sink_mute_confirmed(downstream, muted):
+                    return self._defer_failure(
+                        retry_request, "teardown", "teardown_mute_not_confirmed", downstream,
+                    )
             if not self._persist_released_state(state):
                 return self._defer_failure(
                     retry_request, "marker", "teardown_marker_write_failed", downstream
@@ -2101,10 +2213,7 @@ class PipeWireEq:
                 return self._defer_failure(
                     retry_request, "marker", "teardown_marker_write_failed", downstream
                 )
-            if not self._set_sink_volume_confirmed(
-                downstream,
-                our_vol or "100%",
-            ):
+            if not self._transfer_volume(downstream, our_vol or "100%", state):
                 return self._defer_failure(
                     retry_request,
                     "teardown",

@@ -248,6 +248,14 @@ _LOOP_MENU = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
     r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
 )
+_CROMO_MENU = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>main-menu) "
+    r'(?P<rest>result=foreground)(?=\s|"|$)'
+)
+_CROMO_STATE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
+    r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
+)
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
@@ -476,7 +484,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         for raw_line in text.splitlines():
             match = (_THEME_LAUNCH.search(raw_line) or _LOOP_HOME.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
-                     or _THEME_LINE.search(raw_line))
+                     or _CROMO_MENU.search(raw_line) or _CROMO_STATE.search(raw_line) or _THEME_LINE.search(raw_line))
             if not match:
                 continue
             tokens = [
@@ -490,7 +498,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
             }
-            if match.re is _THEME_LAUNCH or line["theme"] == "Loop":
+            if match.re in (_THEME_LAUNCH, _CROMO_MENU, _CROMO_STATE) or line["theme"] == "Loop":
                 stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
                 if stamp:
                     try:

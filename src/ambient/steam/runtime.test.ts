@@ -363,6 +363,29 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  it("reports a missing Home host only after retries and records its recovery", async () => {
+    vi.useFakeTimers();
+    const configured = settings();
+    configured.background.pinned = "local:a";
+    configured.background.gameArt = "mine";
+    configured.claims = { "hooandee-loop": "panel" };
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "loopback" });
+    document.body.replaceChildren();
+    const backgroundHealth = vi.fn();
+    const runtime = new AmbientRuntime({ ...ports(), backgroundHealth } as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(backgroundHealth).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(backgroundHealth.mock.calls).toEqual([["ambient_host_missing"]]);
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(document.getElementById("pdc-ambient-layer")).not.toBeNull();
+      expect(backgroundHealth.mock.calls).toEqual([["ambient_host_missing"], ["ambient_host_recovered"]]);
+    } finally { runtime.stop(); }
+  });
+
   it("keeps local backgrounds available when NASA fails during rebuild", async () => {
     const configured = settings();
     configured.music.enabled = false;
@@ -1093,6 +1116,28 @@ describe("AmbientRuntime", () => {
     await runtime.updateSettings((s) => ({ ...s, background: { ...s.background, enabled: true } }));
     await vi.waitFor(() => expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull(), { timeout: 3000 });
     runtime.stop();
+  });
+
+  it("retries a ready trailer without a wallpaper when Home mounts late", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => undefined);
+    document.body.innerHTML = '<div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/2915460/library_hero_blur.jpg"></div>';
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
+    const configured = settings();
+    configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "loopback" });
+    const backgroundHealth = vi.fn();
+    const runtime = new AmbientRuntime({ ...ports(), backgroundHealth } as unknown as AmbientPorts);
+    try {
+      await runtime.start();
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(backgroundHealth.mock.calls).toEqual([["ambient_host_missing"]]);
+      document.body.insertAdjacentHTML("afterbegin", '<div class="h-BasicHome"></div>');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(backgroundHealth).toHaveBeenLastCalledWith("ambient_host_recovered");
+    } finally { runtime.stop(); }
   });
 
   it("a trailer that never plays hands the background back to the theme instead of leaving it black (PDC-GT2M)", async () => {

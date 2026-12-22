@@ -1,6 +1,6 @@
 import { setEclipseMod } from "../api";
 import { applyManagedLaunch } from "./managedLaunch";
-import { analyticsConsent, type Consent } from "../system/productAnalytics";
+import { analyticsConsent, trackProductEvent, type Consent } from "../system/productAnalytics";
 import type { GameDetail } from "./types";
 
 const recipes = new Map([
@@ -29,13 +29,14 @@ export async function recoverEclipse(appid: string, state: NonNullable<GameDetai
   return recovery;
 }
 
-export async function changeEclipse(appid: string, path: string | null) {
+export async function changeEclipse(appid: string, path: string | null, expected?: string) {
   if (changing.has(appid)) throw new Error("busy");
   changing.add(appid);
   const consent = analyticsConsent();
+  const rar = path?.toLowerCase().endsWith(".rar");
   try {
     await recovering.get(appid)?.catch(() => undefined);
-    const detail = await setEclipseMod(appid, path);
+    const detail = await (expected === undefined ? setEclipseMod(appid, path) : setEclipseMod(appid, path, expected));
     await sync(appid, path !== null, consent, false).catch(async error => {
       if (path !== null) {
         await setEclipseMod(appid, null);
@@ -43,7 +44,11 @@ export async function changeEclipse(appid: string, path: string | null) {
       }
       throw error;
     });
+    if (rar) trackProductEvent("operation_succeeded", "upscalers:eclipse_rar", consent);
     return detail;
+  } catch (error) {
+    if (rar) trackProductEvent("operation_failed", "upscalers:eclipse_rar", consent);
+    throw error;
   } finally {
     changing.delete(appid);
   }

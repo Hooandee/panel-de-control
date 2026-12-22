@@ -1,4 +1,4 @@
-import { findModule } from "@decky/ui";
+import { findClassByName, findModule } from "@decky/ui";
 
 const cache = new Map<string, string | null>();
 
@@ -11,6 +11,10 @@ export function steamClass(key: string): string | null {
     value = mod ? (mod as Record<string, string>)[key] : null;
   } catch {
     value = null;
+  }
+  // Steam's Vite client exposes BasicHome in Decky's CSS map, not the module exports.
+  if (!value) {
+    try { value = findClassByName?.(key) || null; } catch { return null; }
   }
   if (value) cache.set(key, value);
   return value;

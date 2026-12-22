@@ -38,6 +38,8 @@ The videos are in Spanish, but YouTube's auto-translated subtitles work well.
 
 ## What it does
 
+Main menu cards keep their rounded corners as you move between sections.
+
 ⚡ **Power.** TDP across your device's real range, presets your way and a separate profile for
 each game. Auto-TDP raises or lowers the watts depending on what the game needs, so you get the
 FPS you want without wasting battery. With manual TDP and a supported APU, open Boost to see
@@ -64,7 +66,8 @@ If Panel enables HDR for a game and confirms the switch, it restores SDR on exit
 when the global profile calls for it.
 
 🎧 **Sound.** A real system-wide equalizer with presets, ten bands, separate curves for speakers
-and headphones, bass boost and volume leveling.
+and headphones, bass boost and volume leveling. On multichannel outputs, it preserves
+relative channel levels when you turn the equalizer on and off.
 
 🔋 **System.** Battery health and charge limit, CPU, GPU clock, exact brightness and volume, and a
 Download Mode that keeps your device grabbing games while using as little power as possible, with
@@ -76,7 +79,8 @@ Panel warns you and lets you clear the saved preference.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
-screenshots. For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
+screenshots. In MangoHud you can choose separate colors for the FPS label and its value.
+For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
 **Add → Temperatures**. Each temperature depends on the sensors your device exposes and can be
 shown without a load or charge percentage. **Battery life** shows charge, estimated runtime and
 battery power. **Session** shows the clock, current session duration and total playtime. The compact
@@ -99,6 +103,8 @@ On SteamOS, the game page shows the Proton version tested with your game build. 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
 Close the game and turn on the mod. On Decky, Panel de Control downloads compatible Steam Deck Base and GitHub packages, checks the files and installs the Steam edition. If the site needs your input, select **Download** and save the archive in Downloads without extracting it. Panel de Control detects the file and continues. You can also choose an existing archive. Turning Eclipse off restores the original files while keeping Steam updates.
 On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.
+If the system’s 7-Zip lacks RAR5 support, Panel uses `bsdtar` when available to read local mods.
+If the game was running when the Eclipse download finished, close it and select **Try again**. If the file changed, select it again.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
@@ -176,6 +182,7 @@ blur or darken the background, or add a vignette, as much as you like.
 
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for
 Panel while keeping your images and settings.
+If Home is slow to load, Ambient automatically retries showing your pinned background.
 
 It's also a player for everything: your music, radio from around the world on a map, YouTube,
 Twitch or TV channels from M3U lists. Queue it up, pick repeat or shuffle and take it into your game
