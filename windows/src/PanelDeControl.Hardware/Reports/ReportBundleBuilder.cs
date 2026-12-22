@@ -142,7 +142,9 @@ public static class ReportBundleBuilder
         @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
         @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
         @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
-        @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible)))(?=\s|""|$)",
+        @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
+        @"(?<event>startup-movie) (?<detail>state=(?:active|inactive))|" +
+        @"(?<event>panel-glyph) (?<detail>result=failed section=[a-z][a-z-]{0,30}))(?=\s|""|$)",
         RegexOptions.CultureInvariant);
 
     internal static JsonObject ReadThemeLines(string steamPath)

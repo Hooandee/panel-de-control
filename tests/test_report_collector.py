@@ -1734,6 +1734,10 @@ def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
         "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203-private\n"
         "[Cromo] lock-screen state=active scene=hidden private\n"
         "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] startup-movie state=active private\n"
+        "[Cromo] startup-movie state=inactive-private\n"
+        "[Cromo] panel-glyph result=failed section=power private\n"
+        "[Cromo] panel-glyph result=failed section=/home/deck/private\n"
         "[Cromo] main-menu result=foreground-private\n"
         "[Cromo] home result=private\n")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
@@ -1744,6 +1748,8 @@ def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
         ("qam", "viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203"),
         ("lock-screen", "state=active scene=hidden"),
         ("lock-screen", "state=inactive scene=visible"),
+        ("startup-movie", "state=active"),
+        ("panel-glyph", "result=failed section=power"),
     ]
 
 
