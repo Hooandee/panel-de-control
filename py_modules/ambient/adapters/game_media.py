@@ -86,7 +86,8 @@ def game_trailer(appid: str, opener: Opener = default_opener) -> Optional[dict[s
     app = result.get(appid) if isinstance(result, dict) else None
     if not isinstance(app, dict) or not isinstance(app.get("success"), bool):
         raise MediaLookupUnavailable
-    if app["success"] and not isinstance(app.get("data"), dict):
+    # The store sends an empty list instead of an object when there is no video.
+    if app["success"] and app.get("data") != [] and not isinstance(app.get("data"), dict):
         raise MediaLookupUnavailable
     return pick_trailer(result, appid)
 

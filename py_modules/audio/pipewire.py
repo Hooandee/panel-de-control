@@ -273,6 +273,7 @@ class PipeWireEq:
         self._first_enable_volumes = None
         self._first_enable_mute = None
         self._cleanup_pending = False
+        self._unsaved_bypass = None
         self._last_applied = None
         self._last_apply = None
         self._mono_bluetooth_link = False
@@ -1085,7 +1086,14 @@ class PipeWireEq:
                 return True
         return False
 
-    def _bypass_eq_default(self, downstream, *, filter_loaded=False):
+    def _snapshot_bypass(self, downstream):
+        volumes = self._bypass_levels(downstream, self._sink_volume_pcts(downstream))
+        muted = self._sink_muted(downstream)
+        return bool(volumes) and muted is not None and self._persist_route_state(
+            downstream, self._channel_reference(downstream, volumes)[1], "bypassed", muted, volumes, muted,
+        )
+
+    def _bypass_eq_default(self, downstream, *, filter_loaded=False, untouched=False):
         current = self._runner(["pactl", "get-default-sink"])
         if not current:
             return False
@@ -1129,6 +1137,11 @@ class PipeWireEq:
             return False
         if current == target and state and state["phase"] == "bypassed":
             return True
+        if untouched and state and state["sink"] == target:
+            # The user already controls this output: hand it back exactly as it is.
+            return (current == target or self._set_default_confirmed(target)) and self._persist_route_state(
+                target, state["volume"], "bypassed", state["muted"], state["physical_volumes"], state["physical_muted"],
+            )
         prepared = state is not None and state.get("phase") == "prepared"
         volume = (
             state["volume"]
@@ -1183,7 +1196,9 @@ class PipeWireEq:
         if state and state["sink"] == target and (
             state["phase"] == "active" or (prepared and filter_loaded)
         ):
-            return self._persist_route_state(target, volume, "bypassed", muted, [volume], muted)
+            if not self._persist_route_state(target, volume, "bypassed", muted, [volume], muted):
+                self._unsaved_bypass = target
+                return False
         return True
 
     def _pin_downstream(self, downstream, balance):
@@ -1331,12 +1346,15 @@ class PipeWireEq:
         downstream,
         *,
         bypass=False,
-        resuming=False,
+        filter_loaded=False,
+        untouched=False,
         **details,
     ):
         self._defer_retry(request, recovery)
         if bypass:
-            details["bypass_confirmed"] = self._bypass_eq_default(downstream, filter_loaded=resuming or recovery == "link")
+            details["bypass_confirmed"] = self._bypass_eq_default(
+                downstream, filter_loaded=filter_loaded or recovery == "link", untouched=untouched,
+            )
         self._record_apply(False, reason, downstream=downstream, **details)
         return False
 
@@ -1478,20 +1496,21 @@ class PipeWireEq:
                 state = self._route_state()
         applied = (list(gains), bass, loudness)
         request = (tuple(gains), bass, bool(loudness), downstream)
-        bypassed = bool(state and state["phase"] == "bypassed" and state["sink"] == current_default == downstream)
+        # The EQ can be picked as output by hand while bypassed; the downstream still holds the user's level.
+        bypassed = bool(state and (
+            state["sink"] == downstream and state["phase"] == "bypassed" and current_default in (downstream, self._label)
+            or self._unsaved_bypass == current_default == downstream
+        ))
+        filter_loaded = bypassed or bool(state and state["phase"] == "active")
         if self._retry_blocked(request, downstream):
             return False
         # During bypass the user controls the downstream, not our inactive EQ.
         if bypassed:
-            volumes = self._sink_volume_pcts(downstream)
-            muted = self._sink_muted(downstream)
-            volumes = self._bypass_levels(downstream, volumes)
             # Stay bypassed until activation: a failure before it leaves the user in control.
-            if not volumes or muted is None or not self._persist_route_state(
-                downstream, self._channel_reference(downstream, volumes)[1], "bypassed", muted, volumes, muted,
-            ):
+            if not self._snapshot_bypass(downstream):
                 self._record_apply(False, "bypass_snapshot_failed", downstream=downstream)
                 return False
+            self._unsaved_bypass = None
             state = self._route_state()
         unchanged = (
             self._orig_default is not None
@@ -1677,7 +1696,8 @@ class PipeWireEq:
                         "service_restart_failed",
                         downstream,
                         bypass=True,
-                        resuming=bypassed,
+                        filter_loaded=filter_loaded,
+                        untouched=bypassed,
                     )
                 service_restarted = True
                 self._configured_request = request
@@ -1688,6 +1708,7 @@ class PipeWireEq:
                     "target_link_not_confirmed",
                     downstream,
                     bypass=True,
+                    untouched=bypassed,
                     **({"rebind": True} if rebind else {}),
                 )
         state = self._route_state()
@@ -1727,6 +1748,10 @@ class PipeWireEq:
                         downstream,
                     )
                 state = self._route_state()
+        if bypassed and service_restarted and self._snapshot_bypass(downstream):
+            state = self._route_state()
+        # A previous attempt stopped here with the EQ at its provisional level.
+        interrupted = bool(state and state["phase"] == "prepared" and state["sink"] == downstream)
         activation_volume = None
         activation_mute = None
         commit_eq_volume = False
@@ -1738,7 +1763,7 @@ class PipeWireEq:
                 and self._active_downstream != downstream
             )
         )
-        if first or default_handoff or route_handoff or service_restarted:
+        if first or default_handoff or route_handoff or service_restarted or bypassed or interrupted:
             _pending, pending_volume = self._pending_first_enable(downstream)
             state = self._route_state()
             already_default = current_default == self._label
@@ -1760,7 +1785,7 @@ class PipeWireEq:
                 )
             else:
                 same_route_recovery = (
-                    (service_restarted or bypassed)
+                    (service_restarted or bypassed or interrupted)
                     and state is not None
                     and state["sink"] == downstream
                 )
@@ -1814,7 +1839,7 @@ class PipeWireEq:
                     "route_state_write_failed",
                     downstream,
                 )
-            commit_eq_volume = first or default_handoff or service_restarted
+            commit_eq_volume = first or default_handoff or service_restarted or bypassed or interrupted
             if default_handoff:
                 if not self._set_sink_volume_confirmed(self._label, "100%"):
                     return self._fail_activation(
@@ -1834,7 +1859,8 @@ class PipeWireEq:
                 default_failure.get("reason", "default_sink_not_confirmed"),
                 downstream,
                 bypass=True,
-                resuming=bypassed,
+                filter_loaded=filter_loaded,
+                untouched=bypassed,
                 current=default_failure.get("current"),
             )
         current_downstream = self._downstream_sink()
@@ -2001,6 +2027,7 @@ class PipeWireEq:
         self._configured_default_seen = None
         self._configured_request = None
         self._cleanup_pending = False
+        self._unsaved_bypass = None
         self._last_applied = None
         self._user_vol = None
         self._downstream_volumes = {}
@@ -2257,6 +2284,15 @@ class PipeWireEq:
         retry_request = ("teardown",)
         if self._retry_blocked(retry_request, self._active_downstream):
             return False
+        if (
+            current_default == self._label and state is not None
+            and state["phase"] == "bypassed" and state["sink"] in names
+        ):
+            if not self._set_default_confirmed(state["sink"]):
+                return self._defer_failure(
+                    retry_request, "teardown", "teardown_default_not_confirmed", state["sink"],
+                )
+            current_default = state["sink"]
         transfer_volume = current_default == self._label
         downstream = None
         if transfer_volume:

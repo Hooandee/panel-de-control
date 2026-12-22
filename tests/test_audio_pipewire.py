@@ -1854,6 +1854,140 @@ def test_failed_reconnect_during_bypass_keeps_the_users_volume(tmp_path, operati
     assert fake._mutes["alsa_speaker"]
 
 
+def _active_eq(tmp_path, level="41%"):
+    fake = _FakeRunner(level)
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    now = [100.0]
+    eq._monotonic = lambda: now[0]
+    assert eq.ensure_sink([0] * 10)
+
+    def wait():
+        now[0] += 200
+    return fake, eq, wait
+
+
+def _user_level(fake, eq, left="18%", right=None, muted=False):
+    fake._volume_channels["alsa_speaker"] = (left, right or left)
+    fake._mutes["alsa_speaker"] = muted
+
+
+def _lost_readback(eq):
+    """The default switch lands, but pactl stops answering before it is confirmed."""
+    run, lost = eq._runner, []
+
+    def runner(argv, timeout=8):
+        if argv[:2] == ["pactl", "set-default-sink"]:
+            lost.append(True)
+        return "" if lost and argv == ["pactl", "get-default-sink"] else run(argv, timeout)
+    eq._runner = runner
+    return run
+
+
+@pytest.mark.parametrize("bypassed", [False, True])
+def test_interrupted_output_switch_never_adopts_the_provisional_level(tmp_path, bypassed):
+    fake, eq, wait = _active_eq(tmp_path)
+    if bypassed:
+        fake._link_target = ""
+        assert not eq.ensure_sink([0] * 10)
+        _user_level(fake, eq)
+        fake._link_target = "alsa_speaker"
+        wait()
+    fake._default = "alsa_speaker"
+    run = _lost_readback(eq)
+    assert not eq.ensure_sink([0] * 10)
+    eq._runner = run
+    wait()
+    assert eq.ensure_sink([0] * 10)
+    assert eq.eq_volume() == ("18%" if bypassed else "41%")
+
+
+@pytest.mark.parametrize("failure", ["service", "default"])
+@pytest.mark.parametrize("operation", ["retry", "teardown", "reload"])
+def test_failed_reapply_hands_the_output_back_to_the_user(tmp_path, failure, operation):
+    fake, eq, wait = _active_eq(tmp_path)
+    run, restart, gains = eq._runner, eq._restart, [1] * 10
+    if failure == "service":
+        eq._restart = lambda: False
+    else:
+        gains = [0] * 10
+        fake._default = "alsa_speaker"
+        eq._runner = lambda argv, timeout=8: (
+            "" if argv == ["pactl", "set-default-sink", eq._label] else run(argv, timeout)
+        )
+    assert not eq.ensure_sink(gains)
+    assert eq._sink_volume_pcts("alsa_speaker")[0] == "41%"
+    _user_level(fake, eq, muted=True)
+    eq._runner, eq._restart = run, restart
+    wait()
+    if operation == "reload":
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if operation == "teardown":
+        assert eq.teardown()
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+        assert fake._mutes["alsa_speaker"] is True
+    else:
+        assert eq.ensure_sink(gains)
+        assert eq.eq_volume() == "18%"
+        assert fake._mutes[eq._label] is True
+
+
+def test_failed_reconnect_keeps_the_users_stereo_balance(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    run = eq._runner
+    eq._runner = lambda argv, timeout=8: "" if argv == ["pw-link", "-l"] else run(argv, timeout)
+    assert not eq.ensure_sink([0] * 10)
+    _user_level(fake, eq, "30%", "60%")
+    wait()
+    assert not eq.ensure_sink([1] * 10)
+    assert eq._sink_volume_pcts("alsa_speaker") == ("30%", "60%")
+
+
+def test_volume_changed_while_the_filter_restarts_is_kept(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    wait()
+    restart = eq._restart
+
+    def restarting():
+        _user_level(fake, eq, "10%")
+        return restart()
+    eq._restart = restarting
+    assert eq.ensure_sink([1] * 10)
+    assert eq.eq_volume() == "10%"
+
+
+@pytest.mark.parametrize("operation", ["retry", "teardown"])
+def test_eq_picked_by_hand_during_bypass_starts_from_the_speaker_level(tmp_path, operation):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    assert not eq.ensure_sink([0] * 10)
+    _user_level(fake, eq, muted=True)
+    fake._default, fake._link_target = eq._label, "alsa_speaker"
+    wait()
+    if operation == "retry":
+        assert eq.ensure_sink([0] * 10)
+        assert eq.eq_volume() == "18%"
+        assert fake._mutes[eq._label] is True
+    else:
+        assert eq.teardown()
+        assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+        assert fake._mutes["alsa_speaker"] is True
+
+
+def test_unsaved_bypass_still_leaves_the_user_in_control(tmp_path):
+    fake, eq, wait = _active_eq(tmp_path)
+    fake._link_target = ""
+    persist = eq._persist_route_state
+    eq._persist_route_state = lambda *args, **kwargs: args[2] != "bypassed" and persist(*args, **kwargs)
+    assert not eq.ensure_sink([0] * 10)
+    eq._persist_route_state = persist
+    _user_level(fake, eq)
+    wait()
+    assert not eq.ensure_sink([0] * 10)
+    assert eq._sink_volume_pcts("alsa_speaker")[0] == "18%"
+
+
 def test_bypass_teardown_keeps_restores_for_a_disconnected_output(tmp_path):
     fake = _FakeRunner("41%")
     eq = _make_eq(tmp_path, fake, conf_exists=True)

@@ -72,6 +72,7 @@ class AmbientService:
         self._share_rule: Optional[tuple[int, str]] = None
         self._game_media_path = os.path.join(cache_dir, "game-media.json")
         self._game_media: Optional[dict[str, Any]] = None
+        self._media_unavailable: Optional[str] = None
         self._cache_dir = cache_dir
         self._cache_index_path = os.path.join(cache_dir, "index.json")
         self._home = home
@@ -624,7 +625,7 @@ class AmbientService:
         for key, lookup, arg in resources:
             timestamp = key + "_at"
             entry.setdefault(timestamp, entry.get("at", 0))
-            cached_result = key in entry and now < _media_expiry(entry, key)
+            cached_result = key in entry and entry[timestamp] <= now < _media_expiry(entry, key)
             if not cached_result:
                 try:
                     entry[key] = lookup(arg)
@@ -636,7 +637,9 @@ class AmbientService:
                 changed = True
             status = "found" if entry[key] else "missing"
             outcomes.append(f"{key}={status}{':cached' if cached_result else ''}")
-        self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
+        if changed or retry and self._media_unavailable != appid:
+            self.record_event("game_media", f"appid={appid} " + " ".join(outcomes))
+        self._media_unavailable = appid if retry else None
         with self._lock:
             # A prefetch and the foreground lookup can finish out of order.
             latest = self._game_media.get(appid)

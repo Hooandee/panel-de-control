@@ -124,6 +124,15 @@ describe("GameMediaDirector", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("does not spin when the backend answers with a refresh beyond the timer range", async () => {
+    const changed = vi.fn();
+    const director = new GameMediaDirector(async () => ({ ...MEDIA, refreshAfterMs: 60 * 86_400_000 }), changed);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 1000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    director.dispose();
+  });
+
   it("looks up the neighbours only after the selected game settles, so moving next to it needs no lookup", async () => {
     const lookup = vi.fn(async (_appid: string) => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined, () => ["2", "3"]);

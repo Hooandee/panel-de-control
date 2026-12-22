@@ -38,14 +38,21 @@ public sealed class ReportBundleTests : IDisposable
             "[Cromo] startup-movie state=inactive private\n" +
             "[Cromo] panel-glyph result=failed section=power private\n" +
             "[Cromo] panel-glyph result=failed section=private/path\n" +
-            "[Cromo] home result=recovered-private\n");
+            "[Cromo] home result=recovered-private\n" +
+            "[Cromo] main-menu result=gamescope private\n" +
+            "[Cromo] home result=zero-size private\n" +
+            "[Cromo] qam viewport=640x800 sheet=300x780 panel=640 overflow=0 dpr=150 private\n" +
+            "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(7, lines.Count);
+        Assert.Equal(10, lines.Count);
         Assert.Equal("launch", lines[2]!["event"]!.GetValue<string>());
         Assert.Equal("result=buffer-unavailable", lines[3]!["detail"]!.GetValue<string>());
         Assert.Equal("lock-screen", lines[4]!["event"]!.GetValue<string>());
         Assert.Equal("state=inactive", lines[5]!["detail"]!.GetValue<string>());
         Assert.Equal("result=failed section=power", lines[6]!["detail"]!.GetValue<string>());
+        Assert.Equal("main-menu", lines[7]!["event"]!.GetValue<string>());
+        Assert.Equal("result=zero-size", lines[8]!["detail"]!.GetValue<string>());
+        Assert.Equal("viewport=640x800 sheet=300x780 panel=640 overflow=0 dpr=150", lines[9]!["detail"]!.GetValue<string>());
         Assert.Contains("focus-failed", lines[2]!["detail"]!.GetValue<string>());
         Assert.Equal("Duo", lines[0]!["theme"]!.GetValue<string>());
         Assert.Equal("2026-12-17 15:09:11", lines[1]!["steam_time"]!.GetValue<string>());

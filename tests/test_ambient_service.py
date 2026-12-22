@@ -1,8 +1,11 @@
+import io
 import json
+import time
 import urllib.request
 
 import pytest
 
+from ambient.adapters.game_media import MediaLookupUnavailable, game_trailer
 from ambient.service import AmbientService
 
 
@@ -460,3 +463,29 @@ def test_inspect_link_reads_only_the_head_and_says_list_stream_or_unknown(tmp_pa
     assert service.diagnostics()["events"][-1]["detail"] == "inspect:OSError"
     assert service.inspect_link("https://shoutcast.test/x.m3u") == {"kind": "unknown"}
     service.close()
+
+
+def test_store_answer_without_videos_is_a_remembered_miss():
+    assert game_trailer("10", lambda *_: io.BytesIO(b'{"10":{"success":true,"data":[]}}')) is None
+
+
+def test_media_cached_under_a_future_clock_is_looked_up_again(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr("ambient.service.game_trailer", lambda appid: calls.append(appid))
+    monkeypatch.setattr("ambient.service.game_theme", lambda name: None)
+    real = time.time
+    monkeypatch.setattr("ambient.service.time.time", lambda: real() + 90 * 86_400)
+    service.game_media("10", "Game")
+    monkeypatch.setattr("ambient.service.time.time", real)
+    assert service.game_media("10", "Game")["refreshAfterMs"] <= 30 * 86_400_000
+    assert calls == ["10", "10"]
+
+
+def test_repeated_media_lookups_do_not_flood_the_report_history(service, monkeypatch):
+    def offline(_arg):
+        raise MediaLookupUnavailable
+    monkeypatch.setattr("ambient.service.game_trailer", offline)
+    monkeypatch.setattr("ambient.service.game_theme", offline)
+    for _ in range(5):
+        service.game_media("10", "Game")
+    assert sum(event["kind"] == "game_media" for event in service.diagnostics()["events"]) == 1

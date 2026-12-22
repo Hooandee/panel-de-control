@@ -141,8 +141,10 @@ public static class ReportBundleBuilder
         @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
         @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
         @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
-        @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
+        @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
         @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
+        @"(?<event>main-menu) (?<detail>result=(?:foreground|gamescope|unknown))|" +
+        @"(?<event>qam) (?<detail>viewport=[0-9]{1,5}x[0-9]{1,5} sheet=[0-9]{1,5}x[0-9]{1,5} panel=[0-9]{1,5} overflow=[0-9]{1,5} dpr=[0-9]{1,4})|" +
         @"(?<event>startup-movie) (?<detail>state=(?:active|inactive))|" +
         @"(?<event>panel-glyph) (?<detail>result=failed section=[a-z0-9_-]{1,40}))(?=\s|""|$)",
         RegexOptions.CultureInvariant);

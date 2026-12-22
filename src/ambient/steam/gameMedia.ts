@@ -18,6 +18,8 @@ export interface GameMedia {
 }
 
 export const SETTLE_MS = 1500;
+// A longer setTimeout overflows and fires at once.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 const RETRY_MS = 60_000;
 
 export class GameMediaDirector {
@@ -55,7 +57,7 @@ export class GameMediaDirector {
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.resolve(appid, this.generation);
-    }, delay);
+    }, Math.min(delay, MAX_TIMER_MS));
   }
 
   current(): { appid: string; media: GameMedia } | null {
