@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* preserve audio levels and HUD edits, recover Home backgrounds and mod installs ([#1923](https://github.com/Hooandee/panel-de-control/issues/1923)) ([bc2bc45](https://github.com/Hooandee/panel-de-control/commit/bc2bc45a4b175c98c11b4fb1d1501477bbc0162b))
+
 ## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
 
 ### Español
