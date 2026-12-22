@@ -173,7 +173,7 @@
       "schemaVersion": 1,
       "catalogId": "hooandee-loop",
       "cssLoaderName": "Hooandee Loop",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "displayName": {
         "es": "Loop",
         "en": "Loop",
@@ -187,9 +187,9 @@
       "author": "Hooandee",
       "tags": [],
       "artifact": {
-        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.2.0/theme.zip",
-        "size": 64951,
-        "sha256": "d3081a9492ee29f0b0e727c35f8d99bd489ac591d2da37c0c45b3c3945c5d4a8"
+        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.2.1/theme.zip",
+        "size": 66214,
+        "sha256": "a7375ab06421bf3de7f058be6480daff210c0e3eb6579f459c256346af60a809"
       },
       "minimumVersions": {
         "panel": "0.106.0",
@@ -198,9 +198,9 @@
       },
       "exclusiveGroup": "launcher",
       "notes": {
-        "es": "Las portadas animadas se reproducen al seleccionarlas. Puedes ver el fondo completo, ocultar HowLongToBeat, intercambiar A y X y mostrar los detalles solo al pulsar A. Start vuelve a abrir el menú del juego. Necesitas Panel de Control 0.106.0 o posterior. En Linux con el nuevo cliente de Steam, usa Decky 4.",
-        "en": "Animated covers play when selected. You can show the full background, hide HowLongToBeat, swap A and X and reveal details only when you press A. Start opens the game menu again. Requires Panel de Control 0.106.0 or later. On Linux with the new Steam client, use Decky 4.",
-        "it": "Le copertine animate si muovono quando le selezioni. Puoi mostrare lo sfondo intero, nascondere HowLongToBeat, scambiare A e X e mostrare i dettagli solo premendo A. Start riapre il menu del gioco. Richiede Panel de Control 0.106.0 o successivo. Su Linux con il nuovo client di Steam usa Decky 4."
+        "es": "Si cambias la portada, el logo o el fondo de un juego, Loop lo muestra sin que tengas que salir de Inicio. La imagen anterior se mantiene hasta que carga la nueva. Necesitas Panel de Control 0.106.0 o posterior. En Linux con el nuevo cliente de Steam, usa Decky 4.",
+        "en": "When you change a game's cover, logo or background, Loop shows it without you having to leave Home. The previous image stays until the new one loads. Requires Panel de Control 0.106.0 or later. On Linux with the new Steam client, use Decky 4.",
+        "it": "Se cambi la copertina, il logo o lo sfondo di un gioco, Loop lo mostra senza che tu debba uscire dalla Home. L'immagine precedente resta finché non si carica quella nuova. Richiede Panel de Control 0.106.0 o successivo. Su Linux con il nuovo client di Steam usa Decky 4."
       }
     },
     {
