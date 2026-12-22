@@ -17623,6 +17623,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._stop_night_loop()
         self._stop_ps5_console_loop()
         self._audio_shutdown = True
+        close_audio = getattr(getattr(self, "_audio", None), "close", None)
+        if callable(close_audio):
+            close_audio()
         audio_task = getattr(self, "_audio_task", None)
         self._audio_task = None
         if audio_task is not None:

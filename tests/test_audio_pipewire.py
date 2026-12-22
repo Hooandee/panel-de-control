@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import stat
+import threading
 import types
 from pathlib import Path
 
@@ -4060,3 +4061,43 @@ def test_journal_only_ambiguous_release_preserves_external_values_and_reports_fa
     assert marker.exists()
     assert not any(call[:2] in (["pactl", "set-sink-volume"], ["pactl", "set-sink-mute"])
                    and call[2] == "alsa_speaker" for call in fake.calls[checkpoint:])
+
+
+def test_unload_at_any_point_of_the_first_activation_keeps_the_users_volume(tmp_path):
+    def attempt(step, folder):
+        folder.mkdir()
+        fake = _FakeRunner(downstream_vol="11%")
+        eq = _make_eq(folder, fake, conf_exists=False)
+        calls, threads = [], []
+
+        def unload():
+            close = getattr(eq, "close", None)
+            if close:
+                close()
+            eq.teardown()
+
+        def run(argv, timeout=8):
+            if threading.current_thread() is main:
+                calls.append(argv)
+                if len(calls) == step:
+                    threads.append(threading.Thread(target=unload))
+                    threads[0].start()
+                    threads[0].join(0.02)
+            return fake(argv, timeout)
+
+        main = threading.current_thread()
+        eq._runner = run
+        eq.ensure_sink([0] * 10)
+        for thread in threads:
+            thread.join()
+        restarted = _make_eq(folder, fake, conf_exists=(folder / "pdc-eq.conf").exists())
+        if not (folder / "pdc-eq.conf").exists():
+            assert fake._default == "alsa_speaker"
+            assert restarted._sink_volume_pcts("alsa_speaker")[0] == "11%", f"after unload at call {step}"
+        assert restarted.ensure_sink([0] * 10)
+        assert restarted.eq_volume() == "11%", f"after reload at call {step}"
+        return len(calls)
+
+    total = attempt(0, tmp_path / "whole")
+    for step in range(1, total + 1):
+        attempt(step, tmp_path / str(step))

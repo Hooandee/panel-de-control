@@ -12,6 +12,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 import journal
@@ -34,6 +35,7 @@ _DEFAULT_CONFIRM_HARD_CAP_S = 20.0
 _EXPECTED_SPAWN_S = 0.1
 _DEFAULT_UNREADABLE_RETRY_S = 0.25
 _DEFAULT_UNREADABLE_RETRIES = 12
+_TEARDOWN_WAIT_S = 4.0
 _RETRY_MIN_S = 15.0
 _RETRY_MAX_S = 60.0
 _RETRY_MAX_ATTEMPTS = 3
@@ -284,6 +286,10 @@ class PipeWireEq:
         self._downstream_mutes = {}
         self._pending_restores = []
         self._test_proc = None
+        # Unload tears the EQ down from its own thread while an activation may still be running.
+        self._route_lock = threading.RLock()
+        self._closing = False
+        self._activating = False
         self._sleep = time.sleep
         self._monotonic = time.monotonic
         self._retry_request = None
@@ -957,7 +963,7 @@ class PipeWireEq:
             # the budget is for waiting on PipeWire, so that overhead is not charged to it.
             # A timeout is charged beyond the spawn cost measured on answered calls.
             elapsed = self._monotonic() - started
-            return (
+            return not self._interrupted() and (
                 elapsed - spawn_overhead < _DEFAULT_CONFIRM_TIMEOUT_S
                 and elapsed < _DEFAULT_CONFIRM_HARD_CAP_S
             )
@@ -1047,6 +1053,8 @@ class PipeWireEq:
     def _target_link_confirmed(self, downstream, *, retry=False, timeout=8):
         delays = _CONFIRM_DELAYS if retry else (0,)
         for delay in delays:
+            if self._interrupted():
+                return False
             if delay:
                 self._sleep(delay)
             links = self._runner(["pw-link", "-l"], timeout=timeout)
@@ -1401,7 +1409,18 @@ class PipeWireEq:
             and self._target_link_confirmed(downstream)
         )
 
+    def _interrupted(self):
+        return self._closing and self._activating
+
+    def close(self):
+        """Stop a running activation at its next wait, so teardown can take over within the unload budget."""
+        self._closing = True
+
     def sync_state(self):
+        with self._route_lock:
+            return not self._closing and self._sync_state()
+
+    def _sync_state(self):
         state = self._route_state()
         if state is None or state["phase"] != "active":
             return False
@@ -1448,6 +1467,17 @@ class PipeWireEq:
         )
 
     def ensure_sink(self, gains, bass=0, loudness=False, balance=0):
+        with self._route_lock:
+            if self._closing:
+                self._record_apply(False, "closing")
+                return False
+            self._activating = True
+            try:
+                return self._ensure_sink(gains, bass, loudness, balance)
+            finally:
+                self._activating = False
+
+    def _ensure_sink(self, gains, bass, loudness, balance):
         if not self.is_supported():
             self._record_apply(False, "unsupported")
             return False
@@ -2037,6 +2067,18 @@ class PipeWireEq:
         self._owns_sink = False
 
     def teardown(self):
+        # Without the lock the saved route state stays in place and the next start recovers from it.
+        if not self._route_lock.acquire(timeout=_TEARDOWN_WAIT_S):
+            self._record_apply(False, "teardown_busy")
+            return False
+        activating, self._activating = self._activating, False
+        try:
+            return self._teardown()
+        finally:
+            self._activating = activating
+            self._route_lock.release()
+
+    def _teardown(self):
         self.stop_test()
         path = self._conf_path()
         had_conf = bool(path and self._entry_exists(path))
