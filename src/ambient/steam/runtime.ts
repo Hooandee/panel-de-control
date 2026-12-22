@@ -215,6 +215,8 @@ export class AmbientRuntime {
   private renderGeneration = 0;
   private mountRetries = 0;
   private hostMissing = false;
+  /** A hosting theme shows the game's art meanwhile, so nothing else asks for the late Home. */
+  private hostedTrailerWaiting = false;
   private mountRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetries = 0;
@@ -902,6 +904,7 @@ export class AmbientRuntime {
     const audio = media?.theme && this.mediaRetryAt.has(media.theme.url) ? { ...media, theme: null } : media;
     const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
     let trailerAwaitingHost = false;
+    this.hostedTrailerWaiting = false;
     if (trailer && owns && !this.mediaRetryAt.has(trailer.url)) {
       const trailerSound = !!audio && pickGameAudio(settings.background.gameAudio, { theme: !!audio.theme, trailer: true }) === "trailer";
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
@@ -956,6 +959,7 @@ export class AmbientRuntime {
     this.channel.publish({ owner: "panel", media: { url, kind }, motion, filters: { blur, dim, vignette } });
     if (hosted) {
       this.resetMountRetries();
+      this.hostedTrailerWaiting = trailerAwaitingHost;
       this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
       if (doc) applyNeutralizer(doc, []);
       doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
@@ -993,8 +997,9 @@ export class AmbientRuntime {
       this.mediaRetryAt.delete(url);
       retry = true;
     }
-    if (retry || this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)
-      || (this.mountRetryTimer !== null ? this.hostMissing && this.layer.homeHost() : this.layer.detachedTrailer)) void this.render();
+    const waiting = this.hostedTrailerWaiting || (this.mountRetryTimer !== null && this.hostMissing);
+    const mountTrailer = waiting ? this.layer.homeHost() : this.mountRetryTimer === null && this.layer.detachedTrailer;
+    if (retry || mountTrailer || this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)) void this.render();
   }
 
   /**

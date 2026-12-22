@@ -757,29 +757,59 @@ class PipeWireEq:
         key = hashlib.sha256(sink.encode()).hexdigest()[:20]
         return f"{path}.{key}.channels" if path else None
 
-    def _channel_reference(self, sink, levels):
-        # A low master rounds trims away (at zero, all channels read zero).
-        # Reuse the last curve only if the entire output still matches our write.
-        fallback = levels, _master_volume(levels)
+    def _saved_channels(self, sink, levels):
         if not levels or len(levels) <= 2 or not (path := self._channel_path(sink)):
-            return fallback
+            return None
         try:
             saved = json.loads(self._read_entry(path) or "null")
         except (ValueError, RecursionError):
-            return fallback
+            return None
         if not isinstance(saved, dict):
-            return fallback
+            return None
         curve = saved.get("levels")
         if not isinstance(curve, list) or len(curve) != len(levels):
-            return fallback
+            return None
         valid = re.compile(r"(?:[0-9]{1,2}|1[0-4][0-9]|150)%")
         if not all(isinstance(v, str) and valid.fullmatch(v) for v in curve):
-            return fallback
+            return None
+        return curve, [m for m in (saved.get("master"), saved.get("previous")) if isinstance(m, str) and valid.fullmatch(m)]
+
+    def _write_channels(self, sink, curve, master, previous):
+        path = self._channel_path(sink)
+        saved = json.dumps({"levels": curve, "master": master, "previous": previous})
+        written = bool(path and self._write_entry(path, saved))
+        if not written and journal.active:
+            journal.active.write("WARNING", "audio", "channel_reference_write_failed")
+        return written
+
+    def _channel_reference(self, sink, levels):
+        # A low master rounds trims away (at zero, all channels read zero).
+        # Reuse the last curve only if the entire output still matches our write.
         # A crash can leave either side of the volume transfer on the sink.
-        for master in (saved.get("master"), saved.get("previous")):
-            if isinstance(master, str) and valid.fullmatch(master) and _output_levels(curve, master) == tuple(levels):
-                return curve, master
-        return fallback
+        if saved := self._saved_channels(sink, levels):
+            curve, masters = saved
+            for master in masters:
+                if _output_levels(curve, master) == tuple(levels):
+                    return curve, master
+        return levels, _master_volume(levels)
+
+    def _bypass_levels(self, sink, levels):
+        # The user may have moved the master since our write. Keep the curve when
+        # the reading is the same curve at another volume, within rounding.
+        saved = self._saved_channels(sink, levels)
+        if saved:
+            curve, masters = saved
+            live = [int(v[:-1]) for v in levels]
+
+            def drift(master):
+                return [abs(int(v[:-1]) - now) for v, now in zip(_output_levels(curve, master), live)]
+
+            if any(not any(drift(master)) for master in masters):
+                return levels
+            closest = min((f"{pct}%" for pct in range(151)), key=lambda master: sum(drift(master)))
+            if max(drift(closest)) <= 1 and self._write_channels(sink, curve, closest, closest):
+                return _output_levels(curve, closest)
+        return levels
 
     def _current_layout(self, sink, levels):
         # A profile change can keep the sink name but replace its channel map.
@@ -803,10 +833,7 @@ class PipeWireEq:
         curve, previous = self._transfer_curve(sink, levels, volume)
         values = _output_levels(curve, volume)
         if len(curve) > 2:
-            path = self._channel_path(sink)
-            saved = json.dumps({"levels": curve, "master": volume, "previous": previous})
-            if (not path or not self._write_entry(path, saved)) and journal.active:
-                journal.active.write("WARNING", "audio", "channel_reference_write_failed")
+            self._write_channels(sink, curve, volume, previous)
         return self._set_sink_volume_confirmed(sink, *values)
 
     def _set_sink_volume_confirmed(self, sink, *values):
@@ -1304,11 +1331,12 @@ class PipeWireEq:
         downstream,
         *,
         bypass=False,
+        resuming=False,
         **details,
     ):
         self._defer_retry(request, recovery)
         if bypass:
-            details["bypass_confirmed"] = self._bypass_eq_default(downstream, filter_loaded=recovery == "link")
+            details["bypass_confirmed"] = self._bypass_eq_default(downstream, filter_loaded=resuming or recovery == "link")
         self._record_apply(False, reason, downstream=downstream, **details)
         return False
 
@@ -1457,8 +1485,10 @@ class PipeWireEq:
         if bypassed:
             volumes = self._sink_volume_pcts(downstream)
             muted = self._sink_muted(downstream)
+            volumes = self._bypass_levels(downstream, volumes)
+            # Stay bypassed until activation: a failure before it leaves the user in control.
             if not volumes or muted is None or not self._persist_route_state(
-                downstream, self._channel_reference(downstream, volumes)[1], "prepared", muted, volumes, muted,
+                downstream, self._channel_reference(downstream, volumes)[1], "bypassed", muted, volumes, muted,
             ):
                 self._record_apply(False, "bypass_snapshot_failed", downstream=downstream)
                 return False
@@ -1647,6 +1677,7 @@ class PipeWireEq:
                         "service_restart_failed",
                         downstream,
                         bypass=True,
+                        resuming=bypassed,
                     )
                 service_restarted = True
                 self._configured_request = request
@@ -1803,6 +1834,7 @@ class PipeWireEq:
                 default_failure.get("reason", "default_sink_not_confirmed"),
                 downstream,
                 bypass=True,
+                resuming=bypassed,
                 current=default_failure.get("current"),
             )
         current_downstream = self._downstream_sink()
@@ -2143,6 +2175,10 @@ class PipeWireEq:
         )
         if state is not None and state["phase"] == "bypassed" and not runtime_pending:
             # Nothing is pinned on this route. Never restore an old snapshot onto a user-owned sink.
+            if self._pending_restores:
+                if not self._persist_released_state(state):
+                    return self._defer_failure(("teardown_marker",), "marker", "teardown_marker_write_failed", state["sink"])
+                return self._defer_failure(("teardown",), "teardown", "teardown_pending_sink_missing", state["sink"])
             if not self._clear_first_enable_pending():
                 return self._defer_failure(("teardown_marker",), "marker", "teardown_marker_cleanup_failed", state["sink"])
             state = None

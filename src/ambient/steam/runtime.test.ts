@@ -1175,6 +1175,33 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  it("mounts a waiting trailer when a hosting theme's Home appears late without reporting a missing host", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    document.body.replaceChildren();
+    const configured = settings();
+    configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.background.onReturnHome = true;
+    configured.claims = { "hooandee-cromo": "panel" };
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
+    const channel = new AmbientThemeChannel();
+    const backgroundHealth = vi.fn();
+    const runtime = new AmbientRuntime({ ...ports(), backgroundHealth } as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      channel.claim("hooandee-cromo", { name: "Cromo", surfaces: ["home"], mode: "host" });
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(channel.getState().media?.url).toContain("292030");
+      document.body.innerHTML = '<div class="h-BasicHome"></div>';
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector("#pdc-ambient-layer iframe")).not.toBeNull();
+      expect(backgroundHealth).not.toHaveBeenCalled();
+    } finally { runtime.stop(); }
+  });
+
   it("a game resting selected on Home plays its trailer as the background, capped to a light rendition", async () => {
     // Keep the player URL observable without issuing real loopback requests in happy-dom.
     const frameUrls = new WeakMap<HTMLIFrameElement, string>();
