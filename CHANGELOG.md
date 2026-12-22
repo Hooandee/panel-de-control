@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
+
+
+### Features
+
+* **upscalers:** FSR 4 for MHGU Recomp under Proton ([#1905](https://github.com/Hooandee/panel-de-control/issues/1905)) ([e227cb2](https://github.com/Hooandee/panel-de-control/commit/e227cb24215306e09d43a37e5c686f7b9255d1ef))
+
 ## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
 
 ### Español
