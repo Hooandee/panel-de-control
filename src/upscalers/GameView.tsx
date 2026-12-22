@@ -934,7 +934,7 @@ export const GameView: FC<{
             <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy} ready={finishImport}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
           )}
-          {recomp && <MhguRecomp key={appid} game={{ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }} mod={recomp} onDetail={setDetail}
+          {recomp && <MhguRecomp key={appid} game={{ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }} mod={recomp} onDetail={(next) => { setDetail(next); void onChanged(); }}
             disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
           {!ownRecipe && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
