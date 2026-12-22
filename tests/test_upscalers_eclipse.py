@@ -588,6 +588,9 @@ def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr(eclipse.user_deps, "supports_rar", lambda tool: False)
         assert not store.status(game)["direct"]
+        for appid in ("3634520", "2623190"):
+            other = games.Installed(appid, "", tmp_path, 4, build_id=str(eclipse.CATALOG[appid]["build"]))
+            assert not store.status(other)["direct"]
     for key, value in (("download_url", "https://github.com.invalid/test.zip"), ("sha256", ""), ("size", 0)):
         with monkeypatch.context() as patch:
             patch.setitem(recipe, key, value)

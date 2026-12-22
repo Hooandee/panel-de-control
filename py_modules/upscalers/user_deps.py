@@ -73,6 +73,10 @@ def rar_archiver() -> str | None:
     return None
 
 
+def rar_reader() -> str | None:
+    return rar_archiver() or ("bsdtar" if has_archiver("bsdtar") else None)
+
+
 def _archiver() -> str:
     """bsdtar reads every format Nexus serves, but not every distribution ships it; 7z is the fallback. Decky's
     backend can run with a minimal PATH, so the tools are looked up in the system folders too."""
@@ -154,9 +158,11 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        rar_tool = rar_archiver() if pinned and path.suffix.lower() == ".rar" else None
-        if rar_tool or _archiver() == "7z":
-            command = [rar_tool or "7z", "x", "-y", f"-o{staging}"]
+        reader = rar_reader() if pinned and path.suffix.lower() == ".rar" else _archiver()
+        if reader is None:
+            raise UserFileError("rar_unsupported")
+        if reader != "bsdtar":
+            command = [reader, "x", "-y", f"-o{staging}"]
             if pinned:
                 command += ["-spd", "--", str(path.resolve()), *members.values()]
             else:

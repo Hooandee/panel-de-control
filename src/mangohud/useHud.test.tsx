@@ -92,6 +92,18 @@ describe("useHud coordination", () => {
     expect(result.current.saveStatus).toBe("error");
   });
 
+  it("confirms a resolved conflict after an edit that was stored during it", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce({ ...state(), applyStatus: "conflict" });
+    vi.mocked(resolveHudConflict).mockResolvedValue(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    act(() => result.current.resolveConflict("use_pdc"));
+    await settle();
+    await settle();
+    expect(resolveHudConflict).toHaveBeenCalled();
+    expect(result.current.saveStatus).toBe("saved");
+  });
+
   it.each(["mismatch", "rejection"])("records a late FPS %s without marking the new edit as failed", async failure => {
     const journal = vi.fn();
     setUiEventSink(journal);

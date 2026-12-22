@@ -61,6 +61,8 @@ def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
     _without_rar(monkeypatch, {"7z"})
     with pytest.raises(user_mods.ModError, match="rar_unsupported"):
         user_mods._readable(archive)
+    with pytest.raises(user_mods.user_deps.UserFileError, match="rar_unsupported"):
+        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
 
 
 def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):

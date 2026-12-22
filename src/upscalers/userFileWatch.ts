@@ -166,7 +166,7 @@ async function tick(): Promise<void> {
       if (watch !== current || code === "busy") return;
       stop();
       const retryable = current.dependency === "eclipse" && code === "game_running" && fresh.identity && fresh.modified && fresh.size;
-      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path }, retryable ? fresh : undefined);
+      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path }, retryable ? fresh : failures.get(watchKey(current))?.download);
       return;
     }
     if (watch !== current) {

@@ -235,7 +235,7 @@ def native_dlls(destinations) -> list[str]:
 def archive_reader(path: Path) -> str:
     if path.suffix.lower() != ".rar":
         return "7z" if user_deps.has_archiver("7z") else "bsdtar"
-    reader = user_deps.rar_archiver() or ("bsdtar" if user_deps.has_archiver("bsdtar") else None)
+    reader = user_deps.rar_reader()
     if reader is None:
         raise ModError("rar_unsupported")
     return reader

@@ -1518,7 +1518,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if method == "set_eclipse" and "package_root" in upscaler_eclipse.CATALOG.get(appid, {}):
                 requested["source"] = "rar_pinned"
             else:
-                reader = await loop.run_in_executor(None, upscaler_mods.archive_reader, Path(args[1]))
+                try:
+                    reader = await loop.run_in_executor(None, upscaler_mods.archive_reader, Path(args[1]))
+                except upscaler_mods.ModError:
+                    reader = "unsupported"
                 requested["source"] = f"rar_{reader}"
         elif method == "set_ini" and len(args) > 2:
             requested = await loop.run_in_executor(None, lambda: service.diagnostic_ini_request(appid, args[1], args[2]))

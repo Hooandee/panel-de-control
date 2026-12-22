@@ -270,18 +270,20 @@ export function useHud(): HudController {
     const request = setHudConfig(model, target.scope, target.appid, target.context);
     void withHudTimeout(request)
       .then((remote) => {
-        let failed = isApplyError(remote.applyStatus);
+        let lost = false;
         const answered = answersTarget(remote, target);
         if (checkFps && answered) {
           const actual = remote.model.colors;
-          failed ||= actual.fps !== fps || actual.fpsLabel !== fpsLabel;
+          lost = actual.fps !== fps || actual.fpsLabel !== fpsLabel;
           recordUiEvent("hud", "fps_colors_readback", {
             requested_split: fps !== fpsLabel,
             returned_split: actual.fps !== actual.fpsLabel,
             apply_status: remote.applyStatus,
-          }, !failed && remote.applyStatus !== "unavailable", consent);
+          }, !lost && !isApplyError(remote.applyStatus) && remote.applyStatus !== "unavailable", consent);
         }
-        saveFailedRef.current = failed;
+        const failed = lost || isApplyError(remote.applyStatus);
+        // Resolving a conflict replaces its apply status, but not an edit that was never stored.
+        saveFailedRef.current = lost;
         if (!mounted.current || revision !== revisionRef.current) return;
         accept(remote);
         setSaveStatus(failed ? "error" : answered ? "saved" : "idle");

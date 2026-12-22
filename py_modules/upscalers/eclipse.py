@@ -62,6 +62,8 @@ def _direct_asset(game, recipe):
         return None
     if recipe.get("requires_7zip") and not user_deps.rar_archiver():
         return None
+    if url.endswith(".rar") and not user_deps.rar_reader():
+        return None
     return Asset("eclipse-" + game.appid, url.rsplit("/", 1)[1], recipe["sha256"], size, (url,))
 
 
