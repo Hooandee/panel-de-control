@@ -2,15 +2,71 @@
 
 ## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
 
+### Español
 
-### Features
+* Lossless Scaling 4 funciona ahora con lsfg-vk, igual que Lossless Scaling 3.1. Puedes pasar de uno a otro con el juego abierto, sin reiniciarlo.
+* Los juegos que ya tenías con Lossless Scaling 4 muestran Reactivar Lossless Scaling 4. Al pulsarlo conservan el multiplicador y la calidad de generación. Si usabas el modo adaptativo, se queda en su multiplicador máximo.
+* Si tu copia de Lossless Scaling aún no trae LSFG 4, el juego usa LSFG 3.1 hasta que Steam la actualice, y su página te lo dice.
+* El volumen ya no salta al 100 % si Panel de Control se reinicia o se cierra mientras se activa el ecualizador. Si lo bajas durante el cambio, se queda donde lo dejaste.
+* Grabar el sonido con el ecualizador activado ya no hace que parezca desconectado.
+* En Ambiente, si falla el tráiler suena la música del juego, y si falla la música suena el tráiler. Lo que ha fallado se vuelve a intentar más tarde sin que cambies de juego.
+* La música de Ambiente vuelve sola si su reproductor se cierra.
+* El tráiler de un juego ya no se queda en pantalla al pasar a otro que no tiene fondo.
 
-* **upscalers:** run Lossless Scaling 4 on lsfg-vk 2.1 ([#1927](https://github.com/Hooandee/panel-de-control/issues/1927)) ([559ccde](https://github.com/Hooandee/panel-de-control/commit/559ccdec7c23e0b709ed7a529360c633b5847e44))
+### English
 
+* Lossless Scaling 4 now runs on lsfg-vk, just like Lossless Scaling 3.1. You can switch between them with the game open, without restarting it.
+* Games you already had on Lossless Scaling 4 show Turn Lossless Scaling 4 back on. Select it and they keep their multiplier and generation quality. If you used adaptive mode, the game stays on its maximum multiplier.
+* If your copy of Lossless Scaling doesn't have LSFG 4 yet, the game uses LSFG 3.1 until Steam updates it, and its page tells you.
+* The volume no longer jumps to 100% if Panel de Control restarts or closes while the equalizer is turning on. If you lower it during the change, it stays where you left it.
+* Recording sound with the equalizer on no longer makes it look disconnected.
+* In Ambient, you hear the game music if the trailer fails, and the trailer if the music fails. Whatever failed is tried again later without you changing games.
+* Ambient music comes back on its own if its player closes.
+* A game's trailer no longer stays on screen when you move to another game that has no background.
 
-### Bug Fixes
+### Italiano
 
-* recover game media and misdirected audio routes, report launch focus ([#1900](https://github.com/Hooandee/panel-de-control/issues/1900)) ([668c4ef](https://github.com/Hooandee/panel-de-control/commit/668c4efc970bd58512e8ffc5d443bf9181bb2f1f))
+* Lossless Scaling 4 ora funziona con lsfg-vk, proprio come Lossless Scaling 3.1. Puoi passare dall’uno all’altro con il gioco aperto, senza riavviarlo.
+* I giochi che avevi già con Lossless Scaling 4 mostrano Riattiva Lossless Scaling 4. Premendolo mantengono il moltiplicatore e la qualità di generazione. Se usavi la modalità adattiva, il gioco resta sul moltiplicatore massimo.
+* Se la tua copia di Lossless Scaling non ha ancora LSFG 4, il gioco usa LSFG 3.1 finché Steam non la aggiorna, e la sua pagina te lo dice.
+* Il volume non salta più al 100% se Panel de Control si riavvia o si chiude mentre l’equalizzatore si attiva. Se lo abbassi durante il cambio, resta dove l’hai lasciato.
+* Registrare l’audio con l’equalizzatore attivo non lo fa più sembrare scollegato.
+* In Atmosfera, se il trailer non funziona senti la musica del gioco, e se non funziona la musica senti il trailer. Ciò che non ha funzionato viene ritentato più tardi senza cambiare gioco.
+* La musica di Atmosfera riparte da sola se il suo lettore si chiude.
+* Il trailer di un gioco non resta più sullo schermo quando passi a un altro che non ha uno sfondo.
+
+### Deutsch
+
+* Lossless Scaling 4 läuft jetzt mit lsfg-vk, genau wie Lossless Scaling 3.1. Du kannst bei laufendem Spiel zwischen beiden wechseln, ohne es neu zu starten.
+* Spiele, die du schon mit Lossless Scaling 4 genutzt hast, zeigen Lossless Scaling 4 wieder aktivieren. Wenn du darauf drückst, behalten sie Multiplikator und Generierungsqualität. Falls du den adaptiven Modus genutzt hast, bleibt das Spiel beim höchsten Multiplikator.
+* Wenn deine Version von Lossless Scaling noch kein LSFG 4 hat, nutzt das Spiel LSFG 3.1, bis Steam sie aktualisiert. Das steht dann auf der Seite des Spiels.
+* Die Lautstärke springt nicht mehr auf 100 %, wenn Panel de Control neu startet oder geschlossen wird, während sich der Equalizer einschaltet. Wenn du sie dabei leiser stellst, bleibt sie so.
+* Wenn du bei aktivem Equalizer Ton aufnimmst, wirkt er nicht mehr wie getrennt.
+* In Ambiente hörst du die Musik des Spiels, wenn der Trailer ausfällt, und den Trailer, wenn die Musik ausfällt. Was ausgefallen ist, wird später erneut versucht, ohne dass du das Spiel wechselst.
+* Die Musik von Ambiente kommt von selbst zurück, wenn ihr Player geschlossen wird.
+* Der Trailer eines Spiels bleibt nicht mehr auf dem Bildschirm, wenn du zu einem Spiel ohne Hintergrund wechselst.
+
+### Português (Brasil)
+
+* O Lossless Scaling 4 agora funciona com o lsfg-vk, assim como o Lossless Scaling 3.1. Você pode passar de um para o outro com o jogo aberto, sem reiniciar.
+* Os jogos que você já tinha com o Lossless Scaling 4 mostram Reativar Lossless Scaling 4. Ao apertar, eles mantêm o multiplicador e a qualidade da geração. Se você usava o modo adaptativo, o jogo fica no multiplicador máximo.
+* Se a sua cópia do Lossless Scaling ainda não tem o LSFG 4, o jogo usa o LSFG 3.1 até a Steam atualizá-la, e a página do jogo avisa.
+* O volume não pula mais para 100% se o Panel de Control reiniciar ou fechar enquanto o equalizador é ativado. Se você abaixar o volume durante a mudança, ele fica onde você deixou.
+* Gravar o som com o equalizador ligado não faz mais ele parecer desconectado.
+* No Ambiente, se o trailer falhar toca a música do jogo, e se a música falhar toca o som do trailer. O que falhou é tentado de novo mais tarde sem você trocar de jogo.
+* A música do Ambiente volta sozinha se o player dela fechar.
+* O trailer de um jogo não fica mais na tela quando você passa para outro que não tem fundo.
+
+### Français
+
+* Lossless Scaling 4 fonctionne maintenant avec lsfg-vk, comme Lossless Scaling 3.1. Tu peux passer de l’un à l’autre avec le jeu ouvert, sans le redémarrer.
+* Les jeux que tu avais déjà avec Lossless Scaling 4 affichent Réactiver Lossless Scaling 4. En appuyant dessus, ils gardent leur multiplicateur et leur qualité de génération. Si tu utilisais le mode adaptatif, le jeu reste sur son multiplicateur maximal.
+* Si ta copie de Lossless Scaling n’a pas encore LSFG 4, le jeu utilise LSFG 3.1 jusqu’à ce que Steam la mette à jour, et sa page te l’indique.
+* Le volume ne saute plus à 100 % si Panel de Control redémarre ou se ferme pendant l’activation de l’égaliseur. Si tu le baisses pendant le changement, il reste où tu l’as laissé.
+* Enregistrer le son avec l’égaliseur activé ne le fait plus paraître déconnecté.
+* Dans Ambiance, si la bande-annonce échoue tu entends la musique du jeu, et si la musique échoue tu entends la bande-annonce. Ce qui a échoué est relancé plus tard sans que tu changes de jeu.
+* La musique d’Ambiance revient toute seule si son lecteur se ferme.
+* La bande-annonce d’un jeu ne reste plus à l’écran quand tu passes à un autre qui n’a pas de fond.
 
 ## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
 
