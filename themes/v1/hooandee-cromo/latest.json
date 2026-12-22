@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogId": "hooandee-cromo",
   "cssLoaderName": "Hooandee Cromo",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "displayName": {
     "es": "Cromo",
     "en": "Cromo",
@@ -16,9 +16,9 @@
   "author": "Hooandee",
   "tags": [],
   "artifact": {
-    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-cromo/0.3.0/theme.zip",
-    "size": 244521,
-    "sha256": "8eadf77a65d00e6ccc105a3e4bd9ecf74aa32b7b3f3d2aad48118c6135275546"
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-cromo/0.3.1/theme.zip",
+    "size": 250668,
+    "sha256": "2ff711fff4cdbccb54cef3f938807d6cd8ab899cd978a6fb4db15a23dfb01661"
   },
   "minimumVersions": {
     "panel": "0.115.0",
@@ -27,8 +27,8 @@
   },
   "exclusiveGroup": "launcher",
   "notes": {
-    "es": "En Inicio puedes ver hasta siete portadas verticales. Elige la portada y el fondo de cada juego, consulta la duración de la historia y la valoración de ProtonDB y decide qué datos aparecen en la ficha. También puedes usar Cromo solo en las secciones que quieras y pausar el juego al abrir los menús.",
-    "en": "Home can now show up to seven portrait covers. Pick a cover and background for each game, check the main story length and ProtonDB rating, and choose what appears on the game page. You can also use Cromo only in the sections you want and pause games when opening menus.",
-    "it": "Nella Home puoi vedere fino a sette copertine verticali. Scegli la copertina e lo sfondo di ogni gioco, consulta la durata della storia principale e la valutazione di ProtonDB e decidi quali dati mostrare nella scheda. Puoi anche usare Cromo solo nelle sezioni che preferisci e mettere in pausa i giochi quando apri i menu."
+    "es": "Instalados ya no muestra accesos que solo están en otro equipo. Al salir de un juego desde su ficha, Cromo pide confirmación y deja el foco en Jugar. Los juegos recién instalados se pueden abrir aunque Steam siga mostrando Finalizando. Inicio prepara menos imágenes al recorrer los juegos. El porcentaje de una descarga ya no se queda parado en una cifra anterior. El teclado ya no tapa el chat del menú rápido, que además cabe entero cuando Steam lo abre más estrecho. El vídeo de arranque de Steam ya no se corta. El reloj del dock sigue el formato de Steam. En Linux se corrigen las opciones invisibles del menú de Steam, el fondo negro de los avisos en Inicio y Biblioteca y los avisos que no respondían al pulsarlos.",
+    "en": "Installed no longer shows shortcuts that are only on another PC. Cromo asks before quitting a game from its page and moves the focus back to Play. Newly installed games can be opened even if Steam still shows Finalizing. Home prepares fewer images as you browse. A download no longer stays stuck on an earlier percentage. The keyboard no longer covers the chat in the quick access menu, which also fits when Steam opens it narrower. Steam’s startup movie is no longer cut off. The dock clock follows Steam’s time format. On Linux, Steam menu options are visible again, notifications no longer have a black background on Home and in Library, and they respond when you select them.",
+    "it": "La scheda Installati non mostra più i collegamenti presenti solo su un altro PC. Cromo chiede conferma prima di chiudere un gioco dalla sua scheda e riporta la selezione su Gioca. I giochi appena installati si possono aprire anche se Steam mostra ancora Finalizzazione. La Home prepara meno immagini mentre scorri i giochi. La percentuale di un download non resta più ferma su un valore precedente. La tastiera non copre più la chat del menu rapido, che ora entra per intero anche quando Steam lo apre più stretto. Il video di avvio di Steam non viene più interrotto. L’orologio del dock segue il formato di Steam. Su Linux le voci del menu di Steam sono di nuovo visibili, le notifiche nella Home e nella Libreria non hanno più lo sfondo nero e rispondono quando le selezioni."
   }
 }
