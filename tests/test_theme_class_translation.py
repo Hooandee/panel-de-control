@@ -44,7 +44,7 @@ def test_install_translates_the_theme_and_keeps_the_original_outside_the_theme_d
     themes = tmp_path / "themes"
     result = _prepare_theme_archive(archive, descriptor, themes)
 
-    assert (themes / THEME_NAME / "tokens.css").read_text() == ":is(.AAA,.bbbbbbbbbbb-) { a: b }\n"
+    assert (themes / THEME_NAME / "tokens.css").read_text() == ".AAA ,.bbbbbbbbbbb- { a: b }\n"
     _commit_theme_install(result["transaction"], themes)
     store = translation.store_root(_receipts(themes))
     assert (store / THEME_NAME / "tokens.css").read_text() == ".AAA { a: b }\n"
@@ -82,7 +82,7 @@ def test_map_change_retranslates_from_the_pristine_copy(tmp_path, maps):
     maps({"AAA": "zzzzzzzzzzz-"})
     assert translation.retranslate_installed(themes, receipts) == [THEME_NAME]
     css = (themes / THEME_NAME / "tokens.css").read_text()
-    assert css == ":is(.AAA,.zzzzzzzzzzz-) { a: b }\n"
+    assert css == ".AAA ,.zzzzzzzzzzz- { a: b }\n"
     assert "bbbbbbbbbbb-" not in css
 
     assert translation.pending_reload(receipts) == [THEME_NAME]
@@ -103,7 +103,7 @@ def test_untranslated_install_without_pristine_is_seeded_but_translated_output_i
     (other / "x.css").write_text(".AAA { a: b }\n", encoding="utf-8")
 
     assert translation.retranslate_installed(themes, receipts) == [THEME_NAME]
-    assert (plain / "tokens.css").read_text() == ":is(.AAA,.bbbbbbbbbbb-) { a: b }\n"
+    assert (plain / "tokens.css").read_text() == ".AAA ,.bbbbbbbbbbb- { a: b }\n"
     assert (other / "x.css").read_text() == ".AAA { a: b }\n"
 
     store = translation.store_root(_receipts(themes))
@@ -111,7 +111,7 @@ def test_untranslated_install_without_pristine_is_seeded_but_translated_output_i
         stale.unlink()
     maps({"AAA": "zzzzzzzzzzz-"})
     assert translation.retranslate_installed(themes, receipts) == []
-    assert (plain / "tokens.css").read_text() == ":is(.AAA,.bbbbbbbbbbb-) { a: b }\n"
+    assert (plain / "tokens.css").read_text() == ".AAA ,.bbbbbbbbbbb- { a: b }\n"
 
 
 def test_pristine_of_a_removed_theme_is_cleaned_up(tmp_path, maps):
