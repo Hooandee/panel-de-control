@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
+
+### Español
+
+* MHGU Recomp, la versión para PC de Monster Hunter Generations Ultimate, ya puede usar FSR 4.1.2 en lugar de FSR 3.1 si tu gráfica es compatible. Entra en Escaladores, abre el juego, elige la calidad y actívalo. Necesitas la versión de Windows del recomp.
+* Desde la ficha de MHGU Recomp puedes instalar el Pack HD de PixelCover, con texturas e interfaz en alta resolución y los botones de Xbox. Se abre la página del autor para que lo descargues y, cuando termina, se instala solo. También puedes quitarlo desde ahí.
+
+### English
+
+* MHGU Recomp, the PC version of Monster Hunter Generations Ultimate, can now use FSR 4.1.2 instead of FSR 3.1 if your graphics card supports it. Go to Upscalers, open the game, pick the quality and turn it on. You need the Windows version of the recomp.
+* You can install PixelCover's HD Pack from the MHGU Recomp page, with high resolution textures and interface and Xbox buttons. The author's page opens so you can download it, and once it finishes it installs on its own. You can remove it from there too.
+
+### Italiano
+
+* MHGU Recomp, la versione PC di Monster Hunter Generations Ultimate, ora può usare FSR 4.1.2 al posto di FSR 3.1 se la tua scheda grafica è compatibile. Vai in Upscaler, apri il gioco, scegli la qualità e attivalo. Ti serve la versione Windows del recomp.
+* Dalla scheda di MHGU Recomp puoi installare il Pack HD di PixelCover, con texture e interfaccia in alta risoluzione e i pulsanti Xbox. Si apre la pagina dell’autore per scaricarlo e, quando il download finisce, si installa da solo. Da lì puoi anche rimuoverlo.
+
+### Deutsch
+
+* MHGU Recomp, die PC-Version von Monster Hunter Generations Ultimate, kann jetzt FSR 4.1.2 statt FSR 3.1 nutzen, wenn deine Grafikkarte es unterstützt. Geh zu Upscaler, öffne das Spiel, wähle die Qualität und schalte es ein. Du brauchst die Windows-Version des Recomps.
+* Auf der Seite von MHGU Recomp kannst du das HD-Pack von PixelCover installieren, mit hochauflösenden Texturen, hochauflösender Oberfläche und Xbox-Tasten. Die Seite des Autors öffnet sich, damit du es herunterladen kannst. Danach wird es von selbst installiert. Du kannst es dort auch wieder entfernen.
+
+### Português (Brasil)
+
+* O MHGU Recomp, a versão para PC de Monster Hunter Generations Ultimate, agora pode usar o FSR 4.1.2 no lugar do FSR 3.1 se a sua placa de vídeo for compatível. Entre em Upscalers, abra o jogo, escolha a qualidade e ative. Você precisa da versão para Windows do recomp.
+* Na página do MHGU Recomp você pode instalar o Pack HD do PixelCover, com texturas e interface em alta resolução e os botões do Xbox. A página do autor abre para você baixar e, quando o download termina, ele se instala sozinho. Você também pode remover por ali.
+
+### Français
+
+* MHGU Recomp, la version PC de Monster Hunter Generations Ultimate, peut maintenant utiliser FSR 4.1.2 à la place de FSR 3.1 si ta carte graphique est compatible. Va dans Upscalers, ouvre le jeu, choisis la qualité et active-le. Il te faut la version Windows du recomp.
+* Depuis la fiche de MHGU Recomp, tu peux installer le Pack HD de PixelCover, avec des textures et une interface en haute résolution et les boutons Xbox. La page de l’auteur s’ouvre pour que tu le télécharges et, une fois le téléchargement terminé, il s’installe tout seul. Tu peux aussi le retirer depuis cette fiche.
+
 ## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
 
 ### Español
