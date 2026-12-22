@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
+
+
+### Features
+
+* **upscalers:** run Lossless Scaling 4 on lsfg-vk 2.1 ([#1927](https://github.com/Hooandee/panel-de-control/issues/1927)) ([559ccde](https://github.com/Hooandee/panel-de-control/commit/559ccdec7c23e0b709ed7a529360c633b5847e44))
+
+
+### Bug Fixes
+
+* recover game media and misdirected audio routes, report launch focus ([#1900](https://github.com/Hooandee/panel-de-control/issues/1900)) ([668c4ef](https://github.com/Hooandee/panel-de-control/commit/668c4efc970bd58512e8ffc5d443bf9181bb2f1f))
+
 ## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
 
 ### Español
