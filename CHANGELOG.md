@@ -2,10 +2,71 @@
 
 ## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
 
+### Español
 
-### Bug Fixes
+* FSR 4 vuelve a instalarse en Monster Hunter: World. La instalación se quedaba en las dependencias y no llegaba a terminar.
+* En MangoHud puedes elegir por separado el color de la etiqueta FPS y el del número. Los HUD que ya tenías se ven igual hasta que los cambies.
+* El HUD ya no dice que un cambio está guardado cuando no se ha podido guardar.
+* Al activar o quitar el ecualizador en un equipo de sonido multicanal, cada altavoz conserva su nivel de volumen.
+* El fondo que has fijado en Ambiente aparece aunque Inicio tarde en cargar.
+* Si la descarga de Eclipse termina con el juego abierto, ciérralo y pulsa Reintentar. Ya no hace falta volver a descargarla.
+* Los mods en RAR se abren con una herramienta compatible de tu sistema. Si no hay ninguna, Panel de Control te lo dice y te recomienda buscar la versión ZIP o 7z.
+* Las tarjetas del menú principal mantienen las esquinas redondeadas al pasar de una a otra.
 
-* preserve audio levels and HUD edits, recover Home backgrounds and mod installs ([#1923](https://github.com/Hooandee/panel-de-control/issues/1923)) ([bc2bc45](https://github.com/Hooandee/panel-de-control/commit/bc2bc45a4b175c98c11b4fb1d1501477bbc0162b))
+### English
+
+* FSR 4 installs again in Monster Hunter: World. Setup used to get stuck on the dependencies and never finish.
+* In MangoHud you can pick separate colours for the FPS label and the number. The HUDs you already had look the same until you change them.
+* The HUD no longer says a change is saved when it couldn't be saved.
+* When you turn the equalizer on or off with a multichannel sound system, each speaker keeps its volume level.
+* The background you pinned in Ambient shows up even if Home takes a while to load.
+* If the Eclipse download finishes while the game is open, close the game and press Try again. You no longer need to download it again.
+* RAR mods open with a compatible tool on your system. If there isn't one, Panel de Control tells you and suggests looking for the ZIP or 7z version.
+* The cards in the main menu keep their rounded corners as you move between them.
+
+### Italiano
+
+* FSR 4 si installa di nuovo in Monster Hunter: World. L’installazione restava ferma sulle dipendenze e non finiva mai.
+* In MangoHud puoi scegliere colori diversi per l’etichetta FPS e per il numero. Gli HUD che avevi già restano uguali finché non li modifichi.
+* L’HUD non dice più che una modifica è salvata quando non è stato possibile salvarla.
+* Quando attivi o disattivi l’equalizzatore con un impianto audio multicanale, ogni altoparlante mantiene il suo volume.
+* Lo sfondo che hai fissato in Atmosfera appare anche se la Home ci mette un po’ a caricarsi.
+* Se il download di Eclipse finisce mentre il gioco è aperto, chiudi il gioco e premi Riprova. Non serve più scaricarlo di nuovo.
+* Le mod in RAR si aprono con uno strumento compatibile del tuo sistema. Se non ce n’è nessuno, Panel de Control te lo dice e ti consiglia di cercare la versione ZIP o 7z.
+* Le schede del menu principale mantengono gli angoli arrotondati quando passi da una all’altra.
+
+### Deutsch
+
+* FSR 4 lässt sich in Monster Hunter: World wieder installieren. Die Installation blieb bei den Abhängigkeiten hängen und wurde nie fertig.
+* In MangoHud kannst du die Farbe der FPS-Beschriftung und die der Zahl getrennt wählen. Deine bisherigen HUDs sehen gleich aus, bis du sie änderst.
+* Das HUD meldet eine Änderung nicht mehr als gespeichert, wenn sie nicht gespeichert werden konnte.
+* Wenn du den Equalizer bei einer Mehrkanalanlage ein- oder ausschaltest, behält jeder Lautsprecher seine Lautstärke.
+* Der Hintergrund, den du in Ambiente angeheftet hast, erscheint auch dann, wenn die Startseite länger zum Laden braucht.
+* Wenn der Download von Eclipse fertig wird, während das Spiel läuft, beende das Spiel und drücke Erneut versuchen. Du musst die Datei nicht noch einmal herunterladen.
+* RAR-Mods werden mit einem passenden Programm auf deinem System geöffnet. Gibt es keins, sagt dir Panel de Control Bescheid und empfiehlt dir die ZIP- oder 7z-Version.
+* Die Karten im Hauptmenü behalten ihre abgerundeten Ecken, wenn du zwischen ihnen wechselst.
+
+### Português (Brasil)
+
+* O FSR 4 volta a ser instalado em Monster Hunter: World. A instalação ficava parada nas dependências e não terminava.
+* No MangoHud você pode escolher cores separadas para o rótulo FPS e para o número. Os HUDs que você já tinha continuam iguais até você mudar.
+* O HUD não diz mais que uma mudança foi salva quando não foi possível salvar.
+* Ao ligar ou desligar o equalizador em um sistema de som multicanal, cada alto-falante mantém o seu volume.
+* O fundo que você fixou no Ambiente aparece mesmo que o Início demore para carregar.
+* Se o download do Eclipse terminar com o jogo aberto, feche o jogo e aperte Tentar de novo. Não é mais preciso baixar outra vez.
+* Os mods em RAR são abertos com uma ferramenta compatível do seu sistema. Se não houver nenhuma, o Panel de Control avisa e recomenda procurar a versão ZIP ou 7z.
+* Os cartões do menu principal mantêm os cantos arredondados quando você passa de um para outro.
+
+### Français
+
+* FSR 4 s’installe de nouveau dans Monster Hunter: World. L’installation restait bloquée sur les dépendances et ne se terminait jamais.
+* Dans MangoHud, tu peux choisir séparément la couleur du libellé FPS et celle du nombre. Les HUD que tu avais déjà restent identiques tant que tu ne les modifies pas.
+* Le HUD n’indique plus qu’une modification est enregistrée quand elle n’a pas pu l’être.
+* Quand tu actives ou désactives l’égaliseur avec une installation audio multicanal, chaque enceinte garde son volume.
+* Le fond que tu as épinglé dans Ambiance apparaît même si l’Accueil met du temps à charger.
+* Si le téléchargement d’Eclipse se termine pendant que le jeu est ouvert, ferme le jeu et appuie sur Réessayer. Tu n’as plus besoin de le télécharger à nouveau.
+* Les mods en RAR s’ouvrent avec un outil compatible de ton système. S’il n’y en a pas, Panel de Control te le dit et te conseille de chercher la version ZIP ou 7z.
+* Les cartes du menu principal gardent leurs coins arrondis quand tu passes de l’une à l’autre.
 
 ## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
 
