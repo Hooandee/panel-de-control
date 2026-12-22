@@ -257,14 +257,13 @@ _CROMO_LOCK = re.compile(
     r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) "
     r'(?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=\s|"|$)'
 )
-_CROMO_EVENT = re.compile(
-    r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
-    r"(?P<rest>(?<=startup-movie )state=(?:active|inactive)|"
-    r'(?<=panel-glyph )result=failed section=[a-z][a-z-]{0,30})(?=\s|"|$)'
-)
 _LOOP_MENU = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
     r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
+)
+_CROMO_STATE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
+    r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
 )
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
@@ -494,9 +493,8 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         for raw_line in text.splitlines():
             match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
                      or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
-                     or _CROMO_EVENT.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
-                     or _THEME_LINE.search(raw_line))
+                     or _CROMO_STATE.search(raw_line) or _THEME_LINE.search(raw_line))
             if not match:
                 continue
             tokens = [

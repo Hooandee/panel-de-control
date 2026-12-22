@@ -1,5 +1,155 @@
 # Changelog
 
+## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
+
+### Español
+
+* MHGU Recomp, la versión para PC de Monster Hunter Generations Ultimate, ya puede usar FSR 4.1.2 en lugar de FSR 3.1 si tu gráfica es compatible. Entra en Escaladores, abre el juego, elige la calidad y actívalo. Necesitas la versión de Windows del recomp.
+* Desde la ficha de MHGU Recomp puedes instalar el Pack HD de PixelCover, con texturas e interfaz en alta resolución y los botones de Xbox. Se abre la página del autor para que lo descargues y, cuando termina, se instala solo. También puedes quitarlo desde ahí.
+
+### English
+
+* MHGU Recomp, the PC version of Monster Hunter Generations Ultimate, can now use FSR 4.1.2 instead of FSR 3.1 if your graphics card supports it. Go to Upscalers, open the game, pick the quality and turn it on. You need the Windows version of the recomp.
+* You can install PixelCover's HD Pack from the MHGU Recomp page, with high resolution textures and interface and Xbox buttons. The author's page opens so you can download it, and once it finishes it installs on its own. You can remove it from there too.
+
+### Italiano
+
+* MHGU Recomp, la versione PC di Monster Hunter Generations Ultimate, ora può usare FSR 4.1.2 al posto di FSR 3.1 se la tua scheda grafica è compatibile. Vai in Upscaler, apri il gioco, scegli la qualità e attivalo. Ti serve la versione Windows del recomp.
+* Dalla scheda di MHGU Recomp puoi installare il Pack HD di PixelCover, con texture e interfaccia in alta risoluzione e i pulsanti Xbox. Si apre la pagina dell’autore per scaricarlo e, quando il download finisce, si installa da solo. Da lì puoi anche rimuoverlo.
+
+### Deutsch
+
+* MHGU Recomp, die PC-Version von Monster Hunter Generations Ultimate, kann jetzt FSR 4.1.2 statt FSR 3.1 nutzen, wenn deine Grafikkarte es unterstützt. Geh zu Upscaler, öffne das Spiel, wähle die Qualität und schalte es ein. Du brauchst die Windows-Version des Recomps.
+* Auf der Seite von MHGU Recomp kannst du das HD-Pack von PixelCover installieren, mit hochauflösenden Texturen, hochauflösender Oberfläche und Xbox-Tasten. Die Seite des Autors öffnet sich, damit du es herunterladen kannst. Danach wird es von selbst installiert. Du kannst es dort auch wieder entfernen.
+
+### Português (Brasil)
+
+* O MHGU Recomp, a versão para PC de Monster Hunter Generations Ultimate, agora pode usar o FSR 4.1.2 no lugar do FSR 3.1 se a sua placa de vídeo for compatível. Entre em Upscalers, abra o jogo, escolha a qualidade e ative. Você precisa da versão para Windows do recomp.
+* Na página do MHGU Recomp você pode instalar o Pack HD do PixelCover, com texturas e interface em alta resolução e os botões do Xbox. A página do autor abre para você baixar e, quando o download termina, ele se instala sozinho. Você também pode remover por ali.
+
+### Français
+
+* MHGU Recomp, la version PC de Monster Hunter Generations Ultimate, peut maintenant utiliser FSR 4.1.2 à la place de FSR 3.1 si ta carte graphique est compatible. Va dans Upscalers, ouvre le jeu, choisis la qualité et active-le. Il te faut la version Windows du recomp.
+* Depuis la fiche de MHGU Recomp, tu peux installer le Pack HD de PixelCover, avec des textures et une interface en haute résolution et les boutons Xbox. La page de l’auteur s’ouvre pour que tu le télécharges et, une fois le téléchargement terminé, il s’installe tout seul. Tu peux aussi le retirer depuis cette fiche.
+
+## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
+
+### Español
+
+* FSR 4 vuelve a instalarse en Monster Hunter: World. La instalación se quedaba en las dependencias y no llegaba a terminar.
+* En MangoHud puedes elegir por separado el color de la etiqueta FPS y el del número. Los HUD que ya tenías se ven igual hasta que los cambies.
+* El HUD ya no dice que un cambio está guardado cuando no se ha podido guardar.
+* Al activar o quitar el ecualizador en un equipo de sonido multicanal, cada altavoz conserva su nivel de volumen.
+* El fondo que has fijado en Ambiente aparece aunque Inicio tarde en cargar.
+* Si la descarga de Eclipse termina con el juego abierto, ciérralo y pulsa Reintentar. Ya no hace falta volver a descargarla.
+* Los mods en RAR se abren con una herramienta compatible de tu sistema. Si no hay ninguna, Panel de Control te lo dice y te recomienda buscar la versión ZIP o 7z.
+* Las tarjetas del menú principal mantienen las esquinas redondeadas al pasar de una a otra.
+
+### English
+
+* FSR 4 installs again in Monster Hunter: World. Setup used to get stuck on the dependencies and never finish.
+* In MangoHud you can pick separate colours for the FPS label and the number. The HUDs you already had look the same until you change them.
+* The HUD no longer says a change is saved when it couldn't be saved.
+* When you turn the equalizer on or off with a multichannel sound system, each speaker keeps its volume level.
+* The background you pinned in Ambient shows up even if Home takes a while to load.
+* If the Eclipse download finishes while the game is open, close the game and press Try again. You no longer need to download it again.
+* RAR mods open with a compatible tool on your system. If there isn't one, Panel de Control tells you and suggests looking for the ZIP or 7z version.
+* The cards in the main menu keep their rounded corners as you move between them.
+
+### Italiano
+
+* FSR 4 si installa di nuovo in Monster Hunter: World. L’installazione restava ferma sulle dipendenze e non finiva mai.
+* In MangoHud puoi scegliere colori diversi per l’etichetta FPS e per il numero. Gli HUD che avevi già restano uguali finché non li modifichi.
+* L’HUD non dice più che una modifica è salvata quando non è stato possibile salvarla.
+* Quando attivi o disattivi l’equalizzatore con un impianto audio multicanale, ogni altoparlante mantiene il suo volume.
+* Lo sfondo che hai fissato in Atmosfera appare anche se la Home ci mette un po’ a caricarsi.
+* Se il download di Eclipse finisce mentre il gioco è aperto, chiudi il gioco e premi Riprova. Non serve più scaricarlo di nuovo.
+* Le mod in RAR si aprono con uno strumento compatibile del tuo sistema. Se non ce n’è nessuno, Panel de Control te lo dice e ti consiglia di cercare la versione ZIP o 7z.
+* Le schede del menu principale mantengono gli angoli arrotondati quando passi da una all’altra.
+
+### Deutsch
+
+* FSR 4 lässt sich in Monster Hunter: World wieder installieren. Die Installation blieb bei den Abhängigkeiten hängen und wurde nie fertig.
+* In MangoHud kannst du die Farbe der FPS-Beschriftung und die der Zahl getrennt wählen. Deine bisherigen HUDs sehen gleich aus, bis du sie änderst.
+* Das HUD meldet eine Änderung nicht mehr als gespeichert, wenn sie nicht gespeichert werden konnte.
+* Wenn du den Equalizer bei einer Mehrkanalanlage ein- oder ausschaltest, behält jeder Lautsprecher seine Lautstärke.
+* Der Hintergrund, den du in Ambiente angeheftet hast, erscheint auch dann, wenn die Startseite länger zum Laden braucht.
+* Wenn der Download von Eclipse fertig wird, während das Spiel läuft, beende das Spiel und drücke Erneut versuchen. Du musst die Datei nicht noch einmal herunterladen.
+* RAR-Mods werden mit einem passenden Programm auf deinem System geöffnet. Gibt es keins, sagt dir Panel de Control Bescheid und empfiehlt dir die ZIP- oder 7z-Version.
+* Die Karten im Hauptmenü behalten ihre abgerundeten Ecken, wenn du zwischen ihnen wechselst.
+
+### Português (Brasil)
+
+* O FSR 4 volta a ser instalado em Monster Hunter: World. A instalação ficava parada nas dependências e não terminava.
+* No MangoHud você pode escolher cores separadas para o rótulo FPS e para o número. Os HUDs que você já tinha continuam iguais até você mudar.
+* O HUD não diz mais que uma mudança foi salva quando não foi possível salvar.
+* Ao ligar ou desligar o equalizador em um sistema de som multicanal, cada alto-falante mantém o seu volume.
+* O fundo que você fixou no Ambiente aparece mesmo que o Início demore para carregar.
+* Se o download do Eclipse terminar com o jogo aberto, feche o jogo e aperte Tentar de novo. Não é mais preciso baixar outra vez.
+* Os mods em RAR são abertos com uma ferramenta compatível do seu sistema. Se não houver nenhuma, o Panel de Control avisa e recomenda procurar a versão ZIP ou 7z.
+* Os cartões do menu principal mantêm os cantos arredondados quando você passa de um para outro.
+
+### Français
+
+* FSR 4 s’installe de nouveau dans Monster Hunter: World. L’installation restait bloquée sur les dépendances et ne se terminait jamais.
+* Dans MangoHud, tu peux choisir séparément la couleur du libellé FPS et celle du nombre. Les HUD que tu avais déjà restent identiques tant que tu ne les modifies pas.
+* Le HUD n’indique plus qu’une modification est enregistrée quand elle n’a pas pu l’être.
+* Quand tu actives ou désactives l’égaliseur avec une installation audio multicanal, chaque enceinte garde son volume.
+* Le fond que tu as épinglé dans Ambiance apparaît même si l’Accueil met du temps à charger.
+* Si le téléchargement d’Eclipse se termine pendant que le jeu est ouvert, ferme le jeu et appuie sur Réessayer. Tu n’as plus besoin de le télécharger à nouveau.
+* Les mods en RAR s’ouvrent avec un outil compatible de ton système. S’il n’y en a pas, Panel de Control te le dit et te conseille de chercher la version ZIP ou 7z.
+* Les cartes du menu principal gardent leurs coins arrondis quand tu passes de l’une à l’autre.
+
+## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
+
+### Español
+
+* Ya puedes generar fotogramas con Lossless Scaling 4. Funciona con Mako 5.9 y tu copia de Lossless Scaling, y aparece en la lista junto a Mako 5.9, Mako 4.6 Lossless y Lossless Scaling 3.1.
+* Steam solo instala una versión de Lossless Scaling a la vez. Al elegir una opción, Panel de Control pone la versión que necesita, espera a que se descargue y pasa a ella los juegos que usaban la otra, con su multiplicador y sus ajustes. Los juegos que ya tenías configurados no cambian hasta que elijas otra opción.
+* Si cambias la versión de Lossless Scaling desde Steam, la página del juego te lo indica y con Reactivar vuelve a quedar como estaba.
+* El HUD puede mostrar el generador con su multiplicador y los FPS base del juego.
+* La activación ya no se queda bloqueada cuando el equipo tarda en comprobar tu copia de Lossless Scaling.
+
+### English
+
+* You can now generate frames with Lossless Scaling 4. It runs through Mako 5.9 with your copy of Lossless Scaling, and it sits in the list next to Mako 5.9, Mako 4.6 Lossless and Lossless Scaling 3.1.
+* Steam only installs one version of Lossless Scaling at a time. When you pick an option, Panel de Control switches to the version it needs, waits for the download and moves the games that used the other version over to it, keeping their multiplier and settings. Games you already set up stay as they are until you pick another option.
+* If you change the Lossless Scaling version in Steam, the game page tells you and lets you turn it back on with one button.
+* The HUD can show the generator with its multiplier and the game's base FPS.
+* Turning it on no longer gets stuck when your device takes a while to check your copy of Lossless Scaling.
+
+### Italiano
+
+* Ora puoi generare fotogrammi con Lossless Scaling 4. Funziona con Mako 5.9 e la tua copia di Lossless Scaling, e lo trovi nell’elenco accanto a Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* Steam installa una sola versione di Lossless Scaling alla volta. Quando scegli un’opzione, Panel de Control imposta la versione che serve, aspetta il download e ci sposta i giochi che usavano l’altra, mantenendo moltiplicatore e impostazioni. I giochi che avevi già configurato restano come sono finché non scegli un’altra opzione.
+* Se cambi la versione di Lossless Scaling da Steam, la pagina del gioco te lo segnala e con Riattiva torna tutto com’era.
+* L’HUD può mostrare il generatore con il suo moltiplicatore e gli FPS di base del gioco.
+* L’attivazione non si blocca più quando il dispositivo impiega un po’ a controllare la tua copia di Lossless Scaling.
+
+### Deutsch
+
+* Du kannst jetzt Frames mit Lossless Scaling 4 generieren. Es läuft über Mako 5.9 mit deiner Kopie von Lossless Scaling und steht in der Liste neben Mako 5.9, Mako 4.6 Lossless und Lossless Scaling 3.1.
+* Steam installiert immer nur eine Version von Lossless Scaling. Wenn du eine Option wählst, stellt Panel de Control die passende Version ein, wartet den Download ab und stellt die Spiele, die die andere Version genutzt haben, mit Multiplikator und Einstellungen darauf um. Spiele, die du schon eingerichtet hast, bleiben unverändert, bis du eine andere Option wählst.
+* Wenn du die Version von Lossless Scaling in Steam änderst, zeigt dir die Spielseite das an, und mit einem Tipp ist alles wieder wie vorher.
+* Das HUD kann den Generator mit seinem Multiplikator und die Basis-FPS des Spiels anzeigen.
+* Das Aktivieren hängt nicht mehr, wenn dein Gerät länger braucht, um deine Kopie von Lossless Scaling zu prüfen.
+
+### Português (Brasil)
+
+* Agora você pode gerar quadros com o Lossless Scaling 4. Ele funciona com o Mako 5.9 e a sua cópia do Lossless Scaling, e aparece na lista ao lado de Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* A Steam instala só uma versão do Lossless Scaling por vez. Quando você escolhe uma opção, o Panel de Control coloca a versão necessária, espera o download e passa para ela os jogos que usavam a outra, mantendo o multiplicador e os ajustes. Os jogos que você já tinha configurado continuam iguais até você escolher outra opção.
+* Se você trocar a versão do Lossless Scaling pela Steam, a página do jogo avisa, e com Reativar tudo volta a ficar como estava.
+* O HUD pode mostrar o gerador com o multiplicador e os FPS base do jogo.
+* A ativação não trava mais quando o aparelho demora para verificar a sua cópia do Lossless Scaling.
+
+### Français
+
+* Tu peux maintenant générer des images avec Lossless Scaling 4. Il passe par Mako 5.9 avec ta copie de Lossless Scaling, et il apparaît dans la liste à côté de Mako 5.9, Mako 4.6 Lossless et Lossless Scaling 3.1.
+* Steam n’installe qu’une version de Lossless Scaling à la fois. Quand tu choisis une option, Panel de Control installe la version nécessaire, attend la fin du téléchargement et y bascule les jeux qui utilisaient l’autre, en gardant leur multiplicateur et leurs réglages. Les jeux que tu avais déjà configurés restent tels quels jusqu’à ce que tu choisisses une autre option.
+* Si tu changes la version de Lossless Scaling dans Steam, la page du jeu te le signale, et Réactiver remet tout comme avant.
+* Le HUD peut afficher le générateur avec son multiplicateur et les FPS de base du jeu.
+* L’activation ne reste plus bloquée quand l’appareil met du temps à vérifier ta copie de Lossless Scaling.
+
 ## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
 
 ### Español

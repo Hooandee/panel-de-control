@@ -609,6 +609,18 @@ def test_audio_transitions_reach_the_log(tmp_path, monkeypatch):
     assert any('"action":"enabled"' in line for line in transitions)
 
 
+def test_audio_misdirected_mono_link_keeps_existing_signal(tmp_path, monkeypatch):
+    fake = _FakePipeWireEq(apply_ok=False)
+    p, _ = _make_plugin(tmp_path, monkeypatch, audio=fake)
+    signals = []
+    monkeypatch.setattr(p, "_health_signal", signals.append)
+    detail = {"ok": False, "reason": "target_link_not_confirmed", "mono_bluetooth_link": True}
+    monkeypatch.setattr(fake, "apply_diagnostics", lambda: detail, raising=False)
+    asyncio.run(p.set_audio_enabled(True))
+    p._reapply_audio_sync()
+    assert signals == ["audio_eq_link_unconfirmed", "audio_eq_link_bluetooth_mono"]
+
+
 def test_audio_recovery_after_failed_applies_reaches_the_log(tmp_path, monkeypatch):
     fake = _FakePipeWireEq(apply_ok=False)
     p, _ = _make_plugin(tmp_path, monkeypatch, audio=fake)

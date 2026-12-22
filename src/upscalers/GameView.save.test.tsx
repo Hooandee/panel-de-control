@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { GameDetail, UpscalersOverview } from "./types";
 import type { GameEntry } from "../launch/steamApi";
 
@@ -80,6 +80,7 @@ import { readAppDetails } from "../launch/steamApi";
 import { GameView } from "./GameView";
 import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
+import { readInstallJobId } from "./jobRunner";
 
 const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
 const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], job: null,
@@ -89,7 +90,26 @@ const props = { game, overview, onBack: vi.fn(), onChanged: vi.fn() };
 const installed = (status = "pending") => ({ analysis: { target: "/game", inputs: { dlss: ["nvngx.dll"] }, candidates: [] }, history: [],
   recipe_info: { recommended_input: "dlss", needs: [] },
   install: { build: "fsr-4.1.1", status, options: { quality: "native", sharpness: null, fg: "off", fg_route: null } } }) as unknown as GameDetail;
-afterEach(() => { state.running = null; state.live = { ...state.live, active: false }; state.imageSaves = 0; cleanup(); releasePage(); vi.clearAllMocks(); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }); });
+afterEach(async () => {
+  cleanup();
+  // Job tracking outlives the page. Finish the mock install before the next page subscribes.
+  try {
+    if (state.job) {
+      state.job = { ...state.job, state: "done", result: { launcher: true } };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(readInstallJobId("777")).toBeUndefined();
+    }
+  } finally {
+    state.job = null;
+    vi.useRealTimers();
+    state.running = null;
+    state.live = { ...state.live, active: false };
+    state.imageSaves = 0;
+    releasePage();
+    vi.clearAllMocks();
+  }
+});
 
 it("saves quality and sharpness with one button", async () => {
   state.detail = installed();
@@ -357,18 +377,12 @@ const protonOverview = { ...overview, builds: [
   { ...build, id: "fsr-4.1.1", version: "4.1.1", engine: "optiscaler" },
   { ...build, id: "proton-fsr4", version: "4", engine: "proton" },
 ] } as unknown as UpscalersOverview;
-const forgetRequests = async () => {
-  const { readInstallJobId, clearInstallRequest } = await import("./jobRunner");
-  const id = readInstallJobId("777");
-  if (id) clearInstallRequest("777", id);
-};
 const protonInstalled = (analysis: Record<string, unknown>) => {
   const detail = installed("installed") as any;
   return { ...detail, analysis: { ...detail.analysis, anti_cheat_exempt: ["proton"], ...analysis }, install: { ...detail.install, build: "proton-fsr4", anti_cheat_accepted: false } } as unknown as GameDetail;
 };
 
 it("asks for the signed-only confirmation when a Proton install is switched to OptiScaler", async () => {
-  await forgetRequests();
   state.detail = protonInstalled({ anti_cheat: true, anti_cheat_kind: "signed_only" });
   await act(async () => { render(<GameView {...props} overview={protonOverview} />); });
   expect(screen.queryByText("up.error.anti_cheat")).toBeNull();
@@ -382,7 +396,6 @@ it("asks for the signed-only confirmation when a Proton install is switched to O
 it("never sends the EasyAntiCheat confirmation for a Proton install without showing the warning", async () => {
   const { installUpscaler } = await import("../api");
   const { markPendingReinstall } = await import("./userFileWatch");
-  await forgetRequests();
   state.detail = protonInstalled({ anti_cheat: true, anti_cheat_kind: "warn" });
   markPendingReinstall("777");
   await act(async () => { render(<GameView {...props} overview={protonOverview} />); });
@@ -393,7 +406,6 @@ it("never sends the EasyAntiCheat confirmation for a Proton install without show
 
 it("saves the native Vulkan switch through the same build installation", async () => {
   const { installUpscaler } = await import("../api");
-  await forgetRequests();
   state.advancedRows = true;
   state.detail = { ...installed(), solutions: { "fsr-4.1.1": {
     effective_api: "vulkan", api_source: "recipe", quality: { owner: "panel" }, vulkan_native_available: true,
@@ -410,7 +422,6 @@ it("saves the native Vulkan switch through the same build installation", async (
 });
 
 it("rejects ambiguous Steam options before fast frame generation configuration", async () => {
-  state.job = null;
   state.detail = installed();
   await act(async () => { render(<GameView {...props} />); });
   vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "sh -c 'PROTON_MLFG_UPGRADE=1 %command%'", compatName: "", compatDisplay: "" });

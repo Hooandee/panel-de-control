@@ -144,7 +144,7 @@ public static class ReportBundleBuilder
         @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
         @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
         @"(?<event>startup-movie) (?<detail>state=(?:active|inactive))|" +
-        @"(?<event>panel-glyph) (?<detail>result=failed section=[a-z][a-z-]{0,30}))(?=\s|""|$)",
+        @"(?<event>panel-glyph) (?<detail>result=failed section=[a-z0-9_-]{1,40}))(?=\s|""|$)",
         RegexOptions.CultureInvariant);
 
     internal static JsonObject ReadThemeLines(string steamPath)

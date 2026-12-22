@@ -36,6 +36,8 @@ portugués de Brasil y francés.
 
 ## Qué hace
 
+En el menú principal, las tarjetas conservan las esquinas redondeadas al pasar de una sección a otra.
+
 ⚡ **Potencia.** El TDP con el rango real de tu equipo, presets a tu gusto y un perfil distinto
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
 que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
@@ -62,7 +64,8 @@ permite. Si Panel activa el HDR para un juego y confirma el cambio, al salir vue
 cuando el perfil global lo pide.
 
 🎧 **Sonido.** Un ecualizador de verdad para todo el sistema, con presets, diez bandas, curvas
-separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
+separadas para altavoz y auriculares, realce de graves y nivelado de volumen. En salidas
+multicanal, conserva los niveles relativos al activar y desactivar el ecualizador.
 
 🔋 **Sistema.** Salud de la batería y límite de carga, CPU, frecuencia de la GPU, brillo y volumen
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
@@ -74,7 +77,8 @@ Panel te avisa y permite borrar la preferencia guardada.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
-capturas de Steam. Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
+capturas de Steam. En MangoHud puedes elegir por separado el color de la etiqueta «FPS» y el de la cifra.
+Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
 en **Añadir → Temperaturas**. Cada temperatura depende del sensor de tu dispositivo y se puede
 mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
@@ -98,11 +102,15 @@ Activa el mod con el juego cerrado. En Decky, Panel de Control descarga los paqu
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
+Si el 7-Zip del sistema no admite RAR5, Panel usa `bsdtar` cuando está disponible para leer los mods locales.
+Si el juego estaba abierto al terminar la descarga de Eclipse, ciérralo y pulsa **Reintentar**. Si el archivo cambió, vuelve a elegirlo.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8
 (INT8), FSR4-i8-2 (INT8 RDNA2), FSR4L-i8 (INT8 Lite) o FSR3.
 En juegos DirectX 12 compatibles con DLSS Frame Generation, puedes elegir HelixSR-FG ×2 junto a Apex ANR. Activa DLSS Frame Generation dentro del juego.
+
+En Linux x86-64 puedes elegir Mako 5.9, **Lossless Scaling 4** (el modelo LSFG 4 con Mako 5.9 y tu copia de Lossless Scaling), Mako 4.6 Lossless o Lossless Scaling 3.1. Steam solo instala una versión de Lossless Scaling a la vez: Panel pone la que necesita cada opción, espera la descarga y pasa contigo los juegos que dependían de la otra versión. Mako 5.9 usa su propio modelo y no depende de Lossless Scaling. El HUD puede mostrar el generador, su multiplicador y los FPS base del juego.
 [Notas de OptiScaler 0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 En Linux, los perfiles compatibles con un plan Vulkan ofrecen Vulkan nativo en Avanzado. Es un
 ajuste experimental que usa el controlador Vulkan disponible. Al apagarlo recuperas el puente D3D12.
@@ -119,6 +127,8 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 **Resident Evil 4 Remake en Windows**. Con el juego cerrado, selecciona el ZIP de [UpscalerBasePlugin 1.1.2](https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293) en la ficha antes de activar el escalador. Desactiva FSR 2 en el juego. Para cambiar la calidad, cierra el juego, elige el ajuste en Panel y vuelve a abrirlo.
 
 **GTA IV: The Complete Edition en Proton**. En la versión 14009960, activa DLSS-IV en Escaladores. Panel de Control instala DLSS-IV 1.3.0 y FusionFix 5.1.2 con FSR y Vulkan. No instales otra copia encima. Mantén desactivado el antialiasing de FusionFix. Mako es opcional.
+
+**MHGU Recomp en Proton**. Añade `mhgurecomp.exe` de la versión de Windows como juego no de Steam, ejecútalo con Proton y activa FSR 4.1.2 en su ficha. Panel de Control descarga el [módulo de FSR 4](https://github.com/Huss3A/mhgurecomp-fsr4-module) y le indica la GPU a FSR 4. La versión de Linux no admite FSR 4. En la misma ficha puedes instalar el Pack HD de PixelCover (texturas e interfaz HD): se abre su página, lo descargas y Panel lo pone en la carpeta `mods` del recomp sin ejecutar su instalador.
 
 **Sparking! ZERO en Proton y Windows**. En la versión 26908194, desactiva otros inyectores y descarga el [ZIP principal de DBSZ Upscaler 1.4.0](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) desde su ficha. El mod empieza con FSR 4 INT8. Para activar también la generación de frames, usa **F5 → Enable Frame Generation**.
 
@@ -174,6 +184,7 @@ Si falla el tráiler, Ambiente recupera la música disponible y vuelve a intenta
 
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
+Si Inicio tarda en cargar, Ambiente vuelve a intentar mostrar tu fondo fijado automáticamente.
 
 Además es un reproductor para todo: tu música, radios de todo el mundo en un mapa, YouTube, Twitch
 o canales de tele con listas M3U. Lo pones en cola, eliges repetir o aleatorio y te lo llevas a la

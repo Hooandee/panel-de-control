@@ -12,7 +12,7 @@ import { theme } from "../theme";
 import { BulkPanel } from "../upscalers/BulkPanel";
 import { GameView } from "../upscalers/GameView";
 import { IN_GAME_MODES, publishOverview, readCoverBadges, readInGameMode, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
-import { badgeLabel, fallbackLine } from "../upscalers/model";
+import { badgeLabel, fallbackLine, MHGU_FSR4 } from "../upscalers/model";
 import { Fold, Label, MOTION_CSS, Note, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
 import { publishSelectorContext, publishSelectorFailure } from "../upscalers/selectorContext";
 import { steamLibraryFolders } from "../upscalers/steamLibraries";
@@ -125,6 +125,7 @@ export const EscaladoresSection: FC = () => {
   }, [listShown]);
   const listed = useMemo(() => rows.filter((game) => !compat[String(game.liveAppid)]?.unavailable), [rows, compat]);
 
+
   useEffect(() => {
     if (!overview) {
       if (failed) publishSelectorFailure(selectorConsent);
@@ -198,9 +199,10 @@ export const EscaladoresSection: FC = () => {
             const engines = overview.engines?.[String(game.liveAppid)];
             const makoLabel = makoName(engines?.mako?.engine === 5 ? 5 : 4, engines?.mako?.version);
             const frameGen = engines?.mako?.fg ? `${makoLabel}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
-              : engines?.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+              : engines?.lossless ? `Lossless${engines.lossless.generation === 4 ? " 4" : ""}${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
             const fallback = install?.fallback ?? null;
-            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
+            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel
+              : overview.mhgu_recomp?.includes(String(game.liveAppid)) ? MHGU_FSR4 : null;
             const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
               <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.instanceKey} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>

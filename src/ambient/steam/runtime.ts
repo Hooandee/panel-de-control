@@ -28,6 +28,7 @@ import { MusicActivity, musicAudible } from "../core/musicActivity";
 import { applyNeutralizer, detectThirdParty, readThemeClaim } from "./themeSignals";
 
 export interface AmbientPorts {
+  backgroundHealth?: (signal: "ambient_host_missing" | "ambient_host_recovered") => void;
   gameSessions: GameSessionPort;
   power: PowerPort;
   notify: (title: string, body: string) => void;
@@ -213,7 +214,7 @@ export class AmbientRuntime {
   private stopped = false;
   private renderGeneration = 0;
   private mountRetries = 0;
-  private waitingForTrailerHost = false;
+  private hostMissing = false;
   private mountRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetries = 0;
@@ -326,6 +327,7 @@ export class AmbientRuntime {
     }));
     this.cleanups.push(subscribeSurface((surface) => {
       const returnedHome = surface === "home" && this.snapshot.surface !== "home";
+      if (surface !== this.snapshot.surface) this.resetMountRetries();
       this.patch({ surface });
       if (returnedHome && this.settings()?.background.onReturnHome) this.advanceRotation();
       this.checkSignalsWhenIdle();
@@ -889,8 +891,7 @@ export class AmbientRuntime {
       this.lastSelectedAppId = selectedAppId;
     }
     if (selectedAppId !== (this.snapshot.selectedGame?.appid ?? null)) {
-      this.waitingForTrailerHost = false;
-      this.mountRetries = 0;
+      this.resetMountRetries();
       this.patch({ selectedGame: selectedAppId ? { appid: selectedAppId, name: gameName(selectedAppId) } : null });
     }
     const wantsTrailers = settings.background.enabled && settings.background.gameTrailers;
@@ -900,8 +901,7 @@ export class AmbientRuntime {
     const media = settled && settled.appid !== this.themeSilencedFor && settings.background.gameThemes && !this.librarySession ? settled.media : null;
     const audio = media?.theme && this.mediaRetryAt.has(media.theme.url) ? { ...media, theme: null } : media;
     const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
-    const wasWaiting = this.waitingForTrailerHost;
-    this.waitingForTrailerHost = false;
+    let trailerAwaitingHost = false;
     if (trailer && owns && !this.mediaRetryAt.has(trailer.url)) {
       const trailerSound = !!audio && pickGameAudio(settings.background.gameAudio, { theme: !!audio.theme, trailer: true }) === "trailer";
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
@@ -909,14 +909,13 @@ export class AmbientRuntime {
       if (!page) this.mediaRetryAt.set(trailer.url, Date.now() + 60_000);
       if (page) {
         if (this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
-          if (wasWaiting) void rpc.recordAmbientEvent("game_media", "trailer_host_recovered").catch(() => undefined);
           this.syncGameTheme(audio, settings, true);
-          this.mountRetries = 0;
+          this.hostMounted();
           doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
           return;
         }
-        if (!wasWaiting) void rpc.recordAmbientEvent("game_media", "trailer_host_missing").catch(() => undefined);
-        this.waitingForTrailerHost = true;
+        trailerAwaitingHost = surface === "home";
+        if (trailerAwaitingHost) this.retryMount();
       }
     }
     this.syncGameTheme(audio, settings, false);
@@ -934,6 +933,7 @@ export class AmbientRuntime {
     }
     const mediaRef = choice.mediaRef ?? (hostGameArtUrl ? `steam:${selectedAppId}` : null);
     if (!owns || mediaRef === null) {
+      if (!trailerAwaitingHost) this.resetMountRetries();
       this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
       doc?.documentElement.removeAttribute("data-pdc-ambient-background");
       this.channel.publish({ owner: "theme", media: null, motion });
@@ -955,6 +955,7 @@ export class AmbientRuntime {
     const { blur = 0, dim = 0, vignette = 0 } = settings.background.filters ?? {};
     this.channel.publish({ owner: "panel", media: { url, kind }, motion, filters: { blur, dim, vignette } });
     if (hosted) {
+      this.resetMountRetries();
       this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
       if (doc) applyNeutralizer(doc, []);
       doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
@@ -976,7 +977,7 @@ export class AmbientRuntime {
     if (shown) {
       doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
       this.previousOwner = "panel";
-      this.mountRetries = 0;
+      this.hostMounted();
     } else if (surfaceAllowed) this.retryMount();
     this.patch({ currentUrl: url });
   }
@@ -993,7 +994,7 @@ export class AmbientRuntime {
       retry = true;
     }
     if (retry || this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)
-      || (this.waitingForTrailerHost ? this.layer.homeHost() : this.layer.detachedTrailer)) void this.render();
+      || (this.mountRetryTimer !== null ? this.hostMissing && this.layer.homeHost() : this.layer.detachedTrailer)) void this.render();
   }
 
   /**
@@ -1030,14 +1031,35 @@ export class AmbientRuntime {
     return `${this.videoPage}?${params.toString()}`;
   }
 
-  /** Steam renders BasicHome after the route changes; try again shortly instead of waiting a rotation. */
+  private resetMountRetries(): void {
+    if (this.mountRetryTimer !== null) clearTimeout(this.mountRetryTimer);
+    this.mountRetryTimer = null;
+    this.mountRetries = 0;
+  }
+
+  private hostMounted(): void {
+    this.resetMountRetries();
+    if (!this.hostMissing) return;
+    this.hostMissing = false;
+    this.ports.backgroundHealth?.("ambient_host_recovered");
+  }
+
+  /** Pinned backgrounds have no rotation tick to recover a late Home mount. */
   private retryMount(): void {
-    if (this.mountRetryTimer !== null || this.mountRetries >= 12) return;
+    if (this.mountRetryTimer !== null) return;
+    const slow = this.mountRetries >= 12;
+    if (slow) {
+      if (this.snapshot.surface !== "home") return;
+      if (!this.hostMissing) {
+        this.hostMissing = true;
+        this.ports.backgroundHealth?.("ambient_host_missing");
+      }
+    }
     this.mountRetries += 1;
     this.mountRetryTimer = setTimeout(() => {
       this.mountRetryTimer = null;
       void this.render();
-    }, 250);
+    }, slow ? 5000 : 250);
   }
 
   private announce(decision: ArbiterDecision): void {

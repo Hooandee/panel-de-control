@@ -4,11 +4,14 @@ import { BackgroundLayer } from "./backgroundLayer";
 import { clearSteamClassCache, steamClass } from "./steamClasses";
 import { createSteamClassBridge } from "../../themes/classTranslation/bridge";
 
-vi.mock("@decky/ui", () => ({ findModule: () => undefined }));
+const decky = vi.hoisted(() => ({ findModule: vi.fn(), findClassByName: vi.fn() }));
+vi.mock("@decky/ui", () => decky);
 
 afterEach(() => {
   vi.unstubAllGlobals();
   clearSteamClassCache();
+  decky.findModule.mockReset();
+  decky.findClassByName.mockReset();
   document.body.replaceChildren();
 });
 
@@ -31,4 +34,15 @@ it("mounts the trailer on Vite Home when the class bridge arrives after the firs
   } finally {
     layer.dispose();
   }
+});
+
+it("finds Steam Home when Decky 4 publishes its Vite CSS map after startup", () => {
+  expect(steamClass("BasicHome")).toBeNull();
+  decky.findClassByName.mockImplementation(key => key === "BasicHome" ? "Atj4xeM5i3U-" : undefined);
+  expect(steamClass("BasicHome")).toBe("Atj4xeM5i3U-");
+});
+
+it("retains the module lookup on older Steam clients", () => {
+  decky.findModule.mockReturnValue({ BasicHome: "legacy" });
+  expect(steamClass("BasicHome")).toBe("legacy");
 });

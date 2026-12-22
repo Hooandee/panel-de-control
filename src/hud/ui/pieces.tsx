@@ -50,7 +50,9 @@ function dateText(locale: string): string {
   return format.format(new Date());
 }
 
-function textOf(piece: HudPiece, value: number | null, locale: string): { text: string; unit: string } {
+function textOf(piece: HudPiece, value: number | null, locale: string, snapshot?: HudSnapshot | null): { text: string; unit: string } {
+  // The generator's name is part of the reading: "LSFG 4.0 ×2" is what tells the models apart.
+  if (piece.metric === "fg_mult" && snapshot?.framegen?.model) return { text: value !== null ? `${snapshot.framegen.model} ×${value}` : snapshot.framegen.model, unit: "" };
   if (piece.metric === "clock") return { text: clockText(locale), unit: "" };
   if (piece.metric === "date") return { text: dateText(locale), unit: "" };
   return piece.metric ? formatValue(piece.metric, value, locale) : { text: piece.text ?? "", unit: "" };
@@ -303,7 +305,7 @@ const LiveUnit: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({
   const node = useRef<HTMLSpanElement>(null);
   useLive(source, useCallback((snapshot: HudSnapshot | null) => {
     const value = valueOf(piece, snapshot);
-    if (node.current) setText(node.current, value === null ? "" : textOf(piece, value, locale).unit);
+    if (node.current) setText(node.current, value === null ? "" : textOf(piece, value, locale, snapshot).unit);
   }, [piece, locale]));
   return <span ref={node} />;
 };
@@ -332,7 +334,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const segments = piece.style.font === "seg7";
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    const raw = textOf(piece, reading, locale).text;
+    const raw = textOf(piece, reading, locale, snapshot).text;
     const text = segments ? SEGMENT_TEXT(raw) : raw;
     if (value.current) writeValue(value.current, text, TIGHT.has(piece.style.font));
     if (ghost.current) setText(ghost.current, unlit(text));
@@ -406,7 +408,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
       arc.current.setAttribute("stroke", colorFor(piece.style, reading));
       arc.current.style.visibility = reading === null ? "hidden" : "visible";
     }
-    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
+    if (value.current) setText(value.current, textOf(piece, reading, locale, snapshot).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = displayUnit(piece, source, locale);
@@ -442,7 +444,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joi
       fill.current.style.width = percent > 0 ? `max(${percent.toFixed(1)}%, 0.42em)` : "0";
       fill.current.style.background = colorFor(piece.style, reading);
     }
-    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
+    if (value.current) setText(value.current, textOf(piece, reading, locale, snapshot).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = displayUnit(piece, source, locale);
@@ -539,7 +541,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     if (snapshot && last.current && snapshot.appid !== last.current.appid) history.current = [];
     last.current = snapshot;
     if (snapshot) record(piece, snapshot, history.current);
-    if (value.current) setText(value.current, textOf(piece, valueOf(piece, snapshot), locale).text);
+    if (value.current) setText(value.current, textOf(piece, valueOf(piece, snapshot), locale, snapshot).text);
     draw();
   }, [piece, locale, draw]);
   useLive(source, apply);
@@ -580,7 +582,7 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       pointer.current.setAttribute("fill", color);
       pointer.current.style.visibility = reading === null ? "hidden" : "visible";
     }
-    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
+    if (value.current) setText(value.current, textOf(piece, reading, locale, snapshot).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = displayUnit(piece, source, locale);
@@ -621,7 +623,7 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
         if (cell) cell.style.background = index < count ? "currentColor" : "transparent";
       });
     }
-    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
+    if (value.current) setText(value.current, textOf(piece, reading, locale, snapshot).text);
     if (root.current) root.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
@@ -673,7 +675,7 @@ const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     numerals.current.forEach((node, index) => {
       if (node) node.style.visibility = Math.abs(minimum + index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
     });
-    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
+    if (value.current) setText(value.current, textOf(piece, reading, locale, snapshot).text);
     if (pointer.current) pointer.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
@@ -767,7 +769,7 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
       node.style.visibility = reading === null ? "hidden" : "visible";
     }
     if (value.current) {
-      setText(value.current, textOf(piece, reading, locale).text);
+      setText(value.current, textOf(piece, reading, locale, snapshot).text);
       value.current.style.color = reading === null ? numerals : colorFor(style, reading);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

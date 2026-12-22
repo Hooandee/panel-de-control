@@ -174,6 +174,9 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       const result = next.state !== "done" ? scalerFailure(next.error ?? "")
         : !next.result || (notice && notice.key !== "up.kept") ? "launch_failed" : "configured";
       trackProductEvent("feature_result", `${scalerFeature(request, "install_scaler")}:${result}`, consent);
+      if (next.state === "error" && (next.error === "prefix_unavailable" || next.error === "prefix_install_failed")) {
+        trackProductEvent("operation_failed", `upscalers:${next.error}`, consent);
+      }
     }
     if (timer !== undefined) globalThis.clearInterval(timer);
     tracked.delete(job.id);
@@ -293,6 +296,8 @@ function emit(update: JobUpdate) {
 }
 
 async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPlan): Promise<JobNotice> {
+  // The HD pack only writes into the recomp's mods: launch options stay as they are.
+  if (job.kind === "mhgu_hd") return null;
   const result = job.state === "done" ? job.result : job.leftover ? { overrides: [], args: [], ...job.leftover } : undefined;
   if (!result || result.launcher) return result?.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
   const appid = game.isNonSteam ? undefined : game.appid;
