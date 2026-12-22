@@ -32,3 +32,9 @@ def known_folders(home: str) -> dict[str, list[str]]:
         existing = [c for c in dict.fromkeys(candidates) if os.path.isdir(c) and os.path.realpath(c) != os.path.realpath(home)]
         result[kind] = existing[:1]
     return result
+
+
+def download_folders(home: str) -> list[str]:
+    """Where the desktop's browsers save, under the name the system's language gives it."""
+    xdg = _xdg_dirs(home)
+    return [xdg[key] for key in ("XDG_DOWNLOAD_DIR", "XDG_DESKTOP_DIR") if key in xdg]

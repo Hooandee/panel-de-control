@@ -1509,7 +1509,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         actions = {"configure", "set_identity", "set_exe", "record_added_args", "refresh_wiki", "set_ini",
-                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
+                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "set_mhgu_recomp", "remove_mhgu_hd", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
                    "adopt_foreign", "restore_foreign", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
@@ -1527,6 +1527,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             requested = await loop.run_in_executor(None, lambda: service.diagnostic_ini_request(appid, args[1], args[2]))
         elif method == "lsfg_game":
             requested["enabled"] = len(args) > 1 and args[1] is not None
+        elif method == "set_mhgu_recomp":
+            requested["quality"] = str(args[1])[:16] if len(args) > 1 and args[1] is not None else None
         elif method == "mako_game" and (len(args) <= 1 or args[1] is None):
             requested.update(enabled=False, scaling_enabled=False)
         elif method == "set_image_settings" and len(args) > 1 and isinstance(args[1], dict):
@@ -1602,7 +1604,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             transient = kind == "install" and job.get("error") in (
                 "running", "busy", "transition_recovered", "transition_pending", "download_failed", "updating",
             )
-            if not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
+            # Health signals speak of the upscaler itself; other jobs report their failure on their own card.
+            if kind in ("install", "uninstall") and not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
                 signal = {"running": "scaler_game_running", "transition_conflict": "scaler_transition_conflict"}.get(
                     job.get("error"), "scaler_install_failed" if kind == "install" else "scaler_uninstall_failed")
                 if inbox is not None:
@@ -1669,6 +1672,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if expected is not None:
             return await self._upscalers_call("set_eclipse", str(appid), path, expected)
         return await self._upscalers_call("set_eclipse", str(appid), path)
+
+    async def set_upscaler_mhgu_recomp(self, appid: str, quality: str | None) -> dict:
+        return await self._upscalers_call("set_mhgu_recomp", str(appid), quality)
+
+    async def get_upscaler_mhgu_hd_candidates(self, appid: str) -> dict:
+        return await self._upscalers_call("mhgu_hd_candidates", str(appid))
+
+    async def install_upscaler_mhgu_hd(self, appid: str, path: str) -> dict:
+        return await self._upscalers_job("mhgu_hd", str(appid), "mhgu_hd_install", str(path))
+
+    async def remove_upscaler_mhgu_hd(self, appid: str) -> dict:
+        return await self._upscalers_call("remove_mhgu_hd", str(appid))
 
     async def add_upscaler_mod(self, appid: str, path: str, password: str | None = None) -> dict:
         result = await self._upscalers_call("add_mod", str(appid), str(path), str(password) if password else None)

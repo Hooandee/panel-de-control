@@ -884,3 +884,21 @@ it.each([
     details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
   }
 });
+
+it("drops the last job's error when a card starts its own job", async () => {
+  vi.useFakeTimers();
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null } as unknown as GameDetail;
+  const pack = (id: string, over: object) => ({ id, appid: "777", kind: "mhgu_hd", state: "running", phase: "extract", done: 0, total: 0, error: null, ...over }) as unknown as UpscalerJob;
+  state.job = pack("hd-1", {});
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { trackJob(state.job as UpscalerJob, { appid: "777", liveAppid: 777, isNonSteam: true }); });
+  state.job = pack("hd-1", { state: "error", error: "mhgu_hd_space" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(screen.getByText(/up\.error\./)).toBeTruthy();
+
+  state.job = pack("hd-2", {});
+  await act(async () => { trackJob(state.job as UpscalerJob, { appid: "777", liveAppid: 777, isNonSteam: true }); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+
+  expect(screen.queryByText(/up\.error\./)).toBeNull();
+});

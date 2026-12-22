@@ -131,6 +131,8 @@ On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Mon
 
 **GTA IV: The Complete Edition on Proton**. On build 14009960, turn on DLSS-IV in Upscalers. Panel de Control installs DLSS-IV 1.3.0 and FusionFix 5.1.2 with FSR and Vulkan. Start with a clean game folder. Keep FusionFix anti-aliasing off. Mako is optional.
 
+**MHGU Recomp on Proton**. Add the Windows build's `mhgurecomp.exe` as a non-Steam game, run it with Proton and turn on FSR 4.1.2 on its page. Panel de Control downloads the [FSR 4 module](https://github.com/Huss3A/mhgurecomp-fsr4-module) and tells FSR 4 which GPU you have. The Linux build can't use FSR 4. The same page can install PixelCover's HD Pack (HD textures and UI): its page opens, you download it and Panel puts it in the recomp's `mods` folder without running its installer.
+
 **Sparking! ZERO on Proton and Windows**. On build 26908194, disable other injectors and download the [main DBSZ Upscaler 1.4.0 ZIP](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) from the game card. The mod starts with FSR 4 INT8. For optional frame generation, use **F5 → Enable Frame Generation**.
 
 For both games, Panel de Control adds the required Steam launch options and removes only its own additions when you disable the mod. For an existing installation, open the game card with the game closed.

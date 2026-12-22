@@ -296,6 +296,8 @@ function emit(update: JobUpdate) {
 }
 
 async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPlan): Promise<JobNotice> {
+  // The HD pack only writes into the recomp's mods: launch options stay as they are.
+  if (job.kind === "mhgu_hd") return null;
   const result = job.state === "done" ? job.result : job.leftover ? { overrides: [], args: [], ...job.leftover } : undefined;
   if (!result || result.launcher) return result?.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
   const appid = game.isNonSteam ? undefined : game.appid;

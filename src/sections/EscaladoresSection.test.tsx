@@ -99,6 +99,15 @@ it("names Mako and Lossless in the list instead of the game's own techniques", a
   expect(screen.queryByText("DLSS, XeSS")).toBeNull();
 });
 
+it("names FSR 4 in the list once Panel has turned it on in MHGU Recomp", async () => {
+  const api = await import("../api");
+  vi.mocked(api.getUpscalersOverview).mockResolvedValueOnce({ builds: [], installs: {}, job: null, preferred: "fsr", mhgu_recomp: ["1"] } as never);
+  vi.mocked(api.getUpscalersCompat).mockResolvedValueOnce({ "1": { inputs: ["FSR 3.1"], native: false } } as never);
+  await act(async () => { render(<EscaladoresSection />); });
+  expect(screen.getByText("FSR 4.1.2")).toBeTruthy();
+  expect(screen.queryByText("FSR 3.1")).toBeNull();
+});
+
 it("leaves out store shortcuts with no installed game behind them", async () => {
   const api = await import("../api");
   vi.mocked(api.getUpscalersCompat).mockResolvedValueOnce({
