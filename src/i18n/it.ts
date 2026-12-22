@@ -771,6 +771,7 @@ export const it: Record<string, string> = {
   "up.error.mod_unsafe": "Il file ha percorsi non validi o è troppo grande",
   "up.error.watch_expired": "Nessun file è arrivato in Download in 15 minuti. Scaricalo di nuovo o scegli il file",
   "up.error.mod_unreadable": "Impossibile leggere il file",
+  "up.error.mod_rar_unsupported": "Questo sistema non ha uno strumento per aprire gli archivi RAR. Usa la versione ZIP o 7z della mod, se esiste",
   "up.error.user_file_wrong": "Quel file non è quello che serve a questo gioco",
   "up.error.user_file_unreadable": "Non è stato possibile leggere quel file",
   "up.error.invalid_exe": "Quel file non è un .exe di questo gioco",

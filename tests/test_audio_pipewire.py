@@ -3376,6 +3376,8 @@ def test_surround_link_failure_reports_mono_bluetooth_without_address(tmp_path):
     result = eq.apply_diagnostics()
     assert result["mono_bluetooth_link"] and result["bypass_confirmed"]
     assert "headset" not in str(result)
+    eq._record_apply(False, "target_link_retry_exhausted")
+    assert eq.apply_diagnostics()["mono_bluetooth_link"]
 
 
 def test_legacy_releasing_marker_accepts_boosted_surround_readback(tmp_path):

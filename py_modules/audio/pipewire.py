@@ -1287,7 +1287,7 @@ class PipeWireEq:
     def _record_apply(self, ok, reason=None, **details):
         if not ok:
             self._active = False
-        if reason == "target_link_not_confirmed" and self._mono_bluetooth_link:
+        if reason in ("target_link_not_confirmed", "target_link_retry_exhausted") and self._mono_bluetooth_link:
             details["mono_bluetooth_link"] = True
         self._last_apply = {
             "ok": bool(ok),

@@ -771,6 +771,7 @@ export const ptBR: Record<string, string> = {
   "up.error.mod_unsafe": "Esse arquivo tem caminhos inválidos ou é grande demais",
   "up.error.watch_expired": "Nenhum arquivo chegou em Downloads em 15 minutos. Baixe de novo ou escolha o arquivo",
   "up.error.mod_unreadable": "Não foi possível ler esse arquivo",
+  "up.error.mod_rar_unsupported": "Este sistema não tem nenhuma ferramenta que abra arquivos RAR. Use a versão ZIP ou 7z do mod, se houver",
   "up.error.user_file_wrong": "Esse arquivo não é o que este jogo precisa",
   "up.error.user_file_unreadable": "Não foi possível ler esse arquivo",
   "up.error.invalid_exe": "Esse arquivo não é um .exe deste jogo",

@@ -1,6 +1,7 @@
 """Files a recipe needs that only the user can download (PureDark's plugins on Nexus): Panel finds the archive the
 user saved, checks it carries what the recipe names, keeps a copy and installs it like any other dependency."""
 
+from functools import lru_cache
 import json
 import os
 import re
@@ -53,9 +54,23 @@ def has_archiver(tool: str) -> bool:
     return bool(shutil.which(tool)) or os.path.isabs(resolve_bin(tool))
 
 
+@lru_cache(maxsize=2)
+def supports_rar(tool: str) -> bool:
+    # Some distributions ship 7-Zip without the RAR codecs.
+    info = run_archiver([tool, "i"], 5)
+    info.check_returncode()
+    return bool(re.search(rb"\bRar5\s+rar\b", info.stdout) and re.search(rb"\bD\s+40305\s+Rar5\b", info.stdout))
+
+
 def rar_archiver() -> str | None:
     # Large RAR dictionaries exceed libarchive's limit. Prefer standalone 7-Zip.
-    return next((tool for tool in ("7zz", "7z") if has_archiver(tool)), None)
+    for tool in ("7zz", "7z"):
+        try:
+            if has_archiver(tool) and supports_rar(tool):
+                return tool
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
 
 
 def _archiver() -> str:

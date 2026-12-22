@@ -1753,6 +1753,19 @@ def test_cromo_main_menu_records_only_the_foreground_decision(tmp_path):
     assert lines[0]["detail"] == "result=foreground"
 
 
+def test_cromo_records_the_startup_movie_and_failed_panel_glyphs(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] startup-movie state=active /home/deck/private\n"
+        "[Cromo] startup-movie state=private\n"
+        "[Cromo] panel-glyph result=failed section=power\n"
+        "[Cromo] panel-glyph result=failed section=/home/deck/private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [(line.get("steam_time"), line["event"], line["detail"]) for line in lines] == [
+        ("2026-12-21 22:12:02", "startup-movie", "state=active"),
+        (None, "panel-glyph", "result=failed section=power"),
+    ]
+
+
 def test_loop_menu_records_only_the_result(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "SteamUI: INFO: [Loop] game-menu result=requested appid=1790600\n"

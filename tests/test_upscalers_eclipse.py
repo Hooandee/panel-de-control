@@ -573,6 +573,7 @@ def test_direct_worker_recovers_after_interruption_bad_hash_and_cache_damage(set
 def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch):
     store = eclipse.Store(tmp_path / "state")
     monkeypatch.setattr(eclipse.user_deps, "has_archiver", lambda tool: tool == "7zz")
+    monkeypatch.setattr(eclipse.user_deps, "supports_rar", lambda tool: True)
     supported = {"12210", "2186680", "1091500", "3751260", "292030", "2358720", "3634520", "2623190"}
     for appid, recipe in eclipse.CATALOG.items():
         game = games.Installed(appid, "", tmp_path, 4, build_id=str(recipe["build"]))
@@ -583,6 +584,9 @@ def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch)
     game = games.Installed("3751260", "", tmp_path, 4, build_id=str(recipe["build"]))
     with monkeypatch.context() as patch:
         patch.setattr(eclipse.user_deps, "has_archiver", lambda tool: tool == "bsdtar")
+        assert not store.status(game)["direct"]
+    with monkeypatch.context() as patch:
+        patch.setattr(eclipse.user_deps, "supports_rar", lambda tool: False)
         assert not store.status(game)["direct"]
     for key, value in (("download_url", "https://github.com.invalid/test.zip"), ("sha256", ""), ("size", 0)):
         with monkeypatch.context() as patch:

@@ -771,6 +771,7 @@ export const fr: Record<string, string> = {
   "up.error.mod_unsafe": "Ce fichier contient des chemins non valides ou est trop volumineux",
   "up.error.watch_expired": "Aucun fichier n'est arrivé dans Téléchargements en 15 minutes. Téléchargez-le à nouveau ou choisissez le fichier",
   "up.error.mod_unreadable": "Impossible de lire ce fichier",
+  "up.error.mod_rar_unsupported": "Ce système n’a aucun outil capable d’ouvrir les archives RAR. Utilise la version ZIP ou 7z du mod si elle existe",
   "up.error.user_file_wrong": "Ce fichier n'est pas celui dont ce jeu a besoin",
   "up.error.user_file_unreadable": "Impossible de lire ce fichier",
   "up.error.invalid_exe": "Ce fichier n'est pas un .exe de ce jeu",

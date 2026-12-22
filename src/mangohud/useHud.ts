@@ -114,6 +114,10 @@ export interface HudController {
   resolveConflict: (action: "keep_external" | "use_pdc") => void;
 }
 
+// The backend ignores an edit whose game changed meanwhile and answers with the profile now active.
+const answersTarget = (remote: HudState, target: HudTarget) =>
+  remote.appid === target.context && remote.followsGlobal === (target.scope === "global");
+
 const isApplyError = (status: HudState["applyStatus"]) =>
   status === "failed" || status === "conflict" || status === "ambiguous";
 
@@ -131,6 +135,7 @@ export function useHud(): HudController {
   const pendingRef = useRef(0);
   const revisionRef = useRef(0);
   const persistingRef = useRef(false);
+  const saveFailedRef = useRef(false);
   const queuedPersistRef = useRef<
     { model: HudModel; revision: number; target: HudTarget } | null
   >(null);
@@ -266,8 +271,8 @@ export function useHud(): HudController {
     void withHudTimeout(request)
       .then((remote) => {
         let failed = isApplyError(remote.applyStatus);
-        // A late save can return the newly active profile instead of the edited one.
-        if (checkFps && remote.appid === target.context && remote.followsGlobal === (target.scope === "global")) {
+        const answered = answersTarget(remote, target);
+        if (checkFps && answered) {
           const actual = remote.model.colors;
           failed ||= actual.fps !== fps || actual.fpsLabel !== fpsLabel;
           recordUiEvent("hud", "fps_colors_readback", {
@@ -276,12 +281,14 @@ export function useHud(): HudController {
             apply_status: remote.applyStatus,
           }, !failed && remote.applyStatus !== "unavailable", consent);
         }
+        saveFailedRef.current = failed;
         if (!mounted.current || revision !== revisionRef.current) return;
         accept(remote);
-        setSaveStatus(failed ? "error" : "saved");
+        setSaveStatus(failed ? "error" : answered ? "saved" : "idle");
         if (!failed) scheduleSaveFeedbackReset();
       })
       .catch((error) => {
+        saveFailedRef.current = true;
         if (checkFps) {
           recordUiEvent("hud", "fps_colors_readback", {
             requested_split: fps !== fpsLabel,
@@ -510,8 +517,10 @@ export function useHud(): HudController {
     const hadUnsavedModel = dirtyRef.current;
     clearDebounce();
     dirtyRef.current = false;
-    const revision = revisionRef.current + 1;
-    revisionRef.current = revision;
+    // Like reload, this waits for the latest save and must not hide its failure.
+    const saving = persistingRef.current || hadUnsavedModel;
+    if (!persistingRef.current) revisionRef.current += 1;
+    const revision = revisionRef.current;
     if (hadUnsavedModel) persist(latest, revision, dirtyTargetRef.current);
     clearSaveFeedback();
     setSaveStatus("saving");
@@ -521,8 +530,9 @@ export function useHud(): HudController {
       revision,
       (remote) => {
         accept(remote);
-        setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
-        if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
+        const failed = isApplyError(remote.applyStatus) || (saving && saveFailedRef.current);
+        setSaveStatus(failed ? "error" : "saved");
+        if (!failed) scheduleSaveFeedbackReset();
       },
       () => setSaveStatus("error"),
     );

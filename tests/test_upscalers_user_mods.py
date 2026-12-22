@@ -31,13 +31,44 @@ def test_silent_hill_rar_uses_a_capable_reader_for_both_steps(tmp_path, monkeypa
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
-    user_mods._supports_rar.cache_clear()
+    user_mods.user_deps.supports_rar.cache_clear()
     try:
         assert user_mods._readable(archive) == [member]
         user_mods._extract_all(archive, {"game.pak": member}, tmp_path / "files")
         assert (tmp_path / "files/game.pak").read_bytes() == b"pak"
     finally:
-        user_mods._supports_rar.cache_clear()
+        user_mods.user_deps.supports_rar.cache_clear()
+
+
+def _without_rar(monkeypatch, tools):
+    user_mods.user_deps.supports_rar.cache_clear()
+    monkeypatch.setattr(user_mods.user_deps, "has_archiver", lambda tool: tool in tools)
+
+    def run(args, timeout):
+        if args[0] == "bsdtar":
+            (Path(args[args.index("-C") + 1]) / "mod.pak").write_bytes(b"pak")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+        if args[1] == "i":
+            return subprocess.CompletedProcess(args, 0, b"0 ... 7z 7z", b"")
+        return subprocess.CompletedProcess(args, 2, b"", b"Cannot open the file as archive")
+
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+
+
+def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(b"Rar!")
+    _without_rar(monkeypatch, {"7z"})
+    with pytest.raises(user_mods.ModError, match="rar_unsupported"):
+        user_mods._readable(archive)
+
+
+def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(b"Rar!")
+    _without_rar(monkeypatch, {"7z", "bsdtar"})
+    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+    assert (tmp_path / "out/mod.pak").read_bytes() == b"pak"
 
 
 APPID = "1245620"

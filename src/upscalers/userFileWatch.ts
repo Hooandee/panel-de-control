@@ -51,7 +51,10 @@ export function updateImportAction(appid: string, ready: AfterImport, modRequire
 }
 
 // Steam's browser closes the QAM and unmounts the cards: how a wait failed has to outlive them.
-const failures = new Map<string, { code: string; download?: Found }>();
+// The download that waited for a running game stays retryable while another one is watched for.
+const failures = new Map<string, { code: string | null; download?: Found }>();
+
+const watchKey = ({ appid, dependency }: { appid: string; dependency: string | null }) => `${appid}:${dependency}`;
 
 export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`)?.code ?? null;
 
@@ -88,9 +91,13 @@ export async function retryEclipse(appid: string): Promise<GameDetail | null> {
 export const forgetWatchFailure = (appid: string, dependency: string): void => { failures.delete(`${appid}:${dependency}`); };
 
 function emit(event: UserFileWatchEvent, download?: Found): void {
-  const key = `${event.appid}:${event.dependency}`;
+  const key = watchKey(event);
   if (event.type === "failed") failures.set(key, { code: event.code, download });
-  else if (event.type === "watching" || event.type === "adopted") failures.delete(key);
+  else if (event.type === "watching") {
+    const kept = failures.get(key)?.download;
+    if (kept) failures.set(key, { code: null, download: kept });
+    else failures.delete(key);
+  } else if (event.type === "adopted") failures.delete(key);
   // Never the file's path.
   recordUiEvent("upscalers", "file_watch", { appid: event.appid, dependency: event.dependency, event: event.type,
     ...(event.type === "failed" ? { code: event.code } : {}) }, event.type !== "failed");
@@ -134,7 +141,7 @@ async function tick(): Promise<void> {
   if (!current || current.busy) return;
   if (Date.now() > current.until) {
     stop();
-    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: "watch_expired" });
+    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: "watch_expired" }, failures.get(watchKey(current))?.download);
     return;
   }
   current.busy = true;
@@ -185,7 +192,7 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   try {
     known = new Set((await list()).map(fileKey));
   } catch (error) {
-    if (press === generation) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) });
+    if (press === generation) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) }, failures.get(watchKey({ appid, dependency }))?.download);
     return;
   }
   if (press !== generation) return;

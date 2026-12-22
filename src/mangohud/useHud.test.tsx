@@ -69,6 +69,29 @@ describe("useHud coordination", () => {
     expect(result.current.saveStatus).toBe("error");
   });
 
+  it("does not claim a save the backend dropped because the game changed", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce(state(DEFAULT_MODEL, { appid: "123", followsGlobal: true }));
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(result.current.saveStatus).toBe("idle");
+  });
+
+  it("keeps a failed save visible when resolving a conflict finishes after it", async () => {
+    const { result } = await renderHud();
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise.then(() => { throw new Error("disk"); }));
+    vi.mocked(resolveHudConflict).mockResolvedValue(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    act(() => result.current.resolveConflict("use_pdc"));
+    pending.resolve(state());
+    await settle();
+    await settle();
+    expect(resolveHudConflict).toHaveBeenCalledOnce();
+    expect(result.current.saveStatus).toBe("error");
+  });
+
   it.each(["mismatch", "rejection"])("records a late FPS %s without marking the new edit as failed", async failure => {
     const journal = vi.fn();
     setUiEventSink(journal);
