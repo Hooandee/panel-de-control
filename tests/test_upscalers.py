@@ -1494,6 +1494,146 @@ def _flow_scale(home):
     return tomllib.loads((home / lsfg.CONFIG).read_text())["profile"][0]["flow_scale"]
 
 
+def _pe_with_rcdata(ids):
+    """A PE32+ whose resource section lists `ids` under RT_RCDATA, laid out as lsfg-vk reads it."""
+    import struct
+    data = bytearray(4096)
+    data[:2] = b"MZ"
+    struct.pack_into("<I", data, 0x3C, 64)
+    data[64:68] = b"PE\0\0"
+    struct.pack_into("<HH", data, 64 + 4, 0x8664, 1)
+    struct.pack_into("<H", data, 64 + 20, 240)
+    optional = 64 + 24
+    struct.pack_into("<H", data, optional, 0x20B)
+    struct.pack_into("<II", data, optional + 128, 0x1000, 0x800)
+    struct.pack_into("<IIII", data, optional + 240 + 8, 0x1000, 0x1000, 0x800, 512)
+    struct.pack_into("<HH", data, 512 + 12, 0, 1)
+    struct.pack_into("<II", data, 512 + 16, 10, 0x80000000 | 0x18)
+    struct.pack_into("<HH", data, 512 + 0x18 + 12, 0, len(ids))
+    for index, ident in enumerate(ids):
+        struct.pack_into("<II", data, 512 + 0x18 + 16 + index * 8, ident, 0x80000000)
+    return bytes(data)
+
+
+def test_lsfg_tells_a_dll_with_lsfg4_from_one_without(tmp_path):
+    with_4 = _write(tmp_path / "new/lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    without = _write(tmp_path / "old/lsfg-vk.dll", _pe_with_rcdata(list(range(1, 94))))
+    assert lsfg.resource_ids(with_4) >= lsfg.LSFG4_RESOURCES
+    assert lsfg.has_lsfg4(with_4) and not lsfg.has_lsfg4(without)
+    assert not lsfg.has_lsfg4(_write(tmp_path / "junk.dll", b"MZ not a dll")) and not lsfg.has_lsfg4(None)
+    # Steam swaps the file in place: a new version is read again.
+    with_4.write_bytes(_pe_with_rcdata(list(range(1, 94))) + b"\0")
+    assert not lsfg.has_lsfg4(with_4)
+
+
+def test_lsfg_models_need_2_1_and_an_upgrade_keeps_existing_games_on_3_1(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Old", {"multiplier": 2, "performance": True})
+    # 2.0 rejects keys it doesn't know: no model, and Lossless Scaling 4 waits for the update.
+    assert "model" not in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"][0]
+    with pytest.raises(lsfg.LsfgError, match="lsfg_update"):
+        tool.set_game("2", "New", {"multiplier": 3, "model": lsfg.LSFG4})
+    tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    assert tool.installation["config"] == "upgraded"
+    # 2.1 would otherwise move saved games to LSFG 4.0 by itself.
+    assert tomllib.loads((home / lsfg.CONFIG).read_text())["profile"][0]["model"] == lsfg.LSFG3
+    tool.set_game("2", "New", {"multiplier": 3, "performance": True, "model": lsfg.LSFG4})
+    profiles = {p["name"]: p for p in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"]}
+    # LSFG 4.0 is lsfg-vk's default, with its fallback; it has no light variant.
+    assert "model" not in profiles["pdc-2"] and profiles["pdc-2"]["performance_mode"] is False
+    assert "model" not in tool.status()["profiles"]["1"] and tool.status()["profiles"]["2"]["model"] == lsfg.LSFG4
+    with pytest.raises(lsfg.LsfgError, match="lsfg_invalid"):
+        tool.set_game("3", "Bad", {"model": "lsfg-5.0"})
+
+
+def test_lsfg_profile_running_reads_the_game_process_environment(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    assert not service._lsfg_profile_running("123")
+    _write(proc / "4242/environ", b"HOME=/home/deck\0LSFGVK_PROFILE=pdc-1234\0")
+    _write(proc / "4243/environ", b"HOME=/home/deck\0LSFGVK_PROFILE=pdc-123\0ENABLE_GAMESCOPE_WSI=0\0")
+    _write(proc / "self/environ", b"LSFGVK_PROFILE=pdc-9\0")
+    assert service._lsfg_profile_running("123")
+    # Another game's profile, or a non-numeric entry, doesn't count.
+    assert not service._lsfg_profile_running("9")
+
+
+def test_lsfg_names_3_1_for_a_layer_an_earlier_panel_already_updated_to_2_1(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Old", {"multiplier": 2, "performance": True})
+    tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    # What an earlier Panel left: the 2.1 layer with a config that names no model, so lsfg-vk would run 4.0.
+    config = home / lsfg.CONFIG
+    config.write_text("".join(line for line in config.read_text().splitlines(True) if not line.startswith("model")))
+    fresh = lsfg.Lsfg(str(home), tmp_path / "state")
+    fresh.status()
+    assert tomllib.loads(config.read_text())["profile"][0]["model"] == lsfg.LSFG3
+
+
+def test_lsfg_keeps_a_line_break_in_a_game_name_inside_its_comment(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Bad\n[[profile]]\nname = \"x\"", {"multiplier": 2})
+    assert [row["name"] for row in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"]] == ["pdc-1"]
+
+
+@pytest.mark.parametrize("name", ["Bad\nname", "Bad\x01\x7fname", "Bad\udce9name"])
+@pytest.mark.parametrize("arm", [False, True])
+def test_lsfg_writes_its_config_again_when_an_earlier_panel_left_it_broken(steam, tmp_path, name, arm):
+    import tomllib
+    if arm:
+        home, _ = steam
+        for relative in lsfg.NATIVE_LAYER_FILES:
+            _write(home / ".local" / relative, b"native")
+        tool = lsfg.Lsfg(str(home), tmp_path / "state", arm=True)
+        tool.install_native()
+    else:
+        home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", name, {"multiplier": 2}, name + ".exe")
+    config = home / lsfg.CONFIG
+    config.write_text(lsfg.MARKER + "\n# Bad\nname\n")
+    lsfg.Lsfg(str(home), tmp_path / "state", arm=arm).status()
+    rows = tomllib.loads(config.read_text())["game" if arm else "profile"]
+    assert [row["exe" if arm else "name"] for row in rows] == ["pdc-1"]
+    # Valid again: later sessions leave it, the user's edits included, byte for byte.
+    config.write_text(config.read_text() + "# mine\n")
+    lsfg.Lsfg(str(home), tmp_path / "state", arm=arm).status()
+    assert config.read_text().endswith("# mine\n")
+
+
+def test_lsfg_update_repairs_a_broken_config(steam, tmp_path):
+    import tomllib
+    home, tool = _lsfg_tool(steam, tmp_path)
+    tool.set_game("1", "Game", {"multiplier": 2})
+    config = home / lsfg.CONFIG
+    config.write_text(lsfg.MARKER + "\n# Bad\nname\n")
+    tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    assert tomllib.loads(config.read_text())["profile"][0]["model"] == lsfg.LSFG3
+
+
+def test_lsfg_reads_the_dll_again_after_a_failed_read(tmp_path, monkeypatch):
+    dll = _write(tmp_path / "lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    with monkeypatch.context() as broken:
+        broken.setattr(lsfg.Path, "read_bytes", lambda _path: (_ for _ in ()).throw(OSError("EIO")))
+        assert not lsfg.has_lsfg4(dll)
+    assert lsfg.has_lsfg4(dll)
+
+
+def test_lsfg_does_not_read_a_huge_file_as_the_dll(tmp_path, monkeypatch):
+    dll = _write(tmp_path / "lsfg-vk.dll", _pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    monkeypatch.setattr(lsfg, "DLL_MAX_BYTES", 1024)
+    assert lsfg.resource_ids(dll) == frozenset()
+
+
+def test_lsfg_reports_lsfg4_only_off_arm(steam, tmp_path):
+    home, tool = _lsfg_tool(steam, tmp_path)
+    dll = home / ".local/share/Steam/steamapps/common/Lossless Scaling/lsfg-vk.dll"
+    assert tool.status()["lsfg4"] is False
+    dll.write_bytes(_pe_with_rcdata([*range(1, 94), *range(101, 164)]))
+    assert tool.status()["lsfg4"] is True
+
+
 def test_lsfg_flow_scale_keeps_the_previous_value_when_untouched(steam, tmp_path):
     home, tool = _lsfg_tool(steam, tmp_path)
     tool.set_game("1", "Game", {"multiplier": 2, "performance": True})

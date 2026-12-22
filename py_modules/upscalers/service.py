@@ -974,11 +974,15 @@ class UpscalerService:
             if self.logger:
                 self.logger.info(f"Mako summary unavailable: {type(error).__name__}")
         try:
-            for key, profile in (self.lsfg.status().get("profiles") or {}).items():
+            lsfg_status = self.lsfg.status()
+            # Without LSFG 4.0 in Steam's DLL, or on a layer older than 2.1, lsfg-vk runs 3.1 whatever the profile says.
+            runs_lsfg4 = bool(lsfg_status.get("lsfg4")) and lsfg.supports_model(lsfg_status.get("version"))
+            for key, profile in (lsfg_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
-                    # Lossless Scaling 4 wins over a leftover 3.1 profile (an uninstalled game a switch skipped).
+                    # Lossless Scaling 4 on Mako wins over a leftover lsfg-vk profile (an uninstalled game a switch skipped).
                     summaries.setdefault(str(key), {}).setdefault("lossless", {
-                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None})
+                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None,
+                        **({"generation": 4} if runs_lsfg4 and profile.get("model") == lsfg.LSFG4 else {})})
         except Exception as error:  # noqa: BLE001
             if self.logger:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
@@ -4288,6 +4292,8 @@ class UpscalerService:
     @staticmethod
     def _pinned_engine(engine, current):
         pinned = {"mako": (mako.VERSION, mako.ASSET), "mako5": (mako.VERSION5, mako.ASSET5)}.get(engine)
+        if engine == "lsfg" and catalog.LSFG_ARCHIVE in catalog.ASSETS:
+            pinned = (catalog.LSFG_ARCHIVE.removeprefix("lsfg-vk-"), catalog.ASSETS[catalog.LSFG_ARCHIVE])
         if pinned is None or engine_updates.version(pinned[0]) <= engine_updates.version(current):
             return None
         asset = pinned[1]
@@ -4428,9 +4434,31 @@ class UpscalerService:
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
             exe = games.analyze(installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)["exe"]
         try:
-            return self.lsfg.set_game(appid, installed.name, config, exe)
+            result = self.lsfg.set_game(appid, installed.name, config, exe)
         except lsfg.LsfgError as error:
             raise UpscalerError(error.code) from None
+        # lsfg-vk reloads its config live: only a game started without this profile needs a restart.
+        return {**result, "running": self._lsfg_profile_running(appid)} if result.get("env") else result
+
+    def _lsfg_profile_running(self, appid: str) -> bool:
+        """Whether a process of this user carries the game's lsfg-vk profile in its environment. Never on ARM: the
+        native v1 layer isn't known to reload its config live."""
+        if self.lsfg.arm:
+            return False
+        wanted = {f"LSFGVK_PROFILE={lsfg.profile_name(appid)}"}
+        try:
+            uid = Path(self.home).stat().st_uid
+            entries = list(Path(self.proc).iterdir())
+        except OSError:
+            return False
+        for process in entries:
+            try:
+                if process.name.isdecimal() and process.stat().st_uid == uid:
+                    if wanted & set(self._read_proc_text(process / "environ", 65536).split("\0")):
+                        return True
+            except OSError:
+                continue
+        return False
 
     @staticmethod
     def _shortcut_launch_identity(installed: games.Installed) -> str:

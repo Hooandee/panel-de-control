@@ -164,6 +164,11 @@ it("does not present an unloaded scaler as working beside an active Lossless", (
   expect(screen.getByText("Lossless Scaling ×2 · up.lsfg.flowScale 75 %")).toBeTruthy();
   expect(screen.queryByText("FSR 4.1.2")).toBeNull();
 });
+it("names Lossless Scaling 4 when the lsfg-vk profile runs LSFG 4.0", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ makoName: null, live: null, lossless: { name: "Game", multiplier: 3, flow_scale: 0.5, performance: false, model: "lsfg-4.0" }, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("Lossless Scaling 4 ×3 · up.lsfg.flowScale 50 %")).toBeTruthy();
+});
 
 
 it.each(["prepared", "loaded"] as const)("shows HelixSR-FG as %s without claiming generic OptiScaler generation", (stage) => {

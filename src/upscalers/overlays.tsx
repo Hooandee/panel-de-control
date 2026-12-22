@@ -675,7 +675,7 @@ export const InGameBadge: FC = () => {
   const scalerLabel = fallback ? fallbackLine(fallback, t)
     : observedProvider ?? (badge?.engine === "optiscaler" && live ? "OptiScaler" : badge?.label);
   const fgLabel = lossless
-    ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
+    ? `Lossless Scaling${lossless.model === "lsfg-4.0" ? " 4" : ""} ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
     : sparking && live.fg ? "FSR FG"
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
   // OptiScaler's own FG reading says nothing about the frame generation a mod runs.

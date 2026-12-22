@@ -17,11 +17,9 @@ export const MakoControls: FC<{
   showHdr?: boolean;
   shadersSupported?: boolean;
   shaderInstallBlocked?: boolean;
-  /** Lossless Scaling 4 on Mako: LSFG 4.0 has neither MAKO FG modes nor a lighter variant, and shaders stay with Mako. */
-  lossless4?: boolean;
   appid: string;
   onChange: (config: MakoProfile) => void;
-}> = ({ profile, disabled, duo, showHdr = false, shadersSupported = false, shaderInstallBlocked = false, lossless4 = false, appid, onChange }) => {
+}> = ({ profile, disabled, duo, showHdr = false, shadersSupported = false, shaderInstallBlocked = false, appid, onChange }) => {
   const { t } = useI18n();
   const [target, setTarget] = useState(profile.target_fps);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,7 +34,7 @@ export const MakoControls: FC<{
     cancel();
     pending.current = setTimeout(() => { pending.current = null; onChange({ ...profile, target_fps: next }); }, 350);
   };
-  const mako5 = profile.engine === 5 && !lossless4;
+  const mako5 = profile.engine === 5;
   return <ListCard>
     {mako5 && <PickerButton duo={duo} controlId={`${appid}:mako-fg-mode`} showLabel label={t("up.mako.fgMode")}
       value={profile.fg_mode ?? "balanced"} disabled={disabled}
@@ -63,7 +61,7 @@ export const MakoControls: FC<{
       onChange={flow => change({ ...profile, flow })} />
     {profile.flow === "manual" && <FlowScale appid={appid} value={profile.flow_scale ?? 0.75} disabled={disabled}
       onCommit={flow_scale => change({ ...profile, flow_scale })} />}
-    {!mako5 && !lossless4 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={disabled}
+    {!mako5 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={disabled}
       onPress={() => change({ ...profile, performance: !profile.performance })} />}
     {showHdr && <ListRow label={t("up.mako.hdr")} caption={t("up.mako.hdrHint")} on={!!profile.hdr} disabled={disabled}
       onPress={() => change({ ...profile, hdr: !profile.hdr })} />}

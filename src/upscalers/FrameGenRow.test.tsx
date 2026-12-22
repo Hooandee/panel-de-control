@@ -58,7 +58,7 @@ it.each([null, { multiplier: 3, flow_scale: 0.5, flow_manual: true, performance:
   await waitFor(() => expect(onOptiscaler).toHaveBeenCalledWith("off", null));
   expect(api.adoptForeignLsfg).toHaveBeenCalledOnce();
   expect(api.installLsfg).toHaveBeenCalledOnce();
-  expect(api.setLsfgGame).toHaveBeenCalledWith("1", saved ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true });
+  expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...(saved ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true }), model: "lsfg-3.1" });
 });
 
 it("keeps restoration out of the main controls and renders it through advanced options", async () => {
@@ -605,7 +605,12 @@ it("activates Lossless on ARM64 with its native layer, without touching Steam's 
   render(<FrameGenRow appid="1868140" liveAppid={1868140} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} />);
   const select = await screen.findByRole("combobox", { name: "up.fg.title" });
   fireEvent.change(select, { target: { value: "lsfg" } });
-  expect((await screen.findByRole("button", { name: "up.activate" }) as HTMLButtonElement).disabled).toBe(false);
+  steam.branch = "public";
+  api.setLsfgGame.mockResolvedValue({ env: { LSFG_PROCESS: "pdc-1868140" } });
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "up.activate" }));
+    await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1868140", expect.objectContaining({ model: "lsfg-3.1" })));
+  } finally { steam.branch = "lsfg-vk"; }
   expect(vi.mocked(switchLosslessBranch)).not.toHaveBeenCalled();
 });
 it("says why Lossless is unavailable on ARM64 without a native layer", async () => {
@@ -814,7 +819,8 @@ it("announces both confirmed Lossless launch changes from the frame generation r
   window.addEventListener("pdc-lsfg-changed", changed);
   try {
     render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
-    await screen.findByRole("option", { name: "Lossless Scaling" });
+    // Lossless Scaling 4 is on offer too, so 3.1 goes by its version.
+    await screen.findByRole("option", { name: "Lossless Scaling 3.1" });
     fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
     const activate = await screen.findByRole("button", { name: "up.activate" });
     await act(async () => { fireEvent.click(activate); });
@@ -861,6 +867,16 @@ describe("Mako restart notice against other messages", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
     expect(screen.getByText("up.lsfg.restart")).toBeTruthy();
     expect(api.getMakoRuntime).not.toHaveBeenCalled();
+  });
+
+  it("asks for no restart when the running game already carries its lsfg-vk profile, which reloads live", async () => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: true } } });
+    api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, running: true });
+    render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }), { target: { value: "3" } });
+    await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3 })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByText("up.lsfg.restart")).toBeNull();
   });
 
   it("shows no restart notice when the game closed while Mako was still unobserved", async () => {

@@ -5,7 +5,7 @@
    "optiscaler": "optiscaler-0.9.5",
    "optiscaler_signed": "optiscaler-0.9.4",
    "optiscaler_beta": "optiscaler-10-nightly",
-   "lsfg": "lsfg-vk-2.0.0",
+   "lsfg": "lsfg-vk-2.1.0",
    "helixsr": "helixsr-3.2.0",
    "optipatcher": "optipatcher-0.42"
   },
@@ -65,12 +65,12 @@
   "ffx_loader": "amd_fidelityfx_loader_dx12.dll",
   "assets": [
    {
-    "id": "lsfg-vk-2.0.0",
-    "filename": "lsfg-vk-2.0.0.tar.xz",
-    "sha256": "08bdbdf373a111022df87dac7aa87e3b564bb841f961552e3ca85fea12b5aa74",
-    "size": 561348,
+    "id": "lsfg-vk-2.1.0",
+    "filename": "lsfg-vk-2.1.0.tar.xz",
+    "sha256": "b406baedd07fe75ef63afea49bf884346a0c85cde3ccd87fedc5da5a91f19cba",
+    "size": 625820,
     "urls": [
-     "https://builds.lsfg-vk.dev/lsfg-vk-2.0.0.tar.xz"
+     "https://builds.lsfg-vk.dev/lsfg-vk-2.1.0.tar.xz"
     ],
     "archive": true,
     "member": null,

@@ -6,16 +6,20 @@ by `LSFGVK_PROFILE` (the profile's name, which Panel puts in the game's launch o
 user's own copy of Lossless Scaling on Steam (branch `lsfg-vk`); upstream only searches the main
 library, so Panel always writes the path it found. Panel owns the layer files it installed and the
 config file it wrote, and leaves another tool's install or config alone.
+
+Since 2.1.0 a profile picks its model: LSFG 4.0 when that DLL carries its shaders, or LSFG 3.1.
 """
 
 import json
 import math
 import os
+import re
 import tempfile
 import threading
 import shutil
 import shlex
 import stat
+import struct
 import tomllib
 from pathlib import Path
 
@@ -38,6 +42,14 @@ LAYER_FILES = (
     "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.json",
     "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.x86.json",
 )
+LSFG4 = "lsfg-4.0"
+LSFG3 = "lsfg-3.1"
+# 2.0 rejects any key it doesn't know, `model` included; profiles saved before it ran LSFG 3.1.
+MODEL_MIN = (2, 1, 0)
+# lsfg-vk-pipeline/src/library.cpp: LSFG 4.0 reads these RT_RCDATA shaders, full and half precision.
+LSFG4_RESOURCES = frozenset(range(101, 164))
+# lsfg-vk.dll is a few MiB; anything far bigger isn't it, and the whole file is read.
+DLL_MAX_BYTES = 64 * 1024 * 1024
 CONFIG = ".config/lsfg-vk/conf.toml"
 MARKER = "# Managed by Panel de Control"
 MULTIPLIERS = (2, 3, 4, 5, 6)
@@ -70,6 +82,70 @@ def find_dll(home: str, name: str = DLL_NAME) -> Path | None:
     return None
 
 
+def resource_ids(path: Path) -> frozenset:
+    """The RT_RCDATA ids in a PE32+ DLL, read the way lsfg-vk reads them; empty when it isn't one.
+    Raises OSError or MemoryError when it can't be read."""
+    if path.stat().st_size > DLL_MAX_BYTES:
+        return frozenset()
+    data = path.read_bytes()
+    try:
+        def u16(at):
+            return struct.unpack_from("<H", data, at)[0]
+
+        def u32(at):
+            return struct.unpack_from("<I", data, at)[0]
+
+        pe = u32(0x3C)
+        if data[:2] != b"MZ" or data[pe:pe + 4] != b"PE\0\0" or u16(pe + 24) != 0x20B:
+            return frozenset()
+        rva = u32(pe + 24 + 128)  # the resource table: data directory 2 of a PE32+ optional header
+        sections = pe + 24 + u16(pe + 20)
+        root = None
+        for index in range(u16(pe + 6)):
+            vsize, vaddress, _, offset = struct.unpack_from("<IIII", data, sections + index * 40 + 8)
+            if vaddress <= rva <= vaddress + vsize:
+                root = rva - vaddress + offset
+                break
+        if root is None:
+            return frozenset()
+
+        def entries(directory):
+            count = u16(directory + 12) + u16(directory + 14)
+            return [struct.unpack_from("<II", data, directory + 16 + index * 8) for index in range(count)]
+
+        rcdata = next((offset for ident, offset in entries(root) if ident == 10 and offset & 0x80000000), None)
+        if rcdata is None:
+            return frozenset()
+        return frozenset(ident for ident, _ in entries(root + (rcdata & 0x7FFFFFFF)) if not ident & 0x80000000)
+    except struct.error:
+        return frozenset()
+
+
+_LSFG4_CHECKS: dict = {}
+
+
+def has_lsfg4(path: Path | None) -> bool:
+    """Whether `path` carries LSFG 4.0's shaders; read once per file version, since Steam swaps it in place."""
+    if path is None:
+        return False
+    try:
+        info = path.stat()
+        key = (str(path), info.st_size, info.st_mtime_ns)
+        if key not in _LSFG4_CHECKS:
+            carried = LSFG4_RESOURCES <= resource_ids(path)
+            _LSFG4_CHECKS.clear()
+            _LSFG4_CHECKS[key] = carried
+        return _LSFG4_CHECKS[key]
+    except (OSError, MemoryError):
+        # Not an answer about this file version: the next call reads it again.
+        return False
+
+
+def supports_model(version) -> bool:
+    match = re.fullmatch(r"(?:lsfg-vk-)?(\d+)\.(\d+)\.(\d+)", str(version or ""))
+    return bool(match) and tuple(map(int, match.groups())) >= MODEL_MIN
+
+
 def lossless_installed(home: str) -> bool:
     return any((library / f"steamapps/appmanifest_{LOSSLESS_APPID}.acf").is_file() for library in games.library_paths(home))
 
@@ -84,6 +160,7 @@ class Lsfg:
         self.config_path = self.home / CONFIG
         self.runtime_log = RuntimeLog(self.home)
         self._closed = False
+        self._config_synced = False
         self.installation: dict = {}
 
     # ---- state -------------------------------------------------------------------------------
@@ -138,6 +215,7 @@ class Lsfg:
 
     def status(self) -> dict:
         with self._lock:
+            self._sync_config()
             self._watch_log()
             dll = find_dll(str(self.home), NATIVE_DLL_NAME if self.arm else DLL_NAME)
             installed = self._ours() and (self.arm or self.config_path.is_file())
@@ -150,6 +228,8 @@ class Lsfg:
                 "foreign": self._foreign(),
                 "lossless": lossless_installed(str(self.home)),
                 "dll": str(dll) if dll else None,
+                # Off ARM only: the native v1 layer has no LSFG 4.0.
+                "lsfg4": not self.arm and has_lsfg4(dll),
                 "profiles": data["profiles"],
                 "saved_profiles": data.get("saved_profiles", {}),
                 "foreign_backup": bool(data.get("foreign_backup")),
@@ -409,10 +489,14 @@ class Lsfg:
                 if unpacked is not None:
                     data.update(files=files, version=version)
                     self._save(data, publish)
-                if not preserve_config:
+                # 2.1 runs LSFG 4.0 for a profile that names no model: the 3.1 ones get theirs.
+                upgraded = preserve_config and self._config_outdated(data)
+                if not preserve_config or upgraded:
+                    if preserve_config:
+                        known[self.config_path] = sha256(self.config_path)
                     attempt["step"] = "publish_config"
                     self._write_config(data, publish)
-                    attempt["config"] = "recreated" if had_installation else "created"
+                    attempt["config"] = "upgraded" if preserve_config else "recreated" if had_installation else "created"
                 attempt["step"] = "verify"
                 if not self._check_config():
                     attempt["config"] = "missing"
@@ -423,7 +507,7 @@ class Lsfg:
                     if not target.is_file() or sha256(target) != expected:
                         attempt["files"][relative] = "changed_during_install"
                         raise LsfgError("lsfg_conflict")
-                attempt.update(state="done", step="complete", config_preserved=preserve_config,
+                attempt.update(state="done", step="complete", config_preserved=preserve_config and not upgraded,
                                retained=sorted(files.keys() - staged.keys()))
             except Exception as error:
                 failed = self._rollback(published, displaced)
@@ -557,8 +641,12 @@ class Lsfg:
             else:
                 multiplier = int(config.get("multiplier", 2))
                 flow_scale = _flow_scale(config)
-                if multiplier not in MULTIPLIERS or flow_scale is None:
+                model = config.get("model", LSFG3)
+                if multiplier not in MULTIPLIERS or flow_scale is None or model not in (LSFG4, LSFG3) or (model == LSFG4 and self.arm):
                     raise LsfgError("lsfg_invalid")
+                # An older layer would run LSFG 3.1 under the Lossless Scaling 4 name.
+                if model == LSFG4 and not supports_model(data.get("version")):
+                    raise LsfgError("lsfg_update")
                 manual = bool(config.get("flow_manual")) or flow_scale not in FLOW_PRESETS.values()
                 data["profiles"][appid] = {
                     "name": str(name or appid)[:80],
@@ -568,6 +656,8 @@ class Lsfg:
                     "flow_manual": manual,
                     "manual_scale": flow_scale if manual else _flow_scale({"flow_scale": config.get("manual_scale")}),
                     "performance": bool(config.get("performance", True)),
+                    # Without one a profile is LSFG 3.1, as every profile saved before lsfg-vk 2.1.
+                    **({"model": LSFG4} if model == LSFG4 else {}),
                     "exe": Path(exe).name if exe else None,
                 }
                 if appid in data.get("saved_profiles", {}):
@@ -587,11 +677,44 @@ class Lsfg:
                        "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
             return {"env": env, "profile": data["profiles"].get(appid)}
 
+    def _config_outdated(self, data: dict) -> bool:
+        """Whether Panel's config has to be written again: it isn't valid TOML (an earlier Panel let a line break in a
+        game's name through), or lsfg-vk ≥ 2.1 would run LSFG 4.0 for a 3.1 profile because it names no model."""
+        try:
+            written = {row.get("name"): row for row in tomllib.loads(self.config_path.read_text(encoding="utf-8")).get("profile", [])
+                       if isinstance(row, dict)}
+        except ValueError:
+            return True
+        if not supports_model(data.get("version")):
+            return False
+        return any(written.get(profile_name(appid), {}).get("model") != LSFG3
+                   for appid, profile in data["profiles"].items() if profile.get("model") != LSFG4)
+
+    def _sync_config(self) -> None:
+        """Once per session: a layer an earlier Panel updated to 2.1 kept a config without models, so its 3.1 games ran
+        LSFG 4.0. Only then, or when it isn't valid TOML, is Panel's config written again from its profiles; otherwise
+        it stays byte for byte. A failed check is retried on the next read."""
+        if self._config_synced or self._closed:
+            return
+        try:
+            if self._ours() and not self._foreign() and self.config_path.is_file():
+                data = self._manifest()
+                if self._config_outdated(data):
+                    self._write_config(data)
+            self._config_synced = True
+        except (OSError, LsfgError):
+            pass
+
     def _write_config(self, data: dict, publish=None) -> None:
         if publish is None and self._foreign():
             raise LsfgError("lsfg_foreign")
         if self.arm:
             return self._write_native_config(data)
+        self._write_bytes(self.config_path, self._render_config(data), publish)
+        if publish is None:
+            self._watch_log()
+
+    def _render_config(self, data: dict) -> bytes:
         dll = find_dll(str(self.home))
         lines = [MARKER, "version = 2", "", "[global]", "allow_fp16 = true"]
         if not self._closed and self.runtime_log.prepare():
@@ -603,18 +726,23 @@ class Lsfg:
                 lines += ["", "[[profile]]", "name = " + _toml(profile_name(appid)), "multiplier = 1"]
         if not data["profiles"] and not data.get("paused"):
             lines += ["", "[[profile]]", "name = " + _toml(PLACEHOLDER)]
+        models = supports_model(data.get("version"))
         for appid, profile in sorted(data["profiles"].items()):
-            lines += ["", f"# {profile['name']}", "[[profile]]", "name = " + _toml(profile_name(appid))]
+            lines += ["", "# " + _comment(profile['name']), "[[profile]]", "name = " + _toml(profile_name(appid))]
             if profile.get("exe"):
                 lines.append(f"active_in = [{_toml(profile['exe'])}]")
+            lsfg4 = profile.get("model") == LSFG4
+            # LSFG 4.0 is lsfg-vk's own default, which falls back to 3.1 instead of failing if Steam ever brings back
+            # a DLL without it; 3.1 is named, or 2.1 would move those games to 4.0.
+            if models and not lsfg4:
+                lines.append(f"model = {_toml(LSFG3)}")
             lines += [
                 f"multiplier = {profile['multiplier']}",
                 f"flow_scale = {profile['flow_scale']}",
-                f"performance_mode = {'true' if profile['performance'] else 'false'}",
+                # LSFG 4.0 has no light variant.
+                f"performance_mode = {'true' if profile['performance'] and not lsfg4 else 'false'}",
             ]
-        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(), publish)
-        if publish is None:
-            self._watch_log()
+        return ("\n".join(lines) + "\n").encode(errors="replace")
 
     def _write_native_config(self, data: dict) -> None:
         dll = find_dll(str(self.home), NATIVE_DLL_NAME)
@@ -624,12 +752,12 @@ class Lsfg:
         lines.append("no_fp16 = false")
         for appid, profile in sorted(data["profiles"].items()):
             lines += [
-                "", f"# {profile['name']}", "[[game]]", "exe = " + _toml(profile_name(appid)),
+                "", "# " + _comment(profile['name']), "[[game]]", "exe = " + _toml(profile_name(appid)),
                 f"multiplier = {profile['multiplier']}",
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
-        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(errors="replace"))
 
 
 def profile_name(appid: str) -> str:
@@ -655,5 +783,11 @@ def _nearest_preset(scale: float) -> str:
     return min(FLOW_PRESETS, key=lambda name: abs(FLOW_PRESETS[name] - scale))
 
 
+def _comment(value: str) -> str:
+    """A game name on one comment line: a line break in a shortcut's name would start a TOML line of its own, and TOML
+    allows no control character in a comment."""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(value)).split())
+
+
 def _toml(value: str) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")

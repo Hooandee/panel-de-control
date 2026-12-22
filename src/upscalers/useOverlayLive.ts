@@ -19,7 +19,10 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
       ]);
       clearTimeout(expiry);
       if (!alive) return;
-      setState({ live: live?.result === "active" || live?.fg_provider_state ? live : null, lossless: lossless?.profiles[appid] ?? null });
+      const profile = lossless?.profiles[appid] ?? null;
+      // Without LSFG 4.0 in Steam's DLL lsfg-vk runs 3.1, so the pill doesn't name 4.
+      const runs = profile?.model === "lsfg-4.0" && !lossless?.lsfg4 ? { ...profile, model: undefined } : profile;
+      setState({ live: live?.result === "active" || live?.fg_provider_state ? live : null, lossless: runs });
       timer = setTimeout(read, 1500);
     };
     void read();
