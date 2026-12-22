@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -177,7 +178,8 @@ def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_pat
     ("1091500", ["archive/pc/mod/optimization.archive", "engine/config/platform/pc/rendering.ini"]),
     ("3751260", ["Dawnwalker/Binaries/Win64/Dawnwalker.exe", "Dawnwalker/Content/Paks/Dawnwalker-Windows_0_p.pak"]),
 ])
-def test_steam_edition_variant_roundtrip(tmp_path, monkeypatch, appid, files):
+@pytest.mark.parametrize("retry", [False, True])
+def test_steam_edition_variant_roundtrip(tmp_path, monkeypatch, appid, files, retry):
     root = tmp_path / "game"
     cyberpunk = appid == "1091500"
     exe = root / ("bin/x64/Cyberpunk2077.exe" if cyberpunk else files[0])
@@ -194,7 +196,18 @@ def test_steam_edition_variant_roundtrip(tmp_path, monkeypatch, appid, files):
     monkeypatch.setitem(eclipse.CATALOG[appid], "sha256", eclipse.sha256(archive))
     store = eclipse.Store(tmp_path / "state")
     game = games.Installed(appid, "", root, 4, build_id="27201887" if cyberpunk else "26580083")
-    store.enable(game, archive)
+    expected = None
+    if retry:
+        expected = user_mods.candidates([tmp_path])[0]["identity"]
+        extract = eclipse.user_deps._extract
+
+        def verify_snapshot(snapshot, *args, **kwargs):
+            assert snapshot != archive
+            assert list(store.directory.rglob("*.zip")) == [snapshot]
+            return extract(snapshot, *args, **kwargs)
+
+        monkeypatch.setattr(eclipse.user_deps, "_extract", verify_snapshot)
+    store.enable(game, archive, expected=expected)
     assert all((root / path).read_bytes() == b"selected" for path in files)
     if cyberpunk:
         assert exe.read_bytes() == b"steam"
@@ -217,6 +230,86 @@ def setup_game(tmp_path):
         out.writestr("Eclipse/" + exe.relative_to(root).as_posix(), b"modified")
         out.writestr("Eclipse/Sandfall/Content/Paks/Performance.pak", b"pak")
     return eclipse.Store(tmp_path / "state"), installed, exe, paks / "Performance.pak", archive
+
+
+def test_retry_service_forwards_identity_and_rejects_missing_file(setup_game, monkeypatch):
+    from upscalers.service import UpscalerError, UpscalerService
+
+    store, game, exe, pak, archive = setup_game
+    home = archive.parent
+    service = UpscalerService(str(home), str(home / "service"), "rdna3")
+    monkeypatch.setattr(service, "_find", lambda appid: game)
+    monkeypatch.setattr(service, "eclipse", store)
+    monkeypatch.setattr(eclipse.os, "geteuid", lambda: 1000)
+    expected = user_mods.candidates([home])[0]["identity"]
+    archive.write_bytes(b"changed")
+    with pytest.raises(UpscalerError, match="mod_download_changed"):
+        service.set_eclipse(game.appid, str(archive), expected)
+    archive.unlink()
+    with pytest.raises(UpscalerError, match="mod_download_changed"):
+        service.set_eclipse(game.appid, str(archive), expected)
+    assert exe.read_bytes() == b"original" and not pak.exists()
+
+
+def test_retry_rejects_replaced_download_even_with_same_size_and_mtime(setup_game, monkeypatch, capsys):
+    store, game, exe, pak, archive = setup_game
+    expected = user_mods.candidates([archive.parent])[0]["identity"]
+    replacement = archive.with_suffix(".new")
+    replacement.write_bytes(archive.read_bytes())
+    os.utime(replacement, ns=(archive.stat().st_atime_ns, archive.stat().st_mtime_ns))
+    replacement.replace(archive)
+    request = [str(store.directory), game.appid, str(game.root), game.build_id, True, str(archive), expected]
+    monkeypatch.setattr(eclipse.sys, "stdin", io.StringIO(json.dumps(request)))
+    monkeypatch.setattr(eclipse.os, "geteuid", lambda: 1000)
+    eclipse.worker()
+    assert capsys.readouterr().out.strip() == "download_changed"
+    assert exe.read_bytes() == b"original" and not pak.exists()
+
+
+@pytest.mark.parametrize("kind", ["directory", "symlink", "in_place"])
+def test_retry_refuses_changed_source_before_listing(setup_game, monkeypatch, kind):
+    store, game, exe, pak, archive = setup_game
+    expected = user_mods.candidates([archive.parent])[0]["identity"]
+    if kind == "in_place":
+        original_open = Path.open
+
+        def mutate_on_copy(path, *args, **kwargs):
+            if path.name == archive.name and path != archive:
+                with original_open(archive, "ab") as stream:
+                    stream.write(b"changed")
+            return original_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", mutate_on_copy)
+    else:
+        original = archive.rename(archive.with_suffix(".original"))
+        if kind == "directory":
+            archive.mkdir()
+        else:
+            archive.symlink_to(original)
+    monkeypatch.setattr(eclipse, "_layout", lambda *_: pytest.fail("unexpected listing"))
+    with pytest.raises(user_mods.ModError, match="download_changed"):
+        store.enable(game, archive, expected=expected)
+    assert exe.read_bytes() == b"original" and not pak.exists()
+    assert not list(store.directory.iterdir())
+
+
+def test_retry_lists_and_extracts_one_private_snapshot(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    expected = user_mods.candidates([archive.parent])[0]["identity"]
+    layout = eclipse._layout
+    snapshots = []
+
+    def replace_after_listing(root, snapshot, recipe):
+        assert snapshot != archive and snapshot.parent.stat().st_mode & 0o077 == 0
+        snapshots.append(snapshot)
+        mapping = layout(root, snapshot, recipe)
+        archive.write_bytes(b"replaced")
+        return mapping
+
+    monkeypatch.setattr(eclipse, "_layout", replace_after_listing)
+    store.enable(game, archive, expected=expected)
+    assert (exe.read_bytes(), pak.read_bytes()) == (b"modified", b"pak")
+    assert len(snapshots) == 1 and not snapshots[0].exists()
 
 
 def test_enable_on_newer_build_and_restore(setup_game):
@@ -480,6 +573,7 @@ def test_direct_worker_recovers_after_interruption_bad_hash_and_cache_damage(set
 def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch):
     store = eclipse.Store(tmp_path / "state")
     monkeypatch.setattr(eclipse.user_deps, "has_archiver", lambda tool: tool == "7zz")
+    monkeypatch.setattr(eclipse.user_deps, "supports_rar", lambda tool: True)
     supported = {"12210", "2186680", "1091500", "3751260", "292030", "2358720", "3634520", "2623190"}
     for appid, recipe in eclipse.CATALOG.items():
         game = games.Installed(appid, "", tmp_path, 4, build_id=str(recipe["build"]))
@@ -491,6 +585,12 @@ def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr(eclipse.user_deps, "has_archiver", lambda tool: tool == "bsdtar")
         assert not store.status(game)["direct"]
+    with monkeypatch.context() as patch:
+        patch.setattr(eclipse.user_deps, "supports_rar", lambda tool: False)
+        assert not store.status(game)["direct"]
+        for appid in ("3634520", "2623190"):
+            other = games.Installed(appid, "", tmp_path, 4, build_id=str(eclipse.CATALOG[appid]["build"]))
+            assert not store.status(other)["direct"]
     for key, value in (("download_url", "https://github.com.invalid/test.zip"), ("sha256", ""), ("size", 0)):
         with monkeypatch.context() as patch:
             patch.setitem(recipe, key, value)

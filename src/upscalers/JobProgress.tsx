@@ -9,7 +9,8 @@ import type { UpscalerJob } from "./types";
 export const JobProgress: FC<{ job: UpscalerJob }> = ({ job }) => {
   const { t } = useI18n();
   const downloading = job.phase === "download";
-  const determinate = downloading && job.total > 0;
+  const extracting = job.phase === "extract";
+  const determinate = (downloading || extracting) && job.total > 0;
   const ratio = determinate ? Math.min(1, job.done / job.total) : 0;
   const sample = useRef<PaceSample | null>(null);
   const [pace, setPace] = useState<{ rate: number; eta: number | null } | null>(null);
@@ -29,9 +30,9 @@ export const JobProgress: FC<{ job: UpscalerJob }> = ({ job }) => {
   }, [downloading, job.done, job.total]);
   const phaseKey = `up.phase.${job.phase}`;
   const label = determinate
-    ? t("up.phase.download", { done: megabytes(job.done), total: megabytes(job.total) })
+    ? t(extracting ? "up.phase.extract" : "up.phase.download", { done: megabytes(job.done), total: megabytes(job.total) })
     : downloading ? t("up.phase.downloading")
-    : t(phaseKey) === phaseKey ? t("up.phase.prepare") : t(phaseKey);
+    : extracting || t(phaseKey) === phaseKey ? t("up.phase.prepare") : t(phaseKey);
   const rate = pace ? (pace.rate / (1024 * 1024)).toFixed(1) : "";
   const step = !downloading || !pace ? null
     : pace.rate < 1024 ? t("up.phase.stalled")

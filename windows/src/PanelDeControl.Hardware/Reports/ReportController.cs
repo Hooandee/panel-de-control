@@ -90,7 +90,7 @@ public sealed class ReportController : IReportController
                 Environment.MachineName),
             upscalers is null || !request.Categories.Contains("upscalers") ? null : Safe(() => upscalers(request.AppId)));
         if (request.Kind == ReportKind.Bug && Safe(() => SteamPath?.Invoke()) is { } steamPath)
-            bundle["state"]!["theme_lines"] = Safe(() => ReportBundleBuilder.ReadThemeLaunches(steamPath));
+            bundle["state"]!["theme_lines"] = Safe(() => ReportBundleBuilder.ReadThemeLines(steamPath));
         if (Analytics?.SupportRef is { } reference)
         {
             bundle["environment"]!["support_ref"] = reference;

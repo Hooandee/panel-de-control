@@ -6,6 +6,8 @@ import report from "../../tests/fixtures/issue_1641_mako.json";
 
 const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
 const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock("../system/productAnalytics", () => ({ analyticsConsent: () => null, trackProductEvent: track }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
   setEclipseMod: vi.fn(async (_id, path) => ({ eclipse: { state: path ? "active" : "off" } })),
@@ -85,6 +87,13 @@ describe("managed launch receipt", () => {
     state.failWrite = false;
     await recoverEclipse("1790600", "off");
     expect(state.launch).toBe("-windowed");
+  });
+
+  it("reports a single RAR failure when launch sync rolls back the installation", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dxgi=b" %command%';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.rar")).rejects.toThrow();
+    expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+    expect(track).toHaveBeenCalledExactlyOnceWith("operation_failed", "upscalers:eclipse_rar", null);
   });
 
   it("backs out a conflicting activation without touching the user's launch", async () => {

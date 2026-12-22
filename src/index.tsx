@@ -322,7 +322,7 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const layout = watchThemeLayout(themeDocument, (code, data) => {
-    queueUiEvent("themes", code, data, code !== "theme_viewport_gap");
+    queueUiEvent("themes", code, data, code !== "theme_viewport_gap" && code !== "theme_native_page_covered");
     trackProductEvent("health_signal", code);
   });
   const stopThemesRuntime = startThemesRuntime({
@@ -405,6 +405,10 @@ export default definePlugin(() => {
     notify: (title, body) => toaster.toast({ title, body }),
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
+    backgroundHealth: code => {
+      queueUiEvent("ambient", code, {}, code === "ambient_host_recovered");
+      trackProductEvent("health_signal", code);
+    },
   });
   const stopHud = startHud({ gameSessions: createGameSessionPort() });
 

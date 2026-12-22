@@ -28,6 +28,7 @@ import { MusicActivity, musicAudible } from "../core/musicActivity";
 import { applyNeutralizer, detectThirdParty, readThemeClaim } from "./themeSignals";
 
 export interface AmbientPorts {
+  backgroundHealth?: (signal: "ambient_host_missing" | "ambient_host_recovered") => void;
   gameSessions: GameSessionPort;
   power: PowerPort;
   notify: (title: string, body: string) => void;
@@ -172,14 +173,24 @@ export class AmbientRuntime {
       })).catch(() => undefined);
     },
   );
-  private readonly themeAudio = new ThemeAudio(() => (typeof Audio === "function" ? new Audio() : null));
+  private readonly themeAudio = new ThemeAudio(
+    () => (typeof Audio === "function" ? new Audio() : null),
+    url => {
+      if (this.stopped || this.gameMedia.current()?.media.theme?.url !== url) return;
+      // Each attempt restarts the trailer that covers for it: ask less and less often for a preview that keeps failing.
+      const failures = (this.themeFailures.get(url) ?? 0) + 1;
+      this.themeFailures.set(url, failures);
+      this.mediaRetryAt.set(url, Date.now() + Math.min(60, 5 ** (failures - 1)) * 60_000);
+      void this.render();
+    },
+  );
+  private readonly themeFailures = new Map<string, number>();
   private themePausedMusic = false;
   /** The game whose soundtrack and trailer sound stay quiet because the user chose their own music over it. */
   private themeSilencedFor: string | null = null;
   private lastSelectedAppId: string | null = null;
   private heroReported = new Set<string>();
-  /** Trailer pages that failed every attempt, and when; Home shows the usual background until they may be tried again. */
-  private readonly failedTrailers = new Map<string, number>();
+  private readonly mediaRetryAt = new Map<string, number>();
   private libraryViews = 0;
   private floatingMounts = 0;
   private videoPage: string | null = null;
@@ -207,6 +218,9 @@ export class AmbientRuntime {
   private stopped = false;
   private renderGeneration = 0;
   private mountRetries = 0;
+  private hostMissing = false;
+  /** A hosting theme shows the game's art meanwhile, so nothing else asks for the late Home. */
+  private hostedTrailerWaiting = false;
   private mountRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private backendRetries = 0;
@@ -238,7 +252,8 @@ export class AmbientRuntime {
       (detail) => void rpc.recordAmbientEvent("playback_error", detail).catch(() => undefined),
       (url) => this.decodeFallback(url),
       (url) => {
-        this.failedTrailers.set(url, Date.now());
+        const stream = new URL(url).searchParams.get("src");
+        if (stream) this.mediaRetryAt.set(stream, Date.now() + TRAILER_RETRY_AFTER_MS);
         void this.render();
       },
     );
@@ -318,6 +333,7 @@ export class AmbientRuntime {
     }));
     this.cleanups.push(subscribeSurface((surface) => {
       const returnedHome = surface === "home" && this.snapshot.surface !== "home";
+      if (surface !== this.snapshot.surface) this.resetMountRetries();
       this.patch({ surface });
       if (returnedHome && this.settings()?.background.onReturnHome) this.advanceRotation();
       this.checkSignalsWhenIdle();
@@ -880,23 +896,36 @@ export class AmbientRuntime {
       if (selectedAppId !== this.themeSilencedFor) this.themeSilencedFor = null;
       this.lastSelectedAppId = selectedAppId;
     }
-    if (selectedAppId !== this.snapshot.selectedGame?.appid) {
+    if (selectedAppId !== (this.snapshot.selectedGame?.appid ?? null)) {
+      this.resetMountRetries();
       this.patch({ selectedGame: selectedAppId ? { appid: selectedAppId, name: gameName(selectedAppId) } : null });
     }
     const wantsTrailers = settings.background.enabled && settings.background.gameTrailers;
     const wantsGameMedia = wantsTrailers || settings.background.gameThemes;
     this.gameMedia.select(wantsGameMedia && surface === "home" && !this.inGame && motion === "play" ? selectedAppId : null);
     const settled = this.gameMedia.current();
-    const trailerSound = this.syncGameTheme(settled && settled.appid !== this.themeSilencedFor ? settled.media : null, settings);
+    const media = settled && settled.appid !== this.themeSilencedFor && settings.background.gameThemes && !this.librarySession ? settled.media : null;
+    const audio = media?.theme && this.mediaRetryAt.has(media.theme.url) ? { ...media, theme: null } : media;
     const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
-    if (trailer && owns) {
+    let trailerAwaitingHost = false;
+    this.hostedTrailerWaiting = false;
+    if (trailer && owns && !this.mediaRetryAt.has(trailer.url)) {
+      const trailerSound = !!audio && pickGameAudio(settings.background.gameAudio, { theme: !!audio.theme, trailer: true }) === "trailer";
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
-        doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
-        return;
+      if (!page) this.mediaRetryAt.set(trailer.url, Date.now() + 60_000);
+      if (page) {
+        if (this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
+          this.syncGameTheme(audio, settings, true);
+          this.hostMounted();
+          doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
+          return;
+        }
+        trailerAwaitingHost = surface === "home";
+        if (trailerAwaitingHost) this.retryMount();
       }
     }
+    this.syncGameTheme(audio, settings, false);
     // Until the trailer is ready the selected game shows its own background, or Steam's art for it.
     const artMode = wantsTrailers && this.gameMedia.pending() ? "game" : settings.background.gameArt;
     const choice = chooseBackground(artMode, this.snapshot.current?.ref ?? null, selectedAppId, settings.background.perGame);
@@ -911,6 +940,7 @@ export class AmbientRuntime {
     }
     const mediaRef = choice.mediaRef ?? (hostGameArtUrl ? `steam:${selectedAppId}` : null);
     if (!owns || mediaRef === null) {
+      if (!trailerAwaitingHost) this.resetMountRetries();
       this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
       doc?.documentElement.removeAttribute("data-pdc-ambient-background");
       this.channel.publish({ owner: "theme", media: null, motion });
@@ -927,11 +957,18 @@ export class AmbientRuntime {
       this.patch({ currentUrl: null });
     }
     const url = await this.resolve(mediaRef);
-    if (this.stopped || generation !== this.renderGeneration || !url) return;
+    if (this.stopped || generation !== this.renderGeneration) return;
+    if (!url) {
+      // The previous background may stay while this one is unavailable, but a trailer belongs to its game.
+      if (this.layer.showsTrailer) this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
+      return;
+    }
     const kind = this.snapshot.items.find((i) => i.ref === mediaRef)?.kind ?? (VIDEO_URL.test(url) ? "video" : "image");
     const { blur = 0, dim = 0, vignette = 0 } = settings.background.filters ?? {};
     this.channel.publish({ owner: "panel", media: { url, kind }, motion, filters: { blur, dim, vignette } });
     if (hosted) {
+      this.resetMountRetries();
+      this.hostedTrailerWaiting = trailerAwaitingHost;
       this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
       if (doc) applyNeutralizer(doc, []);
       doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
@@ -953,7 +990,7 @@ export class AmbientRuntime {
     if (shown) {
       doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
       this.previousOwner = "panel";
-      this.mountRetries = 0;
+      this.hostMounted();
     } else if (surfaceAllowed) this.retryMount();
     this.patch({ currentUrl: url });
   }
@@ -963,25 +1000,31 @@ export class AmbientRuntime {
     const settings = this.settings();
     if (!settings || this.inGame || this.snapshot.surface !== "home") return;
     if (!settings.background.gameTrailers && !settings.background.gameThemes && Object.keys(settings.background.perGame).length === 0) return;
-    if (this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)) void this.render();
+    let retry = false;
+    for (const [url, deadline] of this.mediaRetryAt) {
+      if (Date.now() < deadline) continue;
+      this.mediaRetryAt.delete(url);
+      retry = true;
+    }
+    const waiting = this.hostedTrailerWaiting || (this.mountRetryTimer !== null && this.hostMissing);
+    const mountTrailer = waiting ? this.layer.homeHost() : this.mountRetryTimer === null && this.layer.detachedTrailer;
+    if (retry || mountTrailer || this.selectedAppId(spDocument()) !== (this.snapshot.selectedGame?.appid ?? null)) void this.render();
   }
 
   /**
    * The game's soundtrack or its trailer's own audio replaces Ambiente's media while its game is selected,
    * as `background.gameAudio` chooses (by default the soundtrack, and the trailer when there is none).
-   * Returns whether the trailer should sound.
    */
-  private syncGameTheme(media: GameMedia | null, settings: AmbientSettings): boolean {
+  private syncGameTheme(media: GameMedia | null, settings: AmbientSettings, mounted: boolean): void {
     if (this.librarySession) {
       this.themeAudio.stop();
-      return false;
+      return;
     }
-    const wanted = settings.background.gameThemes ? media : null;
     const pick = pickGameAudio(settings.background.gameAudio, {
-      theme: !!wanted?.theme,
-      trailer: !!wanted?.trailer && settings.background.enabled && settings.background.gameTrailers,
+      theme: !!media?.theme,
+      trailer: !!media?.trailer && mounted,
     });
-    const theme = pick === "theme" ? wanted?.theme ?? null : null;
+    const theme = pick === "theme" ? media?.theme ?? null : null;
     const trailerSound = pick === "trailer";
     if (theme) this.themeAudio.play(theme.url, settings.music.volume);
     else this.themeAudio.stop();
@@ -991,17 +1034,8 @@ export class AmbientRuntime {
       this.player.pause();
     } else if (!sounding && this.themePausedMusic) {
       this.themePausedMusic = false;
-      this.player.resume();
+      if (planForGameState(this.inGame, settings.music.inGameMediaLevel).playing) this.player.resume();
     }
-    return trailerSound;
-  }
-
-  private trailerFailedRecently(page: string): boolean {
-    const failedAt = this.failedTrailers.get(page);
-    if (failedAt === undefined) return false;
-    if (Date.now() - failedAt < TRAILER_RETRY_AFTER_MS) return true;
-    this.failedTrailers.delete(page);
-    return false;
   }
 
   private async trailerPage(stream: string, volume: number): Promise<string | null> {
@@ -1011,14 +1045,35 @@ export class AmbientRuntime {
     return `${this.videoPage}?${params.toString()}`;
   }
 
-  /** Steam renders BasicHome after the route changes; try again shortly instead of waiting a rotation. */
+  private resetMountRetries(): void {
+    if (this.mountRetryTimer !== null) clearTimeout(this.mountRetryTimer);
+    this.mountRetryTimer = null;
+    this.mountRetries = 0;
+  }
+
+  private hostMounted(): void {
+    this.resetMountRetries();
+    if (!this.hostMissing) return;
+    this.hostMissing = false;
+    this.ports.backgroundHealth?.("ambient_host_recovered");
+  }
+
+  /** Pinned backgrounds have no rotation tick to recover a late Home mount. */
   private retryMount(): void {
-    if (this.mountRetryTimer !== null || this.mountRetries >= 12) return;
+    if (this.mountRetryTimer !== null) return;
+    const slow = this.mountRetries >= 12;
+    if (slow) {
+      if (this.snapshot.surface !== "home") return;
+      if (!this.hostMissing) {
+        this.hostMissing = true;
+        this.ports.backgroundHealth?.("ambient_host_missing");
+      }
+    }
     this.mountRetries += 1;
     this.mountRetryTimer = setTimeout(() => {
       this.mountRetryTimer = null;
       void this.render();
-    }, 250);
+    }, slow ? 5000 : 250);
   }
 
   private announce(decision: ArbiterDecision): void {

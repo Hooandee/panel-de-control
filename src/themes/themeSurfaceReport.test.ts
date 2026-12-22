@@ -13,9 +13,49 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
+  document.documentElement.removeAttribute("data-cromo-stage");
+  document.documentElement.removeAttribute("data-cromo-native");
 });
 
 describe("themeSurfaceReport", () => {
+  it("distinguishes Cromo 0.3.0 covering Manage from Steam taking over, once per visit", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", (fn: () => void) => setTimeout(fn, 0));
+    vi.stubGlobal("cancelIdleCallback", clearTimeout);
+    const location = { pathname: "/settings/home" };
+    const listen = vi.fn((_callback: (where: typeof location) => void) => vi.fn());
+    vi.stubGlobal("SteamUIStore", { WindowStore: { GamepadUIMainWindowInstance: { m_history: { location, listen } } } });
+    document.body.innerHTML = `<main class="cromo" data-view="library" data-webgl="true">Private title</main>`;
+    const root = document.documentElement;
+    root.setAttribute("data-cromo-stage", "");
+    const emit = vi.fn();
+    const watcher = watchThemeLayout(() => document, emit);
+    const navigate = (pathname: string) => {
+      location.pathname = pathname;
+      listen.mock.calls[0]![0](location);
+      vi.runAllTimers();
+    };
+    try {
+      watcher.schedule();
+      vi.runAllTimers();
+      navigate("/library/collection/private");
+      expect(emit).not.toHaveBeenCalled();
+      navigate("/library/collection/hidden");
+      expect(themeSurfaceReport(window).navigation).toMatchObject({ route: "hidden_collection" });
+      watcher.schedule();
+      vi.runAllTimers();
+      navigate("/settings/home");
+      root.removeAttribute("data-cromo-stage");
+      root.setAttribute("data-cromo-native", "");
+      document.querySelector("main")!.hidden = true;
+      navigate("/library/collection/hidden");
+      expect(emit.mock.calls.map(([code]) => code)).toEqual(["theme_native_page_covered", "theme_native_page_released"]);
+      expect(JSON.stringify(emit.mock.calls)).not.toMatch(/private|hidden|collection/i);
+    } finally {
+      watcher.stop();
+    }
+  });
+
   it("measures Loop inside its shadow root separately from the native carousel", () => {
     document.body.innerHTML = `<div data-pdc-loop-home style="visibility:visible"></div>`;
     const loop = document.body.firstElementChild!;

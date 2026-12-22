@@ -192,9 +192,11 @@ from steam_cleaner import SteamCleanerError, SteamCleanerService
 from steam_cleaner.media import measure_screenshot_paths
 from upscalers import UpscalerError, UpscalerService
 from upscalers import diagnostics as upscaler_diagnostics
+from upscalers import eclipse as upscaler_eclipse
 from upscalers import game_session as upscaler_game_session
 from upscalers import games as upscaler_games
 from upscalers.lsfg import supports_model as lsfg_supports_model
+from upscalers import user_mods as upscaler_mods
 from upscalers.service import REPORT_BUDGET_S as UPSCALER_REPORT_BUDGET_S
 from kiosk.controller import KioskController
 from remote_access import RemoteAccess
@@ -1508,15 +1510,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         actions = {"configure", "set_identity", "set_exe", "record_added_args", "refresh_wiki", "set_ini",
-                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
+                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "set_mhgu_recomp", "remove_mhgu_hd", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
                    "adopt_foreign", "restore_foreign", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
         requested = upscaler_diagnostics.fields(args[1] if len(args) > 1 else None, upscaler_diagnostics.REQUEST_KEYS)
-        if method == "set_ini" and len(args) > 2:
+        if method in ("set_eclipse", "add_mod") and len(args) > 1 and str(args[1]).lower().endswith(".rar"):
+            if method == "set_eclipse" and "package_root" in upscaler_eclipse.CATALOG.get(appid, {}):
+                requested["source"] = "rar_pinned"
+            else:
+                try:
+                    reader = await loop.run_in_executor(None, upscaler_mods.archive_reader, Path(args[1]))
+                except upscaler_mods.ModError:
+                    reader = "unsupported"
+                requested["source"] = f"rar_{reader}"
+        elif method == "set_ini" and len(args) > 2:
             requested = await loop.run_in_executor(None, lambda: service.diagnostic_ini_request(appid, args[1], args[2]))
         elif method == "lsfg_game":
             requested["enabled"] = len(args) > 1 and args[1] is not None
+        elif method == "set_mhgu_recomp":
+            requested["quality"] = str(args[1])[:16] if len(args) > 1 and args[1] is not None else None
         elif method == "mako_game" and (len(args) <= 1 or args[1] is None):
             requested.update(enabled=False, scaling_enabled=False)
         elif method == "set_image_settings" and len(args) > 1 and isinstance(args[1], dict):
@@ -1592,7 +1605,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             transient = kind == "install" and job.get("error") in (
                 "running", "busy", "transition_recovered", "transition_pending", "download_failed", "updating",
             )
-            if not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
+            # Health signals speak of the upscaler itself; other jobs report their failure on their own card.
+            if kind in ("install", "uninstall") and not transient and job.get("state") == "error" and job.get("error") not in ("cancelled", "canceled"):
                 signal = {"running": "scaler_game_running", "transition_conflict": "scaler_transition_conflict"}.get(
                     job.get("error"), "scaler_install_failed" if kind == "install" else "scaler_uninstall_failed")
                 if inbox is not None:
@@ -1655,8 +1669,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_upscaler_mod_candidates(self, appid: str) -> dict:
         return await self._upscalers_call("mod_candidates", str(appid))
 
-    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None) -> dict:
+    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None:
+            return await self._upscalers_call("set_eclipse", str(appid), path, expected)
         return await self._upscalers_call("set_eclipse", str(appid), path)
+
+    async def set_upscaler_mhgu_recomp(self, appid: str, quality: str | None) -> dict:
+        return await self._upscalers_call("set_mhgu_recomp", str(appid), quality)
+
+    async def get_upscaler_mhgu_hd_candidates(self, appid: str) -> dict:
+        return await self._upscalers_call("mhgu_hd_candidates", str(appid))
+
+    async def install_upscaler_mhgu_hd(self, appid: str, path: str) -> dict:
+        return await self._upscalers_job("mhgu_hd", str(appid), "mhgu_hd_install", str(path))
+
+    async def remove_upscaler_mhgu_hd(self, appid: str) -> dict:
+        return await self._upscalers_call("remove_mhgu_hd", str(appid))
 
     async def add_upscaler_mod(self, appid: str, path: str, password: str | None = None) -> dict:
         result = await self._upscalers_call("add_mod", str(appid), str(path), str(password) if password else None)
@@ -3815,6 +3843,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ]
         values = state.get("values")
         values = values if isinstance(values, dict) else {}
+        colors = model.get("colors")
+        colors = colors if isinstance(colors, dict) else {}
         conflict = getattr(self, "_hud_conflict", None)
         conflict = conflict if isinstance(conflict, dict) else {}
         diagnostics = {
@@ -3825,6 +3855,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "position": model.get("position"),
             "item_count": len(items),
             "metric_ids": metric_ids,
+            "fps_colors_split": (
+                colors["fpsLabel"] != colors["fps"]
+                if "fps" in metric_ids and "fpsLabel" in colors and "fps" in colors
+                else None
+            ),
             "pdc_metric_ids": [
                 metric_id for metric_id in metric_ids
                 if metric_id in mangohud_config.PDC_IDS
@@ -16486,6 +16521,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._audio_apply_failures or reason != (self._audio_last_apply or {}).get("reason"):
             if reason == "target_link_not_confirmed":
                 self._health_signal("audio_eq_link_unconfirmed")
+                if detail.get("mono_bluetooth_link"):
+                    self._health_signal("audio_eq_link_bluetooth_mono")
             elif reason == "target_link_retry_exhausted":
                 self._health_signal("audio_eq_link_exhausted")
             elif reason != "service_restart_backoff":
@@ -17589,6 +17626,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._stop_night_loop()
         self._stop_ps5_console_loop()
         self._audio_shutdown = True
+        close_audio = getattr(getattr(self, "_audio", None), "close", None)
+        if callable(close_audio):
+            close_audio()
         audio_task = getattr(self, "_audio_task", None)
         self._audio_task = None
         if audio_task is not None:
@@ -17617,7 +17657,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         desktop_power_released = self._restore_desktop_power_safe()
         self._restore_color_safe()
-        self._restore_audio_safe()
         decky.logger.info("Shutdown stage %s:peripheral-handoff-attempted", stage)
         decky.logger.info(
             "Shutdown stage %s:fan-handoff ok=%s",
@@ -17661,6 +17700,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             f"Shutdown stage {stage}:power-handoff status=%s",
             power_status,
         )
+
+        # Audio may wait for an activation in progress. Restore cooling and power first.
+        self._restore_audio_safe()
 
         # HDR readback may stall when Gamescope is exiting. Restore cooling and power first.
         if not preserve_recovery:
@@ -17786,7 +17828,7 @@ journal.trace_calls(
     }),
     automatic=frozenset({"load_theme_extension"}),
     hidden_arguments=frozenset({
-        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "prepare_early_theme_install",
+        "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "set_upscaler_eclipse_mod", "prepare_early_theme_install",
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
         "save_accessory_drawing", "accessory_event",

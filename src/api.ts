@@ -1568,11 +1568,15 @@ export const getUpscalersGame = callable<[appid: string, hint?: import("./upscal
 export const getUpscalerUserFileCandidates = callable<[dependencyId: string], { folder: string; candidates: import("./upscalers/types").UserFileCandidate[] }>("get_upscaler_user_file_candidates");
 export const addUpscalerUserFile = callable<[appid: string, dependencyId: string, path: string], GameDetail>("add_upscaler_user_file");
 export const removeUpscalerUserFile = callable<[appid: string, dependencyId: string], GameDetail>("remove_upscaler_user_file");
-export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number; modified?: string }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
+export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number; modified?: string; identity?: string }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
 export const addUpscalerMod = callable<[appid: string, path: string, password?: string], GameDetail>("add_upscaler_mod");
-export const setEclipseMod = callable<[appid: string, path: string | null], GameDetail>("set_upscaler_eclipse_mod");
+export const setEclipseMod = callable<[appid: string, path: string | null, expected?: string], GameDetail>("set_upscaler_eclipse_mod");
+export const setMhguRecomp = callable<[appid: string, quality: import("./upscalers/types").Quality | null], GameDetail>("set_upscaler_mhgu_recomp");
 export const removeUpscalerMod = callable<[appid: string], GameDetail>("remove_upscaler_mod");
 export const setUpscalersExe = callable<[appid: string, exe: string | null], GameDetail>("set_upscalers_exe");
+export const getMhguHdCandidates = callable<[appid: string], { candidates: { path: string; filename: string; size: number; modified?: string }[] }>("get_upscaler_mhgu_hd_candidates");
+export const installMhguHd = callable<[appid: string, path: string], UpscalerJob>("install_upscaler_mhgu_hd");
+export const removeMhguHd = callable<[appid: string], GameDetail>("remove_upscaler_mhgu_hd");
 export const installUpscaler = callable<[appid: string, choice: UpscalerChoice], UpscalerJob>("install_upscaler");
 export const recordUpscalerArgs = callable<[appid: string, args: string[], overrides?: string[], env?: string[]], { added_args: string[] }>("record_upscaler_args");
 export const beginScalerTransition = callable<[appid: string, geLiveAppid?: number | null, geNonSteam?: boolean, autoRepairBuildid?: string | null, recoveryToken?: string | null, autoCorrectionTicket?: string | null], { token: string; restore: UpscalerJob["result"] | null; recovery: boolean; previous_mako: MakoProfile | null; helix_removed?: boolean; launch_receipt?: import("./upscalers/launchOwnership").LaunchReceipt | null; ge_transition?: UpscalerJob["ge_transition"] }>("begin_scaler_transition");
@@ -1611,7 +1615,7 @@ export const getUpscalerLive = callable<[appid: string], {
   provider_family?: "fsr" | "dlss" | "xess" | "dittosr" | null;
   provider_name?: "FSR" | "DLSS" | "XeSS" | "DittoSR" | null;
   provider_version?: string | null; provider_model?: string | null;
-  provider_source?: "optiscaler_log" | "dlss_iv_log" | "dbsz_log" | "dittosr_log" | "unavailable";
+  provider_source?: "optiscaler_log" | "dlss_iv_log" | "dbsz_log" | "dittosr_log" | "mhgu_log" | "unavailable";
   provider_confidence?: "log_provider" | "family_only" | "unknown";
 }>("get_upscaler_live");
 /** The frame generation model an lsfg-vk profile runs; profiles saved before lsfg-vk 2.1 ran LSFG 3.1. */

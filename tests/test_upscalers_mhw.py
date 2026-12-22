@@ -153,6 +153,68 @@ def test_world_preserves_existing_loader(world):
     assert loader.read_bytes() == b'other loader' and not verbs
 
 
+@pytest.mark.parametrize("automatic", [False, True])
+def test_world_reports_failed_prerequisites_after_rollback(world, monkeypatch, automatic):
+    service, root, _ = world
+
+    def fail(home, installed, verbs, logger, proc, attempts, **kwargs):
+        attempts.extend([
+            {'via': 'flatpak', 'result': 'prefix_install_failed', 'detail': 'regedit.exe returned status 139'},
+            {'via': 'steam-redist', 'result': 'prefix_install_failed', 'detail': 'steam_redist_failed:245'},
+        ])
+        raise prefix_dependencies.DependencyError('prefix_install_failed', 'steam_redist_failed:245')
+
+    prepare = prefix_dependencies.prepare
+    monkeypatch.setattr(prefix_dependencies, 'prepare', fail)
+    checkpoint = service.begin_scaler_transition('582010')
+    choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality'}
+    service.begin('install', '582010', choice)
+    service.run(service.install, '582010', choice)
+    assert service.job()['error'] == 'prefix_install_failed'
+    service.finish_scaler_transition('582010', checkpoint['token'], rollback=True)
+    report = next(game for game in service.report()['games'] if game['appid'] == '582010')
+    last = report['recipe']['prefix']['last_install']
+    assert last['error'] == 'prefix_install_failed'
+    assert last['attempts'][-1]['detail'] == 'steam_redist_failed:245'
+    assert not (root / 'dinput8.dll').exists()
+
+    service.finish_scaler_transition('582010', checkpoint['token'])
+    monkeypatch.setattr(prefix_dependencies, 'prepare', prepare)
+    checkpoint = service.begin_scaler_transition('582010')
+    service.install('582010', choice)
+    if automatic:
+        assert service._restore_automatic('582010', service.scaler_transitions.pending('582010'))
+    else:
+        service.finish_scaler_transition('582010', checkpoint['token'], rollback=True)
+    report = next(game for game in service.report()['games'] if game['appid'] == '582010')
+    retry = report['recipe']['prefix']['last_install']
+    assert retry['at'] > last['at']
+    assert retry['error'] is None and retry['game_entry_restored'] is True
+    assert not (root / 'dinput8.dll').exists()
+
+
+@pytest.mark.parametrize("failure,expected", [
+    (prefix_dependencies.DependencyError('prefix_readback_failed'), 'prefix_readback_failed'),
+    (PermissionError('/private/path'), 'PermissionError'),
+])
+def test_world_reports_prefix_publish_failure(world, monkeypatch, failure, expected):
+    service, _, _ = world
+
+    def fail(*args):
+        raise failure
+
+    monkeypatch.setattr(prefix_dependencies, 'prepare', lambda *args, **kwargs: {'state': 'prepared'})
+    monkeypatch.setattr(prefix_dependencies, 'publish', fail)
+    service.begin_scaler_transition('582010')
+    choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality'}
+    service.begin('install', '582010', choice)
+    service.run(service.install, '582010', choice)
+    report = next(game for game in service.report()['games'] if game['appid'] == '582010')
+    last = report['recipe']['prefix']['last_install']
+    assert last['error'] == expected
+    assert '/private/path' not in str(last)
+
+
 def test_world_first_run_before_preparing_dependencies(world):
     service, root, verbs = world
     (root / 'graphics_option.ini').unlink()

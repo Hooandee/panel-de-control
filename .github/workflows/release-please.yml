@@ -43,7 +43,7 @@ jobs:
       id-token: write # keyless (OIDC) signing for build provenance
       attestations: write # record the provenance attestation
     steps:
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           config-file: release-please-config.json
@@ -138,6 +138,14 @@ jobs:
           file bin/dropbear-x86_64 | grep -q 'x86-64.*static'
           file bin/dropbear-aarch64 | grep -q 'ARM aarch64.*static'
           bin/dropbear-x86_64 dropbearkey -t ed25519 -f "$RUNNER_TEMP/smoke_key" >/dev/null
+
+      # Engine module that lets AMD's FSR SDK pick FSR 4 under Proton in MHGU Recomp (native/pdc-gpuinfo).
+      - name: Build MHGU Recomp GPU module
+        if: ${{ steps.release.outputs.release_created }}
+        run: |
+          set -euo pipefail
+          bash scripts/build-pdc-gpuinfo.sh bin
+          file bin/pdc-gpuinfo.dll | grep -q 'PE32+ executable (DLL).*x86-64'
 
       - name: Build and package
         if: ${{ steps.release.outputs.release_created }}
