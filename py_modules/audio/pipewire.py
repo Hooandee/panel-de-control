@@ -35,7 +35,7 @@ _DEFAULT_CONFIRM_HARD_CAP_S = 20.0
 _EXPECTED_SPAWN_S = 0.1
 _DEFAULT_UNREADABLE_RETRY_S = 0.25
 _DEFAULT_UNREADABLE_RETRIES = 12
-_TEARDOWN_WAIT_S = 4.0
+_TEARDOWN_WAIT_S = 3.0
 _RETRY_MIN_S = 15.0
 _RETRY_MAX_S = 60.0
 _RETRY_MAX_ATTEMPTS = 3
@@ -1094,6 +1094,36 @@ class PipeWireEq:
                 return True
         return False
 
+    def _follow_picked_eq(self, downstream, state):
+        """While bypassed the EQ can still be picked by hand, and then its slider is the user's.
+
+        Its own level may also be the loud provisional one, so the output only ever goes down.
+        """
+        level, own = self._sink_volume_pct(self._label), self._sink_volume_pct(downstream)
+        if level and own and int(level[:-1]) < int(own[:-1]) and not self._transfer_volume(downstream, level, state):
+            return False
+        return not self._sink_muted(self._label) or self._set_sink_mute_confirmed(downstream, True)
+
+    def _follow_interrupted(self, current_default):
+        """Keep what the user did to the volume since an activation stopped halfway."""
+        state = self._route_state()
+        if not state or state["phase"] != "prepared" or current_default not in (self._label, state["sink"]):
+            return True
+        level, muted = self._sink_volume_pct(current_default), self._sink_muted(current_default)
+        if not level or muted is None or (level, muted) == (state["volume"], state["muted"]):
+            return True
+        if current_default == self._label:
+            # The EQ takes over at a provisional 100%: nobody chose that level.
+            return level == "100%" or self._persist_route_state(
+                state["sink"], level, "prepared", muted, state["physical_volumes"], state["physical_muted"],
+            )
+        # A louder output may be our own full level left behind, so only a quieter one is the user's.
+        if int(level[:-1]) > int(state["volume"][:-1]):
+            return True
+        self._downstream_volumes.pop(state["sink"], None)
+        self._downstream_mutes.pop(state["sink"], None)
+        return self._snapshot_bypass(state["sink"])
+
     def _snapshot_bypass(self, downstream):
         volumes = self._bypass_levels(downstream, self._sink_volume_pcts(downstream))
         muted = self._sink_muted(downstream)
@@ -1526,7 +1556,10 @@ class PipeWireEq:
                 state = self._route_state()
         applied = (list(gains), bass, loudness)
         request = (tuple(gains), bass, bool(loudness), downstream)
-        # The EQ can be picked as output by hand while bypassed; the downstream still holds the user's level.
+        if not self._follow_interrupted(current_default):
+            self._record_apply(False, "route_state_write_failed", downstream=downstream)
+            return False
+        state = self._route_state()
         bypassed = bool(state and (
             state["sink"] == downstream and state["phase"] == "bypassed" and current_default in (downstream, self._label)
             or self._unsaved_bypass == current_default == downstream
@@ -1537,11 +1570,15 @@ class PipeWireEq:
         # During bypass the user controls the downstream, not our inactive EQ.
         if bypassed:
             # Stay bypassed until activation: a failure before it leaves the user in control.
-            if not self._snapshot_bypass(downstream):
+            if (
+                current_default == self._label and not self._follow_picked_eq(downstream, state)
+                or not self._snapshot_bypass(downstream)
+            ):
                 self._record_apply(False, "bypass_snapshot_failed", downstream=downstream)
                 return False
             self._unsaved_bypass = None
             state = self._route_state()
+        resumed = bool(state and state["phase"] == "prepared" and state["sink"] == downstream)
         unchanged = (
             self._orig_default is not None
             and applied == self._last_applied
@@ -1797,7 +1834,10 @@ class PipeWireEq:
             _pending, pending_volume = self._pending_first_enable(downstream)
             state = self._route_state()
             already_default = current_default == self._label
-            if first:
+            if (bypassed or resumed) and state is not None and state["sink"] == downstream:
+                activation_volume = state["volume"]
+                activation_mute = state["muted"]
+            elif first:
                 live_sink = self._label if already_default else downstream
                 live_volume = self._sink_volume_pct(live_sink)
                 live_mute = self._sink_muted(live_sink)
@@ -2174,6 +2214,11 @@ class PipeWireEq:
                 )
             self._record_apply(True, operation="teardown")
             return True
+        if not self._follow_interrupted(current_default):
+            return self._defer_failure(
+                ("teardown_marker",), "marker", "teardown_marker_write_failed", state["sink"]
+            )
+        state = self._route_state()
         transferred_default = False
         if (
             state is not None
@@ -2324,12 +2369,19 @@ class PipeWireEq:
             return True
         self._cleanup_pending = True
         retry_request = ("teardown",)
+        if self._closing:
+            # Unloading is the last chance: an earlier failure must not postpone it.
+            self._clear_retry()
         if self._retry_blocked(retry_request, self._active_downstream):
             return False
         if (
             current_default == self._label and state is not None
             and state["phase"] == "bypassed" and state["sink"] in names
         ):
+            if not self._follow_picked_eq(state["sink"], state):
+                return self._defer_failure(
+                    retry_request, "teardown", "teardown_volume_not_confirmed", state["sink"],
+                )
             if not self._set_default_confirmed(state["sink"]):
                 return self._defer_failure(
                     retry_request, "teardown", "teardown_default_not_confirmed", state["sink"],
@@ -2352,7 +2404,9 @@ class PipeWireEq:
         eq_volume = self._sink_volume_pct(self._label) if transfer_volume else None
         our_vol = None
         if transfer_volume:
-            if state is not None and state.get("phase") not in ("active", "releasing"):
+            if state is not None and state["phase"] == "prepared" and state["sink"] == downstream:
+                our_vol = state["volume"]
+            elif state is not None and state.get("phase") not in ("active", "releasing"):
                 our_vol = pending_volume or eq_volume or self._user_vol
             else:
                 our_vol = eq_volume or pending_volume or self._user_vol

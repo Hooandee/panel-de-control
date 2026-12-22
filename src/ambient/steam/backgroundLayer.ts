@@ -246,6 +246,10 @@ export class BackgroundLayer {
     return !!this.root?.isConnected;
   }
 
+  get showsTrailer(): boolean {
+    return this.current?.kind === "page";
+  }
+
   get detachedTrailer(): boolean {
     return this.current?.kind === "page" && !this.mounted;
   }

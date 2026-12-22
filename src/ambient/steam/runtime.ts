@@ -177,10 +177,14 @@ export class AmbientRuntime {
     () => (typeof Audio === "function" ? new Audio() : null),
     url => {
       if (this.stopped || this.gameMedia.current()?.media.theme?.url !== url) return;
-      this.mediaRetryAt.set(url, Date.now() + 60_000);
+      // Each attempt restarts the trailer that covers for it: ask less and less often for a preview that keeps failing.
+      const failures = (this.themeFailures.get(url) ?? 0) + 1;
+      this.themeFailures.set(url, failures);
+      this.mediaRetryAt.set(url, Date.now() + Math.min(60, 5 ** (failures - 1)) * 60_000);
       void this.render();
     },
   );
+  private readonly themeFailures = new Map<string, number>();
   private themePausedMusic = false;
   /** The game whose soundtrack and trailer sound stay quiet because the user chose their own music over it. */
   private themeSilencedFor: string | null = null;
@@ -953,7 +957,12 @@ export class AmbientRuntime {
       this.patch({ currentUrl: null });
     }
     const url = await this.resolve(mediaRef);
-    if (this.stopped || generation !== this.renderGeneration || !url) return;
+    if (this.stopped || generation !== this.renderGeneration) return;
+    if (!url) {
+      // The previous background may stay while this one is unavailable, but a trailer belongs to its game.
+      if (this.layer.showsTrailer) this.layer.apply(null, { transition: settings.background.transition, nativeArt: "show", motion, visible: false });
+      return;
+    }
     const kind = this.snapshot.items.find((i) => i.ref === mediaRef)?.kind ?? (VIDEO_URL.test(url) ? "video" : "image");
     const { blur = 0, dim = 0, vignette = 0 } = settings.background.filters ?? {};
     this.channel.publish({ owner: "panel", media: { url, kind }, motion, filters: { blur, dim, vignette } });
@@ -1025,7 +1034,7 @@ export class AmbientRuntime {
       this.player.pause();
     } else if (!sounding && this.themePausedMusic) {
       this.themePausedMusic = false;
-      this.player.resume();
+      if (planForGameState(this.inGame, settings.music.inGameMediaLevel).playing) this.player.resume();
     }
   }
 

@@ -1656,4 +1656,92 @@ describe("AmbientRuntime", () => {
     } finally { runtime.stop(); }
   });
 
+  const stubSoundtrack = (play: (el: HTMLAudioElement) => void) => vi.stubGlobal("Audio", function () {
+    const el = document.createElement("audio");
+    vi.spyOn(el, "play").mockImplementation(async () => play(el));
+    vi.spyOn(el, "pause").mockImplementation(() => { el.dispatchEvent(new Event("pause")); });
+    vi.spyOn(el, "load").mockImplementation(() => undefined);
+    return el;
+  });
+  const trailerPlays = () => document.querySelectorAll<HTMLIFrameElement>("#pdc-ambient-layer iframe").forEach((frame) =>
+    window.dispatchEvent(new MessageEvent("message", { data: { pdc: { s: "playing" } }, source: frame.contentWindow })));
+  const TRAILER = { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" };
+  const THEME = { url: "https://audio.test/x.m4a", title: "", artist: "" };
+
+  it("does not restart the trailer every minute for a soundtrack that keeps failing", async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => { loads++; });
+    stubSoundtrack(() => { throw new Error("404"); });
+    const configured = settings();
+    configured.background.gameThemes = configured.background.gameTrailers = true;
+    configured.background.collections = [];
+    configured.music.enabled = false;
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: TRAILER, theme: THEME });
+    const channel = new AmbientThemeChannel();
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      channel.select("hooandee-cromo", "292030");
+      for (let i = 0; i < 305; i++) { await vi.advanceTimersByTimeAsync(1000); trailerPlays(); }
+      expect(loads).toBeGreaterThan(0);
+      expect(loads).toBeLessThanOrEqual(4);
+    } finally { runtime.stop(); }
+  });
+
+  it("takes the trailer down when a game starts and the chosen background is unavailable", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    const configured = settings();
+    configured.background.gameTrailers = configured.background.gameThemes = true;
+    configured.music.enabled = false;
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientMediaUrl.mockResolvedValue(null as unknown as string);
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: TRAILER, theme: null });
+    const channel = new AmbientThemeChannel();
+    const testPorts = ports();
+    const runtime = new AmbientRuntime(testPorts as unknown as AmbientPorts, channel);
+    const trailers = () => document.querySelectorAll("#pdc-ambient-layer iframe").length;
+    try {
+      await runtime.start();
+      channel.select("hooandee-cromo", "292030");
+      for (let i = 0; i < 6; i++) { await vi.advanceTimersByTimeAsync(1000); trailerPlays(); }
+      expect(trailers()).toBe(1);
+      testPorts.fireGame({ appid: "292030", liveAppid: 292030, name: "g" });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(trailers()).toBe(0);
+    } finally {
+      runtime.stop();
+      rpcMock.getAmbientMediaUrl.mockImplementation(async (id: string) => `http://127.0.0.1:1/m/t/${id}`);
+    }
+  });
+
+  it("keeps the user's music paused in game when a soundtrack had replaced it", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(() => {});
+    stubSoundtrack((el) => { el.dispatchEvent(new Event("playing")); });
+    const configured = settings();
+    configured.background.gameThemes = true;
+    configured.background.collections = [];
+    configured.music.enabled = true;
+    configured.music.source = "music";
+    configured.music.inGameMediaLevel = 0;
+    rpcMock.scanAmbientSources.mockResolvedValue({ collections: {}, music: [{ id: "local:song", name: "Song.mp3", kind: "audio" }], truncated: false });
+    rpcMock.getAmbientState.mockResolvedValue({ settings: configured, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: null, theme: THEME });
+    const channel = new AmbientThemeChannel();
+    const testPorts = ports();
+    const runtime = new AmbientRuntime(testPorts as unknown as AmbientPorts, channel);
+    try {
+      await runtime.start();
+      await runtime.playMyMusic();
+      channel.select("hooandee-cromo", "292030");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+      testPorts.fireGame({ appid: "292030", liveAppid: 292030, name: "g" });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(runtime.getSnapshot().player.status).toBe("paused");
+    } finally { runtime.stop(); }
+  });
 });

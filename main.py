@@ -17654,7 +17654,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         desktop_power_released = self._restore_desktop_power_safe()
         self._restore_color_safe()
-        self._restore_audio_safe()
         decky.logger.info("Shutdown stage %s:peripheral-handoff-attempted", stage)
         decky.logger.info(
             "Shutdown stage %s:fan-handoff ok=%s",
@@ -17698,6 +17697,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             f"Shutdown stage {stage}:power-handoff status=%s",
             power_status,
         )
+
+        # Audio may wait for an activation in progress. Restore cooling and power first.
+        self._restore_audio_safe()
 
         # HDR readback may stall when Gamescope is exiting. Restore cooling and power first.
         if not preserve_recovery:

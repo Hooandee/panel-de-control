@@ -630,10 +630,10 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
         assert events == [
             "fans-handoff",
             "color-handoff",
-            "audio-handoff",
             "cpu-handoff",
             "gpu-handoff",
             "power-handoff",
+            "audio-handoff",
         ]
     finally:
         release.set()
@@ -641,17 +641,17 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
     assert events == [
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
         "late-write",
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
         "hdr-handoff",
     ]
     p._offload(lambda: events.append("post-unload-write"))
@@ -676,7 +676,7 @@ def test_unload_attempts_emergency_handoff_when_worker_never_completes(
 
     asyncio.run(p._unload())
 
-    assert events == ["fans", "color", "audio", "cpu", "gpu", "power"]
+    assert events == ["fans", "color", "cpu", "gpu", "power", "audio"]
     assert executor.submissions == 2
     assert executor.shutdown_calls == [(False, False)]
 
@@ -788,10 +788,10 @@ def test_unload_cancels_queued_mutation_and_handoffs_before_return(
     assert events == [
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
     ]
 
 
