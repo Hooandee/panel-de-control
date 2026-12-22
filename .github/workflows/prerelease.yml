@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/build-pdc-gpuinfo.sh bin
-          file bin/pdc-gpuinfo.dll | grep -q 'PE32+ executable (DLL).*x86-64'
+          file bin/pdc-gpuinfo.dll | grep -Eq 'PE32\+ executable .*\(DLL\).*x86-64'
 
       - name: Build and package prerelease
         env:
