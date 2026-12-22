@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **release:** accept newer file output when checking the MHGU Recomp module ([#1947](https://github.com/Hooandee/panel-de-control/issues/1947)) ([9477012](https://github.com/Hooandee/panel-de-control/commit/9477012fcd7d5ae3d5fca45bc997a0fe3861350a))
+
 ## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
 
 ### Español
