@@ -6,7 +6,7 @@ import { modErrorKey, upscalerErrorCode } from "./errorCode";
 import { pendingGamePicks, pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
-import { cancelUserFileWatch, downloadEclipse, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, canRetryEclipse, downloadEclipse, forgetWatchFailure, onUserFileWatch, retryEclipse, watchFailure, watchingFor } from "./userFileWatch";
 
 export function EclipseMod({ appid, mod, disabled, onDetail }: {
   appid: string; mod: NonNullable<GameDetail["eclipse"]>; disabled: boolean; onDetail: (next: GameDetail) => void;
@@ -32,16 +32,19 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     return path ? changeEclipse(appid, path) : null;
   };
 
-  const change = async (action: "pick" | "download" | null) => {
+  const change = async (action: "pick" | "download" | "retry" | null) => {
     if (pendingGamePicks.has(appid)) return;
     setBusy(true);
     setError(null);
     if (watchingFor(appid, "eclipse")) cancelUserFileWatch();
-    const selection = action === "pick" ? pick() : changeEclipse(appid, action);
+    const selection = action === "pick" ? pick() : action === "retry" ? retryEclipse(appid) : changeEclipse(appid, action);
     pendingGamePicks.set(appid, selection);
     try {
       const next = await selection;
-      if (!next) return;
+      if (!next) {
+        if (action === "retry") setExpanded(true);
+        return;
+      }
       forgetWatchFailure(appid, "eclipse");
       onDetail(next);
       setExpanded(false);
@@ -61,6 +64,8 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     <ListRow first label={label} on={!inactive} disabled={disabled || busy} busy={busy}
       caption={mod.state === "changed" ? t("up.eclipse.changed") : inactive && mod.older ? t("up.eclipse.older") : undefined}
       onPress={() => inactive && !mod.direct ? setExpanded(!expanded) : void change(inactive ? "download" : null)} />
+    {inactive && !waiting && canRetryEclipse(appid) &&
+      <ListRow label={t("up.retry")} disabled={disabled || busy} onPress={() => void change("retry")} />}
     {inactive && (expanded || waiting) && <>
       {waiting
         ? <ListRow label={t("up.userFile.waiting")} detail={t("up.cancel")} spinner onPress={cancelUserFileWatch} />

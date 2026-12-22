@@ -2959,8 +2959,7 @@ def test_eq_default_route_handoff_journals_target_before_pin(tmp_path):
         muted,
         physical_volumes,
         physical_muted,
-        *,
-        release_config=None,
+        **options,
     ):
         if downstream == "bluez_output.headset" and phase == "active":
             raise RuntimeError("process terminated")
@@ -2971,7 +2970,7 @@ def test_eq_default_route_handoff_journals_target_before_pin(tmp_path):
             muted,
             physical_volumes,
             physical_muted,
-            release_config=release_config,
+            **options,
         )
 
     eq._persist_route_state = crash_after_target_pin
@@ -3361,6 +3360,171 @@ def test_teardown_retry_preserves_volume_after_handoff_with_unplugged_route(tmp_
     assert fake._volumes[sink] == writes[-1]["before"][0]
     assert fake._mutes[sink] is False
     assert not Path(eq._pending_path()).exists()
+
+
+def test_surround_link_failure_reports_mono_bluetooth_without_address(tmp_path):
+    fake = _FakeRunner()
+    fake._default = "input.virtual-surround-sound"
+    fake._sinks = (
+        "64\tinput.virtual-surround-sound\tPipeWire\tfloat32le 8ch 48000Hz\tSUSPENDED\n"
+        "685\tbluez_output.headset.1\tPipeWire\ts16le 1ch 16000Hz\tSUSPENDED\n"
+    )
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    links = "effect_output.pdc_eq:output_MONO\n  |-> bluez_output.headset.1:playback_MONO"
+    eq._runner = lambda argv, timeout=8: links if argv == ["pw-link", "-l"] else fake(argv, timeout)
+    assert not eq.ensure_sink([0] * 10)
+    result = eq.apply_diagnostics()
+    assert result["mono_bluetooth_link"] and result["bypass_confirmed"]
+    assert "headset" not in str(result)
+    eq._record_apply(False, "target_link_retry_exhausted")
+    assert eq.apply_diagnostics()["mono_bluetooth_link"]
+
+
+def test_legacy_releasing_marker_accepts_boosted_surround_readback(tmp_path):
+    fake = _FakeRunner()
+    sink = fake._default
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    fake._volume_channels[sink] = ("125%",) * 8
+    assert eq._persist_route_state(sink, "125%", "releasing", False, ["100%"] * 8, False, release_config=False)
+    assert eq.teardown()
+    assert not fake.volume_sets(sink)
+
+
+@pytest.mark.parametrize("handoff", ["pin", "switch", "replug"])
+def test_surround_profile_can_switch_to_stereo_under_the_same_name(tmp_path, handoff):
+    fake = _FakeRunner()
+    sink = fake._default
+    fake._volume_channels[sink] = ("100%", "100%", "120%", "100%", "80%", "80%", "90%", "90%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10)
+    fake._volume_channels[sink] = ("70%", "70%")
+    fake._volume_channels["X EQ"] = ("45%", "45%")
+
+    def stereo(argv, timeout=8):
+        if argv[:3] == ["pactl", "set-sink-volume", sink]:
+            if len(argv) > 5:
+                return ""
+            if len(argv) == 4:
+                argv = [*argv, argv[-1]]
+        return fake(argv, timeout)
+
+    eq._runner = stereo
+    if handoff != "pin":
+        fake._mutes[sink] = True
+        state = eq._route_state()
+        if handoff == "replug":
+            fake._sinks = "2\tother\tPipeWire\t...\tRUNNING\n"
+            assert eq._restore_previous_route_state(state, "other")
+            assert eq._pending_restores
+            assert eq._restore_pending_routes({sink})
+            assert not eq._pending_restores
+        else:
+            assert eq._restore_previous_route_state(state, "other")
+        assert eq._sink_volume_pcts(sink) == ("70%", "70%")
+        assert fake._mutes[sink] is True
+        return
+    assert eq._pin_downstream(sink, 0)
+    assert eq._sink_volume_pcts(sink) == ("100%", "100%")
+    assert eq._route_state()["physical_volumes"] == ["70%", "70%"]
+    assert eq.teardown()
+    assert eq._sink_volume_pcts(sink) == ("45%", "45%")
+
+
+def test_stereo_profile_can_expand_to_surround_before_pin(tmp_path):
+    fake = _FakeRunner()
+    sink = fake._default
+    fake._volume_channels[sink] = ("60%", "60%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10)
+    levels = ("70%", "70%", "84%", "70%", "56%", "56%", "63%", "63%")
+    fake._volume_channels[sink] = levels
+    fake._mutes[sink] = True
+    fake._volume_channels["X EQ"] = ("37%", "37%")
+    assert eq._pin_downstream(sink, 0)
+    assert eq.eq_volume() == eq._route_state()["volume"] == "37%"
+    assert eq._route_state()["physical_volumes"] == list(levels)
+    assert eq._route_state()["physical_muted"]
+    assert eq._sink_volume_pcts(sink) == ("83%", "83%", "100%", "83%", "67%", "67%", "75%", "75%")
+    assert eq._restore_previous_route_state(eq._route_state(), "other")
+    assert eq._sink_volume_pcts(sink) == levels and fake._mutes[sink]
+
+
+def test_surround_unchanged_boost_below_center_peak_does_not_drift(tmp_path):
+    fake = _FakeRunner()
+    sink = fake._default
+    original = ("100%", "100%", "120%", "87%")
+    fake._volume_channels[sink] = original
+    for _ in range(3):
+        eq = _make_eq(tmp_path, fake, conf_exists=False)
+        assert eq.ensure_sink([0] * 10)
+        fake._volume_channels["X EQ"] = ("110%", "110%")
+        assert eq.teardown()
+        assert eq._sink_volume_pcts(sink) == original
+
+
+@pytest.mark.parametrize("master", [125, 120, 45, 5, 0])
+def test_virtual_surround_keeps_channel_trim_through_eq_and_release(tmp_path, master):
+    # RC71L, PDC-M4XB: custom center, rear and side levels on the virtual sink.
+    sink = "input.virtual-surround-sound"
+    levels = (100, 100, 120, 100, 80, 80, 90, 90)
+    original = tuple(f"{level}%" for level in levels)
+    fake = _FakeRunner()
+    fake._default = sink
+    fake._sinks = f"64\t{sink}\tPipeWire\tfloat32le 8ch 48000Hz\tSUSPENDED\n"
+    fake._volume_channels[sink] = original
+    for previous, level in ((100, master), (master, master), (master, 50)):
+        eq = _make_eq(tmp_path, fake, conf_exists=False)
+        assert eq.ensure_sink([0] * 10)
+        assert eq.eq_volume() == f"{previous}%"
+        if previous <= 100:
+            assert eq._sink_volume_pcts(sink) == original
+        else:
+            assert max(int(v[:-1]) for v in eq._sink_volume_pcts(sink)) <= 100
+        fake._volume_channels["X EQ"] = (f"{level}%",) * 2
+        assert eq.teardown()
+        if previous > 100:
+            assert eq._sink_volume_pcts(sink)[2] == f"{level}%"
+        else:
+            scale = level / 100 if level <= 100 else max(level, 120) / 120
+            assert eq._sink_volume_pcts(sink) == tuple(f"{round(v * scale)}%" for v in levels)
+
+
+@pytest.mark.parametrize("cache_failure", [True, False])
+def test_surround_interrupted_release_confirms_exact_write(tmp_path, cache_failure):
+    fake = _FakeRunner()
+    sink = fake._default
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    levels = ["100%", "100%", "120%", "87%"]
+    fake._volume_channels[sink] = tuple(levels)
+    assert eq._transfer_volume(sink, "120%", {"sink": sink, "physical_volumes": levels})
+    assert eq._persist_route_state(sink, "50%", "active", False, levels, False)
+    write = eq._write_entry
+
+    def interrupt(path, text):
+        if path.endswith(".channels") and cache_failure or json.loads(text).get("phase") == "released":
+            return False
+        return write(path, text)
+
+    eq._write_entry = interrupt
+    assert not eq.teardown()
+    assert eq._sink_volume_pcts(sink) == ("42%", "42%", "50%", "36%")
+    writes = len(fake.volume_sets(sink))
+    assert _make_eq(tmp_path, fake, conf_exists=False).teardown()
+    assert len(fake.volume_sets(sink)) == writes
+
+
+def test_surround_reference_failure_still_returns_audio_to_output(tmp_path):
+    fake = _FakeRunner()
+    sink = fake._default
+    fake._volume_channels[sink] = ("100%", "100%", "120%", "80%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10)
+    fake._volume_channels["X EQ"] = ("45%", "45%")
+    write = eq._write_entry
+    eq._write_entry = lambda path, text: not path.endswith(".channels") and write(path, text)
+    assert eq.teardown()
+    assert fake._default == sink
+    assert eq._sink_volume_pcts(sink) == ("45%", "45%", "54%", "36%")
 
 
 def test_balance_pin_never_temporarily_restores_the_attenuated_channel(tmp_path):

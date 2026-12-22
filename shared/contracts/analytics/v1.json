@@ -90,9 +90,11 @@
     "game_state": ["entered", "left"],
     "signal": [
       "loop_blocked", "loop_recovered", "previous_unclean_end", "previous_unclean_reboot",
-      "audio_eq_link_unconfirmed", "audio_eq_link_exhausted", "audio_eq_apply_failed", "audio_eq_reapplied",
+      "audio_eq_link_unconfirmed", "audio_eq_link_bluetooth_mono", "audio_eq_link_exhausted", "audio_eq_apply_failed", "audio_eq_reapplied",
       "theme_publication_changed", "panel_update_check_failed", "panel_update_install_failed", "panel_update_staged",
       "home_host_oversized", "home_host_recovered", "theme_viewport_gap", "theme_layout_recovered",
+      "theme_native_page_covered", "theme_native_page_released",
+      "ambient_host_missing", "ambient_host_recovered",
       "theme_mount_failed", "theme_load_failed", "theme_evaluation_failed",
       "duo_window_missing", "duo_window_restored", "duo_loader_unavailable",
       "tdp_rejected", "tdp_conflict", "tdp_recovered", "gpu_low_clock_busy", "gpu_clock_recovered",
@@ -102,7 +104,8 @@
       "mako_scaling_inactive", "lsfg_profile_seen", "lsfg_profile_unseen"
     ],
     "issue_area": ["frontend", "themes", "cleaner", "proton", "media"],
-    "operation": ["upscalers:launch", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector"],
+    "operation": ["upscalers:launch", "display:adaptive_readback", "hud:steam_overlay_level", "upscalers:selector", "hud:fps_colors_readback",
+      "upscalers:prefix_unavailable", "upscalers:prefix_install_failed", "upscalers:eclipse_rar"],
     "section": [
       "home", "power", "system", "display", "fans", "audio", "mandos", "hud", "params",
       "upscalers", "cleaner", "accessories", "ambient", "themes", "settings", "custom"

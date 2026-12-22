@@ -163,6 +163,7 @@ def test_hud_report_diagnostics_are_useful_without_custom_content(
         "position": "bottom-right",
         "item_count": 4,
         "metric_ids": ["fps", "pdc_tdp"],
+        "fps_colors_split": None,
         "pdc_metric_ids": ["pdc_tdp"],
         "live_value_ids": ["pdc_tdp"],
         "custom_text_count": 1,
@@ -190,6 +191,25 @@ def test_hud_report_diagnostics_are_useful_without_custom_content(
     encoded = json.dumps(diagnostics)
     assert "PRIVATE" not in encoded
     assert str(tmp_path) not in encoded
+
+
+@pytest.mark.parametrize("label,split", [("ff00ff", True), ("00ff00", False)])
+def test_fps_color_diagnostic_in_redacted_bundle(tmp_path, monkeypatch, label, split):
+    from pdc_report.collector import build_bundle
+
+    _main, p = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    model = {
+        "items": [{"kind": "metric", "id": "fps"}],
+        "colors": {"fps": "00ff00", "fpsLabel": label},
+    }
+    bundle = build_bundle(
+        app="pdc", categories=["hud"], text="", environment={}, capabilities={},
+        state={"hud_diagnostics": p._hud_report_diagnostics({"model": model})},
+        stores={}, logs=[],
+    )
+    assert bundle["state"]["hud_diagnostics"]["fps_colors_split"] is split
+    assert label not in json.dumps(bundle)
 
 
 def test_hud_report_diagnostics_allowlist_frontend_steam_overlay(

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from pdc_platform.host_env import clean_env
 from . import games, user_deps, user_mods
 from .assets import AssetCache, AssetError, sha256
 from .catalog import Asset
+from .safe_files import open_parent
 
 CATALOG = user_mods._shared("eclipse.json")
 PACKS = {".pak", ".ucas", ".utoc"}
@@ -59,6 +61,8 @@ def _direct_asset(game, recipe):
     if (game.appid in (GTA_IV, ROGUE) or replaces_exe) and game.build_id != str(recipe["build"]):
         return None
     if recipe.get("requires_7zip") and not user_deps.rar_archiver():
+        return None
+    if url.endswith(".rar") and not user_deps.rar_reader():
         return None
     return Asset("eclipse-" + game.appid, url.rsplit("/", 1)[1], recipe["sha256"], size, (url,))
 
@@ -228,6 +232,42 @@ def _replace(source, target, digest, expected=None):
         Path(name).unlink(missing_ok=True)
 
 
+def _retry_snapshot(archive: Path, expected: str, staging: Path) -> Path:
+    # Keep the original basename for recipes that recognise the game's name.
+    folder = staging / "download"
+    folder.mkdir(mode=0o700)
+    snapshot = folder / archive.name
+    try:
+        parent = open_parent(Path("/"), archive.relative_to("/"))
+        try:
+            fd = os.open(archive.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        finally:
+            os.close(parent)
+    except (OSError, ValueError):
+        raise user_mods.ModError("download_changed") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or user_mods.download_identity(info) != expected:
+            raise user_mods.ModError("download_changed")
+        if info.st_size > user_deps.MAX_ARCHIVE:
+            raise user_mods.ModError("too_large")
+        remaining = info.st_size
+        with snapshot.open("xb") as target:
+            while remaining:
+                chunk = os.read(fd, min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise user_mods.ModError("download_changed")
+                target.write(chunk)
+                remaining -= len(chunk)
+        if user_mods.download_identity(os.fstat(fd)) != expected:
+            raise user_mods.ModError("download_changed")
+    except OSError:
+        raise user_mods.ModError("copy") from None
+    finally:
+        os.close(fd)
+    return snapshot
+
+
 class Store:
     def __init__(self, directory):
         self.directory = directory.resolve()
@@ -257,7 +297,7 @@ class Store:
         return {"url": url, "state": state, "direct": _direct_asset(game, recipe) is not None,
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
-    def enable(self, game, archive, home=None):
+    def enable(self, game, archive, home=None, expected=None):
         root = _root(game)
         folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
@@ -286,23 +326,27 @@ class Store:
             mapping = {(target_dir / name).as_posix(): name for name in recipe["files"]}
         if direct:
             archive = _verified_asset(self.directory, asset)
-        if game.appid not in (*STANDALONE, ROGUE):
-            mapping = _layout(root, archive, recipe)
-        if game.build_id in recipe.get("packs_only_builds", ()):
-            # Validate the archive's game executable above, but keep the matching Steam binary.
-            mapping = {path: member for path, member in mapping.items() if Path(path).suffix.lower() in PACKS}
-            if not mapping:
-                raise user_mods.ModError("layout")
         self.directory.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.directory) as tmp:
             staging = Path(tmp)
+            if expected is not None:
+                archive = _retry_snapshot(archive, expected, staging)
+            if game.appid not in (*STANDALONE, ROGUE):
+                mapping = _layout(root, archive, recipe)
+            if game.build_id in recipe.get("packs_only_builds", ()):
+                # Validate the archive's game executable above, but keep the matching Steam binary.
+                mapping = {path: member for path, member in mapping.items() if Path(path).suffix.lower() in PACKS}
+                if not mapping:
+                    raise user_mods.ModError("layout")
             payload = staging / "files"
             journal = staging / "journal"
             journal.mkdir()
             if "package_root" in recipe:
                 # Extract only the licensed variant; other variants can be several GB.
-                snapshot = staging / ("package" + archive.suffix)
-                shutil.copyfile(archive, snapshot)
+                snapshot = archive
+                if expected is None:
+                    snapshot = staging / ("package" + archive.suffix)
+                    shutil.copyfile(archive, snapshot)
                 digest = sha256(snapshot)
                 if digest != recipe["sha256"] and (direct or digest != recipe.get("previous_sha256")):
                     raise user_mods.ModError("layout")
@@ -475,10 +519,10 @@ class Store:
         with tempfile.TemporaryDirectory(dir=self.directory) as retired:
             folder.rename(Path(retired) / "restored")
 
-    def change(self, game, archive, home):
+    def change(self, game, archive, home, expected=None):
         """Decky runs as root. Read archives and change game files only as the Steam user."""
         if os.geteuid() != 0:
-            return self.disable(game) if archive is None else self.enable(game, archive, home)
+            return self.disable(game) if archive is None else self.enable(game, archive, home, expected)
         owner = Path(home).stat()
         if not owner.st_uid:
             raise user_mods.ModError("conflict")
@@ -487,7 +531,7 @@ class Store:
                    "import sys; sys.path.insert(0,sys.argv[1]); from upscalers.eclipse import worker; worker()",
                    str(Path(__file__).resolve().parents[1])]
         request = [str(self.directory), game.appid, str(game.root), game.build_id, game.manual_location,
-                   str(archive) if archive else None]
+                   str(archive) if archive else None, expected]
         result = subprocess.run(command, input=json.dumps(request), capture_output=True, text=True,
                                 user=owner.st_uid, group=owner.st_gid, extra_groups=[], cwd=home,
                                 env={**clean_env(), "HOME": str(home)})
@@ -498,10 +542,10 @@ class Store:
 
 
 def worker():
-    directory, appid, root, build, manual, archive = json.load(sys.stdin)
+    directory, appid, root, build, manual, archive, *retry = json.load(sys.stdin)
     store = Store(Path(directory))
     game = games.Installed(appid, "", Path(root), None, build_id=build, manual_location=manual)
     try:
-        store.change(game, archive if archive in (None, "download") else Path(archive), str(Path.home()))
+        store.change(game, archive if archive in (None, "download") else Path(archive), str(Path.home()), *retry)
     except user_mods.ModError as error:
         print(error.code)

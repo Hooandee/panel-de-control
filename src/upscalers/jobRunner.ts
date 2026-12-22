@@ -174,6 +174,9 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       const result = next.state !== "done" ? scalerFailure(next.error ?? "")
         : !next.result || (notice && notice.key !== "up.kept") ? "launch_failed" : "configured";
       trackProductEvent("feature_result", `${scalerFeature(request, "install_scaler")}:${result}`, consent);
+      if (next.state === "error" && (next.error === "prefix_unavailable" || next.error === "prefix_install_failed")) {
+        trackProductEvent("operation_failed", `upscalers:${next.error}`, consent);
+      }
     }
     if (timer !== undefined) globalThis.clearInterval(timer);
     tracked.delete(job.id);
