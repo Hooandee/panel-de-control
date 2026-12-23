@@ -124,6 +124,7 @@ def test_buttons_rog_xbox_ally_family_two_macro_buttons():
     ]
     assert ip.buttons_for("rog_xbox_ally", caps) == expected
     assert ip.buttons_for("rog_xbox_ally_x", caps) == expected
+    assert ip.buttons_for("rog_xbox_ally_x20", caps) == expected
 
 
 def test_buttons_rog_xbox_ally_family_supports_legacy_paddle_capabilities():
@@ -139,6 +140,7 @@ def test_buttons_rog_xbox_ally_family_supports_legacy_paddle_capabilities():
     ]
     assert ip.buttons_for("rog_xbox_ally", caps) == expected
     assert ip.buttons_for("rog_xbox_ally_x", caps) == expected
+    assert ip.buttons_for("rog_xbox_ally_x20", caps) == expected
 
 
 def test_buttons_rog_xbox_ally_prefers_one_capability_generation():
@@ -153,6 +155,7 @@ def test_buttons_rog_xbox_ally_prefers_one_capability_generation():
         ("RightPaddle2", "M1"),
     ]
     assert ip.buttons_for("rog_xbox_ally_x", caps) == expected
+    assert ip.buttons_for("rog_xbox_ally_x20", caps) == expected
 
 
 def test_buttons_defensively_intersect_live_capabilities():
@@ -179,6 +182,7 @@ def test_is_known_device():
     assert ip.is_known_device("legion_go_s") is True
     assert ip.is_known_device("rog_xbox_ally") is True
     assert ip.is_known_device("rog_xbox_ally_x") is True
+    assert ip.is_known_device("rog_xbox_ally_x20") is True
     assert ip.is_known_device(None) is False
 
 

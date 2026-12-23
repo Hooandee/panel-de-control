@@ -98,6 +98,10 @@ DEVICE_BUTTON_VARIANTS = {
         [("LeftPaddle2", "M2"), ("RightPaddle2", "M1")],
         [("LeftPaddle1", "M2"), ("RightPaddle1", "M1")],
     ],
+    "rog_xbox_ally_x20": [
+        [("LeftPaddle2", "M2"), ("RightPaddle2", "M1")],
+        [("LeftPaddle1", "M2"), ("RightPaddle1", "M1")],
+    ],
 }
 
 # Gamepad buttons offered as remap targets (what an extra button can become).
