@@ -59,6 +59,7 @@ vi.mock("./api", () => ({
   setThemeArtwork: vi.fn(async () => ({ ok: true })),
   pauseThemeGame: vi.fn(async () => false),
   resumeThemeGame: vi.fn(async () => {}),
+  holdThemeGames: vi.fn(async () => null),
   getThemeHltb: vi.fn(async () => ({ result: "not_found" })),
   getThemeProtonDb: vi.fn(async () => ({ result: "not_found" })),
   setDuoArtwork: vi.fn(async () => ({ ok: true })),

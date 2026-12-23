@@ -38,6 +38,7 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  holdThemeGames,
   getSteamClassMap,
   getThemeClassMapReload,
   getThemeHltb,
@@ -377,7 +378,7 @@ export default definePlugin(() => {
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
-    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
+    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, hold: holdThemeGames, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
     subscribeRefreshMoments: listener => subscribeThemeRefreshMoments(() => {
       layout.schedule();

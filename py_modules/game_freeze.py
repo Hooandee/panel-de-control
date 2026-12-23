@@ -5,8 +5,13 @@ GPU 100 %, Home p95 50 ms; frozen, GPU 0 % and p95 17 ms). Only the processes St
 its reaper's tree as game_force_close finds it, never the reaper itself, Steam, gamescope or root. A freeze is a
 lease the theme renews while its menus are open, and it always thaws by itself: it lasts at most MAX_MS past the
 last renewal even if the theme never asks to resume.
+
+A theme can also hold several games frozen behind the one in front, to switch between them where each was left.
+That is a second lease over a set of games, so leaving a menu never wakes a game left in the background. A Panel that
+dies with games frozen cannot thaw them: what is stopped is written down and woken by the next start (`recover`).
 """
 
+import json
 import os
 import signal
 from pathlib import Path
@@ -16,6 +21,8 @@ import game_force_close
 from game_force_close import Process
 
 MAX_MS = 3000
+HOLD_MAX_MS = 10_000
+MAX_HELD = 4
 
 
 def game_processes(appid: int, proc_root: str | os.PathLike[str] = "/proc") -> list[Process]:
@@ -25,8 +32,24 @@ def game_processes(appid: int, proc_root: str | os.PathLike[str] = "/proc") -> l
     return [process for process in tree if not game_force_close.is_reaper_for(process, appid)]
 
 
+def available_memory(meminfo: str | os.PathLike[str] = "/proc/meminfo") -> dict[str, int] | None:
+    """Memory Linux can still hand out and the total, in MiB; None when it cannot be read."""
+    values: dict[str, int] = {}
+    try:
+        for line in Path(meminfo).read_text().splitlines():
+            name, _, rest = line.partition(":")
+            if name in ("MemTotal", "MemAvailable"):
+                values[name] = int(rest.split()[0]) // 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    if len(values) != 2:
+        return None
+    return {"available": values["MemAvailable"], "total": values["MemTotal"]}
+
+
 class GameFreezer:
-    """One freeze at a time; a new pause while frozen renews the lease: it only moves the deadline."""
+    """Two leases over the same games: the menu's (`pause`, one game) and the background's (`hold`, a set). A game
+    is frozen while either wants it; renewing only moves that lease's deadline."""
 
     def __init__(
         self,
@@ -36,6 +59,7 @@ class GameFreezer:
         find: Callable[[int], list[Process]] = game_processes,
         proc_root: str | os.PathLike[str] = "/proc",
         on_change: Callable[[str, dict[str, object]], None] | None = None,
+        ledger: str | os.PathLike[str] | None = None,
     ) -> None:
         self._schedule = schedule
         self._cancel = cancel
@@ -43,9 +67,12 @@ class GameFreezer:
         self._find = find
         self._root = Path(proc_root)
         self._on_change = on_change
-        self._frozen: list[Process] = []
-        self._appid = 0
-        self._timer: object | None = None
+        self._ledger = Path(ledger) if ledger is not None else None
+        self._frozen: dict[int, list[Process]] = {}
+        self._menu = 0
+        self._menu_timer: object | None = None
+        self._held: set[int] = set()
+        self._held_timer: object | None = None
 
     @property
     def frozen(self) -> bool:
@@ -53,44 +80,151 @@ class GameFreezer:
 
     def pause(self, appid: object, ms: object) -> bool:
         number = game_force_close.normalize_appid(appid)
-        if number is None or isinstance(ms, bool) or not isinstance(ms, (int, float)):
+        if number is None or not _is_duration(ms):
             return False
-        if self._frozen and number != self._appid:
-            self.resume()
-        if not self._frozen:
-            for process in self._find(number):
-                try:
-                    self._kill(process.pid, signal.SIGSTOP)
-                    self._frozen.append(process)
-                except OSError:
-                    pass
-            if not self._frozen:
-                return False
-            self._appid = number
-            self._notify("freeze", {"appid": number, "processes": len(self._frozen)})
-        if self._timer is not None:
-            self._cancel(self._timer)
-        self._timer = self._schedule(max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
+        previous, self._menu = self._menu, number
+        if not self._freeze(number):
+            self._menu = 0
+            self._stop_menu_timer()
+            self._settle(previous)
+            return False
+        if previous != number:
+            self._settle(previous)
+        self._stop_menu_timer()
+        self._menu_timer = self._schedule(max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
         return True
 
     def resume(self) -> None:
-        if self._timer is not None:
-            self._cancel(self._timer)
-            self._timer = None
-        frozen, self._frozen = self._frozen, []
-        if not frozen:
+        self._stop_menu_timer()
+        number, self._menu = self._menu, 0
+        self._settle(number)
+
+    def hold(self, appids: object, ms: object) -> list[int]:
+        """Freezes exactly these background games, thawing any held before and not listed now; an empty list lets
+        them all go. Returns the ones frozen."""
+        if not isinstance(appids, (list, tuple)) or not _is_duration(ms):
+            return []
+        wanted: list[int] = []
+        for appid in appids:
+            number = game_force_close.normalize_appid(appid)
+            if number is not None and number not in wanted:
+                wanted.append(number)
+        wanted = wanted[:MAX_HELD]
+        dropped, self._held = self._held.difference(wanted), set(wanted)
+        for number in dropped:
+            self._settle(number)
+        self._held = {number for number in wanted if self._freeze(number)}
+        self._stop_held_timer()
+        if self._held:
+            self._held_timer = self._schedule(max(0, min(int(ms), HOLD_MAX_MS)) / 1000, self.release_held)
+        return [number for number in wanted if number in self._held]
+
+    def release_held(self) -> None:
+        self._stop_held_timer()
+        held, self._held = self._held, set()
+        for number in held:
+            self._settle(number)
+
+    def release(self, appid: object) -> None:
+        """Thaws one game whoever holds it, so it can answer a request to close."""
+        number = game_force_close.normalize_appid(appid)
+        if number is None:
             return
-        # Only the same process: a pid reused meanwhile belongs to someone else.
-        for process in frozen:
-            current = game_force_close.read_process(self._root, process.pid)
-            if current is None or current.start != process.start:
+        self._held.discard(number)
+        if self._menu == number:
+            self._stop_menu_timer()
+            self._menu = 0
+        self._settle(number)
+
+    def release_all(self) -> None:
+        self.resume()
+        self.release_held()
+
+    def recover(self) -> int:
+        """Wakes what an earlier Panel left stopped. Only the same processes, and only if still stopped."""
+        if self._ledger is None:
+            return 0
+        try:
+            entries = json.loads(self._ledger.read_text())
+        except (OSError, ValueError):
+            return 0
+        woken = 0
+        for entry in entries if isinstance(entries, list) else []:
+            if not (isinstance(entry, list) and len(entry) == 2 and all(type(value) is int for value in entry)):
+                continue
+            current = game_force_close.read_process(self._root, entry[0])
+            if current is None or current.start != entry[1] or current.state not in ("T", "t"):
+                continue
+            try:
+                self._kill(current.pid, signal.SIGCONT)
+                woken += 1
+            except OSError:
+                pass
+        self._write_ledger()
+        return woken
+
+    def _freeze(self, number: int) -> bool:
+        if number in self._frozen:
+            if any(self._same(process) for process in self._frozen[number]):
+                return True
+            # The game closed, or was closed by force, while frozen.
+            del self._frozen[number]
+        stopped: list[Process] = []
+        for process in self._find(number):
+            try:
+                self._kill(process.pid, signal.SIGSTOP)
+                stopped.append(process)
+            except OSError:
+                pass
+        if not stopped:
+            return False
+        self._frozen[number] = stopped
+        self._write_ledger()
+        self._notify("freeze", {"appid": number, "processes": len(stopped)})
+        return True
+
+    def _settle(self, number: int) -> None:
+        if not number or number == self._menu or number in self._held:
+            return
+        processes = self._frozen.pop(number, None)
+        if not processes:
+            return
+        for process in processes:
+            if not self._same(process):
                 continue
             try:
                 self._kill(process.pid, signal.SIGCONT)
             except OSError:
                 pass
-        self._notify("thaw", {"appid": self._appid, "processes": len(frozen)})
-        self._appid = 0
+        self._write_ledger()
+        self._notify("thaw", {"appid": number, "processes": len(processes)})
+
+    def _same(self, process: Process) -> bool:
+        # A pid reused meanwhile belongs to someone else.
+        current = game_force_close.read_process(self._root, process.pid)
+        return current is not None and current.start == process.start
+
+    def _stop_menu_timer(self) -> None:
+        if self._menu_timer is not None:
+            self._cancel(self._menu_timer)
+            self._menu_timer = None
+
+    def _stop_held_timer(self) -> None:
+        if self._held_timer is not None:
+            self._cancel(self._held_timer)
+            self._held_timer = None
+
+    def _write_ledger(self) -> None:
+        if self._ledger is None:
+            return
+        entries = [[process.pid, process.start] for processes in self._frozen.values() for process in processes]
+        try:
+            if entries:
+                self._ledger.write_text(json.dumps(entries))
+            else:
+                self._ledger.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def _notify(self, event: str, fields: dict[str, object]) -> None:
         if self._on_change is None:
@@ -99,3 +233,7 @@ class GameFreezer:
             self._on_change(event, fields)
         except Exception:  # noqa: BLE001
             pass
+
+
+def _is_duration(ms: object) -> bool:
+    return isinstance(ms, (int, float)) and not isinstance(ms, bool)

@@ -2142,6 +2142,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 schedule=asyncio.get_running_loop().call_later,
                 cancel=lambda handle: handle.cancel(),
                 on_change=self._game_freeze_changed,
+                ledger=Path(decky.DECKY_PLUGIN_RUNTIME_DIR) / "frozen-games.json",
             )
             self._freezer = freezer
         return freezer
@@ -2152,14 +2153,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if diary is not None:
             diary.write("INFO", "games", event, **fields)
 
+    def _freeze_unsupported(self) -> bool:
+        # Validated on x86 handhelds only: on ARM the game runs under FEX and its process tree is unverified.
+        if getattr(self, "_freeze_on_arm", None) is None:
+            self._freeze_on_arm = device_tree.is_arm()
+        return self._freeze_on_arm
+
     async def pause_theme_game(self, appid, ms) -> bool:
         """A theme's menus are over the running game: it freezes until `ms` from now (game_freeze), renewed by
         calling again. Shortcut ids come as decimal strings."""
         self._init()
-        # Validated on x86 handhelds only: on ARM the game runs under FEX and its process tree is unverified.
-        if getattr(self, "_freeze_on_arm", None) is None:
-            self._freeze_on_arm = device_tree.is_arm()
-        if self._freeze_on_arm:
+        if self._freeze_unsupported():
             return False
         try:
             return self._game_freezer().pause(appid, ms)
@@ -2171,6 +2175,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
         freezer = getattr(self, "_freezer", None)
         if freezer is not None:
             freezer.resume()
+
+    async def hold_theme_games(self, appids, ms) -> dict:
+        """The background games a theme keeps frozen to switch between them, renewed by calling again; an empty
+        list thaws them. `memory` tells the theme whether another game fits."""
+        self._init()
+        if self._freeze_unsupported():
+            return {"supported": False, "frozen": [], "memory": None}
+        try:
+            frozen = self._game_freezer().hold(appids, ms)
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Game hold failed (%s)", type(error).__name__)
+            frozen = []
+        return {"supported": True, "frozen": [str(appid) for appid in frozen], "memory": game_freeze.available_memory()}
 
     async def get_theme_protondb(self, appid) -> dict:
         """ProtonDB's rating for a theme's details: its API answers only its own site (CORS)."""
@@ -3224,6 +3241,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def force_close_game(self, appid) -> dict:
         """Last resort after Steam's TerminateApp left a game running: TERM, then KILL, its reaper tree only."""
         self._init()
+        freezer = getattr(self, "_freezer", None)
+        if freezer is not None:
+            freezer.release(appid)
         try:
             result = await asyncio.to_thread(game_force_close.force_close, appid)
         except Exception as error:  # noqa: BLE001
@@ -17031,6 +17051,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # systemctl / ryzenadj) → keeps them off the event loop AND serialised.
         # Created here (not _init) so unit tests that never call _main run inline.
         self._ensure_apply_executor()
+        try:
+            woken = self._game_freezer().recover()
+            if woken:
+                decky.logger.warning("Woke %s game processes an earlier run left frozen", woken)
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Frozen game recovery failed (%s)", type(error).__name__)
         if self._monitor_only_power_fans():
             self._passive_sleep_cleanup_pending = True
             await self._offload_call(self._retire_sleep_core_guard)
@@ -17795,7 +17821,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         uninstall = stage == "uninstall"
         try:
             if getattr(self, "_freezer", None) is not None:
-                self._freezer.resume()
+                self._freezer.release_all()
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
                 decky.logger.info("Shutdown stage %s:drained", stage)

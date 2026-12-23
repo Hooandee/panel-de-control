@@ -426,6 +426,8 @@ function scopedDevice(device: Readonly<ThemeExtensionDeviceAccess>, scope: Mount
 function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountScope): Readonly<ThemeExtensionGamesAccess> {
   let release: (() => void) | null = null;
   const forceClose = games.forceClose;
+  let releaseHeld: (() => void) | null = null;
+  const hold = games.hold;
   const upscalerBadge = games.upscalerBadge;
   const onBadges = games.onUpscalerBadges;
   return Object.freeze({
@@ -435,6 +437,12 @@ function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountSco
       return games.pause(ms);
     },
     resume: () => games.resume(),
+    ...(hold ? {
+      hold: (appids: readonly (number | string)[], ms: number) => {
+        releaseHeld ??= scope.track(() => { void hold.call(games, [], 1); });
+        return hold.call(games, appids, ms);
+      },
+    } : {}),
     howLongToBeat: (appid: number | string, name: string) => games.howLongToBeat(appid, name),
     protonDb: (appid: number | string) => games.protonDb(appid),
     ...(upscalerBadge ? { upscalerBadge: (appid: number | string) => upscalerBadge.call(games, appid) } : {}),

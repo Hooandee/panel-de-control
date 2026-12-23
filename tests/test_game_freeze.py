@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from game_freeze import MAX_MS, GameFreezer, game_processes
+from game_freeze import HOLD_MAX_MS, MAX_MS, GameFreezer, available_memory, game_processes
 from test_game_force_close import FakeProc
 from test_tdp_guard_rpc import plugin  # noqa: F401
 
@@ -26,7 +26,7 @@ def proc(tmp_path):
 
 
 class Harness:
-    def __init__(self, proc):
+    def __init__(self, proc, ledger=None):
         self.proc = proc
         self.signals = []
         self.timers = []
@@ -39,6 +39,7 @@ class Harness:
             find=lambda appid: game_processes(appid, proc.root),
             proc_root=proc.root,
             on_change=lambda event, fields: self.events.append((event, fields)),
+            ledger=ledger,
         )
 
 
@@ -115,3 +116,74 @@ def test_arm_handhelds_are_not_frozen_until_validated(plugin, monkeypatch):  # n
     monkeypatch.setattr(main.game_freeze.GameFreezer, "pause", lambda *_: pytest.fail("froze on ARM"))
     plugin._freeze_on_arm = None
     assert asyncio.run(plugin.pause_theme_game(292030, 1000)) is False
+
+
+def sent(harness, sig):
+    return sorted(pid for pid, value in harness.signals if value == sig)
+
+
+def test_leaving_a_menu_never_wakes_a_game_held_in_the_background(proc):
+    h = Harness(proc)
+    assert h.freezer.hold(["292030"], 8000) == [292030]
+    assert h.freezer.pause(730, 1000) is True
+    h.freezer.resume()
+    assert sent(h, signal.SIGCONT) == [410]
+    assert h.freezer.frozen
+
+
+def test_switching_wakes_the_game_in_front_and_freezes_the_one_left(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030], 8000)
+    h.signals.clear()
+    assert h.freezer.hold([730], 8000) == [730]
+    assert sent(h, signal.SIGCONT) == [310, 320, 330]
+    assert sent(h, signal.SIGSTOP) == [410]
+
+
+def test_a_game_both_paused_and_held_wakes_only_when_neither_wants_it(proc):
+    h = Harness(proc)
+    h.freezer.pause(730, 1000)
+    h.freezer.hold([730], 8000)
+    h.freezer.resume()
+    assert sent(h, signal.SIGCONT) == []
+    h.freezer.hold([], 1)
+    assert sent(h, signal.SIGCONT) == [410]
+
+
+def test_a_hold_nobody_renews_ends_by_itself(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030, 730], 10**9)
+    delay, run = h.timers[-1]
+    assert delay == HOLD_MAX_MS / 1000
+    run()
+    assert sent(h, signal.SIGCONT) == [310, 320, 330, 410]
+
+
+def test_a_game_closed_while_held_is_forgotten_and_its_next_run_is_frozen_again(proc):
+    h = Harness(proc)
+    h.freezer.hold([730], 8000)
+    proc.remove(410)
+    assert h.freezer.hold([730], 8000) == []
+    proc.add(420, 400, "cs2")
+    assert h.freezer.hold([730], 8000) == [730]
+    assert sent(h, signal.SIGSTOP) == [410, 420]
+
+
+def test_the_next_start_wakes_what_a_dead_panel_left_frozen(proc, tmp_path):
+    ledger = tmp_path / "frozen.json"
+    Harness(proc, ledger).freezer.hold([292030], 8000)
+    proc.remove(310)
+    proc.remove(330)
+    proc.add(310, 300, "pv-adverb", state="T")
+    proc.add(330, 310, "someone-else", start=999, state="T")
+    after = Harness(proc, ledger)
+    assert after.freezer.recover() == 1
+    assert after.signals == [(310, signal.SIGCONT)]
+    assert not ledger.exists()
+
+
+def test_memory_reads_what_linux_can_still_hand_out(tmp_path):
+    info = tmp_path / "meminfo"
+    info.write_text("MemTotal:       16040960 kB\nMemFree: 1 kB\nMemAvailable:    6774784 kB\n")
+    assert available_memory(info) == {"available": 6616, "total": 15665}
+    assert available_memory(tmp_path / "missing") is None
