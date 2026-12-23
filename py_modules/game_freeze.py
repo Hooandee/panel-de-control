@@ -9,6 +9,10 @@ last renewal even if the theme never asks to resume.
 A theme can also hold several games frozen behind the one in front, to switch between them where each was left.
 That is a second lease over a set of games, so leaving a menu never wakes a game left in the background. A Panel that
 dies with games frozen cannot thaw them: what is stopped is written down and woken by the next start (`recover`).
+
+The clock keeps running for a stopped game, and engines watch it: Unreal kills itself when its game thread has waited
+30 s for the render thread, which a longer freeze turns into a crash on waking. So a frozen game breathes: every
+BREATH_EVERY_S it runs for BREATH_S, long enough to finish such a wait and too short to notice.
 """
 
 import json
@@ -23,6 +27,8 @@ from game_force_close import Process
 MAX_MS = 3000
 HOLD_MAX_MS = 10_000
 MAX_HELD = 4
+BREATH_EVERY_S = 10.0
+BREATH_S = 0.06
 # Only root can create names in /run, so nothing can plant a link here, and pids mean nothing after a reboot.
 LEDGER = "/run/pdc-frozen-games.json"
 
@@ -75,6 +81,7 @@ class GameFreezer:
         self._menu_timer: object | None = None
         self._held: set[int] = set()
         self._held_timer: object | None = None
+        self._breath_timer: object | None = None
 
     @property
     def frozen(self) -> bool:
@@ -182,6 +189,8 @@ class GameFreezer:
             return False
         self._frozen[number] = stopped
         self._write_ledger()
+        if self._breath_timer is None:
+            self._breath_timer = self._schedule(BREATH_EVERY_S, self._breathe)
         self._notify("freeze", {"appid": number, "processes": len(stopped)})
         return True
 
@@ -191,15 +200,32 @@ class GameFreezer:
         processes = self._frozen.pop(number, None)
         if not processes:
             return
+        self._signal(processes, signal.SIGCONT)
+        if not self._frozen and self._breath_timer is not None:
+            self._cancel(self._breath_timer)
+            self._breath_timer = None
+        self._write_ledger()
+        self._notify("thaw", {"appid": number, "processes": len(processes)})
+
+    def _breathe(self) -> None:
+        for processes in self._frozen.values():
+            self._signal(processes, signal.SIGCONT)
+        self._breath_timer = self._schedule(BREATH_S, self._hold_breath)
+
+    def _hold_breath(self) -> None:
+        # Whatever was thawed meanwhile is no longer here and stays awake.
+        for processes in self._frozen.values():
+            self._signal(processes, signal.SIGSTOP)
+        self._breath_timer = self._schedule(BREATH_EVERY_S, self._breathe)
+
+    def _signal(self, processes: list[Process], sig: int) -> None:
         for process in processes:
             if not self._same(process):
                 continue
             try:
-                self._kill(process.pid, signal.SIGCONT)
+                self._kill(process.pid, sig)
             except OSError:
                 pass
-        self._write_ledger()
-        self._notify("thaw", {"appid": number, "processes": len(processes)})
 
     def _same(self, process: Process) -> bool:
         # A pid reused meanwhile belongs to someone else.

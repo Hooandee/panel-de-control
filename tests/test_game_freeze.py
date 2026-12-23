@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from game_freeze import HOLD_MAX_MS, MAX_MS, GameFreezer, available_memory, game_processes
+from game_freeze import BREATH_EVERY_S, BREATH_S, HOLD_MAX_MS, MAX_MS, GameFreezer, available_memory, game_processes
 from test_game_force_close import FakeProc
 from test_tdp_guard_rpc import plugin  # noqa: F401
 
@@ -65,8 +65,40 @@ def test_a_renewal_only_moves_the_deadline(proc):
     h.freezer.pause(292030, 1000)
     h.freezer.pause(292030, 1000)
     assert len([s for s in h.signals if s[1] == signal.SIGSTOP]) == 3
-    assert h.cancelled == [1]
+    assert h.cancelled == [2]  # the menu's own deadline; the first timer is the breath
     assert [event for event, _ in h.events] == ["freeze"]
+
+
+def _breath(h, delay):
+    return next(run for when, run in reversed(h.timers) if when == delay)
+
+
+def test_a_frozen_game_breathes_before_an_engine_watchdog_gives_up(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030], 8000)
+    _breath(h, BREATH_EVERY_S)()
+    assert sorted(h.signals[-3:]) == [(310, signal.SIGCONT), (320, signal.SIGCONT), (330, signal.SIGCONT)]
+    _breath(h, BREATH_S)()
+    assert sorted(h.signals[-3:]) == [(310, signal.SIGSTOP), (320, signal.SIGSTOP), (330, signal.SIGSTOP)]
+    assert BREATH_EVERY_S * 2 < 30
+    assert [event for event, _ in h.events] == ["freeze"]
+
+
+def test_a_game_thawed_mid_breath_stays_awake(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030, 730], 8000)
+    _breath(h, BREATH_EVERY_S)()
+    h.freezer.release(730)
+    _breath(h, BREATH_S)()
+    assert [sig for pid, sig in h.signals if pid == 410][-1] == signal.SIGCONT
+    assert [sig for pid, sig in h.signals if pid == 330][-1] == signal.SIGSTOP
+
+
+def test_the_breath_ends_with_the_last_frozen_game(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030], 8000)
+    h.freezer.release_all()
+    assert 1 in h.cancelled
 
 
 def test_a_freeze_never_outlasts_the_cap(proc):
