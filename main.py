@@ -3241,11 +3241,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def force_close_game(self, appid) -> dict:
         """Last resort after Steam's TerminateApp left a game running: TERM, then KILL, its reaper tree only."""
         self._init()
-        freezer = getattr(self, "_freezer", None)
-        if freezer is not None:
-            freezer.release(appid)
         try:
-            result = await asyncio.to_thread(game_force_close.force_close, appid)
+            with self._game_freezer().closing(appid):
+                result = await asyncio.to_thread(game_force_close.force_close, appid)
         except Exception as error:  # noqa: BLE001
             decky.logger.warning("Force close failed (%s)", type(error).__name__)
             result = {"result": "failed", "code": type(error).__name__}
@@ -17821,7 +17819,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         uninstall = stage == "uninstall"
         try:
             if getattr(self, "_freezer", None) is not None:
-                self._freezer.release_all()
+                self._freezer.shut()
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
                 decky.logger.info("Shutdown stage %s:drained", stage)
@@ -17851,6 +17849,7 @@ journal.trace_calls(
         "set_ui_active", "set_current_game", "set_ui_prefs", "kiosk_steam_result", "set_eco_screen",
         "get_accessories_state", "preview_accessory_scene", "list_accessory_drawings", "load_accessory_drawing",
         "get_theme_storage", "set_theme_storage", "force_close_game", "pause_theme_game", "resume_theme_game",
+        "hold_theme_games",
     }),
     automatic=frozenset({"load_theme_extension"}),
     hidden_arguments=frozenset({

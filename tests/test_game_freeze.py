@@ -146,8 +146,10 @@ def test_arm_handhelds_are_not_frozen_until_validated(plugin, monkeypatch):  # n
     main = sys.modules["main"]
     monkeypatch.setattr(main.device_tree, "is_arm", lambda: True)
     monkeypatch.setattr(main.game_freeze.GameFreezer, "pause", lambda *_: pytest.fail("froze on ARM"))
+    monkeypatch.setattr(main.game_freeze.GameFreezer, "hold", lambda *_: pytest.fail("froze on ARM"))
     plugin._freeze_on_arm = None
     assert asyncio.run(plugin.pause_theme_game(292030, 1000)) is False
+    assert asyncio.run(plugin.hold_theme_games([292030], 1000)) == {"supported": False, "frozen": [], "memory": None}
 
 
 def sent(harness, sig):
@@ -219,3 +221,57 @@ def test_memory_reads_what_linux_can_still_hand_out(tmp_path):
     info.write_text("MemTotal:       16040960 kB\nMemFree: 1 kB\nMemAvailable:    6774784 kB\n")
     assert available_memory(info) == {"available": 6616, "total": 15665}
     assert available_memory(tmp_path / "missing") is None
+
+
+def test_nothing_freezes_after_the_panel_shuts(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030], 8000)
+    h.freezer.shut()
+    h.signals.clear()
+    assert h.freezer.hold([292030], 8000) == []
+    assert h.freezer.pause(730, 1000) is False
+    assert h.signals == []
+
+
+def test_a_process_born_during_a_breath_is_frozen_too(proc, tmp_path):
+    ledger = tmp_path / "frozen.json"
+    h = Harness(proc, ledger)
+    h.freezer.hold([730], 8000)
+    _breath(h, BREATH_EVERY_S)()
+    proc.add(420, 410, "cs2-game")
+    _breath(h, BREATH_S)()
+    assert (420, signal.SIGSTOP) in h.signals
+    assert "420" in ledger.read_text()
+    h.freezer.release(730)
+    assert (420, signal.SIGCONT) in h.signals
+
+
+def test_a_game_that_dies_frozen_leaves_no_timer_nor_record(proc, tmp_path):
+    ledger = tmp_path / "frozen.json"
+    h = Harness(proc, ledger)
+    h.freezer.hold([730], 8000)
+    proc.remove(410)
+    _breath(h, BREATH_EVERY_S)()
+    before = len(h.timers)
+    _breath(h, BREATH_S)()
+    assert len(h.timers) == before
+    assert h.freezer.frozen is False
+    assert not ledger.exists()
+
+
+def test_a_game_being_closed_is_not_frozen_again_by_a_renewal(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030, 730], 8000)
+    with h.freezer.closing(730):
+        assert h.freezer.hold([292030, 730], 8000) == [292030]
+        assert h.freezer.pause(730, 1000) is False
+        assert [sig for pid, sig in h.signals if pid == 410][-1] == signal.SIGCONT
+    assert h.freezer.hold([292030, 730], 8000) == [292030, 730]
+
+
+@pytest.mark.parametrize("ms", [float("nan"), float("inf")])
+def test_a_freeze_without_an_end_is_refused(proc, ms):
+    h = Harness(proc)
+    assert h.freezer.hold([730], ms) == []
+    assert h.freezer.pause(730, ms) is False
+    assert h.signals == []
