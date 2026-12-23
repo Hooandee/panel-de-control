@@ -23,6 +23,7 @@ import { it } from "./it";
 import { de } from "./de";
 import { ptBR } from "./ptBR";
 import { fr } from "./fr";
+import { zhCN } from "./zhCN";
 import { ACCESSORIES_STRINGS } from "./accessories";
 import { SUPPORTED_LANGUAGES, type Lang } from "./languages";
 
@@ -4411,6 +4412,7 @@ export const DICTS: Record<Lang, Record<string, string>> = {
   de: { ...de, ...ACCESSORIES_STRINGS.de },
   "pt-BR": { ...ptBR, ...ACCESSORIES_STRINGS["pt-BR"] },
   fr: { ...fr, ...ACCESSORIES_STRINGS.fr },
+  "zh-CN": { ...zhCN, ...ACCESSORIES_STRINGS["zh-CN"] },
 };
 
 /** Lets a domain ship its own strings; English stays the fallback for any missing key. */

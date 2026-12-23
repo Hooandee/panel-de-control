@@ -10,12 +10,14 @@ export interface GlossaryTerm {
   termDe: string;
   termPtBR: string;
   termFr: string;
+  termZhCN?: string;
   es: string;
   en: string;
   it: string;
   de: string;
   ptBR: string;
   fr: string;
+  zhCN?: string;
 }
 
 export interface GlossaryCategory {
@@ -26,12 +28,18 @@ export interface GlossaryCategory {
   de: string;
   ptBR: string;
   fr: string;
+  zhCN: string;
   terms: GlossaryTerm[];
 }
 
 /** Pick the text for the active language. Accepts a term or a category. */
-export function pick(entry: { es: string; en: string; it: string; de: string; ptBR: string; fr: string }, lang: Lang): string {
-  return lang === "pt-BR" ? entry.ptBR : entry[lang];
+export function pick(
+  entry: { es: string; en: string; it: string; de: string; ptBR: string; fr: string; zhCN?: string },
+  lang: Lang,
+): string {
+  if (lang === "pt-BR") return entry.ptBR;
+  if (lang === "zh-CN") return entry.zhCN ?? entry.en;
+  return entry[lang];
 }
 
 export function pickTerm(entry: GlossaryTerm, lang: Lang): string {
@@ -39,6 +47,7 @@ export function pickTerm(entry: GlossaryTerm, lang: Lang): string {
   if (lang === "de") return entry.termDe;
   if (lang === "pt-BR") return entry.termPtBR;
   if (lang === "fr") return entry.termFr;
+  if (lang === "zh-CN") return entry.termZhCN ?? entry.term;
   return entry.term;
 }
 
@@ -51,6 +60,7 @@ export const CATEGORIES: GlossaryCategory[] = [
     de: "Leistung und Akku",
     ptBR: "Potência e bateria",
     fr: "Puissance et batterie",
+    zhCN: "电源与电池",
     terms: [
       {
         id: "tdp",
@@ -65,6 +75,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Gibt an, wie viel Energie der Chip beim Spielen verbrauchen darf, gemessen in Watt. Mit mehr TDP laufen Spiele flüssiger, das Gerät wird aber wärmer und der Akku leert sich schneller. Mit weniger TDP kannst du länger und kühler spielen, verlierst jedoch etwas Leistung. Diese Einstellung wirst du im Panel am häufigsten verwenden.",
         ptBR: "É a potência que o chip pode consumir enquanto você joga, medida em watts. Com um TDP maior, os jogos podem rodar melhor, mas o dispositivo esquenta e gasta mais bateria. Com um TDP menor, você ganha autonomia e reduz a temperatura, mesmo que perca um pouco de desempenho. É um dos controles que você mais usará neste painel.",
         fr: "C'est la quantité d'énergie que vous laissez la puce consommer pendant que vous jouez, mesurée en watts. Plus vous lui en donnez, plus les jeux tournent bien, mais la console chauffe et la batterie fond à vue d'œil. Moins vous lui en donnez, plus vos sessions durent et plus tout reste au frais, au prix d'un peu de performances. C'est le réglage que vous toucherez le plus dans le Centre de contrôle.",
+        termZhCN: "TDP",
+        zhCN: "就是玩游戏时你允许芯片消耗多少电量，单位是瓦。给得多，游戏更流畅，但机器会更热、电池掉得更快；给得少，续航更长、机身更凉快，只是性能会损失一些。这是你在本面板里最常调节的开关。",
       },
       {
         id: "watts",
@@ -79,6 +91,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Watt ist die Einheit für Leistung. Wenn du 17 W siehst, verbraucht der Chip in diesem Moment so viel Energie. Mehr Watt bedeuten in der Regel mehr Leistung, aber auch mehr Wärme.",
         ptBR: "É a unidade usada para medir potência. Quando aparece 17 W, essa é a potência consumida pelo chip naquele momento. Em geral, mais watts significam mais desempenho e também mais calor.",
         fr: "C'est l'unité qui sert à mesurer la puissance. Quand vous voyez « 17 W », c'est l'énergie que la puce engloutit à ce moment précis de la partie. Plus il y a de watts, plus ça envoie, et plus ça chauffe.",
+        termZhCN: "瓦特 (W)",
+        zhCN: "衡量功率的单位。看到「17 W」，就表示芯片在那一刻正消耗这么多电量。瓦数越高，性能越强，发热也越大。",
       },
       {
         id: "auto-tdp",
@@ -93,6 +107,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Statt einen festen Wattwert einzustellen, erhöht oder senkt das Gerät die Leistung passend zum Bedarf des Spiels. In einem intensiven Kampf gibt es mehr Leistung, in einem ruhigen Menü weniger. So wird der Akku nicht unnötig belastet.",
         ptBR: "Em vez de usar um valor fixo, o dispositivo aumenta ou reduz os watts conforme a necessidade do jogo. Ele entrega mais potência em uma batalha intensa e economiza em um menu parado, evitando gastar bateria sem necessidade.",
         fr: "Au lieu de fixer les watts vous-même, vous laissez la console les augmenter et les baisser toute seule selon ce que demande chaque jeu. En plein combat, elle met le paquet ; dans un menu calme, elle lève le pied. Résultat : pas de batterie gaspillée sans que vous le remarquiez.",
+        termZhCN: "Auto-TDP",
+        zhCN: "不用自己设定瓦数，机器会根据每款游戏的需求自动调高或调低。激烈战斗时给足功率，安静的菜单界面则适当收力，这样就不会在不知不觉中多耗电。",
       },
       {
         id: "boost",
@@ -107,6 +123,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Ein kurzer Leistungsschub, wenn ein Spiel plötzlich mehr benötigt, etwa beim Betreten eines neuen Gebiets oder beim Laden eines Spielstands. So steht vorübergehend mehr Leistung bereit, ohne den Verbrauch dauerhaft hoch zu halten.",
         ptBR: "É um aumento de potência por alguns segundos quando o jogo precisa de mais desempenho de repente, como ao entrar em uma nova área ou carregar uma partida. Assim, você ganha um impulso rápido sem manter o consumo alto o tempo todo.",
         fr: "Un coup de fouet de quelques secondes quand le jeu a soudain besoin de puissance, par exemple en arrivant dans une nouvelle zone ou en chargeant une partie. Vous profitez de ce petit surplus au bon moment, sans que la consommation reste élevée en permanence.",
+        termZhCN: "Boost（加速）",
+        zhCN: "当游戏突然需要更多性能时（例如进入新区域或读取存档），机器会短暂地额外给出一股功率。它能帮你顶过这一下，又不必让功耗一直保持在高位。",
       },
       {
         id: "charge-limit",
@@ -121,6 +139,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Begrenzt den Akkustand auf einen Wert wie 80 Prozent, statt den Akku vollständig zu laden. Ein dauerhaft voller Akku altert schneller. Wenn du häufig am Netzteil spielst, kann ein Ladelimit seine Lebensdauer verlängern.",
         ptBR: "Faz a bateria parar de carregar antes de chegar a 100%, por exemplo em 80%. Manter a bateria sempre totalmente carregada acelera o desgaste, então esse limite ajuda a preservá-la se você costuma jogar com o carregador conectado.",
         fr: "Vous demandez à la console de ne pas charger la batterie à fond et de s'arrêter à un seuil, par exemple 80 %. Les batteries n'aiment pas rester pleines en permanence : si vous jouez souvent branché, la vôtre restera en forme bien plus longtemps.",
+        termZhCN: "充电上限",
+        zhCN: "让机器不要把电池充满，而是停在一个上限，比如 80%。电池不喜欢一直处于满电状态，所以如果你经常插着电玩，设置上限能让电池多用好几年。",
       },
       {
         id: "battery-health",
@@ -135,6 +155,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Zeigt, wie viel Kapazität der Akku im Vergleich zum Neuzustand noch besitzt. Jeder Akku nutzt sich mit der Zeit ab. Ein Wert von 90 Prozent bedeutet, dass heute noch ungefähr 90 Prozent der ursprünglichen Laufzeit verfügbar sind.",
         ptBR: "Mostra quanta capacidade a bateria ainda conserva em comparação com quando era nova. Toda bateria se desgasta com o uso: se a saúde estiver em 90%, ela armazena cerca de 90% da energia que armazenava originalmente.",
         fr: "C'est ce qu'il reste de la capacité de votre batterie par rapport au jour où vous avez déballé la console. Toutes les batteries s'usent avec le temps : si elle affiche 90 %, elle tient aujourd'hui 90 % de ce qu'elle tenait neuve.",
+        termZhCN: "电池健康度",
+        zhCN: "表示电池相比刚买来时还剩下多少容量。所有电池都会随使用而损耗，所以如果显示 90%，意思就是现在能提供的游玩时间约为新机时的 90%。",
       },
     ],
   },
@@ -146,6 +168,7 @@ export const CATEGORIES: GlossaryCategory[] = [
     de: "Bild und flüssige Darstellung",
     ptBR: "Imagem e fluidez",
     fr: "Image et fluidité",
+    zhCN: "画面与流畅度",
     terms: [
       {
         id: "fps",
@@ -160,6 +183,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Frames pro Sekunde, also die Anzahl der Bilder, die ein Spiel pro Sekunde zeichnet. Je höher der Wert, desto flüssiger wirken Bewegungen. 60 FPS fühlen sich sehr geschmeidig an, unter 30 werden Ruckler deutlich spürbar.",
         ptBR: "São os quadros por segundo, ou seja, quantas imagens o jogo desenha a cada segundo. Quanto maior o número, mais fluido fica o movimento. A 60 FPS tudo costuma parecer bem suave; abaixo de 30, as travadas começam a incomodar.",
         fr: "Ce sont les images par seconde, autrement dit le nombre d'images que le jeu affiche chaque seconde. Plus il y en a, plus tout est fluide. À 60, ça glisse tout seul ; en dessous de 30, les saccades commencent à devenir pénibles.",
+        termZhCN: "FPS",
+        zhCN: "每秒帧数，也就是游戏每秒为你绘制多少张画面。帧数越高，画面越流畅。60 FPS 丝滑顺畅，低于 30 FPS 就会开始卡顿、让人难受。",
       },
       {
         id: "fsr",
@@ -174,6 +199,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Eine AMD-Technik, die ein Spiel mit weniger Rechenaufwand fast genauso gut aussehen lässt. Dadurch gewinnst du Leistung und Akkulaufzeit bei meist kleinen sichtbaren Unterschieden. Aktiviert wird sie im Spiel oder in Steam, nicht in diesem Panel.",
         ptBR: "É uma tecnologia da AMD que reduz o trabalho exigido do dispositivo sem perder muita qualidade de imagem. Assim, você pode ganhar fluidez e autonomia com pouca diferença visual. A ativação é feita no jogo ou no Steam, não neste painel.",
         fr: "Une astuce d'AMD qui garde une image presque aussi belle tout en demandant moins d'effort à la console : vous gagnez en fluidité et en autonomie sans vraiment voir la différence. Ça s'active dans le jeu ou dans Steam, pas ici.",
+        termZhCN: "FSR",
+        zhCN: "AMD 的一项技术，让游戏画面看起来几乎一样好，同时减轻机器负担，从而提升流畅度、延长续航，而画质差别几乎看不出来。需要在游戏内或 Steam 中开启，不在这里设置。",
       },
       {
         id: "dlss",
@@ -188,6 +215,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "NVIDIAs Variante derselben Grundidee wie FSR. Sie verbessert die Leistung, während das Bild fast genauso scharf bleibt. DLSS funktioniert jedoch nur mit NVIDIA-GPUs, die in Handhelds selten sind, weil dort meistens AMD-Hardware steckt.",
         ptBR: "É a tecnologia da NVIDIA baseada na mesma ideia do FSR. Ela melhora a fluidez e mantém a imagem quase tão nítida, mas só funciona em equipamentos com GPU NVIDIA, algo pouco comum em consoles portáteis.",
         fr: "Le même principe que le FSR, mais chez NVIDIA. La fluidité grimpe et l'image reste presque aussi nette, mais ça ne fonctionne qu'avec une carte graphique NVIDIA, ce qui est rare sur les consoles portables (presque toutes tournent sur de l'AMD).",
+        termZhCN: "DLSS",
+        zhCN: "思路和 FSR 相同，但出自 NVIDIA。它能提升流畅度，画面也几乎同样清晰，不过只能在配备 NVIDIA 显卡的机器上运行，而掌机通常没有（几乎都用 AMD）。",
       },
       {
         id: "xess",
@@ -202,6 +231,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Intels Variante derselben Technik wie FSR und DLSS. Sie lässt ein Spiel flüssiger laufen, ohne dass die Bildschärfe sichtbar stark nachlässt.",
         ptBR: "É a versão da Intel da mesma ideia usada pelo FSR e pelo DLSS. Ajuda o jogo a rodar com mais fluidez sem uma perda de nitidez fácil de perceber.",
         fr: "La version d'Intel de la même astuce que le FSR et le DLSS. Le jeu gagne en fluidité, sans perte de netteté visible.",
+        termZhCN: "XeSS",
+        zhCN: "Intel 推出的同类技术，与 FSR、DLSS 思路一致。它能让游戏运行得更流畅，又不会带来你能察觉到的清晰度下降。",
       },
       {
         id: "frame-gen",
@@ -216,6 +247,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Das Gerät berechnet zusätzliche Bilder und fügt sie zwischen den echten Frames ein, damit Bewegungen flüssiger wirken. Das Ergebnis kann sehr gut aussehen, benötigt aber einen Teil der Grafikleistung und kann die Eingabeverzögerung leicht erhöhen.",
         ptBR: "O dispositivo calcula quadros extras e os insere entre os quadros reais para deixar o movimento mais fluido. O resultado pode ficar excelente, mas usa parte do desempenho gráfico e pode aumentar um pouco a latência dos controles.",
         fr: "La console calcule des images intermédiaires et les glisse entre les vraies pour rendre le mouvement plus fluide. Ça aide bien, mais il y a un hic : ça mobilise un peu de puissance graphique et les commandes répondent parfois un poil plus tard.",
+        termZhCN: "帧生成",
+        zhCN: "机器会计算出补充帧并插入真实帧之间，让画面运动更流畅。它确实有帮助，但也有代价：会占用一部分图形性能，操作响应有时也会稍慢一点。",
       },
       {
         id: "optiscaler",
@@ -230,6 +263,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Ein Community-Werkzeug, das Techniken wie FSR in Spiele einbindet, die sie ursprünglich nicht unterstützen. Es wird separat installiert und gehört nicht zu diesem Panel.",
         ptBR: "É uma ferramenta da comunidade que permite adicionar tecnologias como o FSR a jogos que não ofereciam esse recurso. Ela é instalada separadamente e não faz parte deste painel.",
         fr: "Un outil de la communauté qui permet d'ajouter ces astuces de fluidité, comme le FSR, à des jeux qui ne les proposent pas d'origine. C'est un bonus à installer à part, sans rapport avec le Centre de contrôle.",
+        termZhCN: "OptiScaler",
+        zhCN: "一个社区工具，可以把 FSR 这类提升流畅度的技术带入原本不支持的游戏。它是需要单独安装的扩展，与本面板无关。",
       },
       {
         id: "vrr",
@@ -244,6 +279,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Passt die Bildwiederholrate des Displays an die Bildrate des Spiels an. So entstehen bei schwankenden FPS keine störenden Bildrisse. VRR erhöht die FPS nicht, lässt Bewegungen aber sauberer und angenehmer wirken.",
         ptBR: "Sincroniza a taxa de atualização da tela com o ritmo do jogo para evitar cortes na imagem quando o FPS varia. O VRR não aumenta o FPS, mas deixa o movimento mais limpo e agradável.",
         fr: "L'écran cale son rythme sur celui du jeu pour vous éviter les déchirures dans l'image quand les FPS font le yoyo. Ça n'augmente pas les FPS, mais le mouvement est plus propre et plus agréable.",
+        termZhCN: "VRR（可变刷新率）",
+        zhCN: "屏幕会跟随游戏的帧率节奏刷新，这样 FPS 上下波动时就不会出现难看的画面撕裂。它不会提高 FPS，但能让动作更顺滑、玩起来更舒服。",
       },
       {
         id: "refresh",
@@ -258,6 +295,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Gibt an, wie oft sich das Display pro Sekunde aktualisiert. Ein 90-Hz-Display kann bis zu 90 Bilder pro Sekunde zeigen. Je höher die Bildwiederholrate, desto flüssiger können Bewegungen aussehen.",
         ptBR: "Indica quantas vezes a tela se atualiza por segundo. Uma tela de 90 Hz pode mostrar até 90 quadros por segundo. Quanto maior a taxa, mais fluido o jogo pode parecer.",
         fr: "Le nombre de fois par seconde où l'écran se met à jour. Un écran à 90 Hz peut afficher jusqu'à 90 images par seconde : plus la fréquence est élevée, plus le jeu peut paraître fluide.",
+        termZhCN: "刷新率 (Hz)",
+        zhCN: "屏幕每秒刷新的次数。90 Hz 的屏幕每秒最多能显示 90 张画面，数值越高，游戏画面就能越流畅。",
       },
     ],
   },
@@ -269,6 +308,7 @@ export const CATEGORIES: GlossaryCategory[] = [
     de: "Im Inneren des Chips",
     ptBR: "Por dentro do chip",
     fr: "Sous le capot",
+    zhCN: "芯片内部",
     terms: [
       {
         id: "apu",
@@ -283,6 +323,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Der Hauptchip des Geräts. Er vereint Prozessor und Grafik in einem einzigen Bauteil. Das spart Platz und Energie, was bei einem Handheld besonders wichtig ist.",
         ptBR: "É o chip principal do dispositivo. Ele reúne o processador e a parte gráfica em um único componente, economizando espaço e energia, duas vantagens importantes em um console portátil.",
         fr: "C'est la puce principale de la console. Son atout : elle réunit en une seule pièce le cerveau (le processeur) et la partie qui dessine les graphismes, ce qui économise de la place et de la batterie. Parfait pour une console portable.",
+        termZhCN: "APU（加速处理单元）",
+        zhCN: "机器的主芯片。它的巧妙之处在于把大脑（处理器）和图形核心集成在同一块芯片里，既省空间又省电，这对掌机来说再合适不过。",
       },
       {
         id: "cpu",
@@ -297,6 +339,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Das Gehirn des Geräts. Die CPU verarbeitet Spiellogik, Physik, das Verhalten von Gegnern und alles, was nicht direkt das Bild auf dem Bildschirm zeichnet.",
         ptBR: "É o cérebro do dispositivo. Cuida da lógica do jogo, da física, do comportamento dos inimigos e de tudo o que não seja desenhar a imagem na tela.",
         fr: "Le cerveau de la console. Il gère la logique du jeu, la physique, le comportement des ennemis et tout ce qui ne sert pas à dessiner l'image à l'écran.",
+        termZhCN: "CPU（处理器）",
+        zhCN: "机器的大脑，负责游戏逻辑、物理计算、敌人的行为，以及除把画面画到屏幕上之外的一切工作。",
       },
       {
         id: "gpu",
@@ -311,6 +355,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Der Teil des Chips, der alles auf dem Bildschirm zeichnet. In Spielen ist die GPU meist am stärksten ausgelastet. Deshalb beobachtet das Panel vor allem sie, um den benötigten Leistungswert zu bestimmen.",
         ptBR: "É a parte do chip que desenha tudo o que aparece na tela. Nos jogos, costuma ser o componente mais exigido, por isso o painel observa principalmente a GPU para calcular quanta potência é necessária.",
         fr: "La partie de la puce qui dessine tout ce que vous voyez à l'écran. En jeu, c'est souvent elle qui transpire le plus, et c'est surtout elle que le Centre de contrôle surveille pour estimer la puissance nécessaire.",
+        termZhCN: "GPU（显卡）",
+        zhCN: "芯片中负责绘制屏幕上一切内容的部分。玩游戏时它往往最吃力，所以面板主要关注它，以此判断需要多少功率。",
       },
       {
         id: "cores-threads",
@@ -325,6 +371,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Kerne sind wie die Hände des Prozessors: Je mehr er besitzt, desto mehr Aufgaben kann er gleichzeitig erledigen. Threads sind die Arbeitsbahnen jedes Kerns. Manche Chips geben jedem Kern zwei davon, um ihn besser auszulasten.",
         ptBR: "Os núcleos são como as mãos do processador: quanto mais ele tem, mais tarefas pode executar ao mesmo tempo. As threads são as linhas de trabalho de cada núcleo, e alguns chips oferecem duas por núcleo para aproveitar melhor o processador.",
         fr: "Les cœurs, ce sont un peu les mains du processeur : plus il en a, plus il peut faire de choses en même temps. Les threads sont les files de travail de chaque main, et certaines puces donnent deux files à chaque cœur pour en tirer le maximum.",
+        termZhCN: "核心与线程",
+        zhCN: "核心就像处理器的手：手越多，能同时处理的事情就越多。线程是每只手的工作通道，有些芯片会为每个核心提供两条通道，以便压榨出更多性能。",
       },
       {
         id: "smt",
@@ -339,6 +387,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Erlaubt jedem Prozessorkern, zwei Aufgaben gleichzeitig statt nur einer zu bearbeiten. Aktiviert bringt SMT etwas mehr Leistung, deaktiviert etwas weniger Verbrauch und Wärme. Beim Spielen ist der Unterschied meist gering.",
         ptBR: "Permite que cada núcleo do processador cuide de duas tarefas ao mesmo tempo em vez de uma. Ativado, oferece um pouco mais de desempenho; desativado, reduz um pouco o consumo e o calor. Nos jogos, a diferença costuma ser pequena.",
         fr: "Permet à chaque cœur du processeur de mener deux tâches de front au lieu d'une. Activé, il offre un peu plus de performances ; désactivé, le processeur consomme et chauffe un peu moins. En jeu, la différence est minime.",
+        termZhCN: "多线程 (SMT)",
+        zhCN: "让处理器的每个核心能同时处理两个任务，而不是一个。开启时性能稍强；关闭时功耗和发热会略低。玩游戏时差别很小。",
       },
       {
         id: "rdna",
@@ -353,6 +403,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Der Name der AMD-Grafikarchitektur, die in fast allen diesen Geräten steckt. Jede Generation, etwa RDNA 2 oder RDNA 3, ist neuer und leistungsfähiger. RDNA bezeichnet also die technische Familie der integrierten Grafik.",
         ptBR: "É o nome da arquitetura gráfica da AMD usada em quase todos esses dispositivos. Cada geração, como RDNA 2 ou RDNA 3, é mais nova e potente. Em resumo, é a família tecnológica da parte que cuida dos gráficos.",
         fr: "C'est le nom de la technologie graphique d'AMD présente dans presque toutes ces consoles. Chaque génération (RDNA 2, RDNA 3, etc.) est plus récente et plus puissante que la précédente. En gros, c'est le nom de famille de la partie qui fait tourner les graphismes.",
+        termZhCN: "RDNA",
+        zhCN: "AMD 图形技术的名称，几乎所有这类掌机都采用它。每一代（RDNA 2、RDNA 3 等）都更新、更强。简单说，它就是负责图形那部分核心的「姓氏」。",
       },
     ],
   },
@@ -364,6 +416,7 @@ export const CATEGORIES: GlossaryCategory[] = [
     de: "Lüfter und Temperatur",
     ptBR: "Ventoinhas e temperatura",
     fr: "Ventilateurs et température",
+    zhCN: "风扇与温度",
     terms: [
       {
         id: "fan-curve",
@@ -378,6 +431,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Legt fest, wie schnell sich die Lüfter bei einer bestimmten Gerätetemperatur drehen. Du kannst sie leiser einstellen oder für niedrigere Temperaturen stärker kühlen lassen. Das Panel kann auch aus deiner Nutzung eine passende Kurve lernen.",
         ptBR: "É a regra que define a velocidade das ventoinhas de acordo com a temperatura do dispositivo. Você pode deixá-la mais silenciosa para reduzir o ruído ou mais agressiva para manter tudo mais frio. O painel também pode aprender uma curva adequada conforme você joga.",
         fr: "C'est la règle qui décide à quelle vitesse tournent les ventilateurs selon la chaleur de la console. Vous pouvez la rendre plus discrète pour limiter le bruit, ou plus musclée pour jouer au frais, et le Centre de contrôle peut aussi l'ajuster pour vous en observant votre façon de jouer.",
+        termZhCN: "风扇曲线",
+        zhCN: "这是一条根据机器温度决定风扇转速的规则。你可以调得柔和一些以降低噪音，也可以调得更积极以保持凉爽；面板还会通过观察你的游玩过程，自动学习并推荐曲线。",
       },
       {
         id: "rpm",
@@ -392,6 +447,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Die Umdrehungen des Lüfters pro Minute, also seine Drehzahl. Mehr RPM sorgen für bessere Kühlung, sind aber auch deutlicher hörbar.",
         ptBR: "São as rotações por minuto da ventoinha, ou seja, a velocidade com que ela gira. Quanto maior o RPM, melhor a refrigeração e maior o ruído.",
         fr: "Ce sont les tours par minute du ventilateur, autrement dit sa vitesse de rotation. Plus les RPM grimpent, mieux il refroidit, mais plus il se fait entendre.",
+        termZhCN: "RPM（转速）",
+        zhCN: "风扇每分钟转多少圈，也就是它转得有多快。RPM 越高，散热越好，但噪音也越大。",
       },
       {
         id: "temp",
@@ -406,6 +463,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Zeigt in Grad an, wie warm der Chip ist. Dass die Temperatur beim Spielen steigt, ist völlig normal. Lüfter und TDP halten sie im sicheren Bereich und schützen das Gerät.",
         ptBR: "Indica a temperatura do chip em graus. É normal ela subir durante o jogo. As ventoinhas e o TDP ajudam a mantê-la sob controle e a proteger o dispositivo.",
         fr: "La chaleur de la puce, en degrés. Qu'elle grimpe pendant que vous jouez, c'est tout à fait normal : les ventilateurs et le TDP sont là pour la garder sous contrôle et ménager la console.",
+        termZhCN: "温度",
+        zhCN: "芯片运行时的温度，按摄氏度计。玩游戏时温度升高是完全正常的，风扇和 TDP 的作用就是把它控制在合理范围内，避免机器受损。",
       },
     ],
   },
@@ -417,6 +476,7 @@ export const CATEGORIES: GlossaryCategory[] = [
     de: "Die Welt der Handhelds",
     ptBR: "O mundo dos consoles portáteis",
     fr: "L'univers des consoles portables",
+    zhCN: "掌机世界",
     terms: [
       {
         id: "handheld",
@@ -431,6 +491,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Ein PC im Format einer tragbaren Konsole, den du in den Händen hältst, etwa Steam Deck, ROG Ally oder Legion Go. Er führt echte PC-Spiele aus, besitzt aber einen Akku und lässt sich überallhin mitnehmen.",
         ptBR: "É um PC com formato e controles de console que você segura nas mãos, como o Steam Deck, o ROG Ally ou o Legion Go. Ele roda jogos de PC, funciona com bateria e pode acompanhar você a qualquer lugar.",
         fr: "Un PC déguisé en console, que vous tenez à deux mains, comme le Steam Deck, la ROG Ally ou la Legion Go. Il fait tourner de vrais jeux PC, mais sur batterie et partout où vous l'emmenez.",
+        termZhCN: "掌上游戏机 (handheld)",
+        zhCN: "一台做成游戏机形状、可以拿在手里玩的 PC，比如 Steam Deck、ROG Ally 或 Legion Go。它们运行真正的 PC 游戏，只靠电池供电，带到哪里都能玩。",
       },
       {
         id: "decky",
@@ -445,6 +507,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Das Programm, mit dem du Plugins wie dieses Panel auf deinem Gerät installierst. Du kannst es dir wie einen App-Store vorstellen, der dem Steam-Menü neue Funktionen hinzufügt.",
         ptBR: "É o programa que permite instalar plugins como este painel no dispositivo. Pense nele como uma loja de aplicativos que adiciona novas funções ao menu do Steam.",
         fr: "C'est le programme qui vous permet d'installer sur la console des plugins comme le Centre de contrôle. Voyez-le comme une boutique d'applis qui ajoute de nouvelles fonctions au menu de Steam.",
+        termZhCN: "Decky Loader",
+        zhCN: "让你能在机器上安装插件（比如本面板）的程序。可以把它想成一个应用商店，为 Steam 菜单增添新功能。",
       },
       {
         id: "qam",
@@ -459,6 +523,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Das Seitenmenü, das du per Taste öffnest, ohne das Spiel zu verlassen. Dort stellst du Helligkeit und Lautstärke ein und erreichst Plugins wie dieses. Hier ist das Kontrollzentrum zu Hause.",
         ptBR: "É o menu lateral que você abre com um botão sem sair do jogo. Nele, você ajusta brilho, volume e plugins como este. É onde o Painel de Controle fica.",
         fr: "C'est le menu latéral que vous ouvrez d'un bouton sans quitter le jeu, pour régler la luminosité, le volume ou des plugins comme celui-ci. C'est là que vit le Centre de contrôle.",
+        termZhCN: "快速访问菜单 (QAM)",
+        zhCN: "不用退出游戏，按一下按键就能打开的侧边菜单，你可以在里面调节亮度、音量，以及使用像这样的插件。本面板就住在这里。",
       },
       {
         id: "telemetry",
@@ -473,6 +539,8 @@ export const CATEGORIES: GlossaryCategory[] = [
         de: "Das Panel merkt sich, wie sich einzelne Spiele bei Temperatur, Leistung und Lüfter verhalten, um passende Einstellungen vorzuschlagen. Alle Daten bleiben auf deinem Gerät und werden niemals übertragen. Du kannst die Funktion jederzeit deaktivieren.",
         ptBR: "O painel registra como cada jogo se comporta, incluindo temperatura, potência e ventoinha, para recomendar os melhores ajustes. Todos os dados ficam no seu dispositivo e nunca são enviados. Você pode desativar esse recurso quando quiser.",
         fr: "Le Centre de contrôle note comment se comporte chaque jeu (température, puissance, ventilateur) pour vous recommander les meilleurs réglages. Tout reste sur votre console, rien n'en sort jamais, et vous pouvez désactiver cette fonction quand vous voulez.",
+        termZhCN: "学习 / 遥测",
+        zhCN: "面板会记录每款游戏的表现（温度、功率、风扇），以便为你推荐最合适的设置。所有数据都只保留在你的机器里，绝不会外传，而且你随时可以关闭这项功能。",
       },
     ],
   },

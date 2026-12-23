@@ -63,6 +63,10 @@ function frenchCatalog(): Record<string, string> {
   return DICTS.fr;
 }
 
+function chineseCatalog(): Record<string, string> {
+  return DICTS["zh-CN"];
+}
+
 function placeholders(value: string): string[] {
   return [...(value.match(PLACEHOLDER) ?? [])].sort();
 }
@@ -93,6 +97,7 @@ describe("Every supported translation catalog", () => {
       de: { "steam.performance.title": "Steam-Leistung" },
       "pt-BR": { "steam.performance.title": "Desempenho do Steam" },
       fr: { "steam.performance.title": "Performances de Steam" },
+      "zh-CN": { "steam.performance.title": "Steam 性能" },
     });
   });
 
@@ -193,6 +198,30 @@ describe("Every supported translation catalog", () => {
         "nav.params.desc": "Spielstart und Kompatibilität.",
         "nav.themes.desc": "Erscheinungsbild des Kontrollzentrums.",
         "nav.settings.desc": "Anpassung, Updates und Informationen.",
+      },
+      "zh-CN": {
+        "home.title": "首页",
+        "home.subtitle": "选择工具",
+        "home.tabs": "标签视图",
+        "home.back": "首页",
+        "home.changeSection": "切换分区",
+        "customize.home": "主视图",
+        "customize.home.desc": "选择如何浏览 Panel de Control。",
+        "customize.home.dashboard": "仪表盘",
+        "customize.home.tabs": "标签页",
+        "customize.deviceHeader": "显示设备信息",
+        "customize.deviceHeader.desc": "在标题下方显示精简的设备标识。",
+        "customize.views.cardDesc": "自定义视图",
+        "nav.power.desc": "设备性能与电源使用情况。",
+        "nav.system.desc": "通用系统控制与状态。",
+        "nav.display.desc": "可用的图像与显示设置。",
+        "nav.fans.desc": "散热状态与可用的风扇选项。",
+        "nav.audio.desc": "可用的声音控制选项。",
+        "nav.mandos.desc": "手柄状态与可用选项。",
+        "nav.hud.desc": "游戏内叠加层信息与布局。",
+        "nav.params.desc": "游戏启动与兼容性。",
+        "nav.themes.desc": "Panel de Control 的外观。",
+        "nav.settings.desc": "自定义、更新和信息。",
       },
     });
   });
@@ -500,6 +529,68 @@ describe("French catalog", () => {
   });
 });
 
+describe("Simplified Chinese catalog", () => {
+  it("is a first-class supported language with reviewed Simplified Chinese wording", () => {
+    expect(i18n.SUPPORTED_LANGUAGES).toContain("zh-CN");
+    expect(chineseCatalog()).toMatchObject({
+      "load.retry": "重试",
+      "home.title": "首页",
+      "home.tabs": "标签视图",
+      "customize.home.dashboard": "仪表盘",
+      "nav.mandos": "手柄",
+      "nav.fans": "风扇",
+      "settings.language": "语言",
+      "tdp.presets.add": "添加预设",
+      "tdp.conflict.cede": "交给 Panel de Control",
+      "system.rgb.confirm.desc": "将从 GitHub 下载并安装 Colores。是否继续？",
+      "report.cat.upscalers": "超分辨率",
+    });
+  });
+
+  it("keeps established gaming, hardware and product terms", () => {
+    const values = Object.values(chineseCatalog());
+    for (const term of [
+      "TDP", "Auto-TDP", "FPS", "CPU", "GPU", "HDR", "RGB", "FSR", "XeSS",
+      "RDNA", "Proton", "SteamOS", "Decky", "MangoHud", "GameMode", "PowerStation",
+      "SimpleDeckyTDP", "Colores",
+    ]) {
+      expect(values.some((value) => value.includes(term)), term).toBe(true);
+    }
+  });
+
+  it("avoids reviewed awkward wording and mixed formal pronouns", () => {
+    const catalog = Object.values(chineseCatalog()).join("\n");
+
+    for (const rejected of [
+      "您",
+      "交给 PdC",
+      "氛围灯效",
+      "灯效氛围",
+      "控制中心外观",
+      "浏览控制中心",
+      "由面板添加",
+      "酷炫",
+    ]) {
+      expect(catalog, rejected).not.toContain(rejected);
+    }
+  });
+
+  it("formats profile counts naturally", () => {
+    window.localStorage.setItem(STORAGE_KEY, "zh-CN");
+
+    expect(i18n.translate("gameProfiles.cores", { n: 1 })).toBe("1 核");
+    expect(i18n.translate("gameProfiles.cores", { n: 4 })).toBe("4 核");
+    expect(i18n.translate("gameProfiles.buttons", { n: 2 })).toBe("2 个按键");
+    expect(i18n.translate("params.activeCount", { n: 3 })).toBe("3 项已启用");
+  });
+
+  it("accepts a persisted Simplified Chinese selection for lookup", () => {
+    window.localStorage.setItem(STORAGE_KEY, "zh-CN");
+
+    expect(i18n.translate("load.retry")).toBe("重试");
+  });
+});
+
 describe("LanguageSelector", () => {
   it("notifies separate roots when the language changes", () => {
     const listener = vi.fn();
@@ -558,7 +649,7 @@ describe("LanguageSelector", () => {
     const selector = screen.getByRole("combobox", { name: "Idioma" });
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     const flags = [...container.querySelectorAll<HTMLImageElement>("[data-language-flag]")];
-    expect(flags).toHaveLength(6);
+    expect(flags).toHaveLength(7);
     expect(flags.every((flag) => flag.tagName === "IMG")).toBe(true);
     expect(flags.every((flag) => flag.src.startsWith("data:image/svg+xml,"))).toBe(true);
     expect([...selector.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
@@ -568,6 +659,7 @@ describe("LanguageSelector", () => {
       "Deutsch",
       "Português (Brasil)",
       "Français",
+      "简体中文",
     ]);
     fireEvent.change(selector, { target: { value: "pt-BR" } });
 
@@ -582,5 +674,16 @@ describe("LanguageSelector", () => {
     });
 
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("fr");
+  });
+
+  it("persists Simplified Chinese when selected", () => {
+    render(createElement(i18n.I18nProvider, null, createElement(LanguageSelector)));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Idioma" }), {
+      target: { value: "zh-CN" },
+    });
+
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("zh-CN");
+    expect(i18n.translate("load.retry")).toBe("重试");
   });
 });

@@ -10,6 +10,8 @@ describe("CPU frequency controls", () => {
     expect(formatCpuFrequency(2_400_000, "it")).toBe("2,40 GHz");
     expect(formatCpuFrequency(2_400_000, "pt-BR")).toBe("2,40 GHz");
     expect(formatCpuFrequency(2_400_000, "fr")).toBe("2,40 GHz");
+    expect(formatCpuFrequency(2_400_000, "de")).toBe("2,40 GHz");
+    expect(formatCpuFrequency(2_400_000, "zh-CN")).toBe("2.40 GHz");
     expect(formatCpuFrequency(null, "es")).toBe("—");
   });
 

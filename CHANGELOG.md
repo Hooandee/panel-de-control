@@ -26,6 +26,10 @@
 
 * Panel de Control peut de nouveau être mis à jour. Les versions 0.117.0 et 0.118.0 sont sorties sans leur fichier d’installation, celle-ci apporte donc aussi toutes leurs nouveautés.
 
+### 简体中文
+
+* Panel de Control 又可以更新了。0.117.0 和 0.118.0 发布时缺少安装文件，因此此版本也包含了它们的全部新内容。
+
 ## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
 
 ### Español
@@ -94,6 +98,17 @@
 * La musique d’Ambiance revient toute seule si son lecteur se ferme.
 * La bande-annonce d’un jeu ne reste plus à l’écran quand tu passes à un autre qui n’a pas de fond.
 
+### 简体中文
+
+* Lossless Scaling 4 现在和 Lossless Scaling 3.1 一样可以通过 lsfg-vk 运行。你可以在游戏保持打开的情况下在两者之间切换，无需重启游戏。
+* 已经使用 Lossless Scaling 4 的游戏会显示「重新启用 Lossless Scaling 4」。点击后会保留倍率和生成质量。如果你之前使用自适应模式，游戏会保持最大倍率。
+* 如果你的 Lossless Scaling 尚未包含 LSFG 4，游戏会使用 LSFG 3.1，直到 Steam 更新它，游戏页面也会告知你。
+* 如果在均衡器启用期间 Panel de Control 重启或关闭，音量不再跳到 100%。如果你在切换期间调低音量，它会保持在你设置的水平。
+* 开启均衡器时录制声音不再导致其看起来像已断开连接。
+* 在「氛围」中，如果预告片加载失败会播放游戏音乐，如果音乐加载失败会播放预告片。加载失败的内容会在稍后重试，无需切换游戏。
+* 如果「氛围」的播放器关闭，音乐会自动恢复。
+* 切换到没有背景的另一个游戏时，游戏的预告片不再停留在屏幕上。
+
 ## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
 
 ### Español
@@ -125,6 +140,11 @@
 
 * MHGU Recomp, la version PC de Monster Hunter Generations Ultimate, peut maintenant utiliser FSR 4.1.2 à la place de FSR 3.1 si ta carte graphique est compatible. Va dans Upscalers, ouvre le jeu, choisis la qualité et active-le. Il te faut la version Windows du recomp.
 * Depuis la fiche de MHGU Recomp, tu peux installer le Pack HD de PixelCover, avec des textures et une interface en haute résolution et les boutons Xbox. La page de l’auteur s’ouvre pour que tu le télécharges et, une fois le téléchargement terminé, il s’installe tout seul. Tu peux aussi le retirer depuis cette fiche.
+
+### 简体中文
+
+* MHGU Recomp（《怪物猎人 XX / Generations Ultimate》的 PC 版本）现在如果你的显卡支持，可以使用 FSR 4.1.2 代替 FSR 3.1。进入「超分辨率」，打开该游戏，选择画质并启用。你需要使用 recomp 的 Windows 版本。
+* 你可以从 MHGU Recomp 页面安装 PixelCover 高清包，包含高分辨率纹理、界面以及 Xbox 按键。会打开作者页面供你下载，下载完成后会自动安装。你也可以在那里将其移除。
 
 ## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
 
@@ -194,6 +214,17 @@
 * Les mods en RAR s’ouvrent avec un outil compatible de ton système. S’il n’y en a pas, Panel de Control te le dit et te conseille de chercher la version ZIP ou 7z.
 * Les cartes du menu principal gardent leurs coins arrondis quand tu passes de l’une à l’autre.
 
+### 简体中文
+
+* FSR 4 在《怪物猎人：世界》中恢复可安装。此前安装会卡在依赖项上，始终无法完成。
+* 在 MangoHud 中，你可以分别为 FPS 标签和数值选择颜色。你已有的 HUD 在更改之前会保持原样。
+* 当更改无法保存时，HUD 不再提示更改已保存。
+* 在多声道音响系统上开启或关闭均衡器时，每个扬声器都会保留各自的音量。
+* 即使主页加载较慢，你在「氛围」中固定的背景也会显示。
+* 如果 Eclipse 的下载在游戏打开时完成，请关闭游戏并点击「重试」。无需重新下载。
+* RAR 模组会使用系统中兼容的工具打开。如果没有，Panel de Control 会告知你，并建议寻找 ZIP 或 7z 版本。
+* 在主菜单的卡片之间切换时，卡片会保持圆角。
+
 ## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
 
 ### Español
@@ -244,6 +275,14 @@
 * Le HUD peut afficher le générateur avec son multiplicateur et les FPS de base du jeu.
 * L’activation ne reste plus bloquée quand l’appareil met du temps à vérifier ta copie de Lossless Scaling.
 
+### 简体中文
+
+* 现在你可以使用 Lossless Scaling 4 生成帧。它通过 Mako 5.9 和你本地的 Lossless Scaling 运行，并会与 Mako 5.9、Mako 4.6 Lossless 和 Lossless Scaling 3.1 一起显示在列表中。
+* Steam 一次只能安装一个版本的 Lossless Scaling。当你选择某个选项时，Panel de Control 会切换到所需的版本，等待下载完成，并将使用另一个版本的游戏迁移过来，同时保留它们的倍率和设置。你已配置好的游戏会保持不变，直到你选择其他选项。
+* 如果你在 Steam 中更改 Lossless Scaling 版本，游戏页面会提示你，点击「重新启用」即可恢复原状。
+* HUD 可以显示帧生成器及其倍率，以及游戏的基础 FPS。
+* 当设备检查你本地的 Lossless Scaling 耗时较长时，启用过程不再卡住。
+
 ## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
 
 ### Español
@@ -270,6 +309,10 @@
 
 * Dans les thèmes qui te laissent choisir ce qui apparaît sur la fiche de chaque jeu, tu retrouveras désormais toutes ces options dans Détails du jeu.
 
+### 简体中文
+
+* 在允许你选择每个游戏页面显示内容的主题中，现在所有这些选项都集中放在「游戏详情」下。
+
 ## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
 
 ### Español
@@ -295,6 +338,10 @@
 ### Français
 
 * J’ai corrigé les saccades qui revenaient à intervalles réguliers dans Monster Hunter: World avec FSR 4. Si tu avais déjà activé FSR 4, configure à nouveau la mise à l’échelle et redémarre le jeu.
+
+### 简体中文
+
+* 修复了《怪物猎人：世界》在使用 FSR 4 时每隔一段时间反复出现的卡顿问题。如果你已经启用了 FSR 4，请重新配置超分辨率并重启游戏。
 
 ## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
 
