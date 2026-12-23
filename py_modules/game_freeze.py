@@ -23,6 +23,8 @@ from game_force_close import Process
 MAX_MS = 3000
 HOLD_MAX_MS = 10_000
 MAX_HELD = 4
+# Only root can create names in /run, so nothing can plant a link here, and pids mean nothing after a reboot.
+LEDGER = "/run/pdc-frozen-games.json"
 
 
 def game_processes(appid: int, proc_root: str | os.PathLike[str] = "/proc") -> list[Process]:

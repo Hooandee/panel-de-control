@@ -2142,7 +2142,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 schedule=asyncio.get_running_loop().call_later,
                 cancel=lambda handle: handle.cancel(),
                 on_change=self._game_freeze_changed,
-                ledger=Path(decky.DECKY_PLUGIN_RUNTIME_DIR) / "frozen-games.json",
+                ledger=game_freeze.LEDGER,
             )
             self._freezer = freezer
         return freezer
