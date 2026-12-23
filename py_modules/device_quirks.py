@@ -47,12 +47,12 @@ def asus_tdp_authoritative_reassert_s(device, root: str = "/") -> float | None:
     return None
 
 
-def xbox_ally_x_20_legacy_rail_floors(device, root: str = "/") -> dict[str, int]:
+def xbox_ally_x20_legacy_rail_floors(device, root: str = "/") -> dict[str, int]:
     # asus-nb-wmi does not enforce the firmware minimums that asus-armoury publishes
     # for this board (kernel power_limits: 7/13/19 W). Below them the firmware
     # keeps its own profile limits while the legacy node echoes the write.
     if (
-        getattr(device, "key", None) == "rog_xbox_ally_x"
+        getattr(device, "key", None) in {"rog_xbox_ally_x", "rog_xbox_ally_x20"}
         and _read_dmi(root, "board_name").casefold() == "rc74xa"
     ):
         return {"pl2": 13, "pl3": 19}
@@ -62,7 +62,7 @@ def xbox_ally_x_20_legacy_rail_floors(device, root: str = "/") -> dict[str, int]
 def asus_legacy_overshoot_guard(device, root: str = "/") -> bool:
     # ROG Xbox Ally (Z2A, RC73YA): kernels without its asus-armoury power table leave only
     # asus-nb-wmi, whose readback echoed 5 W while the APU drew 18-22 W in a game.
-    return bool(xbox_ally_x_20_legacy_rail_floors(device, root)) or (
+    return bool(xbox_ally_x20_legacy_rail_floors(device, root)) or (
         getattr(device, "key", None) == "rog_xbox_ally"
         and _read_dmi(root, "board_name").casefold() == "rc73ya"
     )

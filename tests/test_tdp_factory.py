@@ -2390,6 +2390,7 @@ def test_custom_rearm_is_not_selected_for_other_legion_go_s_dmi(tmp_path):
 
 
 _AMD_RYZENADJ_KEYS = (
+    "rog_xbox_ally_x20",
     "rog_xbox_ally_x",
     "rog_xbox_ally",
     "rog_ally_x",

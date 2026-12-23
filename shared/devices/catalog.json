@@ -115,6 +115,32 @@
     },
     {
       "chip": "AMD Ryzen AI Z2 Extreme",
+      "display_name": "ROG Xbox Ally X20",
+      "dmi_matches": [],
+      "experimental": false,
+      "key": "rog_xbox_ally_x20",
+      "limits": {
+        "charger_only_extra": false,
+        "cooler_max": null,
+        "experimental_tdp_max_ac": null,
+        "tdp_default": 17,
+        "tdp_max": 25,
+        "tdp_max_charger": 35,
+        "tdp_min": 7,
+        "tdp_presets": [
+          13,
+          17,
+          25,
+          30
+        ]
+      },
+      "match_names": [
+        "RC74XA"
+      ],
+      "vendor": "amd"
+    },
+    {
+      "chip": "AMD Ryzen AI Z2 Extreme",
       "display_name": "ROG Xbox Ally X",
       "dmi_matches": [],
       "experimental": false,
