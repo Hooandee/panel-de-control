@@ -2,6 +2,7 @@
   "schema_version": 1,
   "algorithm": "devices.catalog.match",
   "cases": [
+    {"id": "rog_xbox_ally_x20", "input": {"product_name": "ROG XBOX Ally X RC74XA RC74XA", "sys_vendor": "ASUS", "board_name": "RC74XA"}, "expected": {"key": "rog_xbox_ally_x20"}},
     {"id": "rog_xbox_ally_x", "input": {"product_name": "ROG Xbox Ally X RC73XA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_xbox_ally_x"}},
     {"id": "rog_xbox_ally", "input": {"product_name": "ROG Xbox Ally RC73YA_RC73YA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_xbox_ally"}},
     {"id": "rog_ally_x_before_rog_ally", "input": {"product_name": "ROG Ally X RC72LA_RC72LA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_ally_x"}},

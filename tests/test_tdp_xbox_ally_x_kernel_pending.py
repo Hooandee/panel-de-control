@@ -76,11 +76,11 @@ def _rc74xa(root):
     _mk_dmi(root, "ASUS", "ROG XBOX Ally X RC74XA RC74XA", "RC74XA")
 
 
-def _select(root, key="rog_xbox_ally_x"):
+def _select(root, key="rog_xbox_ally_x20"):
     return select_backend(_p(key), root=root, ryzenadj_resolve=_NO_RYZENADJ)
 
 
-def test_xbox_ally_x_20_legacy_fallback_keeps_firmware_rail_minimums(tmp_path):
+def test_xbox_ally_x20_legacy_fallback_keeps_firmware_rail_minimums(tmp_path):
     root = str(tmp_path)
     _rc74xa(root)
     _mk_armoury_without_limits(root)
@@ -114,7 +114,7 @@ def test_raised_boost_rails_read_as_a_boost_floor_not_a_device_minimum(tmp_path)
     assert targets.reasons == {"pl3": "safe_min"}
 
 
-def test_xbox_ally_x_20_legacy_fallback_lifts_low_requests_to_minimums(tmp_path):
+def test_xbox_ally_x20_legacy_fallback_lifts_low_requests_to_minimums(tmp_path):
     root = str(tmp_path)
     _rc74xa(root)
     _mk_armoury_without_limits(root)
@@ -177,7 +177,7 @@ def test_other_xbox_ally_x_boards_keep_legacy_rails(tmp_path, board, product):
     _mk_armoury_without_limits(root)
     _mk_legacy(root)
 
-    backend = _select(root)
+    backend = _select(root, "rog_xbox_ally_x")
     backend.set_tdp(7, ac=False)
 
     assert _read_legacy(root) == {"pl1": 7, "pl2": 7, "pl3": 7}
@@ -204,7 +204,7 @@ def _mk_thermal_policy(root, value=0):
     return path
 
 
-def test_xbox_ally_x_20_legacy_fallback_rewrites_the_same_thermal_policy(tmp_path):
+def test_xbox_ally_x20_legacy_fallback_rewrites_the_same_thermal_policy(tmp_path):
     root = str(tmp_path)
     _rc74xa(root)
     _mk_armoury_without_limits(root)
