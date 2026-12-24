@@ -40,7 +40,7 @@ LEDGER = "/run/pdc-frozen-games.json"
 def game_processes(appid: int, proc_root: str | os.PathLike[str] = "/proc") -> list[Process]:
     """The game's processes under its reaper; the reaper keeps the tree and reaps it, so it never stops."""
     table = game_force_close.process_table(proc_root)
-    tree = game_force_close.game_tree(table, appid)
+    tree = game_force_close.game_tree(table, appid, proc_root=proc_root)
     return [process for process in tree if not game_force_close.is_reaper_for(process, appid)]
 
 
