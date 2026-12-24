@@ -17814,12 +17814,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _shutdown_hardware(self, stage: str) -> None:
         """Decky can stop the event loop at the first suspension."""
+        # Ahead of anything that can block or fail: after an uninstall nobody else would wake a frozen game.
+        try:
+            if getattr(self, "_freezer", None) is not None:
+                self._freezer.shut()
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Game thaw failed (%s)", type(error).__name__)
         self._stop_pulse()
         self._prepare_shutdown()
         uninstall = stage == "uninstall"
         try:
-            if getattr(self, "_freezer", None) is not None:
-                self._freezer.shut()
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
                 decky.logger.info("Shutdown stage %s:drained", stage)

@@ -126,5 +126,7 @@ describe("theme games upscaler badge", () => {
     expect(await createThemeGamesAccess({ hold: async () => ({ supported: false, frozen: [], memory: null }) }).hold!([1], 8000)).toBeNull();
     expect(await createThemeGamesAccess({ hold: async () => { throw new Error("gone"); } }).hold!([1], 8000)).toBeNull();
     expect(createThemeGamesAccess({}).hold).toBeUndefined();
+    await games.hold!([], 0);
+    expect(hold).toHaveBeenLastCalledWith([], 1);
   });
 });

@@ -36,7 +36,7 @@ export interface ThemeExtensionGamesAccess {
 }
 
 export interface ThemeHeldGames {
-  // App ids frozen now, as decimal strings.
+  // App ids frozen now, as decimal strings; a shortcut's 64-bit game id comes back as its app id (the upper half).
   frozen: string[];
   // MiB the system can still hand out, and its total; null when unknown.
   memory: { available: number; total: number } | null;
@@ -129,10 +129,10 @@ export function createThemeGamesAccess(backend: ThemeGamesBackend): Readonly<The
   const holdGames = backend.hold;
   const hold = holdGames
     ? async (appids: readonly (number | string)[], ms: number): Promise<ThemeHeldGames | null> => {
-      if (!Array.isArray(appids) || !Number.isFinite(ms) || ms <= 0) return null;
+      if (!Array.isArray(appids) || !Number.isFinite(ms) || (ms <= 0 && appids.length)) return null;
       const ids = appids.map(decimalAppId).filter((id): id is string => id !== null);
       try {
-        return heldGames(await holdGames.call(backend, ids, Math.round(ms)));
+        return heldGames(await holdGames.call(backend, ids, Math.max(1, Math.round(ms))));
       } catch {
         return null;
       }

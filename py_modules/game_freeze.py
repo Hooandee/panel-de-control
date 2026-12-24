@@ -98,6 +98,9 @@ class GameFreezer:
         if number is None or not _is_duration(ms) or self._shut or number in self._closing:
             return False
         previous, self._menu = self._menu, number
+        # Its end comes first: whatever fails below, nothing stays frozen without one.
+        self._stop_menu_timer()
+        self._menu_timer = self._schedule(max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
         if not self._freeze(number):
             self._menu = 0
             self._stop_menu_timer()
@@ -105,8 +108,6 @@ class GameFreezer:
             return False
         if previous != number:
             self._settle(previous)
-        self._stop_menu_timer()
-        self._menu_timer = self._schedule(max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
         return True
 
     def resume(self) -> None:
@@ -126,12 +127,14 @@ class GameFreezer:
                 wanted.append(number)
         wanted = wanted[:MAX_HELD]
         dropped, self._held = self._held.difference(wanted), set(wanted)
+        self._stop_held_timer()
+        if wanted:
+            self._held_timer = self._schedule(max(0, min(int(ms), HOLD_MAX_MS)) / 1000, self.release_held)
         for number in dropped:
             self._settle(number)
         self._held = {number for number in wanted if self._freeze(number)}
-        self._stop_held_timer()
-        if self._held:
-            self._held_timer = self._schedule(max(0, min(int(ms), HOLD_MAX_MS)) / 1000, self.release_held)
+        if not self._held:
+            self._stop_held_timer()
         return [number for number in wanted if number in self._held]
 
     def release_held(self) -> None:
@@ -159,6 +162,8 @@ class GameFreezer:
         """Thaws everything for good: a renewal still on its way must not freeze a game nobody would wake."""
         self._shut = True
         self.release_all()
+        for number in list(self._frozen):
+            self._forget(number)
 
     @contextmanager
     def closing(self, appid: object) -> Iterator[None]:
@@ -175,7 +180,7 @@ class GameFreezer:
             self._closing.discard(number)
 
     def recover(self) -> int:
-        """Wakes what an earlier Panel left stopped. Only the same processes, and only if still stopped."""
+        """Wakes what an earlier Panel left stopped, the same processes only. How many were."""
         if self._ledger is None:
             return 0
         try:
@@ -187,11 +192,12 @@ class GameFreezer:
             if not (isinstance(entry, list) and len(entry) == 2 and all(type(value) is int for value in entry)):
                 continue
             current = game_force_close.read_process(self._root, entry[0])
-            if current is None or current.start != entry[1] or current.state not in ("T", "t"):
+            if current is None or current.start != entry[1]:
                 continue
+            # Whatever its state says: a stop can still be on its way, and "Z" may be only the main thread.
             try:
                 self._kill(current.pid, signal.SIGCONT)
-                woken += 1
+                woken += current.state in ("T", "t")
             except OSError:
                 pass
         self._write_ledger()
@@ -230,10 +236,13 @@ class GameFreezer:
         return bool(known)
 
     def _running(self, number: int) -> bool:
-        return any(self._same(process) for process in self._frozen[number])
+        states = (self._current(process) for process in self._frozen[number])
+        return any(current is not None and current.state != "Z" for current in states)
 
     def _forget(self, number: int) -> list[Process]:
+        """Wakes the game and drops its record."""
         processes = self._frozen.pop(number, [])
+        self._signal(processes, signal.SIGCONT)
         if not self._frozen and self._breath_timer is not None:
             self._cancel(self._breath_timer)
             self._breath_timer = None
@@ -245,7 +254,6 @@ class GameFreezer:
             return
         if number not in self._frozen:
             return
-        self._signal(self._frozen[number], signal.SIGCONT)
         processes = self._forget(number)
         self._notify("thaw", {"appid": number, "processes": len(processes)})
 
@@ -269,17 +277,17 @@ class GameFreezer:
 
     def _signal(self, processes: list[Process], sig: int) -> None:
         for process in processes:
-            if not self._same(process):
+            if self._current(process) is None:
                 continue
             try:
                 self._kill(process.pid, sig)
             except OSError:
                 pass
 
-    def _same(self, process: Process) -> bool:
-        # A pid reused meanwhile belongs to someone else.
+    def _current(self, process: Process) -> Process | None:
+        # A pid reused meanwhile belongs to someone else. One whose main thread ended reads "Z" with the rest alive.
         current = game_force_close.read_process(self._root, process.pid)
-        return current is not None and current.start == process.start and current.state != "Z"
+        return current if current is not None and current.start == process.start else None
 
     def _stop_menu_timer(self) -> None:
         if self._menu_timer is not None:

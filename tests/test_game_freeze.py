@@ -52,7 +52,7 @@ def test_pause_stops_the_game_and_always_schedules_a_thaw(proc):
     h = Harness(proc)
     assert h.freezer.pause(292030, 600) is True
     assert h.signals == [(310, signal.SIGSTOP), (320, signal.SIGSTOP), (330, signal.SIGSTOP)]
-    delay, run = h.timers[-1]
+    delay, run = h.timers[0]
     assert delay == 0.6
     run()
     assert sorted(h.signals[3:]) == [(310, signal.SIGCONT), (320, signal.SIGCONT), (330, signal.SIGCONT)]
@@ -65,7 +65,7 @@ def test_a_renewal_only_moves_the_deadline(proc):
     h.freezer.pause(292030, 1000)
     h.freezer.pause(292030, 1000)
     assert len([s for s in h.signals if s[1] == signal.SIGSTOP]) == 3
-    assert h.cancelled == [2]  # the menu's own deadline; the first timer is the breath
+    assert h.cancelled == [1]  # the menu's own deadline; the second timer is the breath
     assert [event for event, _ in h.events] == ["freeze"]
 
 
@@ -104,7 +104,7 @@ def test_the_breath_ends_with_the_last_frozen_game(proc):
 def test_a_freeze_never_outlasts_the_cap(proc):
     h = Harness(proc)
     h.freezer.pause(292030, 60_000)
-    assert h.timers[-1][0] == MAX_MS / 1000
+    assert h.timers[0][0] == MAX_MS / 1000
 
 
 def test_another_game_thaws_the_first(proc):
@@ -133,10 +133,11 @@ def test_shortcut_ids_and_bad_input(proc):
         assert h.freezer.pause(appid, ms) is False
 
 
-def test_nothing_to_freeze_reports_false_and_schedules_nothing(proc):
+def test_nothing_to_freeze_reports_false_and_leaves_no_timer(proc):
     h = Harness(proc)
     assert h.freezer.pause(99, 500) is False
-    assert h.timers == []
+    assert h.freezer.hold([99], 500) == []
+    assert h.cancelled == [1, 2] and len(h.timers) == 2
     h.freezer.resume()
     assert h.events == []
 
@@ -187,7 +188,7 @@ def test_a_game_both_paused_and_held_wakes_only_when_neither_wants_it(proc):
 def test_a_hold_nobody_renews_ends_by_itself(proc):
     h = Harness(proc)
     h.freezer.hold([292030, 730], 10**9)
-    delay, run = h.timers[-1]
+    delay, run = h.timers[0]
     assert delay == HOLD_MAX_MS / 1000
     run()
     assert sent(h, signal.SIGCONT) == [310, 320, 330, 410]
@@ -212,8 +213,48 @@ def test_the_next_start_wakes_what_a_dead_panel_left_frozen(proc, tmp_path):
     proc.add(330, 310, "someone-else", start=999, state="T")
     after = Harness(proc, ledger)
     assert after.freezer.recover() == 1
-    assert after.signals == [(310, signal.SIGCONT)]
+    assert after.signals == [(310, signal.SIGCONT), (320, signal.SIGCONT)]
     assert not ledger.exists()
+
+
+@pytest.mark.parametrize("wake", ["release", "breath", "restart"])
+def test_a_process_whose_main_thread_ended_is_woken_too(proc, tmp_path, wake):
+    ledger = tmp_path / "frozen.json"
+    proc.remove(330)
+    proc.add(330, 310, "MainThread", state="Z")
+    h = Harness(proc, ledger)
+    h.freezer.hold([292030], 8000)
+    assert (330, signal.SIGSTOP) in h.signals
+    if wake == "release":
+        h.freezer.shut()
+    elif wake == "breath":
+        _breath(h, BREATH_EVERY_S)()
+    else:
+        h = Harness(proc, ledger)
+        h.freezer.recover()
+    assert (330, signal.SIGCONT) in h.signals
+
+
+def test_a_failure_halfway_leaves_nothing_frozen_without_an_end(proc):
+    h = Harness(proc)
+    find = h.freezer._find
+    h.freezer._find = lambda appid: find(appid) if appid == 292030 else pytest.fail("unreadable")
+    with pytest.raises(pytest.fail.Exception):
+        h.freezer.hold([292030, 730], 8000)
+    delay, run = h.timers[0]
+    assert delay == 8
+    run()
+    assert sent(h, signal.SIGCONT) == [310, 320, 330]
+
+
+def test_shutting_down_wakes_the_games_before_anything_that_can_fail(plugin, proc, monkeypatch):  # noqa: F811
+    h = Harness(proc)
+    h.freezer.hold([730], 8000)
+    plugin._freezer = h.freezer
+    monkeypatch.setattr(plugin, "_stop_pulse", lambda: pytest.fail("stuck"))
+    with pytest.raises(pytest.fail.Exception):
+        plugin._shutdown_hardware("uninstall")
+    assert sent(h, signal.SIGCONT) == [410]
 
 
 def test_memory_reads_what_linux_can_still_hand_out(tmp_path):

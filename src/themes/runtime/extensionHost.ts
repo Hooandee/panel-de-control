@@ -347,6 +347,10 @@ class MountScope {
 
   constructor(private readonly log: (code: ExtensionLogCode) => void) {}
 
+  get ended(): boolean {
+    return this.closed;
+  }
+
   track(release: () => void): () => void {
     if (typeof release !== "function") return () => {};
     if (this.closed) {
@@ -432,13 +436,16 @@ function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountSco
   const onBadges = games.onUpscalerBadges;
   return Object.freeze({
     ...(forceClose ? { forceClose: (appid: number | string) => forceClose.call(games, appid) } : {}),
-    pause: (ms: number) => {
+    pause: async (ms: number) => {
+      if (scope.ended) return false;
       release ??= scope.track(() => { void games.resume(); });
       return games.pause(ms);
     },
     resume: () => games.resume(),
     ...(hold ? {
-      hold: (appids: readonly (number | string)[], ms: number) => {
+      hold: async (appids: readonly (number | string)[], ms: number) => {
+        // A renewal still on its way when the theme goes must not freeze anything again.
+        if (scope.ended) return null;
         releaseHeld ??= scope.track(() => { void hold.call(games, [], 1); });
         return hold.call(games, appids, ms);
       },

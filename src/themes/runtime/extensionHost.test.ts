@@ -605,6 +605,29 @@ describe("ThemeExtensionRuntimeHost", () => {
     expect(games.resume).toHaveBeenCalledTimes(1);
   });
 
+  it("freezes nothing for a theme that is already gone", async () => {
+    const games = { pause: vi.fn(async () => true), resume: vi.fn(async () => {}), hold: vi.fn(async () => ({ frozen: ["730"], memory: null })), howLongToBeat: vi.fn(async () => null), protonDb: vi.fn(async () => null) };
+    let seen: ThemeExtensionMountContext["games"];
+    const host = new ThemeExtensionRuntimeHost({
+      client: client(),
+      doc: document,
+      games,
+      evaluate: () => Object.freeze({
+        abiVersion: 1,
+        mount: (context: ThemeExtensionMountContext) => { seen = context.games; return () => {}; },
+      }) as unknown as ThemeExtensionExport,
+    });
+    host.reconcile(snapshot());
+    await settle();
+    expect(await seen!.hold!([730], 8000)).toEqual({ frozen: ["730"], memory: null });
+    host.dispose();
+    expect(games.hold).toHaveBeenLastCalledWith([], 1);
+    expect(await seen!.hold!([730], 8000)).toBeNull();
+    expect(await seen!.pause(400)).toBe(false);
+    expect(games.hold).toHaveBeenCalledTimes(2);
+    expect(games.pause).not.toHaveBeenCalled();
+  });
+
   it("exposes a frozen navigation channel to ABI-v2 themes", async () => {
     const stopCapture = vi.fn();
     const navigation = {
