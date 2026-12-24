@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import sys
 import uuid
 from unittest.mock import AsyncMock, MagicMock
@@ -383,6 +384,26 @@ def test_tampered_active_context_never_reused(tmp_path, monkeypatch):
     assert recovered["properties"]["timeline"][0]["properties"] == {"section": "power"}
     assert "$set" not in recovered["properties"]
     client.close()
+
+
+def test_first_events_after_start_share_one_batch_with_the_active_theme(tmp_path, monkeypatch):
+    themes = {"installed_themes": ["hooandee-duo"], "active_themes": ["hooandee-duo"],
+              "active_theme_versions": ["hooandee-duo@0.10.0"], "themes_observed_at": "2026-12-24T17:57:05+00:00"}
+    monkeypatch.setattr(analytics, "_theme_context", lambda *_: dict(themes))
+
+    async def exercise():
+        now = time.time()
+        client = analytics.start(str(tmp_path), "", tmp_path)
+        client.sender.send = AsyncMock()
+        await client.deliver([["theme_area_used", "duo:home", 9000], ["theme_area_used", "duo:friends", 0]], now)
+        await client.sender.task
+        client.sender.send.assert_not_awaited()
+        batch, _ = client.sender.queue.next_delivery(now + 901)
+        assert batch["properties"]["active_theme_versions"] == ["hooandee-duo@0.10.0"]
+        assert [a["properties"]["theme_area"] for a in batch["properties"]["timeline"]] == ["duo:home", "duo:friends"]
+        client.close()
+
+    asyncio.run(exercise())
 
 
 def test_buffered_delivery_is_filtered_and_recovers_after_restart(tmp_path, monkeypatch):
