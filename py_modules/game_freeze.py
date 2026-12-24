@@ -98,10 +98,8 @@ class GameFreezer:
         self._ledger = Path(ledger) if ledger is not None else None
         self._frozen: dict[int, list[Process]] = {}
         self._menu = 0
-        self._menu_timer: object | None = None
         self._held: set[int] = set()
-        self._held_timer: object | None = None
-        self._breath_timer: object | None = None
+        self._timers: dict[str, object] = {}
         self._closing: set[int] = set()
         self._quitting: dict[int, list[Process]] = {}
         self._shut = False
@@ -116,11 +114,10 @@ class GameFreezer:
             return False
         previous, self._menu = self._menu, number
         # Its end comes first: whatever fails below, nothing stays frozen without one.
-        self._stop_menu_timer()
-        self._menu_timer = self._schedule(max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
+        self._start_timer("menu", max(0, min(int(ms), MAX_MS)) / 1000, self.resume)
         if not self._freeze(number):
             self._menu = 0
-            self._stop_menu_timer()
+            self._stop_timer("menu")
             self._settle(previous)
             return False
         if previous != number:
@@ -128,7 +125,7 @@ class GameFreezer:
         return True
 
     def resume(self) -> None:
-        self._stop_menu_timer()
+        self._stop_timer("menu")
         number, self._menu = self._menu, 0
         self._settle(number)
 
@@ -137,37 +134,30 @@ class GameFreezer:
         them all go. Returns the ones frozen."""
         if not isinstance(appids, (list, tuple)) or not _is_duration(ms) or self._shut:
             return []
-        wanted: list[int] = []
-        for appid in appids:
-            number = game_force_close.normalize_appid(appid)
-            if number is not None and number not in wanted and number not in self._closing:
-                wanted.append(number)
-        wanted = wanted[:MAX_HELD]
+        numbers = dict.fromkeys(map(game_force_close.normalize_appid, appids))
+        wanted = [number for number in numbers if number is not None and number not in self._closing][:MAX_HELD]
         dropped, self._held = self._held.difference(wanted), set(wanted)
-        self._stop_held_timer()
+        self._stop_timer("held")
         if wanted:
-            self._held_timer = self._schedule(max(0, min(int(ms), HOLD_MAX_MS)) / 1000, self.release_held)
+            self._start_timer("held", max(0, min(int(ms), HOLD_MAX_MS)) / 1000, self.release_held)
         for number in dropped:
             self._settle(number)
         self._held = {number for number in wanted if self._freeze(number)}
         if not self._held:
-            self._stop_held_timer()
+            self._stop_timer("held")
         return [number for number in wanted if number in self._held]
 
     def release_held(self) -> None:
-        self._stop_held_timer()
+        self._stop_timer("held")
         held, self._held = self._held, set()
         for number in held:
             self._settle(number)
 
-    def release(self, appid: object) -> None:
+    def release(self, number: int) -> None:
         """Thaws one game whoever holds it, so it can answer a request to close."""
-        number = game_force_close.normalize_appid(appid)
-        if number is None:
-            return
         self._held.discard(number)
         if self._menu == number:
-            self._stop_menu_timer()
+            self._stop_timer("menu")
             self._menu = 0
         self._settle(number)
 
@@ -221,9 +211,9 @@ class GameFreezer:
         return woken
 
     def _freeze(self, number: int) -> bool:
-        if number in self._frozen and self._running(number):
-            return not self._let_quit(number)
         if number in self._frozen:
+            if self._running(number):
+                return not self._let_quit(number)
             self._forget(number)
         if number in self._quitting:
             if any(self._alive(process) for process in self._quitting[number]):
@@ -231,8 +221,8 @@ class GameFreezer:
             del self._quitting[number]
         if not self._stop_new(number):
             return False
-        if self._breath_timer is None:
-            self._breath_timer = self._schedule(BREATH_EVERY_S, self._breathe)
+        if "breath" not in self._timers:
+            self._start_timer("breath", BREATH_EVERY_S, self._breathe)
         self._notify("freeze", {"appid": number, "processes": len(self._frozen[number])})
         return True
 
@@ -240,12 +230,8 @@ class GameFreezer:
         """Wakes for good a game something else, such as Steam, has asked to close."""
         if not any(asked_to_quit(process.pid, self._root) for process in self._frozen[number] if self._current(process)):
             return False
-        self._held.discard(number)
-        if self._menu == number:
-            self._stop_menu_timer()
-            self._menu = 0
         self._quitting[number] = list(self._frozen[number])
-        self._settle(number)
+        self.release(number)
         return True
 
     def _stop_new(self, number: int, table: dict[int, Process] | None = None) -> bool:
@@ -280,16 +266,13 @@ class GameFreezer:
         """Wakes the game and drops its record."""
         processes = self._frozen.pop(number, [])
         self._signal(processes, signal.SIGCONT)
-        if not self._frozen and self._breath_timer is not None:
-            self._cancel(self._breath_timer)
-            self._breath_timer = None
+        if not self._frozen:
+            self._stop_timer("breath")
         self._write_ledger()
         return processes
 
     def _settle(self, number: int) -> None:
-        if not number or number == self._menu or number in self._held:
-            return
-        if number not in self._frozen:
+        if number not in self._frozen or number == self._menu or number in self._held:
             return
         processes = self._forget(number)
         self._notify("thaw", {"appid": number, "processes": len(processes)})
@@ -301,11 +284,10 @@ class GameFreezer:
             return
         for processes in self._frozen.values():
             self._signal(processes, signal.SIGCONT)
-        self._breath_timer = self._schedule(BREATH_S, self._hold_breath)
+        self._start_timer("breath", BREATH_S, self._hold_breath)
 
     def _hold_breath(self) -> None:
         # Whatever was thawed meanwhile is no longer here and stays awake.
-        self._breath_timer = None
         for processes in self._frozen.values():
             self._signal(processes, signal.SIGSTOP)
         # One look at the processes for every game: this runs on the plugin's event loop.
@@ -316,7 +298,7 @@ class GameFreezer:
             else:
                 self._forget(number)
         if self._frozen:
-            self._breath_timer = self._schedule(BREATH_EVERY_S, self._breathe)
+            self._start_timer("breath", BREATH_EVERY_S, self._breathe)
 
     def _signal(self, processes: list[Process], sig: int) -> None:
         for process in processes:
@@ -332,15 +314,19 @@ class GameFreezer:
         current = game_force_close.read_process(self._root, process.pid)
         return current if current is not None and current.start == process.start else None
 
-    def _stop_menu_timer(self) -> None:
-        if self._menu_timer is not None:
-            self._cancel(self._menu_timer)
-            self._menu_timer = None
+    def _start_timer(self, name: str, seconds: float, run: Callable[[], None]) -> None:
+        self._stop_timer(name)
 
-    def _stop_held_timer(self) -> None:
-        if self._held_timer is not None:
-            self._cancel(self._held_timer)
-            self._held_timer = None
+        def fire() -> None:
+            self._timers.pop(name, None)
+            run()
+
+        self._timers[name] = self._schedule(seconds, fire)
+
+    def _stop_timer(self, name: str) -> None:
+        timer = self._timers.pop(name, None)
+        if timer is not None:
+            self._cancel(timer)
 
     def _write_ledger(self) -> None:
         if self._ledger is None:
