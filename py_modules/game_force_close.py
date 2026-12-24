@@ -161,6 +161,12 @@ def _environment_appids(proc_root: Path, pid: int) -> set[int | None]:
     }
 
 
+def _is_launch_client(process: Process) -> bool:
+    # The cut name is shared with the runtime's launcher service, which stays beside games run the usual way.
+    return process.name == LAUNCH_CLIENT and bool(process.argv) \
+        and os.path.basename(process.argv[0]) == "steam-runtime-launch-client"
+
+
 def _handed_over(
     table: dict[int, Process], reapers: list[Process], appid: int, proc_root: str | os.PathLike[str],
 ) -> list[Process]:
@@ -174,7 +180,7 @@ def _handed_over(
 
     kept = {process.pid for process in reapers}
     if not any(
-        process.name == LAUNCH_CLIENT and any(parent.pid in kept for parent in ancestors(process))
+        _is_launch_client(process) and any(parent.pid in kept for parent in ancestors(process))
         for process in table.values()
     ):
         return []

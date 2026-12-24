@@ -91,7 +91,7 @@ def portal(tmp_path):
     fake.add(29690, 26612, "gameoverlayui", environ=tunic)
     fake.add(29700, 1714, "steam-runtime-s")
     fake.add(29701, 29700, "reaper", ["reaper", "SteamLaunch", "AppId=553420", "--", "proton"], environ=tunic)
-    fake.add(29702, 29701, "steam-runtime-l", environ=tunic)
+    fake.add(29702, 29701, "steam-runtime-l", ["/run/pressure-vessel/bin/steam-runtime-launch-client", "--", "tunic"], environ=tunic)
     fake.add(29825, 2198, "bwrap")
     fake.add(29837, 29825, "pv-adverb", environ=tunic)
     fake.add(29870, 29837, "wineserver", environ=tunic)
@@ -108,6 +108,12 @@ def test_finds_a_game_the_portal_runs_outside_the_reapers_tree(portal):
 
 
 def test_the_environment_only_counts_when_the_game_was_handed_over(proc):
+    proc.add(500, 1, "stray", environ=("SteamAppId=4049170",))
+    assert 500 not in [process.pid for process in game_tree(process_table(proc.root), 4049170, own_pid=60, proc_root=proc.root)]
+
+
+def test_the_runtimes_launcher_service_is_not_a_game_handed_over(proc):
+    proc.add(340, 310, "steam-runtime-l", ["steam-runtime-launcher-service", "--session"])
     proc.add(500, 1, "stray", environ=("SteamAppId=4049170",))
     assert 500 not in [process.pid for process in game_tree(process_table(proc.root), 4049170, own_pid=60, proc_root=proc.root)]
 
