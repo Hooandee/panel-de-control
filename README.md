@@ -271,7 +271,8 @@ El aprendizaje para ajustar las sugerencias se guarda en tu equipo. Puedes desac
 
 **Ajustes → Analíticas de uso** está activado por defecto. Panel de Control envía a PostHog (UE)
 las funciones utilizadas, resultados, errores, modelo, sistema, versiones, temas y si hay un juego
-abierto. Un identificador por instalación permite seguir sesiones y relacionarlas con un reporte
+abierto. Con un tema como Duo, también qué partes del tema abres y qué opciones suyas cambias, como mucho
+una vez al día cada una. Un identificador por instalación permite seguir sesiones y relacionarlas con un reporte
 que envíes. El reporte incluye una referencia a la última sesión enviada desde que abriste Panel,
 si está disponible. No se envían nombres de juegos, texto de reportes ni grabaciones de pantalla a PostHog.
 Al desactivar la opción se descartan los eventos pendientes y se detiene el envío.
