@@ -9,10 +9,14 @@ async function start(enabled = true) {
   stop = startProductAnalytics(async () => enabled, async events => { sent.push(...events); return "queued"; });
   await vi.advanceTimersByTimeAsync(0);
 }
-beforeEach(() => { vi.useFakeTimers(); sent.length = 0; });
-afterEach(() => { stop(); vi.useRealTimers(); });
+beforeEach(() => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); } });
+  vi.useFakeTimers(); sent.length = 0;
+});
+afterEach(() => { stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-it("counts a part once a day however often it is opened, and again the next day", async () => {
+it("counts a part once a day however often it is opened or Steam restarts, and again the next day", async () => {
   let day = "Mon";
   await start();
   const duo = createThemeUsage(() => day).forTheme("hooandee-duo");
@@ -20,6 +24,9 @@ it("counts a part once a day however often it is opened, and again the next day"
   duo.record("dock_editor");
   await vi.advanceTimersByTimeAsync(15_000);
   expect(names()).toEqual(["theme_area_used duo:library", "theme_area_used duo:dock_editor"]);
+  createThemeUsage(() => day).forTheme("hooandee-duo").record("library");
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(sent).toHaveLength(2);
   day = "Tue"; duo.record("library");
   await vi.advanceTimersByTimeAsync(15_000);
   expect(sent).toHaveLength(3);

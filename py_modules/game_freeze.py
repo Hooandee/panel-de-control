@@ -31,6 +31,8 @@ HOLD_MAX_MS = 10_000
 MAX_HELD = 4
 # A launcher can start the game's own process while it is being stopped.
 FREEZE_PASSES = 3
+# A game asked to close may ask back, and the player may keep it.
+QUIT_S = 60.0
 BREATH_EVERY_S = 10.0
 BREATH_S = 0.06
 # Only root can create names in /run, so nothing can plant a link here, and pids mean nothing after a reboot.
@@ -231,6 +233,7 @@ class GameFreezer:
         if not any(asked_to_quit(process.pid, self._root) for process in self._frozen[number] if self._current(process)):
             return False
         self._quitting[number] = list(self._frozen[number])
+        self._start_timer(f"quit {number}", QUIT_S, lambda: self._quitting.pop(number, None))
         self.release(number)
         return True
 

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from game_freeze import BREATH_EVERY_S, BREATH_S, HOLD_MAX_MS, MAX_MS, GameFreezer, available_memory, game_processes
+from game_freeze import BREATH_EVERY_S, BREATH_S, HOLD_MAX_MS, MAX_MS, QUIT_S, GameFreezer, available_memory, game_processes
 from test_game_force_close import FakeProc
 from test_tdp_guard_rpc import plugin  # noqa: F401
 
@@ -329,6 +329,19 @@ def test_a_paused_game_steam_asks_to_close_wakes_for_good_at_the_next_renewal(pr
     proc.remove(410)
     proc.add(420, 400, "cs2")
     assert h.freezer.hold([292030, 730], 8000) == [292030, 730]
+
+
+def test_a_game_that_stays_open_after_being_asked_to_close_can_be_held_again(proc):
+    h = Harness(proc)
+    h.freezer.hold([730], 8000)
+    status = proc.root / "410" / "status"
+    text = status.read_text()
+    status.write_text(text + "ShdPnd:\t0000000000004000\n")
+    assert h.freezer.hold([730], 8000) == []
+    status.write_text(text)
+    assert h.freezer.hold([730], 8000) == []
+    _breath(h, QUIT_S)()
+    assert h.freezer.hold([730], 8000) == [730]
 
 
 def test_a_breath_does_not_stop_again_a_game_asked_to_close(proc):
