@@ -37,11 +37,27 @@ BREATH_S = 0.06
 LEDGER = "/run/pdc-frozen-games.json"
 
 
-def game_processes(appid: int, proc_root: str | os.PathLike[str] = "/proc") -> list[Process]:
+def game_processes(
+    appid: int, proc_root: str | os.PathLike[str] = "/proc", table: dict[int, Process] | None = None,
+) -> list[Process]:
     """The game's processes under its reaper; the reaper keeps the tree and reaps it, so it never stops."""
-    table = game_force_close.process_table(proc_root)
+    if table is None:
+        table = game_force_close.process_table(proc_root)
     tree = game_force_close.game_tree(table, appid, proc_root=proc_root)
     return [process for process in tree if not game_force_close.is_reaper_for(process, appid)]
+
+
+def asked_to_quit(pid: int, proc_root: str | os.PathLike[str] = "/proc") -> bool:
+    """Whether the process has a SIGTERM waiting: a stopped one cannot answer it until it runs."""
+    waiting = 0
+    try:
+        for line in (Path(proc_root) / str(pid) / "status").read_text().splitlines():
+            name, _, value = line.partition(":")
+            if name in ("SigPnd", "ShdPnd"):
+                waiting |= int(value, 16)
+    except (OSError, ValueError):
+        return False
+    return bool(waiting & 1 << signal.SIGTERM - 1)
 
 
 def available_memory(meminfo: str | os.PathLike[str] = "/proc/meminfo") -> dict[str, int] | None:
@@ -68,7 +84,7 @@ class GameFreezer:
         schedule: Callable[[float, Callable[[], None]], object],
         cancel: Callable[[object], None],
         kill: Callable[[int, int], None] = os.kill,
-        find: Callable[[int], list[Process]] = game_processes,
+        find: Callable[..., list[Process]] = game_processes,
         proc_root: str | os.PathLike[str] = "/proc",
         on_change: Callable[[str, dict[str, object]], None] | None = None,
         ledger: str | os.PathLike[str] | None = None,
@@ -87,6 +103,7 @@ class GameFreezer:
         self._held_timer: object | None = None
         self._breath_timer: object | None = None
         self._closing: set[int] = set()
+        self._quitting: dict[int, list[Process]] = {}
         self._shut = False
 
     @property
@@ -204,10 +221,14 @@ class GameFreezer:
         return woken
 
     def _freeze(self, number: int) -> bool:
+        if number in self._frozen and self._running(number):
+            return not self._let_quit(number)
         if number in self._frozen:
-            if self._running(number):
-                return True
             self._forget(number)
+        if number in self._quitting:
+            if any(self._alive(process) for process in self._quitting[number]):
+                return False
+            del self._quitting[number]
         if not self._stop_new(number):
             return False
         if self._breath_timer is None:
@@ -215,12 +236,25 @@ class GameFreezer:
         self._notify("freeze", {"appid": number, "processes": len(self._frozen[number])})
         return True
 
-    def _stop_new(self, number: int) -> bool:
+    def _let_quit(self, number: int) -> bool:
+        """Wakes for good a game something else, such as Steam, has asked to close."""
+        if not any(asked_to_quit(process.pid, self._root) for process in self._frozen[number] if self._current(process)):
+            return False
+        self._held.discard(number)
+        if self._menu == number:
+            self._stop_menu_timer()
+            self._menu = 0
+        self._quitting[number] = list(self._frozen[number])
+        self._settle(number)
+        return True
+
+    def _stop_new(self, number: int, table: dict[int, Process] | None = None) -> bool:
         """Stops the game's processes not stopped yet, noting them down first. Whether any is frozen."""
         known = self._frozen.setdefault(number, [])
         seen = {(process.pid, process.start) for process in known}
-        for _ in range(FREEZE_PASSES):
-            fresh = [process for process in self._find(number) if (process.pid, process.start) not in seen]
+        for attempt in range(FREEZE_PASSES):
+            found = self._find(number, self._root, None if attempt else table)
+            fresh = [process for process in found if (process.pid, process.start) not in seen]
             if not fresh:
                 break
             seen.update((process.pid, process.start) for process in fresh)
@@ -236,8 +270,11 @@ class GameFreezer:
         return bool(known)
 
     def _running(self, number: int) -> bool:
-        states = (self._current(process) for process in self._frozen[number])
-        return any(current is not None and current.state != "Z" for current in states)
+        return any(self._alive(process) for process in self._frozen[number])
+
+    def _alive(self, process: Process) -> bool:
+        current = self._current(process)
+        return current is not None and current.state != "Z"
 
     def _forget(self, number: int) -> list[Process]:
         """Wakes the game and drops its record."""
@@ -258,6 +295,10 @@ class GameFreezer:
         self._notify("thaw", {"appid": number, "processes": len(processes)})
 
     def _breathe(self) -> None:
+        for number in list(self._frozen):
+            self._let_quit(number)
+        if not self._frozen:
+            return
         for processes in self._frozen.values():
             self._signal(processes, signal.SIGCONT)
         self._breath_timer = self._schedule(BREATH_S, self._hold_breath)
@@ -267,9 +308,11 @@ class GameFreezer:
         self._breath_timer = None
         for processes in self._frozen.values():
             self._signal(processes, signal.SIGSTOP)
+        # One look at the processes for every game: this runs on the plugin's event loop.
+        table = game_force_close.process_table(self._root)
         for number in list(self._frozen):
             if self._running(number):
-                self._stop_new(number)
+                self._stop_new(number, table)
             else:
                 self._forget(number)
         if self._frozen:

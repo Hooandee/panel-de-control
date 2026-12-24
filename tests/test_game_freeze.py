@@ -36,7 +36,6 @@ class Harness:
             schedule=lambda delay, run: self.timers.append((delay, run)) or len(self.timers),
             cancel=self.cancelled.append,
             kill=lambda pid, sig: self.signals.append((pid, sig)),
-            find=lambda appid: game_processes(appid, proc.root),
             proc_root=proc.root,
             on_change=lambda event, fields: self.events.append((event, fields)),
             ledger=ledger,
@@ -238,7 +237,7 @@ def test_a_process_whose_main_thread_ended_is_woken_too(proc, tmp_path, wake):
 def test_a_failure_halfway_leaves_nothing_frozen_without_an_end(proc):
     h = Harness(proc)
     find = h.freezer._find
-    h.freezer._find = lambda appid: find(appid) if appid == 292030 else pytest.fail("unreadable")
+    h.freezer._find = lambda appid, *rest: find(appid, *rest) if appid == 292030 else pytest.fail("unreadable")
     with pytest.raises(pytest.fail.Exception):
         h.freezer.hold([292030, 730], 8000)
     delay, run = h.timers[0]
@@ -316,3 +315,38 @@ def test_a_freeze_without_an_end_is_refused(proc, ms):
     assert h.freezer.hold([730], ms) == []
     assert h.freezer.pause(730, ms) is False
     assert h.signals == []
+
+
+def test_a_paused_game_steam_asks_to_close_wakes_for_good_at_the_next_renewal(proc):
+    h = Harness(proc)
+    h.freezer.hold([292030, 730], 8000)
+    status = proc.root / "410" / "status"
+    status.write_text(status.read_text() + "SigPnd:\t0000000000000000\nShdPnd:\t0000000000004000\n")
+    assert h.freezer.hold([292030, 730], 8000) == [292030]
+    assert h.signals[-1] == (410, signal.SIGCONT)
+    status.write_text(status.read_text().replace("4000", "0000"))  # awake, it is answering
+    assert h.freezer.hold([292030, 730], 8000) == [292030]
+    proc.remove(410)
+    proc.add(420, 400, "cs2")
+    assert h.freezer.hold([292030, 730], 8000) == [292030, 730]
+
+
+def test_a_breath_does_not_stop_again_a_game_asked_to_close(proc):
+    h = Harness(proc)
+    h.freezer.hold([730], 8000)
+    status = proc.root / "410" / "status"
+    status.write_text(status.read_text() + "ShdPnd:\t0000000000004000\n")
+    _breath(h, BREATH_EVERY_S)()
+    assert h.signals[-1] == (410, signal.SIGCONT) and not h.freezer.frozen
+    assert [event for event, _ in h.events] == ["freeze", "thaw"]
+
+
+def test_a_breath_reads_the_processes_once_however_many_games(proc, monkeypatch):
+    import game_force_close
+    h = Harness(proc)
+    h.freezer.hold([292030, 730], 8000)
+    _breath(h, BREATH_EVERY_S)()
+    reads, table = [], game_force_close.process_table
+    monkeypatch.setattr(game_force_close, "process_table", lambda root="/proc": reads.append(root) or table(root))
+    _breath(h, BREATH_S)()
+    assert len(reads) == 1
