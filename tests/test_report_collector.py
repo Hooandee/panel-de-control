@@ -1721,12 +1721,22 @@ def test_blades_diagnostics_keep_only_known_actions_and_surfaces(tmp_path):
         "[Blades] destination screen=profile player=private\n"
         "[Blades] destination screen=storage path=/private\n"
         "[Blades] destination screen=drive volume=private\n"
+        "[Blades] destination screen=settings metadata=private\n"
+        "[Blades] destination screen=news metadata=private\n"
+        "[Blades] destination screen=demos metadata=private\n"
+        "[Blades] destination screen=extras metadata=private\n"
+        "[Blades] destination screen=dlc metadata=private\n"
         "[Blades] home result=private\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
     assert [(row["event"], row["detail"]) for row in lines] == [
         ("runtime", "result=mounted"), ("home", "result=flat"), ("input", "source=keyboard action=confirm"),
         ("route", "section=app"), ("destination", "screen=clips"), ("translation", "ignored=secondary"),
         ("destination", "screen=profile"), ("destination", "screen=storage"), ("destination", "screen=drive"),
+        ("destination", "screen=settings"),
+        ("destination", "screen=news"),
+        ("destination", "screen=demos"),
+        ("destination", "screen=extras"),
+        ("destination", "screen=dlc"),
     ]
     assert lines[0]["steam_time"] == "2026-12-17 12:00:00"
 

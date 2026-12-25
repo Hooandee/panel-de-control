@@ -53,10 +53,20 @@ public sealed class ReportBundleTests : IDisposable
             "[Blades] destination screen=profile player=private\n" +
             "[Blades] destination screen=storage path=/private\n" +
             "[Blades] destination screen=drive volume=private\n" +
+            "[Blades] destination screen=settings metadata=private\n" +
+            "[Blades] destination screen=news metadata=private\n" +
+            "[Blades] destination screen=demos metadata=private\n" +
+            "[Blades] destination screen=extras metadata=private\n" +
+            "[Blades] destination screen=dlc metadata=private\n" +
             "[Blades] home result=private\n" +
             "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(19, lines.Count);
+        Assert.Equal(24, lines.Count);
+        Assert.Equal("screen=settings", lines[19]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=news", lines[20]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=demos", lines[21]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=extras", lines[22]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=dlc", lines[23]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=storage", lines[17]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=drive", lines[18]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=profile", lines[16]!["detail"]!.GetValue<string>());
