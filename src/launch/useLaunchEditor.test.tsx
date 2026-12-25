@@ -86,6 +86,15 @@ describe("useLaunchEditor autosave / flush", () => {
     expect(result.current.selections[variable.id]).toBe(true);
   });
 
+  it("stops announcing a save once there is nothing left to save", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => result.current.set("mangohud", true));
+    expect(result.current.status).toBe("saving");
+    act(() => result.current.set("mangohud", false));
+    expect(result.current.status).toBeNull();
+  });
+
   it("does not rewrite options the player only looked at", async () => {
     currentLaunch = "LANG=es_ES.UTF-8 LANG=fr_FR.UTF-8 %command% -high +map x";
     const { result, unmount } = renderHook(() => useLaunchEditor(GAME));

@@ -56,6 +56,8 @@ def test_lists_other_processes_holding_the_port(tmp_path):
         (tmp_path / pid / "comm").write_text(comm + "\n")
     (tmp_path / "self").mkdir()
     assert detect.port_holders("/dev/ttyUSB0", proc_root=tmp_path, own_pid=999) == [(100, "jsaux-matrix-dae")]
+    (tmp_path / "100/stat").write_text("100 (jsaux-matrix-dae) T 1 1")
+    assert detect.port_holders("/dev/ttyUSB0", proc_root=tmp_path, own_pid=999) == []
 
 
 class _FakePanel:

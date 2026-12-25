@@ -126,7 +126,7 @@ export function useTdp(): TdpControl {
       if (epoch !== followEpoch.current || ownershipEpoch !== ownershipRefreshEpoch.current) return;
       if (intent !== editEpoch.current) {
         // An edit outdated this answer. A pending slider edit refreshes on its own when it lands.
-        if (!slider.busy) refresh();
+        if (!slider.busy && !commitTimerGpu.current) refresh();
         return;
       }
       setTdp(reconcileAutoState(next, confirmed));
@@ -138,7 +138,7 @@ export function useTdp(): TdpControl {
     const intent = editEpoch.current;
     const epoch = followEpoch.current;
     return (next: TdpState) => {
-      if (epoch !== followEpoch.current || slider.busy) return;
+      if (epoch !== followEpoch.current || slider.busy || commitTimerGpu.current) return;
       if (intent === editEpoch.current) setTdp(next);
       else refresh();
     };

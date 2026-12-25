@@ -113,7 +113,10 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   useEffect(() => {
     // Recomputed every render so the unmount flush never writes a stale value.
     pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview });
-    if (pending.current === null) return;
+    if (pending.current === null) {
+      setStatus((current) => current === "saving" ? null : current);
+      return;
+    }
     setStatus("saving");
     const target = pending.current;
     const id = setTimeout(() => {

@@ -307,6 +307,31 @@ describe("useTdp game context", () => {
     expect(mocks.setTdpLevels).toHaveBeenCalledOnce();
   });
 
+  it("reads the state again when a write answers after its time ran out", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    act(() => result.current.onWatts(20));
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.getTdpState).toHaveBeenCalledOnce();
+  });
+
+  it("does not move the GPU slider back while its write waits", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: (state: typeof TDP_STATE) => void;
+    mocks.getTdpState.mockImplementationOnce(() => new Promise((done) => { finish = done; }));
+    act(() => result.current.refresh());
+    act(() => result.current.onGpuLevel(6));
+    finish(TDP_STATE);
+    await settle();
+    expect(result.current.tdp?.global_gpu_level).toBe(6);
+  });
+
   it("asks again when an Auto edit outdates a refresh in flight", async () => {
     const { result } = renderHook(() => useTdp());
     await settle();

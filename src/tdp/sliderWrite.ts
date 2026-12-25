@@ -25,7 +25,11 @@ export function sliderWrite() {
       await new Promise<void>((done) => {
         const lost = setTimeout(done, WRITE_TIMEOUT_MS);
         // Refresh from the backend after a failed RPC as well.
-        void edit.write().catch(() => {}).then(() => { clearTimeout(lost); done(); });
+        void edit.write().catch(() => {}).then(() => {
+          clearTimeout(lost);
+          if (!running && !pending.length) edit.refresh?.();
+          done();
+        });
       });
       running = undefined;
       if (!pending.length) edit.refresh?.();
