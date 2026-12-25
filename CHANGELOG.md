@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.119.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.1...panel-de-control-v0.119.0) (2026-12-25)
+
+### Español
+
+* En Linux, los temas compatibles pueden dejar un juego en pausa mientras abres otro. Al volver, lo encuentras donde lo dejaste. Los juegos en línea se desconectan mientras están en pausa.
+* Algunos juegos ya no se cierran solos cuando un tema los pausa y dejas un menú abierto un buen rato.
+* La pausa y el cierre forzado de juegos funcionan también con Steam instalado como Flatpak.
+* Si cierras desde Steam un juego que está en pausa, se cierra enseguida.
+* Si Panel de Control se cierra de golpe con un juego en pausa, el juego vuelve a funcionar cuando Panel de Control arranca de nuevo.
+
+### English
+
+* On Linux, compatible themes can leave a game paused while you open another one. When you come back, it is right where you left it. Online games disconnect while they are paused.
+* Some games no longer close on their own when a theme pauses them and you leave a menu open for a while.
+* Pausing and force closing games also work when Steam is installed as a Flatpak.
+* If you close a paused game from Steam, it closes right away.
+* If Panel de Control closes unexpectedly with a game paused, the game runs again once Panel de Control starts back up.
+
+### Italiano
+
+* Su Linux, i temi compatibili possono lasciare un gioco in pausa mentre ne apri un altro. Quando torni, lo ritrovi dove l’avevi lasciato. I giochi online si disconnettono mentre sono in pausa.
+* Alcuni giochi non si chiudono più da soli quando un tema li mette in pausa e lasci un menu aperto a lungo.
+* La pausa e la chiusura forzata dei giochi funzionano anche con Steam installato come Flatpak.
+* Se chiudi da Steam un gioco in pausa, si chiude subito.
+* Se Panel de Control si chiude all’improvviso con un gioco in pausa, il gioco riprende a funzionare quando Panel de Control si riavvia.
+
+### Deutsch
+
+* Unter Linux können kompatible Themes ein Spiel pausiert lassen, während du ein anderes öffnest. Wenn du zurückkommst, geht es genau dort weiter. Online-Spiele verlieren die Verbindung, solange sie pausiert sind.
+* Manche Spiele schließen sich nicht mehr von selbst, wenn ein Theme sie pausiert und du ein Menü länger offen lässt.
+* Das Pausieren und das erzwungene Schließen von Spielen funktionieren auch, wenn Steam als Flatpak installiert ist.
+* Wenn du ein pausiertes Spiel über Steam schließt, wird es sofort beendet.
+* Wenn Panel de Control unerwartet beendet wird, während ein Spiel pausiert ist, läuft das Spiel weiter, sobald Panel de Control wieder startet.
+
+### Português (Brasil)
+
+* No Linux, temas compatíveis podem deixar um jogo em pausa enquanto você abre outro. Quando você volta, ele está onde você deixou. Jogos online se desconectam enquanto estão em pausa.
+* Alguns jogos não fecham mais sozinhos quando um tema os pausa e você deixa um menu aberto por um bom tempo.
+* A pausa e o fechamento forçado de jogos também funcionam com a Steam instalada como Flatpak.
+* Se você fechar pela Steam um jogo que está em pausa, ele fecha na hora.
+* Se o Panel de Control fechar de repente com um jogo em pausa, o jogo volta a funcionar quando o Panel de Control iniciar de novo.
+
+### Français
+
+* Sous Linux, les thèmes compatibles peuvent laisser un jeu en pause pendant que tu en ouvres un autre. À ton retour, tu le retrouves là où tu l’avais laissé. Les jeux en ligne se déconnectent tant qu’ils sont en pause.
+* Certains jeux ne se ferment plus tout seuls quand un thème les met en pause et que tu laisses un menu ouvert longtemps.
+* La pause et la fermeture forcée des jeux fonctionnent aussi avec Steam installé en Flatpak.
+* Si tu fermes depuis Steam un jeu en pause, il se ferme aussitôt.
+* Si Panel de Control se ferme brusquement avec un jeu en pause, le jeu reprend dès que Panel de Control redémarre.
+
 ## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
 
 ### Español
