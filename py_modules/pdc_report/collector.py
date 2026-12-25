@@ -236,6 +236,17 @@ _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # Hooandee themes write their own diagnostics as `[Duo] home-hidden reason path=/x` (PDC-VB97). Only the event name
 # and short, plain tokens leave the device; anything else on the line is dropped.
 _THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_BLADES_EVENTS = {
+    "runtime": r"result=(?:mounted|stopped|unavailable)",
+    "home": r"result=(?:flat|context-lost|webgl)",
+    "input": r"source=(?:keyboard|pad) action=(?:confirm|back|secondary)",
+    "route": r"section=(?:home|app|library|downloads|media|settings|chat|store|running|other)",
+    "destination": r"screen=(?:store|spotlight|account|media|friends|music|album|conversation|notifications)",
+}
+_BLADES_LINES = tuple(
+    re.compile(rf'\[(?P<theme>Blades)\] (?P<event>{event}) (?P<rest>{detail})(?=\s|"|$)')
+    for event, detail in _BLADES_EVENTS.items()
+)
 _LOOP_RUNTIME = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>runtime) "
     r'(?P<rest>result=(?:mounted|stopped|failed))(?=\s|"|$)'
@@ -495,6 +506,8 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                      or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
                      or _CROMO_STATE.search(raw_line) or _THEME_LINE.search(raw_line))
+            if not match and "[Blades]" in raw_line:
+                match = next((found for pattern in _BLADES_LINES if (found := pattern.search(raw_line))), None)
             if not match:
                 continue
             tokens = [
@@ -508,7 +521,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
             }
-            if match.re is _THEME_LAUNCH or line["theme"] in ("Loop", "Cromo"):
+            if match.re is _THEME_LAUNCH or line["theme"] in ("Loop", "Cromo", "Blades"):
                 stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
                 if stamp:
                     try:
