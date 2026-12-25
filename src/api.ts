@@ -311,6 +311,7 @@ export interface TdpOwnership {
   failures: number;
   overshoot?: TdpOvershoot | null;
   menu_floor?: boolean;
+  low_battery_limited?: boolean;
 }
 
 export interface TdpOvershoot {

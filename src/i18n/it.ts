@@ -1650,6 +1650,7 @@ export const it: Record<string, string> = {
   "tdp.ownership.conflict": "Qualcosa sul dispositivo sta cambiando il limite di potenza.",
   "tdp.ownership.rejected": "Il dispositivo non consente {target} W in questo momento. Resta a {applied} W.",
   "tdp.ownership.rejectedNoValue": "Il dispositivo non consente {target} W in questo momento.",
+  "tdp.ownership.lowBattery": "Con il 20% di batteria o meno, il dispositivo non consente {target} W. Resta a {applied} W.",
   "tdp.ownership.overshootUnresolved": "Il dispositivo non sta rispettando il limite di {target} W.",
   "tdp.arc.auto": "AUTO",
   "tdp.arc.overclocked": "OVERCLOCK",

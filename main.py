@@ -875,6 +875,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._low_battery_hold_last_write_at = None
         self._low_battery_watch_at = 0.0
         self._low_battery_below = None
+        self._battery_charge_low = False
         self._low_battery_hold_cached_reassert_s = None
         self._low_battery_hold_last_failure = None
         self._primary_tdp_live_max_seen = None
@@ -9606,12 +9607,24 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if now < self._low_battery_watch_at:
             return
         self._low_battery_watch_at = now + _LOW_BATTERY_WATCH_S
-        battery = self._battery.read() if not command.on_ac else {}
         try:
-            percent = int(battery.get("percent"))
+            percent = int(self._battery.read().get("percent"))
         except (TypeError, ValueError):
             percent = None
-        below = percent is not None and percent <= LOW_BATTERY_PERCENT
+        charge_low = percent is not None and percent <= LOW_BATTERY_PERCENT
+        if (
+            self._battery_charge_low
+            and not charge_low
+            and getattr(self._tdp_backend, "low_battery_pins_rails", False)
+        ):
+            self._expedite_handoff_retry()
+            self._tdp_reconcile_memory = ReconcileMemory(
+                drift_times=self._tdp_reconcile_memory.drift_times,
+            )
+        self._battery_charge_low = charge_low
+        if command.on_ac:
+            percent = None
+        below = charge_low and not command.on_ac
         previous, self._low_battery_below = self._low_battery_below, below
         if below == bool(previous):
             return
@@ -9635,6 +9648,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 separators=(",", ":"),
             ),
         )
+
+    def _expedite_handoff_retry(self):
+        expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
+        if callable(expedite):
+            expedite()
 
     def _tdp_authoritative_reassert_s(self, hold=None):
         cadences = []
@@ -15056,6 +15074,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "external_owner": self._tdp_external_owner,
             "overshoot": self._overshoot_view(),
             "menu_floor": bool(self._tdp_menu_rail_floors()) and self._tdp_menu_context(),
+            "low_battery_limited": self._battery_charge_low
+            and bool(getattr(self._tdp_backend, "low_battery_pins_rails", False)),
         }
 
     def _overshoot_clock(self):
@@ -16934,9 +16954,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._on_resume_detected(event.get("suspend_seconds"))
             self._reset_auto_session("resume")
         if event.get("event") in ("resume_detected", "ac_changed"):
-            expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
-            if callable(expedite):
-                expedite()
+            self._expedite_handoff_retry()
         encoded = json.dumps(event, sort_keys=True, separators=(",", ":"))
         log = (
             decky.logger.warning

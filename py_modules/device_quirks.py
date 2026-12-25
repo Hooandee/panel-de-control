@@ -80,6 +80,7 @@ def legion_go_2_83n0_firmware_attr_quirks(device, root: str = "/") -> dict:
         "rearm_custom_on_unapplied_writes": True,
         "named_profile_owns_rails": True,
         "firmware_handoff_profile": "balanced",
+        "low_battery_pins_rails": True,
     }
 
 

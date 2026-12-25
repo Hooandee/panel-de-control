@@ -2454,6 +2454,80 @@ def test_resume_and_ac_changes_expedite_a_firmware_handoff_retry(plugin):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("on_ac", [False, True])
+@pytest.mark.parametrize(
+    "start_rails, held_rails",
+    [
+        # Battery drops while 15 W is applied: the rollback fails and "balanced" takes over.
+        ((15, 15, 15), {"pl1": 22, "pl2": 18, "pl3": 37}),
+        # Panel starts with the rails already pinned: there is nothing to roll back.
+        ((25, 25, 30), {"pl1": 25, "pl2": 25, "pl3": 30}),
+    ],
+)
+def test_go_2_83n0_retakes_tdp_when_the_battery_leaves_the_firmware_floor(
+    plugin, monkeypatch, tmp_path, start_rails, held_rails, on_ac,
+):
+    # Report trace, 83N0 on battery: 15 W confirmed at 22 %; from 19 % down every write is
+    # dropped and the rails read 25/25/30 in "custom" and 22/18/37 in "balanced".
+    from test_tdp_factory import _mk_legion_firmware, _set_fw_current
+
+    from device_quirks import legion_go_2_83n0_firmware_attr_quirks
+    from tdp.firmware_attr import FirmwareAttrBackend
+
+    main_module = sys.modules["main"]
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    monkeypatch.setattr("tdp.firmware_attr.time.monotonic", lambda: clock["now"])
+    monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": on_ac)
+    battery = {"present": True, "percent": 19, "status": "Discharging"}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    root = str(tmp_path / "root")
+    _mk_legion_firmware(root, "83N0", "custom", current=start_rails)
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "legion_go_2")
+    backend = FirmwareAttrBackend(
+        "lenovo-wmi-other",
+        TdpLimits(min_w=5, default_w=15, max_w=30, max_ac_w=35),
+        root=root,
+        profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "firmware.lock"),
+        **legion_go_2_83n0_firmware_attr_quirks(device, root),
+    )
+    rails = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+    write = backend._write
+
+    def pinned_write(path, value):
+        ok = write(path, value)
+        if battery["percent"] <= 20:
+            pinned = (25, 25, 30) if backend.read_profile() == "custom" else (22, 18, 37)
+            for attr, watts in zip(rails, pinned):
+                _set_fw_current(root, attr, watts)
+        return ok
+
+    backend._write = pinned_write
+    plugin._tdp_backend = backend
+    plugin._tdp_profiles.set_levels("global", 12, 12, 12)
+
+    def run_for(seconds):
+        end = clock["now"] + seconds
+        while clock["now"] < end:
+            clock["now"] += 1.0
+            if backend.safety_locked:
+                plugin._recover_tdp_runtime_transaction()
+            plugin._tdp_guard_tick(now=clock["now"])
+
+    run_for(1200)
+    held = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert held["applied"] == held_rails
+    assert held["low_battery_limited"] is True
+
+    battery["percent"] = 22
+    run_for(65)
+
+    assert backend.read_applied() == 12
+    freed = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert freed["low_battery_limited"] is False
+
+
 class HiddenLimitBackend(FakeBackend):
     """Readback echoes the last write while the firmware may run its own
     maximum limits underneath, as the Ally X RC72LA does."""

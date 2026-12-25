@@ -1817,6 +1817,7 @@ export const ptBR: Record<string, string> = {
   "tdp.ownership.conflict": "Algo no aparelho está mudando o limite de potência.",
   "tdp.ownership.rejected": "O aparelho não permite {target} W agora. Continua em {applied} W.",
   "tdp.ownership.rejectedNoValue": "O aparelho não permite {target} W agora.",
+  "tdp.ownership.lowBattery": "Com 20% de bateria ou menos, o aparelho não permite {target} W. Continua em {applied} W.",
   "tdp.ownership.overshootUnresolved": "O aparelho não está respeitando o limite de {target} W.",
   "tdp.arc.auto": "AUTO",
   "tdp.arc.overclocked": "OVERCLOCK",
