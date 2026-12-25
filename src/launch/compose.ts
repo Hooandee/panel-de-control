@@ -111,11 +111,12 @@ export function unreadableCause(launch: string): string {
   if (/[\r\n]/.test(launch)) return "line_break";
   if (commands > 1) return "several_commands";
   if (commands !== tokens.filter((token) => token === COMMAND).length) return "embedded_command";
-  if (parse(launch).malformed) {
+  const parsed = parse(launch);
+  if (parsed.malformed) {
     const command = tokens.indexOf(COMMAND);
     return hasShellOperators(tokens.slice(command + 1), 0) ? "symbol_in_arguments" : "symbol_before_command";
   }
-  const names = parse(launch).envs.map((entry) => entry.name);
+  const names = parsed.envs.map((entry) => entry.name);
   return new Set(names).size !== names.length ? "repeated_variable" : "other";
 }
 

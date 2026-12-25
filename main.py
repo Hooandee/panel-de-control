@@ -9731,8 +9731,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 drift_times=self._tdp_reconcile_memory.drift_times,
             )
         self._battery_charge_low = charge_low
-        if command.on_ac:
-            percent = None
         below = charge_low and not command.on_ac
         previous, self._low_battery_below = self._low_battery_below, below
         if below == bool(previous):

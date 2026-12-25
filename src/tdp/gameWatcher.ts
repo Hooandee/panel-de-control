@@ -99,9 +99,8 @@ export function startGameWatcher(): () => void {
   const report = (confirmIdle = false): void => {
     if (!alive) return;
     const next = readRunningGame();
-    const observed = readSteamPerformanceProfile(next?.liveAppid ?? null);
     // With nothing running Steam has no game profile to respect: an unreadable store must not refuse global edits.
-    const profile = observed === "unknown" && !next && !resolveSteamPerformanceStore() ? "global" : observed;
+    const profile = !next && !resolveSteamPerformanceStore() ? "global" : readSteamPerformanceProfile(next?.liveAppid ?? null);
     desired = {
       appid: next ? next.appid : null,
       name: next ? next.name : null,
