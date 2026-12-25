@@ -9,6 +9,9 @@ type Edit = {
   refresh?: () => void;
 };
 
+// Longer than any firmware write: past it the answer is lost and the queue must move on.
+const WRITE_TIMEOUT_MS = 30000;
+
 // Firmware writes can outlast the debounce. Only replace edits to the same control and profile.
 export function sliderWrite() {
   let pending: Edit[] = [];
@@ -19,13 +22,12 @@ export function sliderWrite() {
     while (pending.length && pending[0].timer === undefined) {
       const edit = pending.shift()!;
       running = edit;
-      try {
-        await edit.write();
-      } catch {
+      await new Promise<void>((done) => {
+        const lost = setTimeout(done, WRITE_TIMEOUT_MS);
         // Refresh from the backend after a failed RPC as well.
-      } finally {
-        running = undefined;
-      }
+        void edit.write().catch(() => {}).then(() => { clearTimeout(lost); done(); });
+      });
+      running = undefined;
       if (!pending.length) edit.refresh?.();
     }
   }

@@ -3,7 +3,7 @@ import { toaster } from "@decky/api";
 
 import { bumpLaunchUsage, getLaunchUsage } from "../api";
 import { translate } from "../i18n";
-import { Parsed, parse, serialize } from "./compose";
+import { Parsed, parse } from "./compose";
 import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, updateSelection } from "./catalog";
 import { pendingSave } from "./editorSave";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
@@ -97,7 +97,12 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     () => (baseline ? buildLaunchOptions(baseline, selections, catalog) : ""),
     [baseline, selections, catalog],
   );
-  const dirty = baseline ? preview !== serialize(baseline) : false;
+  // Compared with its own rebuild: composing reorders tokens and drops repeats, which is not an edit.
+  const untouched = useMemo(
+    () => (baseline ? buildLaunchOptions(baseline, detectSelections(baseline, catalog), catalog) : ""),
+    [baseline, catalog],
+  );
+  const dirty = preview !== untouched;
 
   const set = useCallback((id: string, value: string | boolean | null) => {
     setSelections((s) => updateSelection(s, id, value, catalog));

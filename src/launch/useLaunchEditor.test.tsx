@@ -86,6 +86,17 @@ describe("useLaunchEditor autosave / flush", () => {
     expect(result.current.selections[variable.id]).toBe(true);
   });
 
+  it("does not rewrite options the player only looked at", async () => {
+    currentLaunch = "LANG=es_ES.UTF-8 LANG=fr_FR.UTF-8 %command% -high +map x";
+    const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => { vi.advanceTimersByTime(600); });
+    act(() => result.current.set("mangohud", true));
+    act(() => result.current.set("mangohud", false));
+    unmount();
+    expect(writes).toEqual([]);
+  });
+
   it("enable then disable within the debounce, then close, writes nothing stale (issue #272)", async () => {
     const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
     await settleBaseline();

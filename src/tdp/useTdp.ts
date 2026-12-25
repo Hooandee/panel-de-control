@@ -341,7 +341,7 @@ export function useTdp(): TdpControl {
 
   const onSetMode = useCallback((mode: BoostMode) => {
     const { target, sc, context } = resolveTarget();
-    slider.cancel(sc, "levels");
+    if (mode !== "custom") slider.cancel(sc, "levels");
     setTdpBoostMode(mode, sc, target, context).then(acceptSnapshot()).catch(() => {});
   }, [resolveTarget]);
 
@@ -481,7 +481,8 @@ export function useTdp(): TdpControl {
   const onApplyPreset = useCallback(
     (item: PresetItem) => {
       const { target, sc, context } = resolveTarget();
-      slider.cancel(sc);
+      slider.cancel(sc, "watts");
+      if (item.boost) slider.cancel(sc, "levels");
       applyPowerPreset(item.watts, sc, target, item.boost, context).then(() => refresh()).catch(() => {});
     },
     [resolveTarget, refresh],

@@ -286,6 +286,27 @@ describe("useTdp game context", () => {
     expect(mocks.getTdpState).toHaveBeenCalledOnce();
   });
 
+  it("keeps the slider alive when a write never answers", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    act(() => result.current.onWatts(20));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    act(() => result.current.onWatts(10));
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([20, 10]);
+  });
+
+  it("keeps dragged boost levels when a watts-only preset or custom mode follows", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onSetLevels(4, 2));
+    act(() => result.current.onApplyPreset({ watts: 15, boost: null } as Parameters<typeof result.current.onApplyPreset>[0]));
+    act(() => result.current.onSetMode("custom"));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    expect(mocks.setTdpLevels).toHaveBeenCalledOnce();
+  });
+
   it("asks again when an Auto edit outdates a refresh in flight", async () => {
     const { result } = renderHook(() => useTdp());
     await settle();
