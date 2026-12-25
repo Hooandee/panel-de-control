@@ -11586,6 +11586,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         when download mode ends or Steam's UI stops renewing the lease, retrying failed wakes."""
         watch, screen = self._input_wake, self._screen_sleep
         opened_at = reported_at = float("-inf")
+        reported: dict[str, int] = {}
         try:
             while True:
                 eco = bool(self._settings.get("eco_enabled"))
@@ -11607,11 +11608,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     await self._apply_screen(False, "input", source)
                 if woke or time.monotonic() - reported_at >= _ECO_INPUT_REPORT_S:
                     reported_at = time.monotonic()
+                    reported[source] = reported.get(source, 0) + 1
                     try:
                         await _emit_to_frontend(_ECO_INPUT_EVENT)
                     except Exception:  # noqa: BLE001 - the frontend still has Steam's signal
                         pass
         finally:
+            diary = journal.active
+            if reported and diary is not None:
+                try:
+                    diary.write("INFO", "eco", "input_sources", reported=reported)
+                except Exception:  # noqa: BLE001
+                    pass
             await asyncio.to_thread(watch.close)
 
     async def _eco_performance_readback(self) -> dict:

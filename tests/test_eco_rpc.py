@@ -292,6 +292,22 @@ def test_raw_input_lights_the_panel_and_tells_the_frontend(tmp_path, monkeypatch
     assert p._input_wake.closed >= 1
 
 
+def test_leaving_download_mode_logs_what_counted_as_input(tmp_path, monkeypatch):
+    p, _screen, emitted = _setup(tmp_path, monkeypatch)
+    written = []
+    diary = types.SimpleNamespace(write=lambda level, source, event, **data: written.append((source, event, data)))
+    monkeypatch.setattr(sys.modules["main"].journal, "active", diary)
+
+    async def run():
+        await p.set_eco(True, 50)
+        p._input_wake.sources.append("Valve controller")
+        await _until(lambda: emitted)
+        await _leave(p)
+
+    asyncio.run(run())
+    assert ("eco", "input_sources", {"reported": {"Valve controller": 1}}) in written
+
+
 def test_expired_lease_wakes_the_panel(tmp_path, monkeypatch):
     p, screen, emitted = _setup(tmp_path, monkeypatch)
     monkeypatch.setattr(sys.modules["main"], "_SCREEN_LEASE_S", 0.05)
