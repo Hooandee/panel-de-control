@@ -213,6 +213,10 @@ public static class GameFiles
         List<Exception>? failed = null)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
+        if (IsLink(meta) || IsLink(Path.Combine(meta, "backup")))
+        {
+            throw new UpscalerException("unsafe_folder");
+        }
         var manifest = ReadManifest(target);
         if (manifest is null)
         {
@@ -407,7 +411,11 @@ public static class GameFiles
             {
                 if (Directory.Exists(entry))
                 {
-                    if (!GameManifest.PathComparer.Equals(Path.GetFileName(entry), "originals"))
+                    if (IsLink(entry))
+                    {
+                        Directory.Delete(entry, false);
+                    }
+                    else if (!GameManifest.PathComparer.Equals(Path.GetFileName(entry), "originals"))
                     {
                         DeleteTree(entry);
                     }

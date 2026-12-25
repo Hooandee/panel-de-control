@@ -357,6 +357,21 @@ public sealed class GameFilesSafetyTests : IDisposable
     }
 
     [Fact]
+    public void PanelsOwnFolderReplacedByAJunctionIsRefused()
+    {
+        File.WriteAllText(Path.Combine(_outside, GameManifest.FileName), "{\"files\": {}, \"backups\": [], \"dirs\": [], \"configuration\": {}, \"owned\": []}");
+        File.WriteAllText(Path.Combine(_outside, "x.log"), "not panel's");
+        if (!Junction(Path.Combine(_game, GameManifest.Folder), _outside))
+        {
+            return;
+        }
+
+        Assert.Equal("unsafe_folder", Assert.Throws<UpscalerException>(() => GameFiles.Remove(_game, true)).Code);
+
+        Assert.True(File.Exists(Path.Combine(_outside, "x.log")));
+    }
+
+    [Fact]
     public void AReinstallKeepsWhatTheModWroteAndCarriesTheFolder()
     {
         ModFolderInstall(false);
