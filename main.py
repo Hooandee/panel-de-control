@@ -2425,6 +2425,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._health_signal("panel_update_staged" if result.get("ok") else "panel_update_install_failed")
         return result
 
+    async def _retire_older_copies(self) -> None:
+        for older in await asyncio.to_thread(self_updater.retire_older_copies, self._decky_plugins_root()):
+            decky.logger.warning("Older copy retired: v%s in %s", older["version"], older["folder"])
+
     async def restart_loader(self) -> None:
         # Fire-and-forget: restarts Decky to load the just-installed files.
         self_updater.restart_loader()
@@ -6257,6 +6261,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # lands in a newer kernel). Flag it so the UI can say control will work
             # once SteamOS updates — and offer the opt-in EC path meanwhile.
             "kernel_pending": self._fan_kernel_pending(),
+            "kernel_locked": not hw_state.get("supported", False) and legion_ec.fan_table_locked(),
             # Active firmware mode governing the fan; None = custom / no firmware modes.
             "firmware_mode": (fw if (fw := self._firmware_mode()) != _CUSTOM_MODE else None),
             "has_firmware_modes": bool(self._firmware_choices()),
@@ -17055,6 +17060,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 decky.logger.warning("Woke %s game processes an earlier run left frozen", woken)
         except Exception as error:  # noqa: BLE001
             decky.logger.warning("Frozen game recovery failed (%s)", type(error).__name__)
+        await self._retire_older_copies()
         if self._monitor_only_power_fans():
             self._passive_sleep_cleanup_pending = True
             await self._offload_call(self._retire_sleep_core_guard)

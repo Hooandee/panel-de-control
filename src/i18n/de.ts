@@ -1473,6 +1473,7 @@ export const de: Record<string, string> = {
   "fans.curve.governed": "Der Lüfter befindet sich im Modus {mode}. Er wird über den Leistungsmodus im Bereich Leistung gesteuert, nicht hier manuell.",
   "fans.curve.custom_mode": "Im benutzerdefinierten Modus kann das Kontrollzentrum den Lüfter nicht steuern. Die Firmware übernimmt weiterhin sicher. Wähle im Tab Leistung einen TDP-Modus wie Leise, Ausgewogen oder Leistung, um den Lüfter zu beeinflussen.",
   "fans.curve.kernel_pending": "Für dieses Modell ist im aktuellen SteamOS-Kernel kein Lüftertreiber verfügbar. Bis dahin kannst du weiter unten die experimentelle Steuerung aktivieren.",
+  "fans.curve.kernel_locked": "Der Lüfter bleibt in der automatischen Steuerung. Auf diesem Gerät funktioniert die Kurve nur, wenn Secure Boot im BIOS deaktiviert ist.",
   "fans.armadaHandoff": "Armada OS steuert den Lüfter. Mit einer Kurve übernimmt Panel de Control, Auto gibt ihn an Armada zurück.",
   "fans.pocknixHandoff": "Pocknix steuert den Lüfter. Mit einer Kurve übernimmt Panel de Control, Auto gibt ihn an Pocknix zurück.",
   "fans.target.title": "Zieltemperatur",

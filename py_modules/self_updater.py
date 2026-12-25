@@ -243,6 +243,44 @@ def install() -> dict:
             return {"ok": False, "needs_restart": False, "message": "install_failed"}
 
 
+def retire_older_copies(plugins_root: Path) -> list[dict]:
+    """Stop Decky from loading older copies of this plugin kept in another folder.
+
+    Decky keeps the last copy it finds with a given name, and a reinstall only replaces the
+    first one, so an older copy can win on every boot. Its plugin.json is renamed and nothing
+    is deleted. Never raises.
+    """
+    retired: list[dict] = []
+    try:
+        own = _plugin_dir()
+        root = plugins_root.resolve()
+        if own.parent != root:
+            return retired
+        identity = (_plugin_name(), _repo_slug())
+        current = read_version()
+        if not all(identity) or not _SEMVER.search(current):
+            return retired
+        for folder in sorted(root.iterdir()):
+            manifest = folder / "plugin.json"
+            if folder == own or folder.is_symlink() or not manifest.is_file() or (folder / ".git").exists():
+                continue
+            package = _read_json(folder / "package.json")
+            version = str(package.get("version", ""))
+            if (_read_json(manifest).get("name"), package.get("name")) != identity:
+                continue
+            if not _SEMVER.search(version) or _is_newer(version, current):
+                continue
+            try:
+                manifest.rename(folder / "plugin.json.replaced")
+            except OSError as e:
+                decky.logger.error(f"[updater] older copy still active: {e}")
+                continue
+            retired.append({"folder": folder.name, "version": version})
+    except Exception as e:  # noqa: BLE001
+        decky.logger.error(f"[updater] older copy check failed: {e}")
+    return retired
+
+
 def restart_loader() -> None:
     """Restart Decky to load the just-installed files. Fire-and-forget (kills this process)."""
     try:
