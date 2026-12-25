@@ -232,7 +232,7 @@ def test_check_keeps_latest_notes_when_release_history_is_empty(updater, monkeyp
     assert result["notes"] == "## v0.2.0\n\nLatest changes"
 
 
-def test_check_discards_partial_update_when_release_history_fails(updater, monkeypatch):
+def test_check_keeps_the_update_when_release_history_fails(updater, monkeypatch):
     monkeypatch.setattr(updater, "read_version", lambda: "0.1.0")
     monkeypatch.setattr(updater, "_repo_slug", lambda: "panel-de-control")
     monkeypatch.setattr(updater, "_plugin_name", lambda: "Panel de Control")
@@ -241,15 +241,51 @@ def test_check_discards_partial_update_when_release_history_fails(updater, monke
     def release_get(url, accept):
         if url.endswith("/latest"):
             return json.dumps(latest).encode()
-        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
 
     monkeypatch.setattr(updater, "_http_get", release_get)
 
     result = updater.check(force=True)
 
-    assert result["error"] == "network"
-    assert result["has_update"] is False
-    assert result["download_url"] == ""
+    assert result["error"] == ""
+    assert result["has_update"] is True
+    assert result["download_url"] == "https://gh/update.zip"
+    assert result["notes"] == "## v0.2.0\n\nLatest changes"
+
+
+@pytest.mark.parametrize(
+    ("published", "asset_status", "has_update", "error"),
+    [
+        ("0.119.0", 302, True, ""),
+        ("0.100.0", 302, False, ""),
+        ("0.119.0", 404, False, "network"),
+    ],
+)
+def test_check_survives_an_exhausted_api_quota(updater, monkeypatch, published, asset_status, has_update, error):
+    monkeypatch.setattr(updater, "read_version", lambda: "0.100.0")
+    monkeypatch.setattr(updater, "_repo_slug", lambda: "panel-de-control")
+    monkeypatch.setattr(updater, "_plugin_name", lambda: "Panel de Control")
+    site = "https://github.com/Hooandee/panel-de-control/releases"
+    tag = f"panel-de-control-v{published}"
+    asset = f"{site}/download/{tag}/Panel.de.Control.zip"
+
+    def quota(url, accept):
+        raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
+
+    def redirect(url):
+        if url == f"{site}/latest":
+            return f"{site}/tag/{tag}"
+        assert url == asset
+        return "https://release-assets.githubusercontent.com/x" if asset_status == 302 else ""
+
+    monkeypatch.setattr(updater, "_http_get", quota)
+    monkeypatch.setattr(updater, "_redirect_target", redirect)
+
+    result = updater.check(force=True)
+
+    assert (result["has_update"], result["error"]) == (has_update, error)
+    if has_update:
+        assert result["download_url"] == asset
 
 
 def test_check_coalesces_concurrent_session_requests(updater, monkeypatch):
@@ -436,6 +472,7 @@ def test_check_network_failure_returns_error_status(updater, monkeypatch):
         raise OSError("no network")
 
     monkeypatch.setattr(updater, "_http_get", boom)
+    monkeypatch.setattr(updater, "_redirect_target", lambda url: boom(url, ""))
 
     result = updater.check(force=True)
     # Never raises; reports a status the UI can render.
