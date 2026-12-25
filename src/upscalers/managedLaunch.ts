@@ -94,7 +94,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
     const plan = owner === "eclipse" ? recipePlan(details.launch, options.recipe ?? null, receipt?.recipe)
       : transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
-    if (!plan) return finish(false, "ambiguous", 0, unreadableCause(details.launch));
+    if (!plan) return finish(false, "ambiguous", 0, unreadableCause(details.launch, launchAppid));
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
       ? preserved.env.filter((name) => !GE_OVERLAP_KEYS.some((key) => key === name))

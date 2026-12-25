@@ -46,6 +46,8 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   const savedFlash = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Flushed on unmount so closing before the debounce fires doesn't drop the change.
   const pending = useRef<string | null>(null);
+  // The catalog `selections` was read with: rebuilding with another one drops the pills it did not know.
+  const derivedWith = useRef(catalog);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +66,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
       const p = parse(d.launch, launchAppid);
       // Seed baseline + selections together (no all-off frame that would strip + autosave).
       setBaseline(p);
-      setSelections(detectSelections(p, catalog));
+      setSelections(detectSelections(p, derivedWith.current));
       setCompat({ name: d.compatName, display: d.compatDisplay });
     });
     return () => {
@@ -73,11 +75,10 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   }, [game.liveAppid, launchAppid]);
 
   // Custom pills load async → re-derive from memory (no re-read), edits not saved yet included.
-  const derivedWith = useRef(catalog);
   useEffect(() => {
+    if (!baseline) return;
     const previous = derivedWith.current;
     derivedWith.current = catalog;
-    if (!baseline) return;
     setSelections((current) =>
       detectSelections(parse(buildLaunchOptions(baseline, current, previous), launchAppid), catalog));
   }, [baseline, catalog, launchAppid]);

@@ -104,14 +104,14 @@ export function envToken(name: string, value: string): string {
 }
 
 /** Why parse() refuses a string, in words that carry none of its text. */
-export function unreadableCause(launch: string): string {
+export function unreadableCause(launch: string, appid?: string): string {
   const { tokens, unbalanced } = tokenize(launch);
   const commands = (launch.match(/%command%/g) || []).length;
   if (unbalanced) return "open_quote";
   if (/[\r\n]/.test(launch)) return "line_break";
   if (commands > 1) return "several_commands";
   if (commands !== tokens.filter((token) => token === COMMAND).length) return "embedded_command";
-  const parsed = parse(launch);
+  const parsed = parse(launch, appid);
   if (parsed.malformed) {
     const command = tokens.indexOf(COMMAND);
     return hasShellOperators(tokens.slice(command + 1), 0) ? "symbol_in_arguments" : "symbol_before_command";

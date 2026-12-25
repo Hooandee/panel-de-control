@@ -73,6 +73,19 @@ describe("useLaunchEditor autosave / flush", () => {
     expect(result.current.selections[variable.id]).toBe(true);
   });
 
+  it("keeps a custom variable whose library loads before the game's options", async () => {
+    currentLaunch = "MY_VAR=0 %command%";
+    const variable = customVarToPill({ id: "mine", name: "Mine", kind: "env", envName: "MY_VAR", envValue: "0" });
+    const { result, rerender } = renderHook(({ catalog }) => useLaunchEditor(GAME, catalog), {
+      initialProps: { catalog: CATALOG },
+    });
+    rerender({ catalog: [...CATALOG, variable] });
+    await settleBaseline();
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(writes).toEqual([]);
+    expect(result.current.selections[variable.id]).toBe(true);
+  });
+
   it("enable then disable within the debounce, then close, writes nothing stale (issue #272)", async () => {
     const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
     await settleBaseline();

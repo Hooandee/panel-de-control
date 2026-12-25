@@ -10,6 +10,7 @@ import {
   hasArg,
   addArg,
   removeArg,
+  SKSE_WRAPPER,
   unreadableCause,
 } from "./compose";
 
@@ -83,6 +84,12 @@ describe("parse", () => {
     ["A=1 A=2 %command%", "repeated_variable"],
   ])("names why %s cannot be edited", (launch, cause) => {
     expect(unreadableCause(launch)).toBe(cause);
+  });
+
+  it("does not blame the Skyrim wrapper for another problem", () => {
+    const launch = `A=1 A=2 ${SKSE_WRAPPER} %command%`;
+    expect(parse(launch, "489830").malformed).toBe(false);
+    expect(unreadableCause(launch, "489830")).toBe("repeated_variable");
   });
 
   it("treats shell line breaks as malformed", () => {

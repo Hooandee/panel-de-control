@@ -51,14 +51,13 @@ export function sliderWrite() {
       }, 200);
     },
     cancel,
-    /** The game changed: what is queued belongs to the previous one and cannot wait its turn. */
+    /** The game changed: a queued edit belongs to the previous one and cannot wait its turn. */
     flush() {
-      if (running) running.refresh = undefined;
       const edits = pending;
       pending = [];
       for (const edit of edits) {
-        clearTimeout(edit.timer);
-        void edit.write().catch(() => {}).then(edit.refresh);
+        if (edit.timer !== undefined) clearTimeout(edit.timer);
+        else void edit.write().catch(() => {}).then(edit.refresh);
       }
     },
     detach() {

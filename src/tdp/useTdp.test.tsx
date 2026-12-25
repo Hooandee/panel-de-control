@@ -270,6 +270,22 @@ describe("useTdp game context", () => {
     expect(mocks.setTdpWatts.mock.calls).toEqual([[15, "global", null, "100"], [17, "global", null, "100"]]);
   });
 
+  it("reads the result of a slow write that lands after the game changes", async () => {
+    const { result, rerender } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    act(() => result.current.onWatts(17));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    runningGame = { appid: "200", liveAppid: 200, name: "Second" };
+    rerender();
+    await settle();
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.getTdpState).toHaveBeenCalledOnce();
+  });
+
   it("asks again when an Auto edit outdates a refresh in flight", async () => {
     const { result } = renderHook(() => useTdp());
     await settle();

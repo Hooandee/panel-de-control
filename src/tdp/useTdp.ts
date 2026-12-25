@@ -234,8 +234,8 @@ export function useTdp(): TdpControl {
     slider.flush();
     refresh();
   }, [appid, refresh]);
+  useEffect(() => slider.detach, [slider]);
   useEffect(() => () => {
-    slider.detach();
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
     for (const draft of Object.values(autoDrafts.current)) {
       if (draft.timer) clearTimeout(draft.timer);
