@@ -11,7 +11,7 @@ from datetime import datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
-from controllers.detect import clean_env
+from pdc_platform.host_env import clean_env, resolve_bin
 
 from . import detect, metrics, transport, weather
 from .library import Library
@@ -51,6 +51,15 @@ def _run(argv: list[str], env: dict) -> int:
         return -1
 
 
+def _system_stopping() -> bool:
+    try:
+        result = subprocess.run([resolve_bin("systemctl"), "is-system-running"], env=clean_env(),
+                                timeout=2, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "stopping"
+
+
 class Runtime:
     def __init__(self, *, settings_dir: Path, device_key: str | None, log: Callable[..., None],
                  find_panel: Callable[[], detect.PanelPort | None] = detect.find_panel,
@@ -61,7 +70,8 @@ class Runtime:
                  run: Callable[[list[str], dict], int] | None = None,
                  user: str = "deck", uid: int | None = None,
                  monotonic: Callable[[], float] = time.monotonic,
-                 localtime: Path | str = "/etc/localtime"):
+                 localtime: Path | str = "/etc/localtime",
+                 system_stopping: Callable[[], bool] = _system_stopping):
         self.supported = device_key in SUPPORTED_DEVICES
         self._colores_state = Path(settings_dir).parent / "Colores" / "state.json"
         self._library = Library(Path(settings_dir) / "accessories" / "library")
@@ -75,6 +85,7 @@ class Runtime:
         self._zone: tuple[str, tzinfo] | None = None
         self._official: tuple[float, bool] | None = None
         self._log = log
+        self._system_stopping = system_stopping
         self._context_source = context_source or (lambda: {})
         self._system_metrics = system_metrics or metrics.SystemMetrics().sample
         self._events: dict = {}
@@ -107,7 +118,7 @@ class Runtime:
 
     def stop(self) -> None:
         if self.worker is not None:
-            self.worker.stop()
+            self.worker.stop(dark=self._system_stopping())
             self.worker = None
 
     def state(self) -> dict:

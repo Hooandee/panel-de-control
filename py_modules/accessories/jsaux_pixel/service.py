@@ -423,12 +423,29 @@ class PixelService:
     def log(self, level: str, message: str, **fields) -> None:
         self._log(level, message, **fields)
 
-    def stop(self) -> None:
+    def stop(self, dark: bool = False) -> None:
         with self._lock:
             self._stops += 1
+            if dark:
+                self._darken()
             if self._link is not None:
                 self._link.close()
             self._link = None
+
+    def _darken(self) -> None:
+        """USB keeps its standby power with the machine off, so a panel left on would stay lit."""
+        if self._link is None or self._power_sent is False:
+            return
+        try:
+            reply = self._request(codec.frame(1, codec.Cmd.POWER, b"\x00"))
+        except TransportError as error:
+            self._log("WARNING", "shutdown_power_failed", error=str(error))
+            return
+        ok = reply is not None and codec.is_ack(reply, 1, codec.Cmd.POWER)
+        if ok:
+            self._power_sent = False
+            self._governor.forget_shown()
+        self._log("INFO" if ok else "WARNING", "shutdown_power", ok=ok)
 
     def _check_usb(self) -> None:
         """Looks at USB itself, for diagnostics and, when no tty came up and no driver is bound,
@@ -886,10 +903,10 @@ class Worker:
     def start(self) -> None:
         self._thread.start()
 
-    def stop(self, timeout: float = 5.0) -> None:
+    def stop(self, timeout: float = 5.0, dark: bool = False) -> None:
         self._stop.set()
         self._thread.join(timeout)
-        self._svc.stop()
+        self._svc.stop(dark=dark)
 
     def is_alive(self) -> bool:
         return self._thread.is_alive()
