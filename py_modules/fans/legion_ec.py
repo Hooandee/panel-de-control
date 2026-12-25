@@ -13,6 +13,7 @@ real matching device, and only on the first write/read.
 
 import os
 import threading
+from time import monotonic
 from typing import Callable, Optional
 
 from fans.control import _read, _interp
@@ -216,6 +217,10 @@ GO1_STEPS = 10
 # The table is indexed by a board sensor far cooler than the APU, so the loop writes its
 # duty to the cool steps and the hot steps keep the firmware minimums.
 GO1_HOT_FLOOR = (None, None, None, None, None, 79, 87, 87, 100, 100)
+# Reports show 0 rpm for up to two minutes after a resume with the table confirmed; the
+# cause is unknown, so the wait is only recorded.
+GO1_SPIN_MIN_DUTY = 10
+GO1_SPIN_WAIT_S = 6
 
 
 _unmapped_logged = False
@@ -294,6 +299,8 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
         self._drove = False
         self._fast_samples = 0
         self._overspeed = None
+        self._stopped_at: Optional[float] = None
+        self._spin_wait: Optional[dict] = None
         if self._dmi_ok and not self._mapped:
             _log_unmapped(getattr(self._ec, "error", None))
 
@@ -351,6 +358,30 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
                 journal.active.write("WARNING", "fans", "overspeed_release", **self._overspeed)
         return True
 
+    def _track_spin_wait(self, temp, duty) -> None:
+        rpm = self._read_rpm()
+        if rpm is None:
+            return
+        if rpm > 0 or duty < GO1_SPIN_MIN_DUTY:
+            if self._spin_wait is not None and self._spin_wait["ended_s"] is None:
+                self._spin_wait.update(ended_s=round(monotonic() - self._stopped_at, 1),
+                                       end_temp_c=temp, rpm=rpm)
+                self._log_spin_wait("spin_wait_end")
+            self._stopped_at = None
+            return
+        now = monotonic()
+        if self._stopped_at is None:
+            self._stopped_at = now
+            self._spin_wait = None
+        elif self._spin_wait is None and now - self._stopped_at >= GO1_SPIN_WAIT_S:
+            self._spin_wait = {"temp_c": temp, "duty": duty, "ended_s": None,
+                               "end_temp_c": None, "rpm": rpm}
+            self._log_spin_wait("spin_wait")
+
+    def _log_spin_wait(self, event: str) -> None:
+        if journal.active is not None:
+            journal.active.write("INFO", "fans", event, **self._spin_wait)
+
     def _apply_once_locked(self) -> bool:
         if self._points is None:
             return False
@@ -358,6 +389,7 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
         duty = self.target_for_temp(temp)
         if duty is None:
             return False
+        self._track_spin_wait(temp, duty)
         table = self.table_for(duty)
         sfnt = self._ec.read(GO1_SFNT)
         current = self._read_table() if sfnt == 1 else None
@@ -386,6 +418,7 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
 
     def _release(self) -> bool:
         self._last_duty = None
+        self._stopped_at = self._spin_wait = None
         sfnt = self._ec.read(GO1_SFNT)
         if sfnt == 0 or (sfnt == 1 and not self._drove and not self._is_ours(self._read_table())):
             return True  # firmware already in charge, or another tool's table
@@ -403,7 +436,8 @@ class LegionGoFanTableBackend(SoftwareLoopBackend):
         if not self._mapped:
             return {"mapped": False, "error": getattr(self._ec, "error", None)}
         return {"mapped": True, "sfnt": self._ec.read(GO1_SFNT), "table": self._read_table(),
-                "duty": self._last_duty, "reasserts": self._reasserts, "overspeed": self._overspeed}
+                "duty": self._last_duty, "reasserts": self._reasserts, "overspeed": self._overspeed,
+                "spin_wait": self._spin_wait}
 
 
 class LegionGoRpmReader:

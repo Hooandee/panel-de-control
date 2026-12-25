@@ -226,6 +226,53 @@ def test_high_speed_during_cooldown_does_not_disable_curve(tmp_path):
             assert mem.table() == [100] * GO1_STEPS
 
 
+def test_stopped_fan_after_resume_is_recorded_until_it_spins(tmp_path, monkeypatch):
+    # PDC-988X: 100 % table confirmed, 0 rpm for at least 114 s awake, then 8455 rpm.
+    from types import SimpleNamespace
+
+    events = []
+    clock = [0.0]
+    monkeypatch.setattr("fans.legion_ec.journal.active", SimpleNamespace(
+        write=lambda *args, **fields: events.append((args[-1], fields))))
+    monkeypatch.setattr("fans.legion_ec.monotonic", lambda: clock[0])
+    _dmi(str(tmp_path))
+    mem = FakeMem()
+    backend = _backend(tmp_path, mem, temp=19.9)
+    curve = [(32, 255), (43, 255), (51, 255), (60, 255), (74, 255), (100, 255)]
+    assert backend.apply_curve_all(curve)["ok"]
+    for clock[0], temp in ((1.5, 19.9), (14, 33.1), (114, 62.0)):
+        backend._temp_fn.value = temp
+        assert backend._apply_once() is True
+    assert mem.table() == [100] * GO1_STEPS
+    assert backend.diagnostics()["spin_wait"]["ended_s"] is None
+    mem.mem[GO1_RPM], mem.mem[GO1_RPM + 1] = divmod(8455, 256)[::-1]
+    clock[0], backend._temp_fn.value = 200, 52.5
+    backend._apply_once()
+    backend._apply_once()
+    assert [name for name, _ in events] == ["spin_wait", "spin_wait_end"]
+    assert events[1][1] == {"temp_c": 33.1, "duty": 100, "ended_s": 200, "end_temp_c": 52.5, "rpm": 8455}
+
+
+def test_spin_wait_ignores_a_curve_that_wants_the_fan_off_and_survives_auto(tmp_path, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr("fans.legion_ec.monotonic", lambda: clock[0])
+    _dmi(str(tmp_path))
+    mem = FakeMem()
+    backend = _backend(tmp_path, mem, temp=40.0)
+    backend.apply_curve_all(CURVE)
+    clock[0] = 60
+    backend._apply_once()
+    assert backend.diagnostics()["spin_wait"] is None
+    backend._temp_fn.value = 70.0
+    for clock[0] in (61, 80):
+        backend._apply_once()
+    assert backend.diagnostics()["spin_wait"]["duty"] == 37
+    backend.set_auto(None)
+    mem.mem[GO1_RPM + 1] = 0x16
+    assert backend.apply_curve_all(CURVE)["ok"]
+    assert backend.diagnostics()["spin_wait"] is None
+
+
 def test_failed_readback_is_not_manual(tmp_path):
     _dmi(str(tmp_path))
     mem = FakeMem()
