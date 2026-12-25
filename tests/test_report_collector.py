@@ -1546,9 +1546,12 @@ def test_kernel_logs_capture_suspend_cycles_wake_reason_and_inhibitors():
             return "Colores 0 root 1 systemd-inhibit sleep Stop lighting delay"
         if cmd == cmds["pm_wakeup_irq"]:
             return "9"
+        if cmd == cmds["power_button_daemon"]:
+            return "1855 Ss Wed Dec 23 11:50:04 2026 steamos-powerbuttond"
         return None
 
     out = kernel_logs(run)
+    assert "steamos-powerbuttond" in out["power_button_daemon"]
     assert "suspend entry" in out["sleep_kernel"]
     assert "/home/deck" not in out["sleep_kernel"]
     assert "Stop lighting" in out["sleep_inhibitors"]

@@ -768,6 +768,9 @@ _KERNEL_CMDS = {
     "sleep_userspace": ["/usr/bin/journalctl", "-b", *_SLEEP_USERSPACE_ARGS],
     "previous_boot_sleep_userspace": ["/usr/bin/journalctl", "-b", "-1", *_SLEEP_USERSPACE_ARGS],
     "sleep_inhibitors": ["/usr/bin/systemd-inhibit", "--list", "--no-pager"],
+    # On SteamOS logind ignores the power key and this daemon hands the press to Steam. `ps -C`
+    # matches the kernel's 15-character process name.
+    "power_button_daemon": ["/usr/bin/ps", "-C", "steamos-powerbu", "-o", "pid,stat,lstart,args"],
     "pm_wakeup_irq": ["/usr/bin/cat", "/sys/power/pm_wakeup_irq"],
 }
 
