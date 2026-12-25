@@ -462,6 +462,10 @@ class Mako:
                     if isinstance(live, str) and re.fullmatch(r'[0-9]{1,20}', live):
                         games.append(live)
                 return games[:256]
+            # A shortcut's profile is keyed by its launch identity; anything shown per game needs the shortcut's own id.
+            profile_games = {key: state['profiles'][key]['live'] for key in profiles
+                             if isinstance(state['profiles'][key].get('live'), str)
+                             and re.fullmatch(r'[0-9]{1,20}', state['profiles'][key]['live'])}
             lsfg4_games = live_games(lambda key, entry: entry.get('lsfg4') is True)
             # Mako 4.6 Lossless reads LSFG 3.1, which only the lsfg-vk branch carries: these move with the branch.
             mako4_games = live_games(lambda key, entry: self._engine_of(key, entry) == 4)
@@ -469,7 +473,7 @@ class Mako:
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
-                      'profiles': profiles, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
+                      'profiles': profiles, 'profile_games': profile_games, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
         # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build. Each
         # flow asks only for the line it activates, so a poll never pays for both inspections.
         if check_lsfg4:

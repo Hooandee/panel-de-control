@@ -282,3 +282,22 @@ def test_relaunch_keeps_the_start_of_the_session_that_is_finishing(steam, fake_c
     service.session_mako_runtime(APPID)
     service.session_mako_runtime(APPID)
     assert seen == [100.0, 200.0]
+
+
+def test_a_shortcut_moved_from_lossless_to_mako_keeps_its_cover_label(steam, fake_catalog, proc, monkeypatch, tmp_path):
+    # PDC-4NK2 (#1937): the cover is matched by the shortcut's own id, but Mako keys the profile by launch identity.
+    from upscalers.games import Installed
+    service = _service(steam, fake_catalog, proc)
+    live = "3675722964"
+    game = Installed(live, "Assassin's Creed Syndicate", tmp_path / "acs", 4, "ACS.exe", True, True)
+    monkeypatch.setattr(service, "_find", lambda appid: game if appid == live else None)
+    monkeypatch.setattr(service.lsfg, "status", lambda: {"profiles": {live: {"multiplier": 2}}})
+    assert service.overview()["engines"] == {live: {"lossless": {"multiplier": 2}}}
+
+    monkeypatch.setattr(service.lsfg, "status", lambda: {"profiles": {}})
+    key = service._launch_owner(live, mako_profile=True)
+    assert key != live
+    saved = {"enabled": True, "engine": 5, "lsfg4": True, "mode": "adaptive", "multiplier": 2, "live": live}
+    service.mako.manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    service.mako.manifest_path.write_text(json.dumps({"schema": 1, "files": {}, "profiles": {key: saved}}))
+    assert service.overview()["engines"] == {live: {"lossless": {"multiplier": 2, "generation": 4}}}

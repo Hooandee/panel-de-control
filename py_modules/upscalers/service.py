@@ -957,9 +957,12 @@ class UpscalerService:
         """What Mako and Lossless Scaling do per game, for the list: neither shows up as an install."""
         summaries: dict[str, dict] = {}
         try:
+            self._record_mako_games()
             mako_status = self.mako.status()
+            owners = mako_status.get("profile_games") or {}
             for key, profile in (mako_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
+                    key = owners.get(key, key)
                     engine = 5 if profile.get("engine") == 5 else 4
                     multiplier = profile.get("multiplier") if type(profile.get("multiplier")) is int else None
                     # Lossless Scaling 4 runs on Mako, but the user picked Lossless: it is listed as Lossless.
