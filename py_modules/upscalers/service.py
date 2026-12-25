@@ -1057,10 +1057,10 @@ class UpscalerService:
 
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         entry = self.state["games"].get(appid) or {}
-        installed = games.find_installed(self.home, appid, lookup) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
+        counts = Counter() if lookup is None else lookup
+        installed = games.find_installed(self.home, appid, counts) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
         if installed is not None:
             return installed
-        counts = Counter() if lookup is None else lookup
         if not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
             return self._locate_by_install(appid, entry, counts)
         root = Path(entry["manual_root"])

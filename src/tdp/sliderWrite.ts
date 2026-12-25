@@ -51,6 +51,16 @@ export function sliderWrite() {
       }, 200);
     },
     cancel,
+    /** The game changed: what is queued belongs to the previous one and cannot wait its turn. */
+    flush() {
+      if (running) running.refresh = undefined;
+      const edits = pending;
+      pending = [];
+      for (const edit of edits) {
+        clearTimeout(edit.timer);
+        void edit.write().catch(() => {}).then(edit.refresh);
+      }
+    },
     detach() {
       // Already debounced intents still carry the backend's game-context guard.
       if (running) running.refresh = undefined;

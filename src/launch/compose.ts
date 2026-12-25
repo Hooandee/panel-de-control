@@ -81,12 +81,12 @@ function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
 // Shell operators / expansions our simple model can't safely rewrite around.
 const SHELL_OPS_RE = /[;&|`<>$]|\$\(/;
 
-/** Quoted text the shell passes on untouched, such as the `&` in "Ratchet & Clank.iso". */
-const QUOTED_LITERAL_RE = /'[^'\\]*'|"(?:[^"`$\\]|\\.)*"/g;
+/** A token whose symbols are all quoted or escaped as sh reads them, such as "Ratchet & Clank.iso". */
+const LITERAL_TOKEN_RE = /^(?:'[^']*'|"(?:[^"`$\\]|\\.)*"|\\.|[^'"\\;&|`<>$])*$/;
 
 function hasShellOperators(tokens: string[], argsFrom: number): boolean {
   return tokens.some((token, index) => {
-    if (index >= argsFrom) return SHELL_OPS_RE.test(token.replace(QUOTED_LITERAL_RE, ""));
+    if (index >= argsFrom) return SHELL_OPS_RE.test(token) && !LITERAL_TOKEN_RE.test(token);
     const wine = /^WINEDLLOVERRIDES=(["'])[a-zA-Z0-9_.*=,;\s-]*\1$/.test(token);
     return SHELL_OPS_RE.test(wine ? token.replace(/;/g, "") : token);
   });

@@ -58,6 +58,7 @@ import theme_storage
 import theme_transport
 from version import read_version
 from json_store import atomic_json_save
+from accessories.jsaux_pixel import transport as pixel_transport
 from accessories.jsaux_pixel.runtime import Runtime as PixelRuntime
 from settings_store import SettingsStore
 import theme_artwork
@@ -2646,6 +2647,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         outcome = await asyncio.to_thread(plugin_copies.freeze_older_copies)
         if outcome:
             decky.logger.warning("Older Panel copies still running: %s", json.dumps(outcome, sort_keys=True))
+            if "frozen_with_lock" in outcome.values():
+                pixel_transport.discard_lock()
             self._reapply_all()
         return {str(pid): result for pid, result in outcome.items()}
 

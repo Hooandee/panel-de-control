@@ -256,6 +256,33 @@ describe("useTdp game context", () => {
     expect(mocks.getTdpState).not.toHaveBeenCalled();
   });
 
+  it("sends an edit queued behind a slow write as soon as the game changes", async () => {
+    const { result, rerender } = renderHook(() => useTdp());
+    await settle();
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    for (const watts of [15, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    runningGame = { appid: "200", liveAppid: 200, name: "Second" };
+    rerender();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls).toEqual([[15, "global", null, "100"], [17, "global", null, "100"]]);
+  });
+
+  it("asks again when an Auto edit outdates a refresh in flight", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: (state: typeof TDP_STATE) => void;
+    mocks.getTdpState.mockImplementationOnce(() => new Promise((done) => { finish = done; }));
+    act(() => result.current.refresh());
+    act(() => result.current.onAutoTargetFps(57));
+    mocks.getTdpState.mockResolvedValue({ ...TDP_STATE, on_ac: true });
+    finish({ ...TDP_STATE, on_ac: true });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(result.current.tdp?.on_ac).toBe(true);
+  });
+
   it("does not reactivate custom boost after selecting stable", async () => {
     const { result } = renderHook(() => useTdp());
     await settle();

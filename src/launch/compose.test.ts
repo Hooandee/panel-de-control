@@ -67,6 +67,8 @@ describe("parse", () => {
     '"/roms/a.iso" && rm x',
     '"/roms/a"&"b.iso"',
     'bash -c "one && two" %command%',
+    '%command% \\"a&b"c"',
+    "%command% 'Z:\\roms\\' & 'b''",
   ])("still refuses arguments the shell would act on: %s", (launch) => {
     expect(parse(launch).malformed).toBe(true);
   });

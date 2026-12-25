@@ -252,3 +252,15 @@ def test_libc_fallback_configures_a_tty(without_termios):
     finally:
         os.close(master)
         os.close(slave)
+
+
+def test_the_panel_can_be_taken_from_a_copy_frozen_with_its_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(transport, "_default_lock", lambda: tmp_path / "pixel.lock")
+    lost, ours = transport.Transport("unused"), transport.Transport("unused")
+    lost._acquire()
+    with pytest.raises(transport.TransportError):
+        ours._acquire()
+    transport.discard_lock()
+    ours._acquire()
+    ours._release()
+    lost._release()

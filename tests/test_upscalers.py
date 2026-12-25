@@ -3404,6 +3404,8 @@ def test_a_game_with_an_upscaler_survives_a_damaged_steam_manifest(steam, fake_c
     assert report["analysis"]["target"] == str(game / "bin/x64_dx12")
     lookup = service.diagnose(APPID)["steam_lookup"]
     assert (lookup[problem], lookup["found_install"]) == (1, 1)
+    service.install(APPID, {"build": "fsr-test", "proxy": "winmm.dll"})
+    assert (game / "bin/x64_dx12/winmm.dll").is_file()
 
     service.uninstall(APPID)
     assert not (game / "bin/x64_dx12/dxgi.dll").exists()

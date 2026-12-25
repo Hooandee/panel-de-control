@@ -96,14 +96,6 @@ export function useTdp(): TdpControl {
     });
   }, []);
   const followEpoch = useRef(0);
-  const acceptSnapshot = useCallback(() => {
-    const intent = editEpoch.current;
-    const epoch = followEpoch.current;
-    return (next: TdpState) => {
-      if (epoch === followEpoch.current && intent === editEpoch.current && !slider.busy) setTdp(next);
-    };
-  }, [slider, setTdp]);
-
   const reconcileAutoState = useCallback((next: TdpState, confirmed: AutoDrafts): TdpState => {
     const owner = latestOwner.current;
     let updated = owner && next.game_power_owner?.context_appid === owner.context_appid
@@ -131,11 +123,26 @@ export function useTdp(): TdpControl {
     const epoch = followEpoch.current;
     const ownershipEpoch = ownershipRefreshEpoch.current;
     getTdpState().then((next) => {
-      if (epoch !== followEpoch.current || ownershipEpoch !== ownershipRefreshEpoch.current || intent !== editEpoch.current) return;
+      if (epoch !== followEpoch.current || ownershipEpoch !== ownershipRefreshEpoch.current) return;
+      if (intent !== editEpoch.current) {
+        // An edit outdated this answer. A pending slider edit refreshes on its own when it lands.
+        if (!slider.busy) refresh();
+        return;
+      }
       setTdp(reconcileAutoState(next, confirmed));
       setTdpSettled(true);
     }).catch(() => setTdpSettled(true));
   }, [reconcileAutoState]);
+
+  const acceptSnapshot = useCallback(() => {
+    const intent = editEpoch.current;
+    const epoch = followEpoch.current;
+    return (next: TdpState) => {
+      if (epoch !== followEpoch.current || slider.busy) return;
+      if (intent === editEpoch.current) setTdp(next);
+      else refresh();
+    };
+  }, [slider, setTdp, refresh]);
 
   const refreshPresets = useCallback(() => {
     getPowerPresets().then(setPresets).catch(() => {});
@@ -224,7 +231,7 @@ export function useTdp(): TdpControl {
     return () => { alive = false; unsubscribe(); };
   }, [appid]);
   useEffect(() => {
-    slider.cancel();
+    slider.flush();
     refresh();
   }, [appid, refresh]);
   useEffect(() => () => {
