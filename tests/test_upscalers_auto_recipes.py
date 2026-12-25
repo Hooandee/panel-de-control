@@ -2,7 +2,7 @@ import logging
 import json
 from pathlib import Path
 from types import SimpleNamespace
-import logging
+
 import pytest
 
 from test_upscalers import steam as steam, fake_catalog as fake_catalog, dll_catalog as dll_catalog, proc as proc, _service, APPID

@@ -270,6 +270,9 @@ def retire_older_copies(plugins_root: Path) -> list[dict]:
                 continue
             if not _SEMVER.search(version) or _is_newer(version, current):
                 continue
+            # Same number, different build: the copy installed last wins.
+            if not _is_newer(current, version) and manifest.stat().st_mtime > (own / "plugin.json").stat().st_mtime:
+                continue
             try:
                 manifest.rename(folder / "plugin.json.replaced")
             except OSError as e:

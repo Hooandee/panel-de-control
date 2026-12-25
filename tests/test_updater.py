@@ -2,6 +2,7 @@ import functools
 import importlib
 import io
 import json
+import os
 import pathlib
 import sys
 import threading
@@ -618,10 +619,16 @@ def test_only_older_installed_copies_of_the_same_plugin_are_retired(updater, mon
     assert all((path / "plugin.json").is_file() for path in [own, linked, *kept])
 
 
-def test_two_copies_of_the_same_version_never_retire_each_other(updater, monkeypatch, tmp_path):
+def test_two_copies_of_the_same_version_keep_the_one_installed_last(updater, monkeypatch, tmp_path):
     plugins = tmp_path / "plugins"
     order = ["Panel de Control", "panel-de-control"]
     first, second = (_installed_copy(plugins, folder, "0.119.0") for folder in order)
+    os.utime(first / "plugin.json", (100, 100))
+    os.utime(second / "plugin.json", (200, 200))
+    _run_as(updater, monkeypatch, first)
+    assert updater.retire_older_copies(plugins) == []
+
+    os.utime(second / "plugin.json", (100, 100))
     _run_as(updater, monkeypatch, first)
     assert [copy["folder"] for copy in updater.retire_older_copies(plugins)] == [order[1]]
 

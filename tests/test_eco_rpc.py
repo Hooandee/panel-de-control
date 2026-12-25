@@ -305,7 +305,7 @@ def test_leaving_download_mode_logs_what_counted_as_input(tmp_path, monkeypatch)
         await _leave(p)
 
     asyncio.run(run())
-    assert ("eco", "input_sources", {"reported": {"Valve controller": 1}}) in written
+    assert ("eco", "input_sources", {"reported": [{"source": "Valve controller", "count": 1}]}) in written
 
 
 def test_expired_lease_wakes_the_panel(tmp_path, monkeypatch):

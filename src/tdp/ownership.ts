@@ -104,7 +104,7 @@ export function ownershipMessage(
   const view = ownershipView(ownership, physicalMin);
   if (
     ownership.low_battery_limited
-    && ["rejected", "settling"].includes(ownership.status)
+    && (ownership.status === "rejected" || (ownership.status === "settling" && ownership.failures > 0))
     && view.target !== null
     && view.applied !== null
     && view.applied !== view.target

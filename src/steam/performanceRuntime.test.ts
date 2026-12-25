@@ -824,4 +824,13 @@ describe("Steam performance runtime", () => {
     expect(readSteamPerformanceProfile(appid)).toBe("game");
     expect(diagnostic("store")).toEqual({ status: "ready", source: "vite_scope" });
   });
+
+  it("logs one result per lookup when a Steam scope throws", () => {
+    decky.findModuleExport.mockReturnValue(undefined);
+    decky.findVar.mockImplementation(() => { throw new Error("getter"); });
+
+    for (let poll = 0; poll < 5; poll += 1) expect(readSteamPerformanceProfile(null)).toBe("unknown");
+    expect(diagnosticEvents("store")).toHaveLength(1);
+    expect(diagnostic("store")).toMatchObject({ status: "resolution_failed", source: "vite_scope" });
+  });
 });

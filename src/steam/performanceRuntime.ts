@@ -328,12 +328,11 @@ export function resolveSteamPerformanceStore(): SteamPerformanceStore | null {
 
     // A live Vite store still waiting for limits must not fall through to a stale snapshot.
     let scoped: unknown;
+    let scopeError: unknown;
     try {
       scoped = findVar?.(isStoreClass);
     } catch (error) {
-      recordSteamPerformanceDiagnostic("store", {
-        status: "resolution_failed", source: "vite_scope", error: steamPerformanceError(error),
-      });
+      scopeError = error;
     }
     const store = storeSingleton(scoped ?? findModuleExport(isStoreClass));
     if (store?.msgLimits) {
@@ -341,8 +340,9 @@ export function resolveSteamPerformanceStore(): SteamPerformanceStore | null {
       return store;
     }
     recordSteamPerformanceDiagnostic("store", {
-      status: "unavailable",
-      source: scoped ? "vite_scope" : "none",
+      status: scopeError ? "resolution_failed" : "unavailable",
+      source: scoped || scopeError ? "vite_scope" : "none",
+      ...(scopeError ? { error: steamPerformanceError(scopeError) } : {}),
     });
     return null;
   } catch (error) {

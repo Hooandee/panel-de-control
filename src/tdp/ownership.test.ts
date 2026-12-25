@@ -279,7 +279,8 @@ describe("ownershipMessage boost floor", () => {
       warn: true,
     };
     expect(ownershipMessage({ ...report, low_battery_limited: true })).toEqual(message);
-    expect(ownershipMessage({ ...report, status: "settling", low_battery_limited: true })).toEqual(message);
+    expect(ownershipMessage({ ...report, status: "settling", failures: 1, low_battery_limited: true })).toEqual(message);
+    expect(ownershipMessage({ ...report, status: "settling", failures: 0, low_battery_limited: true })).toBeNull();
     expect(ownershipMessage(report)?.key).toBe("tdp.ownership.rejected");
   });
 });

@@ -11640,7 +11640,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             diary = journal.active
             if reported and diary is not None:
                 try:
-                    diary.write("INFO", "eco", "input_sources", reported=reported)
+                    # As values, not keys: report redaction only cleans values.
+                    diary.write("INFO", "eco", "input_sources",
+                                reported=[{"source": name, "count": count} for name, count in reported.items()])
                 except Exception:  # noqa: BLE001
                     pass
             await asyncio.to_thread(watch.close)
