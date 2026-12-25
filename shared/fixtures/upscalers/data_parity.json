@@ -1105,7 +1105,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 27,
+  "catalog_version": 28,
   "assets": {
    "cyberfsr-dlss-unlocker-2-0-0-15": {
     "id": "cyberfsr-dlss-unlocker-2-0-0-15",
@@ -10007,7 +10007,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Resolution (Resolución)",
+      "16:9 (1920x1080, 1280x720)"
+     ]
+    ],
     "helixsr_fg_use_final_image": false,
     "proxy": null,
     "protect_dlls": false,
@@ -10022,7 +10027,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "The game draws 16:9 inside any other resolution, and with those bars Luma stops feeding the upscaler: it stays loaded and does nothing.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": [
