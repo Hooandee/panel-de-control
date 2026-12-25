@@ -72,10 +72,15 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     };
   }, [game.liveAppid, launchAppid]);
 
-  // Custom pills load async → re-derive from the in-memory baseline (no re-read).
+  // Custom pills load async → re-derive from memory (no re-read), edits not saved yet included.
+  const derivedWith = useRef(catalog);
   useEffect(() => {
-    if (baseline) setSelections(detectSelections(baseline, catalog));
-  }, [baseline, catalog]);
+    const previous = derivedWith.current;
+    derivedWith.current = catalog;
+    if (!baseline) return;
+    setSelections((current) =>
+      detectSelections(parse(buildLaunchOptions(baseline, current, previous), launchAppid), catalog));
+  }, [baseline, catalog, launchAppid]);
 
   useEffect(() => {
     let cancelled = false;

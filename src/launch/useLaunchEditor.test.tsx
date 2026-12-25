@@ -22,6 +22,8 @@ vi.mock("../api", () => ({
 vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("../i18n", () => ({ translate: (k: string) => k }));
 
+import { CATALOG } from "./catalog";
+import { customVarToPill } from "./customVars";
 import { useLaunchEditor } from "./useLaunchEditor";
 import { GameEntry } from "./steamApi";
 
@@ -53,6 +55,22 @@ describe("useLaunchEditor autosave / flush", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("keeps an unsaved change when the custom variables change under it", async () => {
+    currentLaunch = "DXVK_HUD=0 mangohud %command%";
+    const variable = customVarToPill({
+      id: "shaders", name: "Hide Shader Compilation", kind: "env", envName: "DXVK_HUD", envValue: "0",
+    });
+    const { result, rerender } = renderHook(({ catalog }) => useLaunchEditor(GAME, catalog), {
+      initialProps: { catalog: CATALOG },
+    });
+    await settleBaseline();
+    act(() => result.current.set("mangohud", false));
+    rerender({ catalog: [...CATALOG, variable] });
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(writes).toEqual([{ appid: 4242, value: "DXVK_HUD=0 %command%" }]);
+    expect(result.current.selections[variable.id]).toBe(true);
   });
 
   it("enable then disable within the debounce, then close, writes nothing stale (issue #272)", async () => {
