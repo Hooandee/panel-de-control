@@ -10,18 +10,34 @@ public sealed class ReleaseNotesTests
         "### Novedades\r\n\r\n- Llega el **HUD v2**.\r\n- Ver [la guía](https://example.com).\r\n\r\n" +
         "### What's new\n\n- HUD v2 is here.\n\n" +
         "### Neuigkeiten\n\n- Das HUD v2 ist da.\n\n" +
-        "### Nouveautés\n\n- Voici le HUD v2.\n";
+        "### Nouveautés\n\n- Voici le HUD v2.\n\n" +
+        "### 新内容\n\n- HUD v2 来了。\n";
 
     [Theory]
     [InlineData("es-ES", "es")]
     [InlineData("en-GB", "en")]
     [InlineData("pt-PT", "pt-BR")]
     [InlineData("fr-CA", "fr")]
+    [InlineData("zh-CN", "zh-CN")]
+    [InlineData("zh-Hans-CN", "zh-CN")]
+    [InlineData("zh_CN", "zh-CN")]
+    [InlineData("zh", "zh-CN")]
+    [InlineData("zh-TW", null)]
+    [InlineData("zh-Hant-HK", null)]
     [InlineData("ja-JP", null)]
     [InlineData(null, null)]
     public void MapsTheSystemLanguage(string? tag, string? expected)
     {
         Assert.Equal(expected, ReleaseNotes.LanguageFor(tag));
+    }
+
+    [Fact]
+    public void ShowsSimplifiedChineseNotesWithoutFallingBackToEnglish()
+    {
+        var section = Assert.Single(ReleaseNotes.ForLanguage(Body, "zh-CN"));
+
+        Assert.Null(section.Heading);
+        Assert.Equal("HUD v2 来了。", section.Lines.Single().Text);
     }
 
     [Fact]

@@ -1,0 +1,1509 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AudioConnectFailed" xml:space="preserve">
+    <value>无法连接到音频控制</value>
+  </data>
+  <data name="AudioNoDefault" xml:space="preserve">
+    <value>没有默认音频设备</value>
+  </data>
+  <data name="BatteryLabel.Text" xml:space="preserve">
+    <value>电池</value>
+  </data>
+  <data name="BrightnessAvailable" xml:space="preserve">
+    <value>内置显示屏可用</value>
+  </data>
+  <data name="BrightnessChecking" xml:space="preserve">
+    <value>正在检查内置显示屏…</value>
+  </data>
+  <data name="BrightnessControlFailed" xml:space="preserve">
+    <value>无法控制内置显示屏亮度</value>
+  </data>
+  <data name="BrightnessLabel.Text" xml:space="preserve">
+    <value>亮度</value>
+  </data>
+  <data name="BrightnessMismatch" xml:space="preserve">
+    <value>更改与读回的值不一致</value>
+  </data>
+  <data name="BrightnessPermission" xml:space="preserve">
+    <value>Windows 拒绝了控制亮度的权限</value>
+  </data>
+  <data name="BrightnessReadFailed" xml:space="preserve">
+    <value>无法读取内置显示屏亮度</value>
+  </data>
+  <data name="BrightnessSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>设置内置显示屏的实际亮度，并确认 Windows 读回的百分比</value>
+  </data>
+  <data name="BrightnessSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>内置显示屏亮度</value>
+  </data>
+  <data name="BrightnessStatus.Text" xml:space="preserve">
+    <value>正在检查内置显示屏…</value>
+  </data>
+  <data name="BrightnessUnavailable" xml:space="preserve">
+    <value>内置显示屏亮度不可用</value>
+  </data>
+  <data name="CapabilityAbsent" xml:space="preserve">
+    <value>未找到</value>
+  </data>
+  <data name="CapabilityAsusAtkacpi" xml:space="preserve">
+    <value>ASUS ATKACPI 接口</value>
+  </data>
+  <data name="CapabilityLenovoFan" xml:space="preserve">
+    <value>Lenovo 风扇 WMI</value>
+  </data>
+  <data name="CapabilityLenovoGameZone" xml:space="preserve">
+    <value>Lenovo GameZone WMI</value>
+  </data>
+  <data name="CapabilityLenovoOther" xml:space="preserve">
+    <value>Lenovo 电源 WMI</value>
+  </data>
+  <data name="CapabilityMsiAcpi" xml:space="preserve">
+    <value>MSI_ACPI WMI</value>
+  </data>
+  <data name="CapabilityPresent" xml:space="preserve">
+    <value>可用</value>
+  </data>
+  <data name="CapabilityRivalArmoury" xml:space="preserve">
+    <value>Armoury Crate</value>
+  </data>
+  <data name="CapabilityRivalIntelDtt" xml:space="preserve">
+    <value>Intel 热管理</value>
+  </data>
+  <data name="CapabilityRivalLegionSpace" xml:space="preserve">
+    <value>Legion Space</value>
+  </data>
+  <data name="CapabilityRivalMsiCenter" xml:space="preserve">
+    <value>MSI Center M</value>
+  </data>
+  <data name="CapabilityRowFormat" xml:space="preserve">
+    <value>{0}：{1}</value>
+  </data>
+  <data name="CapabilitySensorDriver" xml:space="preserve">
+    <value>传感器驱动 (PawnIO)</value>
+  </data>
+  <data name="CapabilityService" xml:space="preserve">
+    <value>Panel de Control 服务</value>
+  </data>
+  <data name="ConnectionStatus.Text" xml:space="preserve">
+    <value>正在连接硬件…</value>
+  </data>
+  <data name="CpuLoadValue.Text" xml:space="preserve">
+    <value>负载 —</value>
+  </data>
+  <data name="DeviceName.Text" xml:space="preserve">
+    <value>正在查找设备…</value>
+  </data>
+  <data name="DeviceUnrecognized" xml:space="preserve">
+    <value>未识别的设备</value>
+  </data>
+  <data name="DiagnosticsLoading" xml:space="preserve">
+    <value>正在检查设备…</value>
+  </data>
+  <data name="DiagnosticsToggle.Content" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="DiagnosticsToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>显示或隐藏设备诊断</value>
+  </data>
+  <data name="DiagnosticsUnavailable" xml:space="preserve">
+    <value>无法读取诊断信息</value>
+  </data>
+  <data name="GpuLoadValue.Text" xml:space="preserve">
+    <value>负载 —</value>
+  </data>
+  <data name="LoadFormat" xml:space="preserve">
+    <value>负载 {0}</value>
+  </data>
+  <data name="MuteAvailable" xml:space="preserve">
+    <value>静音状态可用</value>
+  </data>
+  <data name="MuteChecking" xml:space="preserve">
+    <value>正在检查静音状态…</value>
+  </data>
+  <data name="MuteLabel.Text" xml:space="preserve">
+    <value>静音</value>
+  </data>
+  <data name="MutePermission" xml:space="preserve">
+    <value>Windows 需要权限才能静音音频</value>
+  </data>
+  <data name="MuteReadFailed" xml:space="preserve">
+    <value>无法读取静音状态</value>
+  </data>
+  <data name="MuteStatus.Text" xml:space="preserve">
+    <value>正在检查静音状态…</value>
+  </data>
+  <data name="MuteToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>将默认音频设备静音或取消静音，并确认读回的状态</value>
+  </data>
+  <data name="MuteToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>将系统音频静音</value>
+  </data>
+  <data name="PowerAc" xml:space="preserve">
+    <value>已接通电源</value>
+  </data>
+  <data name="PowerBattery" xml:space="preserve">
+    <value>使用电池</value>
+  </data>
+  <data name="ReadingDriverMissing" xml:space="preserve">
+    <value>缺少传感器驱动</value>
+  </data>
+  <data name="ReadingElevation" xml:space="preserve">
+    <value>需要管理员权限</value>
+  </data>
+  <data name="ReadingFault" xml:space="preserve">
+    <value>读取错误</value>
+  </data>
+  <data name="ReadingNoData" xml:space="preserve">
+    <value>无数据</value>
+  </data>
+  <data name="ReadingPermission" xml:space="preserve">
+    <value>需要权限</value>
+  </data>
+  <data name="ReadingServiceNotRunning" xml:space="preserve">
+    <value>Panel de Control 服务未运行</value>
+  </data>
+  <data name="ReadingServiceUnavailable" xml:space="preserve">
+    <value>Panel de Control 服务无响应</value>
+  </data>
+  <data name="RefreshButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>刷新遥测、功率、亮度和音量</value>
+  </data>
+  <data name="RivalNotRunning" xml:space="preserve">
+    <value>未运行</value>
+  </data>
+  <data name="RivalRunning" xml:space="preserve">
+    <value>运行中</value>
+  </data>
+  <data name="StatusApplying" xml:space="preserve">
+    <value>正在应用并验证…</value>
+  </data>
+  <data name="StatusNotVerified" xml:space="preserve">
+    <value>无法验证更改</value>
+  </data>
+  <data name="StatusRejected" xml:space="preserve">
+    <value>Windows 拒绝了更改</value>
+  </data>
+  <data name="StatusVerified" xml:space="preserve">
+    <value>更改已应用并验证</value>
+  </data>
+  <data name="VolumeAvailable" xml:space="preserve">
+    <value>默认音频设备可用</value>
+  </data>
+  <data name="VolumeLabel.Text" xml:space="preserve">
+    <value>音量</value>
+  </data>
+  <data name="VolumePermission" xml:space="preserve">
+    <value>Windows 需要权限才能控制音频</value>
+  </data>
+  <data name="VolumeSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>设置默认音频设备的音量</value>
+  </data>
+  <data name="VolumeSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>系统音量</value>
+  </data>
+  <data name="VolumeStatus.Text" xml:space="preserve">
+    <value>正在检查默认音频设备…</value>
+  </data>
+  <data name="ExperimentalTdpLabel.Text" xml:space="preserve">
+    <value>实验性控制</value>
+  </data>
+  <data name="ExperimentalTdpToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>为本次服务会话明确启用实验性 TDP 写入</value>
+  </data>
+  <data name="ExperimentalTdpToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>启用实验性 TDP 写入</value>
+  </data>
+  <data name="ManufacturerRecoveryHint.Text" xml:space="preserve">
+    <value>厂商恢复模式尚未验证：请重启 Windows 或重新打开 Armoury Crate 以交还控制权。</value>
+  </data>
+  <data name="PowerApplied" xml:space="preserve">
+    <value>已应用并确认</value>
+  </data>
+  <data name="PowerArmouryConflict" xml:space="preserve">
+    <value>更改功率限制前请关闭 Armoury Crate</value>
+  </data>
+  <data name="PowerAvailable" xml:space="preserve">
+    <value>实验性写入已就绪</value>
+  </data>
+  <data name="PowerChecking" xml:space="preserve">
+    <value>正在检查实验性功率控制…</value>
+  </data>
+  <data name="PowerLabel.Text" xml:space="preserve">
+    <value>功率限制</value>
+  </data>
+  <data name="PowerLimits.Text" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="PowerLimitsFormat" xml:space="preserve">
+    <value>{0}–{1} W</value>
+  </data>
+  <data name="PowerOptInDisabled" xml:space="preserve">
+    <value>实验性写入已关闭</value>
+  </data>
+  <data name="PowerPresetAutomation" xml:space="preserve">
+    <value>将实验性 TDP 设为 {0} 瓦</value>
+  </data>
+  <data name="PowerReadbackHint.Text" xml:space="preserve">
+    <value>此设备上的限制确认功能尚未经过验证。</value>
+  </data>
+  <data name="PowerRejected" xml:space="preserve">
+    <value>固件拒绝了功率更改</value>
+  </data>
+  <data name="PowerServiceUnavailable" xml:space="preserve">
+    <value>实验性功率控制不可用</value>
+  </data>
+  <data name="PowerSourceUnknown" xml:space="preserve">
+    <value>无法读取当前交流或电池状态</value>
+  </data>
+  <data name="PowerStatus.Text" xml:space="preserve">
+    <value>正在检查实验性功率控制…</value>
+  </data>
+  <data name="PowerUnsupported" xml:space="preserve">
+    <value>仅适用于 ROG Xbox Ally X 配置文件</value>
+  </data>
+  <data name="PowerUnverifiable" xml:space="preserve">
+    <value>已发送，但设备未确认</value>
+  </data>
+  <data name="AccentLabel.Text" xml:space="preserve">
+    <value>强调色</value>
+  </data>
+  <data name="AccentSwatchAutomation" xml:space="preserve">
+    <value>强调色 {0}，共 {1} 个</value>
+  </data>
+  <data name="PowerZoneSave" xml:space="preserve">
+    <value>节能</value>
+  </data>
+  <data name="PowerZoneEco" xml:space="preserve">
+    <value>Eco</value>
+  </data>
+  <data name="PowerZoneBalanced" xml:space="preserve">
+    <value>均衡</value>
+  </data>
+  <data name="PowerZoneHot" xml:space="preserve">
+    <value>高</value>
+  </data>
+  <data name="PowerZoneTurbo" xml:space="preserve">
+    <value>Turbo</value>
+  </data>
+  <data name="PowerDrawOnAc" xml:space="preserve">
+    <value>已接通充电器：功耗仅在电池供电时测量</value>
+  </data>
+  <data name="PowerDrawPending" xml:space="preserve">
+    <value>正在等待电池读数</value>
+  </data>
+  <data name="PowerDrawOnBattery" xml:space="preserve">
+    <value>使用电池</value>
+  </data>
+  <data name="PowerDrawRemainingFormat" xml:space="preserve">
+    <value>使用电池 · 剩余 {0} 小时 {1:00} 分</value>
+  </data>
+  <data name="PowerModeBestEfficiency" xml:space="preserve">
+    <value>最佳能效</value>
+  </data>
+  <data name="PowerModeBalanced" xml:space="preserve">
+    <value>均衡</value>
+  </data>
+  <data name="PowerModeBetterPerformance" xml:space="preserve">
+    <value>更好的性能</value>
+  </data>
+  <data name="PowerModeBestPerformance" xml:space="preserve">
+    <value>最佳性能</value>
+  </data>
+  <data name="PowerModeEffectiveFormat" xml:space="preserve">
+    <value>当前运行：{0}</value>
+  </data>
+  <data name="HeroBattery" xml:space="preserve">
+    <value>电池</value>
+  </data>
+  <data name="NavPower" xml:space="preserve">
+    <value>电源</value>
+  </data>
+  <data name="NavPowerDesc" xml:space="preserve">
+    <value>设备性能与电源使用情况。</value>
+  </data>
+  <data name="NavSystem" xml:space="preserve">
+    <value>系统</value>
+  </data>
+  <data name="NavSystemDesc" xml:space="preserve">
+    <value>通用系统控制与状态。</value>
+  </data>
+  <data name="NavDisplay" xml:space="preserve">
+    <value>显示</value>
+  </data>
+  <data name="NavDisplayDesc" xml:space="preserve">
+    <value>可用的图像与显示设置。</value>
+  </data>
+  <data name="NavFans" xml:space="preserve">
+    <value>风扇</value>
+  </data>
+  <data name="NavFansDesc" xml:space="preserve">
+    <value>散热状态与可用的风扇选项。</value>
+  </data>
+  <data name="NavAudio" xml:space="preserve">
+    <value>声音</value>
+  </data>
+  <data name="NavAudioDesc" xml:space="preserve">
+    <value>可用的声音控制选项。</value>
+  </data>
+  <data name="NavControllers" xml:space="preserve">
+    <value>手柄</value>
+  </data>
+  <data name="NavControllersDesc" xml:space="preserve">
+    <value>手柄状态与可用选项。</value>
+  </data>
+  <data name="NavHud" xml:space="preserve">
+    <value>HUD</value>
+  </data>
+  <data name="NavHudDesc" xml:space="preserve">
+    <value>游戏内叠加层信息与布局。</value>
+  </data>
+  <data name="NavLaunch" xml:space="preserve">
+    <value>参数</value>
+  </data>
+  <data name="NavLaunchDesc" xml:space="preserve">
+    <value>游戏启动与兼容性。</value>
+  </data>
+  <data name="NavCleaner" xml:space="preserve">
+    <value>清理</value>
+  </data>
+  <data name="NavCleanerDesc" xml:space="preserve">
+    <value>查看并释放 Steam 占用的空间。</value>
+  </data>
+  <data name="NavThemes" xml:space="preserve">
+    <value>主题</value>
+  </data>
+  <data name="NavThemesDesc" xml:space="preserve">
+    <value>Panel de Control 的外观。</value>
+  </data>
+  <data name="NavSettings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="NavSettingsDesc" xml:space="preserve">
+    <value>自定义、更新和信息。</value>
+  </data>
+  <data name="BlockTdpTitle" xml:space="preserve">
+    <value>功率限制</value>
+  </data>
+  <data name="BlockTdpDesc" xml:space="preserve">
+    <value>设置处理器瓦数。</value>
+  </data>
+  <data name="BlockEnergyTitle" xml:space="preserve">
+    <value>能耗</value>
+  </data>
+  <data name="BlockEnergyDesc" xml:space="preserve">
+    <value>功耗、充电和设备活动。</value>
+  </data>
+  <data name="BlockSteamPerformanceTitle" xml:space="preserve">
+    <value>游戏性能</value>
+  </data>
+  <data name="BlockSteamPerformanceDesc" xml:space="preserve">
+    <value>FPS 限制、刷新率和逐游戏设置。</value>
+  </data>
+  <data name="BlockAutoTdpTitle" xml:space="preserve">
+    <value>自动 TDP</value>
+  </data>
+  <data name="BlockAutoTdpDesc" xml:space="preserve">
+    <value>根据游戏的 FPS 自动调整功率。</value>
+  </data>
+  <data name="BlockEcoTitle" xml:space="preserve">
+    <value>节能模式</value>
+  </data>
+  <data name="BlockEcoDesc" xml:space="preserve">
+    <value>在不需要性能时降低功耗和噪音。</value>
+  </data>
+  <data name="BlockBatteryTitle" xml:space="preserve">
+    <value>电池</value>
+  </data>
+  <data name="BlockBatteryDesc" xml:space="preserve">
+    <value>电量、健康度和充电上限。</value>
+  </data>
+  <data name="BlockCpuTitle" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="BlockCpuDesc" xml:space="preserve">
+    <value>处理器核心、SMT 和加速。</value>
+  </data>
+  <data name="BlockGpuTitle" xml:space="preserve">
+    <value>GPU 频率</value>
+  </data>
+  <data name="BlockGpuDesc" xml:space="preserve">
+    <value>固定或限制显卡频率。</value>
+  </data>
+  <data name="BlockBrightnessTitle" xml:space="preserve">
+    <value>亮度</value>
+  </data>
+  <data name="BlockBrightnessDesc" xml:space="preserve">
+    <value>内置显示屏亮度。</value>
+  </data>
+  <data name="BlockVolumeTitle" xml:space="preserve">
+    <value>音量</value>
+  </data>
+  <data name="BlockVolumeDesc" xml:space="preserve">
+    <value>系统音量和静音。</value>
+  </data>
+  <data name="BlockRgbTitle" xml:space="preserve">
+    <value>RGB 灯效</value>
+  </data>
+  <data name="BlockRgbDesc" xml:space="preserve">
+    <value>手柄灯光的颜色和特效。</value>
+  </data>
+  <data name="BlockOledTitle" xml:space="preserve">
+    <value>OLED 观感</value>
+  </data>
+  <data name="BlockOledDesc" xml:space="preserve">
+    <value>更深邃的黑色与更鲜艳的色彩。</value>
+  </data>
+  <data name="BlockColorTitle" xml:space="preserve">
+    <value>颜色</value>
+  </data>
+  <data name="BlockColorDesc" xml:space="preserve">
+    <value>校准与色彩风格。</value>
+  </data>
+  <data name="BlockHdrTitle" xml:space="preserve">
+    <value>HDR</value>
+  </data>
+  <data name="BlockHdrDesc" xml:space="preserve">
+    <value>开启并调节 HDR。</value>
+  </data>
+  <data name="BlockNightTitle" xml:space="preserve">
+    <value>夜间模式</value>
+  </data>
+  <data name="BlockNightDesc" xml:space="preserve">
+    <value>更暖的光线，让眼睛更舒适。</value>
+  </data>
+  <data name="BlockFanRpmTitle" xml:space="preserve">
+    <value>风扇</value>
+  </data>
+  <data name="BlockFanRpmDesc" xml:space="preserve">
+    <value>每个风扇的转速。</value>
+  </data>
+  <data name="BlockTempsTitle" xml:space="preserve">
+    <value>温度</value>
+  </data>
+  <data name="BlockTempsDesc" xml:space="preserve">
+    <value>CPU 和 GPU 的温度与负载。</value>
+  </data>
+  <data name="BlockFanCurveTitle" xml:space="preserve">
+    <value>风扇曲线</value>
+  </data>
+  <data name="BlockFanCurveDesc" xml:space="preserve">
+    <value>设置风扇随温度升速的方式。</value>
+  </data>
+  <data name="BlockEqualizerTitle" xml:space="preserve">
+    <value>均衡器</value>
+  </data>
+  <data name="BlockEqualizerDesc" xml:space="preserve">
+    <value>调节低音、中音和高音。</value>
+  </data>
+  <data name="BlockControllerManagerTitle" xml:space="preserve">
+    <value>手柄管理器</value>
+  </data>
+  <data name="BlockControllerManagerDesc" xml:space="preserve">
+    <value>由谁以何种模式驱动手柄。</value>
+  </data>
+  <data name="BlockRemapTitle" xml:space="preserve">
+    <value>按键重映射</value>
+  </data>
+  <data name="BlockRemapDesc" xml:space="preserve">
+    <value>更改每个按键的功能。</value>
+  </data>
+  <data name="BlockControllerSettingsTitle" xml:space="preserve">
+    <value>手柄设置</value>
+  </data>
+  <data name="BlockControllerSettingsDesc" xml:space="preserve">
+    <value>灵敏度、死区和振动。</value>
+  </data>
+  <data name="BlockMagicModulesTitle" xml:space="preserve">
+    <value>Magic Modules</value>
+  </data>
+  <data name="BlockMagicModulesDesc" xml:space="preserve">
+    <value>AYANEO 可拆卸模块。</value>
+  </data>
+  <data name="BlockHudOverlayTitle" xml:space="preserve">
+    <value>游戏内 HUD</value>
+  </data>
+  <data name="BlockHudOverlayDesc" xml:space="preserve">
+    <value>在游戏画面上显示 FPS、温度和功耗。</value>
+  </data>
+  <data name="BlockLaunchOptionsTitle" xml:space="preserve">
+    <value>启动选项</value>
+  </data>
+  <data name="BlockLaunchOptionsDesc" xml:space="preserve">
+    <value>逐游戏的启动选项。</value>
+  </data>
+  <data name="BlockSteamCacheTitle" xml:space="preserve">
+    <value>Steam 缓存</value>
+  </data>
+  <data name="BlockSteamCacheDesc" xml:space="preserve">
+    <value>查看并释放着色器缓存。</value>
+  </data>
+  <data name="BlockAccentTitle" xml:space="preserve">
+    <value>强调色</value>
+  </data>
+  <data name="BlockAccentDesc" xml:space="preserve">
+    <value>贯穿整个界面的颜色。</value>
+  </data>
+  <data name="BlockDiagnosticsTitle" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="BlockDiagnosticsDesc" xml:space="preserve">
+    <value>服务在此设备上检测到的内容。</value>
+  </data>
+  <data name="BlockReportsTitle" xml:space="preserve">
+    <value>报告</value>
+  </data>
+  <data name="BlockReportsDesc" xml:space="preserve">
+    <value>出现故障时发送报告。</value>
+  </data>
+  <data name="BlockUpdatesTitle" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="BlockUpdatesDesc" xml:space="preserve">
+    <value>查找并安装新版本。</value>
+  </data>
+  <data name="BlockPending" xml:space="preserve">
+    <value>即将登陆 Windows</value>
+  </data>
+  <data name="TdpUnconfirmed" xml:space="preserve">
+    <value>未确认</value>
+  </data>
+  <data name="PowerDrawNowFormat" xml:space="preserve">
+    <value>当前功耗 {0:0.0} W</value>
+  </data>
+  <data name="TdpSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>实验性功率限制</value>
+  </data>
+  <data name="TdpSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>选择瓦数，并在设备确认后应用</value>
+  </data>
+  <data name="RefreshRateLabel" xml:space="preserve">
+    <value>刷新率</value>
+  </data>
+  <data name="RefreshRateUnavailable" xml:space="preserve">
+    <value>无法读取显示屏刷新率</value>
+  </data>
+  <data name="RefreshRateAutomation" xml:space="preserve">
+    <value>将显示屏切换为 {0} Hz</value>
+  </data>
+  <data name="FanOne" xml:space="preserve">
+    <value>风扇 1</value>
+  </data>
+  <data name="FanTwo" xml:space="preserve">
+    <value>风扇 2</value>
+  </data>
+  <data name="CpuBoostLabel.Text" xml:space="preserve">
+    <value>处理器加速</value>
+  </data>
+  <data name="CpuBoostToggle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>处理器加速</value>
+  </data>
+  <data name="CpuMaximumStateLabel.Text" xml:space="preserve">
+    <value>最大性能</value>
+  </data>
+  <data name="CpuMaximumStateSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>最大处理器状态</value>
+  </data>
+  <data name="CpuWindowsNote" xml:space="preserve">
+    <value>在 Windows 上，SMT 和活动核心数只能在 BIOS 中更改。</value>
+  </data>
+  <data name="CpuPermissionRequired" xml:space="preserve">
+    <value>Windows 不允许更改电源计划</value>
+  </data>
+  <data name="CpuUnavailable" xml:space="preserve">
+    <value>无法读取电源计划</value>
+  </data>
+  <data name="BatteryHealthLabel" xml:space="preserve">
+    <value>健康度</value>
+  </data>
+  <data name="BatteryCapacityLabel" xml:space="preserve">
+    <value>容量</value>
+  </data>
+  <data name="BatteryCyclesLabel" xml:space="preserve">
+    <value>循环次数</value>
+  </data>
+  <data name="BatteryCapacityFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} Wh</value>
+  </data>
+  <data name="BlockThemeLibraryTitle" xml:space="preserve">
+    <value>Steam 主题</value>
+  </data>
+  <data name="BlockThemeLibraryDesc" xml:space="preserve">
+    <value>用于 Steam 大屏幕模式的 Panel de Control 主题。</value>
+  </data>
+  <data name="ThemesCompanionTitle" xml:space="preserve">
+    <value>主题服务无响应</value>
+  </data>
+  <data name="ThemesCompanionDetail" xml:space="preserve">
+    <value>将在几秒后重试。</value>
+  </data>
+  <data name="ThemesSteamMissingTitle" xml:space="preserve">
+    <value>未安装 Steam</value>
+  </data>
+  <data name="ThemesSteamMissingDetail" xml:space="preserve">
+    <value>主题会应用到 Steam 大屏幕模式。</value>
+  </data>
+  <data name="ThemesRestartTitle" xml:space="preserve">
+    <value>Steam 需要重启</value>
+  </data>
+  <data name="ThemesRestartDetail" xml:space="preserve">
+    <value>要应用主题，Steam 必须在开启远程调试的情况下启动。该功能会自动开启，随后 Steam 会以 Big Picture 模式重启；只需操作一次。</value>
+  </data>
+  <data name="ThemesRestartAction" xml:space="preserve">
+    <value>开启并重启 Steam</value>
+  </data>
+  <data name="ThemesSteamClosedTitle" xml:space="preserve">
+    <value>Steam 已关闭</value>
+  </data>
+  <data name="ThemesSteamClosedDetail" xml:space="preserve">
+    <value>Steam 以大屏幕模式打开后，当前主题将立即应用。</value>
+  </data>
+  <data name="ThemesWaitingTitle" xml:space="preserve">
+    <value>正在等待大屏幕模式</value>
+  </data>
+  <data name="ThemesWaitingDetail" xml:space="preserve">
+    <value>Steam 当前以桌面模式打开。切换到 Big Picture 模式后会应用主题。</value>
+  </data>
+  <data name="ThemesConnectedTitle" xml:space="preserve">
+    <value>已连接到 Steam</value>
+  </data>
+  <data name="ThemesConnectedDetail" xml:space="preserve">
+    <value>更改会立即显示在大屏幕模式中。</value>
+  </data>
+  <data name="ThemesOperationFailed" xml:space="preserve">
+    <value>无法完成：{0}</value>
+  </data>
+  <data name="ThemesCatalogLoading" xml:space="preserve">
+    <value>正在加载主题目录…</value>
+  </data>
+  <data name="ThemesCatalogUnavailable" xml:space="preserve">
+    <value>无法加载主题目录，需要网络连接。</value>
+  </data>
+  <data name="ThemesInstallAction" xml:space="preserve">
+    <value>安装 · {0}</value>
+  </data>
+  <data name="ThemesUpdateAction" xml:space="preserve">
+    <value>更新到 {0}</value>
+  </data>
+  <data name="ThemesInstalling" xml:space="preserve">
+    <value>正在安装…</value>
+  </data>
+  <data name="ThemesOptions" xml:space="preserve">
+    <value>选项</value>
+  </data>
+  <data name="ThemesStateBroken" xml:space="preserve">
+    <value>已安装的副本已损坏，需要重新安装。</value>
+  </data>
+  <data name="ThemesStateNotInstalled" xml:space="preserve">
+    <value>未安装</value>
+  </data>
+  <data name="ThemesVersion" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="ThemesStateApplied" xml:space="preserve">
+    <value>已应用于 {0} 个屏幕</value>
+  </data>
+  <data name="ThemesStatePending" xml:space="preserve">
+    <value>大屏幕模式打开后应用</value>
+  </data>
+  <data name="ThemesStatePartial" xml:space="preserve">
+    <value>已应用于 {0}/{1} 个屏幕</value>
+  </data>
+  <data name="ThemesClassMapStale" xml:space="preserve">
+    <value>主题尚未完全支持此 Steam 版本。在 Panel de Control 下次更新前，显示效果可能不完整。</value>
+  </data>
+  <data name="ThemesStateRuntimeMissing" xml:space="preserve">
+    <value>样式已开启，但缺少动画</value>
+  </data>
+  <data name="ThemesErrorPackage" xml:space="preserve">
+    <value>下载的安装包未通过验证</value>
+  </data>
+  <data name="ThemesErrorCatalog" xml:space="preserve">
+    <value>目录不可用或已发生变化</value>
+  </data>
+  <data name="ThemesErrorTimeout" xml:space="preserve">
+    <value>Steam 响应超时</value>
+  </data>
+  <data name="ThemesErrorGeneric" xml:space="preserve">
+    <value>发生意外错误；已写入日志</value>
+  </data>
+  <data name="ThemesEarlyTag" xml:space="preserve">
+    <value>抢先体验</value>
+  </data>
+  <data name="ThemesInstallFromFile" xml:space="preserve">
+    <value>从文件安装</value>
+  </data>
+  <data name="ThemesEarlyAvailable" xml:space="preserve">
+    <value>抢先体验 {0}</value>
+  </data>
+  <data name="ThemesPickerUnavailable" xml:space="preserve">
+    <value>无法打开文件选择器；也可以在「开始」菜单的 Panel de Control 中打开</value>
+  </data>
+  <data name="ThemesStateRuntimeConflict" xml:space="preserve">
+    <value>同时开启另一个主题时没有动画；需要关闭其中一个</value>
+  </data>
+  <data name="ThemesKeyboardsHeading" xml:space="preserve">
+    <value>Steam 键盘</value>
+  </data>
+  <data name="ThemesErrorEarlyUnpublished" xml:space="preserve">
+    <value>该 zip 不是此主题发布的抢先体验版本</value>
+  </data>
+  <data name="ThemesGroup_appearance" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="ThemesGroup_grid" xml:space="preserve">
+    <value>网格</value>
+  </data>
+  <data name="ThemesGroup_animations" xml:space="preserve">
+    <value>动画</value>
+  </data>
+  <data name="ThemesGroup_performance" xml:space="preserve">
+    <value>性能</value>
+  </data>
+  <data name="ThemesGroup_compatibility" xml:space="preserve">
+    <value>兼容性</value>
+  </data>
+  <data name="ThemesGroup_sections" xml:space="preserve">
+    <value>主题分区</value>
+  </data>
+  <data name="ThemesGroup_extra" xml:space="preserve">
+    <value>额外</value>
+  </data>
+  <data name="ThemesGroup_sections_Desc" xml:space="preserve">
+    <value>选择 Steam 的哪些部分使用此主题。</value>
+  </data>
+  <data name="ThemesGroup_extra_Desc" xml:space="preserve">
+    <value>超出主题原始设计范围的设置。</value>
+  </data>
+  <data name="ReportTitle" xml:space="preserve">
+    <value>发送报告</value>
+  </data>
+  <data name="ReportIntro" xml:space="preserve">
+    <value>告诉我你看到的情况。我会自动收集技术信息。</value>
+  </data>
+  <data name="ReportIntroFeature" xml:space="preserve">
+    <value>这不是错误报告。告诉我你希望添加或改进的内容；我也会收集你设备的技术环境信息。</value>
+  </data>
+  <data name="ReportKindLabel" xml:space="preserve">
+    <value>你希望发送什么？</value>
+  </data>
+  <data name="ReportKindBug" xml:space="preserve">
+    <value>一个问题</value>
+  </data>
+  <data name="ReportKindFeature" xml:space="preserve">
+    <value>一个请求或想法</value>
+  </data>
+  <data name="ReportAreaLabel" xml:space="preserve">
+    <value>涉及哪个方面？</value>
+  </data>
+  <data name="ReportDescribe" xml:space="preserve">
+    <value>告诉我发生了什么（必填）</value>
+  </data>
+  <data name="ReportDescribeFeature" xml:space="preserve">
+    <value>告诉我你的期望（必填）</value>
+  </data>
+  <data name="ReportDescribeHint" xml:space="preserve">
+    <value>请说明你的预期以及实际发生的情况。</value>
+  </data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve">
+    <value>哪款游戏、你做了什么，以及发生了什么。</value>
+  </data>
+  <data name="ReportTooShort" xml:space="preserve">
+    <value>请再详细一点：至少 {0} 个字符。</value>
+  </data>
+  <data name="ReportDescribeHintFeature" xml:space="preserve">
+    <value>说明你想实现的目标，并尽可能给出示例。</value>
+  </data>
+  <data name="ReportPrivacyPublic" xml:space="preserve">
+    <value>公开：报告仅显示摘要（型号、版本、类别和你的文字）。</value>
+  </data>
+  <data name="ReportPrivacyPrivate" xml:space="preserve">
+    <value>私密：完整日志和状态不会公开；它们经过加密，只有 Hooandee 可以读取。</value>
+  </data>
+  <data name="ReportSend" xml:space="preserve">
+    <value>创建并发送报告</value>
+  </data>
+  <data name="ReportSending" xml:space="preserve">
+    <value>正在发送…</value>
+  </data>
+  <data name="ReportSent" xml:space="preserve">
+    <value>报告已发送！你的报告代码：{0}</value>
+  </data>
+  <data name="ReportSaved" xml:space="preserve">
+    <value>无法发送（是否离线？）。我已将报告保存到 {0}，你可以手动发送给我。</value>
+  </data>
+  <data name="ReportFailed" xml:space="preserve">
+    <value>无法发送（是否离线？）。</value>
+  </data>
+  <data name="ReportCopy" xml:space="preserve">
+    <value>复制代码</value>
+  </data>
+  <data name="ReportCopied" xml:space="preserve">
+    <value>已复制！</value>
+  </data>
+  <data name="EarlyBadge" xml:space="preserve">
+    <value>抢先体验</value>
+  </data>
+  <data name="ThemesRemove" xml:space="preserve">
+    <value>移除主题</value>
+  </data>
+  <data name="ThemesRemoving" xml:space="preserve">
+    <value>正在移除…</value>
+  </data>
+  <data name="ThemesRemoveTitle" xml:space="preserve">
+    <value>移除 {0}？</value>
+  </data>
+  <data name="ThemesRemoveDescription" xml:space="preserve">
+    <value>其文件和设置将被删除，之后可以重新安装。</value>
+  </data>
+  <data name="ThemesRemoveConfirm" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="ThemesRemoveCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="SteamHomeButtonText.Text" xml:space="preserve">
+    <value>前往 Steam 主页</value>
+  </data>
+  <data name="SteamHomeButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>前往 Steam 主页</value>
+  </data>
+  <data name="SkinLabel" xml:space="preserve">
+    <value>面板风格</value>
+  </data>
+  <data name="SkinGlass" xml:space="preserve">
+    <value>玻璃</value>
+  </data>
+  <data name="SkinInstrument" xml:space="preserve">
+    <value>仪表</value>
+  </data>
+  <data name="SkinEditorial" xml:space="preserve">
+    <value>杂志</value>
+  </data>
+  <data name="SkinOwnAccent" xml:space="preserve">
+    <value>此风格自带配色。</value>
+  </data>
+  <data name="ReadOnlyNote" xml:space="preserve">
+    <value>目前 Windows 上为只读：这些数值会显示，但暂不能在此更改。</value>
+  </data>
+  <data name="BlockUpscalersTitle" xml:space="preserve">
+    <value>超分辨率</value>
+  </data>
+  <data name="BlockUpscalersDesc" xml:space="preserve">
+    <value>为你的 Steam 游戏添加 FSR、XeSS 和帧生成（实验性）。</value>
+  </data>
+  <data name="UpscalersIntro" xml:space="preserve">
+    <value>为你的 Steam 游戏添加 FSR、XeSS 和帧生成。实验性功能。</value>
+  </data>
+  <data name="UpscalersLoading" xml:space="preserve">
+    <value>加载中…</value>
+  </data>
+  <data name="UpscalersGpu" xml:space="preserve">
+    <value>GPU：{0}</value>
+  </data>
+  <data name="UpscalersGpuUnknown" xml:space="preserve">
+    <value>未检测到</value>
+  </data>
+  <data name="UpscalersNoSteam" xml:space="preserve">
+    <value>未找到 Steam。</value>
+  </data>
+  <data name="UpscalersNoGames" xml:space="preserve">
+    <value>没有已安装的游戏。</value>
+  </data>
+  <data name="UpscalersStateInstalled" xml:space="preserve">
+    <value>已安装</value>
+  </data>
+  <data name="UpscalersStateInstalledUnknown" xml:space="preserve">
+    <value>由 Panel de Control 安装（版本未知）</value>
+  </data>
+  <data name="UpscalersStateMissing" xml:space="preserve">
+    <value>未找到文件</value>
+  </data>
+  <data name="UpscalersStateForeign" xml:space="preserve">
+    <value>手动安装的 OptiScaler</value>
+  </data>
+  <data name="UpscalersStateRunning" xml:space="preserve">
+    <value>运行中</value>
+  </data>
+  <data name="UpscalersStateUpdating" xml:space="preserve">
+    <value>正在更新</value>
+  </data>
+  <data name="UpscalersBuildLabel" xml:space="preserve">
+    <value>超分辨率与模型</value>
+  </data>
+  <data name="UpscalersQualityLabel" xml:space="preserve">
+    <value>画质</value>
+  </data>
+  <data name="UpscalersQuality_native" xml:space="preserve">
+    <value>原生</value>
+  </data>
+  <data name="UpscalersQuality_quality" xml:space="preserve">
+    <value>画质</value>
+  </data>
+  <data name="UpscalersQuality_balanced" xml:space="preserve">
+    <value>均衡</value>
+  </data>
+  <data name="UpscalersQuality_performance" xml:space="preserve">
+    <value>性能</value>
+  </data>
+  <data name="UpscalersInGameLabel" xml:space="preserve">
+    <value>游戏内标识</value>
+  </data>
+  <data name="UpscalersInGame_off" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="UpscalersInGame_start" xml:space="preserve">
+    <value>启动时</value>
+  </data>
+  <data name="UpscalersInGame_always" xml:space="preserve">
+    <value>始终</value>
+  </data>
+  <data name="UpscalersMegabytes" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="UpscalersRecommended" xml:space="preserve">
+    <value>推荐</value>
+  </data>
+  <data name="UpscalersProgressPrepare" xml:space="preserve">
+    <value>正在准备…</value>
+  </data>
+  <data name="UpscalersProgressDownloadStart" xml:space="preserve">
+    <value>正在下载…</value>
+  </data>
+  <data name="UpscalersProgressDownload" xml:space="preserve">
+    <value>正在下载 · {0} / {1} MB</value>
+  </data>
+  <data name="UpscalersProgressInstall" xml:space="preserve">
+    <value>正在安装…</value>
+  </data>
+  <data name="UpscalersProgressRestore" xml:space="preserve">
+    <value>正在恢复原始文件…</value>
+  </data>
+  <data name="UpscalersRemovedOk" xml:space="preserve">
+    <value>已移除，原始文件已恢复。</value>
+  </data>
+  <data name="UpscalersUnconfirmed" xml:space="preserve">
+    <value>无法确认结果。请重新打开 Panel de Control。</value>
+  </data>
+  <data name="UpscalersErrRunning" xml:space="preserve">
+    <value>请先关闭游戏。</value>
+  </data>
+  <data name="UpscalersErrUpdating" xml:space="preserve">
+    <value>Steam 正在更新游戏，请等待完成。</value>
+  </data>
+  <data name="UpscalersErrUpdatePending" xml:space="preserve">
+    <value>游戏在 Steam 中有待处理的更新，请先完成更新。</value>
+  </data>
+  <data name="UpscalersErrBusy" xml:space="preserve">
+    <value>已有另一个操作正在进行。</value>
+  </data>
+  <data name="UpscalersErrAntiCheat" xml:space="preserve">
+    <value>此游戏带有反作弊：在线使用可能导致封号</value>
+  </data>
+  <data name="UpscalersAntiCheatConfirm" xml:space="preserve">
+    <value>我了解风险</value>
+  </data>
+  <data name="UpscalersNoticeWarframeDx12" xml:space="preserve">
+    <value>Warframe 以 DirectX 11 启动时会因超分辨率而退出。请在其启动器中打开 Settings，将 Graphics API 设为 DirectX 12，然后在游戏的「选项 → 视频」中将 Upscaling Method 设为 DLSS</value>
+  </data>
+  <data name="UpscalersNoticeRdr2Dx12" xml:space="preserve">
+    <value>以 DirectX 12 运行游戏：在「设置 → 图形」中，将图形 API 设为 DirectX 12 并开启 FSR 2.0</value>
+  </data>
+  <data name="UpscalersNoticeDlssRemoved" xml:space="preserve">
+    <value>自最近一次更新后，此游戏不再提供 DLSS，且 OptiScaler 无法替代其超分辨率。正在研究解决方案</value>
+  </data>
+  <data name="UpscalersNoticeDx11Launch" xml:space="preserve">
+    <value>此游戏以 DirectX 11 启动。要让 FSR 4 生效，请在其图形设置中选择 DLSS</value>
+  </data>
+  <data name="UpscalersGameSetting" xml:space="preserve">
+    <value>在游戏的图形设置中，将「{0}」设置为「{1}」</value>
+  </data>
+  <data name="UpscalersInject" xml:space="preserve">
+    <value>Panel de Control 会在游戏启动时加载 OptiScaler。</value>
+  </data>
+  <data name="UpscalersErrProtectedFolder" xml:space="preserve">
+    <value>游戏文件夹受保护，无法修改。</value>
+  </data>
+  <data name="UpscalersErrAntivirus" xml:space="preserve">
+    <value>Windows 杀毒软件拦截了模组文件。Panel de Control 不会安装它：如果你信任它，请在 Windows 安全中心允许该文件，然后再次启用。</value>
+  </data>
+  <data name="UpscalersErrForeign" xml:space="preserve">
+    <value>游戏已有来自其他工具的超分辨率，未作改动。</value>
+  </data>
+  <data name="UpscalersErrRecipeUnsupported" xml:space="preserve">
+    <value>此游戏需要 Windows 尚无法应用的配置。</value>
+  </data>
+  <data name="UpscalersErrDownload" xml:space="preserve">
+    <value>无法下载或验证文件。请检查网络连接后重试。</value>
+  </data>
+  <data name="UpscalersErrNoSpace" xml:space="preserve">
+    <value>磁盘空间不足。</value>
+  </data>
+  <data name="UpscalersErrInstallUnverified" xml:space="preserve">
+    <value>无法验证安装。请尝试移除后重新安装。</value>
+  </data>
+  <data name="UpscalersErrFilesKept" xml:space="preserve">
+    <value>部分文件自安装后发生变化，已予以保留。</value>
+  </data>
+  <data name="UpscalersErrNoExe" xml:space="preserve">
+    <value>未找到游戏的可执行文件。</value>
+  </data>
+  <data name="UpscalersErrNoBuilds" xml:space="preserve">
+    <value>你的 GPU 没有可用版本。</value>
+  </data>
+  <data name="UpscalersErrCompanion" xml:space="preserve">
+    <value>无法连接到 Panel de Control 服务。</value>
+  </data>
+  <data name="UpscalersProgressPython" xml:space="preserve">
+    <value>正在为 HelixSR 准备 Python…</value>
+  </data>
+  <data name="UpscalersProgressUnpack" xml:space="preserve">
+    <value>正在准备 HelixSR…</value>
+  </data>
+  <data name="UpscalersHelixPick" xml:space="preserve">
+    <value>在游戏中选择 AMD FSR。画质在其菜单中设置。</value>
+  </data>
+  <data name="UpscalersErrHelixNoFsr" xml:space="preserve">
+    <value>此游戏不支持 FSR 3.1，因此 HLX FSR 4 无可替代的对象。</value>
+  </data>
+  <data name="UpscalersErrHelixFailed" xml:space="preserve">
+    <value>HelixSR 未能完成。</value>
+  </data>
+  <data name="UpscalersErrHelixMissing" xml:space="preserve">
+    <value>HelixSR 尚未下载。</value>
+  </data>
+  <data name="UpscalersErrGeneric" xml:space="preserve">
+    <value>无法完成该操作。</value>
+  </data>
+  <data name="NavUpscalers" xml:space="preserve">
+    <value>超分辨率</value>
+  </data>
+  <data name="NavUpscalersDesc" xml:space="preserve">
+    <value>让游戏画面更清晰、帧率更高</value>
+  </data>
+  <data name="UpscalersUntested" xml:space="preserve">
+    <value>可能无法在你的 GPU 上运行</value>
+  </data>
+  <data name="UpscalersExperimentalLabel" xml:space="preserve">
+    <value>实验性</value>
+  </data>
+  <data name="UpscalersBack" xml:space="preserve">
+    <value>游戏</value>
+  </data>
+  <data name="UpscalersStatusNone" xml:space="preserve">
+    <value>未使用 Panel de Control 超分辨率</value>
+  </data>
+  <data name="UpscalersStatusInstalled" xml:space="preserve">
+    <value>{0} 已安装</value>
+  </data>
+  <data name="UpscalersStateWorking" xml:space="preserve">
+    <value>{0} 工作正常</value>
+  </data>
+  <data name="UpscalersStatusBroken" xml:space="preserve">
+    <value>需要修复</value>
+  </data>
+  <data name="UpscalersStatusLoaded" xml:space="preserve">
+    <value>在游戏的图形设置中启用超分辨率</value>
+  </data>
+  <data name="UpscalersStatusPending" xml:space="preserve">
+    <value>先玩一会儿以进行检测</value>
+  </data>
+  <data name="UpscalersForeignTitle" xml:space="preserve">
+    <value>游戏已带有并非来自 Panel de Control 的 OptiScaler</value>
+  </data>
+  <data name="UpscalersSubUses" xml:space="preserve">
+    <value>使用 {0}</value>
+  </data>
+  <data name="UpscalersAdvanced" xml:space="preserve">
+    <value>高级</value>
+  </data>
+  <data name="UpscalersExe" xml:space="preserve">
+    <value>游戏可执行文件</value>
+  </data>
+  <data name="UpscalersApis" xml:space="preserve">
+    <value>图形 API</value>
+  </data>
+  <data name="UpscalersSettingsTitle" xml:space="preserve">
+    <value>无需重新安装的设置</value>
+  </data>
+  <data name="UpscalersFrameGen" xml:space="preserve">
+    <value>帧生成</value>
+  </data>
+  <data name="UpscalersRoute_game" xml:space="preserve">
+    <value>游戏自带</value>
+  </data>
+  <data name="UpscalersRoute_optiscaler" xml:space="preserve">
+    <value>OptiFG</value>
+  </data>
+  <data name="UpscalersRoute_anr" xml:space="preserve">
+    <value>Apex ANR</value>
+  </data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve">
+    <value>HelixSR-FG</value>
+  </data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve">
+    <value>重新安装以添加 HelixSR-FG。</value>
+  </data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve">
+    <value>HelixSR-FG 安装包不包含其提供程序文件。</value>
+  </data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve">
+    <value>游戏中已存在不属于 Panel de Control 的 HelixSR-FG 文件。</value>
+  </data>
+  <data name="UpscalersApply" xml:space="preserve">
+    <value>应用更改</value>
+  </data>
+  <data name="UpscalersApplied" xml:space="preserve">
+    <value>已保存</value>
+  </data>
+  <data name="UpscalersAppliedNextLaunch" xml:space="preserve">
+    <value>已保存。重启游戏后生效</value>
+  </data>
+  <data name="UpscalersSharpness" xml:space="preserve">
+    <value>锐度</value>
+  </data>
+  <data name="UpscalersSharpnessApply" xml:space="preserve">
+    <value>应用画面设置</value>
+  </data>
+  <data name="UpscalersRestore" xml:space="preserve">
+    <value>恢复画面设置</value>
+  </data>
+  <data name="UpscalersInt8" xml:space="preserve">
+    <value>INT8 加速</value>
+  </data>
+  <data name="UpscalersIniTitle" xml:space="preserve">
+    <value>所有 OptiScaler 选项</value>
+  </data>
+  <data name="UpscalersIniKey" xml:space="preserve">
+    <value>选项 (Section.Key)</value>
+  </data>
+  <data name="UpscalersIniValue" xml:space="preserve">
+    <value>值</value>
+  </data>
+  <data name="UpscalersIniSave" xml:space="preserve">
+    <value>保存选项</value>
+  </data>
+  <data name="UpscalersIniSaved" xml:space="preserve">
+    <value>已保存。重启游戏后生效</value>
+  </data>
+  <data name="UpscalersIniManaged" xml:space="preserve">
+    <value>由 Panel de Control 设置</value>
+  </data>
+  <data name="UpscalersErrIniManaged" xml:space="preserve">
+    <value>该选项由 Panel de Control 设置：请通过上方设置进行更改。</value>
+  </data>
+  <data name="UpscalersErrIniKey" xml:space="preserve">
+    <value>OptiScaler.ini 中没有此选项。</value>
+  </data>
+  <data name="UpscalersErrIniValue" xml:space="preserve">
+    <value>该值不适用于此选项。</value>
+  </data>
+  <data name="UpscalersErrAnrReinstall" xml:space="preserve">
+    <value>ANR 需要将超分辨率重新安装到 OptiScaler 10。</value>
+  </data>
+  <data name="UpscalersErrFgRoute" xml:space="preserve">
+    <value>此游戏无法使用该帧生成方式。</value>
+  </data>
+  <data name="UpscalersErrIniChanged" xml:space="preserve">
+    <value>OptiScaler.ini 在此期间发生了变化。请重试。</value>
+  </data>
+  <data name="UpscalersVerify" xml:space="preserve">
+    <value>检查是否生效</value>
+  </data>
+  <data name="UpscalersCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="UpscalersExeLabel" xml:space="preserve">
+    <value>游戏可执行文件（游戏文件夹内的路径）</value>
+  </data>
+  <data name="UpscalersExeSave" xml:space="preserve">
+    <value>使用此可执行文件</value>
+  </data>
+  <data name="UpscalersExeAuto" xml:space="preserve">
+    <value>自动检测</value>
+  </data>
+  <data name="UpscalersErrInvalidExe" xml:space="preserve">
+    <value>该可执行文件不在游戏文件夹内。</value>
+  </data>
+  <data name="UpscalersErrCancelled" xml:space="preserve">
+    <value>已取消，游戏保持原样。</value>
+  </data>
+  <data name="UpscalersAdoptForeign" xml:space="preserve">
+    <value>搁置其他工具的设置</value>
+  </data>
+  <data name="UpscalersRestoreForeign" xml:space="preserve">
+    <value>恢复之前的设置</value>
+  </data>
+  <data name="UpscalersAdoptedForeign" xml:space="preserve">
+    <value>已搁置。现在可以从 Panel de Control 启用超分辨率</value>
+  </data>
+  <data name="UpscalersRestoredForeign" xml:space="preserve">
+    <value>已恢复原样</value>
+  </data>
+  <data name="UpscalersForeignKept" xml:space="preserve">
+    <value>已搁置保留</value>
+  </data>
+  <data name="UpscalersErrForeignHelix" xml:space="preserve">
+    <value>来自其他工具的 HelixSR：请使用其安装程序移除。</value>
+  </data>
+  <data name="UpscalersErrNoForeign" xml:space="preserve">
+    <value>没有其他工具留下的内容可供搁置。</value>
+  </data>
+  <data name="UpscalersErrStillPatched" xml:space="preserve">
+    <value>请先移除 Panel de Control 安装的超分辨率。</value>
+  </data>
+  <data name="UpscalersErrForeignBackupPending" xml:space="preserve">
+    <value>请先恢复 Panel de Control 搁置的其他工具内容。</value>
+  </data>
+  <data name="UpscalersSourcesTitle" xml:space="preserve">
+    <value>模组与自有文件</value>
+  </data>
+  <data name="UpscalersModPassword" xml:space="preserve">
+    <value>压缩包密码</value>
+  </data>
+  <data name="UpscalersModUsePassword" xml:space="preserve">
+    <value>使用密码</value>
+  </data>
+  <data name="UpscalersModRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="UpscalersModWhere" xml:space="preserve">
+    <value>在此下载：</value>
+  </data>
+  <data name="UpscalersBrowse" xml:space="preserve">
+    <value>选择文件</value>
+  </data>
+  <data name="UpscalersErrModPassword" xml:space="preserve">
+    <value>该压缩包有密码：请输入密码后重试。</value>
+  </data>
+  <data name="UpscalersErrModPasswordWrong" xml:space="preserve">
+    <value>密码不正确。</value>
+  </data>
+  <data name="UpscalersErrModPasswordUnsupported" xml:space="preserve">
+    <value>带密码的压缩包（zip、7z 或 rar）需要安装 7-Zip。</value>
+  </data>
+  <data name="UpscalersErrModPasswordInvalid" xml:space="preserve">
+    <value>密码不能包含双引号 ("）。</value>
+  </data>
+  <data name="UpscalersErrModNameUnsupported" xml:space="preserve">
+    <value>未安装 7-Zip 时无法读取此压缩包的文件名。请安装 7-Zip。</value>
+  </data>
+  <data name="UpscalersErrModUnreadable" xml:space="preserve">
+    <value>无法读取该文件，或其中包含不安全的内容。</value>
+  </data>
+  <data name="UpscalersErrModAntivirus" xml:space="preserve">
+    <value>Windows Defender 在解压时拦截了模组文件。如果你信任其来源，请在「保护历史记录」中允许该文件，然后重新使用该文件。</value>
+  </data>
+  <data name="UpscalersErrModLayout" xml:space="preserve">
+    <value>无法确定该模组每个文件应放置的位置。</value>
+  </data>
+  <data name="UpscalersErrModConflict" xml:space="preserve">
+    <value>该模组包含与 Panel de Control 冲突的文件。</value>
+  </data>
+  <data name="UpscalersErrModMoved" xml:space="preserve">
+    <value>已保存的模组不在原位置：请重新添加。</value>
+  </data>
+  <data name="UpscalersErrUserFileWrong" xml:space="preserve">
+    <value>该文件不是此配置方案所需的文件。</value>
+  </data>
+  <data name="UpscalersNeedRuntime" xml:space="preserve">
+    <value>缺少 {0}：请安装，以便游戏按此配置方案启动。</value>
+  </data>
+  <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve">
+    <value>{0} 已过时：需要 {1} 或更新版本。</value>
+  </data>
+  <data name="UpscalersNeedOpen" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="UpscalersErrOpenPage" xml:space="preserve">
+    <value>无法打开下载页面。</value>
+  </data>
+  <data name="UpscalersNeedReframework" xml:space="preserve">
+    <value>此游戏需要 REFramework，OptiScaler 才能识别其超分辨率</value>
+  </data>
+  <data name="UpscalersNeedNvngxDlss" xml:space="preserve">
+    <value>此游戏需要在可执行文件旁放置一份 nvngx_dlss.dll</value>
+  </data>
+  <data name="UpscalersNeedAntiCheatOff" xml:space="preserve">
+    <value>必须关闭游戏的反作弊系统，OptiScaler 才能加载</value>
+  </data>
+  <data name="UpscalersBeta" xml:space="preserve">
+    <value>测试版</value>
+  </data>
+  <data name="UpscalersDllMode" xml:space="preserve">
+    <value>DLL 模式</value>
+  </data>
+  <data name="UpscalersTestedPackage" xml:space="preserve">
+    <value>经过测试的安装包</value>
+  </data>
+  <data name="UpscalersInputActivate" xml:space="preserve">
+    <value>在游戏中选择 {0}。</value>
+  </data>
+  <data name="UpscalersDllNoOptions" xml:space="preserve">
+    <value>在 DLL 模式下，请在游戏中调整画质。</value>
+  </data>
+  <data name="UpscalersDllCheck" xml:space="preserve">
+    <value>在游戏设置中检查版本</value>
+  </data>
+  <data name="UpscalersModel_full" xml:space="preserve">
+    <value>完整</value>
+  </data>
+  <data name="UpscalersActivate" xml:space="preserve">
+    <value>启用 {0}</value>
+  </data>
+  <data name="UpscalersDeactivate" xml:space="preserve">
+    <value>关闭 {0}</value>
+  </data>
+  <data name="UpscalersDeactivatePlain" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="UpscalersUserFileMissing" xml:space="preserve">
+    <value>缺失</value>
+  </data>
+  <data name="UpscalersUserFileWhere" xml:space="preserve">
+    <value>{1} 上的 {0} 版本</value>
+  </data>
+  <data name="UpscalersUserFileUse" xml:space="preserve">
+    <value>使用 {0}</value>
+  </data>
+  <data name="UpscalersUserFileChange" xml:space="preserve">
+    <value>更改文件</value>
+  </data>
+  <data name="UpscalersUserFileAvoid" xml:space="preserve">
+    <value>{0} 无法加载；{1} 才是可用的版本</value>
+  </data>
+  <data name="UpscalersUserFileRecommended" xml:space="preserve">
+    <value>推荐：{0}</value>
+  </data>
+  <data name="UpscalersModAdd" xml:space="preserve">
+    <value>添加模组</value>
+  </data>
+  <data name="UpscalersModTitle" xml:space="preserve">
+    <value>游戏模组</value>
+  </data>
+  <data name="UpscalersModNamed" xml:space="preserve">
+    <value>{0} 模组</value>
+  </data>
+  <data name="UpscalersModRequired" xml:space="preserve">
+    <value>超分辨率所必需</value>
+  </data>
+  <data name="UpscalersModStateReady" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="UpscalersSteamPending" xml:space="preserve">
+    <value>等待 Steam</value>
+  </data>
+  <data name="UpscalersModStateBlocked" xml:space="preserve">
+    <value>已阻止</value>
+  </data>
+  <data name="UpscalersModBlockedNote" xml:space="preserve">
+    <value>Windows Defender 拦截或移除了模组的某个文件。如果你信任其来源，请在「保护历史记录」中允许该文件，然后重新选择该文件。</value>
+  </data>
+  <data name="UpscalersOpenProtectionHistory" xml:space="preserve">
+    <value>打开保护历史记录</value>
+  </data>
+  <data name="UpscalersModStateActive" xml:space="preserve">
+    <value>已生效</value>
+  </data>
+  <data name="UpscalersModStateRemoving" xml:space="preserve">
+    <value>正在移除</value>
+  </data>
+  <data name="UpdateTitle" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="UpdateVersion" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="UpdateVersionUnknown" xml:space="preserve">
+    <value>未知版本</value>
+  </data>
+  <data name="UpdateLatest" xml:space="preserve">
+    <value>已是最新版本。</value>
+  </data>
+  <data name="UpdateAvailable" xml:space="preserve">
+    <value>有新版本可用：{0}</value>
+  </data>
+  <data name="UpdateChecking" xml:space="preserve">
+    <value>正在检查…</value>
+  </data>
+  <data name="UpdateCheck" xml:space="preserve">
+    <value>检查更新</value>
+  </data>
+  <data name="UpdateInstall" xml:space="preserve">
+    <value>下载并安装</value>
+  </data>
+  <data name="UpdateDownloading" xml:space="preserve">
+    <value>正在下载… {0}%</value>
+  </data>
+  <data name="UpdateInstalling" xml:space="preserve">
+    <value>正在安装。完成后 Panel de Control 将关闭并重新打开。</value>
+  </data>
+  <data name="UpdateInstalled" xml:space="preserve">
+    <value>已从版本 {0} 更新。</value>
+  </data>
+  <data name="UpdateNotes" xml:space="preserve">
+    <value>查看新内容</value>
+  </data>
+  <data name="UpdateAuto" xml:space="preserve">
+    <value>每天检查更新</value>
+  </data>
+  <data name="UpdateErrorCheck" xml:space="preserve">
+    <value>检查失败，请检查网络连接。</value>
+  </data>
+  <data name="UpdateErrorUnverified" xml:space="preserve">
+    <value>新版本尚无法验证，请稍后重试。</value>
+  </data>
+  <data name="UpdateErrorDownload" xml:space="preserve">
+    <value>下载失败，请重试。</value>
+  </data>
+  <data name="UpdateErrorMismatch" xml:space="preserve">
+    <value>下载内容与发布的版本不符，已丢弃。</value>
+  </data>
+  <data name="UpdateErrorCancelled" xml:space="preserve">
+    <value>安装已取消。</value>
+  </data>
+  <data name="UpdateErrorInstall" xml:space="preserve">
+    <value>安装失败，请重试。</value>
+  </data>
+  <data name="UpdateErrorSave" xml:space="preserve">
+    <value>无法保存该设置，请重试。</value>
+  </data>
+  <data name="UpdateNotesTitle" xml:space="preserve">
+    <value>版本 {0} 的新内容</value>
+  </data>
+  <data name="UpdateNotesGitHub" xml:space="preserve">
+    <value>在 GitHub 上查看</value>
+  </data>
+  <data name="UpdateNotesClose" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="UpdateNotesEmpty" xml:space="preserve">
+    <value>此版本没有更新说明。</value>
+  </data>
+  <data name="BlockAnalyticsTitle" xml:space="preserve">
+    <value>使用情况分析</value>
+  </data>
+  <data name="BlockAnalyticsDesc" xml:space="preserve">
+    <value>帮助改进 Panel de Control。不会发送任何私人数据。</value>
+  </data>
+  <data name="AnalyticsDisable" xml:space="preserve">
+    <value>禁用分析并保存</value>
+  </data>
+  <data name="AnalyticsError" xml:space="preserve">
+    <value>无法保存更改，请重试。</value>
+  </data>
+  <data name="AnalyticsReadError" xml:space="preserve">
+    <value>无法读取该偏好设置，请重新打开设置。</value>
+  </data>
+</root>
