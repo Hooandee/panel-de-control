@@ -669,19 +669,18 @@ def test_queued_settle_retry_does_not_write_auto_setpoint_during_ui_pause(
     assert plugin._tdp_backend._levels["pl1"] == 15
 
 
-def test_grid_guard_keeps_physical_hold_while_qam_is_open(plugin):
+def test_guard_lifts_menus_left_at_3_w_with_auto_tdp_on_and_the_qam_open(plugin):
+    # Report, Steam Deck: no game, Auto-TDP on, 12 W requested; something else wrote 3 W
+    # and the menus crawled for eight minutes with the state still "in_sync".
     plugin._tdp_profiles.set_auto_tdp("global", True)
     asyncio.run(plugin.set_ui_active(True))
-    plugin._tdp_backend._levels = {"pl1": 7, "pl2": 15, "pl3": 20}
-    plugin._tdp_backend.set_levels_calls = 0
+    plugin._tdp_backend._levels = {"pl1": 3, "pl2": 3, "pl3": 3}
 
-    plugin._tdp_guard_tick(now=10.0)
-    plugin._tdp_guard_tick(now=10.75)
-    plugin._tdp_guard_tick(now=12.0)
+    for now in (10.0, 10.75, 12.0):
+        plugin._tdp_guard_tick(now=now)
 
     assert plugin._auto_controller is None
-    assert plugin._tdp_backend.set_levels_calls == 0
-    assert plugin._tdp_backend._levels["pl1"] == 7
+    assert plugin._tdp_backend._levels == {"pl1": 15, "pl2": 15, "pl3": 15}
 
 
 def test_grid_queued_settle_retry_is_blocked_when_qam_opens(plugin):

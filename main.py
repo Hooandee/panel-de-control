@@ -7183,6 +7183,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         reason = str(reason)
         if reason in ("auto-ui-floor", "auto-focus-floor", "auto-game-exit"):
             return False
+        if reason == "guard" and self._current_appid is None:
+            return False
         responsive_hold = self._ui_active or self._auto_focus_hold_active
         return bool(
             responsive_hold
