@@ -2,12 +2,11 @@ import logging
 import json
 from pathlib import Path
 from types import SimpleNamespace
-
 import logging
 import pytest
 
 from test_upscalers import steam as steam, fake_catalog as fake_catalog, dll_catalog as dll_catalog, proc as proc, _service, APPID
-from upscalers import auto_recipes, prefix_dependencies, recipes
+from upscalers import auto_recipes, catalog, latest, prefix_dependencies, recipes
 from upscalers.assets import AssetError
 from upscalers.service import UpscalerError
 
@@ -573,6 +572,7 @@ def terminator(steam, fake_catalog, proc, monkeypatch):
 
     selected = recipe_catalog.bundled().match(appid, 'optiscaler', game_build='7881686')
     pinned, = auto_recipes.assets(selected)
+    monkeypatch.setitem(latest.TRACKS, pinned.id, catalog.Track('Filoppi/Luma-Framework', r'Luma-Unreal_Engine\.zip', False))
     luma, = (item for item in auto_recipes.dependencies(selected) if item.kind == 'game_files')
     members = set(luma.files.values())
     assert LUMA_UE_GONE <= members
