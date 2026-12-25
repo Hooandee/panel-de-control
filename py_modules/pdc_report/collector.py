@@ -740,6 +740,14 @@ _KERNEL_CMDS = {
         "--grep", _SLEEP_KERNEL_GREP,
         "-n", "80", "--no-pager",
     ],
+    # Every boot's suspends, not only the last two: a boot that ends on an entry with no
+    # exit never came back, and by the time it is reported it is rarely the previous one.
+    "sleep_history": [
+        "/usr/bin/journalctl", "--since", "-10 days", "-o", "short-iso",
+        "-t", "kernel", "-t", "systemd-sleep",
+        "--grep", "^(Linux version |PM: suspend (entry|exit)|(Performing|System returned from) sleep operation)",
+        "-n", "160", "--no-pager",
+    ],
     "loader_lifecycle": [
         "/usr/bin/journalctl", "-b", "-u", "plugin_loader",
         "--grep", _LOADER_LIFECYCLE_GREP,

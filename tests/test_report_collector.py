@@ -1556,6 +1556,26 @@ def test_kernel_logs_capture_suspend_cycles_wake_reason_and_inhibitors():
     assert out["sleep_logind"] is None
 
 
+def test_kernel_logs_keep_the_suspends_of_older_boots():
+    cmd = {}
+
+    def run(args):
+        if "--since" in args:
+            cmd["args"] = args
+            return "2026-12-20T12:02:50 host kernel: PM: suspend entry (s2idle)"
+        return ""
+
+    out = kernel_logs(run)
+
+    pattern = re.compile(cmd["args"][cmd["args"].index("--grep") + 1])
+    for line in ("Linux version 7.2.15-valve", "PM: suspend entry (s2idle)", "PM: suspend exit",
+                 "Performing sleep operation 'suspend'...", "System returned from sleep operation 'suspend'."):
+        assert pattern.search(line)
+    assert not pattern.search("ACPI: PM: (supports S0 S4 S5)")
+    assert "-b" not in cmd["args"]
+    assert "suspend entry" in out["sleep_history"]
+
+
 def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):
     root = _arm_tree(tmp_path)
     usb = tmp_path / "sys/class/power_supply/qcom-battmgr-usb"
