@@ -4669,6 +4669,9 @@ class UpscalerService:
                 installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
             if mismatch := _recipe_target_mismatch(installed.root, entry.get("install"), analysis, recipe):
                 report["target_mismatch"] = mismatch
+            if standalone := self.eclipse.status(installed):
+                report["standalone_mod"] = {"state": standalone["state"], "game_newer_than_tested": standalone["older"],
+                                            "tested_build": str(eclipse.CATALOG[appid]["build"])}
             automatic = None
             try:
                 automatic = auto_recipes.plan(recipe, installed)

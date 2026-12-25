@@ -35,6 +35,16 @@ _ENHANCED = _UMM / "EnhancedGraphics"
 _ROGUE_GAME = Path("common/Warhammer 40,000 Rogue Trader")
 
 
+def _older(game, recipe):
+    """The game moved past the build the mod was tested on."""
+    return bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])
+
+
+def _build_supported(game):
+    recipe = CATALOG[game.appid]
+    return game.build_id == str(recipe["build"]) or _older(game, recipe)
+
+
 def _mutable(appid, name):
     return ((appid == DBSZ and name.endswith("/" + _DBSZ_INI))
             or (appid == GTA_IV and name in _GTA_SETTINGS)
@@ -58,7 +68,9 @@ def _direct_asset(game, recipe):
                                 r"|file\.steamdeckbase\.org/Eclipse_Mods)/[\w.-]+\.(zip|7z|rar)", url)):
         return None
     replaces_exe = any(p.lower().endswith(".exe") for p in recipe.get("files", ()))
-    if (game.appid in (GTA_IV, ROGUE) or replaces_exe) and game.build_id != str(recipe["build"]):
+    if replaces_exe and game.build_id != str(recipe["build"]):
+        return None
+    if game.appid in (GTA_IV, ROGUE) and not _build_supported(game):
         return None
     if recipe.get("requires_7zip") and not user_deps.rar_archiver():
         return None
@@ -88,7 +100,7 @@ def _verified_asset(directory, asset):
 
 def _check_gta(root, game):
     exe = _safe(root, "GTAIV/GTAIV.exe")
-    if game.build_id != str(CATALOG[GTA_IV]["build"]) or not exe.is_file():
+    if not _build_supported(game) or not exe.is_file():
         raise user_mods.ModError("layout")
     reserved = {"plugins", "update", "dlssiv", "d3d9.cfg", "d3d9.dll", "dinput8.dll", "vulkan.dll",
                 "dlss-iv-readme.txt", "dlss-iv.log", "dlss-iv.prev.log", "optiscaler.ini", *games.PROXY_NAMES}
@@ -133,7 +145,7 @@ def _root(game):
 
 
 def _check_rogue(root, game):
-    if (game.build_id != str(CATALOG[ROGUE]["build"]) or not _safe(root, _ROGUE_GAME / "WH40KRT.exe").is_file()
+    if (not _build_supported(game) or not _safe(root, _ROGUE_GAME / "WH40KRT.exe").is_file()
             or not _safe(root, _UMM / "UnityModManager.dll").is_file()):
         raise user_mods.ModError("layout")
     for path in (_ENHANCED, _ROGUE_GAME / "nvngx.dll"):
@@ -144,7 +156,7 @@ def _check_rogue(root, game):
 def _dbsz_target(root, game):
     recipe = CATALOG[DBSZ]
     exe = _safe(root, recipe["anchor"])
-    if game.build_id != str(recipe["build"]) or not exe.is_file():
+    if not _build_supported(game) or not exe.is_file():
         raise user_mods.ModError("layout")
     conflicts = {*games.PROXY_NAMES, "dinput8.dll", "upscaler", "optiscaler.ini"}
     if any(p.name.casefold() in conflicts for p in exe.parent.iterdir()):
@@ -277,7 +289,7 @@ class Store:
         if not recipe or game.native or game.shortcut:
             return None
         receipt = self.directory / game.appid / "receipt.json"
-        if game.appid in (*STANDALONE, ROGUE) and game.build_id != str(recipe["build"]) and not receipt.exists():
+        if game.appid in (*STANDALONE, ROGUE) and not _build_supported(game) and not receipt.exists():
             return None
         state = "off"
         if receipt.is_file():
@@ -295,7 +307,7 @@ class Store:
                 pass  # An interrupted install or an externally changed file can still be removed.
         url = recipe.get("download_url") or f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}"
         return {"url": url, "state": state, "direct": _direct_asset(game, recipe) is not None,
-                "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
+                "older": _older(game, recipe)}
 
     def enable(self, game, archive, home=None, expected=None):
         root = _root(game)
