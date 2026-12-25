@@ -1056,9 +1056,11 @@ class UpscalerService:
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         entry = self.state["games"].get(appid) or {}
         installed = games.find_installed(self.home, appid, lookup) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
-        if installed is not None or not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
+        if installed is not None:
             return installed
         counts = Counter() if lookup is None else lookup
+        if not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
+            return self._locate_by_install(appid, entry, counts)
         root = Path(entry["manual_root"])
         selected = Path(entry["exe"])
         if selected.is_absolute() or self._manual_root_claimed(appid, root):
@@ -1069,6 +1071,30 @@ class UpscalerService:
             counts["found_manual"] += 1
             return recovered
         return None
+
+    def _locate_by_install(self, appid: str, entry: dict, counts: Counter) -> games.Installed | None:
+        """Steam still runs a game whose manifest it left damaged on disk. The folder where Panel
+        installed a scaler finds it again, so it can still be changed or removed."""
+        if not (counts["manifest_invalid"] or counts["manifest_unreadable"]):
+            return None
+        install = entry.get("install")
+        target, exe = (install.get("target"), install.get("exe")) if isinstance(install, dict) else (None, None)
+        if isinstance(target, str) and isinstance(exe, str):
+            root = next((folder for folder in (Path(target), *Path(target).parents)
+                         if folder.parent.name == "common" and folder.parent.parent.name == "steamapps"), None)
+            known = {"root": str(root), "exe": exe} if root else None
+        else:
+            known = entry.get("known_location")
+        if not isinstance(known, dict) or Path(known["exe"]).is_absolute() or self._manual_root_claimed(appid, Path(known["root"])):
+            return None
+        recovered = games.recover_install(self.home, appid, Path(known["root"]) / known["exe"], counts)
+        if recovered is None or str(recovered.root) != known["root"]:
+            return None
+        counts["found_install"] += 1
+        if entry.get("known_location") != known:
+            with self._state_lock:
+                entry["known_location"] = known
+        return recovered
 
     def _manual_root_claimed(self, appid: str, root: Path) -> bool:
         for other, entry in tuple(self.state["games"].items()):

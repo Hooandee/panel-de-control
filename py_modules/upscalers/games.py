@@ -643,6 +643,20 @@ def _manifest_game(library: Path, appid: str, contained: bool = False) -> tuple[
                               native=linux_build(root, build_id), build_id=build_id)
 
 
+def _manifest_problem(library: Path, appid: str) -> str:
+    """Why a manifest that exists names no game folder."""
+    try:
+        raw = _regular_bytes(library / f"steamapps/appmanifest_{appid}.acf", vdf.MAX_BYTES)
+    except (OSError, ValueError):
+        return "manifest_unreadable"
+    if not raw.strip(b"\0 \t\r\n"):
+        return "manifest_empty"
+    state = _lenient_manifest(raw)
+    if state.get("appid", appid) != appid:
+        return "manifest_other_app"
+    return "manifest_folder_rejected" if state.get("installdir") else "manifest_without_folder"
+
+
 def find_installed(home: str, appid: str, lookup: Counter | None = None) -> Installed | None:
     """The game in a library Steam vouches for; only when none of them even has its manifest, a library found
     on a mounted drive, so a stale copy never wins over the install Steam knows."""
@@ -656,6 +670,8 @@ def find_installed(home: str, appid: str, lookup: Counter | None = None) -> Inst
     for library, source in trusted.items():
         outcome, installed = _manifest_game(library, appid)
         counts[outcome] += 1
+        if outcome == "manifest_invalid":
+            counts[_manifest_problem(library, appid)] += 1
         known = known or outcome != "manifest_missing"
         if installed is not None:
             counts[f"found_{source}"] += 1
@@ -679,7 +695,7 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
         lookup["manual_invalid_appid"] += 1
         return None
     if not path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".exe":
-        lookup["manual_invalid_exe"] += 1
+        lookup["manual_not_an_exe"] += 1
         return None
     candidates = {_real(parent.parent.parent): parent for parent in path.parents
                   if parent.name == "common" and parent.parent.name == "steamapps"}
@@ -697,7 +713,10 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
     expected = common / relative
     try:
         # A library may have a mount alias; its steamapps tree must not redirect a game write elsewhere.
-        if path.resolve(strict=True) != expected or not _regular_bytes(expected, 2, nofollow=True).startswith(b"MZ"):
+        if path.resolve(strict=True) != expected:
+            lookup["manual_linked_path"] += 1
+            return None
+        if not _regular_bytes(expected, 2, nofollow=True).startswith(b"MZ"):
             lookup["manual_invalid_exe"] += 1
             return None
         state = _manual_game_state(apps, appid, root)
