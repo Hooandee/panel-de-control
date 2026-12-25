@@ -90,6 +90,17 @@ def test_a_drifting_valve_stick_is_not_input_but_moving_it_is(tmp_path):
     assert watch.wait(0) == "Valve controller"
 
 
+def test_letting_go_of_a_valve_stick_held_on_opening_is_not_constant_input(tmp_path):
+    centred = _report(sticks=(0, 0, 0, 0))
+    _hidraw(tmp_path, "hidraw2", "000028DE:00001205", [_report(sticks=(20000, 0, 0, 0))] + [centred] * 3)
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) is None
+
+    state = next(iter(watch._hidraw.values()))
+    assert valve_report_input(_report(sticks=(20000, 0, 0, 0)), state)[0]
+
+
 def test_unplugged_device_is_dropped_and_an_empty_watch_sleeps(tmp_path, monkeypatch):
     _evdev(tmp_path, "event7", "touch", 0x1B)
     slept = []

@@ -44,6 +44,8 @@ def valve_report_input(report, previous):
     if previous is None:
         return False, (buttons, axes)
     held, rest = previous
+    # A stick held while opening is not at rest: follow it back towards its centre.
+    rest = tuple(min(start, value, key=abs) for start, value in zip(rest, axes))
     limit = 32767 * _TRAVEL
     moved = any(abs(value - start) > limit for value, start in zip(axes, rest))
     return bool(buttons & ~held) or moved, (buttons, rest)
