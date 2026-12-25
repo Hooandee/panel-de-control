@@ -8231,6 +8231,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 bound["max"] = max(bound["max"], reach)
         return out
 
+    @staticmethod
+    def _with_live_boost_minimums(bounds: dict, readings: dict) -> dict:
+        """Bounds to show: the firmware can publish a boost minimum above the profile's."""
+        out = {rail: dict(bound) for rail, bound in bounds.items()}
+        for rail in ("pl2", "pl3"):
+            live = getattr(readings.get(rail), "min_w", None)
+            if rail in out and live is not None:
+                out[rail]["min"] = min(out[rail]["max"], max(out[rail]["min"], live))
+        return out
+
     def _clamp_levels(self, eff: dict, lim, active_max: int, ll: dict) -> dict:
         def clamp(value, key):
             b = ll.get(key)
@@ -14996,10 +15006,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "ppt": ppt,
             "supports_auto_tdp": self._auto_tdp_supported(),
             "supports_advanced": ("pl2" in ll or "pl3" in ll),
-            "level_limits": self._cap_level_limits(
-                self._tdp_backend.level_limits(),
-                self._active_max(safe_limits, ac),
-                self._manual_boost(eff, self._current_appid),
+            "level_limits": self._with_live_boost_minimums(
+                self._cap_level_limits(
+                    self._tdp_backend.level_limits(),
+                    self._active_max(safe_limits, ac),
+                    self._manual_boost(eff, self._current_appid),
+                ),
+                primary,
             ),
             "levels": levels,
             "requested_levels": requested_levels,

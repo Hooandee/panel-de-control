@@ -3523,3 +3523,20 @@ def test_steam_download_mode_hold_needs_the_deck_backend(plugin, monkeypatch):
 
     assert not plugin._steam_download_hold.active
     assert plugin._tdp_backend.set_levels_calls == 1
+
+
+def test_tdp_state_offers_the_boost_minimums_the_firmware_accepts(plugin, monkeypatch):
+    monkeypatch.setattr(
+        plugin._tdp_backend,
+        "level_limits",
+        lambda: {
+            "pl1": {"min": 7, "max": 30},
+            "pl2": {"min": 7, "max": 36},
+            "pl3": {"min": 7, "max": 42},
+        },
+    )
+
+    limits = asyncio.run(plugin._read_tdp_state())["level_limits"]
+
+    assert limits["pl2"]["min"] == limits["pl3"]["min"] == 15
+    assert limits["pl1"]["min"] == 7
