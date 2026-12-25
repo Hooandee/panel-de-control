@@ -42,9 +42,38 @@ public sealed class ReportBundleTests : IDisposable
             "[Cromo] main-menu result=gamescope private\n" +
             "[Cromo] home result=zero-size private\n" +
             "[Cromo] qam viewport=640x800 sheet=300x780 panel=640 overflow=0 dpr=150 private\n" +
+            "[2026-12-17 12:00:00] SteamUI: INFO: [Blades] runtime result=mounted private\n" +
+            "[Blades] home result=flat private\n" +
+            "[Blades] input source=keyboard action=confirm private\n" +
+            "[Blades] input source=keyboard action=confirm-private\n" +
+            "[Blades] route section=app appid=42\n" +
+            "[Blades] route section=/private\n" +
+            "[Blades] destination screen=clips private\n" +
+            "[Blades] translation ignored=secondary private\n" +
+            "[Blades] destination screen=profile player=private\n" +
+            "[Blades] destination screen=storage path=/private\n" +
+            "[Blades] destination screen=drive volume=private\n" +
+            "[Blades] destination screen=settings metadata=private\n" +
+            "[Blades] destination screen=news metadata=private\n" +
+            "[Blades] destination screen=demos metadata=private\n" +
+            "[Blades] destination screen=extras metadata=private\n" +
+            "[Blades] destination screen=dlc metadata=private\n" +
+            "[Blades] home result=private\n" +
             "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(10, lines.Count);
+        Assert.Equal(24, lines.Count);
+        Assert.Equal("screen=settings", lines[19]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=news", lines[20]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=demos", lines[21]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=extras", lines[22]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=dlc", lines[23]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=storage", lines[17]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=drive", lines[18]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=profile", lines[16]!["detail"]!.GetValue<string>());
+        Assert.Equal("ignored=secondary", lines[15]!["detail"]!.GetValue<string>());
+        Assert.Equal("source=keyboard action=confirm", lines[12]!["detail"]!.GetValue<string>());
+        Assert.Equal("section=app", lines[13]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=clips", lines[14]!["detail"]!.GetValue<string>());
         Assert.Equal("launch", lines[2]!["event"]!.GetValue<string>());
         Assert.Equal("result=buffer-unavailable", lines[3]!["detail"]!.GetValue<string>());
         Assert.Equal("lock-screen", lines[4]!["event"]!.GetValue<string>());

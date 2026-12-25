@@ -141,6 +141,12 @@ public static class ReportBundleBuilder
         @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
         @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
         @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
+        @"\[(?<theme>Blades)\] (?:(?<event>runtime) (?<detail>result=(?:mounted|stopped|unavailable))|" +
+        @"(?<event>home) (?<detail>result=(?:flat|context-lost|webgl))|" +
+        @"(?<event>translation) (?<detail>ignored=(?:confirm|secondary))|" +
+        @"(?<event>input) (?<detail>source=(?:keyboard|pad) action=(?:confirm|back|secondary))|" +
+        @"(?<event>route) (?<detail>section=(?:home|app|library|downloads|media|settings|chat|store|running|other))|" +
+        @"(?<event>destination) (?<detail>screen=(?:store|spotlight|demos|extras|dlc|account|profile|news|settings|storage|drive|screenshots|clips|recordings|friends|music|album|conversation|notifications)))(?=\s|""|$)|" +
         @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
         @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
         @"(?<event>main-menu) (?<detail>result=(?:foreground|gamescope|unknown))|" +
