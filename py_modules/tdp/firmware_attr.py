@@ -98,6 +98,7 @@ class FirmwareAttrBackend(TDPBackend):
         rearm_custom_on_ignored_writes=False,
         rearm_custom_on_unapplied_writes=False,
         firmware_handoff_profile=None,
+        low_battery_pins_rails=False,
         firmware_fallback_rails=None,
         write_max_ac=None,
     ):
@@ -130,6 +131,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._last_custom_rearm = None
         self._rollback_rearmed = False
         self._handoff_profile = firmware_handoff_profile
+        self.low_battery_pins_rails = bool(low_battery_pins_rails)
         self._firmware_fallback_rails = _normalise_rail_values(firmware_fallback_rails)
         self._handoff = None
         self._custom_return_pending = False

@@ -875,6 +875,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._low_battery_hold_last_write_at = None
         self._low_battery_watch_at = 0.0
         self._low_battery_below = None
+        self._battery_charge_low = False
         self._low_battery_hold_cached_reassert_s = None
         self._low_battery_hold_last_failure = None
         self._primary_tdp_live_max_seen = None
@@ -7502,6 +7503,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
         return self._record_auto_status(decision, reading)
 
+    def _auto_draw_w(self, power):
+        """APU draw comparable with the setpoint, or None when it is not one."""
+        if getattr(self._tdp_backend, "unit", "W") != "W":
+            return None
+        source = getattr(self._power_reader, "apu_power_source", None)
+        if not callable(source):
+            return None
+        try:
+            return power.get("watts") if source() else None
+        except OSError:
+            return None
+
     async def _auto_tick(self):
         async def inactive(reason):
             await self._sync_auto_stats_reader(False)
@@ -7602,6 +7615,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             fps=reading.get("fps"),
             signal_reason=reading.get("reason", "fps_unavailable"),
             gpu_busy=power.get("gpu_busy"),
+            draw_w=self._auto_draw_w(power),
         )
         self._auto_setpoint = decision.setpoint
         self._record_auto_status(decision, reading)
@@ -8238,6 +8252,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             reach = min(int(pl1), active_max)
             for bound in out.values():
                 bound["max"] = max(bound["max"], reach)
+        return out
+
+    @staticmethod
+    def _with_live_boost_minimums(bounds: dict, readings: dict) -> dict:
+        """Bounds to show: the firmware can publish a boost minimum above the profile's."""
+        out = {rail: dict(bound) for rail, bound in bounds.items()}
+        for rail in ("pl2", "pl3"):
+            live = getattr(readings.get(rail), "min_w", None)
+            if rail in out and live is not None:
+                out[rail]["min"] = min(out[rail]["max"], max(out[rail]["min"], live))
         return out
 
     def _clamp_levels(self, eff: dict, lim, active_max: int, ll: dict) -> dict:
@@ -9629,12 +9653,24 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if now < self._low_battery_watch_at:
             return
         self._low_battery_watch_at = now + _LOW_BATTERY_WATCH_S
-        battery = self._battery.read() if not command.on_ac else {}
         try:
-            percent = int(battery.get("percent"))
+            percent = int(self._battery.read().get("percent"))
         except (TypeError, ValueError):
             percent = None
-        below = percent is not None and percent <= LOW_BATTERY_PERCENT
+        charge_low = percent is not None and percent <= LOW_BATTERY_PERCENT
+        if (
+            self._battery_charge_low
+            and not charge_low
+            and getattr(self._tdp_backend, "low_battery_pins_rails", False)
+        ):
+            self._expedite_handoff_retry()
+            self._tdp_reconcile_memory = ReconcileMemory(
+                drift_times=self._tdp_reconcile_memory.drift_times,
+            )
+        self._battery_charge_low = charge_low
+        if command.on_ac:
+            percent = None
+        below = charge_low and not command.on_ac
         previous, self._low_battery_below = self._low_battery_below, below
         if below == bool(previous):
             return
@@ -9658,6 +9694,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 separators=(",", ":"),
             ),
         )
+
+    def _expedite_handoff_retry(self):
+        expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
+        if callable(expedite):
+            expedite()
 
     def _tdp_authoritative_reassert_s(self, hold=None):
         cadences = []
@@ -11568,6 +11609,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         when download mode ends or Steam's UI stops renewing the lease, retrying failed wakes."""
         watch, screen = self._input_wake, self._screen_sleep
         opened_at = reported_at = float("-inf")
+        reported: dict[str, int] = {}
         try:
             while True:
                 eco = bool(self._settings.get("eco_enabled"))
@@ -11589,11 +11631,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     await self._apply_screen(False, "input", source)
                 if woke or time.monotonic() - reported_at >= _ECO_INPUT_REPORT_S:
                     reported_at = time.monotonic()
+                    reported[source] = reported.get(source, 0) + 1
                     try:
                         await _emit_to_frontend(_ECO_INPUT_EVENT)
                     except Exception:  # noqa: BLE001 - the frontend still has Steam's signal
                         pass
         finally:
+            diary = journal.active
+            if reported and diary is not None:
+                try:
+                    diary.write("INFO", "eco", "input_sources", reported=reported)
+                except Exception:  # noqa: BLE001
+                    pass
             await asyncio.to_thread(watch.close)
 
     async def _eco_performance_readback(self) -> dict:
@@ -14988,10 +15037,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "ppt": ppt,
             "supports_auto_tdp": self._auto_tdp_supported(),
             "supports_advanced": ("pl2" in ll or "pl3" in ll),
-            "level_limits": self._cap_level_limits(
-                self._tdp_backend.level_limits(),
-                self._active_max(safe_limits, ac),
-                self._manual_boost(eff, self._current_appid),
+            "level_limits": self._with_live_boost_minimums(
+                self._cap_level_limits(
+                    self._tdp_backend.level_limits(),
+                    self._active_max(safe_limits, ac),
+                    self._manual_boost(eff, self._current_appid),
+                ),
+                primary,
             ),
             "levels": levels,
             "requested_levels": requested_levels,
@@ -15079,6 +15131,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "external_owner": self._tdp_external_owner,
             "overshoot": self._overshoot_view(),
             "menu_floor": bool(self._tdp_menu_rail_floors()) and self._tdp_menu_context(),
+            "low_battery_limited": self._battery_charge_low
+            and bool(getattr(self._tdp_backend, "low_battery_pins_rails", False)),
         }
 
     def _overshoot_clock(self):
@@ -16957,9 +17011,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._on_resume_detected(event.get("suspend_seconds"))
             self._reset_auto_session("resume")
         if event.get("event") in ("resume_detected", "ac_changed"):
-            expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
-            if callable(expedite):
-                expedite()
+            self._expedite_handoff_retry()
         encoded = json.dumps(event, sort_keys=True, separators=(",", ":"))
         log = (
             decky.logger.warning
