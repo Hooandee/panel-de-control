@@ -143,9 +143,10 @@ public static class ReportBundleBuilder
         @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
         @"\[(?<theme>Blades)\] (?:(?<event>runtime) (?<detail>result=(?:mounted|stopped|unavailable))|" +
         @"(?<event>home) (?<detail>result=(?:flat|context-lost|webgl))|" +
+        @"(?<event>translation) (?<detail>ignored=(?:confirm|secondary))|" +
         @"(?<event>input) (?<detail>source=(?:keyboard|pad) action=(?:confirm|back|secondary))|" +
         @"(?<event>route) (?<detail>section=(?:home|app|library|downloads|media|settings|chat|store|running|other))|" +
-        @"(?<event>destination) (?<detail>screen=(?:store|spotlight|account|media|friends|music|album|conversation|notifications)))(?=\s|""|$)|" +
+        @"(?<event>destination) (?<detail>screen=(?:store|spotlight|account|screenshots|clips|recordings|friends|music|album|conversation|notifications)))(?=\s|""|$)|" +
         @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
         @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
         @"(?<event>main-menu) (?<detail>result=(?:foreground|gamescope|unknown))|" +

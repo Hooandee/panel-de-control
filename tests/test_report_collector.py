@@ -1716,12 +1716,13 @@ def test_blades_diagnostics_keep_only_known_actions_and_surfaces(tmp_path):
         "[Blades] input source=keyboard action=confirm-private\n"
         "[Blades] route section=app appid=42\n"
         "[Blades] route section=/private\n"
-        "[Blades] destination screen=media private\n"
+        "[Blades] destination screen=clips private\n"
+        "[Blades] translation ignored=secondary private\n"
         "[Blades] home result=private\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
     assert [(row["event"], row["detail"]) for row in lines] == [
         ("runtime", "result=mounted"), ("home", "result=flat"), ("input", "source=keyboard action=confirm"),
-        ("route", "section=app"), ("destination", "screen=media"),
+        ("route", "section=app"), ("destination", "screen=clips"), ("translation", "ignored=secondary"),
     ]
     assert lines[0]["steam_time"] == "2026-12-17 12:00:00"
 

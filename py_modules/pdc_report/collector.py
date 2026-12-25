@@ -239,9 +239,10 @@ _THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[
 _BLADES_EVENTS = {
     "runtime": r"result=(?:mounted|stopped|unavailable)",
     "home": r"result=(?:flat|context-lost|webgl)",
+    "translation": r"ignored=(?:confirm|secondary)",
     "input": r"source=(?:keyboard|pad) action=(?:confirm|back|secondary)",
     "route": r"section=(?:home|app|library|downloads|media|settings|chat|store|running|other)",
-    "destination": r"screen=(?:store|spotlight|account|media|friends|music|album|conversation|notifications)",
+    "destination": r"screen=(?:store|spotlight|account|screenshots|clips|recordings|friends|music|album|conversation|notifications)",
 }
 _BLADES_LINES = tuple(
     re.compile(rf'\[(?P<theme>Blades)\] (?P<event>{event}) (?P<rest>{detail})(?=\s|"|$)')

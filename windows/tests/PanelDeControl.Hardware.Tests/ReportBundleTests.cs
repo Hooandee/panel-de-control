@@ -48,14 +48,16 @@ public sealed class ReportBundleTests : IDisposable
             "[Blades] input source=keyboard action=confirm-private\n" +
             "[Blades] route section=app appid=42\n" +
             "[Blades] route section=/private\n" +
-            "[Blades] destination screen=media private\n" +
+            "[Blades] destination screen=clips private\n" +
+            "[Blades] translation ignored=secondary private\n" +
             "[Blades] home result=private\n" +
             "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(15, lines.Count);
+        Assert.Equal(16, lines.Count);
+        Assert.Equal("ignored=secondary", lines[15]!["detail"]!.GetValue<string>());
         Assert.Equal("source=keyboard action=confirm", lines[12]!["detail"]!.GetValue<string>());
         Assert.Equal("section=app", lines[13]!["detail"]!.GetValue<string>());
-        Assert.Equal("screen=media", lines[14]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=clips", lines[14]!["detail"]!.GetValue<string>());
         Assert.Equal("launch", lines[2]!["event"]!.GetValue<string>());
         Assert.Equal("result=buffer-unavailable", lines[3]!["detail"]!.GetValue<string>());
         Assert.Equal("lock-screen", lines[4]!["event"]!.GetValue<string>());
