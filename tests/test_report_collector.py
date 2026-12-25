@@ -1249,6 +1249,16 @@ def test_decky_plugins_falls_back_to_folder_name_and_unknown_version(tmp_path):
     ]
 
 
+def test_decky_plugins_names_the_folder_of_a_second_copy(tmp_path):
+    _plugin(tmp_path, "Panel de Control", name="Panel de Control", version="0.108.0")
+    _plugin(tmp_path, "panel-de-control", name="Panel de Control", version="0.81.3")
+
+    assert decky_plugins(str(tmp_path))["plugins"] == [
+        {"name": "Panel de Control", "version": "0.108.0"},
+        {"name": "Panel de Control", "version": "0.81.3", "folder": "panel-de-control"},
+    ]
+
+
 def test_decky_plugins_skips_files_and_symlinks(tmp_path):
     real = _plugin(tmp_path / "elsewhere", "Real", name="Real", version="1")
     plugins = tmp_path / "plugins"
