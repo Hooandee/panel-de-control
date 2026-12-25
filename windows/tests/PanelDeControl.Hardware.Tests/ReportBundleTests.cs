@@ -50,10 +50,12 @@ public sealed class ReportBundleTests : IDisposable
             "[Blades] route section=/private\n" +
             "[Blades] destination screen=clips private\n" +
             "[Blades] translation ignored=secondary private\n" +
+            "[Blades] destination screen=profile player=private\n" +
             "[Blades] home result=private\n" +
             "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(16, lines.Count);
+        Assert.Equal(17, lines.Count);
+        Assert.Equal("screen=profile", lines[16]!["detail"]!.GetValue<string>());
         Assert.Equal("ignored=secondary", lines[15]!["detail"]!.GetValue<string>());
         Assert.Equal("source=keyboard action=confirm", lines[12]!["detail"]!.GetValue<string>());
         Assert.Equal("section=app", lines[13]!["detail"]!.GetValue<string>());
