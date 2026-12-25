@@ -618,6 +618,19 @@ def test_only_older_installed_copies_of_the_same_plugin_are_retired(updater, mon
     assert all((path / "plugin.json").is_file() for path in [own, linked, *kept])
 
 
+def test_two_copies_of_the_same_version_never_retire_each_other(updater, monkeypatch, tmp_path):
+    plugins = tmp_path / "plugins"
+    order = ["Panel de Control", "panel-de-control"]
+    first, second = (_installed_copy(plugins, folder, "0.119.0") for folder in order)
+    _run_as(updater, monkeypatch, first)
+    assert [copy["folder"] for copy in updater.retire_older_copies(plugins)] == [order[1]]
+
+    # Decky may already have the second one in memory when its manifest is retired.
+    _run_as(updater, monkeypatch, second)
+    assert updater.retire_older_copies(plugins) == []
+    assert _decky_boot(plugins, order) == "0.119.0"
+
+
 def test_copies_are_left_alone_when_running_outside_the_plugins_folder(updater, monkeypatch, tmp_path):
     own = _installed_copy(tmp_path / "worktrees", "a", "0.108.0")
     other = _installed_copy(tmp_path / "worktrees", "b", "0.81.3")
