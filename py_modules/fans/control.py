@@ -11,6 +11,7 @@ curve can leave a fan idle when the device is hot.
 
 import glob
 import os
+import time
 from typing import Optional
 import journal
 
@@ -192,6 +193,7 @@ class HwmonCurveBackend:
         self._fan_keys = fan_keys or _FAN_KEYS
         self._root = root
         self._dir: Optional[str] = self._find_chip()
+        self._in_firmware_auto: set = set()
 
     @property
     def supported(self) -> bool:
@@ -308,6 +310,7 @@ class HwmonCurveBackend:
             return {"ok": False, "detail": f"unknown fan key: {fan_key!r}"}
 
         safe_points = self._writable_points(points)
+        self._in_firmware_auto.discard(fan_index)
 
         for point, (temp, pwm) in enumerate(safe_points, start=1):
             if not _write(os.path.join(self._dir, f"pwm{fan_index}_auto_point{point}_temp"), str(temp)):
@@ -340,6 +343,9 @@ class HwmonCurveBackend:
             return {"ok": False, "detail": f"curve write failed for: {failed}"}
         return {"ok": True, "detail": f"curve applied to {applied}"}
 
+    def _release_channel(self, fan_index: int) -> bool:
+        return _write(os.path.join(self._dir, f"pwm{fan_index}_enable"), "2")
+
     def set_auto(self, fan_key: Optional[str] = None) -> dict:
         """Return the given fan (or all when None) to firmware auto (enable=2). Never raises."""
         if not self.supported:
@@ -355,8 +361,7 @@ class HwmonCurveBackend:
 
         failed = []
         for fan_key, fan_index in fans_to_restore:
-            enable_path = os.path.join(self._dir, f"pwm{fan_index}_enable")
-            if not _write(enable_path, "2"):
+            if not self._release_channel(fan_index):
                 failed.append(fan_key)
 
         if failed:
@@ -373,6 +378,25 @@ class AsusFanCurveBackend(HwmonCurveBackend):
 
     def __init__(self, root: str = "/") -> None:
         super().__init__(_CHIP_NAME, n_points=_POINTS, fixed_temps=None, root=root)
+        self._power_limits_reset_at: Optional[float] = None
+
+    def _release_channel(self, fan_index: int) -> bool:
+        # Every enable=2 write makes the firmware reload its own power limits, even
+        # with the fan already in auto. The readback alone cannot tell: the driver
+        # reports 2 while a new curve is half written and the old one still runs.
+        enable = os.path.join(self._dir, f"pwm{fan_index}_enable")
+        if fan_index in self._in_firmware_auto and _read_int(enable) == 2:
+            return True
+        if not super()._release_channel(fan_index):
+            return False
+        self._in_firmware_auto.add(fan_index)
+        self._power_limits_reset_at = time.monotonic()
+        return True
+
+    def consume_power_limits_reset(self) -> Optional[float]:
+        """Monotonic time of the last release not yet reported, or None."""
+        at, self._power_limits_reset_at = self._power_limits_reset_at, None
+        return at
 
 
 # MSI Claw exposes 6 curve points at fixed temperature anchors (per hhd/adjustor).

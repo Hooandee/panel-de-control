@@ -2848,6 +2848,24 @@ def test_platform_profile_change_rewrites_asus_rails_twice(
         assert change["to"] == ["balanced"]
 
 
+@pytest.mark.parametrize("appid", ["3240220", None])
+def test_returning_fans_to_auto_rewrites_asus_rails(plugin, appid):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend)
+    plugin._current_appid = appid
+    plugin._execute_tdp_command(plugin._capture_tdp_command("global"))
+    plugin._tdp_profile_watch = PlatformProfileWatch(read=Profiles("performance"))
+    now = run(plugin, 10.0, 10.0, step=0.5)
+    backend.writes.clear()
+    resets = [now]
+    plugin._fan_ctrl = types.SimpleNamespace(
+        consume_power_limits_reset=lambda: resets.pop() if resets else None,
+    )
+    run(plugin, now, 20.0, step=0.5)
+    assert backend.writes == [{"pl1": 20, "pl2": 20, "pl3": 20}] * 3
+    assert plugin._tdp_diagnostics()["overshoot"]["profile_change"]["cause"] == "fan-auto"
+
+
 def test_profile_change_outside_a_game_still_restores_the_rails(plugin):
     backend = HiddenLimitBackend()
     start_game(plugin, backend)

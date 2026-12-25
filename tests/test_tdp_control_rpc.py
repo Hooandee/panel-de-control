@@ -849,6 +849,28 @@ def test_take_restores_hhd_immediately_when_first_panel_apply_fails(Plugin, fake
     assert p._settings["hhd_tdp_prev"] is None
 
 
+def test_take_survives_being_superseded_by_the_startup_apply(Plugin, fake_hhd):
+    p = Plugin()
+    p._init()
+    fake_hhd.set(True)
+    apply_now = p._apply_tdp_now
+    calls = []
+
+    async def superseded_once(reason):
+        calls.append(reason)
+        if len(calls) == 1:
+            return TdpResult(13, None, False, "stale-generation")
+        return await apply_now(reason)
+
+    p._apply_tdp_now = superseded_once
+
+    out = asyncio.run(p.take_tdp_control())
+
+    assert out == {"ok": True, "hhd_managing": False}
+    assert fake_hhd.value is False
+    assert p._settings["hhd_tdp_takeover"] is True
+
+
 def test_failed_take_keeps_hhd_off_until_backend_release_succeeds(Plugin, fake_hhd):
     p = Plugin()
     p._init()

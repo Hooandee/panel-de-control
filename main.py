@@ -325,6 +325,7 @@ _OVERSHOOT_VIEW_STALE_S = 10.0
 _MEASURED_REASSERTS = 1
 _MEASURED_SOURCE_RECHECK_S = 60.0
 _MEASURED_EXTERNAL_HOLD_S = 60.0
+_TAKE_CONTROL_ATTEMPTS = 4
 _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
 _AUDIO_RETRY_MAX_S = 60
@@ -5180,7 +5181,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         else:
             recovered = True
         result = (
-            await self._apply_tdp_now("take-control")
+            await self._apply_take_control()
             if recovered
             else TdpResult(
                 self._tdp_profiles.effective(self._current_appid)["pl1"],
@@ -5216,6 +5217,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
         self._remember_hhd_takeover(True)
         return {"ok": True, "hhd_managing": False}
+
+    async def _apply_take_control(self):
+        # A newer apply (startup, game change) can supersede this one; handing the
+        # TDP back to HHD for that would leave Panel locked out until the next load.
+        for _ in range(_TAKE_CONTROL_ATTEMPTS):
+            result = await self._apply_tdp_now("take-control")
+            if result.detail != "stale-generation":
+                break
+        return result
 
     def _remember_hhd_takeover(self, taken: bool) -> None:
         if self._settings.get("hhd_tdp_takeover") is taken:
@@ -9727,6 +9737,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except Exception:  # noqa: BLE001
             return False
 
+    def _mark_fan_power_limits_reset(self) -> None:
+        consume = getattr(getattr(self, "_fan_ctrl", None), "consume_power_limits_reset", None)
+        at = consume() if callable(consume) else None
+        if at is not None:
+            self._platform_profile_watch().mark(at, "fan-auto")
+
     def _profile_reassert_eligible(self, command, hold, status):
         backend = self._tdp_backend
         return bool(
@@ -9875,6 +9891,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         now = time.monotonic() if now is None else float(now)
         self._tdp_overshoot_clock = now
+        self._mark_fan_power_limits_reset()
         profile_reassert_due = (
             getattr(self._tdp_backend, "name", None) in _PROFILE_REASSERT_BACKENDS
             and self._platform_profile_watch().observe(now)
