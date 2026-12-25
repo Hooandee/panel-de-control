@@ -964,7 +964,9 @@ class UpscalerService:
                 if isinstance(profile, dict):
                     key = owners.get(key, key)
                     engine = 5 if profile.get("engine") == 5 else 4
-                    multiplier = profile.get("multiplier") if type(profile.get("multiplier")) is int else None
+                    # Following a target FPS, Mako picks the multiplier itself: the saved one belongs to fixed mode.
+                    fixed = profile.get("mode") != "adaptive" and type(profile.get("multiplier")) is int
+                    multiplier = profile["multiplier"] if fixed else None
                     # Lossless Scaling 4 runs on Mako, but the user picked Lossless: it is listed as Lossless.
                     lsfg4 = engine == 5 and profile.get("lsfg4") is True and bool(profile.get("enabled"))
                     if lsfg4:

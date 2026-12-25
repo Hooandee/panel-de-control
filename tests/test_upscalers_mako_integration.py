@@ -300,4 +300,15 @@ def test_a_shortcut_moved_from_lossless_to_mako_keeps_its_cover_label(steam, fak
     saved = {"enabled": True, "engine": 5, "lsfg4": True, "mode": "adaptive", "multiplier": 2, "live": live}
     service.mako.manifest_path.parent.mkdir(parents=True, exist_ok=True)
     service.mako.manifest_path.write_text(json.dumps({"schema": 1, "files": {}, "profiles": {key: saved}}))
-    assert service.overview()["engines"] == {live: {"lossless": {"multiplier": 2, "generation": 4}}}
+    assert service.overview()["engines"] == {live: {"lossless": {"multiplier": None, "generation": 4}}}
+
+
+@pytest.mark.parametrize("mode,shown", [("fixed", 4), ("adaptive", None)])
+def test_the_fixed_multiplier_is_not_announced_when_mako_follows_a_target_fps(steam, fake_catalog, proc, mode, shown):
+    # PDC-3KJE (#1986): ×4 left over from fixed mode, ×3 as the ceiling and ×2 really running.
+    service = _service(steam, fake_catalog, proc)
+    saved = {"enabled": True, "engine": 5, "lsfg4": False, "mode": mode, "multiplier": 4, "target_fps": 120,
+             "max_multiplier": 3, "live": APPID}
+    service.mako.manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    service.mako.manifest_path.write_text(json.dumps({"schema": 1, "files": {}, "profiles": {APPID: saved}}))
+    assert service.overview()["engines"][APPID]["mako"]["multiplier"] == shown
