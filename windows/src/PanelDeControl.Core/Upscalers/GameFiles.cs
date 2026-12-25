@@ -233,6 +233,7 @@ public static class GameFiles
         // One file that will not come out must not leave the game's backed-up originals out of it: each step is best
         // effort and a failure counts as kept, so the manifest stays for another attempt.
         var kept = new List<string>();
+        var errors = failed ?? new List<Exception>();
         UpscalerException? refused = null;
         foreach (var pair in manifest.Files)
         {
@@ -250,7 +251,7 @@ public static class GameFiles
             catch (Exception error)
             {
                 kept.Add(pair.Key);
-                failed?.Add(error);
+                errors.Add(error);
             }
         }
         if (manifest.Engine != "dll")
@@ -341,7 +342,7 @@ public static class GameFiles
             }
             catch (Exception error)
             {
-                failed?.Add(error);
+                errors.Add(error);
                 if (!kept.Contains(relative))
                 {
                     kept.Add(relative);
@@ -376,7 +377,8 @@ public static class GameFiles
         {
             throw refused;
         }
-        if (kept.Count == 0)
+        // A file the game or another tool replaced is theirs now: only an error leaves something for a final removal to retry.
+        if (kept.Count == 0 || (final && errors.Count == 0 && refused is null))
         {
             DeleteTree(meta);
         }
@@ -592,8 +594,9 @@ public static class GameFiles
             return true;
         }
         var saved = Join(Path.Combine(meta, "backup"), pair.Key);
-        if (pair.Value is null && manifest.Backups.Contains(pair.Key) && !Exists(saved))
+        if (manifest.Backups.Contains(pair.Key) && !Exists(saved) && (pair.Value is null || Sha256(path) != pair.Value))
         {
+            // An earlier attempt already gave the game its original back.
             return true;
         }
         var seeded = Seeded.Contains(pair.Key);

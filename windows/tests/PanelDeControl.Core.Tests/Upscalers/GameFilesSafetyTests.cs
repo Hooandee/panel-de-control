@@ -72,6 +72,42 @@ public sealed class GameFilesSafetyTests : IDisposable
     }
 
     [Fact]
+    public void ARetryAfterALockedFileDoesNotTakeTheReturnedOriginalsForChangedFiles()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        File.WriteAllText(Path.Combine(_game, "libxess.dll"), "game xess");
+        GameFiles.Apply(_game, Sources(("b.dll", "panel b"), ("dxgi.dll", "panel dxgi"), ("libxess.dll", "panel xess")), null);
+        using (new FileStream(Path.Combine(_game, "b.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(new[] { "b.dll" }, GameFiles.Remove(_game, true));
+        }
+
+        Assert.Empty(GameFiles.Remove(_game, true));
+
+        Assert.False(File.Exists(Path.Combine(_game, "b.dll")));
+        Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
+        Assert.Equal("game xess", File.ReadAllText(Path.Combine(_game, "libxess.dll")));
+        Assert.False(Directory.Exists(Path.Combine(_game, GameManifest.Folder)));
+    }
+
+    [Fact]
+    public void AFinalRemovalFinishesWhenAGameUpdateReplacedOneOfPanelsFiles()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        File.WriteAllText(Path.Combine(_game, "libxess.dll"), "game xess");
+        GameFiles.Apply(_game, Sources(("b.dll", "panel b"), ("dxgi.dll", "panel dxgi"), ("libxess.dll", "panel xess")), null);
+        File.SetAttributes(Path.Combine(_game, "libxess.dll"), FileAttributes.Normal);
+        File.WriteAllText(Path.Combine(_game, "libxess.dll"), "updated game xess");
+
+        Assert.Equal(new[] { "libxess.dll" }, GameFiles.Remove(_game, true));
+
+        Assert.Equal("updated game xess", File.ReadAllText(Path.Combine(_game, "libxess.dll")));
+        Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
+        Assert.False(File.Exists(Path.Combine(_game, "b.dll")));
+        Assert.Null(GameFiles.ReadManifest(_game));
+    }
+
+    [Fact]
     public void ALockedFileStopsTheOrphanRecoveryAndTheGamesOriginalStaysBackedUp()
     {
         File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
