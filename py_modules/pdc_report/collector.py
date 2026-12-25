@@ -1729,6 +1729,14 @@ def capabilities_from(states: dict) -> dict:
     }
 
 
+def _report_window(report_ui: dict) -> dict:
+    return {
+        key: round(value, 3)
+        for key in ("width", "height", "scale", "panel_width")
+        if type(value := report_ui.get(key)) in (int, float) and 0 < value < 100_000
+    }
+
+
 def build_bundle(
     *,
     app: str,
@@ -1758,7 +1766,7 @@ def build_bundle(
         "kind": "feature" if kind == "feature" else "bug",
         "categories": list(categories or []),
         "text": (text or "")[:_MAX_TEXT],
-        **({"report_ui": {"surface": report_surface}} if report_surface else {}),
+        **({"report_ui": {"surface": report_surface, **_report_window(report_ui)}} if report_surface else {}),
         "environment": environment or {},
         "capabilities": capabilities or {},
         "state": state or {},

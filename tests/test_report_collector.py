@@ -762,6 +762,15 @@ def test_build_bundle_marks_feature_without_changing_logs():
     assert feature["logs"] == bug["logs"] == logs
 
 
+def test_build_bundle_keeps_the_measured_window_and_drops_the_rest():
+    bundle = build_bundle(
+        app="panel-de-control", categories=["ui"], text="",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y"},
+    )
+    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03}
+
+
 def test_build_bundle_keeps_only_the_known_report_surface():
     bundle = build_bundle(
         app="panel-de-control",
