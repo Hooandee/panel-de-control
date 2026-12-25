@@ -2408,6 +2408,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._health_signal("panel_update_staged" if result.get("ok") else "panel_update_install_failed")
         return result
 
+    async def _retire_older_copies(self) -> None:
+        for older in await asyncio.to_thread(self_updater.retire_older_copies, self._decky_plugins_root()):
+            decky.logger.warning("Older copy retired: v%s in %s", older["version"], older["folder"])
+
     async def restart_loader(self) -> None:
         # Fire-and-forget: restarts Decky to load the just-installed files.
         self_updater.restart_loader()
@@ -17032,6 +17036,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # systemctl / ryzenadj) → keeps them off the event loop AND serialised.
         # Created here (not _init) so unit tests that never call _main run inline.
         self._ensure_apply_executor()
+        await self._retire_older_copies()
         if self._monitor_only_power_fans():
             self._passive_sleep_cleanup_pending = True
             await self._offload_call(self._retire_sleep_core_guard)
