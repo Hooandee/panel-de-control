@@ -366,6 +366,7 @@ _ROG_CHARGE_LIMIT_PROFILES = frozenset({
     "rog_ally_x",
     "rog_xbox_ally",
     "rog_xbox_ally_x",
+    "rog_xbox_ally_x20",
 })
 # After a resume: pulse samples every 2 s and marks each re-apply step for this long.
 _RESUME_WINDOW_S = 60.0

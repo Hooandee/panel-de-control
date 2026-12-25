@@ -225,7 +225,7 @@ para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el me
 ## 🕹️ Equipos
 
 Lo pruebo todo en las máquinas que tengo en casa: **Steam Deck LCD y OLED, ROG Ally, ROG Ally X,
-ROG Xbox Ally X, Legion Go, Legion Go S, Legion Go 2 y MSI Claw 8 AI+**, y en ARM, **AYN Thor,
+ROG Xbox Ally X, ROG Xbox Ally X20, Legion Go, Legion Go S, Legion Go 2 y MSI Claw 8 AI+**, y en ARM, **AYN Thor,
 AYN Odin 3, AYN Odin 2 Portal, Retroid Pocket 5, Retroid Pocket Nova y Anbernic RG Cube**.
 
 Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 8 EX AI+,

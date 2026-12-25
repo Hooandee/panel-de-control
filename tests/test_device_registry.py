@@ -245,9 +245,27 @@ def test_rog_xbox_ally_z2a_is_recognised_and_capped():
     assert prof.tdp_presets == (10, 15, 17, 20)
 
 
+def test_rog_xbox_ally_x20_is_recognised_with_oled_hdr_120hz():
+    prof = detect(product_name="ROG XBOX Ally X RC74XA RC74XA")
+    assert prof.key == "rog_xbox_ally_x20"
+    assert prof.display_name == "ROG Xbox Ally X20"
+    assert prof.chip == "AMD Ryzen AI Z2 Extreme"
+    assert prof.experimental is False
+    assert prof.vendor == "amd"
+    assert prof.panel == "oled"
+    assert prof.hdr is True
+    assert prof.display_refresh_hz == 120
+    assert prof.tdp_min == 7
+    assert prof.tdp_default == 17
+    assert prof.tdp_max == 25
+    assert prof.tdp_max_charger == 35
+    assert prof.tdp_presets == (13, 17, 25, 30)
+
+
 def test_rog_xbox_ally_z2a_is_not_the_x():
     assert detect(product_name="ROG Xbox Ally RC73YA_RC73YA").key == "rog_xbox_ally"
     assert detect(product_name="ROG Xbox Ally X RC73XA").key == "rog_xbox_ally_x"
+    assert detect(product_name="ROG XBOX Ally X RC74XA RC74XA").key == "rog_xbox_ally_x20"
 
 
 def test_onexplayer_f1pro_is_recognised_experimental():
