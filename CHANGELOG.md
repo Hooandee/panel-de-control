@@ -9,7 +9,6 @@
 * La pausa y el cierre forzado de juegos funcionan también con Steam instalado como Flatpak.
 * Si cierras desde Steam un juego que está en pausa, se cierra enseguida.
 * Si Panel de Control se cierra de golpe con un juego en pausa, el juego vuelve a funcionar cuando Panel de Control arranca de nuevo.
-* Las analíticas de uso cuentan también qué partes de un tema como Duo abres y qué opciones cambias, como mucho una vez al día cada una. Puedes desactivarlas en Ajustes.
 
 ### English
 
@@ -18,7 +17,6 @@
 * Pausing and force closing games also work when Steam is installed as a Flatpak.
 * If you close a paused game from Steam, it closes right away.
 * If Panel de Control closes unexpectedly with a game paused, the game runs again once Panel de Control starts back up.
-* Usage analytics also count which parts of a theme like Duo you open and which options you change, at most once a day each. You can turn them off in Settings.
 
 ### Italiano
 
@@ -27,7 +25,6 @@
 * La pausa e la chiusura forzata dei giochi funzionano anche con Steam installato come Flatpak.
 * Se chiudi da Steam un gioco in pausa, si chiude subito.
 * Se Panel de Control si chiude all’improvviso con un gioco in pausa, il gioco riprende a funzionare quando Panel de Control si riavvia.
-* Le statistiche di utilizzo contano anche quali parti di un tema come Duo apri e quali opzioni cambi, al massimo una volta al giorno ciascuna. Puoi disattivarle nelle Impostazioni.
 
 ### Deutsch
 
@@ -36,7 +33,6 @@
 * Das Pausieren und das erzwungene Schließen von Spielen funktionieren auch, wenn Steam als Flatpak installiert ist.
 * Wenn du ein pausiertes Spiel über Steam schließt, wird es sofort beendet.
 * Wenn Panel de Control unerwartet beendet wird, während ein Spiel pausiert ist, läuft das Spiel weiter, sobald Panel de Control wieder startet.
-* Die Nutzungsanalyse zählt auch, welche Bereiche eines Themes wie Duo du öffnest und welche Optionen du änderst, jeweils höchstens einmal am Tag. Du kannst sie in den Einstellungen ausschalten.
 
 ### Português (Brasil)
 
@@ -45,7 +41,6 @@
 * A pausa e o fechamento forçado de jogos também funcionam com a Steam instalada como Flatpak.
 * Se você fechar pela Steam um jogo que está em pausa, ele fecha na hora.
 * Se o Panel de Control fechar de repente com um jogo em pausa, o jogo volta a funcionar quando o Panel de Control iniciar de novo.
-* As análises de uso também contam quais partes de um tema como o Duo você abre e quais opções muda, no máximo uma vez por dia cada uma. Você pode desativá-las em Configurações.
 
 ### Français
 
@@ -54,7 +49,6 @@
 * La pause et la fermeture forcée des jeux fonctionnent aussi avec Steam installé en Flatpak.
 * Si tu fermes depuis Steam un jeu en pause, il se ferme aussitôt.
 * Si Panel de Control se ferme brusquement avec un jeu en pause, le jeu reprend dès que Panel de Control redémarre.
-* Les statistiques d’utilisation comptent aussi les parties d’un thème comme Duo que tu ouvres et les options que tu changes, au maximum une fois par jour chacune. Tu peux les désactiver dans les Réglages.
 
 ## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
 
