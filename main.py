@@ -7480,6 +7480,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
         return self._record_auto_status(decision, reading)
 
+    def _auto_draw_w(self, power):
+        """APU draw comparable with the setpoint, or None when it is not one."""
+        if getattr(self._tdp_backend, "unit", "W") != "W":
+            return None
+        source = getattr(self._power_reader, "apu_power_source", None)
+        if not callable(source):
+            return None
+        try:
+            return power.get("watts") if source() else None
+        except OSError:
+            return None
+
     async def _auto_tick(self):
         async def inactive(reason):
             await self._sync_auto_stats_reader(False)
@@ -7580,6 +7592,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             fps=reading.get("fps"),
             signal_reason=reading.get("reason", "fps_unavailable"),
             gpu_busy=power.get("gpu_busy"),
+            draw_w=self._auto_draw_w(power),
         )
         self._auto_setpoint = decision.setpoint
         self._record_auto_status(decision, reading)

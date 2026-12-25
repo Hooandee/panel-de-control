@@ -1621,3 +1621,17 @@ def test_learned_band_never_suggests_the_extra_range(Plugin):
 
     assert learned["ceil"] == 18
     assert learned["floor"] <= 18
+
+
+def test_auto_only_compares_the_setpoint_with_the_apu_draw_in_watts(Plugin):
+    p = Plugin()
+    p._tdp_backend = types.SimpleNamespace(unit="W")
+    p._power_reader = types.SimpleNamespace(apu_power_source=lambda: True)
+    assert p._auto_draw_w({"watts": 13.9}) == 13.9
+
+    p._power_reader.apu_power_source = lambda: False
+    assert p._auto_draw_w({"watts": 13.9}) is None
+
+    p._power_reader.apu_power_source = lambda: True
+    p._tdp_backend.unit = "level"
+    assert p._auto_draw_w({"watts": 13.9}) is None
