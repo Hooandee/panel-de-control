@@ -281,6 +281,15 @@ class _MemEC:
             return False
 
 
+def fan_table_locked(root: str = "/") -> bool:
+    """The original Legion Go under kernel lockdown (Secure Boot): /dev/mem is refused, so
+    the fan table can't be reached."""
+    if _dmi_text(root, "product_name").strip() != "83E1":
+        return False
+    state = _read(os.path.join(root, "sys/kernel/security/lockdown")) or ""
+    return "[integrity]" in state or "[confidentiality]" in state
+
+
 class LegionGoFanTableBackend(SoftwareLoopBackend):
     """Legion Go original: the loop writes the duty into the firmware table and keeps
     SFNT = 1; release = SFNT 0."""

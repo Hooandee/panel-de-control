@@ -1473,6 +1473,7 @@ export const fr: Record<string, string> = {
   "fans.curve.governed": "Le ventilateur est en mode « {mode} » ; il se règle via le mode de performances (dans Puissance), pas manuellement ici.",
   "fans.curve.custom_mode": "En mode personnalisé, le ventilateur ne peut pas être contrôlé d'ici. Tout va bien : le firmware s'en charge. Pour agir sur le ventilateur, choisissez un mode de TDP (Silencieux, Équilibré ou Performances) dans l'onglet Puissance.",
   "fans.curve.kernel_pending": "Aucun pilote de ventilateur n'est disponible pour ce modèle dans le kernel actuel de SteamOS. En attendant, vous pouvez activer le contrôle expérimental ci-dessous.",
+  "fans.curve.kernel_locked": "Le ventilateur reste en gestion automatique. Sur cet appareil, la courbe ne fonctionne que si le démarrage sécurisé (Secure Boot) est désactivé dans le BIOS.",
   "fans.armadaHandoff": "Armada OS gère le ventilateur. Si vous choisissez une courbe, le Centre de contrôle prend la main ; repasser en automatique la rend à Armada.",
   "fans.pocknixHandoff": "Pocknix gère le ventilateur. Si vous choisissez une courbe, le Centre de contrôle prend la main ; repasser en automatique la rend à Pocknix.",
   "fans.target.title": "Température cible",

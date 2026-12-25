@@ -18,6 +18,12 @@ describe("fanCurveNotice", () => {
     expect(fanCurveNotice({ ...base, has_firmware_modes: true }, t)).toBe("fans.curve.custom_mode");
   });
 
+  it("names Secure Boot instead of sending a locked Legion Go to the TDP modes", () => {
+    // PDC-5Q9T: firmware mode null, has_firmware_modes true, lockdown "none [integrity]".
+    expect(fanCurveNotice({ ...base, has_firmware_modes: true, kernel_locked: true }, t))
+      .toBe("fans.curve.kernel_locked");
+  });
+
   it("falls back to the OS-named note otherwise", () => {
     expect(fanCurveNotice({ ...base, os_name: "CachyOS" }, t)).toBe("fans.curve.unsupported|os=CachyOS");
   });

@@ -6239,6 +6239,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # lands in a newer kernel). Flag it so the UI can say control will work
             # once SteamOS updates — and offer the opt-in EC path meanwhile.
             "kernel_pending": self._fan_kernel_pending(),
+            "kernel_locked": not hw_state.get("supported", False) and legion_ec.fan_table_locked(),
             # Active firmware mode governing the fan; None = custom / no firmware modes.
             "firmware_mode": (fw if (fw := self._firmware_mode()) != _CUSTOM_MODE else None),
             "has_firmware_modes": bool(self._firmware_choices()),

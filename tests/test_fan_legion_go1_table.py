@@ -75,6 +75,21 @@ def test_unsupported_when_the_ec_window_cannot_be_mapped(tmp_path):
     assert _backend(tmp_path, FakeMem(ok=False)).supported is False
 
 
+def test_lockdown_is_told_apart_from_a_missing_window(tmp_path):
+    from fans.legion_ec import fan_table_locked
+
+    lockdown = tmp_path / "sys/kernel/security/lockdown"
+    lockdown.parent.mkdir(parents=True)
+    _dmi(str(tmp_path))
+    assert fan_table_locked(str(tmp_path)) is False
+    lockdown.write_text("[none] integrity confidentiality\n")
+    assert fan_table_locked(str(tmp_path)) is False
+    lockdown.write_text("none [integrity] confidentiality\n")
+    assert fan_table_locked(str(tmp_path)) is True
+    _dmi(str(tmp_path), name="83L3", version="Legion Go S 8APU1")
+    assert fan_table_locked(str(tmp_path)) is False
+
+
 def test_apply_writes_the_duty_for_the_apu_temperature(tmp_path):
     _dmi(str(tmp_path))
     mem = FakeMem()

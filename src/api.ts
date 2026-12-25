@@ -688,6 +688,8 @@ export interface FanCurveState {
   // a newer kernel), so control will start working once SteamOS updates. Drives an
   // honest note; meanwhile the experimental EC path is offered.
   kernel_pending?: boolean;
+  // Legion Go original with Secure Boot on: the kernel refuses the only fan-control path.
+  kernel_locked?: boolean;
   device_key?: string | null;
   independent?: boolean;
   // Desktop PCs: the independent channels. With `split` (ASUS): one entry per fan
