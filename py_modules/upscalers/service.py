@@ -2208,19 +2208,20 @@ class UpscalerService:
                 pinned_only.add(catalog.ANR_FG)
                 paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
                 _anr_sources(paths[catalog.ANR_FG], "")
-        try:
-            dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-        except auto_recipes.RecipeError as failure:
-            if isinstance(failure, auto_recipes.MissingRecipeFiles):
-                for asset_id, members in failure.members.items():
-                    self.cache.repair_missing_members(chosen[asset_id], members, self._cancel.is_set)
-            else:
-                pinned_only.update(asset.id for asset in auto_recipes.assets(automatic))
-                paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
+        # Newest release, then the catalog's own, then that one repaired.
+        for attempts_left in (2, 1, 0):
             try:
                 dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-            except auto_recipes.RecipeError as error:
-                raise UpscalerError(error.code) from None
+                break
+            except auto_recipes.RecipeError as failure:
+                missing = isinstance(failure, auto_recipes.MissingRecipeFiles)
+                outdated = (self._repair_recipe_files(failure.members, chosen, automatic) if missing and attempts_left
+                            else {asset.id for asset in auto_recipes.assets(automatic)} - pinned_only)
+                if not attempts_left or not (missing or outdated):
+                    raise UpscalerError(failure.code) from None
+            if outdated:
+                pinned_only |= outdated
+                paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
         provider_payload = {}
         if wants_helix_fg:
             try:
@@ -2912,6 +2913,27 @@ class UpscalerService:
                 offset += asset.size
                 self._update_job(done=offset)
         return paths, chosen
+
+    def _repair_recipe_files(self, missing: dict[str, set[str]], chosen: dict[str, catalog.Asset], automatic) -> set[str]:
+        """Restore recipe files lost from the cache; returns the assets whose newest release no longer ships them."""
+        pinned = {asset.id: asset.sha256 for asset in auto_recipes.assets(automatic)}
+        outdated = set()
+        for asset_id, members in missing.items():
+            asset, result = chosen[asset_id], "repaired"
+            try:
+                self.cache.repair_missing_members(asset, members, self._cancel.is_set)
+            except AssetError as error:
+                result = error.code
+                if asset.sha256 == pinned[asset_id] or error.code in ("cancelled", "no_space", "unsafe_archive"):
+                    raise
+                outdated.add(asset_id)
+            finally:
+                if self.logger:
+                    self.logger.warning(
+                        "Upscaler recipe files asset=%s release=%s missing=%s first=%s result=%s next=%s", asset_id,
+                        self.latest.version(asset) or "catalog", len(members), min(members), result,
+                        "catalog_release" if asset_id in outdated else "none")
+        return outdated
 
     def _component(self, asset: catalog.Asset, pinned_only: bool = False) -> dict:
         """Which release went in for a tracked tool: the newest (with its tag) or the catalog's, and why."""
