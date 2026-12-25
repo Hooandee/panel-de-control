@@ -15,6 +15,7 @@ const callable: typeof deckyCallable = <Args extends unknown[] = [], Result = vo
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
 export const getVersion = callable<[], string>("get_version");
+export const freezeLostCopies = callable<[], Record<string, string>>("freeze_lost_copies");
 
 export const getSteamCleanerState = callable<[], CleanerState>("get_steam_cleaner_state");
 export const scanSteamCleaner = callable<[], CleanerState>("scan_steam_cleaner");

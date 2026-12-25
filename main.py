@@ -31,6 +31,7 @@ import pdc_import_paths  # noqa: F401
 import auto_tdp
 from auto_tdp_learning import AutoTdpLearningStore
 import decky_socket_guard
+import plugin_copies
 import device_registry
 import device_tree
 import game_freeze
@@ -2639,6 +2640,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._analytics_loop = asyncio.get_running_loop()
             self._health_inbox = _HealthInbox(self._drain_health)
             self._analytics_allowed = True
+
+    async def freeze_lost_copies(self) -> dict:
+        """Called by the interface as it starts, which proves Decky routes to this process."""
+        outcome = await asyncio.to_thread(plugin_copies.freeze_older_copies)
+        if outcome:
+            decky.logger.warning("Older Panel copies still running: %s", json.dumps(outcome, sort_keys=True))
+            self._reapply_all()
+        return {str(pid): result for pid, result in outcome.items()}
 
     async def product_analytics_enabled(self) -> bool:
         if self._analytics_allowed is None and self._configured_analytics_token():

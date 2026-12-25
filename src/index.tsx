@@ -50,6 +50,7 @@ import {
   recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
+  freezeLostCopies,
   rollbackThemeInstall,
   settleThemeActivation,
 } from "./api";
@@ -174,6 +175,7 @@ function themeDocument(): Document | null {
 
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
+  void freezeLostCopies().catch(() => undefined);
   const deckyHost = window;
   const releaseCssLoaderHost = configureDeckyCssLoaderHost(deckyHost);
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
