@@ -107,8 +107,8 @@ export function ownershipMessage(
     && (ownership.status === "rejected" || (ownership.status === "settling" && ownership.failures > 0))
     && view.target !== null
     && view.applied !== null
-    && view.applied !== view.target
   ) {
+    if (view.applied === view.target) return null;
     return {
       key: "tdp.ownership.lowBattery",
       vars: { target: view.target, applied: view.applied },

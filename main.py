@@ -9036,6 +9036,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 False,
                 "low-battery-hold-recovery-pending",
             )
+        if self._tdp_low_battery_locked():
+            observation = self._remember_tdp_observation(self._observe_tdp_sync())
+            self._tdp_targets = build_targets(
+                command.requested, command.safe_bounds, observation,
+            )
+            self._tdp_status, self._tdp_reason = "rejected", "low_battery"
+            result = TdpResult(
+                logical_watts,
+                self._tdp_backend.read_applied(),
+                False,
+                "low-battery-firmware-limit",
+            )
+            self._record_tdp_transition(
+                command.reason,
+                action="blocked",
+                result=result,
+                on_ac=command.on_ac,
+                requested=command.requested,
+            )
+            return result
         if not self._tdp_supported():
             self._tdp_status, self._tdp_reason = "unsupported", ""
             result = TdpResult(
@@ -9704,6 +9724,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 separators=(",", ":"),
             ),
         )
+
+    def _tdp_low_battery_locked(self) -> bool:
+        """The firmware refused both a write and its rollback because the charge is low.
+        The backend is locked until it lets go, but the machine still supports TDP."""
+        backend = self._tdp_backend
+        if not (
+            getattr(backend, "low_battery_pins_rails", False)
+            and getattr(backend, "safety_locked", False)
+        ):
+            return False
+        percent = self._battery.read().get("percent")
+        return percent is not None and int(percent) <= LOW_BATTERY_PERCENT
 
     def _expedite_handoff_retry(self):
         expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
@@ -14999,7 +15031,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
         )
         return {
-            "supported": self._tdp_supported(),
+            "supported": self._tdp_supported() or self._tdp_low_battery_locked(),
             "auto_supported": self._auto_tdp_supported(),
             "backend": self._tdp_backend.name,
             "recovery_pending": (
@@ -15136,9 +15168,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         primary = observation.surfaces.get(observation_backend.name, {})
         for rail, reading in primary.items():
             applied[rail] = reading.applied_w
+        low_battery_locked = self._tdp_low_battery_locked()
         return {
-            "status": self._tdp_status,
-            "reason": self._tdp_reason,
+            "status": "rejected" if low_battery_locked else self._tdp_status,
+            "reason": "low_battery" if low_battery_locked else self._tdp_reason,
             "requested": requested,
             "target": target,
             "applied": applied,
@@ -15150,8 +15183,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "external_owner": self._tdp_external_owner,
             "overshoot": self._overshoot_view(),
             "menu_floor": bool(self._tdp_menu_rail_floors()) and self._tdp_menu_context(),
-            "low_battery_limited": self._battery_charge_low
-            and bool(getattr(self._tdp_backend, "low_battery_pins_rails", False)),
+            "low_battery_limited": low_battery_locked or (
+                self._battery_charge_low
+                and bool(getattr(self._tdp_backend, "low_battery_pins_rails", False))
+            ),
         }
 
     def _overshoot_clock(self):

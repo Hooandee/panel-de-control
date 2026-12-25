@@ -2514,8 +2514,13 @@ def test_go_2_83n0_retakes_tdp_when_the_battery_leaves_the_firmware_floor(
             if backend.safety_locked:
                 plugin._recover_tdp_runtime_transaction()
             plugin._tdp_guard_tick(now=clock["now"])
+            locked.append(backend.safety_locked)
+            supported.append(plugin._tdp_state(plugin._tdp_observation)["supported"])
 
+    locked, supported = [], []
     run_for(1200)
+    # The control must not be reported as missing while the firmware refuses.
+    assert all(supported)
     held = plugin._tdp_ownership_state(plugin._tdp_observation)
     assert held["applied"] == held_rails
     assert held["low_battery_limited"] is True
@@ -2526,6 +2531,29 @@ def test_go_2_83n0_retakes_tdp_when_the_battery_leaves_the_firmware_floor(
     assert backend.read_applied() == 12
     freed = plugin._tdp_ownership_state(plugin._tdp_observation)
     assert freed["low_battery_limited"] is False
+
+
+def test_low_battery_lock_keeps_the_choice_and_names_the_device_limit(plugin, monkeypatch):
+    # Legion Go 2 at 20 %: 12 W over 20 W was dropped, the rollback too, and the rails read 25/25/30.
+    battery = {"percent": 20}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    backend = plugin._tdp_backend
+    monkeypatch.setattr(backend, "low_battery_pins_rails", True, raising=False)
+    monkeypatch.setattr(backend, "safety_locked", True, raising=False)
+    monkeypatch.setattr(backend, "ready", lambda: False, raising=False)
+    plugin._tdp_profiles.set_levels("global", 12, 12, 12)
+
+    result = plugin._execute_tdp_command(plugin._capture_tdp_command("manual-watts"))
+    state = plugin._tdp_state(plugin._tdp_observation)
+
+    assert result.ok is False
+    assert state["supported"] is True
+    assert state["ownership"]["status"] == "rejected"
+    assert state["ownership"]["low_battery_limited"] is True
+    assert state["ownership"]["target"]["pl1"] == 12
+
+    battery["percent"] = 60
+    assert plugin._tdp_state(plugin._tdp_observation)["supported"] is False
 
 
 class HiddenLimitBackend(FakeBackend):
