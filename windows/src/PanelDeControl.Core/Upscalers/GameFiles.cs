@@ -377,12 +377,49 @@ public static class GameFiles
         {
             throw refused;
         }
-        // A file the game or another tool replaced is theirs now: only an error leaves something for a final removal to retry.
-        if (kept.Count == 0 || (final && errors.Count == 0 && refused is null))
+        if (kept.Count == 0)
         {
             DeleteTree(meta);
         }
+        else if (final && errors.Count == 0 && refused is null)
+        {
+            // A file the game or another tool replaced is theirs now: only an error leaves something for a final removal to retry.
+            SetOriginalsAside(meta);
+        }
         return kept;
+    }
+
+    /// <summary>
+    /// Ends an install whose files were replaced since. The game's own copies stay recoverable by hand, under a name
+    /// that the next install does not put back over the files that replaced Panel's.
+    /// </summary>
+    private static void SetOriginalsAside(string meta)
+    {
+        try
+        {
+            var backup = Path.Combine(meta, "backup");
+            var originals = Path.Combine(meta, "originals");
+            if (Directory.Exists(backup) && !IsLink(backup) && !Directory.Exists(originals))
+            {
+                Directory.Move(backup, originals);
+            }
+            foreach (var entry in Directory.GetFileSystemEntries(meta))
+            {
+                if (Directory.Exists(entry))
+                {
+                    if (!GameManifest.PathComparer.Equals(Path.GetFileName(entry), "originals"))
+                    {
+                        DeleteTree(entry);
+                    }
+                    continue;
+                }
+                Writable(entry);
+                File.Delete(entry);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static bool IsReframeworkName(string relative) => GameManifest.PathComparer.Equals(relative, ReframeworkConfig.FileName);

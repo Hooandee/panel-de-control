@@ -3406,6 +3406,13 @@ def test_a_game_with_an_upscaler_survives_a_damaged_steam_manifest(steam, fake_c
     assert (lookup[problem], lookup["found_install"]) == (1, 1)
     service.install(APPID, {"build": "fsr-test", "proxy": "winmm.dll"})
     assert (game / "bin/x64_dx12/winmm.dll").is_file()
+    manifest.unlink()
+    _running(proc, game)
+    with pytest.raises(UpscalerError, match="running"):
+        service.uninstall(APPID)
+    assert (game / "bin/x64_dx12/winmm.dll").is_file()
+    (proc / "4242/cmdline").unlink()
+    manifest.write_bytes(content)
 
     service.uninstall(APPID)
     assert not (game / "bin/x64_dx12/dxgi.dll").exists()

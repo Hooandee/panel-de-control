@@ -970,6 +970,14 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
     return analysis
 
 
+def install_root(target: Path) -> Path:
+    """The game folder an install sits in, for a game Steam no longer lists."""
+    for folder in (target, *target.parents):
+        if folder.parent.name == "common" and folder.parent.parent.name.lower() == "steamapps":
+            return folder
+    return target
+
+
 def running_under(root: Path, proc: str = "/proc") -> bool:
     """Whether any process command line points inside the game folder."""
     unix = root.as_posix().lower()

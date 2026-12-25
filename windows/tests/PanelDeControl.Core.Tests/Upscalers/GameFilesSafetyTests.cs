@@ -105,6 +105,12 @@ public sealed class GameFilesSafetyTests : IDisposable
         Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
         Assert.False(File.Exists(Path.Combine(_game, "b.dll")));
         Assert.Null(GameFiles.ReadManifest(_game));
+        Assert.Equal("game xess", File.ReadAllText(Path.Combine(_game, GameManifest.Folder, "originals", "libxess.dll")));
+
+        GameFiles.RecoverOrphan(_game, _ => false);
+
+        Assert.Equal("updated game xess", File.ReadAllText(Path.Combine(_game, "libxess.dll")));
+        Assert.False(Directory.Exists(Path.Combine(_game, GameManifest.Folder)));
     }
 
     [Fact]

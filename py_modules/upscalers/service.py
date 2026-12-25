@@ -1055,6 +1055,9 @@ class UpscalerService:
                     self.logger.info("Selector shortcuts not actionable: %s", dict(reasons))
         return result
 
+    def _in_use(self, installed: games.Installed | None, target: str) -> bool:
+        return games.running_under(installed.root if installed else games.install_root(Path(target)), self.proc)
+
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         entry = self.state["games"].get(appid) or {}
         counts = Counter() if lookup is None else lookup
@@ -3570,7 +3573,7 @@ class UpscalerService:
                         and all(key in ("fg", "optiscaler_release") or key in unchanged and value == unchanged[key]
                                 for key, value in choice.items()))
         if only_disable and not skyrim_fg_before:
-            if installed and games.running_under(installed.root, self.proc):
+            if self._in_use(installed, install["target"]):
                 raise UpscalerError("running")
             path = Path(install["target"]) / "OptiScaler.ini"
             try:
@@ -3610,7 +3613,7 @@ class UpscalerService:
             if requested_route == catalog.HELIXSR_FG_ROUTE and (
                     provider != requested_route or not helixsr_fg.ready(Path(install["target"]))):
                 raise UpscalerError("helixsr_fg_reinstall")
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, install["target"]):
             if skyrim_fg_after != skyrim_fg_before:
                 raise UpscalerError("running")
             result = self._configure_running(install, choice)
@@ -3757,7 +3760,7 @@ class UpscalerService:
         if isinstance(entry.get("install"), dict):
             raise UpscalerError("still_patched")
         installed = self._find(appid)
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, record["target"]):
             raise UpscalerError("running")
         target, backup = Path(record["target"]), Path(record["dir"])
         restored, skipped = [], []
@@ -3958,7 +3961,7 @@ class UpscalerService:
         if not isinstance(install, dict):
             raise UpscalerError("not_patched")
         installed = self._find(appid)
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, install["target"]):
             raise UpscalerError("running")
         self._update_job(phase="restore")
         if _is_helix(install) and installed is None:
