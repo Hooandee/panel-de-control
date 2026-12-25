@@ -10,6 +10,7 @@ import {
   hasArg,
   addArg,
   removeArg,
+  unreadableCause,
 } from "./compose";
 
 describe("parse", () => {
@@ -68,6 +69,18 @@ describe("parse", () => {
     'bash -c "one && two" %command%',
   ])("still refuses arguments the shell would act on: %s", (launch) => {
     expect(parse(launch).malformed).toBe(true);
+  });
+
+  it.each([
+    ['"/roms/open', "open_quote"],
+    ["%command%\n-x", "line_break"],
+    ["%command% %command%", "several_commands"],
+    ['sh -c "%command%"', "embedded_command"],
+    ["/roms/Ratchet & Clank.iso", "symbol_in_arguments"],
+    ["cd /x; %command%", "symbol_before_command"],
+    ["A=1 A=2 %command%", "repeated_variable"],
+  ])("names why %s cannot be edited", (launch, cause) => {
+    expect(unreadableCause(launch)).toBe(cause);
   });
 
   it("treats shell line breaks as malformed", () => {

@@ -1,6 +1,6 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
-import { parse, serialize } from "../launch/compose";
+import { parse, serialize, unreadableCause } from "../launch/compose";
 import { launchAfterJob, type LaunchChange } from "./model";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
@@ -74,9 +74,9 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   const { consent = analyticsConsent() } = options;
   let pending = false;
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
-  const finish = (ok: boolean, reason: string, restoredMissing = 0): ManagedLaunchResult => {
+  const finish = (ok: boolean, reason: string, restoredMissing = 0, cause?: string): ManagedLaunchResult => {
     if (ok && (options.restoring || options.rollbackGe)) reason = "restored";
-    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(restoredMissing ? { restoredMissing } : {}) }, ok, consent);
+    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(restoredMissing ? { restoredMissing } : {}), ...(cause ? { cause } : {}) }, ok, consent);
     return { ok, preserved, ...(pending ? { pending: true } : {}) };
   };
   if (writing.has(appid)) return finish(false, "busy");
@@ -94,7 +94,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
     const plan = owner === "eclipse" ? recipePlan(details.launch, options.recipe ?? null, receipt?.recipe)
       : transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
-    if (!plan) return finish(false, "ambiguous");
+    if (!plan) return finish(false, "ambiguous", 0, unreadableCause(details.launch));
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
       ? preserved.env.filter((name) => !GE_OVERLAP_KEYS.some((key) => key === name))

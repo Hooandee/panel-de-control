@@ -188,6 +188,9 @@ describe("managed launch receipt", () => {
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     state.launch = 'sh -c "%command%"';
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
+    expect(mako.recordUiEvent).toHaveBeenCalledWith(
+      "upscalers", "launch", expect.objectContaining({ reason: "ambiguous", cause: "embedded_command" }), false, null,
+    );
     vi.mocked(getUpscalerLaunchReceipt).mockRejectedValueOnce(new Error("private detail"));
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     expect(writeLaunchOptions).not.toHaveBeenCalled();
