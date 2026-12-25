@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.119.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.1...panel-de-control-v0.119.0) (2026-12-25)
+
+
+### Features
+
+* **themes:** hold several games frozen and keep frozen games from crashing ([#1974](https://github.com/Hooandee/panel-de-control/issues/1974)) ([999590e](https://github.com/Hooandee/panel-de-control/commit/999590e411e45f02d9a8fb83d60399a36ec42194))
+
 ## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
 
 ### Español
