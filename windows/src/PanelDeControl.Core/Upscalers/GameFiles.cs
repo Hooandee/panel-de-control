@@ -393,6 +393,14 @@ public static class GameFiles
         return kept;
     }
 
+    /// <summary>Whether Panel's folder belongs to an install or an interrupted one, not just to originals set aside.</summary>
+    public static bool HoldsInstall(string target)
+    {
+        var meta = Path.Combine(target, GameManifest.Folder);
+        return Exists(Path.Combine(meta, GameManifest.FileName)) || Exists(Path.Combine(meta, HelixMarker))
+            || Exists(Path.Combine(meta, "backup"));
+    }
+
     /// <summary>
     /// Ends an install whose files were replaced since. The game's own copies stay recoverable by hand, under a name
     /// that the next install does not put back over the files that replaced Panel's.
@@ -403,8 +411,13 @@ public static class GameFiles
         {
             var backup = Path.Combine(meta, "backup");
             var originals = Path.Combine(meta, "originals");
-            if (Directory.Exists(backup) && !IsLink(backup) && !Directory.Exists(originals))
+            if (Directory.Exists(backup) && !IsLink(backup))
             {
+                if (IsLink(originals))
+                {
+                    Directory.Delete(originals, false);
+                }
+                DeleteTree(originals);
                 Directory.Move(backup, originals);
             }
             foreach (var entry in Directory.GetFileSystemEntries(meta))

@@ -982,6 +982,8 @@ def running_under(root: Path, proc: str = "/proc") -> bool:
     """Whether any process command line points inside the game folder."""
     unix = root.as_posix().lower()
     wine = ("z:" + unix).replace("/", "\\")
+    # "common/Portal" is also how "common/Portal 2" starts.
+    inside = re.compile(f"(?:{re.escape(unix)}|{re.escape(wine)})(?=[/\\\\\"'\0]|$)")
     try:
         entries = os.listdir(proc)
     except OSError:
@@ -994,7 +996,7 @@ def running_under(root: Path, proc: str = "/proc") -> bool:
                 cmdline = handle.read(8192).decode("utf-8", "replace").lower()
         except OSError:
             continue
-        if unix in cmdline or wine in cmdline:
+        if inside.search(cmdline):
             return True
     return False
 

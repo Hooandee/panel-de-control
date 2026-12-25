@@ -79,6 +79,7 @@ export function useTdp(): TdpControl {
   const [presets, setPresets] = useState<PowerPresetState | null>(null);
   const [slider] = useState(sliderWrite);
   const commitTimerGpu = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitGpu = useRef<() => void>(() => {});
   const autoDrafts = useRef<AutoDrafts>({});
   const latestOwner = useRef<GamePowerOwnerState | undefined>(undefined);
   const ownershipRefreshEpoch = useRef(0);
@@ -260,7 +261,7 @@ export function useTdp(): TdpControl {
     }
     if (next !== scope && commitTimerGpu.current) {
       clearTimeout(commitTimerGpu.current);
-      commitTimerGpu.current = null;
+      commitGpu.current();
     }
     setView({ appid, scope: appid ? next : "global" });
   }, [appid, scope, tdp]);
@@ -315,6 +316,7 @@ export function useTdp(): TdpControl {
         commitTimerGpu.current = null;
         setGpuLevel(level, sc, target, context).then(refresh, refresh);
       };
+      commitGpu.current = commit;
       if (level === null) commit();
       else commitTimerGpu.current = setTimeout(commit, 200);
     },

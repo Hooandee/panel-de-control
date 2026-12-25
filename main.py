@@ -16208,7 +16208,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if rejected is not None:
             return rejected
         if (
-            context_appid is not _RPC_CONTEXT_UNSET
+            context_appid is not _RPC_CONTEXT_UNSET and scope != "global"
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
             return {"requested_w": watts, "applied_w": None, "ok": False,
@@ -16343,7 +16343,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     ) -> dict:
         self._init()
         if (
-            context_appid is not _RPC_CONTEXT_UNSET
+            context_appid is not _RPC_CONTEXT_UNSET and scope != "global"
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
             return {"requested_w": 0, "applied_w": None, "ok": False,

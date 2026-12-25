@@ -1152,6 +1152,20 @@ def test_stale_game_tdp_rpc_cannot_retarget_active_game(Plugin):
     assert p._tdp_profiles.has_game("game-a") is False
 
 
+def test_a_global_edit_outlives_the_game_it_was_made_in(Plugin):
+    p = Plugin()
+    p._init()
+    p._set_current_appid("game-b")
+
+    assert asyncio.run(p.set_tdp_watts(20, "global", None, "game-a"))["ok"] is True
+    asyncio.run(p.set_tdp_levels(3, 2, "global", None, "game-a"))
+
+    state = asyncio.run(p.get_tdp_state())
+    assert state["global_watts"] == 20
+    assert state["global_boost_mode"] == "custom"
+    assert p._current_appid == "game-b"
+
+
 def test_set_tdp_levels_noop_when_control_disabled(Plugin):
     p = Plugin()
     p._init()

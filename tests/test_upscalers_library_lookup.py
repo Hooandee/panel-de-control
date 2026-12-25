@@ -528,3 +528,18 @@ def test_report_says_why_a_library_is_offline_and_whether_it_hides_games(tmp_pat
         {"reason": "no_steamapps", "removable": False, "mounted": False, "games_listed": 0, "games_only_here": 0},
     ]
     assert "private" not in json.dumps(libraries)
+
+
+def test_a_game_is_not_running_because_its_name_starts_another(tmp_path):
+    common = tmp_path / "steamapps/common"
+    process = tmp_path / "proc/7"
+    process.mkdir(parents=True)
+    for command, running in (
+        (f"{common}/Portal 2/portal2.sh", False),
+        ("Z:" + f"{common}/Portal 2/portal2.exe".replace("/", "\\"), False),
+        (f"{common}/Portal/hl2.sh", True),
+        ("Z:" + f"{common}/Portal/hl2.exe".replace("/", "\\"), True),
+        (f"reaper\0{common}/Portal\0", True),
+    ):
+        (process / "cmdline").write_text(command)
+        assert games.running_under(common / "Portal", str(tmp_path / "proc")) is running, command

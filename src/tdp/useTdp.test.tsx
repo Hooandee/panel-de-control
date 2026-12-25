@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   setLowBatteryTdpHold: vi.fn(),
   setAutoTdp: vi.fn(),
   setAutoTdpConfig: vi.fn(),
+  setGpuLevel: vi.fn(async () => undefined),
   notifyLearningStatusChanged: vi.fn(),
 }));
 
@@ -58,6 +59,7 @@ vi.mock("../api", () => ({
   setTdpFirmwareMode: vi.fn(async () => TDP_STATE),
   setAutoTdp: mocks.setAutoTdp,
   setAutoTdpConfig: mocks.setAutoTdpConfig,
+  setGpuLevel: mocks.setGpuLevel,
   setSeenAutotdpNotice: vi.fn(async () => true),
   applyPowerPreset: vi.fn(async () => ({
     requested_w: 15,
@@ -318,6 +320,15 @@ describe("useTdp game context", () => {
     finish();
     await settle();
     expect(mocks.getTdpState).toHaveBeenCalledOnce();
+  });
+
+  it("sends a GPU edit before leaving its profile", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onGpuLevel(6));
+    act(() => result.current.onScope("game"));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    expect(mocks.setGpuLevel).toHaveBeenCalledExactlyOnceWith(6, "global", null, "100");
   });
 
   it("does not move the GPU slider back while its write waits", async () => {
