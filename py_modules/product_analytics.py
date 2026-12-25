@@ -343,6 +343,8 @@ class Analytics:
             self._refresh_at = received_at + (300 if snapshot else 15)
             if snapshot:
                 self._theme_properties = snapshot
+                # Nothing was known before the first look: the events waiting for it belong to these themes.
+                prior_themes = prior_themes or snapshot
         state = (self._session, {k: v for k, v in self._theme_properties.items() if k != "themes_observed_at"})
         if not batch and state != self._published:
             batch.append({

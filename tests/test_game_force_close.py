@@ -18,7 +18,7 @@ class FakeProc:
         self.ignores_kill = set()
         self.spawn_on_term = None
 
-    def add(self, pid, ppid, name, argv=None, uid=DECK, state="S", start=None):
+    def add(self, pid, ppid, name, argv=None, uid=DECK, state="S", start=None, environ=()):
         base = self.root / str(pid)
         base.mkdir()
         (base / "stat").write_text(
@@ -26,6 +26,7 @@ class FakeProc:
         )
         (base / "status").write_text(f"Name:\t{name}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
         (base / "cmdline").write_bytes(b"\0".join(part.encode() for part in (argv or [name])) + b"\0")
+        (base / "environ").write_bytes(b"\0".join(entry.encode() for entry in environ))
         return self
 
     def remove(self, pid):
@@ -76,6 +77,45 @@ def run(proc, appid, **kwargs):
 def test_finds_only_that_games_reaper_tree(proc):
     tree = game_tree(process_table(proc.root), 4049170, own_pid=60)
     assert [process.pid for process in tree] == [300, 310, 320, 330]
+
+
+@pytest.fixture
+def portal(tmp_path):
+    """Steam packaged as a Flatpak (ROG Ally): the reaper keeps a client and the portal runs the game."""
+    fake, tunic = FakeProc(tmp_path), ("SteamAppId=553420", "SteamGameId=553420")
+    fake.add(1, 0, "systemd", uid=0)
+    fake.add(1714, 1, "systemd")
+    fake.add(2198, 1714, "flatpak-portal")
+    fake.add(26612, 1714, "steam")
+    fake.add(29696, 26612, "steam-runtime-l", environ=tunic)
+    fake.add(29690, 26612, "gameoverlayui", environ=tunic)
+    fake.add(29700, 1714, "steam-runtime-s")
+    fake.add(29701, 29700, "reaper", ["reaper", "SteamLaunch", "AppId=553420", "--", "proton"], environ=tunic)
+    fake.add(29702, 29701, "steam-runtime-l", ["/run/pressure-vessel/bin/steam-runtime-launch-client", "--", "tunic"], environ=tunic)
+    fake.add(29825, 2198, "bwrap")
+    fake.add(29837, 29825, "pv-adverb", environ=tunic)
+    fake.add(29870, 29837, "wineserver", environ=tunic)
+    fake.add(29996, 29837, "Tunic.exe", environ=tunic)
+    fake.add(30100, 2198, "other.exe", environ=("SteamAppId=730",))
+    fake.add(30200, 2198, "org.gnome.Maps")
+    return fake
+
+
+def test_finds_a_game_the_portal_runs_outside_the_reapers_tree(portal):
+    tree = game_tree(process_table(portal.root), 553420, own_pid=60, proc_root=portal.root)
+    assert [process.pid for process in tree] == [29701, 29837, 29870, 29996]
+    assert game_tree(process_table(portal.root), 730, own_pid=60, proc_root=portal.root) == []
+
+
+def test_the_environment_only_counts_when_the_game_was_handed_over(proc):
+    proc.add(500, 1, "stray", environ=("SteamAppId=4049170",))
+    assert 500 not in [process.pid for process in game_tree(process_table(proc.root), 4049170, own_pid=60, proc_root=proc.root)]
+
+
+def test_the_runtimes_launcher_service_is_not_a_game_handed_over(proc):
+    proc.add(340, 310, "steam-runtime-l", ["steam-runtime-launcher-service", "--session"])
+    proc.add(500, 1, "stray", environ=("SteamAppId=4049170",))
+    assert 500 not in [process.pid for process in game_tree(process_table(proc.root), 4049170, own_pid=60, proc_root=proc.root)]
 
 
 def test_an_appid_in_the_games_own_arguments_does_not_match(proc):

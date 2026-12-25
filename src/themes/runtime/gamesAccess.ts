@@ -4,6 +4,9 @@
  * Steam, its web helper or gamescope). It never rejects; "unavailable" means Panel could not be asked.
  * `pause` freezes the running game while the theme's menus are over it (game_freeze.py): the theme renews it while
  * they are, and Panel thaws it `ms` after the last renewal (3 s at most), when the theme goes or with `resume`.
+ * `hold` keeps the given background games frozen so a theme can switch between them where each was left: call it again
+ * within the lease (10 s at most) with the ones still wanted, or with none to thaw them all. It answers what is frozen and the
+ * memory left, and is absent where Panel cannot do it; null means this device does not support it or Panel could not be asked.
  * `howLongToBeat` asks howlongtobeat.com through Panel (Steam's client cannot reach it): hours to finish the main
  * story, with extras and everything; null when the game is not there or the site cannot be reached.
  * `protonDb` asks protondb.com the same way: its tier for the game, null when nobody rated it or it is out of reach.
@@ -25,10 +28,18 @@ export interface ThemeExtensionGamesAccess {
   // False when no game runs or nothing could be frozen.
   pause(ms: number): Promise<boolean>;
   resume(): Promise<void>;
+  hold?(appids: readonly (number | string)[], ms: number): Promise<ThemeHeldGames | null>;
   howLongToBeat(appid: number | string, name: string): Promise<ThemeHowLongToBeat | null>;
   protonDb(appid: number | string): Promise<ThemeProtonDb | null>;
   upscalerBadge?(appid: number | string): ThemeUpscalerBadge | null;
   onUpscalerBadges?(listener: () => void): () => void;
+}
+
+export interface ThemeHeldGames {
+  // App ids frozen now, as decimal strings; a shortcut's 64-bit game id comes back as its app id (the upper half).
+  frozen: string[];
+  // MiB the system can still hand out, and its total; null when unknown.
+  memory: { available: number; total: number } | null;
 }
 
 export interface ThemeUpscalerBadge {
@@ -51,6 +62,7 @@ export interface ThemeGamesBackend {
   forceClose?(appid: string): Promise<unknown>;
   pause?(appid: string, ms: number): Promise<unknown>;
   resume?(): Promise<unknown>;
+  hold?(appids: string[], ms: number): Promise<unknown>;
   howLongToBeat?(appid: string, name: string): Promise<unknown>;
   protonDb?(appid: string): Promise<unknown>;
   upscalerBadge?(appid: string): unknown;
@@ -83,6 +95,19 @@ function hoursOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 && value < 100_000 ? value : null;
 }
 
+function heldGames(reply: unknown): ThemeHeldGames | null {
+  if (typeof reply !== "object" || reply === null) return null;
+  const { supported, frozen, memory } = reply as Record<string, unknown>;
+  if (supported !== true || !Array.isArray(frozen)) return null;
+  const { available, total } = (typeof memory === "object" && memory !== null ? memory : {}) as Record<string, unknown>;
+  const known = typeof available === "number" && Number.isFinite(available) && available >= 0
+    && typeof total === "number" && Number.isFinite(total) && total > 0;
+  return {
+    frozen: frozen.filter((id): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id)),
+    memory: known ? { available, total } : null,
+  };
+}
+
 const RESULTS = new Set<ThemeForceCloseResult>(["not_found", "terminated", "killed", "failed"]);
 
 export function createThemeGamesAccess(backend: ThemeGamesBackend): Readonly<ThemeExtensionGamesAccess> {
@@ -101,10 +126,23 @@ export function createThemeGamesAccess(backend: ThemeGamesBackend): Readonly<The
       }
     }
     : undefined;
+  const holdGames = backend.hold;
+  const hold = holdGames
+    ? async (appids: readonly (number | string)[], ms: number): Promise<ThemeHeldGames | null> => {
+      if (!Array.isArray(appids) || !Number.isFinite(ms) || (ms <= 0 && appids.length)) return null;
+      const ids = appids.map(decimalAppId).filter((id): id is string => id !== null);
+      try {
+        return heldGames(await holdGames.call(backend, ids, Math.max(1, Math.round(ms))));
+      } catch {
+        return null;
+      }
+    }
+    : undefined;
   const badge = backend.upscalerBadge;
   const subscribe = backend.subscribeUpscalerBadges;
   return Object.freeze({
     ...(forceClose ? { forceClose } : {}),
+    ...(hold ? { hold } : {}),
     ...(badge ? {
       upscalerBadge(appid: number | string): ThemeUpscalerBadge | null {
         const id = decimalAppId(appid);

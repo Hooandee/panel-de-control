@@ -117,4 +117,16 @@ describe("theme games upscaler badge", () => {
     expect(createThemeGamesAccess({ forceClose: vi.fn() }).upscalerBadge).toBeUndefined();
     expect(createThemeGamesAccess({ forceClose: vi.fn() }).onUpscalerBadges).toBeUndefined();
   });
+
+  it("holds background games only through a Panel that can, and reads its answer strictly", async () => {
+    const hold = vi.fn(async () => ({ supported: true, frozen: ["292030", 7], memory: { available: 6500, total: 15665 } }));
+    const games = createThemeGamesAccess({ hold });
+    expect(await games.hold!([292030, "x", -1], 8000)).toEqual({ frozen: ["292030"], memory: { available: 6500, total: 15665 } });
+    expect(hold).toHaveBeenCalledWith(["292030"], 8000);
+    expect(await createThemeGamesAccess({ hold: async () => ({ supported: false, frozen: [], memory: null }) }).hold!([1], 8000)).toBeNull();
+    expect(await createThemeGamesAccess({ hold: async () => { throw new Error("gone"); } }).hold!([1], 8000)).toBeNull();
+    expect(createThemeGamesAccess({}).hold).toBeUndefined();
+    await games.hold!([], 0);
+    expect(hold).toHaveBeenLastCalledWith([], 1);
+  });
 });

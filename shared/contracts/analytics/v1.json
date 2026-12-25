@@ -53,9 +53,30 @@
     "theme_uninstalled": "theme",
     "theme_uninstall_failed": "theme",
     "theme_option_changed": "theme",
-    "theme_option_failed": "theme"
+    "theme_option_failed": "theme",
+    "theme_area_used": "theme_area"
   },
   "values": {
+    "theme_area": [
+      "duo:home", "duo:library", "duo:search", "duo:dock_games", "duo:news", "duo:media",
+      "duo:controllers", "duo:profile", "duo:friends", "duo:chat", "duo:multitask", "duo:downloads",
+      "duo:power", "duo:quick_menu", "duo:dock_editor", "duo:dock_saved", "duo:cover_editor",
+      "duo:cover_saved", "duo:group_editor", "duo:group_saved", "duo:group_import",
+      "duo:friends_playing", "duo:friend_join", "duo:friend_invite", "duo:friend_write",
+      "duo:friend_page", "duo:friend_note", "duo:friend_favorite", "duo:friend_request", "duo:friend_game",
+      "duo:profile_activity", "duo:profile_requests", "duo:profile_add", "duo:profile_status",
+      "duo:profile_game", "duo:profile_settings", "duo:account_switch", "duo:desktop", "duo:remote_play",
+      "duo:quick_switch", "duo:showcase", "duo:lock_screen", "duo:keyboard", "duo:game_page",
+      "duo:game_plugin", "duo:game_achievements", "duo:game_controller", "duo:game_properties",
+      "duo:game_store", "duo:game_workshop", "duo:game_favorite", "duo:game_verify", "duo:game_hide",
+      "duo:game_uninstall", "duo:game_cloud", "duo:option_mode", "duo:option_qam_style",
+      "duo:option_qam_tabs", "duo:option_animations", "duo:option_ring", "duo:option_covers",
+      "duo:option_multiple_apps", "duo:option_friends_playing", "duo:option_sounds",
+      "duo:option_mute_game", "duo:option_pause_game", "duo:option_hide_uninstalled",
+      "duo:option_uninstalled_home", "duo:option_uninstalled_library", "duo:option_cover_marks",
+      "duo:option_friends_count", "duo:option_keyboard_controls", "duo:option_keyboard_backdrop",
+      "duo:option_library_shortcut", "duo:option_showcase", "duo:option_lock_screen"
+    ],
     "profile_field": ["device_profile"],
     "dialog": ["auto_tdp_notice", "power_presets", "game_profiles", "customize", "glossary",
       "fan_curve", "desktop_fan_curve", "eq_curve", "launch_editor", "upscaler_identity", "compare", "save_audio_profile"],

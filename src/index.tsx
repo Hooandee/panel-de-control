@@ -38,6 +38,7 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  holdThemeGames,
   getSteamClassMap,
   getThemeClassMapReload,
   getThemeHltb,
@@ -117,6 +118,7 @@ import { getThemesClient } from "./themes/useThemes";
 import { configureThemeExtensionRpcHost } from "./themes/themeExtensionClient";
 import { createThemeStorage } from "./themes/runtime/themeStorage";
 import { createThemeGamesAccess } from "./themes/runtime/gamesAccess";
+import { createThemeUsage } from "./themes/runtime/themeUsage";
 import { themeActionsChannel } from "./themes/runtime/themeActions";
 import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
@@ -377,7 +379,8 @@ export default definePlugin(() => {
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
-    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
+    usage: createThemeUsage(),
+    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, hold: holdThemeGames, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
     subscribeRefreshMoments: listener => subscribeThemeRefreshMoments(() => {
       layout.schedule();

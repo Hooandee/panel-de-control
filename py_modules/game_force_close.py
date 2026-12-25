@@ -2,7 +2,9 @@
 
 Steam starts every game under its `reaper` (`reaper SteamLaunch AppId=<id> -- ...`), which is a child
 subreaper: the game, Proton's wineserver and pressure-vessel stay inside its tree even when they double-fork.
-Only that tree is signalled, SIGTERM first and SIGKILL after a short grace; Steam, its web helper, gamescope,
+A Steam packaged as a Flatpak hands the game over to the system's portal instead, outside that tree: there the
+game is known by the app id Steam leaves in its environment.
+Only those processes are signalled, SIGTERM first and SIGKILL after a short grace; Steam, its web helper, gamescope,
 root-owned processes and Panel's own ancestry are never touched, wherever they appear.
 """
 
@@ -11,14 +13,17 @@ import signal
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 TERM_GRACE_S = 3.0
 KILL_GRACE_S = 2.0
 POLL_S = 0.1
 MAX_APPID = 0xFFFFFFFF
 
+# `steam-runtime-launch-client`, as the kernel cuts it.
+LAUNCH_CLIENT = "steam-runtime-l"
 PROTECTED_NAMES = frozenset({
-    "steam", "steamwebhelper", "steam-runtime-l", "gamescope", "gamescope-wl", "gamescopereaper",
+    "steam", "steamwebhelper", LAUNCH_CLIENT, "gamescope", "gamescope-wl", "gamescopereaper",
     "systemd", "plugin_loader", "pluginloader", "plasmashell", "kwin_wayland", "kwin_x11",
 })
 
@@ -144,10 +149,60 @@ def _subtree(
     )
 
 
-def game_tree(table: dict[int, Process], appid: int, own_pid: int | None = None) -> list[Process]:
-    """The reaper(s) for this app id and every descendant, minus anything protected."""
+def _environment_appids(proc_root: Path, pid: int) -> set[int | None]:
+    try:
+        entries = (proc_root / str(pid) / "environ").read_bytes()[: 256 * 1024].split(b"\0")
+    except OSError:
+        return set()
+    return {
+        normalize_appid(value.decode("ascii", "replace"))
+        for name, _, value in (entry.partition(b"=") for entry in entries)
+        if name in (b"SteamAppId", b"SteamGameId")
+    }
+
+
+def _is_launch_client(process: Process) -> bool:
+    # The cut name is shared with the runtime's launcher service, which stays beside games run the usual way.
+    return process.name == LAUNCH_CLIENT and bool(process.argv) \
+        and os.path.basename(process.argv[0]) == "steam-runtime-launch-client"
+
+
+def _handed_over(
+    table: dict[int, Process], reapers: list[Process], appid: int, proc_root: str | os.PathLike[str],
+) -> list[Process]:
+    """The game's processes when its reaper only keeps the client that asked another service to run it."""
+    def ancestors(process: Process) -> Iterator[Process]:
+        seen = {process.pid}
+        while (parent := table.get(process.ppid)) is not None and parent.pid not in seen:
+            seen.add(parent.pid)
+            yield parent
+            process = parent
+
+    kept = {process.pid for process in reapers}
+    if not any(
+        _is_launch_client(process) and any(parent.pid in kept for parent in ancestors(process))
+        for process in table.values()
+    ):
+        return []
+    owners = {process.uid for process in reapers}
+    root = Path(proc_root)
+    return [
+        process for process in table.values()
+        if process.uid in owners and process.pid not in kept
+        and appid in _environment_appids(root, process.pid)
+        and not any(parent.name == "steam" for parent in ancestors(process))
+    ]
+
+
+def game_tree(
+    table: dict[int, Process], appid: int, own_pid: int | None = None, proc_root: str | os.PathLike[str] = "/proc",
+) -> list[Process]:
+    """The reaper(s) for this app id and every descendant, wherever the game runs, minus anything protected."""
     roots = [process for process in table.values() if is_reaper_for(process, appid) and process.uid != 0]
-    return _subtree(table, roots, {root.uid for root in roots}, own_pid) if roots else []
+    if not roots:
+        return []
+    return _subtree(
+        table, roots + _handed_over(table, roots, appid, proc_root), {root.uid for root in roots}, own_pid)
 
 
 def _alive(proc_root: Path, process: Process) -> bool:
@@ -173,7 +228,7 @@ def force_close(
     root = Path(proc_root)
 
     def find() -> list[Process]:
-        return game_tree(process_table(root), number, own_pid)
+        return game_tree(process_table(root), number, own_pid, root)
 
     def signal_all(processes: list[Process], signum: int) -> None:
         for process in processes:

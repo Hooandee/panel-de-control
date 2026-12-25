@@ -1657,6 +1657,7 @@ export const getUpscalersJob = callable<[], UpscalerJob | null>("get_upscalers_j
 export const cancelUpscalersJob = callable<[], UpscalerJob | null>("cancel_upscalers_job");
 // A theme's menus over the running game freeze it meanwhile (py_modules/game_freeze.py).
 export const pauseThemeGame = callable<[appid: string, ms: number], boolean>("pause_theme_game");
+export const holdThemeGames = callable<[appids: string[], ms: number], unknown>("hold_theme_games");
 export const resumeThemeGame = callable<[], void>("resume_theme_game");
 export const getThemeHltb = callable<[appid: string, name: string], unknown>("get_theme_hltb");
 export const getThemeProtonDb = callable<[appid: string], unknown>("get_theme_protondb");

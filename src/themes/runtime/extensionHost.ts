@@ -10,6 +10,7 @@ import type { ThemeExtensionLibraryAccess } from "./libraryAccess";
 import type { ThemeExtensionNavigationAccess } from "./navigationAccess";
 import type { ThemeExtensionStorageAccess, ThemeStorageProvider } from "./themeStorage";
 import type { ThemeExtensionGamesAccess } from "./gamesAccess";
+import type { ThemeUsageAccess, ThemeUsageProvider } from "./themeUsage";
 import type { ThemeActionsAccess, ThemeActionsProvider } from "./themeActions";
 import { SECTION_ON, sectionKeyOf } from "../sectionOwnership";
 import { ThemeOptionsChannel, type ThemeOptionsAccess, type ThemeOptionsWriter } from "./themeOptions";
@@ -137,6 +138,8 @@ export interface ThemeExtensionMountContextV1 {
   groups?: Readonly<ThemeGroupsAccess>;
   /** Game controls Steam lacks (force close); absent where Panel cannot offer them, e.g. Windows. */
   games?: Readonly<ThemeExtensionGamesAccess>;
+  /** Counts which parts of the theme are used (usage analytics); absent where Panel does not offer it (Windows). */
+  usage?: Readonly<ThemeUsageAccess>;
   /** The theme's own `actions` (panel-theme.json), pressed in its Panel settings; absent where Panel does not offer them. */
   actions?: Readonly<ThemeActionsAccess>;
   /** This theme's own CSS Loader options, live and writable; absent where Panel cannot write them (Windows). */
@@ -159,6 +162,8 @@ export interface ThemeExtensionMountContextV2 {
   groups?: Readonly<ThemeGroupsAccess>;
   /** Game controls Steam lacks (force close); absent where Panel cannot offer them, e.g. Windows. */
   games?: Readonly<ThemeExtensionGamesAccess>;
+  /** Counts which parts of the theme are used (usage analytics); absent where Panel does not offer it (Windows). */
+  usage?: Readonly<ThemeUsageAccess>;
   /** The theme's own `actions` (panel-theme.json), pressed in its Panel settings; absent where Panel does not offer them. */
   actions?: Readonly<ThemeActionsAccess>;
   /** This theme's own CSS Loader options, live and writable; absent where Panel cannot write them (Windows). */
@@ -212,6 +217,7 @@ interface ThemeExtensionRuntimeHostOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  usage?: ThemeUsageProvider;
   device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
@@ -347,6 +353,10 @@ class MountScope {
 
   constructor(private readonly log: (code: ExtensionLogCode) => void) {}
 
+  get ended(): boolean {
+    return this.closed;
+  }
+
   track(release: () => void): () => void {
     if (typeof release !== "function") return () => {};
     if (this.closed) {
@@ -426,15 +436,26 @@ function scopedDevice(device: Readonly<ThemeExtensionDeviceAccess>, scope: Mount
 function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountScope): Readonly<ThemeExtensionGamesAccess> {
   let release: (() => void) | null = null;
   const forceClose = games.forceClose;
+  let releaseHeld: (() => void) | null = null;
+  const hold = games.hold;
   const upscalerBadge = games.upscalerBadge;
   const onBadges = games.onUpscalerBadges;
   return Object.freeze({
     ...(forceClose ? { forceClose: (appid: number | string) => forceClose.call(games, appid) } : {}),
-    pause: (ms: number) => {
+    pause: async (ms: number) => {
+      if (scope.ended) return false;
       release ??= scope.track(() => { void games.resume(); });
       return games.pause(ms);
     },
     resume: () => games.resume(),
+    ...(hold ? {
+      hold: async (appids: readonly (number | string)[], ms: number) => {
+        // A renewal still on its way when the theme goes must not freeze anything again.
+        if (scope.ended) return null;
+        releaseHeld ??= scope.track(() => { void hold.call(games, [], 1); });
+        return hold.call(games, appids, ms);
+      },
+    } : {}),
     howLongToBeat: (appid: number | string, name: string) => games.howLongToBeat(appid, name),
     protonDb: (appid: number | string) => games.protonDb(appid),
     ...(upscalerBadge ? { upscalerBadge: (appid: number | string) => upscalerBadge.call(games, appid) } : {}),
@@ -573,6 +594,7 @@ export class ThemeExtensionRuntimeHost {
   private readonly ambient: AmbientChannelProvider | undefined;
   private readonly storage: ThemeStorageProvider | undefined;
   private readonly games: Readonly<ThemeExtensionGamesAccess> | undefined;
+  private readonly usage: ThemeUsageProvider | undefined;
   private readonly device: Readonly<ThemeExtensionDeviceAccess> | undefined;
   private readonly groups: Readonly<ThemeGroupsAccess> | undefined;
   private readonly actions: ThemeActionsProvider | undefined;
@@ -604,6 +626,7 @@ export class ThemeExtensionRuntimeHost {
     ambient,
     storage,
     games,
+    usage,
     device,
     groups,
     actions,
@@ -614,6 +637,7 @@ export class ThemeExtensionRuntimeHost {
     this.actions = actions;
     this.storage = storage;
     this.games = games;
+    this.usage = usage;
     this.device = device;
     this.groups = groups;
     this.artwork = artwork;
@@ -922,6 +946,7 @@ export class ThemeExtensionRuntimeHost {
         ...(this.storage ? { storage: this.storage.forTheme(selection.descriptor.catalogId) } : {}),
         ...(this.device ? { device: scopedDevice(this.device, scope) } : {}),
         ...(this.games ? { games: scopedGames(this.games, scope) } : {}),
+        ...(this.usage ? { usage: this.usage.forTheme(selection.descriptor.catalogId) } : {}),
         ...(this.groups ? { groups: scopedGroups(this.groups, scope) } : {}),
         ...(this.actions ? { actions: scopedActions(this.actions, selection.descriptor.catalogId, scope) } : {}),
         ...(artwork ? { artwork: scopedArtwork(artwork, scope) } : {}),
