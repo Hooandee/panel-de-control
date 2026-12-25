@@ -99,8 +99,11 @@ public sealed class GameFilesSafetyTests : IDisposable
         File.SetAttributes(Path.Combine(_game, "libxess.dll"), FileAttributes.Normal);
         File.WriteAllText(Path.Combine(_game, "libxess.dll"), "updated game xess");
 
+        Assert.True(GameFiles.HoldsInstall(_game));
+
         Assert.Equal(new[] { "libxess.dll" }, GameFiles.Remove(_game, true));
 
+        Assert.False(GameFiles.HoldsInstall(_game));
         Assert.Equal("updated game xess", File.ReadAllText(Path.Combine(_game, "libxess.dll")));
         Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
         Assert.False(File.Exists(Path.Combine(_game, "b.dll")));
