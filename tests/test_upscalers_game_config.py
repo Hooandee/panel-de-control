@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
@@ -54,6 +55,29 @@ def test_install_switches_red_dead_to_directx12_and_uninstall_puts_vulkan_back(r
     assert (fsr_record['state'], fsr_record['before']) == ('set', '0')
     service.uninstall(APPID)
     assert path.read_bytes() == original
+
+
+def test_the_report_says_what_the_game_file_holds_now(rdr2_steam, fake_catalog, proc):
+    path = _prefix_settings(rdr2_steam, SYSTEM_XML.read_bytes())
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />'))
+    reports = path.parents[4] / "AppData/Local/Rockstar Games/Red Dead Redemption 2/CrashLogs/reports"
+    reports.mkdir(parents=True)
+    (reports / "89e1cd80.dmp").write_bytes(b"account token")
+    os.utime(reports / "89e1cd80.dmp", (time.time() - 60, time.time() - 60))
+    old = reports / "old.dmp"
+    old.write_bytes(b"")
+    os.utime(old, (0, 0))
+
+    report = service.diagnose(APPID)
+    assert [(entry["tag"], entry["value"]) for entry in report["game_config_now"]] == [("API", "kSettingAPI_DX12"), ("fsr2Index", "0")]
+    assert report["game_config_now"][0]["modified"] == path.stat().st_mtime
+    assert report["rockstar_crash"] == {"at": round((reports / "89e1cd80.dmp").stat().st_mtime), "recent": 1}
+    assert report["running"] is False
+    assert "account token" not in json.dumps(report)
+    path.unlink()
+    assert [entry["value"] for entry in service.diagnose(APPID)["game_config_now"]] == [None, None]
 
 
 def test_a_setting_the_user_changed_since_stays_theirs(rdr2_steam, fake_catalog, proc):

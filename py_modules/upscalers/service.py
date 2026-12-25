@@ -4723,7 +4723,12 @@ class UpscalerService:
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
                 if appid in ("1174180", "12210"):
                     progress["reading_step"] = "rockstar_launcher"
-                    report["rockstar_launcher"] = diagnostics.rockstar_launcher(games.prefix_user(self.home, installed))
+                    user = games.prefix_user(self.home, installed)
+                    report["rockstar_launcher"] = diagnostics.rockstar_launcher(user)
+                    report["rockstar_crash"] = diagnostics.rockstar_crash(user) if appid == "1174180" else None
+                    report["running"] = games.running_under(installed.root, self.proc)
+                if recipe and recipe.game_config:
+                    report["game_config_now"] = game_config.current(games.prefix_user(self.home, installed), recipe.game_config)
                 progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
         progress["reading_step"] = "recipe"
