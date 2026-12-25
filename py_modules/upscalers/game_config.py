@@ -108,6 +108,20 @@ def matches(user: Path | None, entries) -> bool:
     return True
 
 
+def current(user: Path | None, entries) -> list[dict]:
+    """What the game's own file says now: games rewrite it, so the install receipt cannot answer that."""
+    found = []
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        path = _setting_path(user, entry.file, entry.element)
+        value = _value(_read(path) if path else None, entry.element, entry.attribute)
+        try:
+            modified = path.stat().st_mtime if value is not None else None
+        except OSError:
+            modified = None
+        found.append({"tag": entry.element, "value": value[:40] if value is not None else None, "modified": modified})
+    return found
+
+
 def apply(user: Path | None, entries) -> list[dict]:
     records = []
     for entry in (ConfigEntry(*raw) for raw in entries):

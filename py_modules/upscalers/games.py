@@ -1,5 +1,6 @@
 """Where an installed game lives, which executable creates its device and what it ships."""
 
+import errno
 import json
 import logging
 import os
@@ -231,6 +232,41 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
         yield path, "steam"
 
 
+def _offline_libraries(home: str) -> list[dict]:
+    """Why each indexed library is out of reach and how many of the games Steam lists there are nowhere else. No paths."""
+    offline, seen = [], set()
+    available = library_paths(home)
+    for root in steam_roots(home):
+        try:
+            folders = vdf.parse_text(_regular_bytes(root / "steamapps/libraryfolders.vdf", vdf.MAX_BYTES)).get("libraryfolders")
+        except (OSError, ValueError):
+            continue
+        for key, entry in (folders.items() if isinstance(folders, dict) else ()):
+            path = _library_path(entry.get("path")) if key.isdecimal() and isinstance(entry, dict) else None
+            if path is None or (real := _real(path)) in seen or real in available:
+                continue
+            seen.add(real)
+            try:
+                os.stat(real)
+                reason = "no_steamapps"
+            except FileNotFoundError:
+                reason = "missing"
+            except OSError as error:
+                reason = errno.errorcode.get(error.errno, "unreadable")
+            apps = entry.get("apps")
+            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else []
+            offline.append({
+                "reason": reason,
+                "removable": path.is_relative_to("/run/media"),
+                "mounted": any(parent != Path("/") and os.path.ismount(parent) for parent in (real, *real.parents)
+                               if str(parent).startswith(MOUNT_ROOTS)),
+                "games_listed": len(listed),
+                "games_only_here": sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
+                                               for library in available) for appid in listed),
+            })
+    return offline[:8]
+
+
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
     seen = set()
     missing = set()
@@ -267,7 +303,8 @@ def prefix_user(home: str, installed: Installed) -> Path | None:
 def library_summary(home: str) -> dict:
     counts = Counter()
     sources = dict(_available_libraries(home, counts))
-    return {**counts, "sources": dict(Counter(sources.values()))}
+    offline = _offline_libraries(home) if counts["unavailable_library"] else []
+    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline} if offline else {})}
 
 
 def update_state(flags: int | None) -> str | None:

@@ -1009,6 +1009,27 @@ def rockstar_launcher(user: Path | None) -> dict | None:
     return {"stage": "unknown", "modified": stat.st_mtime}
 
 
+def rockstar_crash(user: Path | None) -> dict | None:
+    """When the game last crashed and how often. The dump itself holds process memory and is never read."""
+    if user is None:
+        return None
+    reports = user / "AppData/Local/Rockstar Games/Red Dead Redemption 2/CrashLogs/reports"
+    stamps = []
+    try:
+        if not reports.resolve().is_relative_to(user.resolve()):
+            return None
+    except (OSError, RuntimeError):
+        return None
+    for dump in _entries(reports, 256):
+        try:
+            if dump.suffix == ".dmp" and not dump.is_symlink():
+                stamps.append(dump.stat().st_mtime)
+        except OSError:
+            continue
+    recent = [stamp for stamp in stamps if time.time() - stamp <= _CRASH_MAX_AGE_S]
+    return {"at": round(max(recent)), "recent": len(recent)} if recent else None
+
+
 def game_crash(home: str, appid: str) -> dict | None:
     """The newest crash Unreal recorded in the game's prefix: when, its message and the modules on top of the stack.
 

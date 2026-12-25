@@ -1,11 +1,12 @@
+import logging
 import json
 from pathlib import Path
 from types import SimpleNamespace
-
+import logging
 import pytest
 
 from test_upscalers import steam as steam, fake_catalog as fake_catalog, dll_catalog as dll_catalog, proc as proc, _service, APPID
-from upscalers import auto_recipes, prefix_dependencies, recipes
+from upscalers import auto_recipes, catalog, latest, prefix_dependencies, recipes
 from upscalers.assets import AssetError
 from upscalers.service import UpscalerError
 
@@ -533,3 +534,115 @@ def test_horizon_repairs_only_the_asset_with_a_missing_recipe_member(horizon_unl
     assert service.install(appid, {'build': 'fsr-test'})['overrides'] == ['dxgi=n,b', 'winmm=n,b']
     assert repairs == [(asset.id, {'winmm.dll'})]
     assert len(fetches) == 1
+
+
+# Files luma-ue asks for that Luma latest-897 no longer ships (PDC-FGHU, #1949).
+LUMA_UE_GONE = {
+    'Luma/Unreal Engine/Ashen_DepthDesaturation_0x5D8168DF.ps_5_0.hlsl',
+    'Luma/Unreal Engine/Ashen_PostProcess_0x0E11A2AB.ps_5_0.hlsl',
+    'Luma/Unreal Engine/TheAscent_HUD_0x67F5B2A7.ps_5_0.hlsl',
+    'Luma/Unreal Engine/TheAscent_Overlay_0x9F7FC5A3.ps_5_0.hlsl',
+    'Luma/Unreal Engine/TheAscent_SwapchainCopy_0xCB51E127.ps_5_0.hlsl',
+    'Luma/Unreal Engine/includes/Common.hlsl',
+    'Luma/Unreal Engine/includes/GameCBuffers.hlsl',
+    'Luma/Unreal Engine/includes/Settings.hlsl',
+}
+
+
+@pytest.fixture
+def terminator(steam, fake_catalog, proc, monkeypatch):
+    """Terminator: Resistance with Luma latest-897 resolved as the newest release, as in PDC-FGHU."""
+    import hashlib
+    import zipfile
+    from dataclasses import replace
+    from upscalers import recipe_catalog
+
+    appid = '954740'
+    service = _service(steam, fake_catalog, proc)
+    installed = replace(service._find(APPID), appid=appid, name='Terminator: Resistance', build_id='7881686')
+    monkeypatch.setattr(service, '_find', lambda *args: installed)
+    monkeypatch.setattr(recipe_catalog.host_platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(recipe_catalog.host_platform, 'machine', lambda: 'x86_64')
+    exe = installed.root / 'Terminator/Binaries/Win64/Terminator-Win64-Shipping.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'MZ' + b'\0' * 4096)
+    monkeypatch.setattr(prefix_dependencies, 'prepare', lambda *args, **kwargs: {'state': 'prepared'})
+    for name in ('publish', 'rollback', 'finish'):
+        monkeypatch.setattr(prefix_dependencies, name, lambda *args: None)
+
+    selected = recipe_catalog.bundled().match(appid, 'optiscaler', game_build='7881686')
+    pinned, = auto_recipes.assets(selected)
+    monkeypatch.setitem(latest.TRACKS, pinned.id, catalog.Track('Filoppi/Luma-Framework', r'Luma-Unreal_Engine\.zip', False))
+    luma, = (item for item in auto_recipes.dependencies(selected) if item.kind == 'game_files')
+    members = set(luma.files.values())
+    assert LUMA_UE_GONE <= members
+
+    archive = exe.parents[4] / 'newest.zip'
+    with zipfile.ZipFile(archive, 'w') as out:
+        for member in members - LUMA_UE_GONE:
+            out.writestr(member, b'newest')
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    newest = replace(pinned, sha256=digest, size=archive.stat().st_size)
+    service.cache.file(newest).parent.mkdir(parents=True)
+    archive.rename(service.cache.file(newest))
+    resolve = service.latest.resolve
+    monkeypatch.setattr(service.latest, 'resolve', lambda asset: newest if asset.id == pinned.id else resolve(asset))
+
+    def seed_pinned(files):
+        root = service.cache.unpacked(pinned)
+        for member in files:
+            (root / member).parent.mkdir(parents=True, exist_ok=True)
+            (root / member).write_bytes(b'pinned')
+        (root / '.complete').write_text(pinned.sha256)
+
+    return service, appid, exe.parent, pinned, members, seed_pinned
+
+
+def test_a_newer_luma_without_the_recipe_files_installs_the_catalog_release(terminator, caplog):
+    service, appid, target, pinned, members, seed_pinned = terminator
+    seed_pinned(members)
+    service.logger = logging.getLogger('upscalers')
+    with caplog.at_level(logging.INFO):
+        service.begin_scaler_transition(appid)
+        service.install(appid, {'build': 'fsr-test'})
+    assert (target / 'Luma/Unreal Engine/includes/Common.hlsl').read_bytes() == b'pinned'
+    assert (target / 'Luma-Unreal Engine.addon').read_bytes() == b'pinned'
+    component = next(item for item in service.state['games'][appid]['install']['components'] if item['id'] == pinned.id)
+    assert component == {'id': pinned.id, 'sha256': pinned.sha256, 'source': 'pinned', 'fallback': 'layout'}
+    assert 'missing=8' in caplog.text and 'result=recipe_files_invalid next=catalog_release' in caplog.text
+
+
+def test_the_catalog_release_is_repaired_when_its_own_cache_lost_a_file(terminator, monkeypatch):
+    service, appid, target, pinned, members, seed_pinned = terminator
+    lost = 'Luma/Unreal Engine/includes/Common.hlsl'
+    seed_pinned(members - {lost})
+    repair = service.cache.repair_missing_members
+
+    def repair_pinned(asset, wanted, cancelled):
+        if asset.sha256 != pinned.sha256:
+            return repair(asset, wanted, cancelled)
+        assert wanted == {lost}
+        seed_pinned(wanted)
+
+    monkeypatch.setattr(service.cache, 'repair_missing_members', repair_pinned)
+    service.begin_scaler_transition(appid)
+    service.install(appid, {'build': 'fsr-test'})
+    assert (target / lost).read_bytes() == b'pinned'
+
+
+def test_a_catalog_release_without_the_recipe_files_is_not_reported_as_an_unpack_failure(terminator, monkeypatch):
+    service, appid, target, pinned, members, seed_pinned = terminator
+    seed_pinned(members - LUMA_UE_GONE)
+    monkeypatch.setattr(service.cache, '_download', lambda *args: None)
+    unpack = service.cache._unpack
+
+    def unpack_pinned(asset, destination=None):
+        if asset.sha256 != pinned.sha256:
+            return unpack(asset, destination)
+        destination.mkdir()
+
+    monkeypatch.setattr(service.cache, '_unpack', unpack_pinned)
+    service.begin_scaler_transition(appid)
+    with pytest.raises((UpscalerError, AssetError), match='recipe_files_invalid'):
+        service.install(appid, {'build': 'fsr-test'})
+    assert [path.name for path in target.iterdir()] == ['Terminator-Win64-Shipping.exe']
