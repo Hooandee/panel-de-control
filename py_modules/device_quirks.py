@@ -119,6 +119,7 @@ def legion_go_s_83l3_firmware_attr_quirks(device, root: str = "/") -> dict:
         "named_profile_owns_rails": True,
         "rearm_custom_on_ignored_writes": True,
         "firmware_fallback_rails": {"pl1": 30, "pl2": 15, "pl3": 20},
+        "low_battery_pins_rails": True,
     }
 
 

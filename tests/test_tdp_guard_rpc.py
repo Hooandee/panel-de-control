@@ -2556,6 +2556,67 @@ def test_low_battery_lock_keeps_the_choice_and_names_the_device_limit(plugin, mo
     assert plugin._tdp_state(plugin._tdp_observation)["supported"] is False
 
 
+@pytest.mark.parametrize("on_ac", [False, True])
+def test_go_s_83l3_names_the_low_battery_limit_and_retakes_tdp(plugin, monkeypatch, tmp_path, on_ac):
+    # Report traces, 83L3: 8 W confirmed at 22 %; from 20 % down every write reads back
+    # 30/15/20 and the firmware accepts them again at 21 %.
+    from test_tdp_factory import _mk_legion_firmware, _set_fw_current
+
+    from device_quirks import legion_go_s_83l3_firmware_attr_quirks
+    from tdp.firmware_attr import FirmwareAttrBackend
+
+    main_module = sys.modules["main"]
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    monkeypatch.setattr("tdp.firmware_attr.time.monotonic", lambda: clock["now"])
+    monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": on_ac)
+    battery = {"present": True, "percent": 20, "status": "Discharging"}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    root = str(tmp_path / "root")
+    _mk_legion_firmware(root, "83L3", "custom", current=(8, 8, 8))
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "legion_go_s")
+    backend = FirmwareAttrBackend(
+        "lenovo-wmi-other",
+        TdpLimits(min_w=5, default_w=15, max_w=30, max_ac_w=33),
+        root=root,
+        profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "firmware.lock"),
+        **legion_go_s_83l3_firmware_attr_quirks(device, root),
+    )
+    write = backend._write
+
+    def pinned_write(path, value):
+        ok = write(path, value)
+        if battery["percent"] <= 20:
+            for attr, watts in zip(("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"), (30, 15, 20)):
+                _set_fw_current(root, attr, watts)
+        return ok
+
+    backend._write = pinned_write
+    plugin._tdp_backend = backend
+    plugin._tdp_profiles.set_levels("global", 10, 10, 10)
+
+    def run_for(seconds):
+        end = clock["now"] + seconds
+        while clock["now"] < end:
+            clock["now"] += 1.0
+            if backend.safety_locked:
+                plugin._recover_tdp_runtime_transaction()
+            plugin._tdp_guard_tick(now=clock["now"])
+
+    run_for(1200)
+    held = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert held["applied"] == {"pl1": 30, "pl2": 15, "pl3": 20}
+    assert held["low_battery_limited"] is True
+
+    battery["percent"] = 21
+    run_for(65)
+
+    assert backend.read_applied() == 10
+    freed = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert freed["low_battery_limited"] is False
+
+
 class HiddenLimitBackend(FakeBackend):
     """Readback echoes the last write while the firmware may run its own
     maximum limits underneath, as the Ally X RC72LA does."""
