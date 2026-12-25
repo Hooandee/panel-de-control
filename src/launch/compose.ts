@@ -81,8 +81,12 @@ function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
 // Shell operators / expansions our simple model can't safely rewrite around.
 const SHELL_OPS_RE = /[;&|`<>$]|\$\(/;
 
-function hasShellOperators(tokens: string[]): boolean {
-  return tokens.some((token) => {
+/** Quoted text the shell passes on untouched, such as the `&` in "Ratchet & Clank.iso". */
+const QUOTED_LITERAL_RE = /'[^'\\]*'|"(?:[^"`$\\]|\\.)*"/g;
+
+function hasShellOperators(tokens: string[], argsFrom: number): boolean {
+  return tokens.some((token, index) => {
+    if (index >= argsFrom) return SHELL_OPS_RE.test(token.replace(QUOTED_LITERAL_RE, ""));
     const wine = /^WINEDLLOVERRIDES=(["'])[a-zA-Z0-9_.*=,;\s-]*\1$/.test(token);
     return SHELL_OPS_RE.test(wine ? token.replace(/;/g, "") : token);
   });
@@ -114,7 +118,7 @@ export function parse(str: string, appid?: string): Parsed {
   // Read-only (never mutate) when the string is beyond our simple 3-zone model:
   // dangling quote/escape, shell operators, more than one %command%, or a %command%
   // that isn't a standalone token (e.g. embedded in a quoted `sh -c "…%command%"`).
-  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
+  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens, checkedTokens.indexOf(COMMAND) + 1) || cmdCount > 1 || rawCmdCount !== cmdCount) {
     return { ...empty, malformed: true };
   }
 

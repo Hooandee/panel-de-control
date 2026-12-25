@@ -49,6 +49,27 @@ describe("parse", () => {
     expect(p.malformed).toBe(true);
   });
 
+  it.each([
+    '"/roms/ps3/Ratchet & Clank.iso"',
+    "-g '/roms/ps2/Tom & Jerry; War.iso'",
+    '%command% -L "Z:\\roms\\Rock & Roll (USA) <v2>.iso"',
+  ])("adds a wrapper around arguments whose quotes hold a shell symbol: %s", (launch) => {
+    const args = launch.replace("%command% ", "");
+    expect(serialize(addWrapper(parse(launch), "mako-run"))).toBe(`mako-run %command% ${args}`);
+  });
+
+  it.each([
+    "/roms/Ratchet & Clank.iso",
+    '"/roms/$(id).iso"',
+    '"/roms/`id`.iso"',
+    '"/roms/$HOME.iso"',
+    '"/roms/a.iso" && rm x',
+    '"/roms/a"&"b.iso"',
+    'bash -c "one && two" %command%',
+  ])("still refuses arguments the shell would act on: %s", (launch) => {
+    expect(parse(launch).malformed).toBe(true);
+  });
+
   it("treats shell line breaks as malformed", () => {
     expect(parse("echo prep\n%command%").malformed).toBe(true);
     expect(parse("%command%\r--second-command").malformed).toBe(true);
