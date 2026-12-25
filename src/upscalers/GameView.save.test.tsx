@@ -64,7 +64,7 @@ vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
   return { Row: Box, Note: Box, Label: Box, ListCard: Box, Notice: Box, Skeleton: () => null, Spinner: () => null,
     Fold: () => null,
-    ListRow: ({ label, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
+    ListRow: ({ label, caption, onPress }: any) => state.advancedRows ? <div><button onClick={onPress}>{label}</button><span>{caption}</span></div> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
     ActionButton: ({ label, onPress, disabled }: any) => <button disabled={disabled} onClick={onPress}>{label}</button> };
 });
 vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingChoice, onSpatial }: any) => <>
@@ -161,7 +161,10 @@ it("hands the render size back to the game's own preset", async () => {
   try {
     await act(async () => { render(<GameView {...props} />); });
     await act(async () => { fireEvent.click(screen.getByText("up.quality.balanced")); });
+    // PDC-3X5T (#1789): the game's own setting looked broken because nothing said Panel was overriding it.
+    expect(screen.getByText("up.quality.panelCaption")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByText("up.quality.useGame")); });
+    expect(screen.getByText("up.quality.useGameCaption")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByText("up.save")); });
     expect(configureUpscaler).toHaveBeenLastCalledWith("777", expect.objectContaining({ quality: null }), null);
     await act(async () => { fireEvent.click(screen.getByText("up.quality.useGame")); });

@@ -1035,7 +1035,7 @@ export const GameView: FC<{
           />
           {/* Ratio override off: the game's preset and OptiScaler's menu set the size. Not under REFramework's PureDark path. */}
           {qualityMode.mode === "panel" && !detail.recipe_info?.quality_on_exit && <ListCard>
-            <ListRow first label={t("up.quality.useGame")} caption={t("up.quality.useGameCaption")} on={choice.quality === null}
+            <ListRow first label={t("up.quality.useGame")} caption={t(choice.quality === null ? "up.quality.useGameCaption" : "up.quality.panelCaption")} on={choice.quality === null}
               onPress={() => changeChoice({ ...choice, quality: choice.quality === null ? panelQuality.current : null })} />
           </ListCard>}
         </>

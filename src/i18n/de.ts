@@ -611,6 +611,7 @@ export const de: Record<string, string> = {
   "up.fg.notRecommended": "Diese Kombination funktioniert möglicherweise nicht mit diesem Spiel.",
   "up.quality.useGame": "Qualität des Spiels verwenden",
   "up.quality.useGameCaption": "Die Voreinstellung des Spiels und das OptiScaler-Menü bestimmen die Auflösung",
+  "up.quality.panelCaption": "Solange das aus ist, ändert die Qualität im Spiel die Auflösung nicht",
   "up.quality.game": "Die des Spiels",
   "up.section.version": "Version",
   "up.section.quality": "Qualität",

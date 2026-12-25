@@ -611,6 +611,7 @@ export const ptBR: Record<string, string> = {
   "up.fg.notRecommended": "Esta combinação pode não funcionar neste jogo.",
   "up.quality.useGame": "Usar a qualidade do jogo",
   "up.quality.useGameCaption": "A predefinição do jogo e o menu do OptiScaler definem a resolução",
+  "up.quality.panelCaption": "Com isto desativado, mudar a qualidade no jogo não muda a resolução",
   "up.quality.game": "A do jogo",
   "up.section.version": "Versão",
   "up.section.quality": "Qualidade",
