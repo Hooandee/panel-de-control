@@ -511,3 +511,35 @@ def test_selector_counts_unmounted_libraries_holding_the_games(tmp_path, steam_i
     inventory = games.selector_installs(service.home, (str(offline[0]),))
     assert inventory["unavailable_libraries"] == 3
     assert inventory["complete"] is False
+
+
+def test_report_says_why_a_library_is_offline_and_whether_it_hides_games(tmp_path, steam_install):
+    """PDC-FGHU: one of three libraries was out of reach and the report could not tell a stale entry from a lost card."""
+    service, apps = steam_install
+    _install(apps)
+    unformatted = tmp_path / "private-card"
+    unformatted.mkdir()
+    _write_index(apps, f'"0" {{ "path" "{apps.parent}" }} "1" {{ "path" "/run/media/private-user/private-label" '
+                 f'"apps" {{ "{APPID}" "1" "954740" "1" }} }} "2" {{ "path" "{unformatted}" "apps" {{ }} }}')
+
+    libraries = service.report()["steam_libraries"]
+    assert libraries["offline"] == [
+        {"reason": "missing", "removable": True, "mounted": False, "games_listed": 2, "games_only_here": 1},
+        {"reason": "no_steamapps", "removable": False, "mounted": False, "games_listed": 0, "games_only_here": 0},
+    ]
+    assert "private" not in json.dumps(libraries)
+
+
+def test_a_game_is_not_running_because_its_name_starts_another(tmp_path):
+    common = tmp_path / "steamapps/common"
+    process = tmp_path / "proc/7"
+    process.mkdir(parents=True)
+    for command, running in (
+        (f"{common}/Portal 2/portal2.sh", False),
+        ("Z:" + f"{common}/Portal 2/portal2.exe".replace("/", "\\"), False),
+        (f"{common}/Portal/hl2.sh", True),
+        ("Z:" + f"{common}/Portal/hl2.exe".replace("/", "\\"), True),
+        (f"reaper\0{common}/Portal\0", True),
+    ):
+        (process / "cmdline").write_text(command)
+        assert games.running_under(common / "Portal", str(tmp_path / "proc")) is running, command

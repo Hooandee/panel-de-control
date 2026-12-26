@@ -157,6 +157,26 @@ it("ignores polls throughout overlapping writes, even when they settle last", as
   } finally { stop(); }
 });
 
+it("keeps stale writes rejected and exports only bounded reasons, even without a snapshot", async () => {
+  vi.useFakeTimers();
+  const events: ProductEvent[] = [];
+  const stop = startProductAnalytics(async () => true, async batch => { events.push(...batch); return "queued"; });
+  try {
+    await Promise.resolve();
+    await observeCommand("get_tdp_state", async () => ({
+      appid: "game", unit: "W", follows_global: true, global_watts: 17, global_auto_config: { enabled: false },
+    }))();
+    await observeCommand("set_tdp_watts", async (..._args: unknown[]) =>
+      ({ ok: false, applied_w: 15, detail: "stale-generation" }))(15, "global", null, "game");
+    await observeCommand("apply_power_preset", async () => ({ ok: false, detail: "private" }))();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(events.map(e => [e[1], e[3]])).toEqual([
+      ["set_tdp_watts:rejected", { duration_ms: 0, previous: 17, requested: 15, observed: 15, tdp_reason: "stale-generation" }],
+      ["apply_power_preset:rejected", { duration_ms: 0, tdp_reason: "other" }],
+    ]);
+  } finally { stop(); }
+});
+
 it("requires fresh manual watt evidence for the active profile", async () => {
   vi.useFakeTimers();
   const events: ProductEvent[] = [];

@@ -12,6 +12,7 @@ import { useRunningGame } from "./useRunningGame";
 import { isLevelUnit } from "./unit";
 import { notifyLearningStatusChanged } from "../learning/statusInvalidation";
 import { effectiveAutoRange } from "./autoView";
+import { sliderWrite } from "./sliderWrite";
 
 import { useGamePowerChangeGuard } from "./confirmGamePowerChange";
 
@@ -71,13 +72,14 @@ function levelsAtWatts(levels: TdpState["levels"], watts: number, mode: BoostMod
 
 export function useTdp(): TdpControl {
   const game = useRunningGame();
+  const appid = game?.appid;
   const [tdp, setTdpState] = useState<TdpState | null>(null);
   const [tdpSettled, setTdpSettled] = useState(false);
   const [power, setPower] = useState<PowerDraw | null>(null);
   const [presets, setPresets] = useState<PowerPresetState | null>(null);
-  const commitTimerWatts = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commitTimerLevels = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [slider] = useState(sliderWrite);
   const commitTimerGpu = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitGpu = useRef<() => void>(() => {});
   const autoDrafts = useRef<AutoDrafts>({});
   const latestOwner = useRef<GamePowerOwnerState | undefined>(undefined);
   const ownershipRefreshEpoch = useRef(0);
@@ -95,7 +97,6 @@ export function useTdp(): TdpControl {
     });
   }, []);
   const followEpoch = useRef(0);
-
   const reconcileAutoState = useCallback((next: TdpState, confirmed: AutoDrafts): TdpState => {
     const owner = latestOwner.current;
     let updated = owner && next.game_power_owner?.context_appid === owner.context_appid
@@ -118,15 +119,31 @@ export function useTdp(): TdpControl {
   }, []);
 
   const refresh = useCallback(() => {
+    const intent = editEpoch.current;
     const confirmed = confirmedAutoDrafts(autoDrafts.current);
     const epoch = followEpoch.current;
     const ownershipEpoch = ownershipRefreshEpoch.current;
     getTdpState().then((next) => {
       if (epoch !== followEpoch.current || ownershipEpoch !== ownershipRefreshEpoch.current) return;
+      if (intent !== editEpoch.current) {
+        // An edit outdated this answer. A pending slider edit refreshes on its own when it lands.
+        if (!slider.busy && !commitTimerGpu.current) refresh();
+        return;
+      }
       setTdp(reconcileAutoState(next, confirmed));
       setTdpSettled(true);
     }).catch(() => setTdpSettled(true));
   }, [reconcileAutoState]);
+
+  const acceptSnapshot = useCallback(() => {
+    const intent = editEpoch.current;
+    const epoch = followEpoch.current;
+    return (next: TdpState) => {
+      if (epoch !== followEpoch.current || slider.busy || commitTimerGpu.current) return;
+      if (intent === editEpoch.current) setTdp(next);
+      else refresh();
+    };
+  }, [slider, setTdp, refresh]);
 
   const refreshPresets = useCallback(() => {
     getPowerPresets().then(setPresets).catch(() => {});
@@ -144,10 +161,11 @@ export function useTdp(): TdpControl {
       if (delay === undefined) return;
       timer = setTimeout(() => {
         attempts += 1;
+        const accept = acceptSnapshot();
         getTdpState()
           .then((next) => {
             if (cancelled) return;
-            setTdp(next);
+            accept(next);
             if (next.recovery_pending) retry();
           })
           .catch(() => {
@@ -160,11 +178,10 @@ export function useTdp(): TdpControl {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [tdp?.recovery_pending]);
+  }, [tdp?.recovery_pending, appid, acceptSnapshot]);
 
   // Re-fetch TDP on a charger flip so the ceiling (battery vs charger) updates.
   const lastAc = useRef<boolean | null>(null);
-  const appid = game?.appid;
   useEffect(() => {
     let active = true;
     setPower(null);
@@ -198,7 +215,7 @@ export function useTdp(): TdpControl {
       const intentEpoch = editEpoch.current;
       setTdp((current) => current ? { ...current, game_power_owner: owner } : current);
       const epoch = followEpoch.current;
-      const pendingEdit = !!commitTimerWatts.current || !!commitTimerLevels.current || !!commitTimerGpu.current
+      const pendingEdit = slider.busy || !!commitTimerGpu.current
         || Object.values(autoDrafts.current).some((draft) => !draft.confirmed);
       getTdpState().then((next) => {
         if (!alive || epoch !== followEpoch.current || ownershipEpoch !== ownershipRefreshEpoch.current
@@ -215,17 +232,15 @@ export function useTdp(): TdpControl {
     return () => { alive = false; unsubscribe(); };
   }, [appid]);
   useEffect(() => {
+    slider.flush();
     refresh();
   }, [appid, refresh]);
+  useEffect(() => slider.detach, [slider]);
   useEffect(() => () => {
-    if (commitTimerWatts.current) clearTimeout(commitTimerWatts.current);
-    if (commitTimerLevels.current) clearTimeout(commitTimerLevels.current);
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
     for (const draft of Object.values(autoDrafts.current)) {
       if (draft.timer) clearTimeout(draft.timer);
     }
-    commitTimerWatts.current = null;
-    commitTimerLevels.current = null;
     commitTimerGpu.current = null;
     autoDrafts.current = {};
     followEpoch.current += 1;
@@ -246,7 +261,7 @@ export function useTdp(): TdpControl {
     }
     if (next !== scope && commitTimerGpu.current) {
       clearTimeout(commitTimerGpu.current);
-      commitTimerGpu.current = null;
+      commitGpu.current();
     }
     setView({ appid, scope: appid ? next : "global" });
   }, [appid, scope, tdp]);
@@ -284,13 +299,7 @@ export function useTdp(): TdpControl {
           requested_levels: levelsAtWatts(levels, w, cur.boost_mode),
         };
       });
-      if (commitTimerWatts.current) clearTimeout(commitTimerWatts.current);
-      const timer = setTimeout(() => {
-        setTdpWatts(w, sc, target, context).then(() => refresh()).catch(() => {}).finally(() => {
-          if (commitTimerWatts.current === timer) commitTimerWatts.current = null;
-        });
-      }, 200);
-      commitTimerWatts.current = timer;
+      slider.schedule(sc, "watts", () => setTdpWatts(w, sc, target, context), refresh);
     },
     [resolveTarget, refresh],
   );
@@ -307,6 +316,7 @@ export function useTdp(): TdpControl {
         commitTimerGpu.current = null;
         setGpuLevel(level, sc, target, context).then(refresh, refresh);
       };
+      commitGpu.current = commit;
       if (level === null) commit();
       else commitTimerGpu.current = setTimeout(commit, 200);
     },
@@ -326,20 +336,15 @@ export function useTdp(): TdpControl {
           ? { ...cur, global_requested_levels: nl, global_boost_mode: "custom" }
           : { ...cur, requested_levels: nl, boost_mode: "custom" };
       });
-      if (commitTimerLevels.current) clearTimeout(commitTimerLevels.current);
-      const timer = setTimeout(() => {
-        setTdpLevels(off2, off3, sc, target, context).then(() => refresh()).catch(() => {}).finally(() => {
-          if (commitTimerLevels.current === timer) commitTimerLevels.current = null;
-        });
-      }, 200);
-      commitTimerLevels.current = timer;
+      slider.schedule(sc, "levels", () => setTdpLevels(off2, off3, sc, target, context), refresh);
     },
     [resolveTarget, refresh],
   );
 
   const onSetMode = useCallback((mode: BoostMode) => {
     const { target, sc, context } = resolveTarget();
-    setTdpBoostMode(mode, sc, target, context).then(setTdp).catch(() => {});
+    if (mode !== "custom") slider.cancel(sc, "levels");
+    setTdpBoostMode(mode, sc, target, context).then(acceptSnapshot()).catch(() => {});
   }, [resolveTarget]);
 
   const onAutoTdp = useCallback(
@@ -425,7 +430,11 @@ export function useTdp(): TdpControl {
         if (sc === "global" || !updated.follows_global) draft.config = updated[field];
         draft.confirmed = true;
         setTdp((current) => {
-          if (!current || (sc === "game" && current.follows_global)) return current;
+          if (!current) return current;
+          if (sc === "game" && current.follows_global) {
+            if (updated.follows_global || updated.appid !== context || current.appid !== context) return current;
+            return { ...current, follows_global: false, has_game_profile: updated.has_game_profile, auto_config: draft.config };
+          }
           return {
             ...current,
             [field]: draft.config,
@@ -458,13 +467,14 @@ export function useTdp(): TdpControl {
   );
 
   const onFirmwareMode = useCallback((mode: string) => {
+    slider.cancel();
     editEpoch.current += 1;
-    setTdpFirmwareMode(mode).then(setTdp).catch(() => {});
+    setTdpFirmwareMode(mode).then(acceptSnapshot()).catch(() => {});
   }, []);
 
   const onLowBatteryHold = useCallback((enabled: boolean) => {
     editEpoch.current += 1;
-    return setLowBatteryTdpHold(enabled).then(setTdp).catch(() => {});
+    return setLowBatteryTdpHold(enabled).then(acceptSnapshot()).catch(() => {});
   }, []);
 
   // Apply a preset chip: sustained watts (+ optional boost) to the current scope,
@@ -472,9 +482,9 @@ export function useTdp(): TdpControl {
   // debounced slider/levels write first, or its stale value would land after and override.
   const onApplyPreset = useCallback(
     (item: PresetItem) => {
-      if (commitTimerWatts.current) clearTimeout(commitTimerWatts.current);
-      if (commitTimerLevels.current) clearTimeout(commitTimerLevels.current);
       const { target, sc, context } = resolveTarget();
+      slider.cancel(sc, "watts");
+      if (item.boost) slider.cancel(sc, "levels");
       applyPowerPreset(item.watts, sc, target, item.boost, context).then(() => refresh()).catch(() => {});
     },
     [resolveTarget, refresh],
@@ -484,6 +494,7 @@ export function useTdp(): TdpControl {
   const onApplySuggestion = useCallback(
     (w: number) => {
       const { target, sc, context } = resolveTarget();
+      slider.cancel(sc, "watts");
       setAutoTdp(false, sc, target, context)
         .then(() => setTdpWatts(w, sc, target, context))
         .then(() => refresh())

@@ -190,6 +190,9 @@ public sealed class SteamRootSource
     }
 }
 
+/// <summary>Each step of the search for games: Steam folders, libraries, manifests found and read, other sources, and what the list shows.</summary>
+public sealed record SteamLibraryCensus(int Roots, int Libraries, int Manifests, int Installed, int Shortcuts, int Xbox, int Listed);
+
 /// <summary>The Steam games installed on this PC, from each library's appmanifests.</summary>
 public sealed class SteamGames
 {
@@ -247,6 +250,16 @@ public sealed class SteamGames
         }
 
         return result;
+    }
+
+    /// <summary>How far the search for games got, as counts only: no names and no folders.</summary>
+    public SteamLibraryCensus Census()
+    {
+        var libraries = Libraries();
+        var manifests = libraries.Sum(library => fileSystem.List(Path.Combine(library, "steamapps")).Count(entry =>
+            !entry.IsDirectory && entry.Name.StartsWith("appmanifest_", StringComparison.OrdinalIgnoreCase)
+            && entry.Name.EndsWith(".acf", StringComparison.OrdinalIgnoreCase)));
+        return new SteamLibraryCensus(roots().Count, libraries.Count, manifests, AllInstalled().Count, Shortcuts().Count, xbox().Count, All().Count);
     }
 
     private IReadOnlyList<SteamApp> Shortcuts()

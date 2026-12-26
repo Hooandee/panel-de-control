@@ -544,6 +544,59 @@ def test_heroic_flatpak_only_exposes_this_profile_and_engine(setup, tmp_path, mo
     assert manager.set_game('2627674104', 'GTA V', None)['previous_launch']['wrappers'] == result['wrappers']
 
 
+def test_scaling_only_lets_lossless_scaling_generate(setup, tmp_path, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    # What mako-launch does to any other layer: gates lsfg-vk off and leaves its own directory as the only one.
+    (manager.prefix / 'bin/mako-launch').write_text('''#!/bin/bash
+[[ ${MAKO_ALLOW_COMPETING_LAYERS:-0} == 1 ]] || export DISABLE_LSFGVK=1
+export VK_IMPLICIT_LAYER_PATH=/mako/layers
+exec "$@"
+''')
+    monkeypatch.setattr(manager, '_verify_install', lambda *args, **kwargs: None)
+    direct = [str(manager.prefix / 'bin/mako-launch')]
+    result = manager.set_game('954740', 'Terminator', {'enabled': False, 'scaling_enabled': True})
+    assert result['wrappers'] != direct
+    assert manager.status()['lossless_blocked'] == []
+    state = json.loads(manager.manifest_path.read_text())
+    del state['profiles']['954740']['lossless']
+    manager.manifest_path.write_text(json.dumps(state))
+    assert manager.status()['lossless_blocked'] == ['954740']
+    assert manager.set_game('954740', 'Terminator', {'scaling_enabled': True})['wrappers'] == result['wrappers']
+    assert manager.status()['lossless_blocked'] == []
+    monkeypatch.undo()
+    manifests = manager.home / '.local/share/vulkan/implicit_layer.d'
+    runtime = tmp_path / 'run time'
+    runtime.mkdir()
+
+    def launched(**env):
+        env = {'HOME': str(manager.home), 'PATH': '/usr/bin:/bin', 'XDG_RUNTIME_DIR': str(runtime), **env}
+        out = subprocess.check_output([*result['wrappers'], 'env'], env=env, text=True)
+        return dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
+
+    assert launched()['VK_IMPLICIT_LAYER_PATH'] == '/mako/layers'
+    missing = launched(LSFGVK_PROFILE='pdc-954740')
+    assert missing['VK_IMPLICIT_LAYER_PATH'] == '/mako/layers' and missing['DISABLE_LSFGVK'] == '1'
+    for name, library in (('', 'liblsfg-vk-layer.so'), ('.x86', 'liblsfg-vk-layer.x86.so')):
+        write(manifests / f'VkLayer_LSFGVK_frame_generation{name}.json',
+              json.dumps({'layer': {'library_path': f'../../../lib/{library}'}}).encode())
+    both = launched(LSFGVK_PROFILE='pdc-954740')
+    assert 'DISABLE_LSFGVK' not in both
+    layers, _, rest = both['VK_IMPLICIT_LAYER_PATH'].rpartition(':')
+    assert rest == '/mako/layers'
+    manifest = json.loads((Path(layers) / 'VkLayer_LSFGVK_frame_generation.json').read_text())
+    assert manifest['layer']['library_path'] == str(manager.home / '.local/lib/liblsfg-vk-layer.so')
+
+
+def test_mako_generating_frames_keeps_lossless_scaling_out(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('954740', 'Terminator', {'enabled': False, 'scaling_enabled': True})
+    result = manager.set_game('954740', 'Terminator', {'enabled': True})
+    assert result['wrappers'] == [str(manager.prefix / 'bin/mako-launch')]
+    assert result['previous_launch']['wrappers'] != result['wrappers']
+
+
 def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_path):
     manager, cache, dll, calls = setup
     manager.install(cache)

@@ -538,7 +538,6 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     p._kiosk = p._remote_access = None
     events = []
     p._apply_executor = _RecordingExecutor()
-    p._restore_fans_safe = lambda: events.append("handoff")
     p._restore_color_safe = lambda: None
     p._restore_audio_safe = lambda: None
     p._restore_power_handoff = lambda: True
@@ -551,6 +550,12 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     )
     started = threading.Event()
     release = threading.Event()
+
+    def handoff():
+        events.append("handoff")
+        release.set()
+
+    p._restore_fans_safe = handoff
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     p._theme_executor = executor
 
@@ -570,7 +575,6 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
             else pytest.fail("theme recovery used the wrong receipt store")
         ) or [],
     )
-    threading.Timer(0.02, release.set).start()
 
     shutdown = getattr(p, method)()
     with pytest.raises(StopIteration):

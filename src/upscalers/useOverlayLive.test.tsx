@@ -138,6 +138,12 @@ it("reports Mako generation only with current confirmed applied FG evidence", as
     expect(result.current.makoMultiplier).toBeNull();
   }
 });
+it("does not present the saved multiplier as the running one when Mako follows a target FPS", async () => {
+  vi.mocked(getMakoRuntime).mockResolvedValue({ ...generating, applied: { frame_generation_enabled: true, adaptive: true, multiplier: 4 } });
+  const { result } = renderHook(() => useOverlayLive("1", false));
+  await act(async () => {});
+  expect(result.current.makoMultiplier).toBe("adaptive");
+});
 it("clears Mako FG on failure, stalled reads and game changes and ignores stale responses", async () => {
   const mako = vi.mocked(getMakoRuntime);
   mako.mockResolvedValue(generating);

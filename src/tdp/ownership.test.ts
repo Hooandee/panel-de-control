@@ -263,4 +263,24 @@ describe("ownershipMessage boost floor", () => {
       applied: { pl1: 7, pl2: 15, pl3: 15 },
     }, 7)).toBeNull();
   });
+
+  it("names the low battery when the Legion Go 2 firmware keeps its own limits", () => {
+    const report = {
+      ...base,
+      status: "rejected" as const,
+      reason: "write_rejected",
+      requested: { pl1: 20, pl2: 20, pl3: 20 },
+      target: { pl1: 20, pl2: 20, pl3: 20 },
+      applied: { pl1: 22, pl2: 18, pl3: 37 },
+    };
+    const message = {
+      key: "tdp.ownership.lowBattery",
+      vars: { target: 20, applied: 22 },
+      warn: true,
+    };
+    expect(ownershipMessage({ ...report, low_battery_limited: true })).toEqual(message);
+    expect(ownershipMessage({ ...report, status: "settling", failures: 1, low_battery_limited: true })).toEqual(message);
+    expect(ownershipMessage({ ...report, status: "settling", failures: 0, low_battery_limited: true })).toBeNull();
+    expect(ownershipMessage(report)?.key).toBe("tdp.ownership.rejected");
+  });
 });

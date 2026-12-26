@@ -141,7 +141,7 @@ describe("ReportModal request type", () => {
     await waitFor(() => expect(mocks.submitReport).toHaveBeenCalledWith(
       ["ui"], text, expect.objectContaining({
         report_kind: "bug",
-        report_ui: { surface: "steam_qam" },
+        report_ui: expect.objectContaining({ surface: "steam_qam", width: window.innerWidth }),
       }),
     ));
     fireEvent.click(await screen.findByRole("button", { name: "report.close" }));
@@ -167,7 +167,7 @@ describe("ReportModal request type", () => {
     fireEvent.blur(screen.getByRole("textbox"));
     fireEvent.click(screen.getByRole("button", { name: "report.send" }));
     await waitFor(() => expect(mocks.submitReport).toHaveBeenCalledWith(
-      ["ui"], description, expect.objectContaining({ report_ui: { surface: "steam_qam" } }),
+      ["ui"], description, expect.objectContaining({ report_ui: expect.objectContaining({ surface: "steam_qam", width: window.innerWidth }) }),
     ));
     setUiEventSink(null);
     expect(JSON.stringify(events)).not.toContain(description);

@@ -52,6 +52,12 @@ it("shows Sparking's FSR and live frame generation without OptiScaler", () => {
   expect(screen.getByText("FSR FG").parentElement?.textContent).toContain("up.overlay.generating");
 });
 
+it("names Mako without a multiplier when it follows a target FPS", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: "adaptive" });
+  render(<InGameBadge />);
+  expect(screen.getByText("Mako 5.9").parentElement?.textContent).toContain("up.overlay.generating");
+});
+
 it("shows confirmed Mako generation without an OptiScaler install", () => {
   vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
   const { rerender } = render(<InGameBadge />);

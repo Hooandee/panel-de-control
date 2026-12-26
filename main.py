@@ -31,6 +31,7 @@ import pdc_import_paths  # noqa: F401
 import auto_tdp
 from auto_tdp_learning import AutoTdpLearningStore
 import decky_socket_guard
+import plugin_copies
 import device_registry
 import device_tree
 import game_freeze
@@ -57,6 +58,7 @@ import theme_storage
 import theme_transport
 from version import read_version
 from json_store import atomic_json_save
+from accessories.jsaux_pixel import transport as pixel_transport
 from accessories.jsaux_pixel.runtime import Runtime as PixelRuntime
 from settings_store import SettingsStore
 import theme_artwork
@@ -325,6 +327,7 @@ _OVERSHOOT_VIEW_STALE_S = 10.0
 _MEASURED_REASSERTS = 1
 _MEASURED_SOURCE_RECHECK_S = 60.0
 _MEASURED_EXTERNAL_HOLD_S = 60.0
+_TAKE_CONTROL_ATTEMPTS = 4
 _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
 _AUDIO_RETRY_MAX_S = 60
@@ -875,6 +878,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._low_battery_hold_last_write_at = None
         self._low_battery_watch_at = 0.0
         self._low_battery_below = None
+        self._battery_charge_low = False
         self._low_battery_hold_cached_reassert_s = None
         self._low_battery_hold_last_failure = None
         self._primary_tdp_live_max_seen = None
@@ -2425,6 +2429,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._health_signal("panel_update_staged" if result.get("ok") else "panel_update_install_failed")
         return result
 
+    async def _retire_older_copies(self) -> None:
+        for older in await asyncio.to_thread(self_updater.retire_older_copies, self._decky_plugins_root()):
+            decky.logger.warning("Older copy retired: v%s in %s", older["version"], older["folder"])
+
     async def restart_loader(self) -> None:
         # Fire-and-forget: restarts Decky to load the just-installed files.
         self_updater.restart_loader()
@@ -2633,6 +2641,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._analytics_loop = asyncio.get_running_loop()
             self._health_inbox = _HealthInbox(self._drain_health)
             self._analytics_allowed = True
+
+    async def freeze_lost_copies(self) -> dict:
+        """Called by the interface as it starts, which proves Decky routes to this process."""
+        outcome = await asyncio.to_thread(plugin_copies.freeze_older_copies)
+        if outcome:
+            decky.logger.warning("Older Panel copies still running: %s", json.dumps(outcome, sort_keys=True))
+            if "frozen_with_lock" in outcome.values():
+                pixel_transport.discard_lock()
+            self._reapply_all()
+        return {str(pid): result for pid, result in outcome.items()}
 
     async def product_analytics_enabled(self) -> bool:
         if self._analytics_allowed is None and self._configured_analytics_token():
@@ -4560,13 +4578,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _prepare_steamdeck_ppt(self, command):
-        if not self._steamdeck_ppt_supported():
-            return None
         advanced = "pl3" in command.requested
+        if not self._steamdeck_ppt_supported():
+            if advanced and callable(getattr(self._tdp_backend, "ppt_capability", None)):
+                return "capability_unavailable"
+            return None
         if advanced:
             if getattr(self, "_steamdeck_ppt_recovery_blocked", False):
-                failure = getattr(self, "_steamdeck_ppt_last_failure", None) or {}
-                return failure.get("reason", "recovery_blocked")
+                if (self._settings.get("steamdeck_ppt_previous") is None
+                        or not self._restore_steamdeck_ppt(preserve_ownership=True)):
+                    failure = getattr(self, "_steamdeck_ppt_last_failure", None) or {}
+                    return failure.get("reason", "recovery_blocked")
             if self._settings.get("steamdeck_ppt_previous") is None:
                 snapshot = self._tdp_backend.capture_ppt()
                 if not isinstance(snapshot, dict):
@@ -4581,7 +4603,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     self._save()
                 except Exception as error:  # noqa: BLE001
                     self._settings["steamdeck_ppt_previous"] = None
-                    self._steamdeck_ppt_recovery_blocked = True
+                    # No write occurred. A later request must capture and persist anew.
                     reason = f"snapshot_persist_{type(error).__name__}"
                     self._record_steamdeck_ppt("capture", False, reason)
                     return reason
@@ -5175,7 +5197,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         else:
             recovered = True
         result = (
-            await self._apply_tdp_now("take-control")
+            await self._apply_take_control()
             if recovered
             else TdpResult(
                 self._tdp_profiles.effective(self._current_appid)["pl1"],
@@ -5211,6 +5233,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
         self._remember_hhd_takeover(True)
         return {"ok": True, "hhd_managing": False}
+
+    async def _apply_take_control(self):
+        # A newer apply (startup, game change) can supersede this one; handing the
+        # TDP back to HHD for that would leave Panel locked out until the next load.
+        for _ in range(_TAKE_CONTROL_ATTEMPTS):
+            result = await self._apply_tdp_now("take-control")
+            if result.detail != "stale-generation":
+                break
+        return result
 
     def _remember_hhd_takeover(self, taken: bool) -> None:
         if self._settings.get("hhd_tdp_takeover") is taken:
@@ -6257,6 +6288,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # lands in a newer kernel). Flag it so the UI can say control will work
             # once SteamOS updates — and offer the opt-in EC path meanwhile.
             "kernel_pending": self._fan_kernel_pending(),
+            "kernel_locked": not hw_state.get("supported", False) and legion_ec.fan_table_locked(),
             # Active firmware mode governing the fan; None = custom / no firmware modes.
             "firmware_mode": (fw if (fw := self._firmware_mode()) != _CUSTOM_MODE else None),
             "has_firmware_modes": bool(self._firmware_choices()),
@@ -7167,6 +7199,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         reason = str(reason)
         if reason in ("auto-ui-floor", "auto-focus-floor", "auto-game-exit"):
             return False
+        if reason == "guard" and self._current_appid is None:
+            return False
         responsive_hold = self._ui_active or self._auto_focus_hold_active
         return bool(
             responsive_hold
@@ -7497,6 +7531,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
         return self._record_auto_status(decision, reading)
 
+    def _auto_draw_w(self, power):
+        """APU draw comparable with the setpoint, or None when it is not one."""
+        if getattr(self._tdp_backend, "unit", "W") != "W":
+            return None
+        source = getattr(self._power_reader, "apu_power_source", None)
+        if not callable(source):
+            return None
+        try:
+            return power.get("watts") if source() else None
+        except OSError:
+            return None
+
     async def _auto_tick(self):
         async def inactive(reason):
             await self._sync_auto_stats_reader(False)
@@ -7597,6 +7643,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             fps=reading.get("fps"),
             signal_reason=reading.get("reason", "fps_unavailable"),
             gpu_busy=power.get("gpu_busy"),
+            draw_w=self._auto_draw_w(power),
         )
         self._auto_setpoint = decision.setpoint
         self._record_auto_status(decision, reading)
@@ -7767,7 +7814,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         elif self._current_appid is None:
             await self._apply_tdp_now("auto-ui-floor" if after else "manual-auto-restore")
         else:
-            await self._apply_tdp_now("auto-toggle")
+            await self._apply_tdp_now("manual-auto-restore" if before else "auto-toggle")
         return {"auto_tdp": self._tdp_profiles.auto_tdp(None if scope == "global" else appid)}
 
     async def set_auto_tdp_config(
@@ -8233,6 +8280,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             reach = min(int(pl1), active_max)
             for bound in out.values():
                 bound["max"] = max(bound["max"], reach)
+        return out
+
+    @staticmethod
+    def _with_live_boost_minimums(bounds: dict, readings: dict) -> dict:
+        """Bounds to show: the firmware can publish a boost minimum above the profile's."""
+        out = {rail: dict(bound) for rail, bound in bounds.items()}
+        for rail in ("pl2", "pl3"):
+            live = getattr(readings.get(rail), "min_w", None)
+            if rail in out and live is not None:
+                out[rail]["min"] = min(out[rail]["max"], max(out[rail]["min"], live))
         return out
 
     def _clamp_levels(self, eff: dict, lim, active_max: int, ll: dict) -> dict:
@@ -8938,7 +8995,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             command.safe_bounds,
             self._observe_tdp_sync(),
         )
-        self._apply_tdp_targets(bounded.target, command.on_ac, command.auto_tdp)
+        if (
+            command.on_ac != read_on_ac()
+            or self._tdp_shutdown
+            or command.generation != self._tdp_generation
+            or command.backend is not self._tdp_backend
+            or not self._tdp_write_authorized()
+            or self._auto_ui_blocks_tdp_write(command.reason)
+        ):
+            return
+        return self._apply_tdp_targets(bounded.target, command.on_ac, command.auto_tdp)
 
     def _execute_tdp_command(self, command):
         if self._capped_ryzenadj_max() is not None and self._tdp_control_on():
@@ -8997,6 +9063,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 False,
                 "low-battery-hold-recovery-pending",
             )
+        if self._tdp_low_battery_locked():
+            observation = self._remember_tdp_observation(self._observe_tdp_sync())
+            self._tdp_targets = build_targets(
+                command.requested, command.safe_bounds, observation,
+            )
+            self._tdp_status, self._tdp_reason = "rejected", "low_battery"
+            result = TdpResult(
+                logical_watts,
+                self._tdp_backend.read_applied(),
+                False,
+                "low-battery-firmware-limit",
+            )
+            self._record_tdp_transition(
+                command.reason,
+                action="blocked",
+                result=result,
+                on_ac=command.on_ac,
+                requested=command.requested,
+            )
+            return result
         if not self._tdp_supported():
             self._tdp_status, self._tdp_reason = "unsupported", ""
             result = TdpResult(
@@ -9208,7 +9294,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
             command.on_ac,
             command.auto_tdp,
         )
-        self._apply_within_rejected_live_max(command, probe_live_max, result)
+        retry = self._apply_within_rejected_live_max(command, probe_live_max, result)
+        if retry is not None:
+            # The original request was rejected even if the bounded retry succeeded.
+            result = TdpResult(
+                result.requested_w, retry.applied_w, False,
+                f"{result.detail}; bounded retry: {'ok' if retry.ok else retry.detail}",
+                result.failure_kind if retry.ok else "bounded_retry_failed",
+            )
         after = self._observe_tdp_sync()
         if command.generation != self._tdp_generation:
             return TdpResult(
@@ -9216,6 +9309,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 result.applied_w,
                 False,
                 "stale-generation",
+                failure_kind=getattr(result, "failure_kind", None),
             )
         outcome = after_apply(
             targets,
@@ -9258,6 +9352,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             result.applied_w,
             result.ok,
             result.detail,
+            failure_kind=getattr(result, "failure_kind", None),
         )
 
     async def _apply_tdp_now(
@@ -9624,12 +9719,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if now < self._low_battery_watch_at:
             return
         self._low_battery_watch_at = now + _LOW_BATTERY_WATCH_S
-        battery = self._battery.read() if not command.on_ac else {}
         try:
-            percent = int(battery.get("percent"))
+            percent = int(self._battery.read().get("percent"))
         except (TypeError, ValueError):
             percent = None
-        below = percent is not None and percent <= LOW_BATTERY_PERCENT
+        charge_low = percent is not None and percent <= LOW_BATTERY_PERCENT
+        if (
+            self._battery_charge_low
+            and not charge_low
+            and getattr(self._tdp_backend, "low_battery_pins_rails", False)
+        ):
+            self._expedite_handoff_retry()
+            self._tdp_reconcile_memory = ReconcileMemory(
+                drift_times=self._tdp_reconcile_memory.drift_times,
+            )
+        self._battery_charge_low = charge_low
+        below = charge_low and not command.on_ac
         previous, self._low_battery_below = self._low_battery_below, below
         if below == bool(previous):
             return
@@ -9653,6 +9758,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 separators=(",", ":"),
             ),
         )
+
+    def _tdp_low_battery_locked(self) -> bool:
+        """The firmware refused both a write and its rollback because the charge is low.
+        The backend is locked until it lets go, but the machine still supports TDP."""
+        backend = self._tdp_backend
+        if not (
+            getattr(backend, "low_battery_pins_rails", False)
+            and getattr(backend, "safety_locked", False)
+        ):
+            return False
+        percent = self._battery.read().get("percent")
+        return percent is not None and int(percent) <= LOW_BATTERY_PERCENT
+
+    def _expedite_handoff_retry(self):
+        expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
+        if callable(expedite):
+            expedite()
 
     def _tdp_authoritative_reassert_s(self, hold=None):
         cadences = []
@@ -9680,6 +9802,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return bool(consume()) if callable(consume) else False
         except Exception:  # noqa: BLE001
             return False
+
+    def _mark_fan_power_limits_reset(self) -> None:
+        consume = getattr(getattr(self, "_fan_ctrl", None), "consume_power_limits_reset", None)
+        at = consume() if callable(consume) else None
+        if at is not None:
+            self._platform_profile_watch().mark(at, "fan-auto")
 
     def _profile_reassert_eligible(self, command, hold, status):
         backend = self._tdp_backend
@@ -9829,6 +9957,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         now = time.monotonic() if now is None else float(now)
         self._tdp_overshoot_clock = now
+        self._mark_fan_power_limits_reset()
         profile_reassert_due = (
             getattr(self._tdp_backend, "name", None) in _PROFILE_REASSERT_BACKENDS
             and self._platform_profile_watch().observe(now)
@@ -11563,6 +11692,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         when download mode ends or Steam's UI stops renewing the lease, retrying failed wakes."""
         watch, screen = self._input_wake, self._screen_sleep
         opened_at = reported_at = float("-inf")
+        reported: dict[str, int] = {}
         try:
             while True:
                 eco = bool(self._settings.get("eco_enabled"))
@@ -11584,11 +11714,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     await self._apply_screen(False, "input", source)
                 if woke or time.monotonic() - reported_at >= _ECO_INPUT_REPORT_S:
                     reported_at = time.monotonic()
+                    reported[source] = reported.get(source, 0) + 1
                     try:
                         await _emit_to_frontend(_ECO_INPUT_EVENT)
                     except Exception:  # noqa: BLE001 - the frontend still has Steam's signal
                         pass
         finally:
+            diary = journal.active
+            if reported and diary is not None:
+                try:
+                    # As values, not keys: report redaction only cleans values.
+                    diary.write("INFO", "eco", "input_sources",
+                                reported=[{"source": name, "count": count} for name, count in reported.items()])
+                except Exception:  # noqa: BLE001
+                    pass
             await asyncio.to_thread(watch.close)
 
     async def _eco_performance_readback(self) -> dict:
@@ -14926,7 +15065,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
         )
         return {
-            "supported": self._tdp_supported(),
+            "supported": self._tdp_supported() or self._tdp_low_battery_locked(),
             "auto_supported": self._auto_tdp_supported(),
             "backend": self._tdp_backend.name,
             "recovery_pending": (
@@ -14983,10 +15122,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "ppt": ppt,
             "supports_auto_tdp": self._auto_tdp_supported(),
             "supports_advanced": ("pl2" in ll or "pl3" in ll),
-            "level_limits": self._cap_level_limits(
-                self._tdp_backend.level_limits(),
-                self._active_max(safe_limits, ac),
-                self._manual_boost(eff, self._current_appid),
+            "level_limits": self._with_live_boost_minimums(
+                self._cap_level_limits(
+                    self._tdp_backend.level_limits(),
+                    self._active_max(safe_limits, ac),
+                    self._manual_boost(eff, self._current_appid),
+                ),
+                primary,
             ),
             "levels": levels,
             "requested_levels": requested_levels,
@@ -15060,9 +15202,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         primary = observation.surfaces.get(observation_backend.name, {})
         for rail, reading in primary.items():
             applied[rail] = reading.applied_w
+        low_battery_locked = self._tdp_low_battery_locked()
         return {
-            "status": self._tdp_status,
-            "reason": self._tdp_reason,
+            "status": "rejected" if low_battery_locked else self._tdp_status,
+            "reason": "low_battery" if low_battery_locked else self._tdp_reason,
             "requested": requested,
             "target": target,
             "applied": applied,
@@ -15074,6 +15217,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "external_owner": self._tdp_external_owner,
             "overshoot": self._overshoot_view(),
             "menu_floor": bool(self._tdp_menu_rail_floors()) and self._tdp_menu_context(),
+            "low_battery_limited": low_battery_locked or (
+                self._battery_charge_low
+                and bool(getattr(self._tdp_backend, "low_battery_pins_rails", False))
+            ),
         }
 
     def _overshoot_clock(self):
@@ -16046,8 +16193,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     @staticmethod
     def _apply_result(res) -> dict:
-        return {"requested_w": res.requested_w, "applied_w": res.applied_w,
-                "ok": res.ok, "detail": res.detail}
+        response = {"requested_w": res.requested_w, "applied_w": res.applied_w,
+                    "ok": res.ok, "detail": res.detail}
+        if getattr(res, "failure_kind", None):
+            response["failure_kind"] = res.failure_kind
+        return response
 
     async def set_tdp_watts(
         self, watts: int, scope: str, appid=None,
@@ -16058,7 +16208,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if rejected is not None:
             return rejected
         if (
-            context_appid is not _RPC_CONTEXT_UNSET
+            context_appid is not _RPC_CONTEXT_UNSET and scope != "global"
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
             return {"requested_w": watts, "applied_w": None, "ok": False,
@@ -16193,7 +16343,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     ) -> dict:
         self._init()
         if (
-            context_appid is not _RPC_CONTEXT_UNSET
+            context_appid is not _RPC_CONTEXT_UNSET and scope != "global"
             and not self._scope_context_is_current(scope, appid, context_appid)
         ):
             return {"requested_w": 0, "applied_w": None, "ok": False,
@@ -16952,9 +17102,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._on_resume_detected(event.get("suspend_seconds"))
             self._reset_auto_session("resume")
         if event.get("event") in ("resume_detected", "ac_changed"):
-            expedite = getattr(self._tdp_backend, "expedite_handoff_retry", None)
-            if callable(expedite):
-                expedite()
+            self._expedite_handoff_retry()
         encoded = json.dumps(event, sort_keys=True, separators=(",", ":"))
         log = (
             decky.logger.warning
@@ -17055,6 +17203,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 decky.logger.warning("Woke %s game processes an earlier run left frozen", woken)
         except Exception as error:  # noqa: BLE001
             decky.logger.warning("Frozen game recovery failed (%s)", type(error).__name__)
+        await self._retire_older_copies()
         if self._monitor_only_power_fans():
             self._passive_sleep_cleanup_pending = True
             await self._offload_call(self._retire_sleep_core_guard)

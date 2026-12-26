@@ -34,18 +34,21 @@ def _read(path):
 
 
 def valve_report_input(report, previous):
-    """(is_input, buttons): a newly pressed button or a pushed stick/trigger; never the IMU.
-    The first report after opening is only the baseline, so a held button or a resting thumb on
-    a capacitive stick never counts on every rescan."""
+    """(is_input, (buttons, rest)): a newly pressed button or a stick/trigger moved from where it
+    was on opening; never the IMU. The first report after opening is only the baseline, so a held
+    button, a resting thumb on a capacitive stick or a drifting stick never counts by itself."""
     if len(report) < 56 or report[2] != _VALVE_STATE:
         return False, previous
     buttons = int.from_bytes(report[8:16], "little")
+    axes = struct.unpack_from("<2H4h", report, 44)
     if previous is None:
-        return False, buttons
+        return False, (buttons, axes)
+    held, rest = previous
+    # A stick held while opening is not at rest: follow it back towards its centre.
+    rest = tuple(min(start, value, key=abs) for start, value in zip(rest, axes))
     limit = 32767 * _TRAVEL
-    pushed = any(abs(v) > limit for v in struct.unpack_from("<4h", report, 48)) or any(
-        v > limit for v in struct.unpack_from("<2H", report, 44))
-    return bool(buttons & ~(previous or 0)) or pushed, buttons
+    moved = any(abs(value - start) > limit for value, start in zip(axes, rest))
+    return bool(buttons & ~held) or moved, (buttons, rest)
 
 
 class InputWake:

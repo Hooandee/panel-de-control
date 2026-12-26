@@ -1081,6 +1081,21 @@ def test_grid_auto_range_edit_applies_while_menu_is_open(Plugin):
     assert p._auto_controller is None
 
 
+def test_game_auto_disable_restores_manual_while_menu_is_open(Plugin):
+    p = Plugin()
+    p._init()
+    p._tdp_profiles.set_levels("game", 5, 8, 12, appid="42")
+    p._tdp_profiles.set_auto_config("game", 40, 5, appid="42")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="42")
+    asyncio.run(p.set_current_game("42"))
+    asyncio.run(p.set_ui_active(True))
+    assert p._tdp_backend._levels == (15, 15, 15)
+
+    asyncio.run(p.set_auto_tdp(False, "game", "42", "42"))
+
+    assert p._tdp_backend._levels == (5, 8, 12)
+
+
 def test_grid_auto_disable_restores_manual_while_menu_is_open(Plugin):
     p = Plugin()
     p._init()
@@ -1621,3 +1636,17 @@ def test_learned_band_never_suggests_the_extra_range(Plugin):
 
     assert learned["ceil"] == 18
     assert learned["floor"] <= 18
+
+
+def test_auto_only_compares_the_setpoint_with_the_apu_draw_in_watts(Plugin):
+    p = Plugin()
+    p._tdp_backend = types.SimpleNamespace(unit="W")
+    p._power_reader = types.SimpleNamespace(apu_power_source=lambda: True)
+    assert p._auto_draw_w({"watts": 13.9}) == 13.9
+
+    p._power_reader.apu_power_source = lambda: False
+    assert p._auto_draw_w({"watts": 13.9}) is None
+
+    p._power_reader.apu_power_source = lambda: True
+    p._tdp_backend.unit = "level"
+    assert p._auto_draw_w({"watts": 13.9}) is None

@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
@@ -54,6 +55,29 @@ def test_install_switches_red_dead_to_directx12_and_uninstall_puts_vulkan_back(r
     assert (fsr_record['state'], fsr_record['before']) == ('set', '0')
     service.uninstall(APPID)
     assert path.read_bytes() == original
+
+
+def test_the_report_says_what_the_game_file_holds_now(rdr2_steam, fake_catalog, proc):
+    path = _prefix_settings(rdr2_steam, SYSTEM_XML.read_bytes())
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />'))
+    reports = path.parents[4] / "AppData/Local/Rockstar Games/Red Dead Redemption 2/CrashLogs/reports"
+    reports.mkdir(parents=True)
+    (reports / "89e1cd80.dmp").write_bytes(b"account token")
+    os.utime(reports / "89e1cd80.dmp", (time.time() - 60, time.time() - 60))
+    old = reports / "old.dmp"
+    old.write_bytes(b"")
+    os.utime(old, (0, 0))
+
+    report = service.diagnose(APPID)
+    assert [(entry["tag"], entry["value"]) for entry in report["game_config_now"]] == [("API", "kSettingAPI_DX12"), ("fsr2Index", "0")]
+    assert report["game_config_now"][0]["modified"] == path.stat().st_mtime
+    assert report["rockstar_crash"] == {"at": round((reports / "89e1cd80.dmp").stat().st_mtime), "recent": 1}
+    assert report["running"] is False
+    assert "account token" not in json.dumps(report)
+    path.unlink()
+    assert [entry["value"] for entry in service.diagnose(APPID)["game_config_now"]] == [None, None]
 
 
 def test_a_setting_the_user_changed_since_stays_theirs(rdr2_steam, fake_catalog, proc):
@@ -360,3 +384,62 @@ def test_sparking_only_changes_incompatible_settings_and_respects_later_edits(tm
     assert f"sg.ResolutionQuality={expected}" in path.read_text()
     assert "sg.AntiAliasingQuality=1" in path.read_text()
     assert "Option_AntiAliasingQuality=0" in path.read_text()
+
+
+OCTOPATH = "921570"
+ENGINE_INI = Path(__file__).parent / "fixtures/upscalers/octopath_engine.ini"
+
+
+def _octopath(tmp_path):
+    entries = recipe_catalog.bundled().match(OCTOPATH, engine="optiscaler", platform="linux", arch="x86_64").game_config
+    path = tmp_path / entries[0].file
+    path.parent.mkdir(parents=True)
+    path.write_bytes(ENGINE_INI.read_bytes())
+    path.chmod(0o644)
+    return entries, path
+
+
+def test_luma_antialiasing_is_added_protected_and_fully_undone(tmp_path):
+    entries, path = _octopath(tmp_path)
+    records = game_config.apply(tmp_path, entries)
+    assert game_config.matches(tmp_path, entries)
+    assert path.read_bytes().endswith(
+        b"[SystemSettings]\r\nr.DefaultFeature.AntiAliasing=2\r\nr.PostProcessAAQuality=4\r\n")
+    assert path.stat().st_mode & 0o777 == 0o444
+    again = game_config.carry(records, game_config.apply(tmp_path, entries))
+    game_config.restore(again)
+    assert path.read_bytes() == ENGINE_INI.read_bytes()
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_game_that_dropped_the_luma_antialiasing_gets_it_back(tmp_path):
+    entries, path = _octopath(tmp_path)
+    records = game_config.apply(tmp_path, entries)
+    path.chmod(0o644)
+    path.write_bytes(ENGINE_INI.read_bytes())
+    records = game_config.refresh(tmp_path, records, entries)
+    assert game_config.matches(tmp_path, entries)
+    assert game_config.refresh(tmp_path, records, entries) is records
+    game_config.restore(records)
+    assert path.read_bytes() == ENGINE_INI.read_bytes()
+    assert path.stat().st_mode & 0o200
+
+
+def test_antialiasing_the_user_had_already_set_is_put_back(tmp_path):
+    entries, path = _octopath(tmp_path)
+    mine = b"[SystemSettings]\r\nr.PostProcessAAQuality=0\r\nr.ScreenPercentage=80\r\n"
+    path.write_bytes(mine)
+    records = game_config.apply(tmp_path, entries)
+    assert b"r.PostProcessAAQuality=4\r\n" in path.read_bytes()
+    game_config.restore(records)
+    assert path.read_bytes() == mine
+
+
+def test_luma_antialiasing_waits_for_the_first_launch_to_create_the_file(tmp_path):
+    entries, path = _octopath(tmp_path)
+    path.unlink()
+    records = game_config.apply(tmp_path, entries)
+    assert {record["state"] for record in records} == {"missing"}
+    path.write_bytes(ENGINE_INI.read_bytes())
+    game_config.refresh(tmp_path, records, entries)
+    assert game_config.matches(tmp_path, entries)

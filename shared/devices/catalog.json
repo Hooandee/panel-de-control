@@ -422,7 +422,7 @@
       "limits": {
         "charger_only_extra": false,
         "cooler_max": null,
-        "experimental_tdp_max_ac": 45,
+        "experimental_tdp_max_ac": 40,
         "tdp_default": 20,
         "tdp_max": 35,
         "tdp_max_charger": 35,

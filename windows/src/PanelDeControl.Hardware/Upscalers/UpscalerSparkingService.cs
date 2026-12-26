@@ -204,10 +204,10 @@ public sealed partial class UpscalerService
             var current = steam.Find(SparkingId) ?? throw new UpscalerException("not_installed");
             GameGuards.EnsureCanInstall(current, runningImages());
             if (current.Root != app.Root || current.BuildId != app.BuildId || HasLink(app.Root, recipe.GetProperty("anchor").GetString()!)
-                || store.Install(SparkingId) is not null || userMods.Status(SparkingId) is not null
+                || store.Install(SparkingId) is not null || GameFiles.HoldsInstall(target) || userMods.Status(SparkingId) is not null
                 || Directory.EnumerateFileSystemEntries(target).Select(Path.GetFileName).Any(name =>
                     name is not null && (ForeignUpscalerIdentity.ProxyNames.Contains(name, StringComparer.OrdinalIgnoreCase)
-                        || name.ToLowerInvariant() is "upscaler" or "optiscaler.ini" or "dinput8.dll" or GameManifest.Folder)))
+                        || name.ToLowerInvariant() is "upscaler" or "optiscaler.ini" or "dinput8.dll")))
             {
                 throw new UpscalerException("dll_conflict");
             }

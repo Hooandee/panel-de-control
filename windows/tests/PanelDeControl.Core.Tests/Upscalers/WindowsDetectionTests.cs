@@ -74,6 +74,22 @@ public sealed class WindowsDetectionTests
         Assert.Equal("NVNGX_DLSS.DLL", Assert.Single(analysis.Inputs).Value.Single());
     }
 
+    [Theory]
+    [InlineData("manifest.json", false)]
+    [InlineData("helixsr.json", false)]
+    [InlineData(@"backup\dxgi.dll", false)]
+    [InlineData(@"originals\dxgi.dll", true)]
+    public void AnUpscalerInstalledByHandIsForeignUnlessPanelHasAnInstall(string panelFile, bool foreign)
+    {
+        var fileSystem = new InMemoryFileSystem(windows: true);
+        fileSystem.AddFile(@"C:\Games\Old\game.exe", "MZ"u8.ToArray());
+        fileSystem.AddFile(@"C:\Games\Old\nvngx_dlss.dll", "x"u8.ToArray());
+        fileSystem.AddFile(@"C:\Games\Old\OptiScaler.ini", "x"u8.ToArray());
+        fileSystem.AddFile(@"C:\Games\Old\.pdc-upscaler\" + panelFile, "x"u8.ToArray());
+
+        Assert.Equal(foreign, GameFolder.Analyze(fileSystem, @"C:\Games\Old").Foreign);
+    }
+
     [Fact]
     public void EntryPointAcrossAReadChunkIsFound()
     {

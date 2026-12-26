@@ -66,3 +66,16 @@ def test_the_catalog_tracks_load_as_data():
     assert catalog.TRACKS["optiscaler-10-nightly"] == Track("optiscaler/OptiScaler-nightly", r"OptiScaler_v10\.\d+\.\d+[^/]*\.7z", True)
     assert catalog.TRACKS["optiscaler-0.9.4"].prerelease is False
     assert latest.TRACKS is catalog.TRACKS
+
+
+@pytest.mark.parametrize("asset_id", ["luma-ue-840", "luma-dh2-840", "luma-wd2-840"])
+def test_luma_packages_that_dropped_recipe_files_stay_on_the_tested_release(asset_id, tmp_path):
+    from upscalers import recipe_catalog
+
+    spec = recipe_catalog.bundled().assets[asset_id]
+    pinned = Asset(spec.id, spec.filename, spec.sha256, spec.size, (spec.url,), archive=True)
+    newer = {"tag": "latest-899", "filename": pinned.filename, "sha256": "9" * 64, "size": 1,
+             "url": "https://github.com/Filoppi/Luma-Framework/releases/download/latest-899/x.zip"}
+    (tmp_path / "latest-releases.json").write_text(json.dumps({asset_id: {"release": newer, "checked": 0}}))
+    resolver = latest.Resolver(tmp_path, fetch=lambda url: pytest.fail("no lookup expected"))
+    assert resolver.resolve(pinned) is pinned

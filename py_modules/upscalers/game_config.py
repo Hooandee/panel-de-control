@@ -96,6 +96,14 @@ def _write(path: Path, text: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _protect(path: Path) -> bool:
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if not mode & 0o222:
+        return False
+    os.chmod(path, mode & ~0o222)
+    return True
+
+
 def matches(user: Path | None, entries) -> bool:
     if user is None or not entries:
         return False
@@ -106,6 +114,20 @@ def matches(user: Path | None, entries) -> bool:
         if current is None or not _in_place(text, current, entry):
             return False
     return True
+
+
+def current(user: Path | None, entries) -> list[dict]:
+    """What the game's own file says now: games rewrite it, so the install receipt cannot answer that."""
+    found = []
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        path = _setting_path(user, entry.file, entry.element)
+        value = _value(_read(path) if path else None, entry.element, entry.attribute)
+        try:
+            modified = path.stat().st_mtime if value is not None else None
+        except OSError:
+            modified = None
+        found.append({"tag": entry.element, "value": value[:40] if value is not None else None, "modified": modified})
+    return found
 
 
 def apply(user: Path | None, entries) -> list[dict]:
@@ -119,9 +141,18 @@ def apply(user: Path | None, entries) -> list[dict]:
         path = _setting_path(user, relative, tag)
         text = _read(path) if path else None
         before = _value(text, tag, attribute)
-        if before is None:
+        if before is None and (text is None or not entry.persist):
             continue
-        record.update(before=before, path=str(path))
+        record["path"] = str(path)
+        if before is None:
+            try:
+                _write(path, ini.apply(text, {tag: value}))
+                record["state"] = "set"
+                record["protected"] = _protect(path)
+            except OSError:
+                record["state"] = "failed"
+            continue
+        record["before"] = before
         if _in_place(text, before, entry):
             record["state"] = "already"
             continue
@@ -133,6 +164,8 @@ def apply(user: Path | None, entries) -> list[dict]:
         try:
             _write(path, _change(text, tag, value, attribute))
             record["state"] = "set"
+            if entry.persist:
+                record["protected"] = _protect(path)
         except OSError:
             record["state"] = "failed"
     return records
@@ -146,7 +179,8 @@ def carry(previous, records: list[dict]) -> list[dict]:
     for record in records:
         before = earlier.get(_record_key(record))
         if record["state"] == "already" and before and before.get("path") == record.get("path"):
-            record = {**record, "state": "set", "before": before.get("before", "")}
+            record.pop("before", None)
+            record = {**record, "state": "set", **{key: before[key] for key in ("before", "protected") if key in before}}
         carried.append(record)
     return carried
 
@@ -190,6 +224,15 @@ def refresh(user: Path | None, records: list, entries) -> list:
             # First launch created system.xml after installation. Once observed,
             # leave any subsequent manual API changes alone.
             updated[index], = apply(user, [entry])
+        elif entry.persist and not matches(user, [entry]):
+            record, = apply(user, [entry])
+            if record["state"] == "set":
+                earlier = updated[index]
+                if earlier.get("state") == "set":
+                    record.pop("before", None)
+                    record.update({key: earlier[key] for key in ("before",) if key in earlier})
+                    record["protected"] = bool(record.get("protected") or earlier.get("protected"))
+                updated[index] = record
         elif entry.off is not None and updated[index].get("state") in ("set", "missing", "failed"):
             record, = apply(user, [entry])
             if record["state"] == "set":
@@ -208,10 +251,12 @@ def restore(records) -> None:
         text = _read(path)
         attribute = record.get("attribute")
         current = _value(text, key, attribute)
-        if current is None or current != record.get("value"):
-            continue
         try:
-            _write(path, _change(text, key, str(record.get("before", "")), attribute))
+            if current is not None and current == record.get("value"):
+                added = "protected" in record and "before" not in record
+                _write(path, ini.remove(text, key) if added else _change(text, key, str(record.get("before", "")), attribute))
+            if record.get("protected") is True and text is not None:
+                os.chmod(path, stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
         except OSError:
             pass
 
