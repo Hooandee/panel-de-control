@@ -24,6 +24,8 @@ import time
 import traceback
 from typing import Any, Callable, Iterator
 
+from lifecycle import read_suspend_time
+
 _FILE_PREFIX = "pdc-"
 _FOLD_WINDOW = 6
 _NEVER_FOLDED = ("session", "sections", "context", "loop")
@@ -541,9 +543,12 @@ class LoopWatchdog:
         beat_s: float = 0.5,
         clock: Callable[[], float] = time.monotonic,
         signal: Callable[[str], None] | None = None,
+        suspended: Callable[[], float | None] = read_suspend_time,
     ) -> None:
         self._journal = journal
         self._signal = signal
+        self._suspended = suspended
+        self._suspend_total = suspended()
         self._limit_s = limit_s
         self._beat_s = beat_s
         self._clock = clock
@@ -572,6 +577,10 @@ class LoopWatchdog:
 
     def check(self) -> None:
         now = self._clock()
+        # The monotonic clock keeps running while tasks are frozen around a suspend, so the beat looks late on wake.
+        slept, self._suspend_total = self._suspend_total, self._suspended()
+        if None not in (slept, self._suspend_total) and self._suspend_total - slept > 1.0:
+            self._last_beat = max(self._last_beat, now)
         late = now - self._last_beat
         if late >= self._limit_s and self._stuck_since is None:
             self._stuck_since = self._last_beat

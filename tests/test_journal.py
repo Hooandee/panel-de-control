@@ -336,6 +336,22 @@ def test_watchdog_reports_a_stuck_loop_once_and_its_recovery(tmp_path):
     assert signals == ["loop_blocked", "loop_recovered"]
 
 
+def test_watchdog_ignores_a_suspend_but_not_a_loop_still_stuck_after_it(tmp_path):
+    from journal import LoopWatchdog
+
+    now, suspended, signals = [100.0], [50.0], []
+    j = Journal(str(tmp_path), clock=lambda: 1_790_000_000.0)
+    dog = LoopWatchdog(j, limit_s=3.0, clock=lambda: now[0], signal=signals.append, suspended=lambda: suspended[0])
+    now[0], suspended[0] = 103.5, 59379.8
+    dog.check()
+    now[0] = 104.0
+    dog.check()
+    assert signals == []
+    now[0] = 106.6
+    dog.check()
+    assert signals == ["loop_blocked"]
+
+
 def test_watchdog_names_the_thread_working_while_the_loop_is_stuck(tmp_path):
     import threading
 
