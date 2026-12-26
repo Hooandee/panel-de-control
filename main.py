@@ -4442,8 +4442,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         hhd_present = self._controller_backend.manager == controller_detect.HHD
         # Only read HHD state when HHD is the active manager (its API is local).
-        state = self._hhd_tdp_client.read_state() if hhd_present else None
-        out = controller_conflict.assess(state, self._tdp_supported())
+        state = await asyncio.to_thread(self._hhd_tdp_client.read_state) if hhd_present else None
+        out = controller_conflict.assess(state, await asyncio.to_thread(self._tdp_supported))
         out["hhd_present"] = hhd_present
         return out
 
@@ -6830,13 +6830,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         return {
             "telemetry_enabled": bool(self._settings.get("telemetry_enabled", True)),
-            "tdp_supported": self._tdp_supported(),
+            "tdp_supported": await asyncio.to_thread(self._tdp_supported),
             "fan_supported": bool(self._fan_ctrl.supported),
             "auto_tdp_active": bool(
                 self._current_appid is not None
                 and self._module_enabled("autoTdp")
                 and self._tdp_profiles.auto_tdp(self._current_appid)
-                and self._auto_tdp_supported()
+                and await asyncio.to_thread(self._auto_tdp_supported)
             ),
         }
 
@@ -10277,7 +10277,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     await self._probe_tdp_backend()
                     continue
                 await self._offload_call(self._tdp_guard_tick)
-                if not self._tdp_supported():
+                if not await self._offload_call(self._tdp_supported):
                     await self._probe_tdp_backend()
             except asyncio.CancelledError:
                 return
