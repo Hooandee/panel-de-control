@@ -2747,7 +2747,9 @@ class UpscalerService:
         records = install.get("game_config")
         receipt = install.get(game_config.PROFILE_RECEIPT) or {}
         needs_profile = receipt.get("state") in ("missing", "write_failed")
-        if not (pending or isinstance(records, list) or needs_profile):
+        # Installs made before the recipe had settings only gain the ones the game would not write itself.
+        older = records is None and install.get("recipe_revision") is not None
+        if not (pending or isinstance(records, list) or needs_profile or older):
             return
         installed = self._find(appid) if not pending or not pending.get("path") else None
         if pending:
@@ -2762,9 +2764,10 @@ class UpscalerService:
         user = games.prefix_user(self.home, installed)
         if needs_profile and (profile := recipe.game_config_profile):
             install[game_config.PROFILE_RECEIPT] = game_config.apply_profile(user, recipe.game_config, profile)
-        elif isinstance(records, list) and not recipe.game_config_profile:
-            updated = game_config.refresh(user, records, recipe.game_config)
-            if updated is records:
+        elif (isinstance(records, list) or older) and not recipe.game_config_profile:
+            entries = [entry for entry in recipe.game_config if entry.persist or not older]
+            updated = game_config.refresh(user, records or [], entries)
+            if not entries or updated is records:
                 return
             install["game_config"] = updated
         else:

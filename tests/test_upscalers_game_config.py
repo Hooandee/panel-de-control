@@ -384,3 +384,62 @@ def test_sparking_only_changes_incompatible_settings_and_respects_later_edits(tm
     assert f"sg.ResolutionQuality={expected}" in path.read_text()
     assert "sg.AntiAliasingQuality=1" in path.read_text()
     assert "Option_AntiAliasingQuality=0" in path.read_text()
+
+
+OCTOPATH = "921570"
+ENGINE_INI = Path(__file__).parent / "fixtures/upscalers/octopath_engine.ini"
+
+
+def _octopath(tmp_path):
+    entries = recipe_catalog.bundled().match(OCTOPATH, engine="optiscaler", platform="linux", arch="x86_64").game_config
+    path = tmp_path / entries[0].file
+    path.parent.mkdir(parents=True)
+    path.write_bytes(ENGINE_INI.read_bytes())
+    path.chmod(0o644)
+    return entries, path
+
+
+def test_luma_antialiasing_is_added_protected_and_fully_undone(tmp_path):
+    entries, path = _octopath(tmp_path)
+    records = game_config.apply(tmp_path, entries)
+    assert game_config.matches(tmp_path, entries)
+    assert path.read_bytes().endswith(
+        b"[SystemSettings]\r\nr.DefaultFeature.AntiAliasing=2\r\nr.PostProcessAAQuality=4\r\n")
+    assert path.stat().st_mode & 0o777 == 0o444
+    again = game_config.carry(records, game_config.apply(tmp_path, entries))
+    game_config.restore(again)
+    assert path.read_bytes() == ENGINE_INI.read_bytes()
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_game_that_dropped_the_luma_antialiasing_gets_it_back(tmp_path):
+    entries, path = _octopath(tmp_path)
+    records = game_config.apply(tmp_path, entries)
+    path.chmod(0o644)
+    path.write_bytes(ENGINE_INI.read_bytes())
+    records = game_config.refresh(tmp_path, records, entries)
+    assert game_config.matches(tmp_path, entries)
+    assert game_config.refresh(tmp_path, records, entries) is records
+    game_config.restore(records)
+    assert path.read_bytes() == ENGINE_INI.read_bytes()
+    assert path.stat().st_mode & 0o200
+
+
+def test_antialiasing_the_user_had_already_set_is_put_back(tmp_path):
+    entries, path = _octopath(tmp_path)
+    mine = b"[SystemSettings]\r\nr.PostProcessAAQuality=0\r\nr.ScreenPercentage=80\r\n"
+    path.write_bytes(mine)
+    records = game_config.apply(tmp_path, entries)
+    assert b"r.PostProcessAAQuality=4\r\n" in path.read_bytes()
+    game_config.restore(records)
+    assert path.read_bytes() == mine
+
+
+def test_luma_antialiasing_waits_for_the_first_launch_to_create_the_file(tmp_path):
+    entries, path = _octopath(tmp_path)
+    path.unlink()
+    records = game_config.apply(tmp_path, entries)
+    assert {record["state"] for record in records} == {"missing"}
+    path.write_bytes(ENGINE_INI.read_bytes())
+    game_config.refresh(tmp_path, records, entries)
+    assert game_config.matches(tmp_path, entries)
