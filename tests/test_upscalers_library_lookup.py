@@ -202,6 +202,32 @@ def test_unlisted_library_on_a_mounted_drive_is_discovered(tmp_path, steam_insta
     assert "private-media" not in json.dumps(service.report()["steam_libraries"])
 
 
+def test_library_folder_inside_a_card_is_found_and_accepts_the_selected_executable(tmp_path, steam_install, monkeypatch):
+    from upscalers import games
+
+    service, _ = steam_install
+    media = tmp_path / "media"
+    monkeypatch.setattr(games, "MOUNT_ROOTS", (str(media),))
+    mounts = ["empty"]
+    monkeypatch.setattr(games, "_mounts", lambda: mounts[0])
+    with pytest.raises(UpscalerError):
+        service.game(APPID)
+
+    steamapps = media / "deck" / "DECKSD2" / "steamlibrary" / "steamapps"
+    _install(steamapps)
+    folder = steamapps / "common" / "Monster Hunter World"
+    folder.mkdir()
+    exe = folder / "MonsterHunterWorld.exe"
+    exe.write_bytes(b"MZ" + bytes(64))
+    mounts[0] = "card in"
+
+    assert service.game(APPID)["name"] == GAME_NAME
+    with pytest.raises(UpscalerError):
+        service.game("582010")
+    assert service.set_exe("582010", str(exe))["analysis"]["target"] == str(folder)
+    assert service.game("582010")["analysis"]["exe"] == exe.name
+
+
 def test_refused_game_carries_the_lookup_for_the_diary(steam_install):
     service, _steamapps = steam_install
 

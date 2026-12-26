@@ -94,13 +94,15 @@ def steam_roots(home: str) -> list[Path]:
 # Where removable drives and extra disks get mounted; a Steam library sits at most a few folders below.
 MOUNT_ROOTS = ("/run/media", "/media", "/mnt")
 DISCOVERY_DEPTH = 3
+# /run/media/<user>/<card>/<library folder>
+DRIVE_DISCOVERY_DEPTH = 4
 # Steam appids are 31-bit; a shortcut's id is a 32-bit hash, so no library can hold a manifest for it.
 STEAM_APPID_LIMIT = 2**31
 DISCOVERY_TTL_S = 60.0
 # A share that stops answering hangs whoever lists it; discovery never walks into one.
 NETWORK_FS = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "davfs", "fuse.sshfs", "fuse.rclone", "afs", "ceph", "glusterfs", "autofs")
 _steam_reported: dict[Path, None] = {}
-_discovered: tuple[float, str, list[Path]] | None = None
+_discovered: tuple[float, tuple[str, str], list[Path]] | None = None
 _libraries_lock = threading.Lock()
 _discovery_lock = threading.Lock()
 
@@ -155,16 +157,24 @@ def _network_mounts(mountinfo: str = "/proc/self/mountinfo") -> set[str]:
     return mounts
 
 
+def _mounts() -> str:
+    """Changes whenever a card or drive comes or goes."""
+    try:
+        return Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 def _discover(home: str) -> list[Path]:
     """Steam libraries on local mounted drives and in the home folder, found by looking: the last resort."""
     global _discovered
     with _discovery_lock:
-        now = time.monotonic()
-        if _discovered and _discovered[1] == home and now - _discovered[0] < DISCOVERY_TTL_S:
+        now, key = time.monotonic(), (home, _mounts())
+        if _discovered and _discovered[1] == key and now - _discovered[0] < DISCOVERY_TTL_S:
             return list(_discovered[2])
         network = _network_mounts()
         found: list[Path] = []
-        for base in (*MOUNT_ROOTS, home):
+        for base, limit in (*((root, DRIVE_DISCOVERY_DEPTH) for root in MOUNT_ROOTS), (home, DISCOVERY_DEPTH)):
             pending = [(_real(Path(base)), 0)]
             while pending:
                 folder, depth = pending.pop()
@@ -180,9 +190,9 @@ def _discover(home: str) -> list[Path]:
                         real = _real(folder)
                         if real not in found:
                             found.append(real)
-                    elif depth + 1 < DISCOVERY_DEPTH and child.name not in ("compatdata", "shadercache", "common"):
+                    elif depth + 1 < limit and child.name not in ("compatdata", "shadercache", "common"):
                         pending.append((child, depth + 1))
-        _discovered = (now, home, found)
+        _discovered = (now, key, found)
         return list(found)
 
 
@@ -700,6 +710,8 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
     candidates = {_real(parent.parent.parent): parent for parent in path.parents
                   if parent.name == "common" and parent.parent.name == "steamapps"}
     library = next((root for root, _ in _available_libraries(home, Counter()) if root in candidates), None)
+    if library is None:
+        library = next((root for root in _discover(home) if root in candidates), None)
     if library is None:
         lookup["manual_unknown_library"] += 1
         return None
