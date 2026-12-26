@@ -134,6 +134,26 @@ describe("startGameWatcher", () => {
     stop();
   });
 
+  it("releases the closed game's profile when Steam keeps pointing at it", async () => {
+    gameState.current = game("413150", "Stardew Valley");
+    performance.profile = "game";
+    const stop = startGameWatcher();
+    await flushPromises();
+    gameState.current = null;
+    performance.profile = "unknown";
+    notifyLifetime();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(setCurrentGame.mock.lastCall).toEqual([null, null, "unknown"]);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(setCurrentGame.mock.lastCall).toEqual([null, null, "inactive"]);
+
+    gameState.current = game("413150", "Stardew Valley");
+    notifyLifetime();
+    await flushPromises();
+    expect(setCurrentGame.mock.lastCall).toEqual(["413150", "Stardew Valley", "unknown"]);
+    stop();
+  });
+
   it("polls unknown profile recovery without requiring an open panel", async () => {
     gameState.current = game("101", "Game A");
     performance.profile = "unknown";
