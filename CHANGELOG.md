@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.119.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.0...panel-de-control-v0.119.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **power:** restore the global limit when Steam keeps pointing at a closed game ([#1999](https://github.com/Hooandee/panel-de-control/issues/1999)) ([cfa4b8f](https://github.com/Hooandee/panel-de-control/commit/cfa4b8f1453e9a68bc8248eb5c1c170b002b6872))
+* resolve reported power, download mode, upscaler and duplicate-install bugs ([#1983](https://github.com/Hooandee/panel-de-control/issues/1983)) ([e8ee5e7](https://github.com/Hooandee/panel-de-control/commit/e8ee5e7c22d85e1529a8f07d4fe59f48f1f70f2b))
+
 ## [0.119.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.1...panel-de-control-v0.119.0) (2026-12-25)
 
 ### Español
