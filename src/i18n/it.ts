@@ -446,7 +446,7 @@ export const it: Record<string, string> = {
   "up.change.fg": "Generazione di frame: {from} → {to}",
   "up.native.title": "Gioco Linux",
   "up.error.missingFolder": "Cartella del gioco non trovata",
-  "up.native": "OptiScaler funziona solo con giochi Windows",
+  "up.native": "OptiScaler funziona solo con giochi Windows. Se questo ha una versione Windows, attivala in Steam: Proprietà, Compatibilità, e scegli Proton.",
   "up.error.native_game": "È un gioco Linux; OptiScaler funziona solo con giochi Windows",
   "up.identity.known": "Riconosciuto come {name}",
   "up.identity.unknown": "Gioco non riconosciuto",

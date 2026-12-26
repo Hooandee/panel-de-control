@@ -446,7 +446,7 @@ export const fr: Record<string, string> = {
   "up.change.fg": "Génération d'images : {from} → {to}",
   "up.native.title": "Jeu Linux",
   "up.error.missingFolder": "Dossier du jeu introuvable",
-  "up.native": "OptiScaler ne fonctionne qu'avec les jeux Windows",
+  "up.native": "OptiScaler ne fonctionne qu'avec les jeux Windows. Si celui-ci a une version Windows, activez-la dans Steam : Propriétés, Compatibilité, puis choisissez Proton.",
   "up.error.native_game": "C'est un jeu Linux ; OptiScaler ne fonctionne qu'avec les jeux Windows",
   "up.identity.known": "Reconnu comme {name}",
   "up.identity.unknown": "Jeu non reconnu",

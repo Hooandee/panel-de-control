@@ -446,7 +446,7 @@ export const de: Record<string, string> = {
   "up.change.fg": "Frame Generation: {from} → {to}",
   "up.native.title": "Linux-Spiel",
   "up.error.missingFolder": "Der Spielordner wurde nicht gefunden",
-  "up.native": "OptiScaler funktioniert nur mit Windows-Spielen",
+  "up.native": "OptiScaler funktioniert nur mit Windows-Spielen. Hat dieses eine Windows-Version, aktiviere sie in Steam: Eigenschaften, Kompatibilität, dann Proton wählen.",
   "up.error.native_game": "Es ist ein Linux-Spiel; OptiScaler funktioniert nur mit Windows-Spielen",
   "up.identity.known": "Erkannt als {name}",
   "up.identity.unknown": "Spiel nicht erkannt",
