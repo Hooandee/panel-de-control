@@ -945,3 +945,19 @@ it("explains the manual way only when Steam refuses, and offers nothing without 
   await act(async () => { await (vi.mocked(showModal).mock.calls[0][0] as any).props.onOK(); });
   expect(screen.getByText("up.windows.manual")).toBeTruthy();
 });
+
+it("goes back to the Linux page while Steam is still swapping the files", async () => {
+  vi.useFakeTimers();
+  state.advancedRows = true;
+  state.detail = { ...linuxGame, native: false, analysis: { target: "/game", inputs: {}, candidates: [] } } as unknown as GameDetail;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "proton_11", compatDisplay: "", launch: "", platforms: ["windows", "linux"] });
+  vi.mocked(movedToWindows).mockReturnValue(true);
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.windows.back")); });
+  expect(setWindowsVersion).toHaveBeenLastCalledWith(777, false);
+  expect(screen.getByText("up.native.title")).toBeTruthy();
+  state.detail = linuxGame;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+  expect(screen.getByText("up.windows.offer")).toBeTruthy();
+  vi.mocked(movedToWindows).mockReturnValue(false);
+});

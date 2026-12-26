@@ -104,8 +104,10 @@ export const GameView: FC<{
     || themes.snapshot.themes.some((theme) => theme.name === "Hooandee Duo" && theme.enabled);
   const [loaded, setDetail] = useState<GameDetail | null>(null);
   const [waitingWindows, setWaitingWindows] = useState(() => waitingForWindows(appid));
-  // Until Steam has the whole Windows build, the folder says nothing useful about what the game supports.
-  const detail = useMemo(() => loaded && waitingWindows ? { ...loaded, native: true } : loaded, [loaded, waitingWindows]);
+  const [leavingWindows, setLeavingWindows] = useState(false);
+  // While Steam swaps one build for the other, the folder says nothing useful about what the game supports.
+  const swapping = waitingWindows || leavingWindows;
+  const detail = useMemo(() => loaded && swapping ? { ...loaded, native: true } : loaded, [loaded, swapping]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(draft?.advanced ?? false);
   const [choice, setChoice] = useState<UpscalerChoice>(() => pendingInstall(appid) ?? readInstallRequest(appid) ?? draft?.choice ?? defaultChoice(overview.preferred));
@@ -308,6 +310,15 @@ export const GameView: FC<{
   }, [gameRunning, appid]);
   const mounted = useRef(true);
   const height = lastOutputHeight(detail?.history ?? []);
+  const steamBusy = leavingWindows || !!loaded?.updating;
+  useEffect(() => {
+    if (leavingWindows && loaded?.native) setLeavingWindows(false);
+  }, [leavingWindows, loaded]);
+  useEffect(() => {
+    if (!steamBusy || waitingWindows) return;
+    const timer = setInterval(() => { void load(true); }, 5000);
+    return () => clearInterval(timer);
+  }, [steamBusy, waitingWindows, appid]);
   const backOverride = useMemo(() => ({ label: t("up.back"), onBack }), [t, onBack]);
   const borrowedBack = useSectionBack(backOverride);
 
@@ -685,7 +696,9 @@ export const GameView: FC<{
         strCancelButtonText={t("up.bulk.cancel")}
         onOK={async () => {
           const ok = await moveToWindows({ ...jobGame, consent: analyticsConsent() }, defaultChoice(choice.build));
-          if (mounted.current) setWindowsRefused(!ok);
+          if (!mounted.current) return;
+          setWindowsRefused(!ok);
+          if (ok) setLeavingWindows(false);
         }}
       />,
       window,
@@ -694,6 +707,7 @@ export const GameView: FC<{
   const returnToLinux = async () => {
     const ok = await backToLinux(jobGame);
     if (!mounted.current) return;
+    setLeavingWindows(ok);
     if (!ok) setMessage(t("up.windows.back.failed"));
     void load();
   };
