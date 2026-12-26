@@ -1,5 +1,295 @@
 # Changelog
 
+## [0.119.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.0...panel-de-control-v0.119.1) (2026-12-26)
+
+### Español
+
+* En Steam Deck, al cerrar un juego con su propio límite de vatios, la consola vuelve a tu límite general. Antes podía quedarse con el del juego.
+* En Steam Deck, Panel de Control ya puede cambiar los vatios después de encender la consola. Antes no funcionaba hasta que abrías el menú de rendimiento de Steam.
+* En Steam Deck, un error al guardar los límites avanzados de vatios ya no impide volver a cambiarlos.
+* Al arrastrar la barra de vatios se aplica siempre el último valor que eliges.
+* Si cambias los vatios y enseguida cierras el menú o abres un juego, el cambio ya no se pierde.
+* En la ROG Ally, volver a los ventiladores automáticos ya no sube el consumo por encima de tus vatios.
+* En la ROG Ally con Handheld Daemon, los vatios que elegiste se aplican al encender la consola. Antes a veces se ignoraban.
+* En los ajustes de vatios, el boost muestra el valor mínimo que acepta tu consola.
+* La Legion Go 2 y algunas Legion Go S no dejan cambiar los vatios con un 20 % de batería o menos. Ahora se avisa y tu límite se aplica en cuanto es posible.
+* Si una Legion Go rechaza un cambio de vatios, Panel de Control comprueba que se ha recuperado el límite anterior.
+* En la primera Legion Go, se avisa si Secure Boot impide usar tu curva de ventilador.
+* En la OneXPlayer 3, si desbloqueas el límite de vatios, el máximo pasa de 45 a 40 W. Es lo que indica el fabricante.
+* Auto-TDP deja de subir los vatios cuando no consigue más FPS.
+* Al apagar Auto-TDP dentro de un juego vuelven tus vatios manuales.
+* Con Auto-TDP encendido y ningún juego abierto, si otro programa te baja los vatios, Panel de Control los recupera.
+* Al cambiar los ajustes de Auto-TDP, el estado del cargador y el límite de vatios que ves en pantalla son los actuales.
+* Panel de Control ya no se bloquea unos segundos en consolas que tardan en responder.
+* Los juegos instalados en su versión de Linux ya pueden usar escaladores. Panel de Control los pasa a la de Windows y puedes volver cuando quieras.
+* Lossless Scaling ya genera frames en los juegos donde usas Mako solo para escalar.
+* Mako se puede volver a activar en juegos donde daba error al guardar las opciones de lanzamiento.
+* Si quedan restos de Mako en las opciones de lanzamiento de un juego, el botón para quitarlos ahora los borra todos.
+* Si usas Mako con un objetivo de FPS, ya no aparece un multiplicador de frames que no se está usando.
+* Los juegos que no son de Steam vuelven a mostrar la etiqueta de Mako en la portada.
+* FSR 4 ya funciona en Octopath Traveler.
+* En Little Nightmares se avisa de que FSR necesita una resolución 16:9.
+* En Linux, los mods de Sparking! ZERO, Rogue Trader y GTA IV siguen disponibles aunque el juego se actualice.
+* Luma se puede volver a instalar en los juegos de Unreal Engine compatibles, Dishonored 2 y Watch Dogs 2.
+* Panel de Control ya encuentra los juegos guardados en una segunda tarjeta de memoria o en una que acabas de cambiar.
+* Si un juego está en una segunda tarjeta de memoria, ya puedes elegir su ejecutable a mano.
+* Los juegos añadidos a Steam a mano que tienen símbolos como & en el nombre del archivo ya pueden usar Mako, Lossless Scaling y los escaladores.
+* Al editar las opciones de lanzamiento de un juego, el editor ya no se queda colgado al guardar ni pierde cambios.
+* Ya no se puede cambiar ni quitar un escalador con el juego abierto, para no dañarlo.
+* Tener un juego abierto ya no bloquea los cambios en otro de nombre parecido, como Portal y Portal 2.
+* Se puede cambiar o quitar un escalador aunque los datos del juego en Steam estén dañados.
+* En Windows se puede quitar un escalador aunque el juego se haya actualizado.
+* Si Panel de Control fija la calidad del escalador, ahora avisa de que cambiarla dentro del juego no tiene efecto.
+* Al apagar el HUD de Panel de Control también desaparece el de Steam, que a veces se quedaba en pantalla.
+* El HUD v2 avisa de que solo se ve dentro de un juego.
+* El modo Descarga ya no se apaga solo si un stick no queda bien centrado al soltarlo.
+* El panel JSAUX Pixel se apaga al suspender, apagar o reiniciar.
+* En la Retroid Pocket Duo con Armada, la pantalla de abajo ya no sale girada.
+* Buscar actualizaciones ya no falla cuando GitHub limita las consultas de tu conexión.
+* Tras actualizar, ya no quedan varias copias de Panel de Control cambiando los vatios y los ventiladores a la vez.
+* Si hay una copia antigua de Panel de Control en otra carpeta, se desactiva sola.
+* Los reportes incluyen más datos para encontrar antes los fallos.
+
+### English
+
+* On Steam Deck, when you close a game with its own power limit, the console goes back to your general limit. Before, it could stay on the game’s limit.
+* On Steam Deck, Panel de Control can now change the watts after you turn on the console. Before, it did not work until you opened Steam’s performance menu.
+* On Steam Deck, an error while saving the advanced power limits no longer stops you from changing them again.
+* Dragging the power slider always applies the last value you pick.
+* If you change the watts and then quickly close the menu or open a game, the change is no longer lost.
+* On the ROG Ally, going back to automatic fans no longer pushes power use above your limit.
+* On the ROG Ally with Handheld Daemon, the watts you chose are applied when you turn on the console. Before, they were sometimes ignored.
+* In the power settings, boost shows the lowest value your console accepts.
+* The Legion Go 2 and some Legion Go S models do not allow power changes at 20% battery or less. You now get a notice, and your limit is applied as soon as possible.
+* If a Legion Go rejects a power change, Panel de Control checks that the previous limit is back in place.
+* On the first Legion Go, you get a notice if Secure Boot is blocking your fan curve.
+* On the OneXPlayer 3, if you unlock the power limit, the maximum is now 40 W instead of 45. That is what the manufacturer states.
+* Auto-TDP stops raising the watts when it gains no extra FPS.
+* Turning Auto-TDP off inside a game brings back your manual watts.
+* With Auto-TDP on and no game open, if another program lowers your watts, Panel de Control restores them.
+* When you change the Auto-TDP settings, the charger status and power limit on screen are the current ones.
+* Panel de Control no longer freezes for a few seconds on consoles that are slow to respond.
+* Games installed in their Linux version can now use upscalers. Panel de Control switches them to the Windows version, and you can go back at any time.
+* Lossless Scaling now generates frames in games where you use Mako only for upscaling.
+* Mako can be turned on again in games where saving the launch options failed.
+* If Mako left anything behind in a game’s launch options, the button to remove it now clears everything.
+* If you use Mako with a target FPS, it no longer shows a frame multiplier that is not in use.
+* Non-Steam games show the Mako label on their cover again.
+* FSR 4 now works in Octopath Traveler.
+* In Little Nightmares, a notice explains that FSR needs a 16:9 resolution.
+* On Linux, the mods for Sparking! ZERO, Rogue Trader and GTA IV stay available after a game update.
+* Luma can be installed again in supported Unreal Engine games, Dishonored 2 and Watch Dogs 2.
+* Panel de Control now finds games stored on a second memory card or on one you have just swapped.
+* If a game is on a second memory card, you can now pick its executable by hand.
+* Games you added to Steam yourself with symbols such as & in the file name can now use Mako, Lossless Scaling and the upscalers.
+* When you edit a game’s launch options, the editor no longer hangs while saving or loses changes.
+* An upscaler can no longer be changed or removed while its game is running, to avoid damaging it.
+* A running game no longer blocks changes to another one with a similar name, such as Portal and Portal 2.
+* An upscaler can be changed or removed even if Steam’s data for the game is damaged.
+* On Windows, an upscaler can be removed even if the game has been updated.
+* If Panel de Control sets the upscaler quality, it now tells you that changing it inside the game has no effect.
+* Turning off the Panel de Control HUD also hides Steam’s own, which sometimes stayed on screen.
+* HUD v2 now tells you that it only shows inside a game.
+* Download mode no longer turns itself off if a stick does not sit fully centered when released.
+* The JSAUX Pixel panel turns off when you suspend, shut down or restart.
+* On the Retroid Pocket Duo with Armada, the bottom screen is no longer rotated.
+* Checking for updates no longer fails when GitHub limits requests from your connection.
+* After an update, several copies of Panel de Control no longer change the watts and fans at the same time.
+* An older copy of Panel de Control in another folder is turned off automatically.
+* Reports include more data to help find problems sooner.
+
+### Italiano
+
+* Su Steam Deck, quando chiudi un gioco con un proprio limite di watt, la console torna al tuo limite generale. Prima poteva restare su quello del gioco.
+* Su Steam Deck, Panel de Control ora può cambiare i watt dopo l’accensione della console. Prima non funzionava finché non aprivi il menu delle prestazioni di Steam.
+* Su Steam Deck, un errore nel salvare i limiti avanzati dei watt non impedisce più di cambiarli di nuovo.
+* Trascinando la barra dei watt si applica sempre l’ultimo valore scelto.
+* Se cambi i watt e subito dopo chiudi il menu o apri un gioco, la modifica non si perde più.
+* Su ROG Ally, tornare alle ventole automatiche non fa più salire i consumi oltre il tuo limite.
+* Su ROG Ally con Handheld Daemon, i watt che hai scelto si applicano all’accensione della console. Prima a volte venivano ignorati.
+* Nelle impostazioni dei watt, il boost mostra il valore minimo accettato dalla tua console.
+* Legion Go 2 e alcune Legion Go S non permettono di cambiare i watt con la batteria al 20% o meno. Ora compare un avviso e il tuo limite si applica appena possibile.
+* Se una Legion Go rifiuta una modifica dei watt, Panel de Control controlla che sia tornato il limite precedente.
+* Sulla prima Legion Go compare un avviso se Secure Boot blocca la tua curva della ventola.
+* Su OneXPlayer 3, se sblocchi il limite di watt, il massimo passa da 45 a 40 W. È quanto indica il produttore.
+* Auto-TDP smette di aumentare i watt quando non ottiene più FPS.
+* Spegnendo Auto-TDP durante un gioco tornano i tuoi watt manuali.
+* Con Auto-TDP acceso e nessun gioco aperto, se un altro programma abbassa i watt, Panel de Control li ripristina.
+* Quando cambi le impostazioni di Auto-TDP, lo stato del caricatore e il limite di watt sullo schermo sono quelli attuali.
+* Panel de Control non si blocca più per qualche secondo sulle console lente a rispondere.
+* I giochi installati nella versione Linux ora possono usare gli upscaler. Panel de Control li passa alla versione Windows e puoi tornare indietro quando vuoi.
+* Lossless Scaling ora genera frame nei giochi in cui usi Mako solo per l’upscaling.
+* Mako si può riattivare nei giochi in cui il salvataggio delle opzioni di avvio dava errore.
+* Se restano tracce di Mako nelle opzioni di avvio di un gioco, il pulsante per rimuoverle ora le cancella tutte.
+* Se usi Mako con un obiettivo di FPS, non compare più un moltiplicatore di frame che non è in uso.
+* I giochi non Steam mostrano di nuovo l’etichetta di Mako sulla copertina.
+* FSR 4 ora funziona in Octopath Traveler.
+* In Little Nightmares un avviso spiega che FSR richiede una risoluzione 16:9.
+* Su Linux, le mod di Sparking! ZERO, Rogue Trader e GTA IV restano disponibili anche se il gioco si aggiorna.
+* Luma si può installare di nuovo nei giochi Unreal Engine compatibili, in Dishonored 2 e in Watch Dogs 2.
+* Panel de Control ora trova i giochi salvati su una seconda scheda di memoria o su una appena cambiata.
+* Se un gioco è su una seconda scheda di memoria, ora puoi scegliere a mano il suo eseguibile.
+* I giochi aggiunti a mano a Steam con simboli come & nel nome del file ora possono usare Mako, Lossless Scaling e gli upscaler.
+* Quando modifichi le opzioni di avvio di un gioco, l’editor non si blocca più durante il salvataggio e non perde modifiche.
+* Non si può più cambiare o rimuovere un upscaler mentre il gioco è aperto, per non danneggiarlo.
+* Un gioco aperto non blocca più le modifiche a un altro con un nome simile, come Portal e Portal 2.
+* Si può cambiare o rimuovere un upscaler anche se i dati del gioco in Steam sono danneggiati.
+* Su Windows puoi rimuovere un upscaler anche se il gioco è stato aggiornato.
+* Se è Panel de Control a impostare la qualità dell’upscaler, ora avvisa che cambiarla nel gioco non ha effetto.
+* Spegnendo l’HUD di Panel de Control sparisce anche quello di Steam, che a volte restava sullo schermo.
+* L’HUD v2 avvisa che si vede solo durante il gioco.
+* La Modalità download non si spegne più da sola se uno stick non torna bene al centro quando lo lasci.
+* Il pannello JSAUX Pixel si spegne quando sospendi, spegni o riavvii.
+* Su Retroid Pocket Duo con Armada, lo schermo inferiore non appare più ruotato.
+* La ricerca di aggiornamenti non fallisce più quando GitHub limita le richieste della tua connessione.
+* Dopo un aggiornamento non restano più varie copie di Panel de Control che cambiano watt e ventole insieme.
+* Una vecchia copia di Panel de Control in un’altra cartella si disattiva da sola.
+* Le segnalazioni includono più dati per trovare prima i problemi.
+
+### Deutsch
+
+* Wenn du auf dem Steam Deck ein Spiel mit eigenem Wattlimit schließt, gilt wieder dein allgemeines Limit. Vorher konnte das Limit des Spiels bestehen bleiben.
+* Auf dem Steam Deck kann Panel de Control die Watt jetzt nach dem Einschalten der Konsole ändern. Vorher ging das erst, wenn du das Leistungsmenü von Steam geöffnet hattest.
+* Auf dem Steam Deck verhindert ein Fehler beim Speichern der erweiterten Wattlimits nicht mehr, dass du sie erneut änderst.
+* Beim Ziehen des Wattreglers gilt immer der zuletzt gewählte Wert.
+* Wenn du die Watt änderst und gleich danach das Menü schließt oder ein Spiel startest, geht die Änderung nicht mehr verloren.
+* Auf dem ROG Ally steigt der Verbrauch nicht mehr über dein Limit, wenn du zur automatischen Lüftersteuerung zurückkehrst.
+* Auf dem ROG Ally mit Handheld Daemon werden deine gewählten Watt beim Einschalten der Konsole gesetzt. Vorher wurden sie manchmal ignoriert.
+* In den Watt-Einstellungen zeigt der Boost den niedrigsten Wert, den deine Konsole annimmt.
+* Das Legion Go 2 und einige Legion Go S erlauben bei 20 % Akku oder weniger keine Änderung der Watt. Jetzt erscheint ein Hinweis, und dein Limit wird gesetzt, sobald es möglich ist.
+* Lehnt ein Legion Go eine Änderung der Watt ab, prüft Panel de Control, ob das vorherige Limit wieder gilt.
+* Auf dem ersten Legion Go erscheint ein Hinweis, wenn Secure Boot deine Lüfterkurve blockiert.
+* Wenn du auf dem OneXPlayer 3 das Wattlimit freischaltest, liegt das Maximum jetzt bei 40 statt 45 W. Das entspricht der Angabe des Herstellers.
+* Auto-TDP erhöht die Watt nicht weiter, wenn das keine zusätzlichen FPS bringt.
+* Schaltest du Auto-TDP im Spiel aus, gelten wieder deine manuell eingestellten Watt.
+* Ist Auto-TDP an und kein Spiel offen, stellt Panel de Control deine Watt wieder her, wenn ein anderes Programm sie senkt.
+* Wenn du die Auto-TDP-Einstellungen änderst, zeigt der Bildschirm den aktuellen Ladestatus und das aktuelle Wattlimit.
+* Panel de Control hängt nicht mehr einige Sekunden lang auf Konsolen, die langsam antworten.
+* Spiele, die in der Linux-Version installiert sind, können jetzt Upscaler nutzen. Panel de Control wechselt zur Windows-Version, und du kannst jederzeit zurück.
+* Lossless Scaling erzeugt jetzt Frames in Spielen, in denen du Mako nur zum Hochskalieren nutzt.
+* Mako lässt sich wieder in Spielen einschalten, in denen das Speichern der Startoptionen fehlschlug.
+* Sind in den Startoptionen eines Spiels noch Reste von Mako vorhanden, löscht die Schaltfläche zum Entfernen jetzt alle.
+* Wenn du Mako mit einem FPS-Ziel nutzt, erscheint kein Frame-Multiplikator mehr, der gar nicht verwendet wird.
+* Nicht-Steam-Spiele zeigen wieder das Mako-Etikett auf dem Cover.
+* FSR 4 funktioniert jetzt in Octopath Traveler.
+* Bei Little Nightmares weist ein Hinweis darauf hin, dass FSR eine 16:9-Auflösung braucht.
+* Unter Linux bleiben die Mods für Sparking! ZERO, Rogue Trader und GTA IV nach einem Spiel-Update verfügbar.
+* Luma lässt sich wieder in unterstützten Unreal-Engine-Spielen, Dishonored 2 und Watch Dogs 2 installieren.
+* Panel de Control findet jetzt Spiele auf einer zweiten oder gerade gewechselten Speicherkarte.
+* Liegt ein Spiel auf einer zweiten Speicherkarte, kannst du seine Programmdatei jetzt von Hand auswählen.
+* Selbst zu Steam hinzugefügte Spiele mit Zeichen wie & im Dateinamen können jetzt Mako, Lossless Scaling und die Upscaler nutzen.
+* Wenn du die Startoptionen eines Spiels bearbeitest, bleibt der Editor beim Speichern nicht mehr hängen und verliert keine Änderungen.
+* Ein Upscaler lässt sich nicht mehr ändern oder entfernen, während das Spiel läuft, damit es nicht beschädigt wird.
+* Ein laufendes Spiel blockiert keine Änderungen mehr an einem anderen mit ähnlichem Namen, etwa Portal und Portal 2.
+* Ein Upscaler lässt sich auch dann ändern oder entfernen, wenn die Steam-Daten des Spiels beschädigt sind.
+* Unter Windows lässt sich ein Upscaler auch nach einem Spiel-Update entfernen.
+* Wenn Panel de Control die Qualität des Upscalers festlegt, weist es jetzt darauf hin, dass eine Änderung im Spiel nichts bewirkt.
+* Beim Ausschalten des HUD von Panel de Control verschwindet auch das von Steam, das manchmal auf dem Bildschirm blieb.
+* HUD v2 weist darauf hin, dass es nur im Spiel zu sehen ist.
+* Der Downloadmodus schaltet sich nicht mehr von selbst ab, wenn ein Stick beim Loslassen nicht ganz in die Mitte zurückkehrt.
+* Das JSAUX-Pixel-Panel geht beim Ruhezustand, Herunterfahren und Neustart aus.
+* Auf dem Retroid Pocket Duo mit Armada wird der untere Bildschirm nicht mehr gedreht dargestellt.
+* Die Suche nach Updates schlägt nicht mehr fehl, wenn GitHub die Anfragen deiner Verbindung begrenzt.
+* Nach einem Update ändern nicht mehr mehrere Kopien von Panel de Control gleichzeitig Watt und Lüfter.
+* Eine ältere Kopie von Panel de Control in einem anderen Ordner wird automatisch deaktiviert.
+* Berichte enthalten mehr Daten, damit sich Fehler schneller finden lassen.
+
+### Português (Brasil)
+
+* No Steam Deck, ao fechar um jogo com limite de watts próprio, o console volta ao seu limite geral. Antes, podia ficar com o do jogo.
+* No Steam Deck, o Panel de Control agora consegue mudar os watts depois que você liga o console. Antes, isso só funcionava depois de abrir o menu de desempenho da Steam.
+* No Steam Deck, um erro ao salvar os limites avançados de watts não impede mais de mudá-los de novo.
+* Ao arrastar a barra de watts, o último valor escolhido sempre é aplicado.
+* Se você mudar os watts e logo em seguida fechar o menu ou abrir um jogo, a mudança não se perde mais.
+* No ROG Ally, voltar às ventoinhas automáticas não faz mais o consumo passar do seu limite.
+* No ROG Ally com Handheld Daemon, os watts que você escolheu são aplicados ao ligar o console. Antes, às vezes eram ignorados.
+* Nos ajustes de watts, o boost mostra o valor mínimo que o seu console aceita.
+* O Legion Go 2 e alguns Legion Go S não deixam mudar os watts com 20% de bateria ou menos. Agora aparece um aviso, e o seu limite é aplicado assim que possível.
+* Se um Legion Go recusar uma mudança de watts, o Panel de Control verifica se o limite anterior voltou.
+* No primeiro Legion Go, aparece um aviso se o Secure Boot bloquear a sua curva de ventoinha.
+* No OneXPlayer 3, se você desbloquear o limite de watts, o máximo passa de 45 para 40 W. É o que o fabricante indica.
+* O Auto-TDP para de aumentar os watts quando não ganha mais FPS.
+* Ao desligar o Auto-TDP dentro de um jogo, os seus watts manuais voltam.
+* Com o Auto-TDP ligado e nenhum jogo aberto, se outro programa baixar os watts, o Panel de Control os restaura.
+* Ao mudar os ajustes do Auto-TDP, o estado do carregador e o limite de watts na tela são os atuais.
+* O Panel de Control não trava mais por alguns segundos em consoles que demoram a responder.
+* Jogos instalados na versão de Linux agora podem usar upscalers. O Panel de Control muda para a versão de Windows, e você pode voltar quando quiser.
+* O Lossless Scaling agora gera frames nos jogos em que você usa o Mako só para upscaling.
+* O Mako pode ser ativado de novo nos jogos em que dava erro ao salvar as opções de inicialização.
+* Se sobrarem restos do Mako nas opções de inicialização de um jogo, o botão para removê-los agora apaga todos.
+* Se você usa o Mako com uma meta de FPS, não aparece mais um multiplicador de frames que não está em uso.
+* Os jogos que não são da Steam voltam a mostrar a etiqueta do Mako na capa.
+* O FSR 4 agora funciona em Octopath Traveler.
+* Em Little Nightmares, um aviso explica que o FSR precisa de uma resolução 16:9.
+* No Linux, os mods de Sparking! ZERO, Rogue Trader e GTA IV continuam disponíveis mesmo que o jogo seja atualizado.
+* O Luma pode ser instalado de novo nos jogos de Unreal Engine compatíveis, em Dishonored 2 e em Watch Dogs 2.
+* O Panel de Control agora encontra os jogos guardados em um segundo cartão de memória ou em um que você acabou de trocar.
+* Se um jogo estiver em um segundo cartão de memória, agora você pode escolher o executável manualmente.
+* Os jogos que você adicionou à Steam com símbolos como & no nome do arquivo agora podem usar Mako, Lossless Scaling e os upscalers.
+* Ao editar as opções de inicialização de um jogo, o editor não trava mais ao salvar nem perde alterações.
+* Não é mais possível mudar ou remover um upscaler com o jogo aberto, para não danificá-lo.
+* Um jogo aberto não bloqueia mais as mudanças em outro de nome parecido, como Portal e Portal 2.
+* Dá para mudar ou remover um upscaler mesmo que os dados do jogo na Steam estejam danificados.
+* No Windows, dá para remover um upscaler mesmo que o jogo tenha sido atualizado.
+* Se o Panel de Control define a qualidade do upscaler, agora ele avisa que mudá-la dentro do jogo não tem efeito.
+* Ao desligar o HUD do Panel de Control, o da Steam também some. Antes, às vezes ele ficava na tela.
+* O HUD v2 avisa que só aparece dentro de um jogo.
+* O Modo de download não desliga mais sozinho se um analógico não voltar bem ao centro quando você o solta.
+* O painel JSAUX Pixel apaga ao suspender, desligar ou reiniciar.
+* No Retroid Pocket Duo com Armada, a tela de baixo não aparece mais girada.
+* A busca por atualizações não falha mais quando o GitHub limita as consultas da sua conexão.
+* Depois de atualizar, não ficam mais várias cópias do Panel de Control mudando os watts e as ventoinhas ao mesmo tempo.
+* Uma cópia antiga do Panel de Control em outra pasta é desativada automaticamente.
+* Os relatórios incluem mais dados para encontrar os problemas mais rápido.
+
+### Français
+
+* Sur Steam Deck, quand tu fermes un jeu qui a sa propre limite de watts, la console revient à ta limite générale. Avant, elle pouvait garder celle du jeu.
+* Sur Steam Deck, Panel de Control peut maintenant changer les watts après l’allumage de la console. Avant, il fallait d’abord ouvrir le menu de performances de Steam.
+* Sur Steam Deck, une erreur à l’enregistrement des limites avancées de watts n’empêche plus de les modifier à nouveau.
+* Quand tu fais glisser la barre des watts, la dernière valeur choisie s’applique toujours.
+* Si tu changes les watts puis fermes aussitôt le menu ou lances un jeu, le changement n’est plus perdu.
+* Sur la ROG Ally, revenir aux ventilateurs automatiques ne fait plus dépasser ta limite de watts.
+* Sur la ROG Ally avec Handheld Daemon, les watts choisis s’appliquent à l’allumage de la console. Avant, ils étaient parfois ignorés.
+* Dans les réglages des watts, le boost affiche la valeur minimale acceptée par ta console.
+* La Legion Go 2 et certaines Legion Go S ne permettent pas de changer les watts à 20 % de batterie ou moins. Un message te prévient maintenant, et ta limite s’applique dès que possible.
+* Si une Legion Go refuse un changement de watts, Panel de Control vérifie que la limite précédente est bien rétablie.
+* Sur la première Legion Go, un message te prévient si Secure Boot bloque ta courbe de ventilateur.
+* Sur la OneXPlayer 3, si tu débloques la limite de watts, le maximum passe de 45 à 40 W. C’est ce qu’indique le fabricant.
+* Auto-TDP arrête d’augmenter les watts quand il ne gagne plus de FPS.
+* Quand tu désactives Auto-TDP en jeu, tes watts manuels reviennent.
+* Avec Auto-TDP activé et aucun jeu ouvert, si un autre programme baisse tes watts, Panel de Control les rétablit.
+* Quand tu changes les réglages d’Auto-TDP, l’état du chargeur et la limite de watts affichés sont bien ceux du moment.
+* Panel de Control ne se bloque plus quelques secondes sur les consoles lentes à répondre.
+* Les jeux installés dans leur version Linux peuvent maintenant utiliser les upscalers. Panel de Control passe à la version Windows, et tu peux revenir en arrière quand tu veux.
+* Lossless Scaling génère maintenant des images dans les jeux où tu utilises Mako seulement pour l’upscaling.
+* Mako peut être réactivé dans les jeux où l’enregistrement des options de lancement échouait.
+* S’il reste des traces de Mako dans les options de lancement d’un jeu, le bouton pour les retirer les efface maintenant toutes.
+* Si tu utilises Mako avec un objectif de FPS, un multiplicateur d’images inutilisé ne s’affiche plus.
+* Les jeux hors Steam affichent de nouveau l’étiquette Mako sur leur jaquette.
+* FSR 4 fonctionne maintenant dans Octopath Traveler.
+* Pour Little Nightmares, un message précise que FSR a besoin d’une résolution 16:9.
+* Sous Linux, les mods de Sparking! ZERO, Rogue Trader et GTA IV restent disponibles après une mise à jour du jeu.
+* Luma peut de nouveau être installé dans les jeux Unreal Engine compatibles, Dishonored 2 et Watch Dogs 2.
+* Panel de Control trouve maintenant les jeux stockés sur une deuxième carte mémoire ou sur une carte que tu viens de changer.
+* Si un jeu se trouve sur une deuxième carte mémoire, tu peux maintenant choisir son exécutable à la main.
+* Les jeux ajoutés à Steam à la main avec des symboles comme & dans le nom du fichier peuvent maintenant utiliser Mako, Lossless Scaling et les upscalers.
+* Quand tu modifies les options de lancement d’un jeu, l’éditeur ne se bloque plus à l’enregistrement et ne perd plus de modifications.
+* Un upscaler ne peut plus être modifié ou retiré pendant que le jeu tourne, pour ne pas l’abîmer.
+* Un jeu ouvert ne bloque plus les changements sur un autre au nom proche, comme Portal et Portal 2.
+* Un upscaler peut être modifié ou retiré même si les données du jeu dans Steam sont endommagées.
+* Sous Windows, un upscaler peut être retiré même si le jeu a été mis à jour.
+* Si Panel de Control fixe la qualité de l’upscaler, il te prévient maintenant que la changer dans le jeu n’a aucun effet.
+* Quand tu éteins le HUD de Panel de Control, celui de Steam disparaît aussi. Avant, il restait parfois à l’écran.
+* Le HUD v2 précise qu’il ne s’affiche que dans un jeu.
+* Le Mode téléchargement ne s’éteint plus tout seul si un stick ne revient pas bien au centre quand tu le relâches.
+* Le panneau JSAUX Pixel s’éteint à la mise en veille, à l’arrêt et au redémarrage.
+* Sur la Retroid Pocket Duo avec Armada, l’écran du bas ne s’affiche plus tourné.
+* La recherche de mises à jour n’échoue plus quand GitHub limite les requêtes de ta connexion.
+* Après une mise à jour, plusieurs copies de Panel de Control ne changent plus les watts et les ventilateurs en même temps.
+* Une ancienne copie de Panel de Control dans un autre dossier est désactivée automatiquement.
+* Les rapports contiennent plus de données pour trouver les problèmes plus vite.
+
 ## [0.119.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.1...panel-de-control-v0.119.0) (2026-12-25)
 
 ### Español
