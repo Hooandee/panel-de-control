@@ -447,6 +447,7 @@ export const de: Record<string, string> = {
   "up.native.title": "Linux-Spiel",
   "up.error.missingFolder": "Der Spielordner wurde nicht gefunden",
   "up.native": "OptiScaler funktioniert nur mit Windows-Spielen",
+  "up.native.how": "OptiScaler funktioniert nur mit Windows-Spielen. Hat dieses eine Windows-Version, aktiviere sie in Steam: Eigenschaften, Kompatibilität, dann Proton wählen.",
   "up.windows.offer": "{name} braucht die Windows-Version. Panel lädt sie herunter und aktiviert es für dich",
   "up.windows.title": "Zur Windows-Version wechseln?",
   "up.windows.body": "Steam lädt das Spiel erneut herunter{size} und {name} wird danach automatisch aktiviert. Spielstände, die nicht in der Steam Cloud sind, erscheinen eventuell nicht.",

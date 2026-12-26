@@ -447,6 +447,7 @@ export const it: Record<string, string> = {
   "up.native.title": "Gioco Linux",
   "up.error.missingFolder": "Cartella del gioco non trovata",
   "up.native": "OptiScaler funziona solo con giochi Windows",
+  "up.native.how": "OptiScaler funziona solo con giochi Windows. Se questo ha una versione Windows, attivala in Steam: Proprietà, Compatibilità, e scegli Proton.",
   "up.windows.offer": "{name} richiede la versione Windows. Panel la scarica e lo attiva per te",
   "up.windows.title": "Passare alla versione Windows?",
   "up.windows.body": "Steam scarica di nuovo il gioco{size} e {name} si attiva da solo alla fine. I salvataggi non presenti in Steam Cloud potrebbero non comparire.",

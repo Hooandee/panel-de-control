@@ -665,6 +665,7 @@ export const GameView: FC<{
   };
 
   const scalerName = badgeLabel(selected, choice.model, choice.build).full;
+  const noWindows = !!steamDetails?.platforms && !steamDetails.platforms.includes("windows");
   const windowsOffer = !!detail?.native && !detail.shortcut && !waitingWindows && !windowsRefused
     && !!detail.recipe_info?.inputs?.length && !detail.recipe_info.broken && !!selected?.available && !!steamDetails?.platforms?.includes("windows");
   const askWindows = () => {
@@ -925,8 +926,8 @@ export const GameView: FC<{
               </>
             ) : (
               <>
-                <StatusLine title={t("up.native.title")} sub={detail.mhgu_recomp?.state === "linux_build" ? t("up.mhgu.linux") : t("up.native")} />
-                {windowsRefused && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.windows.manual")}</Notice>}
+                <StatusLine tone="warn" icon={<LuTriangleAlert size={16} />} title={t("up.native.title")} sub={detail.mhgu_recomp?.state === "linux_build" ? t("up.mhgu.linux")
+                  : windowsRefused ? t("up.windows.manual") : noWindows ? t("up.native") : t("up.native.how")} />
               </>
             )
           ) : playing ? (
