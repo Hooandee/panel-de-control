@@ -8,10 +8,19 @@ import type { UpscalerChoice } from "./types";
  * A new version or model chosen while its game runs. The game holds OptiScaler's files open, so the install waits for
  * the game to close; it then runs on its own, page open or not, one game at a time.
  */
-interface Pending { game: JobGame; choice: UpscalerChoice }
+interface Pending { game: JobGame; choice: UpscalerChoice; windows?: boolean }
+
+/** Reads whether the Windows build a queued game waits for is on disk; attached by the plugin to keep this module light. */
+type WindowsProbe = (game: JobGame) => Promise<UpscalerChoice | "left" | null>;
+let windowsProbe: WindowsProbe | null = null;
+export function setWindowsProbe(probe: WindowsProbe): void {
+  windowsProbe = probe;
+}
 
 const STORAGE_KEY = "pdc-upscalers-pending-installs";
 const POLL_MS = 2000;
+const WINDOWS_POLL_MS = 10_000;
+let windowsCheckedAt = 0;
 // The game is still closing, another job holds the service, or a checkpoint is being recovered: try again shortly.
 const TRANSIENT = new Set(["running", "busy", "transition_recovered", "transition_pending", "download_failed", "updating"]);
 const pending = new Map<string, Pending>();
@@ -69,12 +78,26 @@ async function attempt(item: Pending): Promise<void> {
   }
 }
 
+async function checkWindows(item: Pending): Promise<void> {
+  const choice = await windowsProbe?.(item.game).catch(() => null);
+  if (!choice || pending.get(item.game.appid) !== item) return;
+  if (choice === "left") take(item.game.appid);
+  else put({ game: item.game, choice });
+}
+
 function watch(): void {
   if (watcher) return;
   watcher = setInterval(() => {
     if (working) return;
     const running = readRunningGame()?.liveAppid;
-    const next = [...pending.values()].find((item) => item.game.liveAppid !== running && !restarting.has(item.game.appid));
+    const ready = [...pending.values()].filter((item) => item.game.liveAppid !== running && !restarting.has(item.game.appid));
+    const next = ready.find((item) => !item.windows);
+    if (!next && ready.length && Date.now() - windowsCheckedAt >= WINDOWS_POLL_MS) {
+      windowsCheckedAt = Date.now();
+      working = true;
+      void Promise.all(ready.map(checkWindows)).finally(() => { working = false; });
+      return;
+    }
     if (next) {
       working = true;
       take(next.game.appid);
@@ -119,6 +142,18 @@ export function queueForGameExit(game: JobGame, choice: UpscalerChoice): void {
   put({ game: { ...game, consent }, choice });
 }
 
+export function queueForWindowsVersion(game: JobGame, choice: UpscalerChoice): void {
+  restore();
+  failures.delete(game.appid);
+  const { consent = analyticsConsent() } = game;
+  put({ game: { ...game, consent }, choice, windows: true });
+}
+
+export function waitingForWindows(appid: string): boolean {
+  restore();
+  return !!pending.get(appid)?.windows;
+}
+
 export function pendingInstall(appid: string): UpscalerChoice | null {
   restore();
   return pending.get(appid)?.choice ?? null;
@@ -133,6 +168,7 @@ export function takePendingFailure(appid: string): string | null {
 
 export function cancelPendingInstall(appid: string): void {
   if (pending.has(appid)) take(appid);
+  if (!pending.size && !working) stop();
 }
 
 /** Reserves the game's queued install for a restart, so the background watcher leaves it alone. */

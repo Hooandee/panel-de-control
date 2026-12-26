@@ -1,4 +1,5 @@
 import json
+import os
 import logging
 from pathlib import Path
 
@@ -569,3 +570,27 @@ def test_a_game_is_not_running_because_its_name_starts_another(tmp_path):
     ):
         (process / "cmdline").write_text(command)
         assert games.running_under(common / "Portal", str(tmp_path / "proc")) is running, command
+
+
+def test_a_game_moved_to_its_windows_build_stops_being_a_linux_one(steam_install):
+    from upscalers import games
+
+    _, steamapps = steam_install
+    root = steamapps / "common" / "Moved Game"
+    (root / "bin").mkdir(parents=True)
+    linux = root / "bin" / "game"
+    linux.write_bytes(b"\x7fELF" + bytes(64))
+    linux.chmod(0o755)
+    stamp = root.stat()
+
+    def state(depot):
+        (steamapps / "appmanifest_4242.acf").write_text(
+            '"AppState" { "appid" "4242" "name" "Moved Game" "installdir" "Moved Game" "StateFlags" "4" "buildid" "7" '
+            f'"InstalledDepots" {{ "{depot}" {{ "manifest" "1" }} }} }}')
+        return games._manifest_game(steamapps.parent, "4242")[1].native
+
+    assert state("4244") is True
+    linux.unlink()
+    (root / "bin" / "game.exe").write_bytes(b"MZ" + bytes(64))
+    os.utime(root, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert state("4243") is False

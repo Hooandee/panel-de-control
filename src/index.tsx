@@ -73,7 +73,8 @@ import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
-import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { resumePendingInstalls, setWindowsProbe } from "./upscalers/pendingInstall";
+import { windowsChoice } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
@@ -301,6 +302,7 @@ export default definePlugin(() => {
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
   void resumeGeInstall();
+  setWindowsProbe(windowsChoice);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamOverlayActivity = startSteamOverlayActivity();

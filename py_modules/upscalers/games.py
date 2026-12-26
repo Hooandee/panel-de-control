@@ -491,13 +491,19 @@ def _is_elf(path: Path) -> bool:
         return False
 
 
-def linux_build(root: Path, build_id: str | None = None) -> bool:
+def _depots(state: dict) -> tuple[str, ...]:
+    depots = state.get("installeddepots")
+    return tuple(sorted(depots)) if isinstance(depots, dict) else ()
+
+
+def linux_build(root: Path, build_id: str | None = None, depots: tuple[str, ...] = ()) -> bool:
     """Steam installed the game's own Linux build: a Linux binary near the top and not one .exe anywhere.
 
     The shallow look for the binary comes first, so Windows games never pay for the walk that rules out every .exe;
-    the answer is remembered per folder until Steam changes it."""
+    the answer is remembered per folder until Steam changes it. Going from the Linux to the Windows build keeps the
+    build id and can leave the top folder untouched; the depots are what differs."""
     try:
-        stamp = (build_id, root.stat().st_mtime_ns)
+        stamp = (build_id, depots, root.stat().st_mtime_ns)
     except OSError:
         return False
     cached = _linux_builds.get(str(root))
@@ -650,7 +656,7 @@ def _manifest_game(library: Path, appid: str, contained: bool = False) -> tuple[
         flags = 0
     build_id = str(state["buildid"]) if str(state.get("buildid", "")).isdecimal() else None
     return "found", Installed(appid, str(state.get("name") or appid), root, flags,
-                              native=linux_build(root, build_id), build_id=build_id)
+                              native=linux_build(root, build_id, _depots(state)), build_id=build_id)
 
 
 def _manifest_problem(library: Path, appid: str) -> str:
