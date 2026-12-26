@@ -242,7 +242,7 @@ _BLADES_EVENTS = {
     "translation": r"ignored=(?:confirm|secondary)",
     "input": r"source=(?:keyboard|pad) action=(?:confirm|back|secondary)",
     "route": r"section=(?:home|app|library|downloads|media|settings|chat|store|running|other)",
-    "destination": r"screen=(?:store|spotlight|demos|extras|dlc|account|profile|news|settings|storage|drive|screenshots|clips|recordings|friends|music|album|conversation|notifications)",
+    "destination": r"screen=(?:store|spotlight|demos|extras|dlc|account|profile|news|settings|storage|drive|screenshots|clips|recordings|friends|music|album|conversation|notifications|gameGuide|messages|compare)",
 }
 _BLADES_LINES = tuple(
     re.compile(rf'\[(?P<theme>Blades)\] (?P<event>{event}) (?P<rest>{detail})(?=\s|"|$)')

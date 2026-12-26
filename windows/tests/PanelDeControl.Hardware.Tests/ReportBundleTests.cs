@@ -58,10 +58,18 @@ public sealed class ReportBundleTests : IDisposable
             "[Blades] destination screen=demos metadata=private\n" +
             "[Blades] destination screen=extras metadata=private\n" +
             "[Blades] destination screen=dlc metadata=private\n" +
+            "[Blades] destination screen=gameGuide name=private\n" +
+            "[Blades] destination screen=messages name=private\n" +
+            "[Blades] destination screen=compare name=private\n" +
+            "[Blades] destination screen=messages-private name=private\n" +
+            "[Blades] destination screen=gameGuide/private name=private\n" +
             "[Blades] home result=private\n" +
             "[Cromo] qam viewport=private sheet=300x780 panel=640 overflow=0 dpr=150\n");
         var lines = ReportBundleBuilder.ReadThemeLines(folder)["lines"]!.AsArray();
-        Assert.Equal(24, lines.Count);
+        Assert.Equal(27, lines.Count);
+        Assert.Equal("screen=gameGuide", lines[24]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=messages", lines[25]!["detail"]!.GetValue<string>());
+        Assert.Equal("screen=compare", lines[26]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=settings", lines[19]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=news", lines[20]!["detail"]!.GetValue<string>());
         Assert.Equal("screen=demos", lines[21]!["detail"]!.GetValue<string>());
