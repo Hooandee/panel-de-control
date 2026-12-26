@@ -157,7 +157,7 @@ class AssetCache:
                 extracted = Path(directory) / "unpacked"
                 self._unpack(asset, extracted)
                 if any(not (extracted / relative).is_file() for relative in missing):
-                    raise AssetError("unpack_failed")
+                    raise AssetError("recipe_files_invalid")
                 if cancelled():
                     raise AssetError("cancelled")
                 for relative in missing:

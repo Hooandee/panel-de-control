@@ -1105,7 +1105,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 27,
+  "catalog_version": 29,
   "assets": {
    "cyberfsr-dlss-unlocker-2-0-0-15": {
     "id": "cyberfsr-dlss-unlocker-2-0-0-15",
@@ -2768,7 +2768,7 @@
    "1384160": {
     "name": "GUILTY GEAR -STRIVE-",
     "statuses": {
-     "linux": "tested",
+     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -2903,7 +2903,7 @@
    "355790": {
     "name": "Styx: Shards of Darkness",
     "statuses": {
-     "linux": "tested",
+     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -3038,7 +3038,7 @@
    "574090": {
     "name": "MOTHERGUNSHIP",
     "statuses": {
-     "linux": "tested",
+     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -3943,7 +3943,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -3954,7 +3955,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4014,7 +4016,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4025,7 +4028,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4087,7 +4091,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4098,7 +4103,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4160,7 +4166,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4171,7 +4178,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4231,7 +4239,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4242,7 +4251,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4302,7 +4312,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4313,7 +4324,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4375,7 +4387,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4386,7 +4399,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -4448,7 +4462,8 @@
       "kSettingAPI_DX12",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -4459,7 +4474,8 @@
       [
        "dlssIndex",
        "xessIndex"
-      ]
+      ],
+      false
      ]
     ],
     "mod_launch_exe": null,
@@ -5769,7 +5785,7 @@
    "1384160|optiscaler|linux|x86_64": {
     "appid": "1384160",
     "name": "GUILTY GEAR -STRIVE-",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -5794,6 +5810,7 @@
     "source_urls": [
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+     "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
     "tested_game_builds": [],
@@ -5811,7 +5828,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Anti-Aliasing (Antialiasing)",
+      "Temporal Anti Aliasing"
+     ]
+    ],
     "helixsr_fg_use_final_image": false,
     "proxy": null,
     "protect_dlls": false,
@@ -5820,15 +5842,34 @@
     "native_dlls": [],
     "needs": [],
     "anr_settings": [],
-    "game_config": [],
+    "game_config": [
+     [
+      "AppData/Local/GGST/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.DefaultFeature.AntiAliasing",
+      "2",
+      null,
+      null,
+      [],
+      true
+     ],
+     [
+      "AppData/Local/GGST/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.PostProcessAAQuality",
+      "4",
+      null,
+      null,
+      [],
+      true
+     ]
+    ],
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only.",
     "platform": "linux",
-    "status": "tested",
+    "status": "untested",
     "ordered_dependencies": [
      "vcrun2022",
      "msvcrt40",
@@ -9191,7 +9232,8 @@
       "5",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
@@ -9199,7 +9241,8 @@
       "false",
       null,
       null,
-      []
+      [],
+      false
      ]
     ],
     "game_config_profile": {
@@ -9273,7 +9316,8 @@
       "5",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
@@ -9281,7 +9325,8 @@
       "false",
       null,
       null,
-      []
+      [],
+      false
      ]
     ],
     "game_config_profile": {
@@ -9475,7 +9520,8 @@
       "5",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
@@ -9483,7 +9529,8 @@
       "false",
       null,
       null,
-      []
+      [],
+      false
      ]
     ],
     "game_config_profile": {
@@ -9557,7 +9604,8 @@
       "5",
       null,
       null,
-      []
+      [],
+      false
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
@@ -9565,7 +9613,8 @@
       "false",
       null,
       null,
-      []
+      [],
+      false
      ]
     ],
     "game_config_profile": {
@@ -9712,7 +9761,7 @@
    "355790|optiscaler|linux|x86_64": {
     "appid": "355790",
     "name": "Styx: Shards of Darkness",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -9737,6 +9786,7 @@
     "source_urls": [
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+     "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
     "tested_game_builds": [],
@@ -9763,15 +9813,34 @@
     "native_dlls": [],
     "needs": [],
     "anr_settings": [],
-    "game_config": [],
+    "game_config": [
+     [
+      "AppData/Local/Styx2/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.DefaultFeature.AntiAliasing",
+      "2",
+      null,
+      null,
+      [],
+      true
+     ],
+     [
+      "AppData/Local/Styx2/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.PostProcessAAQuality",
+      "4",
+      null,
+      null,
+      [],
+      true
+     ]
+    ],
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only.",
     "platform": "linux",
-    "status": "tested",
+    "status": "untested",
     "ordered_dependencies": [
      "vcrun2022",
      "msvcrt40",
@@ -10007,7 +10076,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Resolution (Resolución)",
+      "16:9 (1920x1080, 1280x720)"
+     ]
+    ],
     "helixsr_fg_use_final_image": false,
     "proxy": null,
     "protect_dlls": false,
@@ -10022,7 +10096,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "The game draws 16:9 inside any other resolution, and with those bars Luma stops feeding the upscaler: it stays loaded and does nothing.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": [
@@ -11097,7 +11171,7 @@
    "574090|optiscaler|linux|x86_64": {
     "appid": "574090",
     "name": "MOTHERGUNSHIP",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -11122,6 +11196,7 @@
     "source_urls": [
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+     "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
     "tested_game_builds": [],
@@ -11148,15 +11223,34 @@
     "native_dlls": [],
     "needs": [],
     "anr_settings": [],
-    "game_config": [],
+    "game_config": [
+     [
+      "AppData/Local/TowerOfGuns2/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.DefaultFeature.AntiAliasing",
+      "2",
+      null,
+      null,
+      [],
+      true
+     ],
+     [
+      "AppData/Local/TowerOfGuns2/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.PostProcessAAQuality",
+      "4",
+      null,
+      null,
+      [],
+      true
+     ]
+    ],
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only.",
     "platform": "linux",
-    "status": "tested",
+    "status": "untested",
     "ordered_dependencies": [
      "vcrun2022",
      "msvcrt40",
@@ -11365,7 +11459,7 @@
    "617290|optiscaler|linux|x86_64": {
     "appid": "617290",
     "name": "Remnant: From the Ashes",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -11390,6 +11484,7 @@
     "source_urls": [
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+     "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
     "tested_game_builds": [],
@@ -11416,13 +11511,32 @@
     "native_dlls": [],
     "needs": [],
     "anr_settings": [],
-    "game_config": [],
+    "game_config": [
+     [
+      "AppData/Local/Remnant/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.DefaultFeature.AntiAliasing",
+      "2",
+      null,
+      null,
+      [],
+      true
+     ],
+     [
+      "AppData/Local/Remnant/Saved/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.PostProcessAAQuality",
+      "4",
+      null,
+      null,
+      [],
+      true
+     ]
+    ],
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": [
@@ -12331,7 +12445,7 @@
    "921570|optiscaler|linux|x86_64": {
     "appid": "921570",
     "name": "OCTOPATH TRAVELER",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -12356,6 +12470,7 @@
     "source_urls": [
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+     "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
     "tested_game_builds": [],
@@ -12382,13 +12497,32 @@
     "native_dlls": [],
     "needs": [],
     "anr_settings": [],
-    "game_config": [],
+    "game_config": [
+     [
+      "Documents/My Games/Octopath_Traveler/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.DefaultFeature.AntiAliasing",
+      "2",
+      null,
+      null,
+      [],
+      true
+     ],
+     [
+      "Documents/My Games/Octopath_Traveler/Config/WindowsNoEditor/Engine.ini",
+      "SystemSettings.r.PostProcessAAQuality",
+      "4",
+      null,
+      null,
+      [],
+      true
+     ]
+    ],
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": null,
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": [

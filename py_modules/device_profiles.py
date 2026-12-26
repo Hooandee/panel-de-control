@@ -201,10 +201,9 @@ DEVICE_TABLE = (
                       "ONEXPLAYER X2Mini PRO", "ONE-NETBOOK", ("ONEXPLAYER X2Mini PRO",)),),
                   experimental=True, panel="oled", display_refresh_hz=144,
                   charger_only_extra=True, cooler_max=120, cooler_charger_only=True),
-    # Intel rates Arc G3 Extreme at 8-35 W; the same chip runs at 45 W in the
-    # OneXFly Apex Air, offered only as a warned, charger-only opt-in.
+    # Intel rates Arc G3 Extreme at 8-35 W; 40 W is a warned, charger-only opt-in.
     DeviceProfile("onexplayer_3", "OneXPlayer 3", "Intel Arc G3 Extreme", "intel",
-                  8, 20, 35, 35, experimental_tdp_max_ac=45,
+                  8, 20, 35, 35, experimental_tdp_max_ac=40,
                   dmi_matches=(DmiMatch("ONEXPLAYER 3", "ONE-NETBOOK", ("ONEXPLAYER 3",)),),
                   experimental=True, panel="oled", hdr=True, display_refresh_hz=144),
     DeviceProfile("zotac_gaming_zone", "Zotac Gaming Zone",

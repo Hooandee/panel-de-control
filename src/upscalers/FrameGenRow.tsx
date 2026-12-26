@@ -291,6 +291,15 @@ export const FrameGenRow: FC<{
     }
   };
 
+  // Mako's scaling next to Lossless Scaling, saved by a Panel whose launch options made Mako shut Lossless Scaling out.
+  const losslessShutOut = !!profile && !!mako?.lossless_blocked?.includes(appid);
+  const repaired = useRef<string | null>(null);
+  useEffect(() => {
+    if (!losslessShutOut || disabled || gameRunning || repaired.current === appid) return;
+    repaired.current = appid;
+    void saveMakoProfile(appid, liveAppid, { scaling_enabled: true }, isNonSteam).catch(() => {});
+  }, [losslessShutOut, disabled, gameRunning, appid, liveAppid, isNonSteam]);
+
   const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false, consent = analyticsConsent()) => {
     restartToken.current += 1;
     // Read fresh: a switch may have updated Mako 5 since this render.
@@ -535,6 +544,7 @@ export const FrameGenRow: FC<{
         {isMako && mako && !mako.supported && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.unsupported")}</Notice>}
         {/* lsfg-vk falls back to 3.1 by itself when Steam's DLL lacks 4.0: say so instead of naming 4. */}
         {isLossless4 && selectedActive && status?.lsfg4 === false && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.lsfg4.waiting")}</Notice>}
+        {isLsfg && !!storedMako?.scaling_enabled && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.lsfg.makoScaling")}</Notice>}
         {isLsfg && profile && lsfgPick === current && (
           <ListCard>
               <PickerButton

@@ -102,6 +102,19 @@ export function ownershipMessage(
 ): OwnershipMessage | null {
   if (["control_disabled", "firmware_mode"].includes(ownership.reason)) return null;
   const view = ownershipView(ownership, physicalMin);
+  if (
+    ownership.low_battery_limited
+    && (ownership.status === "rejected" || (ownership.status === "settling" && ownership.failures > 0))
+    && view.target !== null
+    && view.applied !== null
+  ) {
+    if (view.applied === view.target) return null;
+    return {
+      key: "tdp.ownership.lowBattery",
+      vars: { target: view.target, applied: view.applied },
+      warn: true,
+    };
+  }
   if (ownership.status === "rejected") {
     if (view.target === null) return { key: "tdp.ownership.rejectedUnknown", vars: {}, warn: true };
     return view.applied !== null

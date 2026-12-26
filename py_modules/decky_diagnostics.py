@@ -72,7 +72,10 @@ def decky_plugins(plugins_dir: str | None) -> dict:
         if family and len(related) < 8:
             related.append({"name": family, "version": version})
         if listed:
-            plugins.append({"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version})
+            plugin = {"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version}
+            if any(other["name"] == plugin["name"] for other in plugins):
+                plugin["folder"] = entry.name[:_MAX_PLUGIN_FIELD]
+            plugins.append(plugin)
     plugins.sort(key=lambda plugin: plugin["name"].lower())
     return {"status": "captured", "plugins": plugins, "related": related, "truncated": scanned > MAX_DECKY_PLUGINS}
 

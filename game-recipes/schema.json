@@ -633,7 +633,7 @@
               },
               "element": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)?$"
+                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
               },
               "value": {
                 "type": "string",
@@ -648,6 +648,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
+              },
+              "persist": {
+                "description": "INI only: add the key if it is missing and leave the file read-only, for games that drop keys they did not write.",
+                "type": "boolean"
               },
               "unless": {
                 "description": "Skip this change if any of these XML elements has the same attribute set to a value other than off.",

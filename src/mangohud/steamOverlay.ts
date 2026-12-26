@@ -1,4 +1,4 @@
-import { findModuleExport } from "@decky/ui";
+import { findModuleExport, findVar } from "@decky/ui";
 
 import { recordUiEvent } from "../system/uiEvents";
 import { analyticsConsent, type Consent } from "../system/productAnalytics";
@@ -228,6 +228,15 @@ const resolveCurrentRuntimeSteamPerfStore = (): SteamPerfStore | null => {
   return null;
 };
 
+// Steam's Vite client does not export the class, and publishes the global only once its own performance menu opens.
+const resolveScopedSteamPerfStore = (): SteamPerfStore | null => {
+  try {
+    return getStoreSingleton(findVar?.(isSteamPerfStoreClass));
+  } catch {
+    return null;
+  }
+};
+
 const resolveSteamPerfStore: StoreResolver = () => {
   try {
     const globalStore = getStoreSingleton(
@@ -241,6 +250,9 @@ const resolveSteamPerfStore: StoreResolver = () => {
     if (isUsableStore(currentRuntimeStore)) {
       return { store: currentRuntimeStore, resolver: "module" };
     }
+
+    const scopedStore = resolveScopedSteamPerfStore();
+    if (hasSetter(scopedStore)) return { store: scopedStore, resolver: "module" };
 
     const storeClass = findModuleExport(isSteamPerfStoreClass);
     const moduleStore = getStoreSingleton(storeClass);

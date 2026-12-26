@@ -50,6 +50,7 @@ import {
   recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
+  freezeLostCopies,
   rollbackThemeInstall,
   settleThemeActivation,
 } from "./api";
@@ -72,7 +73,8 @@ import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
-import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { resumePendingInstalls, setWindowsProbe, stopPendingInstalls } from "./upscalers/pendingInstall";
+import { windowsState } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
@@ -174,6 +176,7 @@ function themeDocument(): Document | null {
 
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
+  void freezeLostCopies().catch(() => undefined);
   const deckyHost = window;
   const releaseCssLoaderHost = configureDeckyCssLoaderHost(deckyHost);
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
@@ -299,6 +302,7 @@ export default definePlugin(() => {
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
   void resumeGeInstall();
+  setWindowsProbe(windowsState);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
@@ -429,6 +433,7 @@ export default definePlugin(() => {
     icon: <LuSlidersVertical />,
     onDismount() {
       dismounted = true;
+      stopPendingInstalls();
       stopAdoptingActivePlugin();
       cancelHydrationRetry();
       standardLifecycle.abort();

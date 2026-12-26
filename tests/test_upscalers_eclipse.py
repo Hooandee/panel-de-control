@@ -168,10 +168,33 @@ def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_pat
     extra.parent.rmdir()
     store.enable(game, archive)
     assert "EnableFrameGen=1" in settings.read_text()
-    updated = games.Installed("1790600", "", root, 4, build_id="26908195")
+    # PDC-BYPA (#1954): the public build moved past the tested one and the option vanished.
+    updated = games.Installed("1790600", "", root, 4, build_id="27320902")
+    assert store.status(updated)["state"] == "changed"
     store.disable(updated)
     assert not settings.parent.exists()
-    assert store.status(updated) is None
+    assert (store.status(updated)["state"], store.status(updated)["older"]) == ("off", True)
+    store.enable(updated, archive)
+    assert store.status(updated)["state"] == "active"
+    assert "EnableFrameGen=1" in settings.read_text()
+    store.disable(updated)
+    assert not settings.parent.exists()
+
+
+@pytest.mark.parametrize("appid,tested,current", [
+    ("1790600", "26908194", "27320902"), ("2186680", "27392449", "27628873"), ("12210", "14009960", "14009961"),
+])
+def test_standalone_mod_survives_a_game_update_but_not_an_older_or_unknown_build(tmp_path, monkeypatch, appid, tested, current):
+    monkeypatch.setitem(eclipse.CATALOG[appid], "build", int(tested))
+    store = eclipse.Store(tmp_path / "state")
+
+    def status(build):
+        return store.status(games.Installed(appid, "", tmp_path / "game", 4, build_id=build))
+
+    assert (status(tested)["state"], status(tested)["older"]) == ("off", False)
+    assert (status(current)["state"], status(current)["older"]) == ("off", True)
+    assert status(current)["direct"] == status(tested)["direct"]
+    assert status(str(int(tested) - 1)) is None and status("") is None
 
 
 @pytest.mark.parametrize("appid,files", [
@@ -597,3 +620,16 @@ def test_direct_only_for_pinned_supported_catalog_entries(tmp_path, monkeypatch)
             assert not store.status(game)["direct"]
             with pytest.raises(user_mods.ModError, match="layout"):
                 store.enable(game, "download")
+
+
+def test_report_says_a_standalone_mod_is_offered_on_a_newer_game_build(tmp_path, monkeypatch):
+    from upscalers.service import UpscalerService
+
+    exe = tmp_path / "game/SparkingZERO/Binaries/Win64/SparkingZERO-Win64-Shipping.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ")
+    game = games.Installed("1790600", "", tmp_path / "game", 4, build_id="27320902")
+    service = UpscalerService(str(tmp_path), str(tmp_path / "service"), "rdna4")
+    monkeypatch.setattr(service, "_find", lambda *_args: game)
+    assert service.diagnose("1790600")["standalone_mod"] == {
+        "state": "off", "game_newer_than_tested": True, "tested_build": "26908194"}

@@ -23,6 +23,20 @@ export function scalerFailure(code: string) {
   }
 }
 
+function tdpReason(response: unknown) {
+  const { detail, failure_kind } = response as { detail?: unknown; failure_kind?: unknown };
+  if (typeof detail === "string") {
+    if (detail.includes("rollback failed")) return "rollback_failed";
+    if (detail.startsWith("firmware write circuit open")) return "firmware_locked";
+    if (detail.startsWith("firmware recovery retry pending") || detail === "firmware ownership recovery pending") {
+      return "firmware_recovery_pending";
+    }
+  }
+  if (typeof failure_kind === "string") return failure_kind;
+  if (typeof detail !== "string") return "other";
+  return detail.startsWith("write not confirmed") ? "write_unconfirmed" : detail;
+}
+
 function outcome(route: string, args: unknown[], response: unknown) {
   if (!response || typeof response !== "object") return "returned";
   const state = response as Record<string, unknown>;
@@ -85,7 +99,8 @@ function snapshot(source: string, response: unknown): Snapshot | undefined {
     return (route, [, scope, target, context]) => {
       if (unit !== "W" || context !== appid) return;
       // applied_w describes the active profile, not necessarily the edited one.
-      const global = scope === "global" && target === null && appid === null;
+      const global = scope === "global" && target === null && (appid === null ||
+        (typeof appid === "string" && appid !== "" && state.follows_global === true));
       const game = scope === "game" && typeof appid === "string" && appid !== "" && target === appid
         && state.has_game_profile === true && state.follows_global === false;
       if (!global && !game) return;
@@ -157,6 +172,9 @@ export function observeCommand<A extends unknown[], R>(route: string, call: (...
     const feature = route === "configure_upscaler" ? scalerFeature(args[1], route) : route;
     function report(result: string, response?: unknown) {
       const metrics: FeatureMetrics = { duration_ms: Math.min(120000, Math.max(0, Math.round(performance.now() - start))) };
+      if (result === "rejected" && (route === "set_tdp_watts" || route === "apply_power_preset")) {
+        metrics.tdp_reason = tdpReason(response);
+      }
       if (source && (source !== "get_tdp_state" || (previous !== undefined && origin?.generation === generation))) {
         metrics.previous = previous;
         metrics.requested = scalar(args[0]);

@@ -149,6 +149,7 @@ def test_cached_failure_is_not_new_activity_after_opt_in(Plugin, monkeypatch):
     updater = sys.modules["main"].self_updater
     monkeypatch.setattr(updater, "_cache", None)
     monkeypatch.setattr(updater, "_http_get", Mock(side_effect=OSError()))
+    monkeypatch.setattr(updater, "_redirect_target", Mock(side_effect=OSError()))
 
     async def exercise():
         plugin = Plugin()

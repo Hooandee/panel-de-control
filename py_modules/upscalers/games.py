@@ -1,5 +1,6 @@
 """Where an installed game lives, which executable creates its device and what it ships."""
 
+import errno
 import json
 import logging
 import os
@@ -93,13 +94,15 @@ def steam_roots(home: str) -> list[Path]:
 # Where removable drives and extra disks get mounted; a Steam library sits at most a few folders below.
 MOUNT_ROOTS = ("/run/media", "/media", "/mnt")
 DISCOVERY_DEPTH = 3
+# /run/media/<user>/<card>/<library folder>
+DRIVE_DISCOVERY_DEPTH = 4
 # Steam appids are 31-bit; a shortcut's id is a 32-bit hash, so no library can hold a manifest for it.
 STEAM_APPID_LIMIT = 2**31
 DISCOVERY_TTL_S = 60.0
 # A share that stops answering hangs whoever lists it; discovery never walks into one.
 NETWORK_FS = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "davfs", "fuse.sshfs", "fuse.rclone", "afs", "ceph", "glusterfs", "autofs")
 _steam_reported: dict[Path, None] = {}
-_discovered: tuple[float, str, list[Path]] | None = None
+_discovered: tuple[float, tuple[str, str], list[Path]] | None = None
 _libraries_lock = threading.Lock()
 _discovery_lock = threading.Lock()
 
@@ -154,16 +157,24 @@ def _network_mounts(mountinfo: str = "/proc/self/mountinfo") -> set[str]:
     return mounts
 
 
+def _mounts() -> str:
+    """Changes whenever a card or drive comes or goes."""
+    try:
+        return Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 def _discover(home: str) -> list[Path]:
     """Steam libraries on local mounted drives and in the home folder, found by looking: the last resort."""
     global _discovered
     with _discovery_lock:
-        now = time.monotonic()
-        if _discovered and _discovered[1] == home and now - _discovered[0] < DISCOVERY_TTL_S:
+        now, key = time.monotonic(), (home, _mounts())
+        if _discovered and _discovered[1] == key and now - _discovered[0] < DISCOVERY_TTL_S:
             return list(_discovered[2])
         network = _network_mounts()
         found: list[Path] = []
-        for base in (*MOUNT_ROOTS, home):
+        for base, limit in (*((root, DRIVE_DISCOVERY_DEPTH) for root in MOUNT_ROOTS), (home, DISCOVERY_DEPTH)):
             pending = [(_real(Path(base)), 0)]
             while pending:
                 folder, depth = pending.pop()
@@ -179,9 +190,9 @@ def _discover(home: str) -> list[Path]:
                         real = _real(folder)
                         if real not in found:
                             found.append(real)
-                    elif depth + 1 < DISCOVERY_DEPTH and child.name not in ("compatdata", "shadercache", "common"):
+                    elif depth + 1 < limit and child.name not in ("compatdata", "shadercache", "common"):
                         pending.append((child, depth + 1))
-        _discovered = (now, home, found)
+        _discovered = (now, key, found)
         return list(found)
 
 
@@ -231,6 +242,41 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
         yield path, "steam"
 
 
+def _offline_libraries(home: str) -> list[dict]:
+    """Why each indexed library is out of reach and how many of the games Steam lists there are nowhere else. No paths."""
+    offline, seen = [], set()
+    available = library_paths(home)
+    for root in steam_roots(home):
+        try:
+            folders = vdf.parse_text(_regular_bytes(root / "steamapps/libraryfolders.vdf", vdf.MAX_BYTES)).get("libraryfolders")
+        except (OSError, ValueError):
+            continue
+        for key, entry in (folders.items() if isinstance(folders, dict) else ()):
+            path = _library_path(entry.get("path")) if key.isdecimal() and isinstance(entry, dict) else None
+            if path is None or (real := _real(path)) in seen or real in available:
+                continue
+            seen.add(real)
+            try:
+                os.stat(real)
+                reason = "no_steamapps"
+            except FileNotFoundError:
+                reason = "missing"
+            except OSError as error:
+                reason = errno.errorcode.get(error.errno, "unreadable")
+            apps = entry.get("apps")
+            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else []
+            offline.append({
+                "reason": reason,
+                "removable": path.is_relative_to("/run/media"),
+                "mounted": any(parent != Path("/") and os.path.ismount(parent) for parent in (real, *real.parents)
+                               if str(parent).startswith(MOUNT_ROOTS)),
+                "games_listed": len(listed),
+                "games_only_here": sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
+                                               for library in available) for appid in listed),
+            })
+    return offline[:8]
+
+
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
     seen = set()
     missing = set()
@@ -267,7 +313,8 @@ def prefix_user(home: str, installed: Installed) -> Path | None:
 def library_summary(home: str) -> dict:
     counts = Counter()
     sources = dict(_available_libraries(home, counts))
-    return {**counts, "sources": dict(Counter(sources.values()))}
+    offline = _offline_libraries(home) if counts["unavailable_library"] else []
+    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline} if offline else {})}
 
 
 def update_state(flags: int | None) -> str | None:
@@ -444,13 +491,19 @@ def _is_elf(path: Path) -> bool:
         return False
 
 
-def linux_build(root: Path, build_id: str | None = None) -> bool:
+def _depots(state: dict) -> tuple[str, ...]:
+    depots = state.get("installeddepots")
+    return tuple(sorted(depots)) if isinstance(depots, dict) else ()
+
+
+def linux_build(root: Path, build_id: str | None = None, depots: tuple[str, ...] = ()) -> bool:
     """Steam installed the game's own Linux build: a Linux binary near the top and not one .exe anywhere.
 
     The shallow look for the binary comes first, so Windows games never pay for the walk that rules out every .exe;
-    the answer is remembered per folder until Steam changes it."""
+    the answer is remembered per folder until Steam changes it. Going from the Linux to the Windows build keeps the
+    build id and can leave the top folder untouched; the depots are what differs."""
     try:
-        stamp = (build_id, root.stat().st_mtime_ns)
+        stamp = (build_id, depots, root.stat().st_mtime_ns)
     except OSError:
         return False
     cached = _linux_builds.get(str(root))
@@ -603,7 +656,21 @@ def _manifest_game(library: Path, appid: str, contained: bool = False) -> tuple[
         flags = 0
     build_id = str(state["buildid"]) if str(state.get("buildid", "")).isdecimal() else None
     return "found", Installed(appid, str(state.get("name") or appid), root, flags,
-                              native=linux_build(root, build_id), build_id=build_id)
+                              native=linux_build(root, build_id, _depots(state)), build_id=build_id)
+
+
+def _manifest_problem(library: Path, appid: str) -> str:
+    """Why a manifest that exists names no game folder."""
+    try:
+        raw = _regular_bytes(library / f"steamapps/appmanifest_{appid}.acf", vdf.MAX_BYTES)
+    except (OSError, ValueError):
+        return "manifest_unreadable"
+    if not raw.strip(b"\0 \t\r\n"):
+        return "manifest_empty"
+    state = _lenient_manifest(raw)
+    if state.get("appid", appid) != appid:
+        return "manifest_other_app"
+    return "manifest_folder_rejected" if state.get("installdir") else "manifest_without_folder"
 
 
 def find_installed(home: str, appid: str, lookup: Counter | None = None) -> Installed | None:
@@ -619,6 +686,8 @@ def find_installed(home: str, appid: str, lookup: Counter | None = None) -> Inst
     for library, source in trusted.items():
         outcome, installed = _manifest_game(library, appid)
         counts[outcome] += 1
+        if outcome == "manifest_invalid":
+            counts[_manifest_problem(library, appid)] += 1
         known = known or outcome != "manifest_missing"
         if installed is not None:
             counts[f"found_{source}"] += 1
@@ -642,11 +711,13 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
         lookup["manual_invalid_appid"] += 1
         return None
     if not path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".exe":
-        lookup["manual_invalid_exe"] += 1
+        lookup["manual_not_an_exe"] += 1
         return None
     candidates = {_real(parent.parent.parent): parent for parent in path.parents
                   if parent.name == "common" and parent.parent.name == "steamapps"}
     library = next((root for root, _ in _available_libraries(home, Counter()) if root in candidates), None)
+    if library is None:
+        library = next((root for root in _discover(home) if root in candidates), None)
     if library is None:
         lookup["manual_unknown_library"] += 1
         return None
@@ -660,7 +731,10 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
     expected = common / relative
     try:
         # A library may have a mount alias; its steamapps tree must not redirect a game write elsewhere.
-        if path.resolve(strict=True) != expected or not _regular_bytes(expected, 2, nofollow=True).startswith(b"MZ"):
+        if path.resolve(strict=True) != expected:
+            lookup["manual_linked_path"] += 1
+            return None
+        if not _regular_bytes(expected, 2, nofollow=True).startswith(b"MZ"):
             lookup["manual_invalid_exe"] += 1
             return None
         state = _manual_game_state(apps, appid, root)
@@ -914,10 +988,20 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
     return analysis
 
 
+def install_root(target: Path) -> Path:
+    """The game folder an install sits in, for a game Steam no longer lists."""
+    for folder in (target, *target.parents):
+        if folder.parent.name == "common" and folder.parent.parent.name.lower() == "steamapps":
+            return folder
+    return target
+
+
 def running_under(root: Path, proc: str = "/proc") -> bool:
     """Whether any process command line points inside the game folder."""
     unix = root.as_posix().lower()
     wine = ("z:" + unix).replace("/", "\\")
+    # "common/Portal" is also how "common/Portal 2" starts.
+    inside = re.compile(f"(?:{re.escape(unix)}|{re.escape(wine)})(?=[/\\\\\"'\0]|$)")
     try:
         entries = os.listdir(proc)
     except OSError:
@@ -930,7 +1014,7 @@ def running_under(root: Path, proc: str = "/proc") -> bool:
                 cmdline = handle.read(8192).decode("utf-8", "replace").lower()
         except OSError:
             continue
-        if unix in cmdline or wine in cmdline:
+        if inside.search(cmdline):
             return True
     return False
 

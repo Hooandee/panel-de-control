@@ -909,6 +909,10 @@ public sealed partial class UpscalerService : IUpscalersController
 
             EnsureRemovalSafe(runningRoot, stored.Install.Target);
             var kept = await RemoveInstallAsync(moved?.Root, stored.Install, true).ConfigureAwait(false);
+            if (kept.Count > 0)
+            {
+                log("upscalers.uninstall", $"{appId} kept={string.Join(",", kept)}");
+            }
             if (stored.Install.Engine == "helixsr" ? HelixSr.HasMarker(stored.Install.Target) : ManifestCheck.Presence(stored.Install.Target).Present)
             {
                 throw new UpscalerException("files_kept", kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));

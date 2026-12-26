@@ -56,6 +56,8 @@ def test_lists_other_processes_holding_the_port(tmp_path):
         (tmp_path / pid / "comm").write_text(comm + "\n")
     (tmp_path / "self").mkdir()
     assert detect.port_holders("/dev/ttyUSB0", proc_root=tmp_path, own_pid=999) == [(100, "jsaux-matrix-dae")]
+    (tmp_path / "100/stat").write_text("100 (jsaux-matrix-dae) T 1 1")
+    assert detect.port_holders("/dev/ttyUSB0", proc_root=tmp_path, own_pid=999) == []
 
 
 class _FakePanel:
@@ -252,3 +254,15 @@ def test_libc_fallback_configures_a_tty(without_termios):
     finally:
         os.close(master)
         os.close(slave)
+
+
+def test_the_panel_can_be_taken_from_a_copy_frozen_with_its_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(transport, "_default_lock", lambda: tmp_path / "pixel.lock")
+    lost, ours = transport.Transport("unused"), transport.Transport("unused")
+    lost._acquire()
+    with pytest.raises(transport.TransportError):
+        ours._acquire()
+    transport.discard_lock()
+    ours._acquire()
+    ours._release()
+    lost._release()

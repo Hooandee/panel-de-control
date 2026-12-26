@@ -48,7 +48,7 @@ vi.mock("../components/sectionBack", () => ({ useSectionBack: () => true }));
 vi.mock("../tdp/useRunningGame", () => ({ useRunningGame: () => state.running }));
 vi.mock("./gameHotkey", () => ({ pressUpscalerKeyInGame: vi.fn(async () => ({ pressed: "fps_style" })) }));
 vi.mock("../themes/useThemes", () => ({ useThemes: () => ({ cards: [], snapshot: { themes: [] } }) }));
-vi.mock("../launch/steamApi", () => ({ assignedProton: vi.fn(), readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
+vi.mock("../launch/steamApi", () => ({ assignedProton: vi.fn(), movedToWindows: vi.fn(() => false), setWindowsVersion: vi.fn(async () => true), usesProton: (d: { compatName: string }) => d.compatName.includes("proton"), readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
 vi.mock("../launch/useProtonCapabilities", () => ({ useProtonCapabilities: () => ({ status: "loading" }) }));
 vi.mock("./CompareView", () => ({ CompareView: () => null, isComparing: () => false }));
 vi.mock("./IdentityModal", () => ({ openIdentityModal: vi.fn() }));
@@ -86,7 +86,7 @@ import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
 import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
-import { assignedProton, readAppDetails } from "../launch/steamApi";
+import { assignedProton, movedToWindows, readAppDetails, setWindowsVersion } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -901,4 +901,63 @@ it("drops the last job's error when a card starts its own job", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
 
   expect(screen.queryByText(/up\.error\./)).toBeNull();
+});
+
+const linuxGame = { native: true, analysis: { target: null, inputs: {}, candidates: [] }, history: [], install: null,
+  recipe_info: { needs: [], inputs: ["DLSS"], broken: false } } as unknown as GameDetail;
+
+it("offers to move a Linux game to Windows and shows the wait until Steam has it", async () => {
+  state.detail = linuxGame;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "steamlinuxruntime", compatDisplay: "", launch: "", platforms: ["windows", "linux"], downloadBytes: 26e9 });
+  vi.mocked(showModal).mockClear();
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.getByText("up.windows.offer")).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
+  const dialog = vi.mocked(showModal).mock.calls[0][0] as any;
+  await act(async () => { await dialog.props.onOK(); });
+  expect(setWindowsVersion).toHaveBeenCalledWith(777, true);
+  expect(screen.getByText("up.windows.waiting")).toBeTruthy();
+  vi.mocked(movedToWindows).mockReturnValueOnce(true);
+  await act(async () => { fireEvent.click(screen.getByText("up.bulk.cancel")); });
+  expect(setWindowsVersion).toHaveBeenLastCalledWith(777, false);
+  expect(screen.queryByText("up.windows.waiting")).toBeNull();
+});
+
+it("explains the manual way only when Steam refuses, and offers nothing without a Windows build", async () => {
+  state.detail = linuxGame;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "steamlinuxruntime", compatDisplay: "", launch: "", platforms: ["linux"] });
+  const page = render(<GameView {...props} />);
+  await act(async () => {});
+  expect(screen.queryByText("up.activate")).toBeNull();
+  page.unmount();
+  state.detail = { ...linuxGame, recipe_info: null } as unknown as GameDetail;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "steamlinuxruntime", compatDisplay: "", launch: "", platforms: ["windows", "linux"] });
+  const unknown = render(<GameView {...props} />);
+  await act(async () => {});
+  expect(screen.queryByText("up.activate")).toBeNull();
+  unknown.unmount();
+  state.detail = linuxGame;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "steamlinuxruntime", compatDisplay: "", launch: "", platforms: ["windows", "linux"] });
+  vi.mocked(setWindowsVersion).mockResolvedValueOnce(false);
+  vi.mocked(showModal).mockClear();
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
+  await act(async () => { await (vi.mocked(showModal).mock.calls[0][0] as any).props.onOK(); });
+  expect(screen.getByText("up.windows.manual")).toBeTruthy();
+});
+
+it("goes back to the Linux page while Steam is still swapping the files", async () => {
+  vi.useFakeTimers();
+  state.advancedRows = true;
+  state.detail = { ...linuxGame, native: false, analysis: { target: "/game", inputs: {}, candidates: [] } } as unknown as GameDetail;
+  vi.mocked(readAppDetails).mockResolvedValue({ compatName: "proton_11", compatDisplay: "", launch: "", platforms: ["windows", "linux"] });
+  vi.mocked(movedToWindows).mockReturnValue(true);
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.windows.back")); });
+  expect(setWindowsVersion).toHaveBeenLastCalledWith(777, false);
+  expect(screen.getByText("up.native.title")).toBeTruthy();
+  state.detail = linuxGame;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+  expect(screen.getByText("up.windows.offer")).toBeTruthy();
+  vi.mocked(movedToWindows).mockReturnValue(false);
 });

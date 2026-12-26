@@ -781,7 +781,7 @@ export const InGameBadge: FC = () => {
             {t("up.overlay.makoResolution")}
           </div>}
           {makoMultiplier !== null && <div style={badgePill}>
-            <span>{`${live_.makoFgName ?? makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
+            <span>{`${live_.makoFgName ?? makoLabel}${makoMultiplier === "adaptive" ? "" : ` ×${makoMultiplier}`}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
           </div>}
           {fgLabel && <div style={badgePill}>
             <span>{fgLabel}</span><span style={badgeDetail}>{fgState}</span>

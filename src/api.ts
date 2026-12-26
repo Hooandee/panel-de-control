@@ -15,6 +15,7 @@ const callable: typeof deckyCallable = <Args extends unknown[] = [], Result = vo
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
 export const getVersion = callable<[], string>("get_version");
+export const freezeLostCopies = callable<[], Record<string, string>>("freeze_lost_copies");
 
 export const getSteamCleanerState = callable<[], CleanerState>("get_steam_cleaner_state");
 export const scanSteamCleaner = callable<[], CleanerState>("scan_steam_cleaner");
@@ -311,6 +312,7 @@ export interface TdpOwnership {
   failures: number;
   overshoot?: TdpOvershoot | null;
   menu_floor?: boolean;
+  low_battery_limited?: boolean;
 }
 
 export interface TdpOvershoot {
@@ -688,6 +690,8 @@ export interface FanCurveState {
   // a newer kernel), so control will start working once SteamOS updates. Drives an
   // honest note; meanwhile the experimental EC path is offered.
   kernel_pending?: boolean;
+  // Legion Go original with Secure Boot on: the kernel refuses the only fan-control path.
+  kernel_locked?: boolean;
   device_key?: string | null;
   independent?: boolean;
   // Desktop PCs: the independent channels. With `split` (ASUS): one entry per fan
@@ -1635,7 +1639,7 @@ export const installLsfg = callable<[], LsfgStatus>("install_lsfg");
 export const setLsfgGame = callable<[appid: string, config: Partial<LsfgProfile> | null], { env: Record<string, string>; profile: LsfgProfile | null; running?: boolean }>("set_lsfg_game");
 export type MakoFgMode = "quality" | "balanced" | "performance" | "extra-performance";
 export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; lsfg4?: boolean; fg_mode?: MakoFgMode; flow_scale?: number; scaling_enabled?: boolean; scaling_factor?: number; scaling_sharpness?: number; shaders_enabled?: boolean; shader_effect?: "vibrance" | "clarity" | "sepia" | "monochrome"; hdr?: boolean; name?: string; mode: "fixed" | "adaptive"; multiplier: 2 | 3 | 4 | 5; target_fps: number; max_multiplier: 2 | 3 | 4 | 5; flow: "quality" | "balanced" | "performance" | "fastest" | "manual"; performance: boolean }
-export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null; lsfg4?: Lossless4Readiness }; profiles: Record<string, MakoProfile>; lsfg4_games?: string[]; mako4_games?: string[]; /** Mako 4.6 can still read LSFG 3.1 from the installed Lossless.dll; only when asked for. */ dll_compatible?: boolean | null }
+export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null; lsfg4?: Lossless4Readiness }; profiles: Record<string, MakoProfile>; lsfg4_games?: string[]; mako4_games?: string[]; /** Scaling-only games an earlier Panel saved with launch options that shut lsfg-vk out. */ lossless_blocked?: string[]; /** Mako 4.6 can still read LSFG 3.1 from the installed Lossless.dll; only when asked for. */ dll_compatible?: boolean | null }
 /** Whether the user's Lossless.dll carries LSFG 4.0 for the installed MAKO 5 line; only filled when asked for. */
 export interface Lossless4Readiness { ready: boolean; reason: "mako_arch" | "mako_not_installed" | "mako_update" | "mako_dll_missing" | "mako_lsfg4_unavailable" | "mako_unchecked" | null; branch_advice: string | null }
 /** `check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6). */

@@ -284,6 +284,23 @@ def test_sysfs_bounds_are_intersected_with_the_known_safe_envelope(tmp_path):
     assert rejected.reason == "invalid_range"
 
 
+def test_restore_rejects_swapped_labels_without_writing(tmp_path, monkeypatch):
+    directory = _mk_hwmon(str(tmp_path), slow=25, fast=30, maxima=True)
+    backend = _backend(tmp_path)
+    snapshot = backend.capture_ppt()
+    assert backend.apply_ppt(15, 15).ok
+    _write(os.path.join(directory, "power1_label"), "fastPPT")
+    _write(os.path.join(directory, "power2_label"), "slowPPT")
+    writes = []
+    monkeypatch.setattr(deck_module, "write_str", lambda path, value: writes.append((path, value)))
+
+    restored = backend.restore_ppt(snapshot)
+
+    assert not restored.ok
+    assert restored.reason == "contradictory_labels"
+    assert writes == []
+
+
 def test_restore_accepts_zero_snapshot_after_capability_metadata_disappears(tmp_path):
     directory = _mk_hwmon(str(tmp_path), slow=0, fast=0, maxima=True)
     backend = _backend(tmp_path)

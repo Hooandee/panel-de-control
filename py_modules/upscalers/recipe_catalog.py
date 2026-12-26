@@ -83,13 +83,15 @@ class PinnedUserFileSpec(DependencySpec):
 
 
 class ConfigEntry(NamedTuple):
-    """XML text or attribute, or an INI Section.Key; `off` limits replacement to that value."""
+    """XML text or attribute, or an INI Section.Key; `off` limits replacement to that value.
+    `persist` adds a missing INI key and write-protects the file, for games that drop keys they did not write."""
     file: str
     element: str
     value: str
     attribute: str | None = None
     off: str | None = None
     unless: tuple[str, ...] = ()
+    persist: bool = False
 
 
 @dataclass(frozen=True)
@@ -366,10 +368,10 @@ def _extras(item, platform) -> dict:
         raise CatalogError('invalid_game_config')
     rows = []
     for entry in config:
-        entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off', 'unless'))
+        entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off', 'unless', 'persist'))
         file, key = _path(entry['file']), entry['element']
         ini_key = (isinstance(key, str) and platform == 'linux' and file.lower().endswith(('.ini', '.settings'))
-                   and re.fullmatch(r'[A-Za-z0-9_]+\.[A-Za-z0-9_]+', key) is not None)
+                   and re.fullmatch(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+', key) is not None)
         if not isinstance(key, str) or not (_WORD.fullmatch(key) or ini_key):
             raise CatalogError('invalid_game_config')
         attribute = entry.get('attribute')
@@ -380,7 +382,10 @@ def _extras(item, platform) -> dict:
         unless = _strings(entry.get('unless', []), lambda value: _text(value, 80), 8)
         if ('unless' in entry and off is None) or any(not _WORD.fullmatch(tag) or tag == key for tag in unless):
             raise CatalogError('invalid_game_config')
-        rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off, unless))
+        persist = entry.get('persist', False)
+        if type(persist) is not bool or (persist and not ini_key):
+            raise CatalogError('invalid_game_config')
+        rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off, unless, persist))
     extras['game_config'] = tuple(rows)
     if 'game_config_profile' in item:
         profile = _object(item['game_config_profile'], ('gpus', 'fallback_input', 'invalid_key', 'invalid_value'))

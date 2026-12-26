@@ -573,6 +573,35 @@ it("does not show spatial-only Mako as active frame generation", async () => {
   expect(api.setMakoGame).not.toHaveBeenCalled();
 });
 
+describe("Lossless Scaling next to Mako's scaling", () => {
+  const scaling = { enabled: false, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.8, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
+  const show = (blocked: string[], gameRunning = false) => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, installed: true, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
+    api.getMakoStatus.mockResolvedValue({ supported: true, installed: true, dll: true, profiles: { "1": scaling }, lossless_blocked: blocked });
+    api.setMakoGame.mockResolvedValue({ env: { MAKO_CONFIG: "x" }, wrappers: ["w"], profile: scaling });
+    api.managedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
+    render(<FrameGenRow {...baseProps} gameRunning={gameRunning} onOptiscaler={vi.fn()} />);
+  };
+
+  it("warns and leaves a game that already lets both run alone", async () => {
+    show([]);
+    expect(await screen.findByText("up.lsfg.makoScaling")).toBeTruthy();
+    expect(api.setMakoGame).not.toHaveBeenCalled();
+  });
+
+  it("saves Mako again when its launch options still shut Lossless Scaling out", async () => {
+    show(["1"]);
+    await waitFor(() => expect(api.setMakoGame).toHaveBeenCalledWith("1", { scaling_enabled: true }));
+    expect(api.setMakoGame).toHaveBeenCalledOnce();
+  });
+
+  it("does not touch the launch options while the game runs", async () => {
+    show(["1"], true);
+    expect(await screen.findByText("up.lsfg.makoScaling")).toBeTruthy();
+    expect(api.setMakoGame).not.toHaveBeenCalled();
+  });
+});
+
 it("removes only frame generation and leaves the stored spatial scaling in the profile", async () => {
   const both = { enabled: true, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.8, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
   let stored: any = both;

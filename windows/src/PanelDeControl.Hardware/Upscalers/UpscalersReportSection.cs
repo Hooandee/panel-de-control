@@ -22,13 +22,15 @@ public static class UpscalersReportSection
     /// <param name="device">The Panel device profile key, when known.</param>
     /// <param name="appId">The game the report is about; without it, the game acted on most recently.</param>
     /// <param name="diagnose">The same per-game diagnosis the <c>diagnose</c> operation returns.</param>
+    /// <param name="library">How many games each step of the search found.</param>
     public static JsonObject Build(
         UpscalerStateStore store,
         GpuFamilyResult? gpu,
         int? catalogVersion,
         string? device = null,
         string? appId = null,
-        Func<string, JsonNode?>? diagnose = null)
+        Func<string, JsonNode?>? diagnose = null,
+        Func<SteamLibraryCensus>? library = null)
     {
         var games = new JsonArray();
         var installed = store.InstalledAppIds
@@ -59,10 +61,38 @@ public static class UpscalersReportSection
             ["gpu"] = gpu is null ? null : new JsonObject { ["family"] = gpu.Generation, ["source"] = gpu.Source },
             ["device"] = device,
             ["catalog_version"] = catalogVersion,
+            ["library"] = Library(library),
             ["games"] = games,
             ["journal"] = journal,
             ["focus"] = Focus(store, appId, diagnose),
         };
+    }
+
+    private static JsonObject? Library(Func<SteamLibraryCensus>? read)
+    {
+        if (read is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var census = read();
+            return new JsonObject
+            {
+                ["roots"] = census.Roots,
+                ["libraries"] = census.Libraries,
+                ["manifests"] = census.Manifests,
+                ["installed"] = census.Installed,
+                ["shortcuts"] = census.Shortcuts,
+                ["xbox"] = census.Xbox,
+                ["listed"] = census.Listed,
+            };
+        }
+        catch (Exception error)
+        {
+            return new JsonObject { ["error"] = error.GetType().Name };
+        }
     }
 
     /// <summary>The report's game: its full diagnosis and the newest part of the logs its upscaler wrote.</summary>

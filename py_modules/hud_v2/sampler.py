@@ -41,6 +41,8 @@ class HudSampler:
         self._app: int | None = None
         self._gone_at: float | None = None
         self._started = clock()
+        # The last real reading, kept for the support report after the game is gone.
+        self.measured: dict | None = None
         self._lock = threading.Lock()
 
     def snapshot(self, metrics: set[str]) -> dict:
@@ -74,6 +76,8 @@ class HudSampler:
             stats = frame_stats(recent)
             values.update({"fps": stats["fps"], "frametime": stats["frametime_ms"],
                            "low1": frame_stats([ms for _at, ms in self._frames])["low1"]})
+            if stats["fps"] is not None:
+                self.measured = {"appid": app, "fps": stats["fps"], "at": now}
             if stats["frametime_ms"] is not None:
                 for metric in metrics & FRAME_TARGETS.keys():
                     values[metric] = 1000 / FRAME_TARGETS[metric] - stats["frametime_ms"]

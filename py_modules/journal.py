@@ -24,6 +24,8 @@ import time
 import traceback
 from typing import Any, Callable, Iterator
 
+from lifecycle import read_suspend_time
+
 _FILE_PREFIX = "pdc-"
 _FOLD_WINDOW = 6
 _NEVER_FOLDED = ("session", "sections", "context", "loop")
@@ -541,9 +543,12 @@ class LoopWatchdog:
         beat_s: float = 0.5,
         clock: Callable[[], float] = time.monotonic,
         signal: Callable[[str], None] | None = None,
+        suspended: Callable[[], float | None] = read_suspend_time,
     ) -> None:
         self._journal = journal
         self._signal = signal
+        self._suspended = suspended
+        self._suspend_total = suspended()
         self._limit_s = limit_s
         self._beat_s = beat_s
         self._clock = clock
@@ -572,6 +577,10 @@ class LoopWatchdog:
 
     def check(self) -> None:
         now = self._clock()
+        # The monotonic clock keeps running while tasks are frozen around a suspend, so the beat looks late on wake.
+        slept, self._suspend_total = self._suspend_total, self._suspended()
+        if None not in (slept, self._suspend_total) and self._suspend_total - slept > 1.0:
+            self._last_beat = max(self._last_beat, now)
         late = now - self._last_beat
         if late >= self._limit_s and self._stuck_since is None:
             self._stuck_since = self._last_beat
@@ -795,6 +804,12 @@ def _traced(name: str, function: Callable, hide_arguments: bool, automatic: bool
         finally:
             _inside_call.reset(token)
         outcome = _outcome(result)
+        if outcome is not None and name in ("set_tdp_watts", "apply_power_preset", "set_tdp_levels"):
+            for key in ("requested_w", "applied_w"):
+                if type(result.get(key)) is int:
+                    outcome[key] = result[key]
+            if result.get("failure_kind") in ("target_not_applied", "live_max_rejected", "bounded_retry_failed"):
+                outcome["failure_kind"] = result["failure_kind"]
         if outcome is None:
             journal.write("INFO", "rpc", name, a=arguments, **marks)
         else:

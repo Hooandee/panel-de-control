@@ -130,6 +130,9 @@ def _measurements(rules: dict, feature: str, supplied: object) -> dict:
     if not isinstance(supplied, dict):
         return {}
     result = {}
+    reason = supplied.get("tdp_reason")
+    if feature in ("set_tdp_watts", "apply_power_preset") and reason in rules["tdp_reasons"]:
+        result["tdp_reason"] = reason
     duration = supplied.get("duration_ms")
     low, high = rules["duration_ms"]
     if type(duration) is int and low <= duration <= high:

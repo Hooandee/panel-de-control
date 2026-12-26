@@ -762,6 +762,15 @@ def test_build_bundle_marks_feature_without_changing_logs():
     assert feature["logs"] == bug["logs"] == logs
 
 
+def test_build_bundle_keeps_the_measured_window_and_drops_the_rest():
+    bundle = build_bundle(
+        app="panel-de-control", categories=["ui"], text="",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y"},
+    )
+    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03}
+
+
 def test_build_bundle_keeps_only_the_known_report_surface():
     bundle = build_bundle(
         app="panel-de-control",
@@ -1249,6 +1258,16 @@ def test_decky_plugins_falls_back_to_folder_name_and_unknown_version(tmp_path):
     ]
 
 
+def test_decky_plugins_names_the_folder_of_a_second_copy(tmp_path):
+    _plugin(tmp_path, "Panel de Control", name="Panel de Control", version="0.108.0")
+    _plugin(tmp_path, "panel-de-control", name="Panel de Control", version="0.81.3")
+
+    assert decky_plugins(str(tmp_path))["plugins"] == [
+        {"name": "Panel de Control", "version": "0.108.0"},
+        {"name": "Panel de Control", "version": "0.81.3", "folder": "panel-de-control"},
+    ]
+
+
 def test_decky_plugins_skips_files_and_symlinks(tmp_path):
     real = _plugin(tmp_path / "elsewhere", "Real", name="Real", version="1")
     plugins = tmp_path / "plugins"
@@ -1536,14 +1555,37 @@ def test_kernel_logs_capture_suspend_cycles_wake_reason_and_inhibitors():
             return "Colores 0 root 1 systemd-inhibit sleep Stop lighting delay"
         if cmd == cmds["pm_wakeup_irq"]:
             return "9"
+        if cmd == cmds["power_button_daemon"]:
+            return "1855 Ss Wed Dec 23 11:50:04 2026 steamos-powerbuttond"
         return None
 
     out = kernel_logs(run)
+    assert "steamos-powerbuttond" in out["power_button_daemon"]
     assert "suspend entry" in out["sleep_kernel"]
     assert "/home/deck" not in out["sleep_kernel"]
     assert "Stop lighting" in out["sleep_inhibitors"]
     assert out["pm_wakeup_irq"] == "9"
     assert out["sleep_logind"] is None
+
+
+def test_kernel_logs_keep_the_suspends_of_older_boots():
+    cmd = {}
+
+    def run(args):
+        if "--since" in args:
+            cmd["args"] = args
+            return "2026-12-20T12:02:50 host kernel: PM: suspend entry (s2idle)"
+        return ""
+
+    out = kernel_logs(run)
+
+    pattern = re.compile(cmd["args"][cmd["args"].index("--grep") + 1])
+    for line in ("Linux version 7.2.15-valve", "PM: suspend entry (s2idle)", "PM: suspend exit",
+                 "Performing sleep operation 'suspend'...", "System returned from sleep operation 'suspend'."):
+        assert pattern.search(line)
+    assert not pattern.search("ACPI: PM: (supports S0 S4 S5)")
+    assert "-b" not in cmd["args"]
+    assert "suspend entry" in out["sleep_history"]
 
 
 def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):

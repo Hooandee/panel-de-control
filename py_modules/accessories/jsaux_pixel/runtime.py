@@ -11,7 +11,7 @@ from datetime import datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
-from controllers.detect import clean_env
+from pdc_platform.host_env import clean_env, resolve_bin
 
 from . import detect, metrics, transport, weather
 from .library import Library
@@ -22,6 +22,7 @@ from .scenes.base import SceneContext
 from .scenes.composed import layout_info, place_free, validate_layout
 from .scenes.pet_mind import Mind, genre_for
 from .service import PixelService, Worker
+from .sleep_guard import SleepGuard
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
 PREVIEW_MAX_FRAMES = 64
@@ -51,6 +52,15 @@ def _run(argv: list[str], env: dict) -> int:
         return -1
 
 
+def _system_stopping() -> bool:
+    try:
+        result = subprocess.run([resolve_bin("systemctl"), "is-system-running"], env=clean_env(),
+                                timeout=2, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "stopping"
+
+
 class Runtime:
     def __init__(self, *, settings_dir: Path, device_key: str | None, log: Callable[..., None],
                  find_panel: Callable[[], detect.PanelPort | None] = detect.find_panel,
@@ -61,7 +71,8 @@ class Runtime:
                  run: Callable[[list[str], dict], int] | None = None,
                  user: str = "deck", uid: int | None = None,
                  monotonic: Callable[[], float] = time.monotonic,
-                 localtime: Path | str = "/etc/localtime"):
+                 localtime: Path | str = "/etc/localtime",
+                 system_stopping: Callable[[], bool] = _system_stopping):
         self.supported = device_key in SUPPORTED_DEVICES
         self._colores_state = Path(settings_dir).parent / "Colores" / "state.json"
         self._library = Library(Path(settings_dir) / "accessories" / "library")
@@ -75,6 +86,7 @@ class Runtime:
         self._zone: tuple[str, tzinfo] | None = None
         self._official: tuple[float, bool] | None = None
         self._log = log
+        self._system_stopping = system_stopping
         self._context_source = context_source or (lambda: {})
         self._system_metrics = system_metrics or metrics.SystemMetrics().sample
         self._events: dict = {}
@@ -95,6 +107,7 @@ class Runtime:
             zone=self._local_zone,
         )
         self.worker: Worker | None = None
+        self._sleep_guard: SleepGuard | None = None
 
     def retry_probe(self) -> dict:
         self.service.retry_probe()
@@ -104,10 +117,15 @@ class Runtime:
         if self.supported and self.worker is None:
             self.worker = Worker(self.service)
             self.worker.start()
+            self._sleep_guard = SleepGuard(suspend=self.suspend, resume=self.resume, log=self._log)
+            self._sleep_guard.start()
 
     def stop(self) -> None:
+        if self._sleep_guard is not None:
+            self._sleep_guard.stop()
+            self._sleep_guard = None
         if self.worker is not None:
-            self.worker.stop()
+            self.worker.stop(dark=self._system_stopping())
             self.worker = None
 
     def state(self) -> dict:

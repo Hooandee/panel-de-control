@@ -312,7 +312,10 @@ def test_takeover_does_not_start_when_snapshot_persistence_fails():
     assert plugin._prepare_steamdeck_ppt(_command("custom")) == "snapshot_persist_OSError"
 
     assert plugin._settings["steamdeck_ppt_previous"] is None
-    assert plugin._steamdeck_ppt_recovery_blocked is True
+    plugin._store = _Store()
+    assert plugin._prepare_steamdeck_ppt(_command("custom")) is None
+    assert plugin._store.saves == 1
+    assert plugin._settings["steamdeck_ppt_previous"] == backend.snapshot
 
 
 def test_takeover_rejects_snapshot_that_cannot_be_restored():
@@ -324,3 +327,24 @@ def test_takeover_rejects_snapshot_that_cannot_be_restored():
 
     assert plugin._settings["steamdeck_ppt_previous"] is None
     assert plugin._store.saves == 0
+
+
+def test_missing_ppt_capability_cannot_skip_snapshot_on_advanced_command(monkeypatch):
+    backend = _DeckBackend()
+    plugin = _plugin(backend)
+    monkeypatch.setattr(backend, "ppt_capability", lambda: {"supported": False})
+    assert plugin._prepare_steamdeck_ppt(_command("custom")) == "capability_unavailable"
+    assert plugin._settings["steamdeck_ppt_previous"] is None
+
+
+def test_pending_deck_restore_must_succeed_before_reuse():
+    backend = _DeckBackend(restore_ok=False)
+    plugin = _plugin(backend)
+    marker = {"slow": 13, "fast": 15}
+    plugin._settings["steamdeck_ppt_previous"] = marker
+    assert not plugin._restore_steamdeck_ppt()
+    assert plugin._prepare_steamdeck_ppt(_command("custom")) == "write_fast"
+    backend.restore_ok = True
+    assert plugin._prepare_steamdeck_ppt(_command("custom")) is None
+    assert backend.restore_calls[-1] == marker
+    assert plugin._settings["steamdeck_ppt_previous"] == marker

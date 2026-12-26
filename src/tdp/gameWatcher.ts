@@ -2,7 +2,7 @@ import { setCurrentGame, SteamPowerProfile } from "../api";
 import { GameReport, isSameGameReport } from "./gameReport";
 import { readRunningGame } from "./runningGame";
 import { syncSteamOverlayForGame } from "../mangohud/hudGameSync";
-import { readSteamPerformanceProfile, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
+import { readSteamPerformanceProfile, resolveSteamPerformanceStore, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 
 /**
  * Persistent "current game" watcher, started once at plugin load (definePlugin)
@@ -99,7 +99,8 @@ export function startGameWatcher(): () => void {
   const report = (confirmIdle = false): void => {
     if (!alive) return;
     const next = readRunningGame();
-    const profile = readSteamPerformanceProfile(next?.liveAppid ?? null);
+    // With nothing running Steam has no game profile to respect: an unreadable store must not refuse global edits.
+    const profile = !next && !resolveSteamPerformanceStore() ? "global" : readSteamPerformanceProfile(next?.liveAppid ?? null);
     desired = {
       appid: next ? next.appid : null,
       name: next ? next.name : null,

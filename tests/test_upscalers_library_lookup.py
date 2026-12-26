@@ -1,4 +1,5 @@
 import json
+import os
 import logging
 from pathlib import Path
 
@@ -200,6 +201,32 @@ def test_unlisted_library_on_a_mounted_drive_is_discovered(tmp_path, steam_insta
     assert lookup["discovered"] == 1
     assert lookup["found_discovery"] == 1
     assert "private-media" not in json.dumps(service.report()["steam_libraries"])
+
+
+def test_library_folder_inside_a_card_is_found_and_accepts_the_selected_executable(tmp_path, steam_install, monkeypatch):
+    from upscalers import games
+
+    service, _ = steam_install
+    media = tmp_path / "media"
+    monkeypatch.setattr(games, "MOUNT_ROOTS", (str(media),))
+    mounts = ["empty"]
+    monkeypatch.setattr(games, "_mounts", lambda: mounts[0])
+    with pytest.raises(UpscalerError):
+        service.game(APPID)
+
+    steamapps = media / "deck" / "DECKSD2" / "steamlibrary" / "steamapps"
+    _install(steamapps)
+    folder = steamapps / "common" / "Monster Hunter World"
+    folder.mkdir()
+    exe = folder / "MonsterHunterWorld.exe"
+    exe.write_bytes(b"MZ" + bytes(64))
+    mounts[0] = "card in"
+
+    assert service.game(APPID)["name"] == GAME_NAME
+    with pytest.raises(UpscalerError):
+        service.game("582010")
+    assert service.set_exe("582010", str(exe))["analysis"]["target"] == str(folder)
+    assert service.game("582010")["analysis"]["exe"] == exe.name
 
 
 def test_refused_game_carries_the_lookup_for_the_diary(steam_install):
@@ -511,3 +538,59 @@ def test_selector_counts_unmounted_libraries_holding_the_games(tmp_path, steam_i
     inventory = games.selector_installs(service.home, (str(offline[0]),))
     assert inventory["unavailable_libraries"] == 3
     assert inventory["complete"] is False
+
+
+def test_report_says_why_a_library_is_offline_and_whether_it_hides_games(tmp_path, steam_install):
+    """PDC-FGHU: one of three libraries was out of reach and the report could not tell a stale entry from a lost card."""
+    service, apps = steam_install
+    _install(apps)
+    unformatted = tmp_path / "private-card"
+    unformatted.mkdir()
+    _write_index(apps, f'"0" {{ "path" "{apps.parent}" }} "1" {{ "path" "/run/media/private-user/private-label" '
+                 f'"apps" {{ "{APPID}" "1" "954740" "1" }} }} "2" {{ "path" "{unformatted}" "apps" {{ }} }}')
+
+    libraries = service.report()["steam_libraries"]
+    assert libraries["offline"] == [
+        {"reason": "missing", "removable": True, "mounted": False, "games_listed": 2, "games_only_here": 1},
+        {"reason": "no_steamapps", "removable": False, "mounted": False, "games_listed": 0, "games_only_here": 0},
+    ]
+    assert "private" not in json.dumps(libraries)
+
+
+def test_a_game_is_not_running_because_its_name_starts_another(tmp_path):
+    common = tmp_path / "steamapps/common"
+    process = tmp_path / "proc/7"
+    process.mkdir(parents=True)
+    for command, running in (
+        (f"{common}/Portal 2/portal2.sh", False),
+        ("Z:" + f"{common}/Portal 2/portal2.exe".replace("/", "\\"), False),
+        (f"{common}/Portal/hl2.sh", True),
+        ("Z:" + f"{common}/Portal/hl2.exe".replace("/", "\\"), True),
+        (f"reaper\0{common}/Portal\0", True),
+    ):
+        (process / "cmdline").write_text(command)
+        assert games.running_under(common / "Portal", str(tmp_path / "proc")) is running, command
+
+
+def test_a_game_moved_to_its_windows_build_stops_being_a_linux_one(steam_install):
+    from upscalers import games
+
+    _, steamapps = steam_install
+    root = steamapps / "common" / "Moved Game"
+    (root / "bin").mkdir(parents=True)
+    linux = root / "bin" / "game"
+    linux.write_bytes(b"\x7fELF" + bytes(64))
+    linux.chmod(0o755)
+    stamp = root.stat()
+
+    def state(depot):
+        (steamapps / "appmanifest_4242.acf").write_text(
+            '"AppState" { "appid" "4242" "name" "Moved Game" "installdir" "Moved Game" "StateFlags" "4" "buildid" "7" '
+            f'"InstalledDepots" {{ "{depot}" {{ "manifest" "1" }} }} }}')
+        return games._manifest_game(steamapps.parent, "4242")[1].native
+
+    assert state("4244") is True
+    linux.unlink()
+    (root / "bin" / "game.exe").write_bytes(b"MZ" + bytes(64))
+    os.utime(root, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert state("4243") is False

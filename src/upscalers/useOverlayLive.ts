@@ -29,7 +29,8 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     return () => { alive = false; clearTimeout(timer); clearTimeout(expiry); };
   }, [appid, optiscaler]);
   const [makoSpatial, setMakoSpatial] = useState<NonNullable<Awaited<ReturnType<typeof getMakoRuntime>>["spatial_resolution"]> | null>(null);
-  const [makoMultiplier, setMakoMultiplier] = useState<number | null>(null);
+  // "adaptive": generating towards a target FPS. Mako doesn't publish the multiplier it picks, only the saved one.
+  const [makoMultiplier, setMakoMultiplier] = useState<number | "adaptive" | null>(null);
   const [makoResolutionWarning, setMakoResolutionWarning] = useState(false);
   const [makoName, setMakoName] = useState<string | null>(null);
   // Frame generation's own label: Lossless Scaling 4 when Mako really runs LSFG 4.0, not after a fallback to MAKO FG.
@@ -71,7 +72,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
       setMakoMultiplier(mako?.observed === true && mako.active === true
         && mako.role === "frame-generation" && mako.applied?.frame_generation_enabled === true
         && typeof multiplier === "number" && Number.isFinite(multiplier) && multiplier > 1
-        && !mako.error && !Object.values(mako.pending ?? {}).some(Boolean) ? multiplier : null);
+        && !mako.error && !Object.values(mako.pending ?? {}).some(Boolean) ? (mako.applied?.adaptive === true ? "adaptive" : multiplier) : null);
       setMakoResolutionWarning(mako?.observed === true && mako.scaling_active === false
         && mako.requested?.scaling_enabled === true && mako.applied?.scaling_enabled === true
         && mako.scaling_inactive_reason === "gamescope-presentation-target-no-headroom"

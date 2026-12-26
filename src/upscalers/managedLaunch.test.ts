@@ -188,6 +188,9 @@ describe("managed launch receipt", () => {
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     state.launch = 'sh -c "%command%"';
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
+    expect(mako.recordUiEvent).toHaveBeenCalledWith(
+      "upscalers", "launch", expect.objectContaining({ reason: "ambiguous", cause: "embedded_command" }), false, null,
+    );
     vi.mocked(getUpscalerLaunchReceipt).mockRejectedValueOnce(new Error("private detail"));
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     expect(writeLaunchOptions).not.toHaveBeenCalled();
@@ -308,6 +311,7 @@ it("keeps recoverable ownership when Steam writes but every readback is unavaila
     expect(result.ok).toBe(false);
     expect(state.launch).toBe("MAKO_CONFIG=custom mako-run --custom %command% -dx12");
     expect(writeLaunchOptions).not.toHaveBeenCalled();
+    expect(mako.recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch", expect.objectContaining({ reason: "external_parameters", kept: "MAKO_CONFIG" }), false, null);
   });
 
   it("can retry removal when Steam ignored the first write", async () => {

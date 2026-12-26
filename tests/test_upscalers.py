@@ -3387,3 +3387,40 @@ def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog
     with pytest.raises(ReachedPayload):
         service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "helixsr-fg",
                                 "optiscaler_release": "nightly"})
+
+
+@pytest.mark.parametrize(("content", "problem"), [(b"", "manifest_empty"), (b"\0" * 512, "manifest_empty"),
+                                                  (b'"AppState" {', "manifest_without_folder")])
+def test_a_game_with_an_upscaler_survives_a_damaged_steam_manifest(steam, fake_catalog, proc, content, problem):
+    _, game = steam
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "proxy": "dxgi.dll"})
+    manifest = game.parents[1] / f"appmanifest_{APPID}.acf"
+    healthy = manifest.read_bytes()
+    manifest.write_bytes(content)
+
+    report = service.game(APPID)
+    assert report["install"]["build"] == "fsr-test"
+    assert report["analysis"]["target"] == str(game / "bin/x64_dx12")
+    lookup = service.diagnose(APPID)["steam_lookup"]
+    assert (lookup[problem], lookup["found_install"]) == (1, 1)
+    service.install(APPID, {"build": "fsr-test", "proxy": "winmm.dll"})
+    assert (game / "bin/x64_dx12/winmm.dll").is_file()
+    manifest.unlink()
+    _running(proc, game)
+    with pytest.raises(UpscalerError, match="running"):
+        service.uninstall(APPID)
+    assert (game / "bin/x64_dx12/winmm.dll").is_file()
+    (proc / "4242/cmdline").unlink()
+    manifest.write_bytes(content)
+
+    service.uninstall(APPID)
+    assert not (game / "bin/x64_dx12/dxgi.dll").exists()
+    restarted = _service(steam, fake_catalog, proc)
+    assert restarted.game(APPID)["install"] is None
+
+    manifest.write_bytes(healthy)
+    assert "found_install" not in restarted.diagnose(APPID)["steam_lookup"]
+    manifest.unlink()
+    with pytest.raises(UpscalerError):
+        restarted.game(APPID)

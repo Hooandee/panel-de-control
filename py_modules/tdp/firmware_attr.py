@@ -98,6 +98,7 @@ class FirmwareAttrBackend(TDPBackend):
         rearm_custom_on_ignored_writes=False,
         rearm_custom_on_unapplied_writes=False,
         firmware_handoff_profile=None,
+        low_battery_pins_rails=False,
         firmware_fallback_rails=None,
         write_max_ac=None,
     ):
@@ -130,6 +131,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._last_custom_rearm = None
         self._rollback_rearmed = False
         self._handoff_profile = firmware_handoff_profile
+        self.low_battery_pins_rails = bool(low_battery_pins_rails)
         self._firmware_fallback_rails = _normalise_rail_values(firmware_fallback_rails)
         self._handoff = None
         self._custom_return_pending = False
@@ -315,14 +317,15 @@ class FirmwareAttrBackend(TDPBackend):
         # their lock.
         if self._rearm_custom_on_unapplied_writes or self._handoff_profile is not None:
             return False
-        if not targets or self._snapshot_mismatches(
-            surfaces, snapshot, profile, compare_values=False,
-        ):
+        if not targets:
+            return False
+        current, current_profile, missing = self._capture_transaction(surfaces)
+        if missing or current_profile != profile:
             return False
         # 83L3 drops back to its own rails mid-game; they may share a value with the target.
         fallback = self._firmware_fallback_rails
         if fallback and all(
-            fallback.get(rail) is not None and self._read_int(path) == fallback[rail]
+            current[path] == fallback.get(rail)
             for _surface, rail, path in surfaces
         ):
             return True
@@ -330,7 +333,7 @@ class FirmwareAttrBackend(TDPBackend):
             target = targets.get(path)
             if target is None:
                 return False
-            if target != snapshot[path] and self._read_int(path) == target:
+            if target != snapshot[path] and current[path] == target:
                 return False
         return True
 

@@ -186,7 +186,8 @@ public static class GameFolder
         }
 
         var foreign = target is not null
-            && !fileSystem.Exists(FileSystemPath.Join(target, PanelManifestFolder))
+            && !new[] { "manifest.json", "helixsr.json", "backup" }.Any(name =>
+                fileSystem.Exists(FileSystemPath.Join(target, PanelManifestFolder + "/" + name)))
             && ForeignMarkers.Any(marker => fileSystem.Exists(FileSystemPath.Join(target, marker)));
         var streamline = inputs["streamline"].OrderBy(path => path, StringComparer.Ordinal).FirstOrDefault();
         return new GameAnalysis(

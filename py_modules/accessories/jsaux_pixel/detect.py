@@ -154,13 +154,21 @@ def port_holders(dev: str, proc_root: Path = Path("/proc"), own_pid: int | None 
             fds = list((entry / "fd").iterdir())
         except OSError:
             continue
-        if any(_points_to(fd, dev) for fd in fds):
+        if any(_points_to(fd, dev) for fd in fds) and not _frozen(entry):
             try:
                 comm = (entry / "comm").read_text().strip()
             except OSError:
                 comm = ""
             holders.append((int(entry.name), comm))
     return sorted(holders)
+
+
+def _frozen(entry: Path) -> bool:
+    """A stopped process, such as a copy of Panel that Decky lost, keeps the port open but never uses it."""
+    try:
+        return (entry / "stat").read_text(errors="replace").rpartition(")")[2].split()[:1] == ["T"]
+    except OSError:
+        return False
 
 
 def _points_to(fd: Path, dev: str) -> bool:

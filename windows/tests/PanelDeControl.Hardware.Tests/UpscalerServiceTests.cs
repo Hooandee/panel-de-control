@@ -479,6 +479,26 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UninstallFinishesAfterAGameUpdateReplacedOneOfPanelsFiles()
+    {
+        var game = AddGame("100", "Plain");
+        var service = Service(prepare: PrepareCache);
+        await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true), CancellationToken.None);
+        await RunDeferredAsync();
+        var replaced = Path.Combine(Target(game), "dxgi.dll");
+        File.SetAttributes(replaced, FileAttributes.Normal);
+        File.WriteAllText(replaced, "from the game update");
+
+        await service.HandleAsync(UpscalersRequest.Uninstall("100", true), CancellationToken.None);
+        await RunDeferredAsync();
+
+        Assert.Equal((UpscalerJobStates.Done, null), (service.Job!.State, service.Job.Error));
+        Assert.Equal("from the game update", File.ReadAllText(replaced));
+        Assert.Null(new UpscalerStateStore(StatePath).Install("100"));
+        Assert.Equal(UpscalerGameStates.None, (await service.HandleAsync(UpscalersRequest.Overview(), CancellationToken.None)).Overview!.Games.Single().State);
+    }
+
+    [Fact]
     public async Task UninstallTakesOutOnlyTheLaunchArgumentsPanelAdded()
     {
         var game = AddGame("100", "Plain");

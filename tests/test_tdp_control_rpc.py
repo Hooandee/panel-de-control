@@ -849,6 +849,28 @@ def test_take_restores_hhd_immediately_when_first_panel_apply_fails(Plugin, fake
     assert p._settings["hhd_tdp_prev"] is None
 
 
+def test_take_survives_being_superseded_by_the_startup_apply(Plugin, fake_hhd):
+    p = Plugin()
+    p._init()
+    fake_hhd.set(True)
+    apply_now = p._apply_tdp_now
+    calls = []
+
+    async def superseded_once(reason):
+        calls.append(reason)
+        if len(calls) == 1:
+            return TdpResult(13, None, False, "stale-generation")
+        return await apply_now(reason)
+
+    p._apply_tdp_now = superseded_once
+
+    out = asyncio.run(p.take_tdp_control())
+
+    assert out == {"ok": True, "hhd_managing": False}
+    assert fake_hhd.value is False
+    assert p._settings["hhd_tdp_takeover"] is True
+
+
 def test_failed_take_keeps_hhd_off_until_backend_release_succeeds(Plugin, fake_hhd):
     p = Plugin()
     p._init()
@@ -1128,6 +1150,20 @@ def test_stale_game_tdp_rpc_cannot_retarget_active_game(Plugin):
     assert p._current_appid == "game-b"
     assert p._tdp_backend.set_levels_calls == before
     assert p._tdp_profiles.has_game("game-a") is False
+
+
+def test_a_global_edit_outlives_the_game_it_was_made_in(Plugin):
+    p = Plugin()
+    p._init()
+    p._set_current_appid("game-b")
+
+    assert asyncio.run(p.set_tdp_watts(20, "global", None, "game-a"))["ok"] is True
+    asyncio.run(p.set_tdp_levels(3, 2, "global", None, "game-a"))
+
+    state = asyncio.run(p.get_tdp_state())
+    assert state["global_watts"] == 20
+    assert state["global_boost_mode"] == "custom"
+    assert p._current_appid == "game-b"
 
 
 def test_set_tdp_levels_noop_when_control_disabled(Plugin):
