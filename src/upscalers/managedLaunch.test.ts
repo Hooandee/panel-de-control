@@ -311,6 +311,7 @@ it("keeps recoverable ownership when Steam writes but every readback is unavaila
     expect(result.ok).toBe(false);
     expect(state.launch).toBe("MAKO_CONFIG=custom mako-run --custom %command% -dx12");
     expect(writeLaunchOptions).not.toHaveBeenCalled();
+    expect(mako.recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch", expect.objectContaining({ reason: "external_parameters", kept: "MAKO_CONFIG" }), false, null);
   });
 
   it("can retry removal when Steam ignored the first write", async () => {

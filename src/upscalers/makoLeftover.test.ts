@@ -4,7 +4,7 @@ vi.mock("../api", () => ({ getUpscalerLaunchReceipt: vi.fn() }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { adoptedMakoReceipt, hasMakoLeftover, showMakoLeftover, withoutMako } from "./makoLeftover";
+import { adoptedMakoReceipt, hasMakoLeftover, showMakoLeftover, withoutMako, withoutOrphanMakoEnv } from "./makoLeftover";
 import { planLaunchOverlay } from "./launchOwnership";
 
 const ownLaunch = (id: string, slot: "" | "-panel" = "") => ({
@@ -90,4 +90,27 @@ it("shows the earlier-setup notice for an external HDR wrapper even when Mako is
   expect(showMakoLeftover(true, false, true, false)).toBe(true);
   expect(showMakoLeftover(true, true, true, true)).toBe(false);
   expect(showMakoLeftover(false, false, false, true)).toBe(false);
+});
+
+it("clears every variable Panel's Mako writes, not only the first two", () => {
+  const launch = planLaunchOverlay("MANGOHUD=1 %command%", ownLaunch("7855730044838551832"))!.value;
+  expect(withoutMako(launch)).toBe("MANGOHUD=1 %command%");
+});
+
+it("drops Panel's Mako variables that lost their launcher so Mako can be turned on again", () => {
+  const { MAKO_LAUNCH_CONFIG } = ownLaunch("13599620246593881780").env;
+  const stuck = `MANGOHUD=1 MAKO_LAUNCH_CONFIG=${MAKO_LAUNCH_CONFIG} %command%`;
+  expect(planLaunchOverlay(stuck, ownLaunch("7855730044838551832"))!.preserved.env).toEqual(["MAKO_LAUNCH_CONFIG"]);
+  const cleaned = withoutOrphanMakoEnv(stuck, null);
+  expect(cleaned).toBe("MANGOHUD=1 %command%");
+  expect(planLaunchOverlay(cleaned, ownLaunch("7855730044838551832"))!.preserved.env).toEqual([]);
+});
+
+it("leaves the user's Mako variables, live setups and owned ones alone", () => {
+  const own = "MAKO_CONFIG=/home/deck/mine.toml %command%";
+  expect(withoutOrphanMakoEnv(own, null)).toBe(own);
+  const live = planLaunchOverlay("%command%", ownLaunch("1"))!;
+  expect(withoutOrphanMakoEnv(live.value, null)).toBe(live.value);
+  const wrapperRemoved = live.value.replace(`${ownLaunch("1").wrappers[0]} `, "");
+  expect(withoutOrphanMakoEnv(wrapperRemoved, live.receipt)).toBe(wrapperRemoved);
 });

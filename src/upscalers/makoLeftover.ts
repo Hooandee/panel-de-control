@@ -7,7 +7,7 @@ import { configuredLaunchTools } from "./launchTools";
 import type { LaunchOverlay, LaunchReceipt } from "./launchOwnership";
 
 const WRAPPERS = ["mako-run", "mako-launch", "mako-framegen"];
-const ENVS = ["MAKO_CONFIG", "MAKO_PROFILE"];
+const PANEL_ENV = /^(?:pdc-[0-9]{1,20}|.+\/\.config\/panel-de-control\/mako\/[0-9]{1,20}(?:-panel)?\/(?:conf\.toml|launcher\.conf|vkBasalt\.conf))$/;
 
 export function isMakoWrapper(token: string): boolean {
   return WRAPPERS.includes(token.replace(/^(["'])(.*)\1$/, "$2").split("/").pop() ?? "");
@@ -91,9 +91,18 @@ export function withoutMako(launch: string, steamAppid?: string): string | null 
     wrappers.push(token);
   }
   parsed = { ...parsed, wrappers };
-  for (const name of ENVS) parsed = setEnv(parsed, name, null);
+  for (const { name } of parsed.envs.filter((entry) => entry.name.startsWith("MAKO_"))) parsed = setEnv(parsed, name, null);
   const value = serialize(parsed);
   return value === serialize(parse(launch, steamAppid)) ? null : value;
+}
+
+/** Panel's Mako variables left without any Mako launcher, which do nothing except stop Panel from writing its own again. */
+export function withoutOrphanMakoEnv(launch: string, receipt: LaunchReceipt | null | undefined, steamAppid?: string): string {
+  const parsed = parse(launch, steamAppid);
+  if (parsed.malformed || parsed.wrappers.some(isMakoWrapper)) return launch;
+  const owned = new Set(receipt?.env.map((entry) => entry.name));
+  const orphans = parsed.envs.filter((entry) => entry.name.startsWith("MAKO_") && !owned.has(entry.name) && PANEL_ENV.test(unquote(entry.value)));
+  return orphans.length ? serialize(orphans.reduce((rest, entry) => setEnv(rest, entry.name, null), parsed)) : launch;
 }
 
 async function clearMakoLeftover(appid: string, liveAppid: number, isNonSteam: boolean): Promise<boolean> {
