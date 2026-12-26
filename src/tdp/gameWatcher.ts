@@ -24,6 +24,7 @@ import { readSteamPerformanceProfile, resolveSteamPerformanceStore, subscribeSte
  */
 const GAME_POLL_MS = 2000;
 const GAME_REPORT_TIMEOUT_MS = 30000;
+const STALE_PROFILE_MS = 10000;
 const MAX_PENDING_GAME_REPORTS = 2;
 
 interface OwnershipGameReport extends GameReport {
@@ -48,6 +49,7 @@ export function startGameWatcher(): () => void {
   let desired: OwnershipGameReport = { appid: null, name: null, steamProfile: "unknown" };
   let inFlight: PendingGameReport | undefined;
   let nextRequestId = 0;
+  let idleSince: number | null = null;
   const pendingRequestIds = new Set<number>();
 
   const clearActiveRequest = (request: PendingGameReport): boolean => {
@@ -99,8 +101,11 @@ export function startGameWatcher(): () => void {
   const report = (confirmIdle = false): void => {
     if (!alive) return;
     const next = readRunningGame();
+    idleSince = next ? null : idleSince ?? Date.now();
     // With nothing running Steam has no game profile to respect: an unreadable store must not refuse global edits.
-    const profile = !next && !resolveSteamPerformanceStore() ? "global" : readSteamPerformanceProfile(next?.liveAppid ?? null);
+    let profile = !next && !resolveSteamPerformanceStore() ? "global" : readSteamPerformanceProfile(next?.liveAppid ?? null);
+    // Steam can keep pointing at the last game long after it closed. Wait only while a running game may still be hydrating.
+    if (profile === "unknown" && idleSince !== null && Date.now() - idleSince >= STALE_PROFILE_MS) profile = "global";
     desired = {
       appid: next ? next.appid : null,
       name: next ? next.name : null,
