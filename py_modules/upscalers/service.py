@@ -1032,7 +1032,7 @@ class UpscalerService:
                 result[installed.appid] = {"native": False, "inputs": [], "unavailable": installed.unavailable}
                 continue
             try:
-                stamp = installed.root.stat().st_mtime
+                stamp = (installed.root.stat().st_mtime, installed.native, installed.build_id)
             except OSError:
                 continue
             cached = self._compat.get(installed.appid)

@@ -86,7 +86,7 @@ import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
 import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
-import { assignedProton, readAppDetails, setWindowsVersion } from "../launch/steamApi";
+import { assignedProton, movedToWindows, readAppDetails, setWindowsVersion } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -917,6 +917,7 @@ it("offers to move a Linux game to Windows and shows the wait until Steam has it
   await act(async () => { await dialog.props.onOK(); });
   expect(setWindowsVersion).toHaveBeenCalledWith(777, true);
   expect(screen.getByText("up.windows.waiting")).toBeTruthy();
+  vi.mocked(movedToWindows).mockReturnValueOnce(true);
   await act(async () => { fireEvent.click(screen.getByText("up.bulk.cancel")); });
   expect(setWindowsVersion).toHaveBeenLastCalledWith(777, false);
   expect(screen.queryByText("up.windows.waiting")).toBeNull();

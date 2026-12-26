@@ -35,3 +35,12 @@ it("leaves a game without a Windows build, and one already on Proton, as they ar
   expect(specify).not.toHaveBeenCalled();
   expect(movedToWindows(1)).toBe(false);
 });
+
+it("does not undo a tool the player picked afterwards", async () => {
+  await setWindowsVersion(391220, true);
+  details = { ...details, strCompatToolName: "GE-Proton10-1" };
+  specify.mockClear();
+  expect(movedToWindows(391220, "GE-Proton10-1")).toBe(false);
+  expect(await setWindowsVersion(391220, false)).toBe(true);
+  expect(specify).not.toHaveBeenCalled();
+});

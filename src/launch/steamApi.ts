@@ -332,8 +332,9 @@ const windowsKey = (appid: number) => `pdc.windows.${appid}`;
 
 export const usesProton = (details: AppDetails) => details.compatName.toLowerCase().includes("proton");
 
-/** Whether Panel moved this game from its Linux build to the Windows one. */
-export function movedToWindows(appid: number): boolean {
+/** Whether Panel moved this game from its Linux build to the Windows one. Another tool picked since is not Panel's. */
+export function movedToWindows(appid: number, compatName = WINDOWS_PROTON): boolean {
+  if (compatName !== WINDOWS_PROTON) return false;
   try { return localStorage.getItem(windowsKey(appid)) === "1"; } catch { return false; }
 }
 
@@ -346,6 +347,10 @@ export async function setWindowsVersion(appid: number, windows: boolean): Promis
   if (!before) return false;
   if (windows && usesProton(before)) return true;
   if (windows && !before.platforms?.includes("windows")) return false;
+  if (!windows && before.compatName !== WINDOWS_PROTON) {
+    try { localStorage.removeItem(windowsKey(appid)); } catch { /* the name check already hides the way back */ }
+    return true;
+  }
   apps.SpecifyCompatTool(appid, windows ? WINDOWS_PROTON : "");
   for (const delay of [100, 400, 800, 1200]) {
     await new Promise(resolve => setTimeout(resolve, delay));

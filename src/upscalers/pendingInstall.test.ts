@@ -101,7 +101,7 @@ it("installs what the Windows build supports once Steam has it, without holding 
   vi.useFakeTimers();
   vi.setSystemTime(Date.now() + 60_000);
   state.running = null;
-  const answers = [null, null, { ...choice as object, build: "fsr-4.1.2-beta" }];
+  const answers = [{ state: "waiting" }, { state: "waiting" }, { state: "ready", choice: { ...choice as object, build: "fsr-4.1.2-beta" } }];
   setWindowsProbe(vi.fn(async () => answers.shift() as never));
   queueForWindowsVersion(game, choice);
   queueForGameExit(other, choice);
@@ -118,9 +118,22 @@ it("forgets the upscaler when the player goes back to the Linux version", async 
   vi.useFakeTimers();
   vi.setSystemTime(Date.now() + 200_000);
   state.running = null;
-  setWindowsProbe(vi.fn(async () => "left" as const));
+  setWindowsProbe(vi.fn(async () => ({ state: "over" as const, code: null })));
   queueForWindowsVersion(game, choice);
   await vi.advanceTimersByTimeAsync(4100);
   expect(pendingInstall("777")).toBeNull();
   expect(state.installs).toEqual([]);
+});
+
+it("stops waiting for a game without a usable executable, and says why", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 400_000);
+  state.running = null;
+  setWindowsProbe(vi.fn(async () => ({ state: "over" as const, code: "no_exe", unsure: true })));
+  queueForWindowsVersion(game, choice);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(waitingForWindows("777")).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(pendingInstall("777")).toBeNull();
+  expect(takePendingFailure("777")).toBe("no_exe");
 });

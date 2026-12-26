@@ -110,12 +110,16 @@ export const GameView: FC<{
   const [advanced, setAdvanced] = useState(draft?.advanced ?? false);
   const [choice, setChoice] = useState<UpscalerChoice>(() => pendingInstall(appid) ?? readInstallRequest(appid) ?? draft?.choice ?? defaultChoice(overview.preferred));
   const [queued, setQueued] = useState(() => pendingInstall(appid));
-  useEffect(() => onPendingInstalls(() => {
-    setQueued(pendingInstall(appid));
-    setWaitingWindows(waitingForWindows(appid));
-    const failed = takePendingFailure(appid);
-    if (failed) setMessage(errorText(t, failed));
-  }), [appid]);
+  useEffect(() => {
+    const refresh = () => {
+      setQueued(pendingInstall(appid));
+      setWaitingWindows(waitingForWindows(appid));
+      const failed = takePendingFailure(appid);
+      if (failed) setMessage(errorText(t, failed));
+    };
+    refresh();
+    return onPendingInstalls(refresh);
+  }, [appid]);
   const [pendingModel, setPendingModel] = useState(false);
   const [switchingScaler, setSwitchingScaler] = useState(() => scalerSwitching(appid));
   useEffect(() => {
@@ -424,7 +428,7 @@ export const GameView: FC<{
   const missingMod = !!detail?.recipe_info?.page && !!detail.recipe_info.needs.includes("mod") && !detail.recipe_info.user_files?.length && !detail.mod
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
-  const awaitingExit = !!queued && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
+  const awaitingExit = !!queued && !waitingWindows && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
     && !!queued.vulkan_native === nativeVulkan
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
   const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
@@ -690,7 +694,7 @@ export const GameView: FC<{
   const returnToLinux = async () => {
     const ok = await backToLinux(jobGame);
     if (!mounted.current) return;
-    if (!ok) setMessage(t("up.windows.manual"));
+    if (!ok) setMessage(t("up.windows.back.failed"));
     void load();
   };
 
@@ -982,7 +986,7 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          {!detail.native && !install && movedToWindows(game.liveAppid) && <ListRow label={t("up.windows.back")} chevron
+          {!detail.native && !install && movedToWindows(game.liveAppid, compat ?? "") && <ListRow label={t("up.windows.back")} chevron
             disabled={running || gameRunning || !!detail.updating} onPress={() => void returnToLinux()} />}
           {!ownRecipe && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}

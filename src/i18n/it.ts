@@ -458,6 +458,7 @@ export const it: Record<string, string> = {
   "up.windows.stuck": "Steam non riesce a completare il download. Apri Download in Steam e controlla lo spazio libero.",
   "up.windows.manual": "Steam non ha fatto il cambio. Fallo nelle proprietà del gioco: Compatibilità, e scegli Proton 11.",
   "up.windows.back": "Torna alla versione Linux",
+  "up.windows.back.failed": "Steam usa ancora la versione Windows. Nelle proprietà del gioco, apri Compatibilità e deseleziona l'opzione che forza uno strumento.",
   "up.error.native_game": "È un gioco Linux; OptiScaler funziona solo con giochi Windows",
   "up.identity.known": "Riconosciuto come {name}",
   "up.identity.unknown": "Gioco non riconosciuto",
