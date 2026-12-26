@@ -22,6 +22,7 @@ from .scenes.base import SceneContext
 from .scenes.composed import layout_info, place_free, validate_layout
 from .scenes.pet_mind import Mind, genre_for
 from .service import PixelService, Worker
+from .sleep_guard import SleepGuard
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
 PREVIEW_MAX_FRAMES = 64
@@ -106,6 +107,7 @@ class Runtime:
             zone=self._local_zone,
         )
         self.worker: Worker | None = None
+        self._sleep_guard: SleepGuard | None = None
 
     def retry_probe(self) -> dict:
         self.service.retry_probe()
@@ -115,8 +117,13 @@ class Runtime:
         if self.supported and self.worker is None:
             self.worker = Worker(self.service)
             self.worker.start()
+            self._sleep_guard = SleepGuard(suspend=self.suspend, resume=self.resume, log=self._log)
+            self._sleep_guard.start()
 
     def stop(self) -> None:
+        if self._sleep_guard is not None:
+            self._sleep_guard.stop()
+            self._sleep_guard = None
         if self.worker is not None:
             self.worker.stop(dark=self._system_stopping())
             self.worker = None
