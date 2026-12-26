@@ -95,9 +95,10 @@ def test_a_sleep_steam_never_announced_reaches_the_panel(tmp_path, monkeypatch, 
                          find_panel=lambda: None, system_stopping=lambda: False)
     rt.start()
     try:
+        _until(held.exists)
         emit(True)
         _until(lambda: rt.service.state()["suspended"])
-        _until(held.exists)
+        _until(lambda: not held.exists())
         emit(False)
         _until(lambda: not rt.service.state()["suspended"])
     finally:
