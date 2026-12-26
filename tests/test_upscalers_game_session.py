@@ -415,3 +415,12 @@ def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads()
     assert 'rdr2.exe' in summary['names']
     assert not any(name.startswith(('cr', 'network.cr')) for name in summary['names'])
     assert summary['processes'] == len(names) + 1
+
+
+def test_lossless_next_to_mako_scaling_is_judged_by_its_own_log():
+    record = {"ended_by": "game_stopped", "injections": {"lossless": {"multiplier": 2}, "mako": {"spatial": True, "fg": False}},
+              "mako_runtime": {"observed": False, "last_run": {"role": "frame-generation", "active": False, "this_session": True}},
+              "lsfg_log": {"status": "no_new_lines", "profile_selected": False}}
+    assert game_session.runtime_signal(record) == "lsfg_profile_unseen"
+    record["lsfg_log"] = {"status": "observed", "profile_selected": True}
+    assert game_session.runtime_signal(record) == "lsfg_profile_seen"

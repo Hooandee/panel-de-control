@@ -330,6 +330,7 @@ export const it: Record<string, string> = {
   "up.lsfg.foreign": "Lossless Scaling è già configurato da un altro strumento",
   "up.lsfg.restart": "Riavvia il gioco per attivarlo",
   "up.lsfg4.waiting": "Il tuo Lossless Scaling non ha ancora LSFG 4: finché Steam non lo aggiorna gira LSFG 3.1.",
+  "up.lsfg.makoScaling": "Con lo scaling di Mako può dare problemi. Se succede, genera anche con Mako.",
   "up.lsfg.launchFailed": "Impossibile salvare le opzioni di avvio",
   "up.lsfg.flow.quality": "Qualità",
   "up.lsfg.flow.balanced": "Bilanciato",

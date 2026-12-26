@@ -65,6 +65,11 @@ def runtime_signal(record: dict) -> str | None:
         isinstance(p, dict) and p.get("names") for p in probes
     ):
         return "scaler_short_session"
+    log = record.get("lsfg_log")
+    log = log if isinstance(log, dict) else {}
+    # Mako only scales here and Lossless generates: its log is the one that tells whether frames could be generated.
+    if isinstance(mako, dict) and not mako.get("fg") and "lossless" in injections and log.get("status") in ("observed", "no_new_lines"):
+        return "lsfg_profile_seen" if log.get("profile_selected") else "lsfg_profile_unseen"
     if isinstance(mako, dict) and isinstance(runtime, dict):
         if runtime.get("observed") is False:
             last = runtime.get("last_run") or {}
@@ -76,8 +81,7 @@ def runtime_signal(record: dict) -> str | None:
             return "mako_unobserved"
         if runtime.get("observed") is True and mako.get("fg") and isinstance(runtime.get("active"), bool):
             return "mako_active" if runtime["active"] else "mako_inactive"
-    log = record.get("lsfg_log")
-    if "lossless" in injections and isinstance(log, dict) and log.get("status") == "observed":
+    if "lossless" in injections and log.get("status") == "observed":
         return "lsfg_profile_seen" if log.get("profile_selected") else "lsfg_profile_unseen"
     return None
 

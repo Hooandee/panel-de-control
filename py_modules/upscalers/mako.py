@@ -154,6 +154,34 @@ exec "$engine/bin/mako-launch" "$@"
 '''
 
 
+def _lossless_launcher(prefix):
+    """Mako scaling only, with lsfg-vk generating frames when the game's launch options carry its profile.
+
+    mako-launch turns lsfg-vk off and leaves Mako's as the only implicit layer directory, so this script runs again
+    after it to put lsfg-vk back, listed first. Any missing piece launches with Mako alone.
+    """
+    return f'''#!/bin/bash
+engine={shlex.quote(str(prefix))}
+if [[ $1 == --pdc-lossless ]]; then
+    export VK_IMPLICIT_LAYER_PATH="$2${{VK_IMPLICIT_LAYER_PATH:+:$VK_IMPLICIT_LAYER_PATH}}"
+    exec "${{@:3}}"
+fi
+manifests="$HOME/.local/share/vulkan/implicit_layer.d"
+layers="${{XDG_RUNTIME_DIR:-}}/pdc-lossless-layer"
+if [[ -n ${{LSFGVK_PROFILE:-}} && -n ${{XDG_RUNTIME_DIR:-}} ]] && mkdir -p "$layers"; then
+    ready=1
+    for name in VkLayer_LSFGVK_frame_generation.json VkLayer_LSFGVK_frame_generation.x86.json; do
+        sed "s|\\"\\.\\./\\.\\./\\.\\./lib/|\\"$HOME/.local/lib/|" "$manifests/$name" > "$layers/$name" || ready=0
+    done
+    if ((ready)); then
+        export MAKO_ALLOW_COMPETING_LAYERS=1
+        exec "$engine/bin/mako-launch" "$0" --pdc-lossless "$layers" "$@"
+    fi
+fi
+exec "$engine/bin/mako-launch" "$@"
+'''
+
+
 class MakoError(Exception):
     def __init__(self, code):
         super().__init__(code)
@@ -469,11 +497,15 @@ class Mako:
             lsfg4_games = live_games(lambda key, entry: entry.get('lsfg4') is True)
             # Mako 4.6 Lossless reads LSFG 3.1, which only the lsfg-vk branch carries: these move with the branch.
             mako4_games = live_games(lambda key, entry: self._engine_of(key, entry) == 4)
+            # Scaling-only games saved by an earlier Panel, whose launch options shut lsfg-vk out until saved again.
+            lossless_blocked = [key for key, value in profiles.items() if value['scaling_enabled'] and not value['enabled']
+                                and 'lossless' not in state['profiles'][key]]
             result = {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
-                      'profiles': profiles, 'profile_games': profile_games, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games}
+                      'profiles': profiles, 'profile_games': profile_games, 'lsfg4_games': lsfg4_games, 'mako4_games': mako4_games,
+                      'lossless_blocked': lossless_blocked}
         # Inspecting the DLL runs mako-cli: only on request, outside the lock, cached per DLL and renderer build. Each
         # flow asks only for the line it activates, so a poll never pays for both inspections.
         if check_lsfg4:
@@ -831,13 +863,13 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
-    def _launch_overlay(self, appid, path, engine, shaders, heroic=False):
+    def _launch_overlay(self, appid, path, engine, shaders, bridged=False):
         prefix = self.prefix5 if engine == 5 else self.prefix
         env = {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
                'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))}
         if shaders:
             env.update(ENABLE_VKBASALT='1', VKBASALT_CONFIG_FILE=str(path.with_name('vkBasalt.conf')), VKBASALT_CONFIG_RELOAD='1')
-        wrapper = path.with_name('mako-launch') if heroic else prefix / 'bin/mako-launch'
+        wrapper = path.with_name('mako-launch') if bridged else prefix / 'bin/mako-launch'
         return {'env': env, 'wrappers': [str(wrapper)]}
 
     def set_game(self, appid, name, config, exe=None, *, heroic=False, live=None):
@@ -884,7 +916,9 @@ class Mako:
                     options = None
                 managed_files = [(path, 'hash'), (launcher_config, 'launcher_hash')]
                 bridge = path.with_name('mako-launch')
-                use_bridge = bool(heroic and options and options['engine'] == 5)
+                use_heroic = bool(heroic and options and options['engine'] == 5)
+                use_lossless = bool(options and options['scaling_enabled'] and not options['enabled'] and not heroic)
+                use_bridge = use_heroic or use_lossless
                 # Steam can still reference the paused wrapper while its launch options
                 # are being restored. Keep it, like launcher.conf, and verify ownership.
                 if use_bridge or previous.get('bridge_hash'):
@@ -906,7 +940,7 @@ class Mako:
                 if previous.get('hash') or previous.get('launcher_hash'):
                     result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous),
                                                                      previous.get('shaders_enabled', False),
-                                                                     previous.get('heroic', False))
+                                                                     previous.get('heroic', False) or previous.get('lossless', False))
                 if options is None:
                     changes = {}
                     if path.exists():
@@ -917,6 +951,7 @@ class Mako:
                             'shader_hash': previous.get('shader_hash'),
                             'bridge_hash': previous.get('bridge_hash'),
                             'heroic': previous.get('heroic', False),
+                            'lossless': previous.get('lossless', False),
                             'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
                             'launcher_hash': previous.get('launcher_hash'),
                             'slot': previous.get('slot'),
@@ -975,7 +1010,7 @@ class Mako:
                 changes = {path: content, launcher_config: launcher_content}
                 bridge_hash = previous.get('bridge_hash')
                 if use_bridge:
-                    changes[bridge] = _heroic_launcher(prefix, path.parent)
+                    changes[bridge] = _heroic_launcher(prefix, path.parent) if use_heroic else _lossless_launcher(prefix)
                     bridge_hash = hashlib.sha256(changes[bridge].encode()).hexdigest()
                 shader_hash = previous.get('shader_hash')
                 if options['shaders_enabled']:
@@ -987,7 +1022,7 @@ class Mako:
                     changes[shader_config] = shader_content
                     shader_hash = hashlib.sha256(shader_content.encode()).hexdigest()
                 state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
-                                                     'heroic': use_bridge, 'bridge_hash': bridge_hash,
+                                                     'heroic': use_heroic, 'lossless': use_lossless, 'bridge_hash': bridge_hash,
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
                                                      'slot': previous.get('slot'), 'shader_hash': shader_hash, 'live': live}
                 paused.pop(appid, None)

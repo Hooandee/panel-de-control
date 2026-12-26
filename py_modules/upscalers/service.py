@@ -4578,7 +4578,8 @@ class UpscalerService:
         profiles = dict(status.get("profiles", {}))
         if key != appid and key in profiles:
             profiles[appid] = profiles.pop(key)
-        return {**status, "profiles": profiles}
+        blocked = [appid if owner == key else owner for owner in status.get("lossless_blocked", [])]
+        return {**status, "profiles": profiles, "lossless_blocked": blocked}
 
     def mako_install(self, line: int = 4, origin: dict | None = None) -> dict:
         """`origin`, when given, receives the installed build and where it came from."""

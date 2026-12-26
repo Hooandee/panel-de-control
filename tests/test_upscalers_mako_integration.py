@@ -178,6 +178,9 @@ def test_shortcut_identity_survives_alias_but_isolates_paths(steam, fake_catalog
     installed.clear()
     installed["222"] = Installed("222", "Renamed", tmp_path / "one", 4, "game.exe", True, True)
     assert service.mako_status("222")["profiles"] == {"222": {"multiplier": 3}}
+    status = service.mako.status
+    monkeypatch.setattr(service.mako, "status", lambda **kwargs: {**status(**kwargs), "lossless_blocked": [key, "42"]})
+    assert service.mako_status("222")["lossless_blocked"] == ["222", "42"]
     assert service.mako_runtime("222")["requested"] == {"multiplier": 3}
     assert service.get_launch_receipt("222", "mako") == receipt
     installed["333"] = Installed("333", "Renamed", tmp_path / "two", 4, "game.exe", True, True)
