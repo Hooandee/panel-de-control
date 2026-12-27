@@ -284,3 +284,15 @@ describe("ownershipMessage boost floor", () => {
     expect(ownershipMessage(report)?.key).toBe("tdp.ownership.rejected");
   });
 });
+
+describe("power Panel leaves alone", () => {
+  it.each([
+    ["awaiting_first_choice", "tdp.ownership.untouched", false],
+    ["yielded_to_plugin", "tdp.ownership.yielded", true],
+  ])("explains %s", (reason, key, warn) => {
+    expect(ownershipMessage({
+      ...base, status: "unverifiable", reason, target: {}, applied: { pl1: 30 },
+      conflict_persistent: warn,
+    })).toEqual({ key, vars: {}, warn });
+  });
+});

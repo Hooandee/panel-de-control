@@ -614,14 +614,15 @@ export const setAutoTdpConfig = callable<[
 export const setUiActive = callable<[enabled: boolean], boolean>("set_ui_active");
 
 // ---- TDP control / conflict take-over -------------------------------------
-// System-daemon conflicts live in the backend; SDTDP is detected on the frontend
-// via Decky's plugin list (see tdp/deckyPlugins.ts).
+// The backend finds both the system daemons and the plugins that manage the TDP.
 export const getTdpConflict =
   callable<[], {
     hhd_present: boolean;
     hhd_managing: boolean;
     powerstation_active: boolean;
     steamos_manager_active?: boolean | null;
+    /** Enabled plugins that manage the TDP on their own. */
+    plugins?: string[];
   }>("get_tdp_conflict");
 // Hand HHD's TDP module over to us (reversible; saves its previous value).
 export const takeTdpControl =

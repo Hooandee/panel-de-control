@@ -101,6 +101,12 @@ export function ownershipMessage(
   onAc?: boolean,
 ): OwnershipMessage | null {
   if (["control_disabled", "firmware_mode"].includes(ownership.reason)) return null;
+  if (ownership.reason === "awaiting_first_choice") {
+    return { key: "tdp.ownership.untouched", vars: {}, warn: false };
+  }
+  if (ownership.reason === "yielded_to_plugin") {
+    return { key: "tdp.ownership.yielded", vars: {}, warn: true };
+  }
   const view = ownershipView(ownership, physicalMin);
   if (
     ownership.low_battery_limited

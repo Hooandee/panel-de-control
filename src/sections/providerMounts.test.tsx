@@ -26,7 +26,7 @@ vi.mock("../tdp/useTdpConflict", () => ({
     conflict: false,
     monitorOnly: false,
     takeoverAvailable: false,
-    rivals: [],
+    rivals: { plugins: [], hhd: false, powerstation: false },
   }),
 }));
 vi.mock("../customize/modules", () => ({

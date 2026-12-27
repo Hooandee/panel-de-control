@@ -104,6 +104,19 @@ def rivals(plugins: list[dict], services: list[str]) -> list[dict]:
     return found
 
 
+# These only show Handheld Daemon, which Panel already detects and asks to stop by itself.
+_DAEMON_FRONTENDS = {"hhddecky", "handhelddaemon"}
+
+
+def tdp_plugins(rivals: list[dict]) -> list[str]:
+    """Enabled plugins that manage the TDP on their own."""
+    return [
+        rival["name"] for rival in rivals
+        if rival["kind"] == "plugin" and rival["writes"] == "tdp"
+        and _normalise(rival["name"]) not in _DAEMON_FRONTENDS
+    ]
+
+
 def context_snapshot(plugins_dir: str, loader_settings: str, run: Callable[[list[str]], str | None]) -> dict:
     plugins = plugin_inventory(plugins_dir, loader_settings)
     services = active_services(run)

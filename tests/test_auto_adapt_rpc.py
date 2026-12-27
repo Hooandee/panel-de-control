@@ -521,6 +521,7 @@ def test_queued_ac_command_is_rejected_if_unplugged_during_worker_readback(
     p = Plugin()
     p._init()
     p._set_current_appid("42")
+    p._tdp_profiles.set_pl1("global", 20)
     command = p._capture_tdp_command("auto-step", on_ac=True)
     original_observe = p._observe_tdp_sync
     writes = []

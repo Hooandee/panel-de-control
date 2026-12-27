@@ -1076,6 +1076,7 @@ def test_set_current_game_state_reflects_the_offloaded_apply(tmp_path, monkeypat
 
 def test_tdp_guard_observes_and_writes_off_the_loop_thread(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._tdp_profiles.set_pl1("global", 20)
     observe_threads = []
     write_threads = []
 

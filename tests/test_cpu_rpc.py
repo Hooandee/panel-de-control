@@ -352,9 +352,8 @@ def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
             if saved_tdp is None:
                 startup = await plugin.get_tdp_state()
                 assert startup["tdp_control_enabled"]
-                assert startup["applied_w"] == startup["global_watts"]
-                assert limits == (startup["global_watts"] * 1000,) * 3
-                assert rail_writes
+                assert startup["ownership"]["reason"] == "awaiting_first_choice"
+                assert rail_writes == []
             plugin._reapply_all(on_ac=False)
             await plugin._drain_offloaded()
             fan = await plugin.get_fan_state()

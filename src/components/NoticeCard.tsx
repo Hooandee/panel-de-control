@@ -33,6 +33,29 @@ export const NoticeDismissButton: FC<{ label: string; onActivate: () => void }> 
   </Focusable>
 );
 
+export const NoticeActionButton: FC<{ label: string; onActivate: () => void }> = ({ label, onActivate }) => (
+  <Focusable
+    onActivate={onActivate}
+    onClick={onActivate}
+    noFocusRing
+    style={{
+      width: "100%",
+      boxSizing: "border-box",
+      padding: `${theme.space.sm}px ${theme.space.md}px`,
+      borderRadius: theme.shape.container,
+      background: theme.color.accent,
+      color: theme.color.onAccent,
+      fontSize: theme.font.body,
+      fontWeight: 650,
+      lineHeight: 1.25,
+      textAlign: "center",
+      whiteSpace: "normal",
+    }}
+  >
+    {label}
+  </Focusable>
+);
+
 export const NoticeCard: FC<Props> = ({ icon, tone, title, description, dismissLabel, onDismiss }) => (
   <div
     style={{

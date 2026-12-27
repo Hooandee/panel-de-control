@@ -48,7 +48,7 @@ export interface TdpSectionProps {
   consoleManaged?: boolean;
   /** SteamOS Manager is running: with control off, Steam is the one driving the TDP. */
   steamControlled?: boolean;
-  /** Hand the TDP back to Steam; shown at the bottom of the controls. */
+  /** Stop managing the TDP; shown at the bottom of the controls. */
   onReleaseControl?: () => void;
 }
 
@@ -451,7 +451,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
             onActivate={onReleaseControl}
             onClick={onReleaseControl}
           >
-            {t("tdp.conflict.steamos.release")}
+            {t(steamControlled ? "tdp.conflict.steamos.release" : "tdp.conflict.leave")}
           </Focusable>
         </PanelSectionRow>
       )}

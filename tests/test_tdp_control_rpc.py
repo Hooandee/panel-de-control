@@ -580,6 +580,7 @@ def test_conflict_reports_hhd_managing(Plugin, fake_hhd):
         "hhd_managing": True,
         "powerstation_active": False,
         "steamos_manager_active": False,
+        "plugins": [],
     }
 
 
@@ -590,6 +591,7 @@ def _anatase_plugin(Plugin, monkeypatch):
     monkeypatch.setattr(main_mod.osinfo, "read_os_name", lambda: "Anatase")
     plugin = Plugin()
     plugin._init()
+    plugin._tdp_profiles.set_pl1("global", 15)
     return plugin, main_mod
 
 
@@ -1120,6 +1122,7 @@ def test_reapply_noop_when_control_disabled(Plugin):
 def test_reapply_writes_when_control_enabled(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._tdp_backend.set_levels_calls = 0
     p._reapply_tdp()
     assert p._tdp_backend.set_levels_calls == 1
@@ -1214,6 +1217,7 @@ def test_set_control_enabled_off_invalidates_queued_write(Plugin):
 def test_set_control_enabled_on_reapplies(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._settings["tdp_control_enabled"] = False
     p._tdp_backend.set_levels_calls = 0
     assert asyncio.run(p.set_tdp_control_enabled(True)) is True

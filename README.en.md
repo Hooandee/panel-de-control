@@ -46,6 +46,10 @@ FPS you want without wasting battery. With manual TDP and a supported APU, open 
 the peak measured this session and the sustained limit at the time.
 On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
 power when Panel can identify a single APU power source.
+On a new install, Panel leaves the power as it is until you pick a value. If another plugin also
+manages the TDP, Panel asks who should be in charge: it can turn the other one off or stop touching
+the power itself. The button to stop controlling the TDP with Panel de Control is always at the bottom of
+Power, and everything else keeps working.
 
 🌀 **Fans.** Live temperatures and RPM, and curves you draw with your finger. Over time it learns
 how hot each game runs and suggests a curve made for it.

@@ -468,7 +468,6 @@ def _lenovo(root, key, product):
 def test_go_s_83n6_release_hands_back_the_power_steamos_had(tmp_path):
     root = str(tmp_path)
     backend = _lenovo(root, "legion_go_s", "83N6")
-    assert backend.seeds_from_readback is True
 
     assert backend.set_levels(10, 15, 20, ac=False).ok is True
     assert _read_lenovo_rails(root) == (10, 15, 20)
@@ -479,10 +478,9 @@ def test_go_s_83n6_release_hands_back_the_power_steamos_had(tmp_path):
 @pytest.mark.parametrize("key,product", [
     ("legion_go_s", "83L3"), ("legion_go_2", "83N1"), ("legion_go", "83E1"),
 ])
-def test_other_legions_hand_back_and_seed_too(tmp_path, key, product):
+def test_other_legions_hand_back_too(tmp_path, key, product):
     root = str(tmp_path)
     backend = _lenovo(root, key, product)
-    assert backend.seeds_from_readback is True
 
     assert backend.set_levels(10, 15, 20, ac=False).ok is True
     assert backend.release() is True

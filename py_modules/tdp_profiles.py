@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 
 from json_store import atomic_json_save
 from scoped_store import ScopedProfileStore
@@ -78,45 +79,84 @@ class ProfileStore(ScopedProfileStore):
         self._legacy_auto_key = legacy_auto_key
         self._default = int(default_watts)
         self._sanitize_pending = False
+        # The guard records the machine's power from a worker while RPCs edit profiles.
+        self._lock = threading.RLock()
         fresh_install = not os.path.exists(path)
         super().__init__(path)
-        self._seed_pending = fresh_install or self._stored_seed_pending()
+        stored = self._stored_flags()
+        self._seed_pending = fresh_install or stored.get("seed_pending") is True
+        self._power_borrowed = self._seed_pending and stored.get("power_borrowed") is True
 
-    def _stored_seed_pending(self):
+    def _stored_flags(self):
         try:
             with open(self._path) as f:
                 raw = json.load(f)
         except (OSError, ValueError):
-            return False
-        return isinstance(raw, dict) and raw.get("seed_pending") is True
+            return {}
+        return raw if isinstance(raw, dict) else {}
 
     @property
     def seed_pending(self):
-        """A fresh install starts from what the machine already runs, read once; any
-        choice of the user's ends the wait so a later read never overwrites it."""
+        """Nobody has chosen the global power yet: until then the global profile only
+        mirrors what the machine runs, and Panel leaves that power alone."""
         return self._seed_pending
 
-    def _save(self, *, keep_seed=False):
-        if not keep_seed:
-            self._seed_pending = False
-        data = {**self._data, "seed_pending": True} if self._seed_pending else self._data
-        atomic_json_save(self._path, data)
+    @property
+    def power_borrowed(self):
+        """Panel changed the power for a game, Eco, Auto... before the global one was ever
+        chosen, so the machine's own power has to be put back afterwards."""
+        return self._power_borrowed
 
-    def seed_global(self, pl1, pl2, pl3):
-        if not self._seed_pending:
-            return False
+    def mirrors_machine(self, appid):
+        return self._seed_pending and self.is_following_global(appid)
+
+    def borrow_power(self):
+        self._set_borrowed(True)
+
+    def return_power(self):
+        self._set_borrowed(False)
+
+    def _set_borrowed(self, borrowed):
+        with self._lock:
+            if self._seed_pending and self._power_borrowed != borrowed:
+                self._power_borrowed = borrowed
+                self._save()
+
+    def _choose_power(self, scope):
+        if scope == "global":
+            with self._lock:
+                self._seed_pending = self._power_borrowed = False
+
+    def _save(self):
+        with self._lock:
+            flags = {}
+            if self._seed_pending:
+                flags["seed_pending"] = True
+            if self._power_borrowed:
+                flags["power_borrowed"] = True
+            atomic_json_save(self._path, {**self._data, **flags})
+
+    def mirror_machine_power(self, pl1, pl2, pl3):
         pl1 = int(pl1)
         pl2 = max(pl1, int(pl2))
         pl3 = max(pl2, int(pl3))
         off2, off3 = pl2 - pl1, pl3 - pl2
-        self._data["global"].update(
-            pl1=pl1,
-            mode="custom" if off2 or off3 else "estable",
-            off2=off2,
-            off3=off3,
-            auto_initial_tdp=pl1,
-        )
-        self._save()
+        rails = {
+            "pl1": pl1, "mode": "custom" if off2 or off3 else "estable",
+            "off2": off2, "off3": off3,
+        }
+        with self._lock:
+            profile = self._data["global"]
+            if (
+                not self._seed_pending
+                or self._power_borrowed
+                or all(profile.get(key) == value for key, value in rails.items())
+            ):
+                return False
+            if profile.get("auto_initial_tdp") == profile.get("pl1"):
+                rails["auto_initial_tdp"] = pl1
+            profile.update(rails)
+            self._save()
         return True
 
     def _profile_dict(self, pl1, mode=_DEFAULT_MODE, off2=0, off3=0):
@@ -231,7 +271,7 @@ class ProfileStore(ScopedProfileStore):
             dirty = fix(g) or dirty
         if dirty or self._sanitize_pending:
             try:
-                self._save(keep_seed=True)
+                self._save()
             except OSError:
                 self._sanitize_pending = True
                 raise
@@ -281,6 +321,7 @@ class ProfileStore(ScopedProfileStore):
         return _gpu_level(self._effective_prof(appid).get("gpu_level"))
 
     def set_gpu_level(self, scope, level, appid=None):
+        self._choose_power(scope)
         prof = self._target(scope, appid)
         if level is None:
             prof.pop("gpu_level", None)
@@ -309,7 +350,7 @@ class ProfileStore(ScopedProfileStore):
         for profile in self._data["games"].values():
             changed = (profile.pop("gpu", None) is not None) or changed
         if changed:
-            self._save(keep_seed=True)
+            self._save()
 
     def _effective_from_profile(self, prof, pl1):
         pl1 = int(pl1)
@@ -336,6 +377,7 @@ class ProfileStore(ScopedProfileStore):
         For a game scope that has no profile yet, creates a fresh estable profile
         rather than copying global — the caller controls the mode separately.
         """
+        self._choose_power(scope)
         if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
             self._data["games"][str(appid)] = self._fresh_game(pl1)
         else:
@@ -348,6 +390,7 @@ class ProfileStore(ScopedProfileStore):
         editable offsets from auto's derived rails so switching doesn't silently drop
         the headroom that was showing (estable has none to preserve → stays flat).
         Stored non-zero custom margins are never overwritten (mode switches round-trip)."""
+        self._choose_power(scope)
         prof = self._target(scope, appid)
         mode = _norm_mode(mode)
         if (mode == "custom" and prof["mode"] == "auto"
@@ -370,6 +413,7 @@ class ProfileStore(ScopedProfileStore):
 
     def set_offsets(self, scope, off2, off3, appid=None):
         """Switch to custom mode with explicit boost margins."""
+        self._choose_power(scope)
         prof = self._target(scope, appid)
         prof["mode"] = "custom"
         prof["off2"] = max(0, int(off2))
@@ -383,6 +427,7 @@ class ProfileStore(ScopedProfileStore):
         mode model here rather than leaking mode names into the RPC layer; margins coerced
         so a malformed payload can't raise. Mirrors set_pl1's fresh-estable seed for a game
         with no profile yet."""
+        self._choose_power(scope)
         if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
             prof = self._data["games"][str(appid)] = self._fresh_game(int(pl1))
         else:
@@ -398,6 +443,7 @@ class ProfileStore(ScopedProfileStore):
     def set_levels(self, scope, pl1, pl2, pl3, appid=None):
         """Absolute API (back-compat / game copy): converts absolute (pl1, pl2, pl3) to
         explicit margins (off2=pl2-pl1, off3=pl3-pl2) and stores as custom mode."""
+        self._choose_power(scope)
         prof = self._target(scope, appid)
         prof["pl1"] = int(pl1)
         prof["mode"] = "custom"

@@ -130,10 +130,13 @@ export const PotenciaProviderMount: FC<{
       !tdp.seen_tdp_conflict_takeover
     ) {
       shownTakeover.current = true;
-      openTdpConflictModal(() => void conflictRef.current.takeAll());
+      openTdpConflictModal(
+        () => void conflictRef.current.takeAll(),
+        () => void onDisablePdcTdp(),
+      );
       setSeenTdpConflictTakeover(true).then(() => refresh()).catch(() => {});
     }
-  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh]);
+  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh, onDisablePdcTdp]);
 
   return (
     <PotenciaProvider value={{
@@ -141,14 +144,15 @@ export const PotenciaProviderMount: FC<{
       monitorOnly: conflict.monitorOnly,
       autoTdpEnabled,
       onReactivate,
-      steamOsManagerActive: conflict.steamOsManagerActive,
+      // With another TDP plugin enabled, it is not SteamOS Manager that would be in charge.
+      steamOsManagerActive: conflict.steamOsManagerActive && conflict.rivals.plugins.length === 0,
       onReleaseControl: onDisablePdcTdp,
     }}>
       {conflictCardVisible(conflict, tdp?.hide_tdp_steamos_card === true) && (
         <PanelSectionRow>
           <TdpConflictCard
             rivals={conflict.rivals}
-            onDisableSdtdp={() => void conflict.disableSdtdp()}
+            onDisableRival={(name) => void conflict.disableRival(name)}
             onTakeHhd={() => void conflict.takeHhd()}
             onDisablePdcTdp={() => void onDisablePdcTdp()}
             onHide={steamOnlyConflict(conflict.rivals) ? () => void onHideSteamCard() : undefined}

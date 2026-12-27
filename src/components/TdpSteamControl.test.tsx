@@ -78,14 +78,21 @@ afterEach(() => { cleanup(); captured.slider = null; });
 describe("handing the TDP back to Steam from inside the section", () => {
   it("stays reachable in the section after the card is closed", () => {
     const release = vi.fn();
-    section({ onReleaseControl: release });
+    section({ onReleaseControl: release, steamControlled: true });
     fireEvent.click(screen.getByText("tdp.conflict.steamos.release"));
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("is absent when no manager is detected", () => {
+  it("names SteamOS Manager only where it would take over", () => {
+    section({ onReleaseControl: vi.fn() });
+    expect(screen.getByText("tdp.conflict.leave")).toBeTruthy();
+    expect(screen.queryByText("tdp.conflict.steamos.release")).toBeNull();
+  });
+
+  it("is absent when Panel is not in control", () => {
     section();
     expect(screen.queryByText("tdp.conflict.steamos.release")).toBeNull();
+    expect(screen.queryByText("tdp.conflict.leave")).toBeNull();
   });
 });
 
@@ -94,7 +101,7 @@ describe("section without control", () => {
     const reactivate = vi.fn();
     section({ monitorOnly: true, steamControlled: true, onReactivate: reactivate });
     expect(screen.getByText("tdp.steamControl.line")).toBeTruthy();
-    fireEvent.click(screen.getByText("tdp.steamControl.recover"));
+    fireEvent.click(screen.getByText("tdp.control.panel"));
     await waitFor(() => expect(reactivate).toHaveBeenCalledTimes(1));
     expect(captured.slider).toBeNull();
   });
@@ -107,7 +114,7 @@ describe("section without control", () => {
   it("reports a refused re-enable and allows a retry", async () => {
     const reactivate = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     section({ monitorOnly: true, onReactivate: reactivate });
-    const button = screen.getByText("tdp.monitor.reactivate");
+    const button = screen.getByText("tdp.control.panel");
     fireEvent.click(button);
     expect((await screen.findByRole("alert")).textContent).toBe("tdp.monitor.reactivateFailed");
     expect(captured.slider).toBeNull();
@@ -140,7 +147,7 @@ describe("TDP block for custom views", () => {
     const onReactivate = vi.fn();
     render(<TdpWattsControl {...props} monitorOnly steamControlled onReactivate={onReactivate} />);
     expect(captured.slider).toMatchObject({ disabled: true });
-    fireEvent.click(screen.getByText("tdp.steamControl.recover"));
+    fireEvent.click(screen.getByText("tdp.control.panel"));
     await waitFor(() => expect(onReactivate).toHaveBeenCalledTimes(1));
   });
 });

@@ -6,7 +6,8 @@ MIN_CORRECTION_S = 2.0
 RETRY_S = (0.5, 2.0, 5.0)
 DEGRADED_RETRY_S = 30.0
 DEGRADED_RETRY_MAX_S = 240.0
-CONFLICT_WINDOW_S = 30.0
+# Another manager can rewrite as slowly as every 15 s; three such writes span over 30 s.
+CONFLICT_WINDOW_S = 60.0
 CONFLICT_COUNT = 3
 UNVERIFIABLE_HEARTBEAT_S = 15.0
 

@@ -140,7 +140,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         )
         if go_s_83l3:
             backend.low_battery_hold_strategy = None
-        backend.seeds_from_readback = True
         return backend
 
     def msi():

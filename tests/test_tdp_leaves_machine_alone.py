@@ -1,0 +1,305 @@
+"""Panel must not change the power, or fight over it, without the user having asked."""
+import asyncio
+import types
+
+import pytest
+
+from tdp.reconcile import ReconcileMemory
+from tdp.types import TdpLimits, TdpObservation
+from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
+
+
+class Asus(ReadableBackend):
+    name = "firmware-attr:asus-armoury"
+
+    def get_limits(self):
+        return TdpLimits(min_w=7, default_w=17, max_w=35, max_ac_w=35)
+
+    def level_limits(self):
+        return {rail: {"min": 7, "max": 35} for rail in ("pl1", "pl2", "pl3")}
+
+    def set_levels(self, pl1, pl2, pl3, ac):
+        self.rails.update(pl1=pl1, pl2=pl2, pl3=pl3)
+        return super().set_levels(pl1, pl2, pl3, ac)
+
+
+def _thirty():
+    return {"pl1": 30, "pl2": 30, "pl3": 30}
+
+
+def _tick(plugin, monkeypatch, now):
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin._tdp_guard_tick(now)
+
+
+@pytest.mark.parametrize("backend_cls,on_ac", [
+    (Asus, False), (Asus, True), (ReadableBackend, False), (ReadableBackend, True),
+])
+def test_installing_panel_writes_no_power_until_one_is_chosen(make_plugin, backend_cls, on_ac):
+    plugin, backend = make_plugin(_thirty(), backend_cls=backend_cls, on_ac=on_ac)
+    plugin._seed_tdp_from_hardware()
+    for reason in ("lifecycle", "settle-retry", "control-enabled", "take-control"):
+        assert asyncio.run(plugin._apply_tdp_now(reason)).ok
+    assert backend.writes == []
+    asyncio.run(plugin.set_tdp_watts(20, "global"))
+    assert backend.writes[-1] == (20, 20, 20)
+
+
+def test_a_change_made_outside_panel_stays_until_a_power_is_chosen(make_plugin, monkeypatch):
+    plugin, backend = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20})
+    plugin._seed_tdp_from_hardware()
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    backend.rails.update(pl1=10, pl2=10, pl3=10)
+    for now in (1000.0, 1001.0, 1004.0):
+        _tick(plugin, monkeypatch, now)
+    assert backend.writes == []
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 10
+
+
+def test_a_new_arm_install_waits_too(make_plugin):
+    class Levels(ReadableBackend):
+        name = "arm-level"
+        unit = "level"
+
+        def get_limits(self):
+            return TdpLimits(min_w=1, default_w=5, max_w=10, max_ac_w=10)
+
+        def level_limits(self):
+            return {}
+
+    plugin, backend = make_plugin({"pl1": 10}, backend_cls=Levels)
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert backend.writes == []
+
+
+def _settle(plugin):
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+
+
+def test_download_mode_gives_the_machine_its_power_back(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _settle(plugin)
+    plugin._settings["eco_enabled"] = True
+    _settle(plugin)
+    assert backend.rails["pl1"] == 7
+    plugin._settings["eco_enabled"] = False
+    _settle(plugin)
+    assert backend.rails["pl1"] == 30
+    backend.writes.clear()
+    _settle(plugin)
+    assert backend.writes == []
+
+
+def test_the_machine_power_survives_a_restart_in_download_mode(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    _settle(plugin)
+    plugin._settings["eco_enabled"] = True
+    plugin._save()
+    _settle(plugin)
+    plugin, backend = make_plugin({"pl1": 7, "pl2": 7, "pl3": 7}, backend_cls=Asus)
+    plugin._seed_tdp_from_hardware()
+    plugin._settings["eco_enabled"] = False
+    _settle(plugin)
+    assert backend.rails["pl1"] == 30
+
+
+def test_the_low_battery_hold_keeps_and_returns_the_machine_power(make_plugin, monkeypatch):
+    class Primary(Asus):
+        low_battery_hold_strategy = "primary"
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Primary)
+    plugin._low_battery_hold_backend = None
+    _settle(plugin)
+    battery = {"present": True, "percent": 15, "status": "Discharging"}
+    plugin._battery = types.SimpleNamespace(read=lambda: dict(battery))
+    plugin._settings["low_battery_tdp_hold"] = True
+    _settle(plugin)
+    assert backend.rails["pl1"] == 30
+    battery["percent"] = 60
+    _settle(plugin)
+    assert backend.rails["pl1"] == 30
+    assert plugin._tdp_reason != "rejected"
+
+
+def test_leaving_a_firmware_mode_gives_the_machine_its_power_back(make_plugin):
+    import dataclasses
+
+    class Modes(Asus):
+        def profile_choices(self):
+            return ["low-power", "balanced", "performance"]
+
+        def set_profile(self, mode):
+            self.rails.update(pl1=8, pl2=8, pl3=8)
+            return True
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Modes)
+    plugin._device = dataclasses.replace(plugin._device, firmware_modes=True)
+    _settle(plugin)
+    asyncio.run(plugin.set_tdp_firmware_mode("low-power"))
+    assert backend.rails["pl1"] == 8
+    asyncio.run(plugin.set_tdp_firmware_mode("custom"))
+    assert backend.rails["pl1"] == 30
+
+
+def test_power_chosen_for_a_game_ends_with_the_game(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _settle(plugin)
+    plugin._tdp_profiles.set_pl1("game", 12, appid="10")
+    plugin._current_appid = "10"
+    _settle(plugin)
+    assert backend.rails["pl1"] == 12
+    plugin._current_appid = None
+    _settle(plugin)
+    assert backend.rails["pl1"] == 30
+    assert plugin._tdp_profiles.seed_pending is True
+
+
+def test_choosing_power_for_one_game_keeps_the_machine_power_elsewhere(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    plugin._tdp_profiles.set_pl1("game", 12, appid="10")
+    assert plugin._tdp_profiles.effective("10")["pl1"] == 12
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 30
+
+
+def _fight(plugin, backend, monkeypatch, rewrites, start=1000.0):
+    now = start
+    for _ in range(rewrites):
+        backend.rails.update(pl1=20, pl2=20, pl3=20)
+        _tick(plugin, monkeypatch, now)
+        _tick(plugin, monkeypatch, now + 0.9)
+        now += 15.3  # the pace SimpleDeckyTDP rewrote at in #1964
+    return now
+
+
+def _rivals(plugin, *names):
+    plugin._tdp_rival_plugins = list(names)
+    plugin._read_tdp_rival_plugins = lambda: list(names)
+
+
+def _choose(plugin, backend, watts):
+    asyncio.run(plugin.set_tdp_watts(watts, "global"))
+    plugin._tdp_reconcile_memory = ReconcileMemory()
+    backend.writes.clear()
+
+
+def test_stops_rewriting_when_another_tdp_plugin_keeps_changing_it(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin, "SimpleDeckyTDP")
+    now = _fight(plugin, backend, monkeypatch, 8)
+    assert len(backend.writes) == 2
+    assert backend.rails["pl1"] == 20
+    assert plugin._tdp_reason == "yielded_to_plugin"
+
+    _rivals(plugin)
+    _tick(plugin, monkeypatch, now)
+    _tick(plugin, monkeypatch, now + 0.9)
+    assert backend.rails["pl1"] == 17
+
+
+def test_a_power_chosen_in_panel_is_applied_even_after_yielding(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin, "SimpleDeckyTDP")
+    _fight(plugin, backend, monkeypatch, 4)
+    asyncio.run(plugin.set_tdp_watts(25, "global"))
+    assert backend.rails["pl1"] == 25
+
+
+def test_keeps_correcting_the_firmware_when_no_plugin_competes(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _fight(plugin, backend, monkeypatch, 6)
+    assert len(backend.writes) == 6
+
+
+@pytest.mark.parametrize("eco", [False, True])
+def test_auto_and_download_mode_take_over_after_yielding(make_plugin, monkeypatch, eco):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin, "SimpleDeckyTDP")
+    _fight(plugin, backend, monkeypatch, 4)
+    assert plugin._tdp_yielded is True
+    plugin._auto_tdp_supported = lambda: True
+
+    async def choose():
+        if eco:
+            await plugin.set_eco(True, 50)
+            await plugin._drain_offloaded()
+        else:
+            await plugin.set_auto_tdp(True, "global")
+
+    asyncio.run(choose())
+    assert plugin._tdp_yielded is False
+    if eco:
+        assert backend.rails["pl1"] == 7
+
+
+def test_without_readback_panel_writes_once_while_another_plugin_is_active(make_plugin, monkeypatch):
+    class Blind(Asus):
+        readback = False
+        heartbeat_s = 15.0
+
+        def observe(self):
+            return TdpObservation(readable=False)
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Blind)
+    _choose(plugin, backend, 17)
+    _rivals(plugin, "SimpleDeckyTDP")
+    now = _fight(plugin, backend, monkeypatch, 8)
+    assert backend.writes == []
+    _rivals(plugin)
+    _tick(plugin, monkeypatch, now)
+    assert backend.writes == [(17, 17, 17)]
+
+
+def test_cpu_is_left_alone_once_tdp_is_off_and_nothing_is_configured(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    applied = []
+
+    def run(intent, *args, **kwargs):
+        applied.append(intent)
+        return types.SimpleNamespace(ok=True)
+
+    plugin._run_cpu_apply = run
+    plugin._record_cpu_result = lambda *args: None
+    plugin._offload = lambda work, done=None: (work(), done and done())
+    plugin._apply_cpu()
+    assert len(applied) == 1
+    plugin._settings["tdp_control_enabled"] = False
+    plugin._apply_cpu()
+    assert len(applied) == 1
+
+    plugin._settings["eco_enabled"] = True
+    plugin._apply_cpu()
+    plugin._settings["eco_enabled"] = False
+    plugin._apply_cpu()
+    assert len(applied) == 3, "leaving download mode still restores the CPU"
+    plugin._apply_cpu()
+    assert len(applied) == 3
+
+
+@pytest.mark.parametrize("yielded", [False, True])
+def test_leaving_the_power_alone_still_lifts_the_low_battery_cap(make_plugin, monkeypatch, yielded):
+    from test_tdp_guard_rpc import FakeLowBatteryHoldBackend
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _settle(plugin)
+    if yielded:
+        plugin._tdp_profiles.set_pl1("global", 17)
+        plugin._tdp_yielded = True
+        _rivals(plugin, "SimpleDeckyTDP")
+    plugin._settings["low_battery_tdp_hold"] = True
+    plugin._low_battery_hold_backend = sidecar = FakeLowBatteryHoldBackend()
+    sidecar.active = True
+    monkeypatch.setattr(
+        plugin._battery, "read",
+        lambda: {"present": True, "percent": 40, "status": "Discharging"},
+    )
+    for now in (1000.0, 1001.0, 1004.0):
+        _tick(plugin, monkeypatch, now)
+    assert sidecar.active is False
+    # The chip keeps the lifted cap until something is written over it.
+    assert backend.writes == [(17, 17, 17) if yielded else (30, 30, 30)]
+    assert plugin._tdp_reason == ("yielded_to_plugin" if yielded else "awaiting_first_choice")

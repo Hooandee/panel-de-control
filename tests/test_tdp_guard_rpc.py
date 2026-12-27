@@ -213,6 +213,7 @@ def plugin(tmp_path, monkeypatch):
     instance = main.Plugin()
     instance._init()
     instance._test_logs = logs
+    instance._tdp_profiles.set_pl1("global", instance._device.tdp_default)
     return instance
 
 

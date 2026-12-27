@@ -1792,6 +1792,7 @@ def test_auto_runtime_flattens_hidden_boost_rails(Plugin):
 def test_auto_runtime_uses_auto_backend_route_only(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     calls = []
     backend = p._tdp_backend
 
@@ -1902,6 +1903,7 @@ def _plugin_on(Plugin, key, limits, write_max_ac=200):
 def test_sleep_discards_queued_tdp_reapply_and_accepts_fresh_one(Plugin, monkeypatch, reason):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     import main
     suspended = 0.0
     monkeypatch.setattr(main, "read_suspend_time", lambda: suspended)
