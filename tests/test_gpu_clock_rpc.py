@@ -145,6 +145,13 @@ def _make_plugin(tmp_path, monkeypatch, gpu=None):
     return main.Plugin(), fake_gpu
 
 
+async def _restore_undone(p, now):
+    await p._restore_undone_choices(now)
+    # The write runs on the apply executor and reports back on this loop.
+    await asyncio.wrap_future(p._ensure_apply_executor().submit(lambda: None))
+    await asyncio.sleep(0)
+
+
 def test_get_gpu_clock_shape(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
     st = asyncio.run(p.get_gpu_clock())
@@ -292,7 +299,7 @@ def test_gpu_clock_released_by_the_system_is_fixed_again(tmp_path, monkeypatch):
     restored = 0
     for tick in range(0, 1800, 2):
         gpu.set_auto()
-        asyncio.run(p._restore_undone_choices(100.0 + tick))
+        asyncio.run(_restore_undone(p, 100.0 + tick))
         restored += gpu.get() == (1200, 2400)
         if tick == 0:
             assert restored == 1
@@ -303,7 +310,7 @@ def test_gpu_clock_fixed_by_someone_else_is_respected(tmp_path, monkeypatch):
     p, gpu = _make_plugin(tmp_path, monkeypatch)
     asyncio.run(p.set_gpu_clock(1200, 2400))
     gpu.set(1600, 1600)
-    asyncio.run(p._restore_undone_choices(100.0))
+    asyncio.run(_restore_undone(p, 100.0))
     assert gpu.get() == (1600, 1600)
 
 
