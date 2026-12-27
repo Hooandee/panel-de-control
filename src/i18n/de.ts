@@ -1815,6 +1815,7 @@ export const de: Record<string, string> = {
   "tdp.ownership.rejectedUnknown": "Das Gerät erlaubt diesen Wert gerade nicht.",
   "tdp.ownership.untouched": "Das Kontrollzentrum lässt die Leistung, wie sie ist. Wähle einen Wert, damit es sie verwaltet.",
   "tdp.ownership.yielded": "Etwas ändert die Leistung immer wieder, und ein anderes Plugin kann sie verwalten. Das Kontrollzentrum korrigiert sie nicht mehr, bis du auswählst, wer zuständig ist.",
+  "tdp.ownership.elsewhere": "Die Leistung wird gerade von einem anderen Programm verwaltet. Der hier gewählte Wert gilt, sobald das Kontrollzentrum sie wieder verwaltet.",
   "tdp.ownership.conflict": "Etwas auf dem Gerät ändert das Leistungslimit.",
   "tdp.ownership.rejected": "Das Gerät erlaubt gerade keine {target} W. Es bleibt bei {applied} W.",
   "tdp.ownership.rejectedNoValue": "Das Gerät erlaubt gerade keine {target} W.",

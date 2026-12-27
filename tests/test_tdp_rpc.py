@@ -31,6 +31,12 @@ class FakeBackend:
     def machine_power_known(self):
         return True
 
+    def disown(self):
+        return True
+
+    def release(self):
+        return True
+
     def __init__(self):
         self._applied = None
         self._levels = None

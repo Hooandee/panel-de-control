@@ -1678,6 +1678,7 @@ export const it: Record<string, string> = {
   "tdp.ownership.rejectedUnknown": "Il dispositivo non consente questo valore in questo momento.",
   "tdp.ownership.untouched": "Pannello di controllo lascia la potenza com'è. Scegli un valore perché la gestisca.",
   "tdp.ownership.yielded": "La potenza continua a cambiare e un altro plugin può gestirla. Pannello di controllo ha smesso di correggerla finché non scegli chi se ne occupa.",
+  "tdp.ownership.elsewhere": "Ora la potenza è gestita da un altro programma. Il valore scelto qui si applicherà quando Pannello di controllo tornerà a gestirla.",
   "tdp.ownership.conflict": "Qualcosa sul dispositivo sta cambiando il limite di potenza.",
   "tdp.ownership.rejected": "Il dispositivo non consente {target} W in questo momento. Resta a {applied} W.",
   "tdp.ownership.rejectedNoValue": "Il dispositivo non consente {target} W in questo momento.",

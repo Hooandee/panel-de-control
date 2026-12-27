@@ -132,6 +132,16 @@ class ProfileStore(ScopedProfileStore):
                 self._power_found["firmware_profile"] = name
                 self._save()
 
+    def found_note(self, key):
+        return (self._power_found or {}).get(key)
+
+    def note_found_power(self, **notes):
+        """Facts about the hand-back that have to outlive a restart, dropped with it."""
+        with self._lock:
+            if self._power_found is not None and any(self.found_note(key) != value for key, value in notes.items()):
+                self._power_found.update(notes)
+                self._save()
+
     def needs_power_reading(self, boot):
         """A doubtful reading is replaced once the machine has started again by itself."""
         if self._power_found is None:

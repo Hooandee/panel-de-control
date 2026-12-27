@@ -1815,6 +1815,7 @@ export const fr: Record<string, string> = {
   "tdp.ownership.rejectedUnknown": "L'appareil n'accepte pas cette valeur pour le moment.",
   "tdp.ownership.untouched": "Le Centre de contrôle laisse la puissance telle quelle. Choisissez une valeur pour qu'il la gère.",
   "tdp.ownership.yielded": "La puissance change sans arrêt et un autre plugin peut la gérer. Le Centre de contrôle ne la corrige plus tant que vous n'avez pas choisi qui s'en charge.",
+  "tdp.ownership.elsewhere": "Un autre programme gère la puissance pour le moment. La valeur choisie ici s'appliquera quand le Centre de contrôle la gérera à nouveau.",
   "tdp.ownership.conflict": "Quelque chose modifie la limite de puissance de l'appareil.",
   "tdp.ownership.rejected": "L'appareil n'accepte pas {target} W pour le moment. Il reste à {applied} W.",
   "tdp.ownership.rejectedNoValue": "L'appareil n'accepte pas {target} W pour le moment.",

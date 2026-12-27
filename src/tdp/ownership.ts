@@ -114,6 +114,7 @@ export function ownershipMessage(
   if (ownership.reason === "yielded_to_plugin") {
     return { key: "tdp.ownership.yielded", vars: {}, warn: true };
   }
+  if (powerIsNotPanels(ownership)) return { key: "tdp.ownership.elsewhere", vars: {}, warn: false };
   const view = ownershipView(ownership, physicalMin);
   if (
     ownership.low_battery_limited

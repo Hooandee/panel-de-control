@@ -6,6 +6,7 @@ import types
 
 import pytest
 
+from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import ReconcileMemory
 from tdp.types import TdpLimits, TdpObservation
@@ -370,8 +371,8 @@ def test_the_asus_driver_placeholder_is_never_taken_for_the_machine_power(make_p
     assert asyncio.run(plugin._apply_tdp_now("lifecycle")).ok
     plugin._current_appid = None
     asyncio.run(plugin._apply_tdp_now("lifecycle"))
-    assert int(nodes[0].read_text()) == default
-    assert backend.release()
+    assert int(nodes[0].read_text()) == device.tdp_default
+    assert plugin._restore_power_handoff()
     assert int(nodes[0].read_text()) == device.tdp_default
 
 
@@ -717,3 +718,110 @@ def test_letting_go_from_a_mode_chosen_in_panel_brings_the_found_watts_back(leno
     else:
         asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.state() == ("custom", (15, 15, 15))
+
+
+def test_letting_go_from_watts_after_a_panel_mode_brings_the_found_mode_back(lenovo):
+    plugin, backend = lenovo("balanced")
+    asyncio.run(plugin.set_tdp_firmware_mode("performance"))
+    asyncio.run(plugin.set_tdp_watts(9, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.state()[0] == "balanced"
+
+
+def _refuse(plugin, backend, let_go):
+    from tdp.types import TdpResult
+
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "refused")
+    asyncio.run(let_go)
+    backend.set_levels = accept
+
+
+def test_a_refusal_is_forgotten_once_panel_is_in_charge_again(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    plugin._reapply_all = lambda *_args, **_kwargs: None
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    _refuse(plugin, backend, plugin.set_ui_module("power", True))
+    asyncio.run(plugin.set_ui_module("power", False))
+    asyncio.run(plugin.set_tdp_watts(20, "global"))
+    asyncio.run(plugin.set_ui_module("power", True))
+    assert backend.rails == _flat(30)
+
+
+def test_a_refusal_survives_a_restart(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    _refuse(plugin, backend, plugin.set_tdp_control_enabled(False))
+    plugin, backend = make_plugin(_flat(9), backend_cls=Asus)  # chosen elsewhere meanwhile
+    asyncio.run(plugin.set_current_game("42", "Game", "unknown"))
+    assert backend.rails == _flat(9)
+
+
+def test_steamos_maximum_is_not_taken_for_the_machines_power(make_plugin):
+    plugin, backend = make_plugin(_flat(15), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(20, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    backend.rails.update(_flat(33))
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(15)
+
+
+@pytest.fixture
+def wmi(make_plugin, tmp_path, monkeypatch):
+    """An ASUS whose driver restores what it found by itself: 25 W on battery, 30 W on the charger."""
+    folder = tmp_path / "root/sys/devices/platform/asus-nb-wmi"
+    folder.mkdir(parents=True)
+    nodes = [folder / name for name in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")]
+
+    def chip(watts=None):
+        for node in nodes if watts else ():
+            node.write_text(str(watts))
+        return [int(node.read_text()) for node in nodes]
+
+    def charger(on):
+        monkeypatch.setattr("main.read_on_ac", lambda root="/": on)
+
+    chip(30)
+    plugin, _ = make_plugin(_thirty())
+    plugin._tdp_backend = AsusNbWmiBackend(
+        TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"), ownership_lock_path=str(tmp_path / "own"),
+    )
+    return plugin, chip, charger
+
+
+@pytest.mark.parametrize("found_on_ac", [False, True])
+def test_the_charger_does_not_change_what_goes_back(wmi, found_on_ac):
+    plugin, chip, charger = wmi
+    charger(found_on_ac)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    charger(not found_on_ac)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [30, 30, 30]
+
+
+def _play(plugin, watts):
+    _settle(plugin)
+    plugin._tdp_profiles.set_pl1("game", watts, appid="10")
+    for appid in ("10", None, None):
+        plugin._current_appid = appid
+        _settle(plugin)
+
+
+def test_a_game_on_battery_does_not_lower_the_machine_for_good(wmi):
+    plugin, chip, charger = wmi
+    charger(False)
+    _play(plugin, 12)
+    charger(True)
+    _settle(plugin)
+    assert chip() == [30, 30, 30]
+
+
+def test_unloading_after_a_game_keeps_the_power_chosen_since(wmi):
+    plugin, chip, charger = wmi
+    charger(True)
+    _play(plugin, 12)
+    chip(8)
+    _settle(plugin)
+    plugin._restore_power_handoff()
+    assert chip() == [8, 8, 8]

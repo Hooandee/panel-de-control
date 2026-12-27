@@ -1845,6 +1845,7 @@ export const ptBR: Record<string, string> = {
   "tdp.ownership.rejectedUnknown": "O aparelho não permite esse valor agora.",
   "tdp.ownership.untouched": "O Painel de Controle deixa a potência como está. Escolha um valor para que ele a gerencie.",
   "tdp.ownership.yielded": "A potência muda o tempo todo e outro plugin pode gerenciá-la. O Painel de Controle parou de corrigi-la até você escolher quem fica no comando.",
+  "tdp.ownership.elsewhere": "Outro programa está gerenciando a potência agora. O valor escolhido aqui será aplicado quando o Painel de Controle voltar a gerenciá-la.",
   "tdp.ownership.conflict": "Algo no aparelho está mudando o limite de potência.",
   "tdp.ownership.rejected": "O aparelho não permite {target} W agora. Continua em {applied} W.",
   "tdp.ownership.rejectedNoValue": "O aparelho não permite {target} W agora.",
