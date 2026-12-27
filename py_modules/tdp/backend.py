@@ -13,6 +13,8 @@ class TDPBackend(ABC):
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
     heartbeat_s: float | None = None
+    # The firmware keeps one power for the charger and another for the battery.
+    power_per_source: bool = False
     authoritative_reassert_s: float | None = None
     low_battery_hold_strategy: str | None = None
     read_tolerance_w: int = 0

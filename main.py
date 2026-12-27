@@ -231,6 +231,7 @@ _HHD_TDP_POLL_S = 15.0
 _HHD_TDP_MISSES = 3
 # SteamOS writes its limit about 0.4 s after the setting changes, later on a busy machine.
 _STEAM_RELEASE_S = 5.0
+_POWER_BACK_RETRY_S = 30.0
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
@@ -1240,6 +1241,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._steam_release_until = 0.0
         self._tdp_given_back = None
         self._power_left = None
+        self._power_back_retry_at = 0.0
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -4753,13 +4755,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not store.power_borrowed:
             return
         self._power_left = _power_source(), self._power_reading(observation)
+        store.note_found_power(source=self._power_left[0])
         if before and before[0] != self._power_left[0]:
             store.note_found_power(left={**(store.found_note("left") or {}), before[0]: before[1]})
 
     def _note_own_power(self) -> None:
         """What the firmware brings by itself with the other power source is the machine's own there."""
-        store, before, source = self._tdp_profiles, self._power_left, _power_source()
-        if not store.power_borrowed or not before or before[0] == source:
+        store, source = self._tdp_profiles, _power_source()
+        before = self._power_left or (store.found_note("source") or source, None)
+        if (
+            not store.power_borrowed
+            or before[0] == source
+            or not getattr(self._tdp_backend, "power_per_source", False)
+            or not self._machine_power_trusted()
+        ):
             return
         observation = self._observe_tdp_sync()
         reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
@@ -4790,14 +4799,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _finish_power_back(self, observation=None) -> None:
         store = self._tdp_profiles
         left, done, source = store.found_note("left"), store.found_note("done"), _power_source()
-        if done is None or time.monotonic() < self._steam_release_until:
+        if done is None or time.monotonic() < max(self._steam_release_until, self._power_back_retry_at):
             return
         observation = observation or self._observe_tdp_sync()
         reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
         if rails is None:
             return
         if source in done:
-            if reading != left[source]:
+            if reading != left[source] and self._machine_power_trusted():
                 # Someone has chosen another power since: that is the one to leave everywhere.
                 store.note_found_power(rails=list(rails), firmware_profile=reading[0], own=None, left={**left, source: reading})
             return
@@ -4809,7 +4818,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 for rail, watts in zip(("pl1", "pl2", "pl3"), found or ()) if rail in limits
             ):
                 return
-            self._write_power_back(found, store.found_firmware_profile())
+            if not self._write_power_back(found, store.found_firmware_profile()):
+                self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
+                return
         self._power_given_back()
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:

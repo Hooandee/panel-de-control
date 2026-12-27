@@ -182,6 +182,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._selection_failure = {}
         complete_primary = all(rail in self._primary_rails for rail, _attr in _RAIL_ATTRS)
         complete_legacy = all(rail in self._legacy for rail, _attr in _RAIL_ATTRS)
+        self.power_per_source = driver_prefix == "asus-armoury"
         try:
             reassert_s = float(authoritative_reassert_s)
         except (TypeError, ValueError):

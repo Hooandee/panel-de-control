@@ -5,8 +5,10 @@ import types
 
 import pytest
 
+from device_profiles import DEVICE_TABLE
 from tdp.firmware_attr import FirmwareAttrBackend
-from tdp.types import TdpLimits
+from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
+from tdp.types import TdpLimits, TdpResult
 from test_tdp_firmware_attr import _mk_attr
 from test_tdp_seed import make_plugin  # noqa: F401
 
@@ -23,7 +25,8 @@ def ally(make_plugin, tmp_path, monkeypatch):  # noqa: F811
     backend = plugin._tdp_backend = FirmwareAttrBackend(
         "asus-armoury", TdpLimits(7, 17, 25, 30), root=root, safety_lock_path=str(tmp_path / "lock"),
     )
-    kept, clock = dict(TOPS), {"now": 1000.0, "charger": True}
+    kept, clock, battery = dict(TOPS), {"now": 1000.0, "charger": True}, {"present": True, "percent": 80}
+    plugin._battery = types.SimpleNamespace(read=lambda: dict(battery))
 
     def rails():
         return tuple(backend._read_int(backend._attr(attribute)) for attribute in ATTRIBUTES)
@@ -58,7 +61,9 @@ def ally(make_plugin, tmp_path, monkeypatch):  # noqa: F811
 
     plugin._seed_tdp_from_hardware()
     play(None)
-    return types.SimpleNamespace(plugin=plugin, rails=rails, write=write, charger=charger, play=play, tick=tick)
+    return types.SimpleNamespace(
+        plugin=plugin, backend=backend, battery=battery, rails=rails, write=write, charger=charger, play=play, tick=tick,
+    )
 
 
 @pytest.mark.parametrize("starts, ends", [(True, False), (False, True)])
@@ -109,3 +114,79 @@ def test_steams_limit_for_a_game_stays_with_the_control_off(ally):
     ally.plugin._restore_power_handoff()
     ally.tick()
     assert ally.rails() == (8, 8, 8)
+
+
+def test_a_cap_for_low_battery_is_nobodys_choice(ally):
+    ally.play(10)
+    ally.charger(False)
+    ally.play(None)
+    ally.battery["percent"] = 12
+    ally.write((8, 8, 8))
+    ally.tick()
+    ally.charger(True)
+    assert ally.rails() == TOPS[True]
+
+
+def test_a_refused_hand_back_is_tried_again(ally, monkeypatch):
+    ally.play(10)
+    ally.charger(False)
+    ally.play(None)
+    give_back, calls = ally.backend.give_back_targets, []
+
+    def refuse_once(targets, ac):
+        calls.append(targets)
+        return TdpResult(30, 10, False, "EIO") if len(calls) == 1 else give_back(targets, ac)
+
+    monkeypatch.setattr(ally.backend, "give_back_targets", refuse_once)
+    ally.charger(True)
+    assert len(calls) == 1 and ally.rails() == (10, 10, 10)
+    ally.tick(16)
+    assert ally.rails() == TOPS[True]
+
+
+def test_the_source_can_change_while_panel_is_stopped(ally):
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    ally.plugin._power_left = None
+    ally.charger(True)
+    asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick()
+    assert ally.rails() == TOPS[True]
+
+
+def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    node = tmp_path / "root/sys/class/hwmon/hwmon4"
+    node.mkdir(parents=True)
+    caps = [node / "power1_cap", node / "power2_cap"]
+    for name, text in (("name", "amdgpu"), ("power1_label", "slowPPT"), ("power2_label", "fastPPT")):
+        (node / name).write_text(text)
+
+    def chip(watts=None):
+        for cap in caps if watts else ():
+            cap.write_text(str(watts * 1_000_000))
+        return [int(cap.read_text()) // 1_000_000 for cap in caps]
+
+    chip(15)
+    plugin, _backend = make_plugin({"pl2": 15, "pl3": 15}, on_ac=True)
+    plugin._device = next(device for device in DEVICE_TABLE if device.key == "steam_deck_oled")
+    plugin._tdp_backend = SteamDeckHwmonBackend(TdpLimits(3, 12, 15, 15), "steam_deck_oled", root=str(tmp_path / "root"))
+    plugin._gpu_clock = types.SimpleNamespace(
+        backend="amdgpu", supported=True, set_auto=lambda *args: None, diagnostics=lambda: {},
+    )
+    plugin._power_ownership.observe(None, "inactive")
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    plugin._set_current_appid("42")
+    plugin._power_ownership.observe("42", "active")
+    chip(8)
+    plugin._tdp_guard_tick(1000.0)
+    monkeypatch.setattr("main.read_on_ac", lambda root="/": False)
+    plugin._tdp_guard_tick(1002.0)
+    plugin._set_current_appid(None)
+    plugin._power_ownership.observe(None, "inactive")
+    for now in (1004.0, 1006.0):
+        plugin._tdp_guard_tick(now)
+    assert chip() == [10, 10]
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [15, 15]
