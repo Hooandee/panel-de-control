@@ -1,10 +1,11 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 
 import { removeExternalUpscalerMod, restoreExternalUpscalerMod } from "../api";
 import { confirmDestructive } from "../components/editor/confirmDestructive";
 import { useI18n } from "../i18n";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
+import { holdPage } from "./pageMemory";
 import { Label, ListCard, ListRow, Note } from "./parts";
 import type { ExternalMods as Mods } from "./types";
 
@@ -18,40 +19,69 @@ interface Props {
 
 interface Item { id: string; name: string; removable: boolean; saved: boolean }
 
+// The confirmation remounts the panel, so the row that asked is gone when its answer arrives: the next one follows it.
+const FOLLOW_MS = 5000;
+let last: { appid: string; id: string; done: Promise<string | null>; settledAt?: number } | null = null;
+
 /** Mods found beside the game that Panel didn't install. A removed one keeps its row, to be put back from there. */
 export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onChanged }) => {
   const { t } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+
+  const follow = async (job: NonNullable<typeof last>) => {
+    setBusy(job.id);
+    setError(null);
+    const code = await job.done;
+    if (!mounted.current) return;
+    if (code) setError(errorText(code));
+    await changed.current();
+    if (mounted.current) setBusy(null);
+  };
+  useEffect(() => {
+    mounted.current = true;
+    if (last?.appid === appid && (last.settledAt === undefined || Date.now() - last.settledAt < FOLLOW_MS)) void follow(last);
+    return () => { mounted.current = false; };
+  }, [appid]);
+
   const items: Item[] = [
     ...mods.found.map((mod) => ({ ...mod, saved: false })),
     ...mods.saved.filter((mod) => !mods.found.some((found) => found.id === mod.id)).map((mod) => ({ ...mod, removable: true, saved: true })),
   ].sort((a, b) => Number(b.removable) - Number(a.removable) || a.name.localeCompare(b.name));
   if (!items.length) return null;
 
-  const run = async (item: Item) => {
+  const change = async (item: Item): Promise<string | null> => {
     const action = item.saved ? "external_mod_restore" : "external_mod_remove";
-    setBusy(item.id);
-    setError(null);
     try {
       await (item.saved ? restoreExternalUpscalerMod : removeExternalUpscalerMod)(appid, item.id);
       recordUiEvent("upscalers", action, { appid, mod: item.id });
-      await onChanged();
+      return null;
     } catch (cause) {
       const code = upscalerErrorCode(cause);
       recordUiEvent("upscalers", action, { appid, mod: item.id, code }, false);
-      setError(errorText(code));
-    } finally {
-      setBusy(null);
+      return code;
     }
   };
-  const press = (item: Item) => item.saved ? void run(item) : void confirmDestructive({
-    title: t("up.external.confirm.title", { name: item.name }),
-    desc: t("up.external.confirm.body", { name: item.name }),
-    confirmLabel: t("up.external.remove"),
-    cancelLabel: t("up.cancel"),
-    onConfirm: () => void run(item),
-  });
+  const run = (item: Item) => {
+    const job: NonNullable<typeof last> = { appid, id: item.id, done: change(item) };
+    last = job;
+    void job.done.then(() => { job.settledAt = Date.now(); });
+    if (mounted.current) void follow(job);
+  };
+  const press = (item: Item) => {
+    if (item.saved) return run(item);
+    holdPage();
+    confirmDestructive({
+      title: t("up.external.confirm.title", { name: item.name }),
+      desc: t("up.external.confirm.body", { name: item.name }),
+      confirmLabel: t("up.external.remove"),
+      cancelLabel: t("up.cancel"),
+      onConfirm: () => run(item),
+    });
+  };
   const locked = mods.locked && items.some((item) => item.removable);
 
   return (
@@ -61,6 +91,7 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
         {items.map((item, index) => (
           <ListRow
             key={item.id}
+            returnKey={`external-${item.id}`}
             first={index === 0}
             label={item.name}
             caption={item.saved ? t("up.external.saved") : item.removable ? undefined

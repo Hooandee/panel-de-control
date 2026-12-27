@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ remove: vi.fn(async () => ({})), restore: vi.fn(async () => ({})), confirm: vi.fn() }));
 vi.mock("../api", () => ({ removeExternalUpscalerMod: mocks.remove, restoreExternalUpscalerMod: mocks.restore }));
@@ -14,6 +14,7 @@ vi.mock("./parts", () => {
 });
 
 import { ExternalMods } from "./ExternalMods";
+import { showGame, takeHeldPage } from "./pageMemory";
 
 const luma = { id: "luma", name: "Luma", removable: true };
 const unknown = { id: "file:winmm.dll", name: "winmm.dll", removable: false };
@@ -22,7 +23,8 @@ const show = (mods: object, extra: object = {}) => {
   render(<ExternalMods appid="1462040" mods={{ found: [], saved: [], locked: false, ...mods }} errorText={(code) => `error ${code}`} onChanged={onChanged} {...extra} />);
   return onChanged;
 };
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.advanceTimersByTime(10_000); });
 
 it("removes only after confirming, and refreshes", async () => {
   const onChanged = show({ found: [unknown, luma] });
@@ -31,6 +33,22 @@ it("removes only after confirming, and refreshes", async () => {
   await act(async () => { mocks.confirm.mock.calls[0][0].onConfirm(); });
   expect(mocks.remove).toHaveBeenCalledWith("1462040", "luma");
   expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it("follows a removal confirmed while the panel remounted", async () => {
+  let finish: (value: object) => void = () => {};
+  mocks.remove.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  showGame(1462040);
+  const before = show({ found: [luma] });
+  fireEvent.click(screen.getByText("Luma|up.external.remove"));
+  expect(takeHeldPage()?.appid).toBe(1462040);
+  cleanup();
+  mocks.confirm.mock.calls[0][0].onConfirm();
+  const after = show({ found: [luma] });
+  expect(after).not.toHaveBeenCalled();
+  await act(async () => { finish({}); });
+  expect(after).toHaveBeenCalledOnce();
+  expect(before).not.toHaveBeenCalled();
 });
 
 it("shows an unidentified file without an action", () => {
