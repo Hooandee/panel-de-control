@@ -2655,11 +2655,12 @@ def test_restoring_another_tools_lsfg_never_drops_a_file_that_came_back(steam, t
     tool.adopt_foreign()
     _write(home / lsfg.CONFIG, "version = 3\n")
     tool.restore_foreign()
-    assert (home / lsfg.CONFIG).read_text() == "version = 3\n"
+    assert (home / lsfg.CONFIG).read_text() == "version = 2\n"
+    assert all((home / ".local" / relative).read_bytes() == b"theirs" for relative in lsfg.LAYER_FILES)
     assert tool.status()["foreign_backup"]
     (home / lsfg.CONFIG).unlink()
     tool.restore_foreign()
-    assert (home / lsfg.CONFIG).read_text() == "version = 2\n"
+    assert (home / lsfg.CONFIG).read_text() == "version = 3\n"
     assert not tool.status()["foreign_backup"]
 
 
