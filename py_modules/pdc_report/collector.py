@@ -265,6 +265,10 @@ _CROMO_STATE = re.compile(
     r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
     r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
 )
+_CROMO_CHOICE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>settings-choice) "
+    r'(?P<rest>state=(?:applied|moved|lost))(?=\s|"|$)'
+)
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
@@ -494,7 +498,8 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
             match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
                      or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
-                     or _CROMO_STATE.search(raw_line) or _THEME_LINE.search(raw_line))
+                     or _CROMO_STATE.search(raw_line) or _CROMO_CHOICE.search(raw_line)
+                     or _THEME_LINE.search(raw_line))
             if not match:
                 continue
             tokens = [
