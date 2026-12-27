@@ -332,6 +332,8 @@ _MEASURED_EXTERNAL_HOLD_S = 60.0
 _TAKE_CONTROL_ATTEMPTS = 4
 _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
+_BOOST_RETRY_S = 5.0
+_BOOST_RETRY_MAX_S = 300.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
 _SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
@@ -10390,6 +10392,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         while True:
             try:
                 await asyncio.sleep(self._tdp_guard_delay())
+                await self._keep_cpu_boost_off(time.monotonic())
                 if not self._tdp_backend.supported:
                     await self._probe_tdp_backend()
                     continue
@@ -11667,6 +11670,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._cpu_managed = self._cpu_differs_from_stock(selected) or not result.ok
             self._record_cpu_result(result, trigger)
         return result
+
+    async def _keep_cpu_boost_off(self, now: float) -> None:
+        """SteamOS and the firmware can switch boost back on; Steam has no control for it,
+        so the user did not. Each repeat waits twice as long: never a writing contest."""
+        if (
+            getattr(self, "_cpu_shutdown", False)
+            or not getattr(self._boost, "supported", False)
+            or self._cpu_intent().get("boost", True)
+            or not self._module_enabled("system")
+            or self._monitor_only_power_fans()
+            or self._cpu_mutation_lock.locked()
+            or now < getattr(self, "_boost_check_at", 0.0)
+            or not self._boost.enabled()
+        ):
+            return
+        recent = now - getattr(self, "_boost_restored_at", -math.inf) < 2 * _BOOST_RETRY_MAX_S
+        wait = min(_BOOST_RETRY_MAX_S, self._boost_retry_s * 2) if recent else _BOOST_RETRY_S
+        self._boost_retry_s, self._boost_restored_at, self._boost_check_at = wait, now, now + wait
+        async with self._cpu_mutation_lock:
+            await self._apply_cpu_awaited(trigger="boost_restored")
 
     async def _release_cpu_controls(self, trigger) -> bool:
         self._init()

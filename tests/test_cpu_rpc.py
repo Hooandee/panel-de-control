@@ -536,6 +536,36 @@ def test_set_boost_toggles(tmp_path, monkeypatch):
     assert boost.enabled() is False
 
 
+def test_boost_switched_on_by_the_system_goes_back_off(tmp_path, monkeypatch):
+    boost = _FakeToggle(on=True)
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
+    asyncio.run(p.set_cpu_boost(False))
+    boost.set(True)
+    asyncio.run(p._keep_cpu_boost_off(100.0))
+    assert boost.enabled() is False
+
+
+def test_boost_does_not_fight_a_tool_that_insists(tmp_path, monkeypatch):
+    boost = _FakeToggle(on=True)
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
+    asyncio.run(p.set_cpu_boost(False))
+    restored = 0
+    for tick in range(0, 1800, 2):
+        boost.set(True)
+        asyncio.run(p._keep_cpu_boost_off(100.0 + tick))
+        restored += not boost.enabled()
+    assert 5 <= restored <= 15
+
+
+def test_boost_left_on_by_the_user_is_not_touched(tmp_path, monkeypatch):
+    boost = _FakeToggle(on=True)
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
+    asyncio.run(p.set_cpu_boost(True))
+    boost.set(False)
+    asyncio.run(p._keep_cpu_boost_off(100.0))
+    assert boost.enabled() is False
+
+
 def test_set_active_cores_persists_and_reapplies(tmp_path, monkeypatch):
     cores = _FakeCores(max_cores=8, active=8)
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=_FakeToggle(), cores=cores)
