@@ -7643,6 +7643,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and sample_at == self._auto_last_sample_at
         ):
             return self._auto_status
+        if reading.get("reason") == "fps_stale" and controller.awaiting_sample():
+            return self._auto_status
         if reading.get("reason") == "ok":
             self._auto_last_sample_at = sample_at
         decision = controller.step(
