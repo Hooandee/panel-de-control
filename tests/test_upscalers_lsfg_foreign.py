@@ -1,4 +1,7 @@
+import errno
 import json
+import os
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -68,15 +71,15 @@ def test_going_back_to_an_identical_config_ends_the_backup(reported):
 def test_failed_swap_leaves_both_copies_where_they_were(reported, failing):
     engine, _ = reported
     before = engine.manifest_path.read_bytes()
-    move, calls = lsfg.shutil.move, []
+    move, calls = lsfg.move_entry, []
 
-    def fail(source, target):
+    def fail(source, *args):
         calls.append(source)
         if len(calls) == failing:
             raise OSError('disk error')
-        return move(source, target)
+        return move(source, *args)
 
-    with patch.object(lsfg.shutil, 'move', side_effect=fail), pytest.raises(OSError, match='disk error'):
+    with patch.object(lsfg, 'move_entry', side_effect=fail), pytest.raises(OSError, match='disk error'):
         engine.restore_foreign()
     assert engine.config_path.read_bytes() == NEW
     assert stored(engine) == [OLD]
@@ -126,3 +129,166 @@ def test_report_tells_which_files_clash_and_who_wrote_them(reported):
     assert report['backups'] == [{'items': [CONFIG], 'clashing': [CONFIG]}]
     engine.restore_foreign()
     assert engine.exchange == {'action': 'restore', 'state': 'done', 'returned': [CONFIG], 'set_aside': [CONFIG]}
+
+
+def outside(tmp_path, engine, folder):
+    """Swap one of the folders on the way for a link to a place outside its root."""
+    away = tmp_path / 'outside'
+    folder.rename(away)
+    folder.symlink_to(away)
+    return away
+
+
+def tree(root):
+    return {path.relative_to(root).as_posix(): os.readlink(path) if path.is_symlink() else path.read_bytes()
+            for path in root.rglob('*') if path.is_symlink() or path.is_file()}
+
+
+@pytest.mark.parametrize('action', ['adopt_foreign', 'restore_foreign'])
+@pytest.mark.parametrize('linked', ['.config', '.config/lsfg-vk'])
+def test_a_linked_home_folder_is_never_followed(reported, tmp_path, action, linked):
+    engine, _ = reported
+    away = outside(tmp_path, engine, engine.home / linked)
+    before, manifest, copies = tree(away), engine.manifest_path.read_bytes(), stored(engine)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        getattr(engine, action)()
+    assert (tree(away), engine.manifest_path.read_bytes(), stored(engine)) == (before, manifest, copies)
+    assert engine.exchange['state'] == 'refused'
+
+
+@pytest.mark.parametrize('linked', ['', '.config', '.config/lsfg-vk'])
+@pytest.mark.parametrize('same', [False, True])
+def test_a_linked_backup_folder_is_never_followed(reported, tmp_path, linked, same):
+    engine, _ = reported
+    if same:
+        engine.config_path.write_bytes(OLD)
+    away = outside(tmp_path, engine, engine.manifest_path.parent / 'lsfg-foreign' / linked)
+    before, manifest, current = tree(away), engine.manifest_path.read_bytes(), engine.config_path.read_bytes()
+    with pytest.raises(lsfg.LsfgError):
+        engine.restore_foreign()
+    assert (tree(away), engine.manifest_path.read_bytes(), engine.config_path.read_bytes()) == (before, manifest, current)
+
+
+def test_a_config_that_is_a_link_moves_as_a_link(reported, tmp_path):
+    engine, _ = reported
+    target = tmp_path / 'dotfiles.toml'
+    target.write_bytes(NEW)
+    engine.config_path.unlink()
+    engine.config_path.symlink_to(target)
+    engine.adopt_foreign()
+    assert not os.path.lexists(engine.config_path) and target.read_bytes() == NEW
+    engine.switch_to_foreign()
+    assert os.readlink(engine.config_path) == str(target) and target.read_bytes() == NEW
+
+
+@pytest.mark.parametrize('action', ['adopt_foreign', 'restore_foreign'])
+def test_a_folder_swapped_after_the_check_is_refused_and_undone(reported, tmp_path, action):
+    engine, _ = reported
+    # Two files, so the swap lands with one of them already moved.
+    layer = engine.local / lsfg.LAYER_FILES[0]
+    layer.parent.mkdir(parents=True)
+    layer.write_bytes(b'theirs')
+    data = engine._manifest()
+    if action == 'restore_foreign':
+        copy = Path(data['foreign_backup']['dir']) / '.local' / lsfg.LAYER_FILES[0]
+        copy.parent.mkdir(parents=True)
+        copy.write_bytes(b'older')
+        data['foreign_backup']['items'].insert(0, (Path('.local') / lsfg.LAYER_FILES[0]).as_posix())
+    engine._save(data)
+    manifest, copies, move, moved = engine.manifest_path.read_bytes(), stored(engine), lsfg.move_entry, []
+
+    def swap(*args):
+        move(*args)
+        moved.append(args)
+        if len(moved) == 1:
+            moved.append(outside(tmp_path, engine, engine.config_path.parent))
+
+    with patch.object(lsfg, 'move_entry', side_effect=swap), pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        getattr(engine, action)()
+    assert tree(moved[1]) == {'conf.toml': NEW}
+    assert layer.read_bytes() == b'theirs' and stored(engine) == copies
+    assert engine.manifest_path.read_bytes() == manifest
+    assert engine.exchange['state'] == 'undone'
+
+
+def test_a_folder_swapped_during_the_move_cannot_redirect_it(reported, tmp_path):
+    engine, _ = reported
+    away = tmp_path / 'outside'
+    away.mkdir()
+    (away / 'conf.toml').write_bytes(b'not ours')
+    folder, rename = engine.config_path.parent, os.rename
+
+    def swap(*args, **kwargs):
+        rename(folder, tmp_path / 'was-here')
+        folder.symlink_to(away)
+        return rename(*args, **kwargs)
+
+    with patch.object(lsfg.os, 'rename', side_effect=swap):
+        engine.adopt_foreign()
+    assert tree(away) == {'conf.toml': b'not ours'}
+    assert stored(engine) == sorted([OLD, NEW])
+
+
+def test_a_file_written_during_the_return_is_not_replaced(reported):
+    engine, _ = reported
+    engine.config_path.unlink()
+    link = os.link
+
+    def appear(*args, **kwargs):
+        engine.config_path.write_bytes(NEW)
+        return link(*args, **kwargs)
+
+    with patch.object(lsfg.os, 'link', side_effect=appear), pytest.raises(OSError):
+        engine.restore_foreign()
+    assert engine.config_path.read_bytes() == NEW and stored(engine) == [OLD]
+
+
+def test_undo_that_fails_keeps_both_places_on_record(reported):
+    engine, _ = reported
+    move, calls = lsfg.move_entry, []
+
+    def fail(*args):
+        calls.append(args)
+        if len(calls) > 1:
+            raise OSError('disk error')
+        return move(*args)
+
+    with patch.object(lsfg, 'move_entry', side_effect=fail), pytest.raises(lsfg.LsfgError, match='lsfg_restore_failed'):
+        engine.restore_foreign()
+    assert engine.exchange['state'] == 'incomplete'
+    assert stored(engine) == sorted([OLD, NEW])
+    engine.restore_foreign()
+    engine.restore_foreign()
+    assert engine.config_path.read_bytes() == NEW and stored(engine) == [OLD]
+
+
+@pytest.mark.parametrize('record', [
+    {'dir': '{outside}', 'items': [CONFIG]},
+    {'dir': '{state}/lsfg-foreign/../../outside', 'items': [CONFIG]},
+    {'dir': '{state}/lsfg-foreign', 'items': ['../../outside/' + CONFIG, '{outside}/' + CONFIG]},
+])
+def test_manifest_paths_cannot_leave_their_folders(reported, tmp_path, record):
+    engine, _ = reported
+    away = tmp_path / 'outside' / CONFIG
+    away.parent.mkdir(parents=True)
+    away.write_bytes(b'not ours')
+    def fill(text):
+        return text.format(outside=tmp_path / 'outside', state=engine.manifest_path.parent)
+
+    data = engine._manifest()
+    data['foreign_backup'] = {'dir': fill(record['dir']), 'items': [fill(item) for item in record['items']]}
+    engine._save(data)
+    engine.restore_foreign()
+    assert away.read_bytes() == b'not ours'
+    assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]
+
+
+def test_a_copy_moves_between_disks_whole_or_not_at_all(reported):
+    engine, _ = reported
+    crossing = OSError(errno.EXDEV, 'cross-device')
+    with patch.object(lsfg.os, 'rename', side_effect=crossing), patch.object(lsfg.os, 'link', side_effect=crossing):
+        engine.restore_foreign()
+        assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]
+        with patch.object(shutil, 'copyfileobj', side_effect=OSError('disk full')), pytest.raises(OSError, match='disk full'):
+            engine.restore_foreign()
+    assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]

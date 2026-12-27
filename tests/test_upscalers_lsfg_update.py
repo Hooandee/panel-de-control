@@ -212,14 +212,14 @@ def test_failed_foreign_adoption_restores_originals_and_allows_retry(installed):
     engine._save({'files': {}, 'profiles': {}})
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
     before = snapshot(engine)
-    move = lsfg.shutil.move
+    move = lsfg.move_entry
 
-    def fail_second(source, target):
-        if source == str(engine.local / lsfg.LAYER_FILES[1]):
+    def fail_second(source, *args):
+        if source == engine.local / lsfg.LAYER_FILES[1]:
             raise OSError('disk error')
-        return move(source, target)
+        return move(source, *args)
 
-    with patch.object(lsfg.shutil, 'move', side_effect=fail_second), pytest.raises(OSError):
+    with patch.object(lsfg, 'move_entry', side_effect=fail_second), pytest.raises(OSError):
         engine.adopt_foreign()
     assert snapshot(engine) == before
     assert engine.adopt_foreign()['foreign_backup']

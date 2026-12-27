@@ -16,7 +16,6 @@ import os
 import re
 import tempfile
 import threading
-import shutil
 import shlex
 import stat
 import struct
@@ -27,6 +26,7 @@ import device_tree
 from . import games, ownership
 from .assets import sha256
 from .lsfg_logs import RuntimeLog
+from .safe_move import UnsafePath, check_move, exists, move_entry, prune, remove, same_file
 
 LOSSLESS_APPID = "993090"
 DLL_NAME = "lsfg-vk.dll"
@@ -557,16 +557,15 @@ class Lsfg:
         return {path.relative_to(self.home).as_posix(): path for path in (*paths, self.config_path)}
 
     def _backups(self, data: dict) -> list[dict]:
-        """The copies set aside that are still on disk, the one to go back to first. Folders the manifest lost come last."""
+        """The copies set aside that are still on disk, the one to go back to first. Folders the manifest lost come last.
+
+        The manifest only gives the order: the folders are always Panel's own next to it, and the items the tracked files."""
+        root = self.manifest_path.parent
         record = data.get("foreign_backup") or {}
-        records = [record, *record.get("older", [])] if record else []
-        known = {row["dir"] for row in records}
-        tracked = self._tracked()
-        for path in sorted(self.manifest_path.parent.glob(BACKUP_DIR + "*")):
-            if str(path) not in known:
-                records.append({"dir": str(path), "items": list(tracked)})
-        stored = [{"dir": row["dir"], "items": [item for item in row.get("items", []) if os.path.lexists(Path(row["dir"]) / item)]}
-                  for row in records]
+        names = [Path(str(row.get("dir"))).name for row in ([record, *record.get("older", [])] if record else [])]
+        names += sorted(path.name for path in root.glob(BACKUP_DIR + "*"))
+        stored = [{"dir": str(root / name), "items": [item for item in self._tracked() if exists(root / name / item, root)]}
+                  for name in dict.fromkeys(names) if re.fullmatch(re.escape(BACKUP_DIR) + r"(-\d+)?", name)]
         return [row for row in stored if row["items"]]
 
     @staticmethod
@@ -585,55 +584,44 @@ class Lsfg:
                 return path
             index += 1
 
-    def _move(self, moves: list[tuple[Path, Path]]) -> None:
-        """All the moves or none. A file is never written over."""
+    def _ends(self, source: Path, target: Path) -> tuple[Path, Path, Path, Path]:
+        state = self.manifest_path.parent
+        return (source, state if state in source.parents else self.home, target, state if state in target.parents else self.home)
+
+    def _move(self, source: Path, target: Path) -> None:
+        source, source_root, target, target_root = self._ends(source, target)
+        try:
+            move_entry(source, source_root, target, target_root, target_root == self.home)
+        except UnsafePath:
+            raise LsfgError("lsfg_conflict") from None
+
+    def _exchange(self, action: str, data: dict, pending: dict, moves: list[tuple[Path, Path]], **items) -> None:
+        """All the moves or none, with the manifest to match."""
+        self.exchange = {"action": action, "state": "refused", **items}
+        try:
+            for move in moves:
+                check_move(*self._ends(*move))
+        except UnsafePath:
+            raise LsfgError("lsfg_conflict") from None
+        self.exchange["state"] = "started"
+        # Both places are on record before the first move, so an interrupted one loses track of nothing.
+        self._save(pending)
         done = []
         try:
             for source, target in moves:
-                if os.path.lexists(target):
-                    raise FileExistsError(target.name)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    shutil.move(str(source), str(target))
-                except OSError:
-                    if os.path.lexists(source) and target.is_file():
-                        target.unlink()  # half a copy between two disks
-                    raise
+                self._move(source, target)
                 done.append((source, target))
-                if self.home in target.parents and self.manifest_path.parent not in target.parents:
-                    self._own(target)
-        except OSError as error:
+        except (OSError, LsfgError) as error:
             try:
                 for source, target in reversed(done):
-                    if os.path.lexists(source):
-                        raise FileExistsError(source.name)
-                    shutil.move(str(target), str(source))
-            except OSError:
+                    self._move(target, source)
+            except (OSError, LsfgError):
+                self.exchange["state"] = "incomplete"
                 raise LsfgError("lsfg_restore_failed") from error
-            raise
-
-    def _exchange(self, action: str, data: dict, pending: dict, moves: list[tuple[Path, Path]], **items) -> None:
-        self.exchange = {"action": action, "state": "started", **items}
-        # Both places are on record before the first move, so an interrupted one loses track of nothing.
-        self._save(pending)
-        try:
-            self._move(moves)
-        except OSError:
             self.exchange["state"] = "undone"
             self._save(data)
             raise
-        except LsfgError:
-            self.exchange["state"] = "incomplete"
-            raise
         self.exchange["state"] = "done"
-
-    @staticmethod
-    def _prune(directory: Path) -> None:
-        for current, _, _ in os.walk(directory, topdown=False):
-            try:
-                os.rmdir(current)
-            except OSError:
-                pass
 
     def adopt_foreign(self) -> dict:
         """Set another tool's layer and config aside, restorable, so Panel's own can go in."""
@@ -686,7 +674,8 @@ class Lsfg:
                 raise LsfgError("lsfg_installed")
             record, *older = backups
             backup = Path(record["dir"])
-            same = [item for item in record["items"] if _same_file(backup / item, self.home / item)]
+            root = self.manifest_path.parent
+            same = [item for item in record["items"] if same_file(backup / item, root, self.home / item, self.home)]
             returned = [item for item in record["items"] if item not in same]
             clashing = [item for item in returned if os.path.lexists(self.home / item)]
             aside = self._new_backup_dir()
@@ -695,9 +684,12 @@ class Lsfg:
                            [(self.home / item, aside / item) for item in clashing]
                            + [(backup / item, self.home / item) for item in returned],
                            returned=record["items"], set_aside=clashing)
-            for item in same:
-                (backup / item).unlink()
-            self._prune(backup)
+            try:
+                for item in same:
+                    remove(backup / item, root)
+            except UnsafePath:
+                raise LsfgError("lsfg_conflict") from None
+            prune(backup, root)
             self._save(self._with_backups(data, [*older, *replaced]))
             return self.status()
 
@@ -859,12 +851,6 @@ class Lsfg:
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
         self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(errors="replace"))
-
-
-def _same_file(first: Path, second: Path) -> bool:
-    if any(path.is_symlink() or not path.is_file() for path in (first, second)):
-        return False
-    return sha256(first) == sha256(second)
 
 
 def profile_name(appid: str) -> str:
