@@ -82,6 +82,7 @@ class FirmwareAttrBackend(TDPBackend):
         is_generic=False,
         rail_floors=None,
         menu_rail_floors=None,
+        restore_floors_on_refusal=False,
         ignored_live_maxes=None,
         cap_boost_to_active=False,
         readback_settle_delays=None,
@@ -120,6 +121,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._optional_rails = frozenset(optional_rails or ())
         self._rail_floors = _normalise_rail_floors(rail_floors)
         self.menu_rail_floors = _normalise_rail_floors(menu_rail_floors)
+        self._restore_floors_on_refusal = bool(restore_floors_on_refusal)
         self._ignored_live_maxes = _normalise_rail_values(ignored_live_maxes)
         self.probe_live_max_on_ac = bool(probe_live_max_on_ac)
         self._rearm_custom_on_unapplied_writes = bool(rearm_custom_on_unapplied_writes)
@@ -1162,6 +1164,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._runtime_lock_payload = lock_payload
 
         failed = []
+        refused_rails = set()
         live_max_rejected = False
         if self._pp_dir:
             profile_path = os.path.join(self._pp_dir, "profile")
@@ -1181,6 +1184,7 @@ class FirmwareAttrBackend(TDPBackend):
                         surface, rail, targets[rail], ac,
                     )
                     failed.append(self._failed_write_label(surface, rail))
+                    refused_rails = {rail}
                     break
 
         observation = self.observe()
@@ -1238,6 +1242,13 @@ class FirmwareAttrBackend(TDPBackend):
         applied_w = applied.applied_w if applied else None
         problems = failed + mismatches + ([rearm_detail] if rearm_detail else [])
         if problems:
+            if not failed:
+                refused_rails = {
+                    rail
+                    for rail, reading in observation.surfaces.get(self.name, {}).items()
+                    if reading.applied_w is not None and reading.applied_w != targets.get(rail)
+                }
+            self._restore_refused_floors(refused_rails, targets)
             rollback_ok, rollback_problems = self._rollback_transaction(
                 surfaces,
                 snapshot,
@@ -1335,6 +1346,14 @@ class FirmwareAttrBackend(TDPBackend):
             True,
             "",
         )
+
+    def _restore_refused_floors(self, refused_rails, targets):
+        """The firmware did not take a low boost rail: the retry goes back to the floors,
+        so PL1 still applies."""
+        if self._restore_floors_on_refusal and any(
+            targets[rail] < self.menu_rail_floors.get(rail, 0) for rail in refused_rails
+        ):
+            self._rail_floors, self.menu_rail_floors = self.menu_rail_floors, {}
 
     def set_tdp(self, watts, ac):
         # Single-value entry: write all rails flat (SPPT = FPPT = PL1). Boost headroom

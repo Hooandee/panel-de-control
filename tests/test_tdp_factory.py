@@ -942,6 +942,76 @@ def test_unverified_83n6_bios_keeps_the_boost_rail_floors_everywhere(tmp_path):
     assert backend.menu_rail_floors == {}
 
 
+_BOOST_RAILS = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+
+
+def _go_s_83n6_s0cn26ww(root):
+    """#1931 (PL1 5 W in a game, 15 W drawn): rails and ranges as the report read them."""
+    _mk_fw(root, "lenovo-wmi-other-0")
+    base = os.path.join(root, "sys/class/firmware-attributes/lenovo-wmi-other-0/attributes")
+    for attr, current, maximum in zip(_BOOST_RAILS, (5, 15, 20), (33, 33, 35)):
+        for leaf, value in (("current_value", current), ("max_value", maximum)):
+            with open(os.path.join(base, attr, leaf), "w") as handle:
+                handle.write(str(value))
+    _mk_dmi(root, "LENOVO", "83N6")
+    _mk_bios(root, "S0CN26WW")
+
+    def rails():
+        out = []
+        for attr in _BOOST_RAILS:
+            with open(os.path.join(base, attr, "current_value")) as handle:
+                out.append(int(handle.read()))
+        return tuple(out)
+
+    backend = select_backend(_p("legion_go_s"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    return backend, rails
+
+
+def test_s0cn26ww_applies_the_low_boost_rails_the_user_picked(tmp_path):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+
+    result = backend.set_levels(5, 5, 5, ac=False)
+
+    assert result.ok is True
+    assert rails() == (5, 5, 5)
+    assert backend.menu_rail_floors == {"pl2": 15, "pl3": 20}
+
+
+@pytest.mark.parametrize("accepts_write", [True, False], ids=["ignored", "rejected"])
+def test_s0cn26ww_goes_back_to_the_floors_when_the_firmware_refuses(
+    tmp_path, monkeypatch, accepts_write,
+):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    backend._readback_settle_delays = ()
+    original_write = backend._write
+
+    def refuse_low_boost(path, value):
+        if "ppt_pl2_sppt" in path and str(value).isdigit() and int(value) < 15:
+            return accepts_write
+        return original_write(path, value)
+
+    monkeypatch.setattr(backend, "_write", refuse_low_boost)
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    retry = backend.set_levels(7, 7, 7, ac=False)
+
+    assert retry.ok is True
+    assert rails() == (7, 15, 20)
+    assert backend.level_limits()["pl2"]["min"] == 15
+
+
+def test_s0cn26ww_keeps_low_boost_after_an_unrelated_write_failure(tmp_path, monkeypatch):
+    backend, _rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    original_write = backend._write
+    monkeypatch.setattr(
+        backend, "_write",
+        lambda path, value: "ppt_pl1_spl" not in path and original_write(path, value),
+    )
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    assert backend.menu_rail_floors == {"pl2": 15, "pl3": 20}
+
+
 def test_83n6_without_a_readable_bios_keeps_the_boost_rail_floors(tmp_path):
     root = str(tmp_path)
     _mk_fw(root, "lenovo-wmi-other-0")
