@@ -122,10 +122,14 @@ class ProfileStore(ScopedProfileStore):
                 self._power_borrowed = borrowed
                 self._save()
 
-    def _choose_power(self, scope):
-        if scope == "global":
-            with self._lock:
-                self._seed_pending = self._power_borrowed = False
+    def _choose_power(self, scope, *, watts=False):
+        if scope != "global":
+            return
+        with self._lock:
+            if self._seed_pending and watts:
+                # The mirrored boost was the firmware's: chosen watts are what it draws.
+                self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
+            self._seed_pending = self._power_borrowed = False
 
     def _save(self):
         with self._lock:
@@ -377,7 +381,7 @@ class ProfileStore(ScopedProfileStore):
         For a game scope that has no profile yet, creates a fresh estable profile
         rather than copying global — the caller controls the mode separately.
         """
-        self._choose_power(scope)
+        self._choose_power(scope, watts=True)
         if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
             self._data["games"][str(appid)] = self._fresh_game(pl1)
         else:
@@ -427,7 +431,7 @@ class ProfileStore(ScopedProfileStore):
         mode model here rather than leaking mode names into the RPC layer; margins coerced
         so a malformed payload can't raise. Mirrors set_pl1's fresh-estable seed for a game
         with no profile yet."""
-        self._choose_power(scope)
+        self._choose_power(scope, watts=True)
         if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
             prof = self._data["games"][str(appid)] = self._fresh_game(int(pl1))
         else:

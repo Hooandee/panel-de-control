@@ -552,3 +552,11 @@ def test_user_change_cancels_pending_seed(tmp_path):
     assert _store(tmp_path).seed_pending is False
     s.mirror_machine_power(30, 30, 30)
     assert s.effective(None)["pl1"] == 10
+
+
+def test_the_first_watts_chosen_are_flat_whatever_boost_the_machine_ran(tmp_path):
+    s = _store(tmp_path)
+    s.mirror_machine_power(30, 43, 53)
+    s.set_pl1("global", 18)
+    eff = s.effective(None)
+    assert (eff["pl1"], eff["pl2"], eff["pl3"], eff["mode"]) == (18, 18, 18, "estable")
