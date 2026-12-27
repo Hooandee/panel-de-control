@@ -78,6 +78,22 @@ def exists(path: Path, root: Path) -> bool:
         return False
 
 
+def files_under(folder: Path, root: Path) -> list[Path] | None:
+    """Files and links inside `folder`, relative to it, without following any link. None if it isn't a folder."""
+    with _parent(folder, root) as (fd, name):
+        if not stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+            return None
+        top = _open_folder(name, fd)
+        try:
+            found = []
+            for current, folders, names, here in os.fwalk(".", follow_symlinks=False, dir_fd=top):
+                links = [child for child in folders if stat.S_ISLNK(os.stat(child, dir_fd=here, follow_symlinks=False).st_mode)]
+                found += [Path(current) / child for child in (*names, *links)]
+            return found
+        finally:
+            os.close(top)
+
+
 def check_move(source: Path, source_root: Path, target: Path, target_root: Path) -> None:
     """Raise what `move_entry` would for the folders on both sides, touching nothing."""
     with _parent(source, source_root) as (fd, name):

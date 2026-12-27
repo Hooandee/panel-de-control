@@ -3834,16 +3834,19 @@ class UpscalerService:
             if mod is None:
                 raise UpscalerError("external_missing")
             entry, state_dir = self._game_state(appid), self.state_path.parent
-            backup = state_dir / "external-mods" / str(appid) / f"{mod_id}-{time.time_ns()}"
-            record = {"id": mod_id, "dir": str(backup), "target": target.relative_to(installed.root).as_posix(), "at": time.time()}
-            backup.mkdir(parents=True)
+            name = f"{mod_id}-{time.time_ns()}"
+            try:
+                backup = external_mods.copy_folder(state_dir, appid, name)
+            except external_mods.ModsError:
+                raise UpscalerError("external_failed") from None
+            record = {"id": mod_id, "copy": name, "items": mod["items"], "target": target.relative_to(installed.root).as_posix(), "at": time.time()}
             # Recorded before anything moves, so an interrupted removal can still be undone.
             entry.setdefault("external_backups", []).append(record)
             self._save()
             try:
                 external_mods.set_aside(target, installed.root, backup, state_dir, mod["items"])
             except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
-                if not backup.exists():
+                if not external_mods.safe_move.exists(backup, state_dir):
                     entry["external_backups"].remove(record)
                     self._save()
                 raise UpscalerError("external_failed") from None
@@ -3860,8 +3863,10 @@ class UpscalerService:
                 raise UpscalerError("external_missing")
             record = records[-1]
             try:
-                kept = external_mods.put_back(Path(record["dir"]), self.state_path.parent, installed.root / record["target"], installed.root)
-            except (OSError, external_mods.safe_move.UnsafePath):
+                state_dir = self.state_path.parent
+                backup = external_mods.copy_folder(state_dir, appid, record.get("copy"))
+                kept = external_mods.put_back(backup, state_dir, installed.root / record["target"], installed.root, record["items"])
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
                 raise UpscalerError("external_failed") from None
             if kept:
                 # Something new sits where those files were: their copy stays.

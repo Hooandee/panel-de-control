@@ -6,9 +6,7 @@ injected is listed by its file name and never touched.
 
 import contextlib
 import json
-import os
 import re
-import shutil
 from pathlib import Path
 
 from . import games, pe, safe_move
@@ -21,6 +19,8 @@ _PLUGINS = (".asi", ".addon", ".addon32", ".addon64")
 _LUMA_MARKERS = re.compile(rb'Luma for "|Luma mod')
 _MAX_ADDON = 64 * 1024 * 1024
 _MAX_UNKNOWN = 6
+COPIES = "external-mods"
+_COPY_NAME = re.compile(r"[a-z]+-[0-9]+")
 
 
 class ModsError(Exception):
@@ -122,44 +122,57 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
     return mods
 
 
-def _files(folder: Path) -> list[Path]:
-    return [Path(current) / name for current, folders, names in os.walk(folder)
-            for name in (*names, *(child for child in folders if (Path(current) / child).is_symlink()))]
+def copy_folder(state_dir: Path, appid: str, name) -> Path:
+    """Where a removed mod waits, built only from parts checked here: the state file is not trusted with a path."""
+    if not re.fullmatch(r"[0-9A-Za-z_-]+", str(appid)) or not isinstance(name, str) or not _COPY_NAME.fullmatch(name):
+        raise ModsError("unsafe_copy")
+    return state_dir / COPIES / str(appid) / name
+
+
+def _check_copy(backup: Path, state_dir: Path) -> None:
+    copies = state_dir / COPIES
+    if ".." in backup.parts or copies not in backup.parents:
+        raise ModsError("unsafe_copy")
+    if any(path.is_symlink() for path in (backup, *backup.parents) if path == copies or copies in path.parents):
+        raise ModsError("unsafe_copy")
 
 
 def move(source: Path, source_root: Path, destination: Path, destination_root: Path, items: list[str]) -> list[str]:
     """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back."""
     kept = []
     for item in items:
-        base = source / item
-        for path in (_files(base) if base.is_dir() and not base.is_symlink() else [base]):
-            relative = path.relative_to(source)
+        if item in ("", ".", "..") or Path(item).name != item:
+            raise ModsError("unsafe_item")
+        files = safe_move.files_under(source / item, source_root)
+        for relative in ([Path(item)] if files is None else [Path(item) / name for name in files]):
             try:
-                safe_move.move_entry(path, source_root, destination / relative, destination_root, shared_target=True)
+                safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
             except FileExistsError:
                 kept.append(relative.as_posix())
-        if base.is_dir() and not base.is_symlink():
-            safe_move.prune(base, source_root)
+        if files is not None:
+            safe_move.prune(source / item, source_root)
     return kept
 
 
-def set_aside(target: Path, root: Path, backup: Path, backup_root: Path, items: list[str]) -> None:
+def set_aside(target: Path, root: Path, backup: Path, state_dir: Path, items: list[str]) -> None:
     """Move a mod out of the game, all of it or none."""
+    _check_copy(backup, state_dir)
     try:
-        if move(target, root, backup, backup_root, items):
+        if move(target, root, backup, state_dir, items):
             raise ModsError("busy")
     except (OSError, safe_move.UnsafePath, ModsError):
-        with contextlib.suppress(OSError, safe_move.UnsafePath):
-            put_back(backup, backup_root, target, root)
+        with contextlib.suppress(OSError, safe_move.UnsafePath, ModsError):
+            put_back(backup, state_dir, target, root, items)
         raise
 
 
-def put_back(backup: Path, backup_root: Path, target: Path, root: Path) -> list[str]:
-    try:
-        items = sorted(entry.name for entry in backup.iterdir())
-    except FileNotFoundError:
-        return []
-    kept = move(backup, backup_root, target, root, items)
+def put_back(backup: Path, state_dir: Path, target: Path, root: Path, items: list[str]) -> list[str]:
+    """Return what was set aside. A file that isn't part of it stays in the copy."""
+    _check_copy(backup, state_dir)
+    present = [item for item in items if safe_move.exists(backup / item, state_dir)]
+    if not present:
+        raise ModsError("copy_missing")
+    kept = move(backup, state_dir, target, root, present)
     if not kept:
-        shutil.rmtree(backup, ignore_errors=True)
+        safe_move.prune(backup, state_dir)
     return kept
