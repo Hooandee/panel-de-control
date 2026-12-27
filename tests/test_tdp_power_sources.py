@@ -7,6 +7,7 @@ import pytest
 
 from device_profiles import DEVICE_TABLE
 from tdp.firmware_attr import FirmwareAttrBackend
+from tdp.msi_claw_a8 import MsiClawA8FirmwareBackend
 from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
 from tdp.types import TdpLimits, TdpResult
 from test_tdp_firmware_attr import _mk_attr
@@ -42,7 +43,7 @@ def ally(make_plugin, tmp_path, monkeypatch):  # noqa: F811
             monkeypatch.setattr("time.monotonic", lambda now=clock["now"]: now)
             plugin._tdp_guard_tick(clock["now"])
 
-    def charger(connected):
+    def charger(connected, ticks=3):
         kept[clock["charger"]] = rails()
         clock["charger"] = connected
         monkeypatch.setattr("main.read_on_ac", lambda root="/": connected)
@@ -50,7 +51,7 @@ def ally(make_plugin, tmp_path, monkeypatch):  # noqa: F811
             with open(os.path.join(os.path.dirname(backend._attr(attribute)), "max_value"), "w") as node:
                 node.write(str(top))
         write(kept[connected])
-        tick()
+        tick(ticks)
 
     def play(watts):
         plugin._current_appid = "1" if watts else None
@@ -149,11 +150,62 @@ def test_the_source_can_change_while_panel_is_stopped(ally):
     asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
     ally.tick()
     ally.plugin._power_left = None
-    ally.charger(True)
+    ally.charger(True, ticks=0)
     asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
     asyncio.run(ally.plugin.set_tdp_control_enabled(False))
     ally.tick()
     assert ally.rails() == TOPS[True]
+    ally.charger(False)
+    assert ally.rails() == TOPS[False]
+
+
+def test_the_control_can_go_off_right_after_unplugging(ally):
+    ally.charger(False)
+    ally.write((15, 20, 25))
+    ally.charger(True)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    ally.charger(False, ticks=0)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    assert ally.rails() == (15, 20, 25)
+
+
+def test_a_limit_the_firmware_keeps_refusing_is_not_hammered(ally, monkeypatch):
+    ally.play(10)
+    write, writes = ally.backend._write, []
+
+    def refuse_the_peak(path, value):
+        if "ppt_" in path:
+            writes.append(value)
+        return False if path == ally.backend._attr(ATTRIBUTES[2]) and int(value) > 45 else write(path, value)
+
+    monkeypatch.setattr(ally.backend, "_write", refuse_the_peak)
+    ally.play(None)
+    writes.clear()
+    ally.tick(90)
+    assert len(writes) < 60
+
+
+def test_a_machine_that_boots_without_limits_keeps_its_control(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    board = tmp_path / "root/sys/class/dmi/id/board_name"
+    board.parent.mkdir(parents=True)
+    board.write_text("MS-1T8K\n")
+    for attribute, top in zip(ATTRIBUTES, (35, 37, 55)):
+        _mk_attr(str(tmp_path / "root"), "msi-wmi-platform", attribute, 0, 8, top)
+    plugin, _backend = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, on_ac=True)
+    backend = plugin._tdp_backend = MsiClawA8FirmwareBackend(
+        TdpLimits(8, 17, 30, 35), root=str(tmp_path / "root"),
+        safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+    )
+    plugin._seed_tdp_from_hardware()
+    for appid, watts in (("1", 10), (None, None), ("2", 12)):
+        plugin._current_appid = appid
+        if watts:
+            plugin._tdp_profiles.set_pl1("game", watts, appid=appid)
+        assert asyncio.run(plugin._apply_tdp_now("lifecycle")).ok
+        plugin._tdp_guard_tick(1000.0)
+        assert backend.supported
+    assert backend.read_applied() == 12
 
 
 def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_path, monkeypatch):  # noqa: F811

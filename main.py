@@ -4707,6 +4707,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if store.found_note("done") is not None:
             self._finish_power_back()
             return True
+        self._note_own_power()
         found = self._power_owed(), store.found_firmware_profile()
         if store.found_note("refused_at") not in (None, self._power_in_use()):
             found = None, None  # refused before, and someone has chosen another power since
@@ -4754,10 +4755,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store, before = self._tdp_profiles, self._power_left
         if not store.power_borrowed:
             return
-        self._power_left = _power_source(), self._power_reading(observation)
-        store.note_found_power(source=self._power_left[0])
-        if before and before[0] != self._power_left[0]:
-            store.note_found_power(left={**(store.found_note("left") or {}), before[0]: before[1]})
+        source = _power_source()
+        self._power_left = source, self._power_reading(observation)
+        left, last = store.found_note("left") or {}, store.found_note("source") or source
+        if before and before[0] != source:
+            store.note_found_power(left={**left, before[0]: before[1]})
+        elif not before and last != source and getattr(self._tdp_backend, "power_per_source", False):
+            store.note_found_power(left={last: None, **left})  # Panel's too, from a run that never got to stop
+        store.note_found_power(source=source)
 
     def _note_own_power(self) -> None:
         """What the firmware brings by itself with the other power source is the machine's own there."""
@@ -4772,7 +4777,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         observation = self._observe_tdp_sync()
         reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
-        if rails and reading != before[1] and reading not in (store.found_note("left") or {}).values():
+        left = store.found_note("left") or {}
+        if rails and reading not in (before[1], *left.values()) and left.get(source, reading) is not None:
             store.note_found_power(own={**(store.found_note("own") or {}), source: list(rails)})
 
     def _power_owed(self) -> tuple | None:
@@ -4811,7 +4817,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 store.note_found_power(rails=list(rails), firmware_profile=reading[0], own=None, left={**left, source: reading})
             return
         found = self._power_owed()
-        if rails != found and reading in left.values():
+        panels = reading in left.values() or left.get(source, reading) is None
+        if not panels and not self._machine_power_trusted():
+            return
+        if rails != found and panels:
             limits = observation.surfaces.get(self._tdp_backend.name, {})
             if source == "charger" and any(
                 limits[rail].max_w is not None and limits[rail].max_w < watts
@@ -8889,13 +8898,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _settle_machine_power(self, applied, on_ac) -> None:
         if (
-            applied
-            and self._tdp_profiles.power_borrowed
-            and time.monotonic() >= self._steam_release_until
-            and self._tdp_mirrors_machine()
-            and not self._low_battery_sidecar_active()
-            and not self._low_battery_hold_decision(on_ac).active
-            and self._release_tdp_hardware() is True
+            not applied
+            or not self._tdp_profiles.power_borrowed
+            or time.monotonic() < max(self._steam_release_until, self._power_back_retry_at)
+            or not self._tdp_mirrors_machine()
+            or not self._tdp_backend.can_give_back()
+            or self._low_battery_sidecar_active()
+            or self._low_battery_hold_decision(on_ac).active
+        ):
+            return
+        if (
+            self._release_tdp_hardware() is True
             and self._write_power_back(
                 # A power never read is only a guess of Panel's: the backend has put back what it saw.
                 self._power_owed() if self._tdp_profiles.power_known else None,
@@ -8904,6 +8917,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._tdp_backend.disown()
         ):
             self._power_given_back()
+        else:
+            self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
 
     def _monitor_only_power_fans(self) -> bool:
         return getattr(getattr(self, "_device", None), "monitor_only_power_fans", False) is True
