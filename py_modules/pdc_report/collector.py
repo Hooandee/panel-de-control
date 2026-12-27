@@ -266,8 +266,8 @@ _CROMO_STATE = re.compile(
     r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
 )
 _CROMO_CHOICE = re.compile(
-    r"\[(?P<theme>Cromo)\] (?P<event>settings-choice) "
-    r'(?P<rest>state=(?:applied|moved|lost))(?=\s|"|$)'
+    r"\[(?P<theme>Cromo)\] (?P<event>settings-choice|collection-menu) "
+    r'(?P<rest>state=(?:applied|moved|lost)|result=(?:opened|unavailable|removed|failed))(?=\s|"|$)'
 )
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "

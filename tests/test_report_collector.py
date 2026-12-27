@@ -1839,13 +1839,16 @@ def test_cromo_records_the_startup_movie_and_failed_panel_glyphs(tmp_path):
         "[Cromo] panel-glyph result=failed section=/home/deck/private\n"
         "[Cromo] settings-choice state=moved\n"
         "[Cromo] settings-choice state=applied movie=private\n"
-        "[Cromo] settings-choice state=private\n", encoding="utf-8")
+        "[Cromo] settings-choice state=private\n"
+        "[Cromo] collection-menu result=removed name=private\n"
+        "[Cromo] collection-menu result=private\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
     assert [(line.get("steam_time"), line["event"], line["detail"]) for line in lines] == [
         ("2026-12-21 22:12:02", "startup-movie", "state=active"),
         (None, "panel-glyph", "result=failed section=power"),
         (None, "settings-choice", "state=moved"),
         (None, "settings-choice", "state=applied"),
+        (None, "collection-menu", "result=removed"),
     ]
 
 
