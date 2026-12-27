@@ -39,7 +39,8 @@ function arcPath(startDeg: number, endDeg: number, r = R): string {
 }
 
 interface PowerArcProps {
-  watts: number;
+  // Null when nobody can tell the power in use.
+  watts: number | null;
   limits: TdpLimits;
   onAc: boolean;
   actualWatts?: number | null;
@@ -90,7 +91,8 @@ export const PowerArc: FC<PowerArcProps> = ({
 
   // Auto owns the dial presentation: firmware rails and readback remain diagnostics,
   // while the player sees the single TDP value maintained by the controller.
-  const targetWatts = auto ? (setpoint ?? watts) : watts;
+  const unknown = watts === null && setpoint === null;
+  const targetWatts = (auto ? setpoint : null) ?? watts ?? limits.min;
   const heroWatts = auto ? targetWatts : (appliedWatts ?? targetWatts);
   const targetOnly = !auto && appliedWatts === null && (
     baseMarkerWatts !== null || slowMarkerWatts !== null || fastMarkerWatts !== null
@@ -126,11 +128,11 @@ export const PowerArc: FC<PowerArcProps> = ({
 
   // HW boost: watts drawn above the applied PL1 via SPPT/FPPT. Null when no draw
   // sensor; shown only when it's a real extra.
-  const boost = auto ? null : boostWatts(heroWatts, measuredWatts);
+  const boost = auto || unknown ? null : boostWatts(heroWatts, measuredWatts);
   const hasBoost = boost !== null && boost > 0;
   // Where the boost segment ends on the arc (null → nothing to draw). The clamp to
   // the ceiling and the same-rounded-gate-as-boostWatts live in the pure helper.
-  const boostEnd = auto
+  const boostEnd = auto || unknown
     ? null
     : boostEndFraction(heroWatts, measuredWatts, limits.min, scaleMax);
 
@@ -264,7 +266,7 @@ export const PowerArc: FC<PowerArcProps> = ({
             style={{ filter: `drop-shadow(0 0 7px ${theme.color.boost})` }}
           />
         )}
-        {!auto && (
+        {!auto && !unknown && (
           <line
             x1={tx1}
             y1={ty1}
@@ -325,9 +327,9 @@ export const PowerArc: FC<PowerArcProps> = ({
           <div style={{ fontSize: "var(--pdc-power-caption, 10px)", fontWeight: 700, letterSpacing: "0.14em", color: auto ? theme.color.accent : color }}>
             {heroLabel}
           </div>
-        ) : !auto && <div style={{ lineHeight: 0 }}><ZoneIcon size={26} color={extra === null ? color : extraColor} /></div>}
+        ) : !auto && !unknown && <div style={{ lineHeight: 0 }}><ZoneIcon size={26} color={extra === null ? color : extraColor} /></div>}
         <div style={{ fontSize: "var(--pdc-power-value, 32px)", fontWeight: 700, color: theme.color.textPrimary, lineHeight: 1.15 }}>
-          {Math.round(heroWatts)}
+          {unknown ? "—" : Math.round(heroWatts)}
           <span style={{ fontSize: "var(--pdc-power-unit, 16px)", color: theme.color.textMuted }}>{levels ? `/${limits.max}` : " W"}</span>
         </div>
         {extra !== null && targetDiverged && (
@@ -374,7 +376,7 @@ export const PowerArc: FC<PowerArcProps> = ({
           }}>
             {t("tdp.arc.auto")}
           </div>
-        ) : (
+        ) : !unknown && (
           <div style={{ fontSize: "var(--pdc-power-caption, 10px)", letterSpacing: "0.14em", textTransform: "uppercase", color: extra === null ? color : extraColor, marginTop: overclocked ? 3 : undefined }}>
             {extra === null ? t(`tdp.zone.${zone.key}`) : t("tdp.extra.label")}
           </div>

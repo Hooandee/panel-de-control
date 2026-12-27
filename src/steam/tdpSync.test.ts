@@ -338,6 +338,31 @@ describe("Steam's TDP slider and Panel's", () => {
     });
   });
 
+  it("waits for a limit Steam offers later", async () => {
+    stop();
+    steam = { [VALUE]: 40, [ENABLED]: false };
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: false });
+    stop = startSteamTdpSync();
+    await settle();
+    expect(steam[ENABLED]).toBe(false);
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
+    mocks.loaded?.();
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+  });
+
+  it("keeps correcting Steam's own changes spread over a session, but does not fight one that insists", async () => {
+    const steamLoads = async (value: number) => { steam[VALUE] = value; changed(); await settle(); };
+    await settle();
+    for (let i = 0; i < 6; i += 1) {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await steamLoads(9);
+      expect(steam[VALUE]).toBe(17);
+    }
+    for (let i = 0; i < 6; i += 1) await steamLoads(9);
+    expect(steam[VALUE]).toBe(9);
+  });
+
   it("puts Steam's client back unless another plugin wrapped it later", () => {
     stop();
     expect(client.SetSetting).toBe(original);

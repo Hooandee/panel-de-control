@@ -13,6 +13,7 @@ class FakeBackend:
     supported = True
     supports_levels = True
     name = "fake"
+    machine_power_known = staticmethod(lambda *_: True)
 
     def __init__(self):
         self._applied = None

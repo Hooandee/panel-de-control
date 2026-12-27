@@ -1121,7 +1121,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             CoreControl(read_only=True) if self._monitor_only_power_fans() else select_core_control()
         )
         self._cpu_frequency = self._build_cpu_frequency_control()
-        self._cores.restore_offline()
         self._cpu_coordinator = self._make_cpu_coordinator()
         self._cpu_generation = 0
         self._cpu_last_result = None
@@ -1162,6 +1161,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Read after topology discovery: Linux hides the core_id of offline CPUs.
         # The Win 5 retains its passively observed map for the current boot.
         self._cpu_info = read_cpu_info()
+        self._cores.restore_offline()
         # Real silicon name (static) shown in the DeviceHeader instead of the hardcoded
         # table chip; read once here like _cpu_info. None on generic or when unreadable.
         self._chip = (
@@ -4675,13 +4675,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             backend_released = False
         if not backend_released:
             return False
-        if preserve_ownership:
-            return self._restore_steamdeck_ppt(preserve_ownership=True)
-        given_back = backend is None or self._give_power_back()
-        return self._restore_steamdeck_ppt() and given_back
+        return (
+            self._restore_steamdeck_ppt(preserve_ownership=True)
+            if preserve_ownership
+            else self._restore_steamdeck_ppt()
+        )
 
     def _give_power_back(self) -> bool:
         """Not every backend restores the power it found, so it is written here when still missing."""
+        if getattr(self, "_tdp_backend", None) is None:
+            return True
         store = self._tdp_profiles
         if self._tdp_yielded or not store.power_borrowed:
             return True
@@ -4697,13 +4700,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         backend = self._tdp_backend
         if (
             getattr(backend, "unit", "W") != "W"
+            or not self._game_power_write_allowed()
             or backend.read_profile() not in (None, _CUSTOM_MODE)
         ):
             return True
         on_ac = read_on_ac()
         if self._machine_power_rails(self._observe_tdp_sync(), on_ac) == tuple(rails):
             return True
-        result = self._apply_tdp_targets(dict(zip(("pl1", "pl2", "pl3"), rails)), on_ac, False)
+        mode = "estable" if len(set(rails)) == 1 else "custom"
+        levels = backend.physical_levels({**dict(zip(("pl1", "pl2", "pl3"), rails)), "mode": mode})
+        result = self._apply_tdp_targets(levels, on_ac, False)
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
         return bool(result.ok and backend.disown())
 
@@ -4723,11 +4729,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         hardware_released = self._release_tdp_hardware(preserve_ownership)
         if hardware_released is not True:
             return hardware_released
-        return (
-            self._restore_hhd_tdp(preserve_ownership=True)
-            if preserve_ownership
-            else self._restore_hhd_tdp()
-        )
+        if preserve_ownership:
+            return self._restore_hhd_tdp(preserve_ownership=True)
+        to_hhd = self._settings.get("hhd_tdp_prev") is True
+        given_back = self._give_power_back()
+        if not self._restore_hhd_tdp():
+            return False
+        if to_hhd and not given_back:
+            self._tdp_profiles.return_power()  # the power is Handheld Daemon's to set now
+        return given_back or to_hhd
 
     # ---- TDP conflict + master switch --------------------------------------
     def _game_power_ownership_supported(self):
@@ -8649,7 +8659,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _machine_power_trusted(self) -> bool:
         # The firmware caps power on low battery and may keep that cap after the
         # battery recovers; neither is the machine's own power.
-        percent = (self._battery.read() or {}).get("percent")
+        battery = self._battery.read() or {}
+        if battery.get("present") is False:
+            return True
+        percent = battery.get("percent")
         latched = self._settings.get("low_battery_hold_latched_boot")
         return (
             isinstance(percent, (int, float))
@@ -8662,14 +8675,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store, boot = self._tdp_profiles, _current_boot_id()
         if not store.needs_power_reading(boot):
             return
-        rails = None
-        if not self._low_battery_sidecar_active() and (
-            self._machine_power_trusted() or (store.seed_pending and not store.power_known)
-        ):
+        rails, trusted = None, self._machine_power_trusted()
+        if not self._low_battery_sidecar_active() and (trusted or (store.seed_pending and not store.power_known)):
             rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac)
         if store.seed_pending and rails:
             store.return_power()
-            store.mirror_machine_power(*rails)
+            store.mirror_machine_power(*rails, trusted=trusted)
         store.borrow_power(rails, boot)
 
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
@@ -10223,7 +10234,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             outcome.action == "apply"
             and outcome.status == "drift"
             and outcome.conflict_persistent
-            and (rivals := self._read_tdp_rivals())
+            and (rivals := self._read_tdp_rivals(fresh=True))
         ):
             self._tdp_yielded = True
             # What the machine had is the other manager's business now: nothing of Panel's goes back over it.
@@ -11924,7 +11935,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _cpu_managed(self, managed) -> None:
         if self._cpu_managed != bool(managed):
             self._settings["cpu_managed"] = bool(managed)
-            self._save()
+            try:
+                self._save()
+            except OSError as error:  # a full disk must not stop a release halfway
+                decky.logger.warning("CPU ownership not saved: %s", type(error).__name__)
 
     def _cpu_left_to_others(self) -> bool:
         """With TDP control off or yielded and the CPU settings as shipped there is nothing of the
@@ -18011,8 +18025,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         inventory = journal_context.plugin_inventory(*self._plugin_paths())
         return journal_context.tdp_plugins(journal_context.rivals(inventory, []))
 
-    def _read_tdp_rivals(self) -> list[str]:
+    def _read_tdp_rivals(self, fresh=False) -> list[str]:
         """Everyone else set to manage the TDP right now."""
+        if fresh:
+            self._hhd_tdp_due_at = 0.0
         self._tdp_rival_plugins = self._read_tdp_rival_plugins()
         return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if self._hhd_manages_tdp() else [])]
 

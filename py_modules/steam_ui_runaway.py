@@ -20,7 +20,7 @@ from user_session import x11_displays
 MIN_CPU_PCT = 200.0
 # (seconds without a pause, MB grown): a slow climb needs longer to tell it from a heavy page.
 LIMITS = ((20.0, 600), (50.0, 200))
-# With the game still on screen, a heavy page in Steam's browser can climb slowly too: only the reported pace counts.
+# With the game still on screen, or no way to tell, a heavy page in Steam's browser can climb slowly too: only the reported pace counts.
 WINDOWED_MB_PER_S = 30.0
 # Two samples further apart than this do not prove what happened in between (a suspend, a stalled disk).
 MAX_GAP_S = 25.0
@@ -71,7 +71,7 @@ class RunawayDetector:
             return None
         window = self._game_has_window()
         grown, span = rss - first[1], now - first[0]
-        if window and (grown < LIMITS[0][1] or grown / span < WINDOWED_MB_PER_S):
+        if window is not False and (grown < LIMITS[0][1] or grown / span < WINDOWED_MB_PER_S):
             return None
         self._run = []
         if self._restarts >= MAX_RESTARTS or (

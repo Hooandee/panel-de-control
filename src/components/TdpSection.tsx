@@ -154,7 +154,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
   const ownership = ownershipView(tdp.ownership, tdp.limits.min);
   // In the extra range the dial and the note already say the firmware decides.
   const showOwnership = ownershipMessage(tdp.ownership, tdp.limits.min, tdp.on_ac) !== null
-    && !(zone !== null && ["constrained", "rejected", "conflict"].includes(ownership.kind));
+    && !(zone !== null && tdp.ownership.reason !== "yielded_to_plugin" && ["constrained", "rejected", "conflict"].includes(ownership.kind));
   const deckPptActive = Boolean(tdp.ppt?.supported && view.mode !== "estable");
   const arcTarget = deckPptActive ? (tdp.ppt?.requested.slow ?? shownWatts) : shownWatts;
   const arcApplied = deckPptActive
@@ -208,7 +208,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
     </PanelSectionRow>
   ) : null;
 
-  // Master switch off: keep the live arc, drop every write control.
+  // Master switch off: the arc shows the machine's own power, never Panel's stored one.
   if (monitorOnly) {
     return (
       <>
@@ -218,17 +218,11 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
         <PanelSectionRow>
           <div style={{ opacity: DISABLED_OPACITY }}>
           <PowerArc
-            watts={arcTarget}
+            watts={arcApplied}
             limits={visualLimits}
             onAc={tdp.on_ac}
             actualWatts={power?.watts ?? null}
-            auto={isAutoOn}
-            setpoint={power?.setpoint ?? null}
-            appliedWatts={arcApplied}
             visualMax={pptVisualMax}
-            baseMarkerWatts={basePpt}
-            slowMarkerWatts={slowPpt}
-            fastMarkerWatts={fastPpt}
             overclocked={tdp.overclock?.detected ?? false}
             unit={tdp.unit}
           />

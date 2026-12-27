@@ -27,7 +27,8 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
   const { requestMin, sliderMax } = wattsRange(tdp);
   const stored = scope === "global" ? tdp.global_watts : tdp.watts;
   const auto = !monitorOnly && (power?.auto_tdp ?? false);
-  const shown = auto ? (power?.setpoint ?? stored) : stored;
+  const inUse = power?.applied ?? tdp.applied_w;
+  const shown = monitorOnly ? inUse : auto ? (power?.setpoint ?? stored) : stored;
   const locked = monitorOnly || auto;
   return (
     <>
@@ -36,7 +37,7 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
           <TdpMonitorNotice steam={steamControlled} onReactivate={onReactivate} />
         </PanelSectionRow>
       )}
-      <PanelSectionRow>
+      {shown !== null && <PanelSectionRow>
         <div style={locked ? { opacity: DISABLED_OPACITY } : undefined}>
           <SliderField
             label={t("customize.block.tdpWatts")}
@@ -49,7 +50,7 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
             onChange={onWatts}
           />
         </div>
-      </PanelSectionRow>
+      </PanelSectionRow>}
     </>
   );
 };

@@ -20,7 +20,7 @@ def _sample(t, rss, cpu, game="ns:sekiro"):
 
 
 def _fires(rows, detector=None, **kwargs):
-    detector = detector or RunawayDetector()
+    detector = detector or RunawayDetector(lambda: False)
     return [row[0] for row in rows if detector.observe(_sample(*row, **kwargs))]
 
 
@@ -42,7 +42,7 @@ def test_a_suspend_between_samples_does_not_count_as_growth():
 
 
 def test_it_does_not_restart_the_interface_again_right_away_nor_for_ever():
-    detector = RunawayDetector()
+    detector = RunawayDetector(lambda: False)
     rows = [(t, 1500 + t * 40, 340) for t in range(0, 6000, 10)]
     fired = _fires(rows, detector)
     assert len(fired) == 3
@@ -92,7 +92,7 @@ HEAVY_VIDEO = [(t, 1200 + t * 4.5, 230) for t in range(0, 300, 10)]
 
 
 @pytest.mark.parametrize("rows, window, caught", [
-    (HEAVY_VIDEO, True, False), (HEAVY_VIDEO, False, True), (HEAVY_VIDEO, None, True), (APEX_PAPER_MARIO, True, True),
+    (HEAVY_VIDEO, True, False), (HEAVY_VIDEO, False, True), (HEAVY_VIDEO, None, False), (APEX_PAPER_MARIO, True, True),
 ])
 def test_a_game_still_on_screen_needs_the_pace_of_the_reports(rows, window, caught):
     assert bool(_fires(rows, RunawayDetector(lambda: window))) is caught

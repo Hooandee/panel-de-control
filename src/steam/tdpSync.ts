@@ -26,6 +26,8 @@ const RETRY_MAX_MS = 60000;
 const EDIT_RETRY_MS = 500;
 const MAX_EDIT_RETRIES = 5;
 const MAX_PUSHES = 3;
+// Someone rewriting the slider without a pause is left alone; a value that held this long was no fight.
+const PUSHES_WINDOW_MS = 5 * 60_000;
 
 /** Steam's slider as it was before Panel moved it, and as Panel left it, for each set of Steam settings: the global one
  *  and those of games with their own. Kept across restarts of Steam. */
@@ -100,7 +102,7 @@ export function startSteamTdpSync(): () => void {
   let choice = true;
   let managed = false;
   let seen: (Slider & { owner: string }) | null = null;
-  let pushes = { target: -1, count: 0 };
+  let pushes = { target: -1, count: 0, at: 0 };
   let retryDelay = RETRY_MS;
   let limitsKnown = false;
   let unwatchLimits: (() => void) | null = null;
@@ -136,7 +138,7 @@ export function startSteamTdpSync(): () => void {
     if (!alive) return;
     const limits = deps.steamOs() as Limits | null;
     unwatchLimits ??= subscribeSteamOsState(() => { if (!limitsKnown) schedule(STEAM_SETTLE_MS); });
-    limitsKnown = !!limits;
+    limitsKnown = limits?.is_tdp_limit_available === true;
     if (!limits) {
       if (edit) schedule(EDIT_RETRY_MS);
       else retry();
@@ -199,10 +201,9 @@ export function startSteamTdpSync(): () => void {
     managed = true;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
-    if (matches) { pushes = { target, count: 0 }; return; }
-    if (pushes.target !== target) pushes = { target, count: 0 };
-    if (pushes.count >= MAX_PUSHES) return;
-    pushes.count += 1;
+    if (matches || pushes.target !== target || Date.now() - pushes.at > PUSHES_WINDOW_MS) pushes = { target, count: 0, at: 0 };
+    if (matches || pushes.count >= MAX_PUSHES) return;
+    pushes = { target, count: pushes.count + 1, at: Date.now() };
     const found = { enabled, value };
     if (!enabled) {
       saveLoan(owner, found, { enabled: true, value });

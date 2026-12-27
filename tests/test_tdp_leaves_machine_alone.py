@@ -424,9 +424,13 @@ def test_a_doubtful_reading_is_replaced_after_a_reboot(make_plugin, monkeypatch,
         plugin, _ = start(rails, battery)
         asyncio.run(plugin.set_tdp_watts(15, "global"))
     boot[0] = "two"
+    plugin, _ = start(_flat(15))  # SteamOS applies at boot the limit Panel left in its slider
+    _settle(plugin)
+    assert plugin._tdp_profiles.found_power() is None
+    boot[0] = "three"
     plugin, _ = start(_thirty())
     _settle(plugin)
-    boot[0] = "three"
+    boot[0] = "four"
     plugin, backend = start(_flat(8))
     _settle(plugin)
     asyncio.run(plugin.set_tdp_control_enabled(False))
@@ -440,10 +444,27 @@ def test_a_refused_give_back_is_reported_and_tried_again(make_plugin):
     asyncio.run(plugin.set_tdp_watts(15, "global"))
     accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "busy")
     plugin._settings["tdp_control_enabled"] = False
-    assert plugin._release_tdp_hardware() is False
+    assert plugin._restore_power_handoff() is False
     backend.set_levels = accept
-    assert plugin._release_tdp_hardware() is True
+    assert plugin._restore_power_handoff() is True
     assert backend.rails == _flat(30)
+
+
+def test_a_refused_give_back_still_hands_the_power_to_handheld_daemon(make_plugin):
+    from tdp.types import TdpResult
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    asked = []
+    plugin._settings.update(hhd_tdp_prev=True, tdp_control_enabled=False)
+    plugin._hhd_tdp_client = types.SimpleNamespace(set_tdp_enable=lambda on: asked.append(on) or on)
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "busy")
+    assert plugin._restore_power_handoff() is True
+    assert asked == [True]
+    backend.set_levels = accept
+    backend.rails.update(_flat(25))
+    assert plugin._restore_power_handoff() is True
+    assert backend.rails == _flat(25), "what Handheld Daemon chose is not overwritten later"
 
 
 def test_one_missed_answer_from_handheld_daemon_is_not_a_daemon_that_let_go(make_plugin, monkeypatch):
@@ -474,4 +495,38 @@ def test_unloading_leaves_the_cpu_limits_of_another_tool(make_plugin):
     assert plugin._release_cpu_controls_sync("unload") and applied == []
     # Killed while its own limits were on: they are lifted, whoever has the power now.
     plugin._cpu_managed = True
+
+    def full_disk():
+        raise OSError(28, "No space left on device")
+
+    plugin._save = full_disk
     assert plugin._release_cpu_controls_sync("unload") and len(applied) == 1
+
+
+def test_a_low_battery_reading_taken_by_download_mode_is_not_kept_for_good(make_plugin, monkeypatch):
+    boot = ["one"]
+
+    def start(rails, battery):
+        plugin, backend = make_plugin(rails, backend_cls=Asus, battery=battery)
+        monkeypatch.setitem(type(plugin)._borrow_machine_power.__globals__, "_current_boot_id", lambda: boot[0])
+        return plugin, backend
+
+    plugin, _ = start(_flat(9), 15)
+    plugin._settings["eco_enabled"] = True
+    plugin._save()
+    _settle(plugin)
+    boot[0] = "two"
+    plugin, backend = start(_thirty(), 80)
+    _settle(plugin)
+    assert backend.rails["pl1"] == 7
+    plugin._settings["eco_enabled"] = False
+    _settle(plugin)
+    assert backend.rails == _flat(30)
+
+
+def test_a_machine_without_battery_gets_its_power_back_too(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus, battery=None)
+    plugin._battery.read = lambda: {"present": False, "percent": None}
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(30)

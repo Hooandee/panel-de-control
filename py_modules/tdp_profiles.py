@@ -135,8 +135,10 @@ class ProfileStore(ScopedProfileStore):
                 profile = self.effective(None)
                 rails, sure = [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")], self._power_known
             else:
+                doubted = not self._power_tracked or self._power_found is not None
+                if doubted and rails and rails[0] == self.effective(None)["pl1"]:
+                    rails = None  # Panel's own watts, written again at boot by whoever showed them
                 sure = bool(rails) and self._power_tracked
-                rails = rails or self.found_power()
             self._power_found = {
                 "rails": list(rails) if rails else None, "doubted_boot": None if sure else boot,
             }
@@ -171,7 +173,7 @@ class ProfileStore(ScopedProfileStore):
                 flags["power_known"] = True
             atomic_json_save(self._path, {**self._data, **flags})
 
-    def mirror_machine_power(self, pl1, pl2, pl3):
+    def mirror_machine_power(self, pl1, pl2, pl3, trusted=True):
         pl1 = int(pl1)
         pl2 = max(pl1, int(pl2))
         pl3 = max(pl2, int(pl3))
@@ -184,9 +186,9 @@ class ProfileStore(ScopedProfileStore):
             profile = self._data["global"]
             if not self._seed_pending or self.power_borrowed:
                 return False
-            known, self._power_known = self._power_known, True
+            known, self._power_known = self._power_known, trusted
             if all(profile.get(key) == value for key, value in rails.items()):
-                if not known:
+                if known != trusted:
                     self._save()
                 return False
             if profile.get("auto_initial_tdp") == profile.get("pl1"):

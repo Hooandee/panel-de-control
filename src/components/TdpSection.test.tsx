@@ -152,7 +152,6 @@ describe("TdpSection Steam Deck PPT arc", () => {
         onApplySuggestion={vi.fn()}
         onFirmwareMode={vi.fn()}
         onLowBatteryHold={vi.fn()}
-        monitorOnly
         presets={null}
         refreshPresets={vi.fn()}
         onApplyPreset={vi.fn()}
@@ -369,7 +368,19 @@ describe("TdpSection Steam Deck PPT arc", () => {
       },
     );
 
-    expect(captured.arc).toMatchObject({ auto: false, appliedWatts: 18 });
+    expect(captured.arc).toMatchObject({ watts: 18 });
+    expect(captured.arc).not.toHaveProperty("auto");
+  });
+
+  it("never shows Panel's stored watts as the ones in use while it lets go", () => {
+    renderTdpSection({ ...elevatedFloorState, applied_w: null }, { monitorOnly: true });
+    expect(captured.arc).toMatchObject({ watts: null });
+  });
+
+  it("says Panel gave way to another plugin in the extra range too", () => {
+    const yielded = { ...elevatedFloorState.ownership, status: "external_conflict", reason: "yielded_to_plugin", conflict_persistent: true };
+    renderTdpSection({ ...elevatedFloorState, request_min: 3, watts: 5, global_watts: 5, ownership: yielded } as unknown as TdpState);
+    expect(screen.getByTestId("ownership-status")).toBeTruthy();
   });
 
   it("keeps the physical minimum on the automatic TDP scale", () => {
