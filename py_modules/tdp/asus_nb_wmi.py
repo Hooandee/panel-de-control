@@ -26,6 +26,8 @@ class AsusNbWmiBackend(TDPBackend):
     reselection_safe_after_use = True
     low_battery_hold_strategy = "primary"
     _AUTO_RAILS = frozenset(("pl1", "pl2", "pl3"))
+    # The driver reports this on every rail until something writes them; it is not the chip's power.
+    _UNWRITTEN_W = 5
 
     def __init__(
         self,
@@ -125,6 +127,11 @@ class AsusNbWmiBackend(TDPBackend):
             return TdpResult(pl1, self.read_applied(), False, "TDP snapshot unavailable")
         first_claim = self._owned_snapshot is None
         if first_claim:
+            if self._unwritten(before):
+                before = {
+                    rail: max(self._rail_min(rail), min(self._fallback.default_w, self._rail_max(rail)))
+                    for rail in self._rails
+                }
             payload = {
                 "state": "ownership_pending",
                 "snapshot": before,
@@ -173,6 +180,12 @@ class AsusNbWmiBackend(TDPBackend):
 
     def read_applied(self) -> int | None:
         return self._read_rail(self._paths.get("pl1"))
+
+    def machine_power_known(self) -> bool:
+        return self._owned_snapshot is not None or not self._unwritten(self._read_snapshot() or {})
+
+    def _unwritten(self, rails) -> bool:
+        return set(rails.values()) == {self._UNWRITTEN_W}
 
     def observe(self) -> TdpObservation:
         surfaces = (

@@ -5,6 +5,7 @@ import pytest
 
 from device_registry import detect
 from device_profiles import DEVICE_TABLE
+from tdp.factory import select_backend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation
@@ -1675,3 +1676,40 @@ def test_flow_z13_rollback_below_the_drivers_minimum_leaves_the_chip_where_it_wa
     refused.append(str(legacy / "ppt_pl1_spl"))
     assert not backend.set_levels(40, 40, 40, True).ok
     assert set(chip.values()) == {15} and backend.read_applied() == 15
+
+
+@pytest.mark.parametrize("os_id", ["steamos", "anatase"])
+def test_rollback_and_release_never_end_on_the_legacy_placeholder(tmp_path, os_id):
+    armoury = tmp_path / "sys/class/firmware-attributes/asus-armoury/attributes"
+    legacy = tmp_path / "sys/devices/platform/asus-nb-wmi"
+    legacy.mkdir(parents=True)
+    rail_of, found = {}, {"ppt_pl1_spl": 17, "ppt_pl2_sppt": 20, "ppt_fppt": 25}
+    for attribute, node, low, high in (
+        ("ppt_pl1_spl", "ppt_pl1_spl", 7, 25),
+        ("ppt_pl2_sppt", "ppt_pl2_sppt", 15, 30),
+        ("ppt_pl3_fppt", "ppt_fppt", 15, 35),
+    ):
+        (armoury / attribute).mkdir(parents=True)
+        for name, value in (("current_value", found[node]), ("min_value", low), ("max_value", high)):
+            (armoury / attribute / name).write_text(str(value))
+        (legacy / node).write_text("5")
+        rail_of[str(armoury / attribute / "current_value")] = rail_of[str(legacy / node)] = node
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "rog_ally_x")
+    backend = select_backend(device, root=str(tmp_path), ryzenadj_resolve=lambda: None, os_id=os_id)
+    assert backend.name == "firmware-attr:asus-armoury"
+    chip, write, refused = dict(found), backend._write, [str(legacy / "ppt_pl1_spl")]
+
+    def last_write_wins(path, value):
+        if path in refused:
+            refused.remove(path)
+            return False
+        if path in rail_of:
+            chip[rail_of[path]] = int(value)
+        return write(path, value)
+
+    backend._write = last_write_wins
+    assert not backend.set_levels(15, 15, 15, False).ok
+    assert chip == found
+    assert backend.set_levels(15, 15, 15, False).ok
+    assert backend.release()
+    assert chip == (found if os_id == "anatase" else {rail: 15 for rail in found})

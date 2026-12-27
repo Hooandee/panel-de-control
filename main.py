@@ -227,6 +227,8 @@ _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
 _TDP_CHOICE_EVENT = "pdc_tdp_choice"
 _RIVAL_REFRESH_S = 300.0
+_HHD_TDP_POLL_S = 15.0
+_HHD_TDP_MISSES = 3
 # SteamOS writes its limit about 0.4 s after the setting changes, later on a busy machine.
 _STEAM_RELEASE_S = 5.0
 _SUPPORT_CONTEXT_INTERVAL_S = 900
@@ -633,6 +635,7 @@ DEFAULTS = {
     # Unload hands TDP back to HHD, so the player's choice of Panel is kept apart.
     "hhd_tdp_takeover": False,
     "steamdeck_ppt_previous": None,
+    "cpu_managed": False,
     # HDR output on/off (only meaningful on HDR-capable panels — see device.hdr).
     "hdr_enabled": False,
     # Battery charge limit: when enabled, cap charging at `charge_limit_percent`
@@ -721,6 +724,9 @@ class _HealthInbox:
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
+    _hhd_tdp_managed = False
+    _hhd_tdp_due_at = 0.0
+    _hhd_tdp_misses = 0
     _analytics_allowed = None
     _analytics_pending_disable = False
     _analytics_setting_lock = None
@@ -1115,10 +1121,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             CoreControl(read_only=True) if self._monitor_only_power_fans() else select_core_control()
         )
         self._cpu_frequency = self._build_cpu_frequency_control()
+        self._cores.restore_offline()
         self._cpu_coordinator = self._make_cpu_coordinator()
         self._cpu_generation = 0
         self._cpu_last_result = None
-        self._cpu_managed = False
         self._undone_restores = {}
         self._undone_suspend_time = None
         self._undone_quiet_until = 0.0
@@ -4669,33 +4675,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
             backend_released = False
         if not backend_released:
             return False
-        if not preserve_ownership and backend is not None:
-            self._give_power_back()
-        return (
-            self._restore_steamdeck_ppt(preserve_ownership=True)
-            if preserve_ownership
-            else self._restore_steamdeck_ppt()
-        )
+        if preserve_ownership:
+            return self._restore_steamdeck_ppt(preserve_ownership=True)
+        given_back = backend is None or self._give_power_back()
+        return self._restore_steamdeck_ppt() and given_back
 
-    def _give_power_back(self) -> None:
+    def _give_power_back(self) -> bool:
         """Not every backend restores the power it found, so it is written here when still missing."""
-        if self._tdp_yielded:
-            return
         store = self._tdp_profiles
-        rails = self._settings.get("tdp_found")
-        if store.seed_pending:
-            profile = store.effective(None)
-            rails = [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")] if store.power_borrowed else None
-        if rails:
-            self._write_power_back(rails)
+        if self._tdp_yielded or not store.power_borrowed:
+            return True
+        rails = store.found_power()
+        if rails and not self._write_power_back(rails):
+            return False
         if not self._tdp_control_on():
-            self._forget_found_power()
-            self._tdp_given_back = rails or self._tdp_given_back
-
-    def _forget_found_power(self) -> None:
-        self._tdp_profiles.return_power()
-        if self._settings.pop("tdp_found", None) is not None:
-            self._save()
+            store.return_power()
+            self._tdp_given_back = rails
+        return True
 
     def _write_power_back(self, rails) -> bool:
         backend = self._tdp_backend
@@ -8663,27 +8659,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _borrow_machine_power(self, on_ac) -> None:
         """Remember, before Panel's first write, the power the machine gets back afterwards."""
-        store = self._tdp_profiles
-        if store.seed_pending:
-            if not store.power_borrowed and not self._low_battery_sidecar_active() and (
-                self._machine_power_trusted() or not store.power_known
-            ):
-                rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac)
-                if rails is not None:
-                    store.mirror_machine_power(*rails)
-            store.borrow_power()
-        elif "tdp_found" not in self._settings:
-            trusted = self._machine_power_trusted() and not self._low_battery_sidecar_active()
-            rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac) if trusted else None
-            self._settings["tdp_found"] = list(rails or ())
-            self._save()
+        store, boot = self._tdp_profiles, _current_boot_id()
+        if not store.needs_power_reading(boot):
+            return
+        rails = None
+        if not self._low_battery_sidecar_active() and (
+            self._machine_power_trusted() or (store.seed_pending and not store.power_known)
+        ):
+            rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac)
+        if store.seed_pending and rails:
+            store.return_power()
+            store.mirror_machine_power(*rails)
+        store.borrow_power(rails, boot)
 
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
         backend = self._tdp_backend
         if getattr(backend, "unit", "W") != "W":
             top = self._limits().max_w  # levels are ceilings: untouched means uncapped
             return top, top, top
-        if not getattr(backend, "readback", True):
+        if not getattr(backend, "readback", True) or not backend.machine_power_known():
             return None
         rails = observation.surfaces.get(backend.name, {})
 
@@ -10234,7 +10228,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_yielded = True
             # What the machine had is the other manager's business now: nothing of Panel's goes back over it.
             self._tdp_backend.disown()
-            self._forget_found_power()
+            self._tdp_profiles.return_power()
+            if self._settings.get("steamdeck_ppt_previous") is not None:
+                self._settings["steamdeck_ppt_previous"] = None
+                self._save()
             self._tdp_conflict_persistent = True
             self._hold_tdp_untouched("yielded_to_plugin")
             self._record_tdp_transition(
@@ -11884,6 +11881,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if self._monitor_only_power_fans():
             return True
+        if self._cpu_left_to_others():
+            return True
         result = None
         for attempt in range(1, 4):
             generation = self._next_cpu_generation()
@@ -11897,6 +11896,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 and not self._cpu_frequency.supported
             )
             if result.ok and not recovery_pending:
+                self._cpu_managed = False
                 return True
         decky.logger.error(
             "CPU handoff failed after retries trigger=%s error=%s",
@@ -11914,6 +11914,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or intent.get("cores") is not None
             or bool((intent.get("frequency") or {}).get("manual"))
         )
+
+    @property
+    def _cpu_managed(self) -> bool:
+        """Kept on disk: a Panel that was killed still has its own limits to lift."""
+        return self._settings.get("cpu_managed") is True
+
+    @_cpu_managed.setter
+    def _cpu_managed(self, managed) -> None:
+        if self._cpu_managed != bool(managed):
+            self._settings["cpu_managed"] = bool(managed)
+            self._save()
 
     def _cpu_left_to_others(self) -> bool:
         """With TDP control off or yielded and the CPU settings as shipped there is nothing of the
@@ -16654,7 +16665,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return True
 
     def _give_power_back_over_steam(self) -> dict:
-        rails, self._tdp_given_back = self._tdp_given_back, None
+        rails = self._tdp_given_back
         if not rails or self._tdp_control_on():
             return {"ok": False, "detail": "inactive"}
         return {"ok": self._write_power_back(rails)}
@@ -18003,11 +18014,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _read_tdp_rivals(self) -> list[str]:
         """Everyone else set to manage the TDP right now."""
         self._tdp_rival_plugins = self._read_tdp_rival_plugins()
-        hhd = (
-            self._controller_backend.manager == controller_detect.HHD
-            and self._hhd_tdp_client.current_tdp_enable() is True
-        )
-        return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if hhd else [])]
+        return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if self._hhd_manages_tdp() else [])]
+
+    def _hhd_manages_tdp(self) -> bool:
+        if self._controller_backend.manager != controller_detect.HHD:
+            return False
+        now = time.monotonic()
+        if now < self._hhd_tdp_due_at:
+            return self._hhd_tdp_managed
+        managing = self._hhd_tdp_client.current_tdp_enable()
+        self._hhd_tdp_due_at = now + _HHD_TDP_POLL_S
+        self._hhd_tdp_misses = self._hhd_tdp_misses + 1 if managing is None else 0
+        # A missed answer (the daemon restarting) is not a daemon that let go.
+        if managing is not None or self._hhd_tdp_misses >= _HHD_TDP_MISSES:
+            self._hhd_tdp_managed = managing is True
+        return self._hhd_tdp_managed
 
     async def _support_sample(self) -> dict:
         power = await self.get_power_draw()

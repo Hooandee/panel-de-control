@@ -274,6 +274,7 @@ def test_yields_to_handheld_daemon_too_and_leaves_its_power_when_unloaded(make_p
     plugin._tdp_backend = backend = AsusNbWmiBackend(
         TdpLimits(7, 17, 35, 35), root=str(tmp_path / "root"), ownership_lock_path=str(tmp_path / "owned"))
     asyncio.run(plugin.set_tdp_watts(17, "global"))
+    plugin._settings["steamdeck_ppt_previous"] = {"slow": 15, "fast": 15}
     plugin._tdp_reconcile_memory = ReconcileMemory()
     plugin._controller_backend = types.SimpleNamespace(manager="hhd")
     plugin._hhd_tdp_client = types.SimpleNamespace(current_tdp_enable=lambda: True)
@@ -282,6 +283,7 @@ def test_yields_to_handheld_daemon_too_and_leaves_its_power_when_unloaded(make_p
         _tick(plugin, monkeypatch, start)
         _tick(plugin, monkeypatch, start + 0.9)
     assert plugin._tdp_reason == "yielded_to_plugin"
+    assert plugin._settings["steamdeck_ppt_previous"] is None
     plugin._restore_power_handoff()
     assert backend.read_applied() == 12
 
@@ -337,3 +339,139 @@ def test_leaving_the_power_alone_still_lifts_the_low_battery_cap(make_plugin, mo
     # The chip keeps the lifted cap until something is written over it.
     assert backend.writes == [(17, 17, 17) if yielded else (30, 30, 30)]
     assert plugin._tdp_reason == ("yielded_to_plugin" if yielded else "awaiting_first_choice")
+
+
+def test_the_asus_driver_placeholder_is_never_taken_for_the_machine_power(make_plugin, tmp_path):
+    from device_profiles import DEVICE_TABLE
+    from tdp.factory import select_backend
+
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "rog_xbox_ally_x")
+    folder = tmp_path / "root/sys/devices/platform/asus-nb-wmi"
+    folder.mkdir(parents=True)
+    nodes = [folder / name for name in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")]
+    for node in nodes:
+        node.write_text("5")
+    plugin, _backend = make_plugin(_thirty())
+    plugin._device = device
+    plugin._tdp_backend = backend = select_backend(
+        device, root=str(tmp_path / "root"), ryzenadj_resolve=lambda: None, os_id="bazzite",
+    )
+    assert backend.name == "asus-nb-wmi"
+
+    plugin._seed_tdp_from_hardware()
+    default = plugin._tdp_profiles.effective(None)["pl1"]
+    assert default > 5
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 20, appid="1")
+    assert asyncio.run(plugin._apply_tdp_now("lifecycle")).ok
+    plugin._current_appid = None
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert int(nodes[0].read_text()) == default
+    assert backend.release()
+    assert int(nodes[0].read_text()) == device.tdp_default
+
+
+def _flat(watts):
+    return {"pl1": watts, "pl2": watts, "pl3": watts}
+
+
+def _play_with_own_power(plugin):
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 8, appid="1")
+
+
+@pytest.mark.parametrize("before", [
+    _play_with_own_power, lambda plugin: plugin._settings.update(eco_enabled=True),
+])
+def test_power_first_chosen_after_a_game_or_eco_still_gives_back_the_machines(make_plugin, before):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    plugin._seed_tdp_from_hardware()
+    before(plugin)
+    _settle(plugin)
+    assert backend.rails["pl1"] < 10
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    plugin._current_appid = None
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(30)
+
+
+def test_the_power_found_outlives_the_plugin(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    plugin, backend = make_plugin(_flat(8), backend_cls=Asus)
+    _settle(plugin)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(30)
+
+
+@pytest.mark.parametrize("battery,rails", [(80, _flat(8)), (15, _flat(10))])
+def test_a_doubtful_reading_is_replaced_after_a_reboot(make_plugin, monkeypatch, tmp_path, battery, rails):
+    boot = ["one"]
+
+    def start(rails, battery=80):
+        plugin, backend = make_plugin(rails, backend_cls=Asus, battery=battery)
+        monkeypatch.setitem(type(plugin)._borrow_machine_power.__globals__, "_current_boot_id", lambda: boot[0])
+        return plugin, backend
+
+    if battery == 80:  # updated from a version that kept no record of the power it found
+        plugin, _ = start(rails)
+        path = tmp_path / "tdp_profiles.json"
+        path.write_text('{"global": {"pl1": 15, "mode": "estable", "off2": 0, "off3": 0}, "games": {}}')
+        plugin, _ = start(rails)
+        assert not plugin._tdp_profiles.seed_pending
+        _settle(plugin)
+    else:
+        plugin, _ = start(rails, battery)
+        asyncio.run(plugin.set_tdp_watts(15, "global"))
+    boot[0] = "two"
+    plugin, _ = start(_thirty())
+    _settle(plugin)
+    boot[0] = "three"
+    plugin, backend = start(_flat(8))
+    _settle(plugin)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(30)
+
+
+def test_a_refused_give_back_is_reported_and_tried_again(make_plugin):
+    from tdp.types import TdpResult
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "busy")
+    plugin._settings["tdp_control_enabled"] = False
+    assert plugin._release_tdp_hardware() is False
+    backend.set_levels = accept
+    assert plugin._release_tdp_hardware() is True
+    assert backend.rails == _flat(30)
+
+
+def test_one_missed_answer_from_handheld_daemon_is_not_a_daemon_that_let_go(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    answer = [True]
+    plugin._controller_backend = types.SimpleNamespace(manager="hhd")
+    plugin._hhd_tdp_client = types.SimpleNamespace(current_tdp_enable=lambda: answer[0])
+    now = _fight(plugin, backend, monkeypatch, 6)
+    assert plugin._tdp_yielded
+    backend.writes.clear()
+    answer[0] = None
+    for _ in range(2):
+        now += 16
+        _tick(plugin, monkeypatch, now)
+    assert plugin._tdp_yielded and backend.writes == []
+    now += 16
+    _tick(plugin, monkeypatch, now)
+    assert not plugin._tdp_yielded, "a daemon that never answers again is gone"
+
+
+def test_unloading_leaves_the_cpu_limits_of_another_tool(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    applied = []
+    plugin._run_cpu_apply = lambda *args, **kwargs: applied.append(args) or types.SimpleNamespace(ok=True)
+    plugin._record_cpu_result = lambda *args: None
+    plugin._settings["tdp_control_enabled"] = False
+    assert plugin._release_cpu_controls_sync("unload") and applied == []
+    # Killed while its own limits were on: they are lifted, whoever has the power now.
+    plugin._cpu_managed = True
+    assert plugin._release_cpu_controls_sync("unload") and len(applied) == 1

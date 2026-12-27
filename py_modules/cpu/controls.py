@@ -107,17 +107,16 @@ class CoreControl:
     def __init__(self, root="/", *, read_only=False):
         self._base = os.path.join(root, _CPU)
         self._known_core_ids = {}
+        self._found_offline = []
         if read_only:
             self._cores = {}
             self.max_cores = None
             self.supported = False
             return
         self._arm = device_tree.is_arm(root)
-        # Bring every offlined CPU back first: the kernel drops the topology of an offline
-        # CPU, so a prior core-limit would make the map (and max_cores) reflect only the
-        # online subset. Online all → read the true hardware topology → _apply_cpu
-        # re-applies any saved limit afterwards.
-        self._online_all_present()
+        # The kernel drops the topology and frequency policy of an offline CPU, so all of
+        # them are online until `restore_offline`.
+        self._found_offline = self._online_all_present()
         # {core_id: [cpu_index, ...]} ordered by core_id (lowest = kept first).
         self._cores = self._map()
         self.max_cores = len(self._cores) or None
@@ -125,6 +124,14 @@ class CoreControl:
         # to write (cpu0-only trees expose nothing to change).
         self.supported = bool(self.max_cores and self.max_cores > 1
                               and glob.glob(os.path.join(self._base, "cpu[0-9]*", "online")))
+
+    def restore_offline(self):
+        """Leave the CPUs that were offline at start as whoever limited them wanted."""
+        if self._found_offline:
+            self.topology()
+        for path in self._found_offline:
+            write_str(path, 0)
+        self._found_offline = []
 
     def topology(self):
         """Observe physical groups and live threads without onlining any CPU."""
@@ -166,9 +173,10 @@ class CoreControl:
 
     def _online_all_present(self):
         """Write 1 to every offlined cpuN/online node (cpu0 has none — always online)."""
-        for p in glob.glob(os.path.join(self._base, "cpu[0-9]*", "online")):
-            if read_int(p) == 0:
-                write_str(p, 1)
+        offline = [p for p in glob.glob(os.path.join(self._base, "cpu[0-9]*", "online")) if read_int(p) == 0]
+        for path in offline:
+            write_str(path, 1)
+        return offline
 
     def _map(self):
         if not self._arm:

@@ -19,6 +19,7 @@ class AmdgpuPptBackend(AsusNbWmiBackend):
 
     name = "amdgpu-ppt"
     _AUTO_RAILS = frozenset(("pl1", "pl3"))
+    _UNWRITTEN_W = None
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)

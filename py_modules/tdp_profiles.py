@@ -85,8 +85,11 @@ class ProfileStore(ScopedProfileStore):
         super().__init__(path)
         stored = self._stored_flags()
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
-        self._power_borrowed = self._seed_pending and stored.get("power_borrowed") is True
         self._power_known = self._seed_pending and stored.get("power_known") is True
+        # A version that kept no record may have left its own watts in the chip.
+        self._power_tracked = self._seed_pending or "power_found" in stored
+        found = stored.get("power_found")
+        self._power_found = found if isinstance(found, dict) else None
 
     def _stored_flags(self):
         try:
@@ -103,9 +106,8 @@ class ProfileStore(ScopedProfileStore):
 
     @property
     def power_borrowed(self):
-        """Panel changed the power for a game, Eco, Auto... before the global one was ever
-        chosen, so the machine's own power has to be put back afterwards."""
-        return self._power_borrowed
+        """Panel changed the machine's power and owes it back."""
+        return self._power_found is not None
 
     @property
     def power_known(self):
@@ -115,34 +117,56 @@ class ProfileStore(ScopedProfileStore):
     def mirrors_machine(self, appid):
         return self._seed_pending and self.is_following_global(appid)
 
-    def borrow_power(self):
-        self._set_borrowed(True)
+    def found_power(self):
+        """The rails the machine had before Panel's first write, or None when unknown."""
+        rails = (self._power_found or {}).get("rails")
+        return tuple(rails) if rails else None
+
+    def needs_power_reading(self, boot):
+        """A doubtful reading is replaced once the machine has started again by itself."""
+        if self._power_found is None:
+            return True
+        doubted = self._power_found.get("doubted_boot")
+        return bool(doubted and boot and doubted != boot)
+
+    def borrow_power(self, rails=None, boot=None):
+        with self._lock:
+            if self._seed_pending:
+                profile = self.effective(None)
+                rails, sure = [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")], self._power_known
+            else:
+                sure = bool(rails) and self._power_tracked
+                rails = rails or self.found_power()
+            self._power_found = {
+                "rails": list(rails) if rails else None, "doubted_boot": None if sure else boot,
+            }
+            self._power_tracked = True
+            self._save()
 
     def return_power(self):
-        self._set_borrowed(False)
-
-    def _set_borrowed(self, borrowed):
         with self._lock:
-            if self._seed_pending and self._power_borrowed != borrowed:
-                self._power_borrowed = borrowed
+            if self._power_found is not None:
+                self._power_found = None
                 self._save()
 
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
             return
         with self._lock:
+            if self._seed_pending and self._power_known and self._power_found is None:
+                self.borrow_power()
             if self._seed_pending and watts:
                 # The mirrored boost was the firmware's: chosen watts are what it draws.
                 self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
-            self._seed_pending = self._power_borrowed = False
+            self._seed_pending = False
 
     def _save(self):
         with self._lock:
             flags = {}
             if self._seed_pending:
                 flags["seed_pending"] = True
-            if self._power_borrowed:
-                flags["power_borrowed"] = True
+            if self._power_tracked:
+                flags["power_found"] = self._power_found
             if self._seed_pending and self._power_known:
                 flags["power_known"] = True
             atomic_json_save(self._path, {**self._data, **flags})
@@ -158,7 +182,7 @@ class ProfileStore(ScopedProfileStore):
         }
         with self._lock:
             profile = self._data["global"]
-            if not self._seed_pending or self._power_borrowed:
+            if not self._seed_pending or self.power_borrowed:
                 return False
             known, self._power_known = self._power_known, True
             if all(profile.get(key) == value for key, value in rails.items()):

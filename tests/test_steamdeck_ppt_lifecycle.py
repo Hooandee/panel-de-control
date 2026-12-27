@@ -107,7 +107,7 @@ def _plugin(backend):
     plugin._settings = {"steamdeck_ppt_previous": None}
     plugin._store = _Store()
     plugin._tdp_history = []
-    plugin._tdp_profiles = types.SimpleNamespace(seed_pending=False, return_power=lambda: None)
+    plugin._tdp_profiles = types.SimpleNamespace(power_borrowed=False)
     return plugin
 
 

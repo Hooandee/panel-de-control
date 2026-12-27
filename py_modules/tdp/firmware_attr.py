@@ -405,8 +405,15 @@ class FirmwareAttrBackend(TDPBackend):
         snapshot = self._snapshot_within_live_max(surfaces, snapshot)
         write_failures = []
         if restore_rails:
-            # The chip keeps the last write, and below the driver's minimum only the legacy node holds the real value.
-            for surface, rail, path in sorted(reversed(surfaces), key=lambda item: item[0] != self.name):
+            def carries_rail(surface, rail, path):
+                # Below asus-armoury's minimum only the legacy node holds the real value, and the last write wins.
+                return (
+                    surface != self.name
+                    and self._below_reported_min(rail, snapshot[path])
+                    and snapshot.get(self._attr(dict(_RAIL_ATTRS)[rail])) == self._parked_watts(rail)
+                )
+
+            for surface, rail, path in sorted(reversed(surfaces), key=lambda item: carries_rail(*item)):
                 if self._unchanged_after_io_error(path, snapshot[path]):
                     continue
                 if not self._write(path, snapshot[path]):

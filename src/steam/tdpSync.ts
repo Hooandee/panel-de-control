@@ -18,6 +18,8 @@ const STEAM_SETTLE_MS = 1500;
 const CHOICE_SETTLE_MS = 50;
 /** SteamOS flattens the rails about 0.4 s after its setting changes. */
 const RAILS_SETTLE_MS = 1000;
+/** A busy machine can take longer, and with no limit left nobody else corrects it. */
+const LATE_RAILS_MS = 2500;
 /** Doubles up to the last: some systems never answer. */
 const RETRY_MS = 5000;
 const RETRY_MAX_MS = 60000;
@@ -92,6 +94,7 @@ export function startSteamTdpSync(): () => void {
   const deps = createPerformanceSettingsDeps();
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lateRails: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Infinity;
   let edit: { appid: string | null; retries: number } | null = null;
   let choice = true;
@@ -185,6 +188,11 @@ export function startSteamTdpSync(): () => void {
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
       await pause(RAILS_SETTLE_MS);
       await restoreTdpAfterSteamSync(before.enabled);
+      if (before.enabled) return;
+      clearTimeout(lateRails);
+      lateRails = setTimeout(() => {
+        if (!edit && readSlider()?.enabled === false) void restoreTdpAfterSteamSync(false).catch(() => undefined);
+      }, LATE_RAILS_MS);
       return;
     }
     if (!alive || edit || !panel.active || panel.watts === null || panel.max === null || panel.appid !== runningAppid()) return;
@@ -195,14 +203,16 @@ export function startSteamTdpSync(): () => void {
     if (pushes.target !== target) pushes = { target, count: 0 };
     if (pushes.count >= MAX_PUSHES) return;
     pushes.count += 1;
-    saveLoan(owner, { enabled, value }, { enabled: true, value: target });
+    const found = { enabled, value };
     if (!enabled) {
+      saveLoan(owner, found, { enabled: true, value });
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
       // Steam keeps a value per game: this one belongs to the game it was read for.
       if (!alive || edit || panel.appid !== runningAppid()) return;
     }
+    saveLoan(owner, found, { enabled: true, value: target });
     if (value !== target) await asPanelWrite(() => setValue(target));
     seen = { enabled: true, value: target, owner };
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
@@ -234,6 +244,7 @@ export function startSteamTdpSync(): () => void {
   return () => {
     alive = false;
     clearTimeout(timer);
+    clearTimeout(lateRails);
     removeEventListener(CHOICE_EVENT, onChoice);
     subscription?.unregister?.();
     unwatchLimits?.();

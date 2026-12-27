@@ -100,6 +100,10 @@ class TDPBackend(ABC):
         """Leave the hardware as it is and forget the state `release` would put back."""
         return True
 
+    def machine_power_known(self) -> bool:
+        """Whether the current reading is the machine's own power and not a driver placeholder."""
+        return True
+
 
 class NullBackend(TDPBackend):
     supported = False

@@ -132,6 +132,8 @@ def test_core_control_onlines_offlined_cpus_at_init(tmp_path):
     assert cc.max_cores == 4
     for i in (2, 3, 4, 5, 6, 7):
         assert open(f"{root}/{base}/cpu{i}/online").read().strip() == "1"
+    cc.restore_offline()
+    assert cc.active() == 2
 
 
 def test_read_only_core_control_leaves_offline_cpus_alone(tmp_path):

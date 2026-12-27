@@ -42,6 +42,9 @@ class GpdWin5Cores:
         except (OSError, ValueError, TypeError, KeyError):
             pass
 
+    def restore_offline(self):
+        """Nothing to do: reading this machine's topology brings no CPU online."""
+
     @contextmanager
     def transaction(self, blocking=True):
         self.runtime.mkdir(mode=0o700, parents=True, exist_ok=True)

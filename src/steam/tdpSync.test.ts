@@ -314,6 +314,23 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
     });
 
+    it("puts it back when unloaded between switching the limit on and moving it", async () => {
+      steam[VALUE] = 10;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(steam).toEqual({ [VALUE]: 10, [ENABLED]: true });
+      stop();
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 10, [ENABLED]: false });
+    });
+
+    it("corrects a late write of SteamOS once no limit is left", async () => {
+      await settle();
+      mocks.restore.mockClear();
+      await release();
+      await settle();
+      expect(mocks.restore.mock.calls).toEqual([[false], [false]]);
+    });
+
     it("puts it back when the plugin is unloaded", async () => {
       await settle();
       stop();
