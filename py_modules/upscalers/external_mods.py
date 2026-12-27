@@ -98,7 +98,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
     if luma:
         add("luma", luma)
 
-    strings = {path: pe.version_strings(str(path)) for path in outside(dict.fromkeys(_RESHADE_LOADERS + _INJECTED)) if path.is_file()}
+    strings = {path: pe.version_strings(str(path)) for path in outside(_RESHADE_LOADERS + _INJECTED + games.PROXY_NAMES) if path.is_file()}
     reshade_names = {name.lower() for name in _RESHADE_LOADERS}
     reshade = [path for path, info in strings.items() if path.name.lower() in reshade_names and info.get("ProductName", "").casefold() == "reshade"]
     reshade += [path for path in outside(("ReShade.ini",)) if _is_reshade_config(path)]
@@ -112,6 +112,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
         known.update(strings)
     else:
         proxies = [path for path in strings if path not in known and path.name.lower() in games.PROXY_NAMES and games.is_optiscaler(path)]
+        proxies += [path for path in outside(("OptiScaler.asi",)) if _regular(path) and games.is_optiscaler(path)]
         config = outside(("OptiScaler.ini",))
         if proxies or config:
             add("optiscaler", proxies + outside(games.FOREIGN_ITEMS))

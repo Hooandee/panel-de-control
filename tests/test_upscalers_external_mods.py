@@ -5,7 +5,7 @@ import shutil
 import pytest
 
 from test_upscalers import APPID, _service, _write, fake_catalog as fake_catalog, proc as proc, steam as steam
-from upscalers import external_mods
+from upscalers import external_mods, games
 from upscalers.service import UpscalerError
 
 RESHADE_INI = "[GENERAL]\nEffectSearchPaths=.\\reshade-shaders\\Shaders\n"
@@ -167,6 +167,16 @@ def test_another_optiscaler_can_be_removed_but_helixsr_keeps_its_own_installer(s
     _write(modded / "helixsr-install.json", json.dumps({"files": []}))
     found = _found(service)
     assert found["helixsr"] is False and "optiscaler" not in found
+
+
+@pytest.mark.parametrize("name", [*games.PROXY_NAMES, "OptiScaler.asi"])
+def test_another_optiscaler_goes_under_any_of_its_names(steam, fake_catalog, proc, modded, monkeypatch, name):
+    monkeypatch.setattr(external_mods.pe, "version_strings", lambda path: {})
+    _write(modded / name, b"MZ...OptiScaler build...")
+    _write(modded / "OptiScaler.ini", "[FSR]\n")
+    service = _service(steam, fake_catalog, proc)
+    service.remove_external_mod(APPID, "optiscaler")
+    assert not (modded / name).exists() and not (modded / "OptiScaler.ini").exists()
 
 
 @pytest.mark.parametrize("folder", ["D3D12_Optiscaler", "D3D12_OptiScaler"])
