@@ -1449,6 +1449,27 @@ def test_turning_panel_tdp_off_forgets_the_takeover(Plugin, fake_hhd):
     assert fake_hhd.value is True
 
 
+@pytest.mark.parametrize("taken_before", (True, False))
+def test_choosing_panel_again_takes_the_tdp_back_from_hhd(Plugin, monkeypatch, taken_before):
+    p, main_mod = _anatase_plugin(Plugin, monkeypatch)
+    p._controller_backend.manager = main_mod.controller_detect.HHD
+    hhd = p._hhd_tdp_client = FakeHHD(True)
+
+    async def scenario():
+        await p._prime_tdp_ownership()
+        if taken_before:
+            await p.take_tdp_control()
+        await p.set_ui_module("power", True)
+        assert hhd.value is True
+        await p.set_ui_module("power", False)
+
+    asyncio.run(scenario())
+
+    assert hhd.value is False
+    assert p._tdp_write_authorized()
+    assert p._tdp_reason != "external_owner"
+
+
 def _flap_charger(p, start, changes, step=20.0):
     ac = {"v": True}
     p._lifecycle._read_ac = lambda: ac["v"]

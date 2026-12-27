@@ -197,6 +197,7 @@ class _FakeToggle:
 
 def _plugin_cpu(disabled=None):
     p = main.Plugin.__new__(main.Plugin)
+    p._cpu_managed = False
     p._settings = {
         "disabled_modules": list(disabled or []),
         "tdp_control_enabled": True,

@@ -2378,6 +2378,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # re-apply on the same nodes, or they would adopt them as their baseline.
             early_release = bool(await self._offload_call(self._restore_power_handoff))
         self._reapply_all()
+        if module_id == "power" and not disabled:
+            await self._take_tdp_if_hhd_manages()
         if module_id == "system" and disabled:
             self._publish_charge_limit_handoff(self._charge_limit_generation)
             await self._release_gpu_clock("module-disabled")
@@ -5268,9 +5270,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.warning("HHD takeover choice not saved")
 
     async def _resume_hhd_takeover(self) -> None:
+        if self._settings.get("hhd_tdp_takeover") is True:
+            await self._take_tdp_if_hhd_manages()
+
+    async def _take_tdp_if_hhd_manages(self) -> None:
         if (
-            self._settings.get("hhd_tdp_takeover") is not True
-            or not self._tdp_control_on()
+            not self._tdp_control_on()
             or self._controller_backend.manager != controller_detect.HHD
         ):
             return
@@ -5280,9 +5285,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return
             result = await self.take_tdp_control()
         except Exception as error:  # noqa: BLE001
-            decky.logger.warning("HHD TDP takeover not resumed: %s", type(error).__name__)
+            decky.logger.warning("HHD TDP takeover failed: %s", type(error).__name__)
             return
-        decky.logger.info("HHD TDP takeover resumed ok=%s", result.get("ok"))
+        decky.logger.info("HHD TDP takeover ok=%s", result.get("ok"))
 
     def _restore_hhd_tdp_status(self, preserve_ownership=False) -> dict:
         """Return HHD to its previous tdp_enable if we took it. Idempotent. Clears the
