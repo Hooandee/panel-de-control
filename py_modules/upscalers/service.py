@@ -21,7 +21,7 @@ from pathlib import Path
 from ambient.adapters.known_paths import download_folders
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, external_mods, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -1290,6 +1290,7 @@ class UpscalerService:
             "recipe": recipes.applies(recipe),
             "recipe_info": recipe_info,
             "foreign_backup": {"at": entry["foreign_backup"]["at"]} if isinstance(entry.get("foreign_backup"), dict) else None,
+            "external_mods": None if installed.native else self._external_mods(appid, installed, analysis),
             "fg_note": recipe.fg_note if recipe else None,
             "fg_plan": None if installed.native else selected["fg_plan"],
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
@@ -3794,6 +3795,81 @@ class UpscalerService:
         self._save()
         return {"restored": restored}
 
+    # ---- mods installed without Panel ------------------------------------------------------------
+    def _scan_external_mods(self, appid: str, installed: games.Installed, target: Path) -> list[dict]:
+        install = self._game_state(appid).get("install")
+        folders = dict.fromkeys([target, installed.root, *([Path(install["target"])] if isinstance(install, dict) and install.get("target") else [])])
+        owned = external_mods.owned_files(installed.root, folders, self.eclipse.directory / installed.appid / "receipt.json")
+        return external_mods.scan(target, owned)
+
+    def _external_mods_locked(self, appid: str) -> bool:
+        # Panel's OptiScaler can be loading that ReShade or Luma; the DLL and Proton routes never do.
+        install = self._game_state(appid).get("install")
+        return isinstance(install, dict) and install.get("engine") not in ("dll", "proton")
+
+    def _external_mods(self, appid: str, installed: games.Installed, analysis: dict) -> dict | None:
+        if not analysis["target"]:
+            return None
+        try:
+            found = self._scan_external_mods(appid, installed, Path(analysis["target"]))
+        except (OSError, external_mods.ModsError) as error:
+            if self.logger:
+                self.logger.warning("Mods beside the game could not be read: appid=%s error=%s", appid, type(error).__name__)
+            found = []
+        saved = dict.fromkeys(record["id"] for record in self._game_state(appid).get("external_backups", []))
+        return {"found": [{key: mod[key] for key in ("id", "name", "removable")} for mod in found],
+                "saved": [{"id": mod_id, "name": external_mods.NAMES[mod_id]} for mod_id in saved if mod_id in external_mods.NAMES],
+                "locked": self._external_mods_locked(appid)}
+
+    def remove_external_mod(self, appid: str, mod_id: str) -> dict:
+        """Set aside a mod Panel didn't install. The copy is kept until it is put back."""
+        with self._manual_scaler_change(appid):
+            installed, _analysis, target = self._guard(appid, True)
+            if self._external_mods_locked(appid):
+                raise UpscalerError("external_locked")
+            try:
+                mod = next((mod for mod in self._scan_external_mods(appid, installed, target) if mod["id"] == mod_id and mod["removable"]), None)
+            except (OSError, external_mods.ModsError):
+                raise UpscalerError("external_failed") from None
+            if mod is None:
+                raise UpscalerError("external_missing")
+            entry, state_dir = self._game_state(appid), self.state_path.parent
+            backup = state_dir / "external-mods" / str(appid) / f"{mod_id}-{time.time_ns()}"
+            record = {"id": mod_id, "dir": str(backup), "target": target.relative_to(installed.root).as_posix(), "at": time.time()}
+            backup.mkdir(parents=True)
+            # Recorded before anything moves, so an interrupted removal can still be undone.
+            entry.setdefault("external_backups", []).append(record)
+            self._save()
+            try:
+                external_mods.set_aside(target, installed.root, backup, state_dir, mod["items"])
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
+                if not backup.exists():
+                    entry["external_backups"].remove(record)
+                    self._save()
+                raise UpscalerError("external_failed") from None
+            return {"id": mod_id, "removed": mod["items"]}
+
+    def restore_external_mod(self, appid: str, mod_id: str) -> dict:
+        with self._manual_scaler_change(appid):
+            installed, _analysis, _target = self._guard(appid, True)
+            if self._external_mods_locked(appid):
+                raise UpscalerError("external_locked")
+            entry = self._game_state(appid)
+            records = [record for record in entry.get("external_backups", []) if record["id"] == mod_id]
+            if not records:
+                raise UpscalerError("external_missing")
+            record = records[-1]
+            try:
+                kept = external_mods.put_back(Path(record["dir"]), self.state_path.parent, installed.root / record["target"], installed.root)
+            except (OSError, external_mods.safe_move.UnsafePath):
+                raise UpscalerError("external_failed") from None
+            if kept:
+                # Something new sits where those files were: their copy stays.
+                raise UpscalerError("external_conflict")
+            entry["external_backups"].remove(record)
+            self._save()
+            return {"id": mod_id}
+
     def _image_target(self, appid: str, writing: bool = False):
         installed = self._find(appid)
         if installed is None:
@@ -4756,6 +4832,7 @@ class UpscalerService:
             if not installed.native:
                 progress["reading_step"] = "game_files"
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
+                report["external_mods"] = self._external_mods(appid, installed, analysis)
                 progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
                 if appid in ("1174180", "12210"):

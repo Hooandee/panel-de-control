@@ -1526,7 +1526,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         service = await loop.run_in_executor(None, self._upscalers)
         actions = {"configure", "set_identity", "set_exe", "record_added_args", "refresh_wiki", "set_ini",
                    "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "set_mhgu_recomp", "remove_mhgu_hd", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
-                   "adopt_foreign", "restore_foreign", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
+                   "adopt_foreign", "restore_foreign", "remove_external_mod", "restore_external_mod", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
         requested = upscaler_diagnostics.fields(args[1] if len(args) > 1 else None, upscaler_diagnostics.REQUEST_KEYS)
@@ -1828,6 +1828,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def restore_foreign_upscaler(self, appid: str) -> dict:
         result = await self._upscalers_call("restore_foreign", str(appid))
         _upscalers_journal("INFO", "restore_foreign", appid=str(appid), restored=",".join(result["restored"])[:300])
+        return result
+
+    async def remove_external_upscaler_mod(self, appid: str, mod_id: str) -> dict:
+        result = await self._upscalers_call("remove_external_mod", str(appid), str(mod_id))
+        _upscalers_journal("INFO", "remove_external_mod", appid=str(appid), mod=result["id"], items=len(result["removed"]))
+        return result
+
+    async def restore_external_upscaler_mod(self, appid: str, mod_id: str) -> dict:
+        result = await self._upscalers_call("restore_external_mod", str(appid), str(mod_id))
+        _upscalers_journal("INFO", "restore_external_mod", appid=str(appid), mod=result["id"])
         return result
 
     async def uninstall_lsfg(self) -> dict:
