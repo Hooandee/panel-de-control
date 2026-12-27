@@ -26,8 +26,8 @@ export const IN_GAME_MODES: InGameMode[] = ["off", "start", "always"];
 const IN_GAME_KEY = "pdc:upscalers:inGame";
 const COVERS_KEY = "pdc:upscalers:covers";
 const START_MS = 6000;
-/** A game that has shown no upscaler this long after starting is not going to. */
-const START_SEARCH_MS = 120000;
+/** Launchers and shader builds come first; a game that has shown no upscaler by then is not going to. */
+const START_SEARCH_MS = 600000;
 const OVERVIEW_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
 const STYLE_ID = "pdc-up-cover-style";
 const HOST_ID = "pdc-up-ingame";

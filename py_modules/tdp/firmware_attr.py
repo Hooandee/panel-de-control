@@ -1242,7 +1242,9 @@ class FirmwareAttrBackend(TDPBackend):
         applied_w = applied.applied_w if applied else None
         problems = failed + mismatches + ([rearm_detail] if rearm_detail else [])
         if problems:
-            if not failed:
+            if not failed and applied_w == targets["pl1"]:
+                # A refused boost rail leaves PL1 in place; all rails off target is
+                # another writer (SteamOS sets them flat), not the firmware's answer.
                 refused_rails = {
                     rail
                     for rail, reading in observation.surfaces.get(self.name, {}).items()

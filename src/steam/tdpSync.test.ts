@@ -126,21 +126,44 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(mocks.sync).not.toHaveBeenCalled();
   });
 
-  it("keeps working while Steam forgets and later recalls its limits", async () => {
+  it("waits, asking ever less, until Steam says what it supports", async () => {
     mocks.capabilities.mockReturnValue(null);
-    await vi.advanceTimersByTimeAsync(120000);
+    await vi.advanceTimersByTimeAsync(600000);
     expect(mocks.sync).not.toHaveBeenCalled();
+    expect(mocks.capabilities.mock.calls.length).toBeLessThan(20);
     mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
-    await vi.advanceTimersByTimeAsync(5000); await settle();
+    await vi.advanceTimersByTimeAsync(60000);
     expect(steam[VALUE]).toBe(17);
-    mocks.capabilities.mockReturnValue(null);
+  });
+
+  it("does not write one game's value into the next one's settings", async () => {
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: true });
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    steam[VALUE] = 9; panel = { active: false, appid: "42", watts: 17, max: 33 };
+    changed(); await settle();
+    expect(steam[VALUE]).toBe(9);
+  });
+
+  it.each(["unreachable", "stale-context"])("does not lose an edit when Panel answers %s", async (detail) => {
+    await settle();
+    if (detail === "unreachable") mocks.adopt.mockRejectedValueOnce(new Error("offline"));
+    else mocks.adopt.mockResolvedValueOnce({ ok: false, detail });
     set(VALUE, 12); await settle();
     expect(panel.watts).toBe(12);
+    expect(steam[VALUE]).toBe(12);
+  });
+
+  it("insists when Steam puts its own value back right away", async () => {
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(steam[VALUE]).toBe(17);
+    steam[VALUE] = 40; changed(); await settle();
+    expect(steam[VALUE]).toBe(17);
   });
 
   it("stops insisting when Steam keeps refusing the value", async () => {
     vi.stubGlobal("window", { settingsStore: { GetClientSetting: (name: string) => [name === ENABLED ? true : 9, () => changed()] } });
-    for (let i = 0; i < 10; i += 1) { mocks.listeners.get("pdc_tdp_choice")!(); await settle(); }
+    for (let i = 0; i < 10; i += 1) { changed(); await settle(); }
     expect(mocks.restore).toHaveBeenCalledTimes(3);
   });
 

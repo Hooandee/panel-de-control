@@ -6,6 +6,7 @@ import {
   GamePowerOwnerState, TdpState, TdpScope, PowerDraw, BoostMode, PowerPresetState, AutoTdpConfig,
 } from "../api";
 import { subscribePowerOwnershipChanged } from "./powerOwnershipInvalidation";
+import { subscribeSteamTdpAdopted } from "./steamTdpAdoption";
 import { PresetItem } from "./powerPresets";
 import { openAutoTdpNoticeModal } from "../components/AutoTdpNoticeModal";
 import { useRunningGame } from "./useRunningGame";
@@ -236,6 +237,8 @@ export function useTdp(): TdpControl {
     refresh();
   }, [appid, refresh]);
   useEffect(() => slider.detach, [slider]);
+  // Steam's own slider changes this value too.
+  useEffect(() => subscribeSteamTdpAdopted(refresh), [refresh]);
   useEffect(() => () => {
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
     for (const draft of Object.values(autoDrafts.current)) {

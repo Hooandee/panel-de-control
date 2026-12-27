@@ -49,6 +49,8 @@ describe("performance settings capability hydration", () => {
     const deps = createPerformanceSettingsDeps();
     expect(deps.steamOs()).toMatchObject({ is_tdp_limit_available: true, tdp_limit_max: 40 });
     expect(deps.gamescope()).toBeNull();
+    cache.clear();
+    expect(deps.steamOs()).toMatchObject({ tdp_limit_max: 40 });
   });
   it("hydrates all capability queries without mounting native controls and deduplicates reads", async () => {
     const { deps, client, gamescopeRead, managerRead, displayRead } = fixture();

@@ -1,15 +1,16 @@
 import { addEventListener, removeEventListener } from "@decky/api";
 import { adoptSteamTdp, getSteamTdpSync, restoreTdpAfterSteamSync } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
+import { notifySteamTdpAdopted } from "../tdp/steamTdpAdoption";
 import { asPanelWrite, panelIsWriting, runSteamPerformanceTransaction, type PowerSettingsStore } from "./performanceOwnership";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
 const VALUE = "steamos_tdp_limit";
+const CHOICE_EVENT = "pdc_tdp_choice";
 const ENABLED = "steamos_tdp_limit_enabled";
 /** Field numbers of those two settings in the message Steam's interface sends for each edit. */
 const FIELDS = new Set([22001, 22002]);
-const CHOICE_EVENT = "pdc_tdp_choice";
 /** Steam sends one edit per step of the slider. */
 const EDIT_SETTLE_MS = 600;
 /** Steam loads a game's own settings in several notifications. */
@@ -17,8 +18,11 @@ const STEAM_SETTLE_MS = 1500;
 const CHOICE_SETTLE_MS = 50;
 /** SteamOS flattens the rails a moment after its setting changes. */
 const RAILS_SETTLE_MS = 400;
+/** Doubles up to the last: some systems never answer. */
 const CAPABILITY_RETRY_MS = 5000;
+const CAPABILITY_RETRY_MAX_MS = 60000;
 const EDIT_RETRY_MS = 500;
+const MAX_EDIT_RETRIES = 5;
 const MAX_PUSHES = 3;
 
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
@@ -54,11 +58,11 @@ export function startSteamTdpSync(): () => void {
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Infinity;
-  let edit: { appid: string | null } | null = null;
+  let edit: { appid: string | null; retries: number } | null = null;
   let choice = true;
   let seen = "";
   let pushes = { target: -1, count: 0 };
-  let known: Limits | null = null;
+  let capabilityRetry = CAPABILITY_RETRY_MS;
 
   const schedule = (delay: number, restart = false) => {
     if (!alive || (!restart && dueAt <= Date.now() + delay)) return;
@@ -74,10 +78,12 @@ export function startSteamTdpSync(): () => void {
 
   async function settle(): Promise<void> {
     if (!alive) return;
-    // Steam drops these from memory while none of its pages shows them.
-    known = deps.steamOs() as Limits | null ?? known;
-    const limits = known;
-    if (!limits) { schedule(edit ? EDIT_RETRY_MS : CAPABILITY_RETRY_MS); return; }
+    const limits = deps.steamOs() as Limits | null;
+    if (!limits) {
+      schedule(edit ? EDIT_RETRY_MS : capabilityRetry);
+      capabilityRetry = Math.min(CAPABILITY_RETRY_MAX_MS, capabilityRetry * 2);
+      return;
+    }
     const { tdp_limit_min: min, tdp_limit_max: max } = limits;
     const store = (window as unknown as { settingsStore?: PowerSettingsStore }).settingsStore;
     if (typeof store?.GetClientSetting !== "function") return;
@@ -93,8 +99,16 @@ export function startSteamTdpSync(): () => void {
     choice = false;
     seen = now;
     if (edited) {
-      const result = await adoptSteamTdp(enabled ? value : null, edited.appid);
+      const result = await adoptSteamTdp(enabled ? value : null, edited.appid).catch(() => ({ ok: false, detail: "unreachable" }));
+      // The backend may not know yet about the game that just opened.
+      if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
+        && edited.retries < MAX_EDIT_RETRIES) {
+        edit ??= { ...edited, retries: edited.retries + 1 };
+        schedule(EDIT_RETRY_MS);
+        return;
+      }
       recordSteamPerformanceDiagnostic("control", { status: result.ok ? "tdp_adopted_from_steam" : "tdp_edit_ignored" });
+      if (result.ok) notifySteamTdpAdopted();
     }
 
     const panel = await getSteamTdpSync();
@@ -109,9 +123,11 @@ export function startSteamTdpSync(): () => void {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
-      if (!alive || edit) return;
+      // Steam keeps a value per game: this one belongs to the game it was read for.
+      if (!alive || edit || panel.appid !== runningAppid()) return;
     }
     if (value !== target) await asPanelWrite(() => setValue(target));
+    seen = `true:${target}`;
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
     await pause(RAILS_SETTLE_MS);
     if (alive) await restoreTdpAfterSteamSync();
@@ -122,7 +138,7 @@ export function startSteamTdpSync(): () => void {
   const patched = typeof original !== "function" ? null : function (this: unknown, payload: unknown, ...rest: unknown[]) {
     const field = panelIsWriting() ? null : editedSetting(payload);
     if (alive && field !== null && FIELDS.has(field)) {
-      edit = { appid: runningAppid() };
+      edit = { appid: runningAppid(), retries: 0 };
       schedule(EDIT_SETTLE_MS, true);
     }
     return original.call(this, payload, ...rest);

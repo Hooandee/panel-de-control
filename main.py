@@ -16377,18 +16377,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
 
+    def _shares_tdp_with_steam(self) -> bool:
+        return (
+            bool(getattr(self._tdp_backend, "supported", False))
+            and getattr(self._tdp_backend, "unit", "W") == "W"
+            and self._tdp_control_on()
+            and self._game_power_write_allowed()
+            and not self._tdp_yielded
+            and not self._tdp_mirrors_machine()
+        )
+
     def _steam_tdp_sync_state(self) -> dict:
         """What Steam's own TDP slider should show. `watts` is None while Panel picks the
         power by itself: the slider is left alone but still counts as a user choice."""
         appid = self._current_appid
-        active = (
-            bool(getattr(self._tdp_backend, "supported", False))
-            and getattr(self._tdp_backend, "unit", "W") == "W"
-            and self._tdp_control_on()
-            and self._tdp_write_authorized()
-            and not self._tdp_yielded
-            and not self._tdp_profiles.mirrors_machine(appid)
-        )
+        active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
         state = {"active": active, "appid": appid, "watts": None, "max": None}
         if not active:
             return state
@@ -16408,19 +16411,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def adopt_steam_tdp(self, watts, context_appid=None) -> dict:
         """The user moved Steam's TDP slider: that is now Panel's setpoint. None = no limit."""
         self._init()
-        state = await asyncio.to_thread(self._steam_tdp_sync_state)
         appid = self._current_appid
-        if not state["active"]:
-            return {"ok": False, "detail": "inactive"}
         if context_appid != appid:
             return {"ok": False, "detail": "stale-context"}
-        watts = state["max"] if watts is None else int(watts)
+        # Steam's download mode does not count here: its power is also a value the user can
+        # pick, and choosing watts ends it.
+        if not await asyncio.to_thread(self._shares_tdp_with_steam):
+            return {"ok": False, "detail": "inactive"}
+        unlimited = watts is None
+        ceiling = self._active_max(self._limits(), True)
+        watts = ceiling if unlimited else int(watts)
         scope = "global" if self._tdp_profiles.is_following_global(appid) else "game"
         target = None if scope == "global" else appid
         if self._tdp_profiles.auto_tdp(appid):
             self._tdp_profiles.set_auto_tdp(scope, False, appid=target)
             self._reset_auto_session("disabled")
-        return await self.set_tdp_watts(watts, scope, target)
+        result = await self.set_tdp_watts(watts, scope, target)
+        if unlimited and result["ok"]:
+            # Kept as the charger's ceiling, so on battery it still means no limit.
+            self._tdp_profiles.set_pl1(scope, ceiling, appid=target)
+        return result
 
     async def restore_tdp_after_steam_sync(self) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
@@ -16432,11 +16442,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return self._apply_result(await self._apply_tdp_now("steam-sync"))
 
     async def _announce_tdp_choice(self) -> None:
-        state = await asyncio.to_thread(self._steam_tdp_sync_state)
-        if state == getattr(self, "_steam_tdp_announced", None):
-            return
-        self._steam_tdp_announced = state
         try:
+            state = await asyncio.to_thread(self._steam_tdp_sync_state)
+            if state == getattr(self, "_steam_tdp_announced", None):
+                return
+            self._steam_tdp_announced = state
             await _emit_to_frontend(_TDP_CHOICE_EVENT)
         except Exception:  # noqa: BLE001
             self._steam_tdp_announced = None

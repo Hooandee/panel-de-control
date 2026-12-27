@@ -1000,6 +1000,24 @@ def test_s0cn26ww_goes_back_to_the_floors_when_the_firmware_refuses(
     assert backend.level_limits()["pl2"]["min"] == 15
 
 
+def test_s0cn26ww_keeps_low_boost_when_steamos_writes_at_the_same_time(tmp_path, monkeypatch):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    backend._readback_settle_delays = ()
+    original_write, original_observe = backend._write, backend.observe
+
+    def steamos_flattens_then_observe():
+        for rail in ("pl1", "pl2", "pl3"):
+            original_write(backend._attr(_BOOST_RAILS[int(rail[-1]) - 1]), 9)
+        return original_observe()
+
+    monkeypatch.setattr(backend, "observe", steamos_flattens_then_observe)
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    monkeypatch.setattr(backend, "observe", original_observe)
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is True
+    assert rails() == (7, 7, 7)
+
+
 def test_s0cn26ww_keeps_low_boost_after_an_unrelated_write_failure(tmp_path, monkeypatch):
     backend, _rails = _go_s_83n6_s0cn26ww(str(tmp_path))
     original_write = backend._write

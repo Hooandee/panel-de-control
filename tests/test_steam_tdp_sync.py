@@ -47,7 +47,39 @@ def test_steams_slider_becomes_panels_value_and_survives_the_guard(plugin, monke
 
 def test_turning_steams_limit_off_means_panels_maximum(plugin):
     assert run(plugin.adopt_steam_tdp(None))["ok"]
-    assert plugin._tdp_profiles.effective(None)["pl1"] == 33
+    assert plugin.backend_double.rails["pl1"] == 33
+
+
+def test_no_limit_chosen_on_battery_is_still_no_limit_on_the_charger(plugin, monkeypatch):
+    run(plugin.adopt_steam_tdp(None))
+    assert plugin.backend_double.rails["pl1"] == 33
+    monkeypatch.setattr("main.read_on_ac", lambda root="/": True)
+    state = run(plugin.get_steam_tdp_sync())
+    assert state["watts"] == state["max"] == 40
+
+
+def test_the_watts_of_steams_download_mode_can_be_chosen_too(plugin, monkeypatch):
+    monkeypatch.setattr(plugin, "_steam_download_mode_active", lambda: True)
+    assert not run(plugin.get_steam_tdp_sync())["active"]
+    run(plugin.adopt_steam_tdp(6))
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 6
+
+
+def test_steam_ends_auto_tdp_on_an_install_that_never_chose_watts(make_plugin, monkeypatch):  # noqa: F811
+    built, _backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    built._seed_tdp_from_hardware()
+    monkeypatch.setattr(built, "_auto_tdp_supported", lambda: True)
+    built._tdp_profiles.set_auto_tdp("global", True)
+    assert run(built.adopt_steam_tdp(12))["ok"]
+    assert not built._tdp_profiles.auto_tdp(None)
+    assert built._tdp_profiles.effective(None)["pl1"] == 12
+
+
+def test_a_power_already_applied_is_not_reported_as_failed(plugin, monkeypatch):
+    def broken():
+        raise OSError("gone")
+    monkeypatch.setattr(plugin, "_steam_tdp_sync_state", broken)
+    assert run(plugin.set_tdp_watts(20, "global"))["ok"]
 
 
 def test_a_value_above_the_battery_ceiling_is_clamped_and_reported_back(plugin):

@@ -153,6 +153,9 @@ export async function activeDisplayResolution(): Promise<[number, number] | null
   return mode && mode.width > 0 && mode.height > 0 ? [mode.width, mode.height] : null;
 }
 
+/** What the machine supports, for clients where it cannot be asked for: Steam drops it while none of its pages shows it. */
+let steamOsState: Record<string, unknown> | null = null;
+
 export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
   return {
     store: () => resolveSteamPerformanceStore(),
@@ -177,6 +180,11 @@ export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
       };
     },
     gamescope: () => readQuery(["GamescopeService", "State"]),
-    steamOs: () => readQuery(["SteamOSService", "State", "Manager"]),
+    steamOs: () => {
+      const state = readQuery<Record<string, unknown>>(["SteamOSService", "State", "Manager"]);
+      if (cachedClient) return state;
+      steamOsState = state ?? steamOsState;
+      return steamOsState;
+    },
   };
 }
