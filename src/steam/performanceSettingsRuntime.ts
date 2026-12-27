@@ -6,6 +6,7 @@ import type { PerformanceSettingsDeps } from "./performanceSettings";
 interface QueryClientView {
   getQueryData: (key: string[]) => unknown;
   fetchQuery?: (options: { queryKey: string[]; queryFn: () => Promise<unknown>; retry: false }) => Promise<unknown>;
+  getQueryCache?: () => { subscribe?: (listener: (event?: { type?: string; query?: { queryKey?: unknown[] } }) => void) => () => void };
 }
 interface DisplayView {
   current_mode_id?: number;
@@ -139,6 +140,15 @@ function readQuery<T>(key: string[]): T | null {
     return value ?? null;
   }
   catch { return null; }
+}
+
+/** Tells when Steam loads what the machine supports. Null when this client cannot tell. */
+export function subscribeSteamOsState(listener: () => void): (() => void) | null {
+  try {
+    return queryClient()?.getQueryCache?.().subscribe?.((event) => {
+      if (event?.type === "updated" && event.query?.queryKey?.[0] === "SteamOSService") listener();
+    }) ?? null;
+  } catch { return null; }
 }
 
 function settingsStore(): SettingsView | null {

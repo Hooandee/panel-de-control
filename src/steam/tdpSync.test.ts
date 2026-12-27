@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), game: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
-  listeners: new Map<string, () => void>(),
+  listeners: new Map<string, () => void>(), loaded: null as (() => void) | null,
 }));
 vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, getGamePowerOwner: mocks.owner }));
 vi.mock("@decky/api", () => ({
@@ -12,7 +12,8 @@ vi.mock("@decky/api", () => ({
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettings", () => ({ readPerformanceSettings: vi.fn(), writePerformanceSetting: vi.fn() }));
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: vi.fn(), resolveSteamPerformanceStore: vi.fn() }));
-vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }) }));
+vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }),
+  subscribeSteamOsState: (listener: () => void) => { mocks.loaded = listener; return () => { mocks.loaded = null; }; } }));
 import { editedSetting, startSteamTdpSync } from "./tdpSync";
 
 const VALUE = "steamos_tdp_limit";
@@ -134,6 +135,14 @@ describe("Steam's TDP slider and Panel's", () => {
     mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
     await vi.advanceTimersByTimeAsync(60000);
     expect(steam[VALUE]).toBe(17);
+  });
+
+  it("answers as soon as the user opens the page that loads Steam's limits", async () => {
+    mocks.capabilities.mockReturnValue(null);
+    await vi.advanceTimersByTimeAsync(300000);
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
+    mocks.loaded!(); await settle();
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
   });
 
   it("does not write one game's value into the next one's settings", async () => {

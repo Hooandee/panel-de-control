@@ -52,6 +52,23 @@ describe("performance settings capability hydration", () => {
     cache.clear();
     expect(deps.steamOs()).toMatchObject({ tdp_limit_max: 40 });
   });
+  it("tells when Steam loads what the machine supports, and nothing else", () => {
+    mocks.runtime.mockReturnValue(null);
+    let emit: (event: unknown) => void = () => {};
+    const unsubscribe = vi.fn();
+    const loaded = vi.fn();
+    mocks.exports = [{ getQueryData: () => undefined, getQueryCache: () => ({ subscribe: (next: typeof emit) => { emit = next; return unsubscribe; } }) }];
+    vi.resetModules();
+    return import("./performanceSettingsRuntime").then(({ subscribeSteamOsState }) => {
+      const stop = subscribeSteamOsState(loaded);
+      emit({ type: "updated", query: { queryKey: ["GamescopeService", "State"] } });
+      emit({ type: "observerAdded", query: { queryKey: ["SteamOSService", "State", "Manager"] } });
+      expect(loaded).not.toHaveBeenCalled();
+      emit({ type: "updated", query: { queryKey: ["SteamOSService", "State", "Manager"] } });
+      expect(loaded).toHaveBeenCalledOnce();
+      expect(stop).toBe(unsubscribe);
+    });
+  });
   it("hydrates all capability queries without mounting native controls and deduplicates reads", async () => {
     const { deps, client, gamescopeRead, managerRead, displayRead } = fixture();
     expect(deps.gamescope()).toBeNull(); expect(deps.steamOs()).toBeNull(); expect(deps.display()).toBeNull();

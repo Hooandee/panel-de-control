@@ -3,7 +3,7 @@ import { adoptSteamTdp, getSteamTdpSync, restoreTdpAfterSteamSync } from "../api
 import { readRunningGame } from "../tdp/runningGame";
 import { notifySteamTdpAdopted } from "../tdp/steamTdpAdoption";
 import { asPanelWrite, panelIsWriting, runSteamPerformanceTransaction, type PowerSettingsStore } from "./performanceOwnership";
-import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
+import { createPerformanceSettingsDeps, subscribeSteamOsState } from "./performanceSettingsRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
 const VALUE = "steamos_tdp_limit";
@@ -63,6 +63,8 @@ export function startSteamTdpSync(): () => void {
   let seen = "";
   let pushes = { target: -1, count: 0 };
   let capabilityRetry = CAPABILITY_RETRY_MS;
+  let limitsKnown = false;
+  let unwatchLimits: (() => void) | null = null;
 
   const schedule = (delay: number, restart = false) => {
     if (!alive || (!restart && dueAt <= Date.now() + delay)) return;
@@ -79,6 +81,8 @@ export function startSteamTdpSync(): () => void {
   async function settle(): Promise<void> {
     if (!alive) return;
     const limits = deps.steamOs() as Limits | null;
+    unwatchLimits ??= subscribeSteamOsState(() => { if (!limitsKnown) schedule(STEAM_SETTLE_MS); });
+    limitsKnown = !!limits;
     if (!limits) {
       schedule(edit ? EDIT_RETRY_MS : capabilityRetry);
       capabilityRetry = Math.min(CAPABILITY_RETRY_MAX_MS, capabilityRetry * 2);
@@ -159,6 +163,7 @@ export function startSteamTdpSync(): () => void {
     clearTimeout(timer);
     removeEventListener(CHOICE_EVENT, onChoice);
     subscription?.unregister?.();
+    unwatchLimits?.();
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;
   };
