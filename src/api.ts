@@ -631,7 +631,6 @@ export const getTdpConflict =
     hhd_managing: boolean;
     powerstation_active: boolean;
     steamos_manager_active?: boolean | null;
-    /** Enabled plugins that manage the TDP on their own. */
     plugins?: string[];
   }>("get_tdp_conflict");
 // Hand HHD's TDP module over to us (reversible; saves its previous value).

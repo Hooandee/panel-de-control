@@ -1114,6 +1114,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._cpu_coordinator = self._make_cpu_coordinator()
         self._cpu_generation = 0
         self._cpu_last_result = None
+        self._cpu_managed = False
+        self._undone_restores = {}
+        self._undone_suspend_time = None
+        self._undone_quiet_until = 0.0
         self._cpu_history = deque(maxlen=32)
         self._cpu_mutation_lock = asyncio.Lock()
         self._cpu_shutdown = False
@@ -1218,6 +1222,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_conflict_persistent = False
         self._tdp_yielded = False
         self._tdp_rival_plugins = []
+        self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
         self._tdp_shutdown = False
@@ -8562,7 +8567,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._save()
 
     def _seed_tdp_from_hardware(self) -> None:
-        """Before anything is written on a fresh install: what the machine runs."""
         try:
             if self._tdp_supported() and self._firmware_mode() == _CUSTOM_MODE:
                 self._mirror_machine_power(self._observe_tdp_sync())
@@ -8599,7 +8603,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
 
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
-        """The rails the machine runs, inside what Panel may write; None when unreadable."""
         backend = self._tdp_backend
         if getattr(backend, "unit", "W") != "W":
             top = self._limits().max_w  # levels are ceilings: untouched means uncapped
@@ -8627,26 +8630,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
         pl2 = within_rail("pl2", applied("pl2") or pl1)
         return pl1, pl2, within_rail("pl3", applied("pl3") or pl2)
 
-    def _tdp_mirrors_machine(self) -> bool:
-        """No choice of the user's says which power this context should run."""
-        appid = self._current_appid
-        return (
-            self._tdp_profiles.mirrors_machine(appid)
-            and self._firmware_mode() == _CUSTOM_MODE
-            and not self._settings.get("eco_enabled")
-            and not (self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
+    def _panel_picks_power(self, appid) -> bool:
+        return bool(
+            self._settings.get("eco_enabled")
+            or self._firmware_mode() != _CUSTOM_MODE
+            or (self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
         )
 
+    def _tdp_mirrors_machine(self) -> bool:
+        appid = self._current_appid
+        return self._tdp_profiles.mirrors_machine(appid) and not self._panel_picks_power(appid)
+
     def _tdp_idle_reason(self, on_ac=None) -> str | None:
-        """Why Panel, though in charge, leaves the power as it is."""
         if self._low_battery_sidecar_active() or self._tdp_rewrite_after_hold_release:
             return None  # a cap Panel set is still in the chip: the regular path lifts it
         if self._tdp_yielded:
             self._tdp_rival_plugins = self._read_tdp_rival_plugins()
             self._tdp_yielded = bool(self._tdp_rival_plugins)
         if self._tdp_yielded:
-            # Two managers rewriting each other makes the power swing, which plays worse
-            # than either value: Panel stops until the user picks who manages it.
+            # Two managers rewriting each other plays worse than either value alone.
             return "yielded_to_plugin"
         if (
             self._tdp_mirrors_machine()
@@ -8657,7 +8659,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return None
 
     def _settle_machine_power(self, applied, on_ac) -> None:
-        """Once the machine's own power is back, Panel leaves it alone again."""
         if (
             applied
             and self._tdp_profiles.power_borrowed
@@ -11516,8 +11517,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "frequency": {"manual": False, "min_khz": None, "max_khz": None},
         }
 
+    def _on_gpd_win5(self) -> bool:
+        return isinstance(getattr(self, "_cores", None), GpdWin5Cores)
+
     def _make_cpu_coordinator(self):
-        factory = GpdWin5Coordinator if isinstance(self._cores, GpdWin5Cores) else CpuCoordinator
+        factory = GpdWin5Coordinator if self._on_gpd_win5() else CpuCoordinator
         controls = (self._cores, self._smt, self._boost, self._cpu_frequency)
         coordinator = factory(*controls)
         coordinator._controls_identity = tuple(id(control) for control in controls)
@@ -11688,7 +11692,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         selected = self._hold_cores_after_resume(
             selected, allow_cores=trigger == "set_cores", allow_smt=trigger == "set_smt",
         )
-        if isinstance(self._cores, GpdWin5Cores) and trigger in ("set_cores", "set_smt"):
+        if self._on_gpd_win5() and trigger in ("set_cores", "set_smt"):
             selected = {**selected, "_manual_topology": trigger.removeprefix("set_")}
         result = await self._offload_call(
             lambda: self._run_cpu_apply(selected, generation, enabled)
@@ -11700,24 +11704,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _may_restore_undone(self, control: str, now: float) -> bool:
         """Each repeat waits twice as long: never a writing contest with another tool."""
-        history = self.__dict__.setdefault("_undone_restores", {})
-        last, wait = history.get(control, (-math.inf, 0.0))
+        last, wait = self._undone_restores.get(control, (-math.inf, 0.0))
         if now < last + wait:
             return False
         recent = now - last < 2 * _UNDONE_RETRY_MAX_S
-        history[control] = (
+        self._undone_restores[control] = (
             now, min(_UNDONE_RETRY_MAX_S, wait * 2) if recent else _UNDONE_RETRY_S,
         )
         return True
 
     def _undone_guard_ready(self, now: float) -> bool:
         """This loop can wake before the lifecycle notices a resume and starts its hold."""
-        slept = read_suspend_time()
-        seen = getattr(self, "_undone_suspend_time", None)
+        seen, slept = self._undone_suspend_time, read_suspend_time()
         self._undone_suspend_time = slept
         if slept is not None and seen is not None and slept - seen >= MIN_SUSPEND_S:
             self._undone_quiet_until = now + _RESUME_HOLD_S
-        return now >= getattr(self, "_undone_quiet_until", 0.0) and not self._resume_hold_active()
+        return now >= self._undone_quiet_until and not self._resume_hold_active()
 
     def _boost_must_stay_off(self) -> bool:
         """Steam has no control for boost, so if it comes back on the user did not ask."""
@@ -11836,7 +11838,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         user's to restore, and writing full SMT/boost would undo another tool's choice."""
         return not (
             self._tdp_control_on()
-            or getattr(self, "_cpu_managed", False)
+            or self._cpu_managed
             or self._cpu_differs_from_stock(self._cpu_intent())
         )
 
@@ -11850,7 +11852,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         intent = self._hold_cores_after_resume(self._cpu_intent())
         holder = {}
         differs = self._cpu_differs_from_stock(intent)
-        self._cpu_managed = differs or getattr(self, "_cpu_managed", False)
+        self._cpu_managed = differs or self._cpu_managed
 
         def apply():
             if current():
@@ -13228,9 +13230,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             topology = self._cores.topology()
         else:
             topology = {
-                "cores": (
-                    self._cores.max_cores if isinstance(self._cores, GpdWin5Cores) else info["cores"]
-                ),
+                "cores": self._cores.max_cores if self._on_gpd_win5() else info["cores"],
                 "active_cores": self._cores.active() if self._cores.supported else None,
             }
         frequency_profile = self._cpu_profiles.effective(self._current_appid)["frequency"]
@@ -13485,7 +13485,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            if isinstance(self._cores, GpdWin5Cores):
+            if self._on_gpd_win5():
                 await self._set_gpd_topology("cores", int(count), scope, appid)
                 return self._cpu_state()
             self._cpu_profiles.set_cores(scope, int(count), appid=appid)
@@ -14585,7 +14585,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            if isinstance(self._cores, GpdWin5Cores):
+            if self._on_gpd_win5():
                 await self._set_gpd_topology("smt", bool(enabled), scope, appid)
                 return self._cpu_state()
             self._cpu_profiles.set_smt(scope, bool(enabled), appid=appid)
@@ -16519,20 +16519,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _steam_tdp_sync_state(self) -> dict:
-        """What Steam's own TDP slider should show. `watts` is None while Panel picks the
-        power by itself: the slider is left alone but still counts as a user choice."""
+        """`watts` is None while Panel picks the power by itself: Steam's slider is left alone."""
         appid = self._current_appid
         active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
         state = {"active": active, "appid": appid, "watts": None, "max": None}
         if not active:
             return state
         levels, maximum, _ac = self._effective_levels(appid)
-        automatic = (
-            self._settings.get("eco_enabled")
-            or self._firmware_mode() != _CUSTOM_MODE
-            or (self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
+        state.update(
+            watts=None if self._panel_picks_power(appid) else int(levels["pl1"]), max=int(maximum),
         )
-        state.update(watts=None if automatic else int(levels["pl1"]), max=int(maximum))
         return state
 
     async def get_steam_tdp_sync(self) -> dict:
@@ -16540,7 +16536,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return await asyncio.to_thread(self._steam_tdp_sync_state)
 
     async def adopt_steam_tdp(self, watts, context_appid=None) -> dict:
-        """The user moved Steam's TDP slider: that is now Panel's setpoint. None = no limit."""
+        """`watts` None: the user turned Steam's limit off."""
         self._init()
         appid = self._current_appid
         if context_appid != appid:
@@ -16575,7 +16571,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _announce_tdp_choice(self) -> None:
         try:
             state = await asyncio.to_thread(self._steam_tdp_sync_state)
-            if state == getattr(self, "_steam_tdp_announced", None):
+            if state == self._steam_tdp_announced:
                 return
             self._steam_tdp_announced = state
             await _emit_to_frontend(_TDP_CHOICE_EVENT)
@@ -17561,7 +17557,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._monitor_only_power_fans():
             self._passive_sleep_cleanup_pending = True
             await self._offload_call(self._retire_sleep_core_guard)
-        elif isinstance(getattr(self, "_cores", None), GpdWin5Cores):
+        elif self._on_gpd_win5():
             if not await self._offload_call(self._ensure_gpd_sleep_guard):
                 decky.logger.warning("GPD sleep guard migration pending")
         await self._offload_call(self._recover_recognised_desktop_migration)

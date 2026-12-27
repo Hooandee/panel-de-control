@@ -1,5 +1,4 @@
-// Pure conflict logic (no window/@decky reaches) so it's unit-testable; the hook
-// feeds it the RPC results.
+// No window/@decky reaches here, so it stays unit-testable.
 
 export interface ConflictInput {
   plugins: string[];

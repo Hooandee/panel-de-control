@@ -155,6 +155,10 @@ def lossless_installed(home: str) -> bool:
     return any((library / f"steamapps/appmanifest_{LOSSLESS_APPID}.acf").is_file() for library in games.library_paths(home))
 
 
+def _home_item(name: str) -> str:
+    return (Path(".local") / name).as_posix()
+
+
 class Lsfg:
     def __init__(self, home: str, state_dir: Path, arm: bool | None = None):
         self.arm = device_tree.is_arm() if arm is None else arm
@@ -586,7 +590,6 @@ class Lsfg:
 
     @staticmethod
     def _recorded(data: dict) -> dict[str, dict]:
-        """The manifest's copies by folder name, in order, whatever is left of them on disk."""
         record = data.get("foreign_backup") or {}
         rows = [record, *record.get("older", [])] if record else []
         return {Path(str(row.get("dir"))).name: row for row in rows}
@@ -643,7 +646,6 @@ class Lsfg:
             raise LsfgError("lsfg_conflict") from None
 
     def _exchange(self, action: str, data: dict, pending: dict, moves: list[tuple[Path, Path]], **items) -> None:
-        """All the moves or none, with the manifest to match."""
         self._check_moves(action, moves, **items)
         self.exchange["state"] = "started"
         # Both places are on record before the first move, so an interrupted one loses track of nothing.
@@ -677,7 +679,7 @@ class Lsfg:
             items = list(paths)
             backup = self._new_backup_dir()
             retained = {name: digest for name, digest in data["files"].items()
-                        if (Path(".local") / name).as_posix() not in items}
+                        if _home_item(name) not in items}
             backups = self._backups(data)
             added = {"dir": str(backup), "items": items, "at": time.time()}
             pending = self._with_backups({**data, "files": retained}, [added, *backups])
@@ -688,7 +690,6 @@ class Lsfg:
             return self.status()
 
     def _panels(self, item: str, data: dict) -> bool:
-        """Whether the file in place is Panel's: its layer as it was installed, or its config."""
         if item == CONFIG:
             return not self._foreign_config()
         return self._pristine(self.home / item, data["files"].get(Path(item).relative_to(".local").as_posix()))
@@ -807,10 +808,9 @@ class Lsfg:
             return self.status()
 
     def _foreign_files(self) -> dict:
-        """Which files are in place, who seems to have written them, and which ones a copy would clash with."""
         tracked = self._tracked()
-        others = {} if self.arm else {(Path(".local") / name).as_posix(): self.local / name for name in NATIVE_LAYER_FILES}
-        owned = {(Path(".local") / name).as_posix(): digest for name, digest in self._manifest()["files"].items()}
+        others = {} if self.arm else {_home_item(name): self.local / name for name in NATIVE_LAYER_FILES}
+        owned = {_home_item(name): digest for name, digest in self._manifest()["files"].items()}
         present = {}
         for item, path in {**tracked, **others}.items():
             try:

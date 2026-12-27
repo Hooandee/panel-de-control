@@ -237,7 +237,6 @@ export function useTdp(): TdpControl {
     refresh();
   }, [appid, refresh]);
   useEffect(() => slider.detach, [slider]);
-  // Steam's own slider changes this value too.
   useEffect(() => subscribeSteamTdpAdopted(refresh), [refresh]);
   useEffect(() => () => {
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);

@@ -97,8 +97,7 @@ class ProfileStore(ScopedProfileStore):
 
     @property
     def seed_pending(self):
-        """Nobody has chosen the global power yet: until then the global profile only
-        mirrors what the machine runs, and Panel leaves that power alone."""
+        """Until someone chooses the global power, its profile only mirrors the machine's."""
         return self._seed_pending
 
     @property

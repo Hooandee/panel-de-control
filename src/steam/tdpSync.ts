@@ -6,12 +6,11 @@ import { asPanelWrite, panelIsWriting, runSteamPerformanceTransaction, type Powe
 import { createPerformanceSettingsDeps, subscribeSteamOsState } from "./performanceSettingsRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
-const VALUE = "steamos_tdp_limit";
 const CHOICE_EVENT = "pdc_tdp_choice";
+const VALUE = "steamos_tdp_limit";
 const ENABLED = "steamos_tdp_limit_enabled";
 /** Field numbers of those two settings in the message Steam's interface sends for each edit. */
 const FIELDS = new Set([22001, 22002]);
-/** Steam sends one edit per step of the slider. */
 const EDIT_SETTLE_MS = 600;
 /** Steam loads a game's own settings in several notifications. */
 const STEAM_SETTLE_MS = 1500;

@@ -261,7 +261,6 @@ class AutoTdpController:
         return not gained and self._slack_draw_samples >= _SLACK_DRAW_SAMPLES
 
     def awaiting_sample(self):
-        """The last average met the target and the next one is not overdue yet."""
         return bool(
             self.state != "paused"
             and self._last_fresh_at is not None

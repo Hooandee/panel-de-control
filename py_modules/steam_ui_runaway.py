@@ -30,7 +30,6 @@ class RunawayDetector:
         self._restarts = 0
 
     def observe(self, sample: dict) -> dict | None:
-        """Returns the evidence when the interface has to be restarted, None otherwise."""
         now = sample.get("t")
         rss = ((sample.get("proc") or {}).get(NAME) or {}).get("rss_mb")
         cpu = ((sample.get("process_cpu") or {}).get("known_cpu_pct") or {}).get(NAME)

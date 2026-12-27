@@ -256,7 +256,6 @@ class FanReader:
         return layout
 
     def cpu_temp_sources(self) -> list[str]:
-        """Sensors read as the CPU temperature, for support reports."""
         return [
             f"{name} {label}" if not label.startswith(name) else label
             for name, _fans, temps in self._layout()

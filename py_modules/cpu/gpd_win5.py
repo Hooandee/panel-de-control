@@ -1,4 +1,4 @@
-"""Respect independently parked CPUs on the GPD Win 5."""
+"""CPU parking on the GPD Win 5, where another service can park the same CPUs."""
 from contextlib import contextmanager
 from dataclasses import replace
 import fcntl
@@ -22,6 +22,11 @@ def select_core_control(root="/"):
     if is_gpd_win5(root):
         return GpdWin5Cores(root)
     return CoreControl(root)
+
+
+def _refused(generation, status, code, error=None):
+    return CpuCoordinatorResult(False, status, generation, {"attempted": False, "ok": None}, code,
+                                type(error).__name__ if error else None)
 
 
 class GpdWin5Cores:
@@ -174,17 +179,15 @@ class GpdWin5Cores:
         # The global SMT switch can bring back CPUs disabled independently.
         # Only reverse our own switch against its verified post-write mask.
         offline = self._offline()
+        siblings = sorted(i for group in self.groups for i in group[1:])
         if enabled and owned is None:
             if not manual:
                 return True
-            if not self.groups:
-                return False
-            expected = sorted(i for group in self.groups for i in group[1:])
+            expected = siblings
         else:
             expected = owned if enabled else []
         if offline is None or not self.groups:
             return False
-        siblings = sorted(i for group in self.groups for i in group[1:])
         if rollback_off:
             if not set(offline).issubset(siblings):
                 return False
@@ -300,8 +303,7 @@ class GpdWin5Coordinator(CpuCoordinator):
         try:
             with self.topology.transaction():
                 if not is_current():
-                    return CpuCoordinatorResult(False, "rejected", generation,
-                                                {"attempted": False, "ok": None}, "stale_generation")
+                    return _refused(generation, "rejected", "stale_generation")
                 if not enabled:
                     released = self.topology.release()
                     result = super().apply(intent, generation, enabled=False, **kwargs)
@@ -310,15 +312,14 @@ class GpdWin5Coordinator(CpuCoordinator):
                     return result
                 return self._apply_locked(intent, generation, is_current, kwargs)
         except (OSError, ValueError, TypeError, KeyError) as error:
-            return CpuCoordinatorResult(False, "failed", generation, {"attempted": False, "ok": None},
-                                        "topology_state_unavailable", type(error).__name__)
+            return _refused(generation, "failed", "topology_state_unavailable", error)
 
     def _apply_locked(self, intent, generation, is_current, kwargs):
         changes = []
         try:
             failure = self.topology.apply_profile(intent, intent.get("_manual_topology"), changes, is_current)
             if failure:
-                result = CpuCoordinatorResult(False, "failed", generation, {"attempted": False, "ok": None}, failure)
+                result = _refused(generation, "failed", failure)
             else:
                 result = super().apply(intent, generation, **kwargs)
             if result.ok and not is_current():
@@ -330,8 +331,7 @@ class GpdWin5Coordinator(CpuCoordinator):
                     result = replace(result, ok=False, status="failed", error_code="store_write_failed",
                                      error_type=type(error).__name__)
         except OSError as error:
-            result = CpuCoordinatorResult(False, "failed", generation, {"attempted": False, "ok": None},
-                                          "topology_state_unavailable", type(error).__name__)
+            result = _refused(generation, "failed", "topology_state_unavailable", error)
         if not result.ok and changes:
             try:
                 ok = self.topology.rollback(changes) and result.rollback.get("ok") is not False

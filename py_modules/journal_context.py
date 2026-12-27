@@ -109,7 +109,6 @@ _DAEMON_FRONTENDS = {"hhddecky", "handhelddaemon"}
 
 
 def tdp_plugins(rivals: list[dict]) -> list[str]:
-    """Enabled plugins that manage the TDP on their own."""
     return [
         rival["name"] for rival in rivals
         if rival["kind"] == "plugin" and rival["writes"] == "tdp"

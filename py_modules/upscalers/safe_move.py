@@ -179,7 +179,7 @@ def remove(path: Path, root: Path) -> None:
 
 
 def prune(folder: Path, root: Path) -> None:
-    """Remove `folder` and the folders inside it as long as they are empty."""
+    """Only empty folders go; any file left keeps its own."""
     with contextlib.suppress(OSError, UnsafePath), _parent(folder, root) as (fd, name):
         for _, folders, _, current in os.fwalk(name, topdown=False, follow_symlinks=False, dir_fd=fd):
             _clear_partial(current)
