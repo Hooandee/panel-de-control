@@ -17,7 +17,7 @@ interface Props {
   onChanged: () => Promise<void> | void;
 }
 
-interface Item { id: string; name: string; removable: boolean; saved: boolean }
+interface Item { id: string; name: string; removable: boolean; copy?: string }
 
 // The confirmation remounts the panel, so the row that asked is gone when its answer arrives: the next one follows it.
 const FOLLOW_MS = 5000;
@@ -48,15 +48,20 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
   }, [appid]);
 
   const items: Item[] = [
-    ...mods.found.map((mod) => ({ ...mod, saved: false })),
-    ...mods.saved.filter((mod) => !mods.found.some((found) => found.id === mod.id)).map((mod) => ({ ...mod, removable: true, saved: true })),
+    ...mods.found,
+    ...mods.saved.map(({ id, copy, name, at }) => ({
+      id, copy, removable: true,
+      name: mods.saved.filter((mod) => mod.id === id).length > 1 ? `${name} (${new Date(at * 1000).toLocaleString()})` : name,
+    })),
   ].sort((a, b) => Number(b.removable) - Number(a.removable) || a.name.localeCompare(b.name));
   if (!items.length) return null;
 
+  // A removed mod keeps its row: focus and progress follow it from one state to the other.
+  const rowKey = (item: Item) => items.find((other) => other.id === item.id) === item ? item.id : item.copy ?? item.id;
   const change = async (item: Item): Promise<string | null> => {
-    const action = item.saved ? "external_mod_restore" : "external_mod_remove";
+    const action = item.copy ? "external_mod_restore" : "external_mod_remove";
     try {
-      await (item.saved ? restoreExternalUpscalerMod : removeExternalUpscalerMod)(appid, item.id);
+      await (item.copy ? restoreExternalUpscalerMod(appid, item.copy) : removeExternalUpscalerMod(appid, item.id));
       recordUiEvent("upscalers", action, { appid, mod: item.id });
       return null;
     } catch (cause) {
@@ -66,13 +71,13 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
     }
   };
   const run = (item: Item) => {
-    const job: NonNullable<typeof last> = { appid, id: item.id, done: change(item) };
+    const job: NonNullable<typeof last> = { appid, id: rowKey(item), done: change(item) };
     last = job;
     void job.done.then(() => { job.settledAt = Date.now(); });
     if (mounted.current) void follow(job);
   };
   const press = (item: Item) => {
-    if (item.saved) return run(item);
+    if (item.copy) return run(item);
     holdPage();
     confirmDestructive({
       title: t("up.external.confirm.title", { name: item.name }),
@@ -90,14 +95,14 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
       <ListCard>
         {items.map((item, index) => (
           <ListRow
-            key={item.id}
-            returnKey={`external-${item.id}`}
+            key={rowKey(item)}
+            returnKey={`external-${rowKey(item)}`}
             first={index === 0}
             label={item.name}
-            caption={item.saved ? t("up.external.saved") : item.removable ? undefined
+            caption={item.copy ? t("up.external.saved") : item.removable ? undefined
               : t(item.id === "helixsr" ? "up.external.helixsr" : "up.external.unknown")}
-            detail={item.removable && !mods.locked ? t(item.saved ? "up.external.restore" : "up.external.remove") : undefined}
-            busy={busy === item.id}
+            detail={item.removable && !mods.locked ? t(item.copy ? "up.external.restore" : "up.external.remove") : undefined}
+            busy={busy === rowKey(item)}
             disabled={item.removable && !mods.locked && (disabled || busy !== null)}
             onPress={item.removable && !mods.locked ? () => press(item) : undefined}
           />

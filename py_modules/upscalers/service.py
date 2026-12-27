@@ -3816,9 +3816,9 @@ class UpscalerService:
             if self.logger:
                 self.logger.warning("Mods beside the game could not be read: appid=%s error=%s", appid, type(error).__name__)
             found = []
-        saved = dict.fromkeys(record["id"] for record in self._game_state(appid).get("external_backups", []))
+        saved = [record for record in reversed(self._game_state(appid).get("external_backups", [])) if record["id"] in external_mods.NAMES]
         return {"found": [{key: mod[key] for key in ("id", "name", "removable")} for mod in found],
-                "saved": [{"id": mod_id, "name": external_mods.NAMES[mod_id]} for mod_id in saved if mod_id in external_mods.NAMES],
+                "saved": [{"id": record["id"], "copy": record["copy"], "name": external_mods.NAMES[record["id"]], "at": record["at"]} for record in saved],
                 "locked": self._external_mods_locked(appid)}
 
     def remove_external_mod(self, appid: str, mod_id: str) -> dict:
@@ -3852,19 +3852,18 @@ class UpscalerService:
                 raise UpscalerError("external_failed") from None
             return {"id": mod_id, "removed": mod["items"]}
 
-    def restore_external_mod(self, appid: str, mod_id: str) -> dict:
+    def restore_external_mod(self, appid: str, copy: str) -> dict:
         with self._manual_scaler_change(appid):
             installed, _analysis, _target = self._guard(appid, True)
             if self._external_mods_locked(appid):
                 raise UpscalerError("external_locked")
             entry = self._game_state(appid)
-            records = [record for record in entry.get("external_backups", []) if record["id"] == mod_id]
-            if not records:
+            record = next((record for record in entry.get("external_backups", []) if record.get("copy") == copy), None)
+            if record is None:
                 raise UpscalerError("external_missing")
-            record = records[-1]
             try:
                 state_dir = self.state_path.parent
-                backup = external_mods.copy_folder(state_dir, appid, record.get("copy"))
+                backup = external_mods.copy_folder(state_dir, appid, copy)
                 kept = external_mods.put_back(backup, state_dir, installed.root / record["target"], installed.root, record["items"])
             except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
                 raise UpscalerError("external_failed") from None
@@ -3873,7 +3872,7 @@ class UpscalerService:
                 raise UpscalerError("external_conflict")
             entry["external_backups"].remove(record)
             self._save()
-            return {"id": mod_id}
+            return {"id": record["id"]}
 
     def _image_target(self, appid: str, writing: bool = False):
         installed = self._find(appid)

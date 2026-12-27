@@ -16,6 +16,8 @@ from pathlib import Path
 
 # A copy between disks in progress; one left by a power cut is cleared by the next copy into that folder.
 _PARTIAL = ".lsfg-move-"
+# What a filesystem without hard links (exFAT) answers.
+_NO_LINKS = {errno.EPERM, errno.EOPNOTSUPP, errno.ENOTSUP}
 _FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
@@ -109,6 +111,21 @@ def _clear_partial(fd: int) -> None:
                 os.unlink(name, dir_fd=fd)
 
 
+def _copy_exclusive(source: str, target: str, fd: int) -> os.stat_result:
+    """Copy within one folder without ever replacing `target`."""
+    with open(os.open(source, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as reader:
+        out = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        try:
+            with open(out, "wb") as writer:
+                shutil.copyfileobj(reader, writer)
+                writer.flush()
+                os.fsync(out)
+                return os.fstat(out)
+        except BaseException:
+            os.unlink(target, dir_fd=fd)
+            raise
+
+
 def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.stat_result) -> None:
     if stat.S_ISLNK(info.st_mode):
         os.symlink(os.readlink(source, dir_fd=source_fd), target, dir_fd=target_fd)
@@ -133,7 +150,12 @@ def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.sta
                 os.fchmod(out, stat.S_IMODE(opened.st_mode) & 0o777)
                 os.fsync(out)
                 written = os.fstat(out)
-            os.link(partial, target, src_dir_fd=target_fd, dst_dir_fd=target_fd, follow_symlinks=False)
+            try:
+                os.link(partial, target, src_dir_fd=target_fd, dst_dir_fd=target_fd, follow_symlinks=False)
+            except OSError as error:
+                if error.errno not in _NO_LINKS:
+                    raise
+                written = _copy_exclusive(partial, target, target_fd)
             try:
                 # The user can write to the folder: what got the final name has to be the file written here.
                 if not _same_entry(written, os.stat(target, dir_fd=target_fd, follow_symlinks=False)):
@@ -161,7 +183,7 @@ def move_entry(source: Path, source_root: Path, target: Path, target_root: Path,
             # Unlike a rename, a link never replaces what is already there.
             os.link(old, new, src_dir_fd=source_fd, dst_dir_fd=target_fd, follow_symlinks=False)
         except OSError as error:
-            if error.errno != errno.EXDEV:
+            if error.errno != errno.EXDEV and error.errno not in _NO_LINKS:
                 raise
             _copy(old, source_fd, new, target_fd, info)
         try:

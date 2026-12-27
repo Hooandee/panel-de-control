@@ -57,10 +57,16 @@ it("shows an unidentified file without an action", () => {
 });
 
 it("puts a removed mod back from its own row", async () => {
-  show({ saved: [luma] });
+  show({ saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1 }] });
   await act(async () => { fireEvent.click(screen.getByText("Luma|up.external.saved|up.external.restore")); });
   expect(mocks.confirm).not.toHaveBeenCalled();
-  expect(mocks.restore).toHaveBeenCalledWith("1462040", "luma");
+  expect(mocks.restore).toHaveBeenCalledWith("1462040", "luma-1");
+});
+
+it("still offers a saved copy while another one is in the game", async () => {
+  show({ found: [luma], saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1 }] });
+  expect(screen.getByText("Luma|up.external.remove")).toBeTruthy();
+  expect(screen.getByText("Luma|up.external.saved|up.external.restore")).toBeTruthy();
 });
 
 it("offers nothing while Panel's injector may be loading them", () => {

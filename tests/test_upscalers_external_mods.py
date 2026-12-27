@@ -1,4 +1,5 @@
 import json
+import errno
 import shutil
 
 import pytest
@@ -27,6 +28,10 @@ def modded(steam, monkeypatch):
     return target
 
 
+def _put_back(service, copy=None):
+    return service.restore_external_mod(APPID, copy or service._game_state(APPID)["external_backups"][-1].get("copy"))
+
+
 def _tree(target):
     return {path.relative_to(target).as_posix(): path.read_bytes() for path in target.rglob("*") if path.is_file()}
 
@@ -46,10 +51,10 @@ def test_removing_keeps_a_copy_that_comes_back_whole(steam, fake_catalog, proc, 
     assert not (modded / "Luma").exists() and not (modded / "Luma-Witcher.addon").exists()
     assert (modded / "dxgi.dll").is_file() and (modded / "winmm.dll").is_file()
     detail = service.game(APPID)["external_mods"]
-    assert detail["saved"] == [{"id": "luma", "name": "Luma"}] and "luma" not in _found(service)
+    assert [(saved["id"], saved["name"]) for saved in detail["saved"]] == [("luma", "Luma")] and "luma" not in _found(service)
 
     restarted = _service(steam, fake_catalog, proc)
-    restarted.restore_external_mod(APPID, "luma")
+    _put_back(restarted)
     assert _tree(modded) == before
     assert restarted.game(APPID)["external_mods"]["saved"] == []
 
@@ -114,10 +119,35 @@ def test_putting_back_never_overwrites_a_newer_file(steam, fake_catalog, proc, m
     service = _service(steam, fake_catalog, proc)
     service.remove_external_mod(APPID, "luma")
     _write(modded / "Luma-Witcher.addon", b"newer")
+    now = _tree(modded)
     with pytest.raises(UpscalerError, match="external_conflict"):
-        service.restore_external_mod(APPID, "luma")
-    assert (modded / "Luma-Witcher.addon").read_bytes() == b"newer"
+        _put_back(service)
+    assert _tree(modded) == now
     assert service.game(APPID)["external_mods"]["saved"]
+
+
+def test_every_copy_of_a_mod_removed_twice_can_be_put_back(steam, fake_catalog, proc, modded):
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    _write(modded / "Luma-Witcher.addon", b'MZ...Luma for "Witcher" is developed by someone, again')
+    service.remove_external_mod(APPID, "luma")
+    newest, oldest = service.game(APPID)["external_mods"]["saved"]
+    assert newest["at"] >= oldest["at"]
+    _put_back(service, oldest["copy"])
+    assert _tree(modded) == before
+    assert [saved["copy"] for saved in service.game(APPID)["external_mods"]["saved"]] == [newest["copy"]]
+
+
+def test_a_mod_can_be_put_back_on_a_disk_without_hard_links(steam, fake_catalog, proc, modded, monkeypatch):
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(errno.EPERM, "no hard links here")
+
+    monkeypatch.setattr(external_mods.safe_move.os, "link", refuse)
+    service.remove_external_mod(APPID, "luma")
+    _put_back(service)
+    assert _tree(modded) == before
 
 
 def test_a_linked_folder_is_not_followed(steam, fake_catalog, proc, modded, tmp_path):
@@ -179,11 +209,11 @@ def test_a_copy_swapped_for_a_link_never_reaches_another_folder(steam, fake_cata
     if moment == "before":
         swap()
         with pytest.raises(UpscalerError, match="external_failed"):
-            service.restore_external_mod(APPID, "luma")
+            _put_back(service)
         assert not (modded / "Luma").exists()
     else:
         _after_the_move(monkeypatch, swap)
-        service.restore_external_mod(APPID, "luma")
+        _put_back(service)
     assert witness.read_text() == "mine"
 
 
@@ -196,7 +226,7 @@ def test_a_copy_outside_its_folder_is_refused(steam, fake_catalog, proc, modded,
     record.update(copy=name, dir=str(other.parents[1]))
     before = _tree(service.state_path.parent), _tree(modded)
     with pytest.raises(UpscalerError, match="external_failed"):
-        service.restore_external_mod(APPID, "luma")
+        _put_back(service)
     assert (_tree(service.state_path.parent), _tree(modded)) == before
 
 
@@ -215,7 +245,7 @@ def test_a_file_that_appears_in_the_copy_is_kept(steam, fake_catalog, proc, modd
     service.remove_external_mod(APPID, "luma")
     copy = _copy_of(service)
     _after_the_move(monkeypatch, lambda: _write(copy / "extra.txt", "late"))
-    service.restore_external_mod(APPID, "luma")
+    _put_back(service)
     assert (copy / "extra.txt").read_text() == "late" and _tree(modded) == before
 
 
@@ -223,7 +253,7 @@ def test_a_round_trip_leaves_no_empty_copy_behind(steam, fake_catalog, proc, mod
     service, before = _service(steam, fake_catalog, proc), _tree(modded)
     service.remove_external_mod(APPID, "luma")
     copy = _copy_of(service)
-    service.restore_external_mod(APPID, "luma")
+    _put_back(service)
     assert not copy.exists() and _tree(modded) == before
 
 
@@ -232,4 +262,4 @@ def test_a_lost_copy_is_not_reported_as_put_back(steam, fake_catalog, proc, modd
     service.remove_external_mod(APPID, "luma")
     shutil.rmtree(_copy_of(service))
     with pytest.raises(UpscalerError, match="external_failed"):
-        service.restore_external_mod(APPID, "luma")
+        _put_back(service)

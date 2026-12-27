@@ -137,20 +137,26 @@ def _check_copy(backup: Path, state_dir: Path) -> None:
         raise ModsError("unsafe_copy")
 
 
-def move(source: Path, source_root: Path, destination: Path, destination_root: Path, items: list[str]) -> list[str]:
-    """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back."""
-    kept = []
+def _files(source: Path, root: Path, items: list[str]) -> list[Path]:
+    found = []
     for item in items:
         if item in ("", ".", "..") or Path(item).name != item:
             raise ModsError("unsafe_item")
-        files = safe_move.files_under(source / item, source_root)
-        for relative in ([Path(item)] if files is None else [Path(item) / name for name in files]):
-            try:
-                safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
-            except FileExistsError:
-                kept.append(relative.as_posix())
-        if files is not None:
-            safe_move.prune(source / item, source_root)
+        files = safe_move.files_under(source / item, root)
+        found += [Path(item)] if files is None else [Path(item) / name for name in files]
+    return found
+
+
+def move(source: Path, source_root: Path, destination: Path, destination_root: Path, items: list[str]) -> list[str]:
+    """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back."""
+    kept = []
+    for relative in _files(source, source_root, items):
+        try:
+            safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
+        except FileExistsError:
+            kept.append(relative.as_posix())
+    for item in items:
+        safe_move.prune(source / item, source_root)
     return kept
 
 
@@ -162,17 +168,26 @@ def set_aside(target: Path, root: Path, backup: Path, state_dir: Path, items: li
             raise ModsError("busy")
     except (OSError, safe_move.UnsafePath, ModsError):
         with contextlib.suppress(OSError, safe_move.UnsafePath, ModsError):
-            put_back(backup, state_dir, target, root, items)
+            _return(backup, state_dir, target, root, _present(backup, state_dir, items))
         raise
 
 
+def _present(backup: Path, state_dir: Path, items: list[str]) -> list[str]:
+    return [item for item in items if safe_move.exists(backup / item, state_dir)]
+
+
 def put_back(backup: Path, state_dir: Path, target: Path, root: Path, items: list[str]) -> list[str]:
-    """Return what was set aside. A file that isn't part of it stays in the copy."""
+    """Return what was set aside, all of it or none. A file that isn't part of it stays in the copy."""
     _check_copy(backup, state_dir)
-    present = [item for item in items if safe_move.exists(backup / item, state_dir)]
+    present = _present(backup, state_dir, items)
     if not present:
         raise ModsError("copy_missing")
-    kept = move(backup, state_dir, target, root, present)
+    taken = [relative.as_posix() for relative in _files(backup, state_dir, present) if safe_move.exists(target / relative, root)]
+    return taken or _return(backup, state_dir, target, root, present)
+
+
+def _return(backup: Path, state_dir: Path, target: Path, root: Path, items: list[str]) -> list[str]:
+    kept = move(backup, state_dir, target, root, items)
     if not kept:
         safe_move.prune(backup, state_dir)
     return kept
