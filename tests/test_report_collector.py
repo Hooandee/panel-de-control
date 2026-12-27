@@ -2063,3 +2063,12 @@ def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     assert out["state"]["names"] == ["[serial].exe"]
     leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}
     assert "8C2AB9F01D" not in json.dumps(redact_obj(leaked))
+
+
+def test_theme_launch_tells_a_game_still_starting_from_one_running_or_closed_by_the_player(tmp_path):
+    results = ("requested", "sent", "starting", "running", "quit", "private")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "".join(f"[Cromo] launch type=steam from=home result={result} ms=1229\n" for result in results), encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == [
+        f"type=steam from=home result={result} ms=1229" for result in results[:-1]]

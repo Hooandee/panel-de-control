@@ -272,7 +272,7 @@ _CROMO_CHOICE = re.compile(
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
-    r"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
+    r"result=(?:requested|sent|starting|running|quit|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
     r"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) "
     r"ms=\d{1,10})\b"
 )
