@@ -242,3 +242,20 @@ def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_p
     assert chip() == [10, 10]
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert chip() == [15, 15]
+
+
+@pytest.mark.parametrize("holding", ["low battery", "just out of a game", None])
+def test_steams_slider_counts_while_panel_still_writes(ally, holding):
+    if holding == "low battery":
+        ally.plugin._settings["low_battery_tdp_hold"] = True
+        ally.battery.update(percent=12, status="Discharging")
+        ally.charger(False)
+    elif holding:
+        ally.play(10)
+        asyncio.run(ally.plugin.prepare_steam_tdp_release())
+        ally.plugin._current_appid = None
+        asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
+    ally.write((12, 12, 12))
+    assert asyncio.run(ally.plugin.adopt_steam_tdp(12))["ok"] is bool(holding)
+    ally.tick(6)
+    assert ally.rails()[0] == 12

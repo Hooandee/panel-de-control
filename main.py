@@ -16801,15 +16801,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
 
-    def _shares_tdp_with_steam(self) -> bool:
+    def _manages_tdp_in_watts(self) -> bool:
         return (
             bool(getattr(self._tdp_backend, "supported", False))
             and getattr(self._tdp_backend, "unit", "W") == "W"
             and self._tdp_control_on()
             and self._game_power_write_allowed()
             and not self._tdp_yielded
-            and not self._tdp_mirrors_machine()
         )
+
+    def _shares_tdp_with_steam(self) -> bool:
+        return self._manages_tdp_in_watts() and not self._tdp_mirrors_machine()
+
+    def _takes_tdp_from_steam(self) -> bool:
+        # Before the first choice Panel can still be holding a power of its own, and would undo Steam's.
+        return self._manages_tdp_in_watts() and (not self._tdp_mirrors_machine() or self._tdp_idle_reason() is None)
 
     def _steam_tdp_sync_state(self) -> dict:
         """`watts` is None while Panel picks the power by itself: Steam's slider is left alone.
@@ -16843,7 +16849,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
-        if not await asyncio.to_thread(self._shares_tdp_with_steam):
+        if not await asyncio.to_thread(self._takes_tdp_from_steam):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
