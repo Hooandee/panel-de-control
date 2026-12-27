@@ -4704,7 +4704,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             store.note_found_power(refused_at=self._power_in_use())
             return False
         if not self._tdp_control_on():
-            store.return_power()
+            if store.found_note("short_at") is None:
+                store.return_power()
             self._tdp_given_back = found
         return True
 
@@ -4734,7 +4735,33 @@ class Plugin(AmbientRpc, HudV2Rpc):
         levels = {**found, **backend.physical_levels({**found, "mode": mode})}
         result = self._apply_tdp_targets(levels, read_on_ac(), False, giving_back=True)
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
-        return bool(result.ok and backend.disown())
+        if not result.ok or not backend.disown():
+            return False
+        left = self._machine_power_rails(self._observe_tdp_sync()) or rails
+        short = not read_on_ac() and any(now < before for now, before in zip(left, rails))
+        self._tdp_profiles.note_found_power(short_at=self._power_in_use() if short else None)
+        return True
+
+    def _finish_power_back(self) -> None:
+        """On battery the firmware may take only part of the power it had: the rest goes back with the charger."""
+        store = self._tdp_profiles
+        short_at = store.found_note("short_at")
+        if short_at is None or time.monotonic() < self._steam_release_until:
+            return
+        if self._power_in_use() != short_at:
+            self._forget_found_power()  # someone has chosen another power since
+            return
+        limits = self._observe_tdp_sync().surfaces.get(self._tdp_backend.name, {})
+        found = dict(zip(("pl1", "pl2", "pl3"), store.found_power() or ()))
+        if not read_on_ac() or any(
+            reading.max_w is not None and reading.max_w < found.get(rail, 0) for rail, reading in limits.items()
+        ):
+            return
+        store.note_found_power(short_at=None)
+        if self._tdp_control_on():
+            self._settle_machine_power(True, True)
+        else:
+            self._give_power_back()
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:
         if self._capped_ryzenadj_max() is not None:
@@ -8728,7 +8755,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _remember_machine_power(self) -> None:
         self._borrow_machine_power()
         self._tdp_profiles.remember_firmware_profile(self._tdp_backend.read_profile())
-        self._tdp_profiles.note_found_power(refused_at=None)
+        self._tdp_profiles.note_found_power(refused_at=None, short_at=None)
 
     def _forget_found_power(self) -> None:
         self._tdp_profiles.return_power()
@@ -8792,7 +8819,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return "yielded_to_plugin"
         if (
             self._tdp_mirrors_machine()
-            and not self._tdp_profiles.power_borrowed
+            and (not self._tdp_profiles.power_borrowed or self._tdp_profiles.found_note("short_at") is not None)
             and not self._low_battery_hold_decision(on_ac).active
         ):
             return "awaiting_first_choice"
@@ -8813,6 +8840,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._tdp_profiles.found_firmware_profile(),
             )
             and self._tdp_backend.disown()
+            and self._tdp_profiles.found_note("short_at") is None
         ):
             self._forget_found_power()
 
@@ -10231,6 +10259,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_status = "unverifiable"
             self._tdp_reason = "control_disabled"
             self._tdp_reconcile_memory = ReconcileMemory()
+            self._finish_power_back()
             return
         if command.ppt_probe_pending:
             self._tdp_status = "rejected"
@@ -10439,6 +10468,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         observation = self._observe_tdp_sync()
         self._remember_tdp_observation(observation)
         if reason == "awaiting_first_choice":
+            self._finish_power_back()
             self._mirror_machine_power(observation)
 
     def _hold_for_steam_download_mode(self, command, now):

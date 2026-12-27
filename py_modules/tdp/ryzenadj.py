@@ -914,16 +914,16 @@ class RyzenadjBackend(TDPBackend):
 
     def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
         rails = {"stapm": targets["pl1"], "slow": targets["pl2"], "fast": targets["pl3"]}
-        if self._hard_write_max_mw is not None or len(set(rails.values())) == 1 or not self.supported:
+        if self._hard_write_max_mw is not None or not self.supported:
             return super().give_back_targets(targets, ac)
-        ok, live = False, None
+        exit_code, live = 1, None
         for _ in range(2):  # as in set_tdp, the first write may not hold
             with contextlib.suppress(OSError, subprocess.SubprocessError):
-                self._apply_limits(rails["stapm"], rails["fast"], rails["slow"], include_temp=False)
+                exit_code = self._apply_limits(rails["stapm"], rails["fast"], rails["slow"], include_temp=False)
             live = self._read_snapshot()
-            ok = live == rails
-            if ok:
+            if live == rails:
                 break
+        ok = live["stapm"] == rails["stapm"] if live else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 
     def read_applied(self) -> int | None:

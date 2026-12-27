@@ -854,10 +854,11 @@ def test_a_boost_above_panels_range_goes_back_whole(make_plugin, tmp_path):
 
 
 @pytest.mark.parametrize("strict", [False, True])
-def test_ryzenadj_gives_back_each_rail(make_plugin, tmp_path, strict):
+@pytest.mark.parametrize("found", [(28, 32, 40), (45, 45, 45), (3, 3, 3)])
+def test_ryzenadj_gives_back_each_rail(make_plugin, tmp_path, strict, found):
     from tdp.ryzenadj import RyzenadjBackend
 
-    chip = {"stapm": 28, "slow": 32, "fast": 40}
+    chip = dict(zip(("stapm", "slow", "fast"), found))
 
     def run(argv, **_kwargs):
         for rail in chip:
@@ -877,7 +878,7 @@ def test_ryzenadj_gives_back_each_rail(make_plugin, tmp_path, strict):
     asyncio.run(plugin.set_tdp_watts(10, "global"))
     assert set(chip.values()) == {10}
     asyncio.run(plugin.set_tdp_control_enabled(False))
-    assert chip == {"stapm": 28, "slow": 32, "fast": 40}
+    assert tuple(chip.values()) == found
 
 
 def test_the_firmware_mode_survives_a_quick_off_on_off(lenovo):
@@ -889,3 +890,60 @@ def test_the_firmware_mode_survives_a_quick_off_on_off(lenovo):
     asyncio.run(plugin.set_tdp_control_enabled(True))
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.read_profile() == "balanced"
+
+
+@pytest.mark.parametrize("how", ["game", "off"])
+@pytest.mark.parametrize("chosen", [None, 12])
+def test_what_the_battery_does_not_take_goes_back_with_the_charger(make_plugin, tmp_path, monkeypatch, how, chosen):
+    root = str(tmp_path / "root")
+    attributes = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+
+    def charger(connected):
+        monkeypatch.setattr("main.read_on_ac", lambda root="/": connected)
+        for attribute, top in zip(attributes, (30, 43, 53) if connected else (25, 30, 35)):
+            with open(os.path.join(os.path.dirname(backend._attr(attribute)), "max_value"), "w") as node:
+                node.write(str(top))
+
+    def rails():
+        return [backend._read_int(backend._attr(attribute)) for attribute in attributes]
+
+    for attribute, top in zip(attributes, (30, 43, 53)):
+        _mk_attr(root, "asus-armoury", attribute, 30, 7, top)
+    plugin, _backend = make_plugin(_thirty(), on_ac=True)
+    backend = plugin._tdp_backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(7, 17, 25, 30), root=root, safety_lock_path=str(tmp_path / "lock"),
+    )
+    _settle(plugin)
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 10, appid="1")
+    _settle(plugin)
+    charger(False)
+    if how == "off":
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    plugin._current_appid = None
+    _settle(plugin)
+    assert rails() == [25, 30, 30]
+    if chosen:
+        for attribute in attributes:
+            with open(backend._attr(attribute), "w") as node:
+                node.write(str(chosen))
+    _tick(plugin, monkeypatch, 1000.0)
+    charger(True)
+    for now in (1002.0, 1004.0, 1019.0):
+        _tick(plugin, monkeypatch, now)
+    assert rails() == [chosen or 30] * 3
+    assert not plugin._tdp_profiles.power_borrowed
+
+
+def test_a_power_below_panels_range_goes_back_too(make_plugin, tmp_path):
+    root = str(tmp_path / "root")
+    for attribute in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+        _mk_attr(root, "asus-armoury", attribute, 5, 5, 30)
+    plugin, _backend = make_plugin(_flat(5))
+    backend = plugin._tdp_backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(7, 17, 25, 30), root=root, safety_lock_path=str(tmp_path / "lock"),
+    )
+    _settle(plugin)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.read_applied() == 5

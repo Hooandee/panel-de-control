@@ -158,6 +158,11 @@ class MsiClawIntelBackend(TDPBackend):
             ac,
         )
 
+    def give_back_targets(self, targets, ac):
+        if not self._release_before_manual():
+            return TdpResult(int(targets["pl1"]), self.read_applied(), False, "MSI AutoTDP state could not be restored")
+        return self._manual.give_back_targets(targets, ac)
+
     def read_applied(self):
         if self.owns_auto_state:
             return self._auto_firmware.read_applied()

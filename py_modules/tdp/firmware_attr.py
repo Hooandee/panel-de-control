@@ -1114,8 +1114,8 @@ class FirmwareAttrBackend(TDPBackend):
             live_hi = None
         hi = min(live_hi if live_hi is not None else write_hi, write_hi)
         live_lo = mn if mn is not None else self._fallback.min_w
-        floor = self._rail_floors.get(rail, self._fallback.min_w)
-        lo = min(hi, max(self._fallback.min_w, live_lo, floor))
+        floor = max(self._fallback.min_w, self._rail_floors.get(rail, self._fallback.min_w))
+        lo = min(hi, max(live_lo, min(floor, self._giving_back.get(rail, floor))))
         return max(lo, min(int(value), hi))
 
     def set_levels(self, pl1, pl2, pl3, ac):
