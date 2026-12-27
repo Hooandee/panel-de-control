@@ -84,10 +84,15 @@ def legion_go_2_83n0_firmware_attr_quirks(device, root: str = "/") -> dict:
     }
 
 
+# Second SKU of the same board and chip: 83Q2 is an 83L3 (Z2 Go), 83Q3 an 83N6 (Z1 Extreme).
+_LEGION_GO_S_83L3 = frozenset({"83l3", "83q2"})
+_LEGION_GO_S_83N6 = frozenset({"83n6", "83q3"})
+
+
 def lenovo_legion_firmware_attr_quirks(device, root: str = "/") -> dict:
     product_by_key = {
         "legion_go": {"83e1"},
-        "legion_go_s": {"83l3", "83n6"},
+        "legion_go_s": _LEGION_GO_S_83L3 | _LEGION_GO_S_83N6,
         "legion_go_2": {"83n0", "83n1"},
     }
     products = product_by_key.get(getattr(device, "key", None), set())
@@ -103,7 +108,7 @@ def is_legion_go_s_83n6(device, root: str = "/") -> bool:
     return (
         getattr(device, "key", None) == "legion_go_s"
         and _read_dmi(root, "sys_vendor").casefold() == "lenovo"
-        and _read_dmi(root, "product_name").casefold() == "83n6"
+        and _read_dmi(root, "product_name").casefold() in _LEGION_GO_S_83N6
     )
 
 
@@ -111,7 +116,7 @@ def legion_go_s_83l3_firmware_attr_quirks(device, root: str = "/") -> dict:
     if (
         getattr(device, "key", None) != "legion_go_s"
         or _read_dmi(root, "sys_vendor").casefold() != "lenovo"
-        or _read_dmi(root, "product_name").casefold() != "83l3"
+        or _read_dmi(root, "product_name").casefold() not in _LEGION_GO_S_83L3
     ):
         return {}
     return {

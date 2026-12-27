@@ -165,10 +165,10 @@ DEVICE_TABLE = (
     DeviceProfile("legion_go_2", "Legion Go 2", "AMD Ryzen AI Z2 Extreme", "amd",
                   5, 15, 30, 35, match_names=("83N0", "83N1", "Legion Go 2"),
                   panel="oled", hdr=True),
-    # 83L3/83N6, Z1 Extreme or Z2 Go (real chip read live from cpuinfo; this is the
+    # 83L3/83N6 and their second SKUs 83Q2/83Q3, Z1 Extreme or Z2 Go (real chip read live from cpuinfo; this is the
     # fallback). PL1 33 W on battery, 40 W on charger — the extra is charger-only.
     DeviceProfile("legion_go_s", "Legion Go S", "AMD Ryzen Z1 Extreme / Z2 Go", "amd",
-                  5, 15, 33, 40, match_names=("83L3", "83N6", "Legion Go S"),
+                  5, 15, 33, 40, match_names=("83L3", "83N6", "83Q2", "83Q3", "Legion Go S"),
                   charger_only_extra=True),
     DeviceProfile("legion_go", "Legion Go", "AMD Z1 Extreme", "amd",
                   5, 15, 30, 30, match_names=("83E1", "Legion Go"), firmware_modes=True),
@@ -176,6 +176,14 @@ DEVICE_TABLE = (
     DeviceProfile("msi_claw_8_ex_ai_plus", "MSI Claw 8 EX AI+", "Intel Arc G3 Extreme", "intel",
                   8, 17, 35, 35,
                   dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T91",)),),
+                  experimental=True),
+    DeviceProfile("msi_claw_7_ai_plus", "MSI Claw 7 AI+", "Intel Core Ultra 7 258V", "intel",
+                  8, 17, 30, 30,
+                  dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T42",)),),
+                  experimental=True),
+    DeviceProfile("msi_claw_a1m", "MSI Claw A1M", "Intel Core Ultra 7 155H", "intel",
+                  8, 20, 35, 43,
+                  dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T41",)),),
                   experimental=True),
     DeviceProfile("msi_claw_8_ai_plus", "MSI Claw 8 AI+", "Intel Core Ultra 7 258V", "intel",
                   8, 17, 30, 35, match_names=("Claw 8 AI+", "Claw 8")),
