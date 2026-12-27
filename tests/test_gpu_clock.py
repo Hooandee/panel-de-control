@@ -94,7 +94,7 @@ def _emulate_amd_sysfs(
         if path.endswith("power_dpm_force_performance_level"):
             state["level"] = value
             return True
-        if value == fail_command:
+        if value == fail_command or state["level"] != "manual":
             return False
         if value.startswith("s 0 "):
             state["pending"][0] = int(value.split()[-1])
@@ -171,6 +171,17 @@ def test_amd_set_auto_releases(tmp_path, monkeypatch):
     assert g.set_auto() is True
     assert state["level"] == "auto"
     assert state["window"] == state["default_window"]
+
+
+def test_amd_set_auto_succeeds_when_the_system_already_released_it(tmp_path, monkeypatch):
+    root = _amd_tree(str(tmp_path))
+    state = _emulate_amd_sysfs(monkeypatch)
+    backend = AmdGpuClock(root=root)
+    assert backend.set(1_200, 2_400) is True
+    state["level"] = "auto"
+
+    assert backend.set_auto() is True
+    assert (state["level"], state["window"]) == ("auto", (200, 2_700))
 
 
 def test_amd_restores_captured_external_manual_mode_and_window(

@@ -48,6 +48,10 @@ def _window(value):
 class _GpuDiagnostics:
     backend = "unknown"
 
+    def is_automatic(self):
+        window = self.get()
+        return window is not None and window == self.get_range()
+
     def _record(self, action, requested, ok, reason=""):
         try:
             applied = self.get()
@@ -137,6 +141,9 @@ class AmdGpuClock(_GpuDiagnostics):
     def get(self):
         return parse_od_sclk(read_str(self._od)) if self.supported else None
 
+    def is_automatic(self):
+        return self.supported and read_str(self._level) == "auto"
+
     def capture_state(self):
         if not self.supported:
             return None
@@ -219,7 +226,10 @@ class AmdGpuClock(_GpuDiagnostics):
             return False
         try:
             target = self.get_range()
-            reset = write_str(self._od, "r")
+            # The driver refuses the reset while the level is already automatic.
+            reset = write_str(self._od, "r") or (
+                write_str(self._level, "manual") and write_str(self._od, "r")
+            )
             released = write_str(self._level, "auto")
             applied = self.get()
             ok = (

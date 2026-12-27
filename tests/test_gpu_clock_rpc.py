@@ -32,6 +32,9 @@ class _FakeGpuClock:
         self._cur = (200, 2700)
         return True
 
+    def is_automatic(self):
+        return self._auto
+
     def capture_state(self):
         return {"auto": self._auto, "window": self._cur}
 
@@ -281,6 +284,27 @@ def test_set_gpu_clock_pins_and_persists(tmp_path, monkeypatch):
     p2._init()
     p2._apply_gpu_clock()
     assert gpu2.get() == (1200, 2400)
+
+
+def test_gpu_clock_released_by_the_system_is_fixed_again(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1200, 2400))
+    restored = 0
+    for tick in range(0, 1800, 2):
+        gpu.set_auto()
+        p._keep_gpu_clock(100.0 + tick)
+        restored += gpu.get() == (1200, 2400)
+        if tick == 0:
+            assert restored == 1
+    assert 5 <= restored <= 15
+
+
+def test_gpu_clock_fixed_by_someone_else_is_respected(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1200, 2400))
+    gpu.set(1600, 1600)
+    p._keep_gpu_clock(100.0)
+    assert gpu.get() == (1600, 1600)
 
 
 def test_manual_gpu_ownership_marker_survives_restart_until_handoff(

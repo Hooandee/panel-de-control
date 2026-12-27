@@ -332,8 +332,8 @@ _MEASURED_EXTERNAL_HOLD_S = 60.0
 _TAKE_CONTROL_ATTEMPTS = 4
 _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
-_BOOST_RETRY_S = 5.0
-_BOOST_RETRY_MAX_S = 300.0
+_UNDONE_RETRY_S = 5.0
+_UNDONE_RETRY_MAX_S = 300.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
 _SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
@@ -10393,6 +10393,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             try:
                 await asyncio.sleep(self._tdp_guard_delay())
                 await self._keep_cpu_boost_off(time.monotonic())
+                self._keep_gpu_clock(time.monotonic())
                 if not self._tdp_backend.supported:
                     await self._probe_tdp_backend()
                     continue
@@ -11671,9 +11672,47 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._record_cpu_result(result, trigger)
         return result
 
+    def _may_restore_undone(self, control: str, now: float) -> bool:
+        """Each repeat waits twice as long: never a writing contest with another tool."""
+        history = self.__dict__.setdefault("_undone_restores", {})
+        last, wait = history.get(control, (-math.inf, 0.0))
+        if now < last + wait:
+            return False
+        recent = now - last < 2 * _UNDONE_RETRY_MAX_S
+        history[control] = (
+            now, min(_UNDONE_RETRY_MAX_S, wait * 2) if recent else _UNDONE_RETRY_S,
+        )
+        return True
+
+    def _keep_gpu_clock(self, now: float) -> None:
+        """SteamOS can hand the GPU back to automatic behind Panel (#607). A different
+        fixed window is someone's choice and stays."""
+        if (
+            self._gpu_shutdown
+            or not self._gpu_clock.supported
+            or not self._module_enabled("system")
+            or self._frequency_managed_by_power()
+            or not self._game_power_write_allowed()
+            or self._resume_hold_active()
+            or self._gpu_mutation_lock.locked()
+            or self._gpu_manual_inflight
+        ):
+            return
+        chosen = self._gpu_profiles.clock(self._current_appid)
+        full = self._gpu_clock.get_range()
+        if (
+            not chosen.get("manual")
+            or full is None
+            or (chosen.get("min"), chosen.get("max")) == full
+            or not self._gpu_clock.is_automatic()
+            or not self._may_restore_undone("gpu", now)
+        ):
+            return
+        self._apply_gpu_clock()
+
     async def _keep_cpu_boost_off(self, now: float) -> None:
         """SteamOS and the firmware can switch boost back on; Steam has no control for it,
-        so the user did not. Each repeat waits twice as long: never a writing contest."""
+        so the user did not."""
         if (
             getattr(self, "_cpu_shutdown", False)
             or not getattr(self._boost, "supported", False)
@@ -11681,13 +11720,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or not self._module_enabled("system")
             or self._monitor_only_power_fans()
             or self._cpu_mutation_lock.locked()
-            or now < getattr(self, "_boost_check_at", 0.0)
             or not self._boost.enabled()
+            or not self._may_restore_undone("boost", now)
         ):
             return
-        recent = now - getattr(self, "_boost_restored_at", -math.inf) < 2 * _BOOST_RETRY_MAX_S
-        wait = min(_BOOST_RETRY_MAX_S, self._boost_retry_s * 2) if recent else _BOOST_RETRY_S
-        self._boost_retry_s, self._boost_restored_at, self._boost_check_at = wait, now, now + wait
         async with self._cpu_mutation_lock:
             await self._apply_cpu_awaited(trigger="boost_restored")
 
