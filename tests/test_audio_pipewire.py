@@ -4208,3 +4208,36 @@ def test_unload_retries_a_teardown_that_was_waiting(tmp_path):
     assert eq.teardown() is True
     assert fake._default == "alsa_speaker"
     assert not Path(eq._conf_path()).exists()
+
+
+def _enabled_eq(tmp_path):
+    fake = _FakeRunner(downstream_vol="40%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    fake.calls.clear()
+    return fake, eq
+
+
+def test_watcher_probe_spawns_each_read_once(tmp_path):
+    fake, eq = _enabled_eq(tmp_path)
+    with eq.probe():
+        assert eq.is_active() is True
+        assert eq.sync_state() is True
+        eq.eq_volume()
+        assert eq.current_route() == "speaker"
+    commands = [tuple(argv) for argv in fake.calls]
+    assert len(commands) == len(set(commands))
+
+    fake._default = "alsa_speaker"
+    with eq.probe():
+        assert eq.is_active() is False
+
+
+def test_probe_reads_live_again_after_a_write(tmp_path):
+    fake, eq = _enabled_eq(tmp_path)
+    with eq.probe():
+        assert eq.is_default() is True
+        eq._runner(["pactl", "set-default-sink", "alsa_speaker"])
+        assert eq.is_default() is False
+        fake._default = "X EQ"
+        assert eq.is_default() is True

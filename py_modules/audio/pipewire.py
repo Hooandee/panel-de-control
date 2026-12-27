@@ -1,4 +1,5 @@
 """PipeWire filter-chain lifecycle for the system EQ."""
+import contextlib
 import glob
 import hashlib
 import json
@@ -256,9 +257,18 @@ def _runs_emulated() -> bool:
         return False
 
 
+def _is_read(argv) -> bool:
+    return (
+        argv[:2] == ["pactl", "list"]
+        or (argv[0] == "pactl" and argv[1].startswith("get-"))
+        or list(argv) in (["pw-link", "-l"], ["pw-metadata", "-n", "default"])
+    )
+
+
 class PipeWireEq:
     def __init__(self, runner=None, name="Panel de Control"):
-        self._runner = runner or self._run
+        self._exec = runner or self._run
+        self._probe_reads = threading.local()
         self._emulated = _runs_emulated()
         self._spawn_cost = 0.0
         self._session = _find_session()
@@ -300,6 +310,28 @@ class PipeWireEq:
         self._retry_recovery = None
         self._name = name or "Panel de Control"
         self._label = f"{self._name} EQ"
+
+    @contextlib.contextmanager
+    def probe(self):
+        """Answer repeated reads of the audio graph from one spawn each: the watcher runs every few
+        seconds during games. Any write ends the reuse, so what follows it is read live."""
+        self._probe_reads.cache = {}
+        try:
+            yield
+        finally:
+            self._probe_reads.cache = None
+
+    def _runner(self, argv, *args, **options):
+        cache = getattr(self._probe_reads, "cache", None)
+        if cache is None:
+            return self._exec(argv, *args, **options)
+        if not _is_read(argv):
+            self._probe_reads.cache = None
+            return self._exec(argv, *args, **options)
+        key = tuple(argv)
+        if key not in cache:
+            cache[key] = self._exec(argv, *args, **options)
+        return cache[key]
 
     def _session_cmd(self, argv):
         return session_command(self._session, argv)

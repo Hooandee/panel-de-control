@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import copy
 import glob
 import importlib
@@ -16910,6 +16911,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _audio_check(self) -> dict:
         """Off-loop probe for the watcher: active route + confirmed EQ ownership."""
+        probe = getattr(self._audio, "probe", None)
+        with probe() if callable(probe) else contextlib.nullcontext():
+            return self._audio_check_reads()
+
+    def _audio_check_reads(self) -> dict:
         active = self._audio.is_active()
         if active:
             sync_state = getattr(self._audio, "sync_state", None)
