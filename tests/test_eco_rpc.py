@@ -121,12 +121,11 @@ def test_eco_off_restores(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, boost=boost)
     p._init()
-    before = p._effective_levels(None)[0]["pl1"]  # normal setpoint before eco
     asyncio.run(p.set_eco(True, 55))
     assert p._effective_levels(None)[0]["pl1"] == 5  # forced to min while on
     st = asyncio.run(p.set_eco(False, 0))
     assert st["enabled"] is False
-    assert p._effective_levels(None)[0]["pl1"] == before  # restored, not stuck at min
+    assert p._effective_levels(None)[0]["pl1"] == 15  # what the machine had, not stuck at min
     assert boost.enabled() is True  # boost restored to saved setting
 
 

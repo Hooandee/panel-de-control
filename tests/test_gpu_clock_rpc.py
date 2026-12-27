@@ -1000,3 +1000,23 @@ def test_turning_power_control_off_reapplies_manual_cpu_and_gpu_on_arm(tmp_path,
     asyncio.run(p.set_tdp_control_enabled(False))
 
     assert calls == ["cpu", "gpu"]
+
+
+def test_the_next_games_window_wins_over_a_release_still_waiting(tmp_path, monkeypatch):
+    plugin, gpu = _make_plugin(tmp_path, monkeypatch)
+
+    async def change_game_twice():
+        await plugin.set_gpu_clock(1200, 2400)
+        window = dict(plugin._gpu_profiles.clock(None))
+        profile = {"manual": False, "min": None, "max": None}
+        monkeypatch.setattr(plugin._gpu_profiles, "clock", lambda appid=None: profile)
+        busy = threading.Event()
+        plugin._ensure_apply_executor().submit(busy.wait)
+        plugin._apply_gpu_clock()
+        profile = window
+        plugin._apply_gpu_clock()
+        busy.set()
+        await asyncio.wrap_future(plugin._ensure_apply_executor().submit(lambda: None))
+
+    asyncio.run(change_game_twice())
+    assert gpu.get() == (1200, 2400)

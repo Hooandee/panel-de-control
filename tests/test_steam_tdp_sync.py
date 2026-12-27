@@ -140,3 +140,41 @@ def test_the_interface_hears_only_about_real_changes(plugin, monkeypatch):
     run(plugin.set_tdp_watts(20, "global"))
     run(plugin.set_tdp_watts(21, "global"))
     assert heard == ["pdc_tdp_choice"] * 2
+
+
+def _leave_a_game_with_its_own_power(make_plugin, **kwargs):
+    plugin, backend = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, backend_cls=GoS, **kwargs)
+    plugin._seed_tdp_from_hardware()
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 8, appid="1")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert backend.rails["pl1"] == 8 and not asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    plugin._current_appid = None
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    return plugin, backend
+
+
+def test_steams_limit_is_released_after_a_game_without_changing_the_machines_power(make_plugin, monkeypatch):
+    plugin, backend = _leave_a_game_with_its_own_power(make_plugin)
+    assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    backend.rails.update(pl1=40, pl2=40, pl3=40)  # what SteamOS writes when its limit goes off
+    assert asyncio.run(plugin.restore_tdp_after_steam_sync())["ok"]
+    for now in (1000.0, 1002.0, 1010.0):
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+    assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 30}
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 30 and plugin._tdp_reason == "awaiting_first_choice"
+
+
+def test_steams_limit_is_released_with_the_control_off_but_not_while_steam_manages_the_game(make_plugin):
+    plugin, _ = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, backend_cls=GoS)
+    plugin._settings["tdp_control_enabled"] = False
+    assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    plugin._game_power_write_allowed = lambda: False
+    assert not asyncio.run(plugin.get_steam_tdp_sync())["release"]
+
+
+def test_a_machine_on_low_battery_gets_back_the_power_it_had(make_plugin):
+    _, backend = _leave_a_game_with_its_own_power(make_plugin, battery=15)
+    assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 30}

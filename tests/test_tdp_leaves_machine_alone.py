@@ -236,7 +236,7 @@ def test_auto_and_download_mode_take_over_after_yielding(make_plugin, monkeypatc
         assert backend.rails["pl1"] == 7
 
 
-def test_without_readback_panel_writes_once_while_another_plugin_is_active(make_plugin, monkeypatch):
+def test_without_readback_panel_rarely_writes_while_another_plugin_is_active(make_plugin, monkeypatch):
     class Blind(Asus):
         readback = False
         heartbeat_s = 15.0
@@ -245,12 +245,19 @@ def test_without_readback_panel_writes_once_while_another_plugin_is_active(make_
             return TdpObservation(readable=False)
 
     plugin, backend = make_plugin(_thirty(), backend_cls=Blind)
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     _choose(plugin, backend, 17)
     _rivals(plugin, "SimpleDeckyTDP")
     now = _fight(plugin, backend, monkeypatch, 8)
     assert backend.writes == []
+    # The firmware may still have dropped it: refreshed now and then, never at a fighting pace.
+    _tick(plugin, monkeypatch, now + 300)
+    assert backend.writes == [(17, 17, 17)]
+    backend.writes.clear()
+    _tick(plugin, monkeypatch, now + 330)
+    assert backend.writes == []
     _rivals(plugin)
-    _tick(plugin, monkeypatch, now)
+    _tick(plugin, monkeypatch, now + 350)
     assert backend.writes == [(17, 17, 17)]
 
 

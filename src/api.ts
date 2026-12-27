@@ -525,9 +525,12 @@ export interface SteamTdpSync {
   /** Null while Panel picks the power by itself. */
   watts: number | null;
   max: number | null;
+  /** Panel manages no power now: Steam's slider goes back to how Panel found it. */
+  release: boolean;
 }
 export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");
-export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null], { ok: boolean; detail?: string }>("adopt_steam_tdp");
+export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null], { ok: boolean; detail?: string; scope?: TdpScope }>("adopt_steam_tdp");
+export const prepareSteamTdpRelease = callable<[], boolean>("prepare_steam_tdp_release");
 export const restoreTdpAfterSteamSync = callable<[], { ok: boolean }>("restore_tdp_after_steam_sync");
 const requestGamePowerOwner = callable<[appid: string, owner: GamePowerOwner, expected_revision: number, steam_settings?: Record<string, number | boolean>], GamePowerOwnerResult>("set_game_power_owner");
 const requestGameSteamSetting = callable<[appid: string, expected_revision: number, id: string, value: number | boolean], GamePowerOwnerResult>("update_game_steam_setting");
@@ -1643,7 +1646,7 @@ export const adoptForeignLsfg = callable<[], LsfgStatus>("adopt_foreign_lsfg");
 export const restoreForeignLsfg = callable<[], LsfgStatus>("restore_foreign_lsfg");
 export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] }>("adopt_foreign_upscaler");
 export const removeExternalUpscalerMod = callable<[appid: string, modId: string], { id: string; removed: string[] }>("remove_external_upscaler_mod");
-export const restoreExternalUpscalerMod = callable<[appid: string, modId: string], { id: string }>("restore_external_upscaler_mod");
+export const restoreExternalUpscalerMod = callable<[appid: string, copy: string], { id: string }>("restore_external_upscaler_mod");
 export const restoreForeignUpscaler = callable<[appid: string], { restored: string[] }>("restore_foreign_upscaler");
 export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
 export const installLsfg = callable<[], LsfgStatus>("install_lsfg");

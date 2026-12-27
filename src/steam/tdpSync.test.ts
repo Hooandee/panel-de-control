@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), game: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
+  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), prepare: vi.fn(async () => true), game: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
   listeners: new Map<string, () => void>(), loaded: null as (() => void) | null,
 }));
-vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, getGamePowerOwner: mocks.owner }));
+vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner }));
 vi.mock("@decky/api", () => ({
   addEventListener: (name: string, listener: () => void) => mocks.listeners.set(name, listener),
   removeEventListener: (name: string) => mocks.listeners.delete(name),
@@ -25,7 +25,8 @@ const edits: Record<string, (value: number | boolean) => string> = {
 };
 
 let steam: Record<string, number | boolean>;
-let panel: { active: boolean; appid: string | null; watts: number | null; max: number };
+let panel: { active: boolean; appid: string | null; watts: number | null; max: number; release?: boolean };
+let storage: Record<string, string>;
 let changed: () => void;
 let rails: number;
 let stop: () => void;
@@ -46,6 +47,11 @@ beforeEach(async () => {
   steam = { [VALUE]: 40, [ENABLED]: false };
   panel = { active: true, appid: null, watts: 17, max: 33 };
   rails = 17;
+  storage = {};
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage[key] ?? null, setItem: (key: string, value: string) => { storage[key] = value; },
+    removeItem: (key: string) => { delete storage[key]; },
+  });
   client.SetSetting = original;
   mocks.game.mockReturnValue(null);
   mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
@@ -181,6 +187,67 @@ describe("Steam's TDP slider and Panel's", () => {
     mocks.sync.mockClear();
     for (let i = 0; i < 5; i += 1) { changed(); await settle(); }
     expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  describe("when Panel stops managing the power", () => {
+    const release = async () => {
+      panel = { ...panel, active: false, watts: null, release: true };
+      mocks.listeners.get("pdc_tdp_choice")?.();
+      await settle();
+    };
+
+    it("puts Steam's limit back as it was, then the machine's own power", async () => {
+      panel.watts = 8;
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 8, [ENABLED]: true });
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+      expect(mocks.prepare).toHaveBeenCalledOnce();
+      expect(Math.max(...mocks.restore.mock.invocationCallOrder)).toBeGreaterThan(mocks.prepare.mock.invocationCallOrder[0]);
+    });
+
+    it("does so too after Steam restarted with Panel's value in its slider", async () => {
+      await settle();
+      const kept = { ...storage };
+      stop();
+      steam = { [VALUE]: 17, [ENABLED]: true };
+      Object.assign(storage, kept);
+      panel = { ...panel, active: false, watts: null, release: true };
+      stop = startSteamTdpSync();
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("keeps a value chosen in Steam for the whole machine", async () => {
+      await settle();
+      set(VALUE, 12);
+      await settle();
+      await release();
+      expect(steam).toEqual({ [VALUE]: 12, [ENABLED]: true });
+    });
+
+    it("does not leave one game's value, chosen in Steam, as everyone's limit", async () => {
+      mocks.adopt.mockImplementation(async (watts: number | null) => { panel.watts = watts; return { ok: true, scope: "game" }; });
+      await settle();
+      set(VALUE, 8);
+      await settle();
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("leaves Steam alone while Steam manages that game", async () => {
+      await settle();
+      panel = { ...panel, active: false, watts: null, release: false };
+      mocks.listeners.get("pdc_tdp_choice")?.();
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+    });
+
+    it("puts it back when the plugin is unloaded", async () => {
+      await settle();
+      stop();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
   });
 
   it("puts Steam's client back unless another plugin wrapped it later", () => {

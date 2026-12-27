@@ -1,7 +1,9 @@
 import signal
+import types
 
 import pytest
 
+import steam_ui_runaway
 from steam_ui_runaway import RunawayDetector, restart_interface
 
 # (seconds, steamwebhelper MB, CPU %) as the reports recorded them up to the forced power-off.
@@ -84,3 +86,26 @@ def test_an_interface_that_ignores_the_request_is_killed_and_a_reused_pid_is_not
     sent.clear()
     assert restart_interface(str(tmp_path), kill=reuse, sleep=lambda _s: None) == "ended"
     assert sent == [(12, signal.SIGTERM)]
+
+
+HEAVY_VIDEO = [(t, 1200 + t * 4.5, 230) for t in range(0, 300, 10)]
+
+
+@pytest.mark.parametrize("rows, window, caught", [
+    (HEAVY_VIDEO, True, False), (HEAVY_VIDEO, False, True), (HEAVY_VIDEO, None, True), (APEX_PAPER_MARIO, True, True),
+])
+def test_a_game_still_on_screen_needs_the_pace_of_the_reports(rows, window, caught):
+    assert bool(_fires(rows, RunawayDetector(lambda: window))) is caught
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("GAMESCOPE_FOCUSABLE_APPS(CARDINAL) = 769", False),
+    ("GAMESCOPE_FOCUSABLE_APPS(CARDINAL) = 769, 814380", True),
+    ("GAMESCOPE_FOCUSABLE_APPS:  not found.", None),
+])
+def test_the_games_window_is_read_from_gamescope(monkeypatch, answer, expected):
+    monkeypatch.setattr(steam_ui_runaway, "find_session", lambda: None)
+    monkeypatch.setattr(steam_ui_runaway, "x11_displays", lambda: [":0"])
+    monkeypatch.setattr(steam_ui_runaway, "session_command", lambda _session, args: (args, {}, {}))
+    monkeypatch.setattr(steam_ui_runaway.subprocess, "run", lambda *_a, **_k: types.SimpleNamespace(stdout=answer))
+    assert steam_ui_runaway.game_has_window() is expected

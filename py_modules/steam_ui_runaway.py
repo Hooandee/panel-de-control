@@ -9,22 +9,48 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import signal
+import subprocess
 import time
+
+from pdc_platform.user_session import find_session, session_command
+from user_session import x11_displays
 
 MIN_CPU_PCT = 200.0
 # (seconds without a pause, MB grown): a slow climb needs longer to tell it from a heavy page.
 LIMITS = ((20.0, 600), (50.0, 200))
+# With the game still on screen, a heavy page in Steam's browser can climb slowly too: only the reported pace counts.
+WINDOWED_MB_PER_S = 30.0
 # Two samples further apart than this do not prove what happened in between (a suspend, a stalled disk).
 MAX_GAP_S = 25.0
 COOLDOWN_S = 600.0
 MAX_RESTARTS = 3
 TERM_GRACE_S = 5.0
 NAME = "steamwebhelper"
+STEAM_APP = "769"
+
+
+def game_has_window() -> bool | None:
+    """Whether gamescope has anything but Steam to show. None when it can't be asked."""
+    session = find_session()
+    for display in x11_displays() or [":0"]:
+        cmd, env, identity = session_command(session, ["xprop", "-display", display, "-root", "GAMESCOPE_FOCUSABLE_APPS"])
+        if not cmd:
+            return None
+        try:
+            out = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=2, **identity).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        apps = re.search(r"^GAMESCOPE_FOCUSABLE_APPS\(CARDINAL\) = ([\d, ]*)$", out, re.M)
+        if apps:
+            return bool(set(re.findall(r"\d+", apps[1])) - {STEAM_APP, "0"})
+    return None
 
 
 class RunawayDetector:
-    def __init__(self) -> None:
+    def __init__(self, game_has_window=lambda: None) -> None:
+        self._game_has_window = game_has_window
         self._run: list[tuple[float, int, float]] = []
         self._last_restart: float | None = None
         self._restarts = 0
@@ -43,6 +69,10 @@ class RunawayDetector:
         first = self._run[0]
         if not any(now - first[0] >= span and rss - first[1] >= growth for span, growth in LIMITS):
             return None
+        window = self._game_has_window()
+        grown, span = rss - first[1], now - first[0]
+        if window and (grown < LIMITS[0][1] or grown / span < WINDOWED_MB_PER_S):
+            return None
         self._run = []
         if self._restarts >= MAX_RESTARTS or (
             self._last_restart is not None and now - self._last_restart < COOLDOWN_S
@@ -50,7 +80,7 @@ class RunawayDetector:
             return None
         self._restarts += 1
         self._last_restart = now
-        return {"span_s": round(now - first[0], 1), "rss_from_mb": first[1], "rss_to_mb": rss, "cpu_pct": cpu,
+        return {"span_s": round(now - first[0], 1), "rss_from_mb": first[1], "rss_to_mb": rss, "cpu_pct": cpu, "game_window": window,
                 "top_cpu": (sample.get("process_cpu") or {}).get("top_cpu")}
 
 

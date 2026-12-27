@@ -226,6 +226,7 @@ _ECO_RESCAN_S = 5.0
 _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
 _TDP_CHOICE_EVENT = "pdc_tdp_choice"
+_RIVAL_REFRESH_S = 300.0
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
@@ -1222,6 +1223,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_conflict_persistent = False
         self._tdp_yielded = False
         self._tdp_rival_plugins = []
+        self._tdp_rival_refresh_at = None
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -1835,8 +1837,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         _upscalers_journal("INFO", "remove_external_mod", appid=str(appid), mod=result["id"], items=len(result["removed"]))
         return result
 
-    async def restore_external_upscaler_mod(self, appid: str, mod_id: str) -> dict:
-        result = await self._upscalers_call("restore_external_mod", str(appid), str(mod_id))
+    async def restore_external_upscaler_mod(self, appid: str, copy: str) -> dict:
+        result = await self._upscalers_call("restore_external_mod", str(appid), str(copy))
         _upscalers_journal("INFO", "restore_external_mod", appid=str(appid), mod=result["id"])
         return result
 
@@ -8617,6 +8619,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 }, sort_keys=True, separators=(",", ":")),
             )
 
+    def _borrow_machine_power(self, on_ac) -> None:
+        store = self._tdp_profiles
+        if store.seed_pending and not store.power_borrowed:
+            # Whatever the machine has right now is what it gets back, even a value too low to show as its own.
+            rails = None if self._low_battery_sidecar_active() else self._machine_power_rails(self._observe_tdp_sync(), on_ac)
+            if rails is not None:
+                store.mirror_machine_power(*rails)
+        store.borrow_power()
+
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
         backend = self._tdp_backend
         if getattr(backend, "unit", "W") != "W":
@@ -9237,7 +9248,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 requested=command.requested,
             )
             return result
-        self._tdp_profiles.borrow_power()
+        self._borrow_machine_power(command.on_ac)
         sidecar = getattr(self, "_low_battery_hold_backend", None)
         mode = self._firmware_mode()
         if mode != _CUSTOM_MODE:
@@ -10085,7 +10096,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if idle is not None:
                 self._hold_tdp_untouched(idle)
                 return
-            self._tdp_profiles.borrow_power()
+            self._borrow_machine_power(command.on_ac)
         if self._low_battery_sidecar_active():
             self._refresh_primary_tdp_live_max()
         hold = self._low_battery_hold_decision()
@@ -10180,8 +10191,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.warning("TDP yielded to %s after repeated rewrites", ", ".join(plugins))
             return
         if outcome.reason == "read_unavailable" and self._tdp_rival_plugins:
-            # Without readback a fight cannot be seen: repeating the write would be one.
-            outcome = replace(outcome, action="hold")
+            # Without readback a fight cannot be seen, and a write every few seconds would be one.
+            due = self._tdp_rival_refresh_at
+            if due is None or now >= due:
+                self._tdp_rival_refresh_at = now + _RIVAL_REFRESH_S
+            if due is None or now < due:
+                outcome = replace(outcome, action="hold")
         if outcome.action != "apply" and self._consume_powerd_restart():
             action = "powerd-restart-reassert"
             outcome = replace(outcome, action="apply")
@@ -13774,9 +13789,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._gpu_requested = requested
                 self._gpu_releasing = True
                 holder = {}
+                # Numbered now, so the window of the next game wins over this release.
+                generation = self._next_gpu_generation()
 
                 def release():
-                    holder["result"] = self._run_gpu_clock(requested, auto=True)
+                    holder["result"] = self._run_gpu_clock(requested, auto=True, generation=generation)
 
                 def record_release():
                     self._gpu_releasing = False
@@ -16534,10 +16551,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _steam_tdp_sync_state(self) -> dict:
-        """`watts` is None while Panel picks the power by itself: Steam's slider is left alone."""
+        """`watts` is None while Panel picks the power by itself: Steam's slider is left alone.
+        `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it."""
         appid = self._current_appid
         active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
-        state = {"active": active, "appid": appid, "watts": None, "max": None}
+        release = self._game_power_write_allowed() and (
+            not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
+        )
+        state = {"active": active, "appid": appid, "watts": None, "max": None, "release": release}
         if not active:
             return state
         levels, maximum, _ac = self._effective_levels(appid)
@@ -16572,13 +16593,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if unlimited and result["ok"]:
             # Kept as the charger's ceiling, so on battery it still means no limit.
             self._tdp_profiles.set_pl1(scope, ceiling, appid=target)
-        return result
+        return {**result, "scope": scope}
+
+    async def prepare_steam_tdp_release(self) -> bool:
+        """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
+        self._init()
+        if self._tdp_mirrors_machine():
+            await asyncio.to_thread(self._tdp_profiles.borrow_power)
+        return True
 
     async def restore_tdp_after_steam_sync(self) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
         back at once instead of counting it as another manager fighting us."""
         self._init()
-        if not (await asyncio.to_thread(self._steam_tdp_sync_state))["active"]:
+        state = await asyncio.to_thread(self._steam_tdp_sync_state)
+        if state["release"] and self._tdp_mirrors_machine():
+            await asyncio.to_thread(self._tdp_profiles.borrow_power)
+        elif not state["active"]:
             return {"ok": False, "detail": "inactive"}
         self._tdp_reconcile_memory = replace(self._tdp_reconcile_memory, drift_times=())
         return self._apply_result(await self._apply_tdp_now("steam-sync"))
@@ -17778,7 +17809,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     @staticmethod
     def _watch_steam_interface(diary):
-        detector = steam_ui_runaway.RunawayDetector()
+        detector = steam_ui_runaway.RunawayDetector(steam_ui_runaway.game_has_window)
 
         def on_sample(sample):
             evidence = detector.observe(sample)

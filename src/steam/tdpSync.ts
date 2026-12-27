@@ -1,5 +1,5 @@
 import { addEventListener, removeEventListener } from "@decky/api";
-import { adoptSteamTdp, getSteamTdpSync, restoreTdpAfterSteamSync } from "../api";
+import { adoptSteamTdp, getSteamTdpSync, prepareSteamTdpRelease, restoreTdpAfterSteamSync } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { notifySteamTdpAdopted } from "../tdp/steamTdpAdoption";
 import { asPanelWrite, panelIsWriting, runSteamPerformanceTransaction, type PowerSettingsStore } from "./performanceOwnership";
@@ -24,6 +24,10 @@ const EDIT_RETRY_MS = 500;
 const MAX_EDIT_RETRIES = 5;
 const MAX_PUSHES = 3;
 
+/** Steam's slider as it was before Panel moved it, and as Panel left it. Kept across restarts of Steam. */
+const LOAN = "pdc-steam-tdp-loan";
+
+interface Slider { enabled: boolean; value: number }
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
 interface Limits { is_tdp_limit_available?: boolean; tdp_limit_min?: number; tdp_limit_max?: number }
 
@@ -40,6 +44,24 @@ export function editedSetting(payload: unknown): number | null {
     }
   } catch { /* Not a settings edit. */ }
   return null;
+}
+
+function readLoan(): { before: Slider; shown: Slider } | null {
+  try {
+    const loan = JSON.parse(localStorage.getItem(LOAN) ?? "null");
+    return typeof loan?.before?.value === "number" && typeof loan?.shown?.value === "number" ? loan : null;
+  } catch { return null; }
+}
+
+function saveLoan(before: Slider, shown: Slider): void {
+  localStorage.setItem(LOAN, JSON.stringify({ before: readLoan()?.before ?? before, shown }));
+}
+
+/** What to put back, unless someone moved the slider after Panel. */
+function takeLoan(now: Slider): Slider | null {
+  const loan = readLoan();
+  localStorage.removeItem(LOAN);
+  return loan && loan.shown.enabled === now.enabled && loan.shown.value === now.value ? loan.before : null;
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -59,7 +81,7 @@ export function startSteamTdpSync(): () => void {
   let dueAt = Infinity;
   let edit: { appid: string | null; retries: number } | null = null;
   let choice = true;
-  let seen = "";
+  let seen: Slider | null = null;
   let pushes = { target: -1, count: 0 };
   let capabilityRetry = CAPABILITY_RETRY_MS;
   let limitsKnown = false;
@@ -77,6 +99,14 @@ export function startSteamTdpSync(): () => void {
     }, delay);
   };
 
+  const readSlider = () => {
+    const store = (window as unknown as { settingsStore?: PowerSettingsStore }).settingsStore;
+    if (typeof store?.GetClientSetting !== "function") return null;
+    const [enabled, setEnabled] = store.GetClientSetting(ENABLED);
+    const [value, setValue] = store.GetClientSetting(VALUE);
+    return typeof enabled === "boolean" && typeof value === "number" ? { enabled, value, setEnabled, setValue } : null;
+  };
+
   async function settle(): Promise<void> {
     if (!alive) return;
     const limits = deps.steamOs() as Limits | null;
@@ -88,33 +118,47 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     const { tdp_limit_min: min, tdp_limit_max: max } = limits;
-    const store = (window as unknown as { settingsStore?: PowerSettingsStore }).settingsStore;
-    if (typeof store?.GetClientSetting !== "function") return;
-    const [enabled, setEnabled] = store.GetClientSetting(ENABLED);
-    const [value, setValue] = store.GetClientSetting(VALUE);
-    if (limits.is_tdp_limit_available !== true || typeof min !== "number" || typeof max !== "number"
-      || typeof enabled !== "boolean" || typeof value !== "number") return;
+    const slider = readSlider();
+    if (!slider || limits.is_tdp_limit_available !== true || typeof min !== "number" || typeof max !== "number") return;
+    const { enabled, value, setEnabled, setValue } = slider;
 
     const edited = edit;
-    const now = `${enabled}:${value}`;
-    if (!edited && !choice && now === seen) return;
+    const previous = seen;
+    if (!edited && !choice && enabled === previous?.enabled && value === previous.value) return;
     edit = null;
     choice = false;
-    seen = now;
+    seen = { enabled, value };
     if (edited) {
-      const result = await adoptSteamTdp(enabled ? value : null, edited.appid).catch(() => ({ ok: false, detail: "unreachable" }));
+      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid)
+        .catch(() => ({ ok: false, detail: "unreachable" }));
       // The backend may not know yet about the game that just opened.
       if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
         && edited.retries < MAX_EDIT_RETRIES) {
         edit ??= { ...edited, retries: edited.retries + 1 };
+        seen = previous;
         schedule(EDIT_RETRY_MS);
         return;
       }
       recordSteamPerformanceDiagnostic("control", { status: result.ok ? "tdp_adopted_from_steam" : "tdp_edit_ignored" });
       if (result.ok) notifySteamTdpAdopted();
+      // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
+      if (result.ok && result.scope === "game") saveLoan(previous ?? seen, seen);
+      else localStorage.removeItem(LOAN);
     }
 
     const panel = await getSteamTdpSync();
+    if (alive && !edit && panel.release) {
+      const before = takeLoan(seen);
+      if (!before) return;
+      await prepareSteamTdpRelease();
+      await asPanelWrite(() => setValue(before.value));
+      await asPanelWrite(() => setEnabled(before.enabled));
+      seen = before;
+      recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
+      await pause(RAILS_SETTLE_MS);
+      await restoreTdpAfterSteamSync();
+      return;
+    }
     if (!alive || edit || !panel.active || panel.watts === null || panel.max === null || panel.appid !== runningAppid()) return;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
@@ -122,6 +166,7 @@ export function startSteamTdpSync(): () => void {
     if (pushes.target !== target) pushes = { target, count: 0 };
     if (pushes.count >= MAX_PUSHES) return;
     pushes.count += 1;
+    saveLoan(seen, { enabled: true, value: target });
     if (!enabled) {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
@@ -130,7 +175,7 @@ export function startSteamTdpSync(): () => void {
       if (!alive || edit || panel.appid !== runningAppid()) return;
     }
     if (value !== target) await asPanelWrite(() => setValue(target));
-    seen = `true:${target}`;
+    seen = { enabled: true, value: target };
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
     await pause(RAILS_SETTLE_MS);
     if (alive) await restoreTdpAfterSteamSync();
@@ -163,6 +208,9 @@ export function startSteamTdpSync(): () => void {
     removeEventListener(CHOICE_EVENT, onChoice);
     subscription?.unregister?.();
     unwatchLimits?.();
+    const slider = readSlider();
+    const before = slider && takeLoan(slider);
+    if (before) void asPanelWrite(() => { slider.setValue(before.value); slider.setEnabled(before.enabled); });
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;
   };
