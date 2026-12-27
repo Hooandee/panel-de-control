@@ -126,6 +126,18 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(mocks.sync).not.toHaveBeenCalled();
   });
 
+  it("keeps working while Steam forgets and later recalls its limits", async () => {
+    mocks.capabilities.mockReturnValue(null);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(mocks.sync).not.toHaveBeenCalled();
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
+    await vi.advanceTimersByTimeAsync(5000); await settle();
+    expect(steam[VALUE]).toBe(17);
+    mocks.capabilities.mockReturnValue(null);
+    set(VALUE, 12); await settle();
+    expect(panel.watts).toBe(12);
+  });
+
   it("stops insisting when Steam keeps refusing the value", async () => {
     vi.stubGlobal("window", { settingsStore: { GetClientSetting: (name: string) => [name === ENABLED ? true : 9, () => changed()] } });
     for (let i = 0; i < 10; i += 1) { mocks.listeners.get("pdc_tdp_choice")!(); await settle(); }

@@ -18,7 +18,7 @@ const CHOICE_SETTLE_MS = 50;
 /** SteamOS flattens the rails a moment after its setting changes. */
 const RAILS_SETTLE_MS = 400;
 const CAPABILITY_RETRY_MS = 5000;
-const CAPABILITY_RETRIES = 12;
+const EDIT_RETRY_MS = 500;
 const MAX_PUSHES = 3;
 
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
@@ -58,7 +58,7 @@ export function startSteamTdpSync(): () => void {
   let choice = true;
   let seen = "";
   let pushes = { target: -1, count: 0 };
-  let retries = 0;
+  let known: Limits | null = null;
 
   const schedule = (delay: number, restart = false) => {
     if (!alive || (!restart && dueAt <= Date.now() + delay)) return;
@@ -74,11 +74,10 @@ export function startSteamTdpSync(): () => void {
 
   async function settle(): Promise<void> {
     if (!alive) return;
-    const limits = deps.steamOs() as Limits | null;
-    if (!limits) {
-      if (retries < CAPABILITY_RETRIES) { retries += 1; schedule(CAPABILITY_RETRY_MS); }
-      return;
-    }
+    // Steam drops these from memory while none of its pages shows them.
+    known = deps.steamOs() as Limits | null ?? known;
+    const limits = known;
+    if (!limits) { schedule(edit ? EDIT_RETRY_MS : CAPABILITY_RETRY_MS); return; }
     const { tdp_limit_min: min, tdp_limit_max: max } = limits;
     const store = (window as unknown as { settingsStore?: PowerSettingsStore }).settingsStore;
     if (typeof store?.GetClientSetting !== "function") return;
