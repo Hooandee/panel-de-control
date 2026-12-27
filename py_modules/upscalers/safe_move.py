@@ -63,6 +63,10 @@ def _present(name: str, fd: int) -> bool:
         return False
 
 
+def _same_entry(info: os.stat_result, other: os.stat_result) -> bool:
+    return (info.st_dev, info.st_ino) == (other.st_dev, other.st_ino)
+
+
 def exists(path: Path, root: Path) -> bool:
     try:
         with _parent(path, root) as (fd, name):
@@ -86,7 +90,10 @@ def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.sta
             os.chown(target, info.st_uid, info.st_gid, dir_fd=target_fd, follow_symlinks=False)
         return
     with open(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=source_fd), "rb") as reader:
-        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
+        opened = os.fstat(reader.fileno())
+        if not _same_entry(info, opened):
+            raise UnsafePath
+        if not stat.S_ISREG(opened.st_mode):
             raise OSError(errno.EXDEV, "only files and links move between disks")
         out = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=target_fd)
         try:
@@ -94,8 +101,8 @@ def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.sta
                 shutil.copyfileobj(reader, writer)
                 writer.flush()
                 if os.geteuid() == 0:
-                    os.fchown(out, info.st_uid, info.st_gid)
-                os.fchmod(out, stat.S_IMODE(info.st_mode) & 0o777)
+                    os.fchown(out, opened.st_uid, opened.st_gid)
+                os.fchmod(out, stat.S_IMODE(opened.st_mode) & 0o777)
                 os.fsync(out)
         except BaseException:
             os.unlink(target, dir_fd=target_fd)
@@ -119,8 +126,11 @@ def move_entry(source: Path, source_root: Path, target: Path, target_root: Path,
                 raise
             _copy(old, source_fd, new, target_fd, info)
         try:
+            # Narrows the window in which another file could take this name and be deleted; nothing closes it fully.
+            if not _same_entry(info, os.stat(old, dir_fd=source_fd, follow_symlinks=False)):
+                raise UnsafePath
             os.unlink(old, dir_fd=source_fd)
-        except OSError:
+        except (OSError, UnsafePath):
             os.unlink(new, dir_fd=target_fd)
             raise
 

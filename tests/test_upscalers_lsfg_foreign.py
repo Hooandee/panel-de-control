@@ -292,3 +292,34 @@ def test_a_copy_moves_between_disks_whole_or_not_at_all(reported):
         with patch.object(shutil, 'copyfileobj', side_effect=OSError('disk full')), pytest.raises(OSError, match='disk full'):
             engine.restore_foreign()
     assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]
+
+
+@pytest.mark.parametrize('swapped_at', ['open', 'unlink'])
+def test_a_file_swapped_while_it_crosses_disks_is_not_taken(reported, tmp_path, swapped_at):
+    engine, _ = reported
+    private = tmp_path / 'private.toml'
+    private.write_bytes(b'only root reads this')
+    private.chmod(0o600)
+    manifest, copy, opened = engine._manifest(), shutil.copyfileobj, os.open
+
+    def swap():
+        if private.exists():
+            os.replace(private, engine.config_path)
+
+    def swap_before_open(path, flags, *args, **kwargs):
+        if path == 'conf.toml' and not flags & os.O_CREAT:
+            swap()
+        return opened(path, flags, *args, **kwargs)
+
+    def swap_after_copy(*args):
+        copy(*args)
+        swap()
+
+    crossing = OSError(errno.EXDEV, 'cross-device')
+    hook = patch.object(os, 'open', side_effect=swap_before_open) if swapped_at == 'open' else patch.object(shutil, 'copyfileobj', side_effect=swap_after_copy)
+    with patch.object(os, 'rename', side_effect=crossing), hook, pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.adopt_foreign()
+    assert engine.config_path.read_bytes() == b'only root reads this'
+    assert stored(engine) == [OLD]
+    assert engine._manifest() == manifest
+    assert engine.exchange['state'] == 'undone'
