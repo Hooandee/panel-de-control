@@ -95,7 +95,7 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
-import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { detectBundler, getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
 import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
@@ -190,7 +190,7 @@ export default definePlugin(() => {
     acknowledge: acknowledgeThemeInstallRollback,
   });
   const releaseClassMapReloadHost = configureClassMapReloadHost({
-    pending: getThemeClassMapReload,
+    pending: () => getThemeClassMapReload(detectBundler(globalThis)),
     acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({

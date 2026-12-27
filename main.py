@@ -17487,9 +17487,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._steam_class_bridge_report = recorded
         return True
 
-    async def get_theme_class_map_reload(self) -> dict:
+    async def get_theme_class_map_reload(self, bundler: str | None = None) -> dict:
         self._init()
         try:
+            rewritten = await self._offload_theme_call(lambda: self._retranslate_installed_themes(bundler))
+            if rewritten:
+                decky.logger.info("Re-translated %s theme(s) for a %s build of Steam", len(rewritten), bundler)
             names = await self._offload_theme_call(
                 lambda: theme_class_translation.pending_reload(self._theme_receipts_path())
             )
@@ -17509,10 +17512,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False}
         return {"ok": True}
 
-    def _retranslate_installed_themes(self) -> list[str]:
+    def _retranslate_installed_themes(self, bundler: str | None = None) -> list[str]:
         root = self._themes_root()
         with theme_packages.theme_mutation_lock(root):
-            return theme_class_translation.retranslate_installed(root, self._theme_receipts_path())
+            return theme_class_translation.retranslate_installed(root, self._theme_receipts_path(), bundler)
 
     def _support_steam_inventory(self) -> dict:
         service = getattr(self, "_steam_inventory_compat", None)
