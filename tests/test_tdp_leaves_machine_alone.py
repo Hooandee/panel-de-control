@@ -1,11 +1,15 @@
 """Panel must not change the power, or fight over it, without the user having asked."""
 import asyncio
+import dataclasses
+import os
 import types
 
 import pytest
 
+from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import ReconcileMemory
 from tdp.types import TdpLimits, TdpObservation
+from test_tdp_firmware_attr import _mk_attr, _mk_profile
 from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
 
 
@@ -625,3 +629,91 @@ def test_the_firmwares_named_mode_comes_back_instead_of_fixed_watts(make_plugin)
     backend.writes.clear()
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert (backend.mode, backend.writes) == ("balanced", [])
+
+
+def test_a_refused_give_back_is_finished_after_steams_slider_moves(make_plugin):
+    from tdp.types import TdpResult
+
+    plugin, backend = make_plugin(_flat(15), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(20, "global"))
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "refused")
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    backend.set_levels = accept
+    backend.rails.update(_flat(35))  # SteamOS with no limit
+    assert asyncio.run(plugin.restore_tdp_after_steam_sync(False)) == {"ok": True}
+    assert backend.rails == _flat(15)
+
+
+class LenovoModes(FirmwareAttrBackend):
+    """The kernel's contract: a named mode shows its own watts and refuses others."""
+
+    WATTS = {"low-power": (8, 8, 8), "balanced": (15, 15, 20), "performance": (30, 32, 35)}
+    ATTRS = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+
+    def boot(self, mode, custom):
+        self.custom = list(custom)
+        self._show(mode)
+
+    def _show(self, mode):
+        super()._write(os.path.join(self._pp_dir, "profile"), mode)
+        for attr, watts in zip(self.ATTRS, self.WATTS.get(mode, self.custom)):
+            super()._write(self._attr(attr), watts)
+
+    def _write(self, path, value):
+        if path.endswith("/profile"):
+            self._show(value)
+            return True
+        if self.read_profile() != "custom":
+            return False
+        self.custom[[self._attr(attr) for attr in self.ATTRS].index(path)] = int(value)
+        return super()._write(path, value)
+
+    def state(self):
+        return self.read_profile(), tuple(self._read_int(self._attr(attr)) for attr in self.ATTRS)
+
+
+@pytest.fixture
+def lenovo(make_plugin, tmp_path):
+    def build(mode, custom=(15, 15, 15), hands_back=True):
+        root = str(tmp_path / "root")
+        for attr in LenovoModes.ATTRS:
+            _mk_attr(root, "lenovo-wmi-other-0", attr, 15, 5, 40)
+        _mk_profile(root)
+        plugin, _ = make_plugin(_thirty())
+        backend = LenovoModes(
+            "lenovo-wmi-other", TdpLimits(5, 15, 30, 30), root=root, profile_name="lenovo-wmi-gamezone",
+            safety_lock_path=str(tmp_path / "tx"), ownership_lock_path=str(tmp_path / "own"),
+            restore_on_release=hands_back, relinquish_failed_restore=hands_back,
+        )
+        backend.boot(mode, custom)
+        plugin._tdp_backend = backend
+        plugin._device = dataclasses.replace(plugin._device, firmware_modes=True)
+        return plugin, backend
+    return build
+
+
+@pytest.mark.parametrize("hands_back", [True, False])
+def test_a_lenovo_nobody_chose_watts_for_is_back_in_its_mode_after_a_game(lenovo, hands_back):
+    plugin, backend = lenovo("balanced", hands_back=hands_back)
+    plugin._tdp_profiles.set_pl1("game", 12, appid="10")
+    plugin._current_appid = "10"
+    _settle(plugin)
+    assert backend.state()[0] == "custom"
+    plugin._current_appid = None
+    _settle(plugin)
+    assert backend.state() == ("balanced", (15, 15, 20))
+    _settle(plugin)
+    assert backend.state() == ("balanced", (15, 15, 20))
+
+
+@pytest.mark.parametrize("unload", [True, False])
+def test_letting_go_from_a_mode_chosen_in_panel_brings_the_found_watts_back(lenovo, unload):
+    plugin, backend = lenovo("custom")
+    asyncio.run(plugin.set_tdp_watts(9, "global"))
+    asyncio.run(plugin.set_tdp_firmware_mode("performance"))
+    assert backend.state()[0] == "performance"
+    if unload:
+        plugin._restore_power_handoff()
+    else:
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.state() == ("custom", (15, 15, 15))

@@ -659,3 +659,18 @@ def test_letting_go_in_a_game_steam_manages_keeps_steams_rails(Plugin):
     plugin._tdp_backend.restore_ppt = lambda _marker: pytest.fail("written over Steam's")
     assert plugin._restore_power_handoff() is True
     assert plugin._settings["steamdeck_ppt_previous"] is None
+
+
+def test_a_refused_gpu_window_does_not_hide_the_one_panel_left(Plugin):
+    plugin = owned_plugin(Plugin)
+    hardware = {"window": (200, 1600), "accepts": True}
+    plugin._gpu_clock.get = lambda: hardware["window"]
+    plugin._gpu_clock.set = lambda lo, hi: hardware["accepts"] and (hardware.update(window=(lo, hi)) or True)
+    plugin._gpu_clock.set_auto = lambda: hardware.update(window=(200, 1600)) or True
+    plugin._power_ownership.observe("42", "inactive")
+    plugin._run_gpu_clock({"mode": "manual", "min_mhz": 400, "max_mhz": 900})
+    hardware["accepts"] = False
+    plugin._run_gpu_clock({"mode": "manual", "min_mhz": 800, "max_mhz": 800})
+    plugin._power_ownership.observe("42", "active")
+    assert plugin._release_gpu_clock_sync("unload") is True
+    assert hardware["window"] == (200, 1600)

@@ -379,6 +379,7 @@ describe("TdpSection Steam Deck PPT arc", () => {
 
   it.each([
     ["yielded_to_plugin", 8, true], ["yielded_to_plugin", null, true], ["awaiting_first_choice", null, false],
+    ["external_owner", 8, false], ["steam_download_mode", 8, false], ["game_power_owner", 8, false],
   ])("shows the power in use, not Panel's target, when the reason is %s and it reads %s", (reason, applied, auto) => {
     renderTdpSection(
       { ...elevatedFloorState, applied_w: null, ownership: { ...elevatedFloorState.ownership, reason } } as unknown as TdpState,
@@ -386,6 +387,16 @@ describe("TdpSection Steam Deck PPT arc", () => {
     );
     expect(captured.arc).toMatchObject({ watts: applied, setpoint: null, auto: false });
   });
+
+  it.each([["awaiting_first_choice", false], ["in_sync", true]])(
+    "says Panel sets the watts on a machine with firmware modes only when it does (%s)", (reason, says) => {
+      renderTdpSection({
+        ...elevatedFloorState, firmware_modes: ["balanced", "performance"], firmware_mode: "custom",
+        ownership: { ...elevatedFloorState.ownership, reason },
+      } as unknown as TdpState);
+      expect(screen.queryByText("tdp.fwmode.custom") !== null).toBe(says);
+    },
+  );
 
   it("never shows Panel's stored watts as the ones in use while it lets go", () => {
     renderTdpSection({ ...elevatedFloorState, applied_w: null }, { monitorOnly: true });

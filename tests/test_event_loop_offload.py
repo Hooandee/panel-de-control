@@ -162,6 +162,12 @@ def _make_plugin(tmp_path, monkeypatch):
         supports_levels = True
         name = "fake"
 
+        def machine_power_known(self):
+            return True
+
+        def read_profile(self):
+            return None
+
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=20)
 
@@ -911,6 +917,12 @@ class _SlowBackend:
         time.sleep(0.05)
         self._applied = pl1
         return TdpResult(pl1, pl1, True, "")
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def read_applied(self):
         return self._applied

@@ -88,7 +88,9 @@ export function ownershipView(ownership: TdpOwnership, physicalMin?: number): Ow
 
 /** Someone else sets the power for now: Panel's stored watts are not the ones in use. */
 export function powerIsNotPanels(ownership: TdpOwnership): boolean {
-  return ["yielded_to_plugin", "awaiting_first_choice"].includes(ownership.reason);
+  return [
+    "yielded_to_plugin", "awaiting_first_choice", "external_owner", "steam_download_mode", "game_power_owner",
+  ].includes(ownership.reason);
 }
 
 export interface OwnershipMessage {

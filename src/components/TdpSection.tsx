@@ -247,9 +247,9 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
           setpoint={notPanels ? null : isAutoOn && editingGpu ? gpuShown : (power?.setpoint ?? null)}
           appliedWatts={editingGpu ? null : arcApplied}
           visualMax={pptVisualMax}
-          baseMarkerWatts={basePpt}
-          slowMarkerWatts={slowPpt}
-          fastMarkerWatts={fastPpt}
+          baseMarkerWatts={notPanels ? null : basePpt}
+          slowMarkerWatts={notPanels ? null : slowPpt}
+          fastMarkerWatts={notPanels ? null : fastPpt}
           overclocked={tdp.overclock?.detected ?? false}
           unit={tdp.unit}
           heroLabel={heroLabel}
@@ -352,11 +352,11 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
                   onPick={onFirmwareMode}
                 />
               </PanelSectionRow>
-              <PanelSectionRow>
+              {(inFwMode || !notPanels) && <PanelSectionRow>
                 <div style={{ fontSize: "var(--pdc-power-caption, 11px)", color: theme.color.textMuted, marginTop: 8 }}>
                   {inFwMode ? t("tdp.fwmode.active") : t("tdp.fwmode.custom")}
                 </div>
-              </PanelSectionRow>
+              </PanelSectionRow>}
             </>
           ) : (
             <>

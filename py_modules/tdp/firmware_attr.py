@@ -404,6 +404,11 @@ class FirmwareAttrBackend(TDPBackend):
         self._rollback_rearmed = False
         snapshot = self._snapshot_within_live_max(surfaces, snapshot)
         write_failures = []
+        profile_path = os.path.join(self._pp_dir, "profile") if self._pp_dir else None
+        # A named mode refuses the rails, so they go in once custom is back.
+        profile_first = bool(profile_path) and profile == "custom" and self.read_profile() != "custom"
+        if profile_first and not self._write(profile_path, profile):
+            write_failures.append("platform-profile")
         if restore_rails:
             def carries_rail(surface, rail, path):
                 # Below asus-armoury's minimum only the legacy node holds the real value, and the last write wins.
@@ -418,9 +423,9 @@ class FirmwareAttrBackend(TDPBackend):
                     continue
                 if not self._write(path, snapshot[path]):
                     write_failures.append(self._failed_write_label(surface, rail))
-        profile_path = os.path.join(self._pp_dir, "profile") if self._pp_dir else None
         if (
             profile_path
+            and not profile_first
             and not (self._firmware_io_error and self.read_profile() == profile)
             and not self._write(profile_path, profile)
         ):

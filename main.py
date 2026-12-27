@@ -4709,17 +4709,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return True
 
     def _power_in_use(self) -> tuple:
-        return (
-            self._tdp_backend.read_profile(),
-            self._machine_power_rails(self._observe_tdp_sync(), read_on_ac()),
-        )
+        rails = self._observe_tdp_sync().surfaces.get(self._tdp_backend.name, {})
+        return self._tdp_backend.read_profile(), {rail: reading.applied_w for rail, reading in rails.items()}
 
     def _write_power_back(self, rails, firmware_profile=None) -> bool:
         backend = self._tdp_backend
         if getattr(backend, "unit", "W") != "W" or not self._game_power_write_allowed():
             return True
-        if backend.read_profile() not in (None, _CUSTOM_MODE, self._firmware_mode()):
-            return True
+        current = backend.read_profile()
+        if current not in (None, _CUSTOM_MODE, self._firmware_mode()):
+            # Someone chose this mode since; written again it also lifts a cap Panel left in the chip.
+            return not self._tdp_rewrite_after_hold_release or bool(backend.set_profile(current))
         if firmware_profile not in (None, _CUSTOM_MODE) and backend.set_profile(firmware_profile):
             return bool(backend.disown())
         if not rails:
@@ -8787,6 +8787,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._tdp_mirrors_machine()
             and not self._low_battery_sidecar_active()
             and not self._low_battery_hold_decision(on_ac).active
+            and self._write_power_back(None, self._tdp_profiles.found_firmware_profile())
         ):
             self._tdp_profiles.return_power()
 
@@ -13809,10 +13810,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         error_code = "handoff_marker_persist_failed"
                         error_type = type(exc).__name__
                 if error_code is None:
-                    self._gpu_window_written = lo, hi
                     wrote = bool(self._gpu_clock.set(lo, hi))
                     applied = self._gpu_clock.get()
                     ok = wrote and applied == (lo, hi)
+                    if ok:
+                        self._gpu_window_written = lo, hi
                     if not wrote:
                         error_code = "write_rejected"
                     elif applied != (lo, hi):
@@ -16733,10 +16735,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return True
 
     def _give_power_back_over_steam(self) -> dict:
-        found = self._tdp_given_back
-        if not found or self._tdp_control_on():
+        if self._tdp_control_on():
             return {"ok": False, "detail": "inactive"}
-        return {"ok": self._write_power_back(*found)}
+        if self._give_back_refused_at is not None:
+            self._give_back_refused_at = self._power_in_use()  # moved by Panel, through Steam's slider
+            return {"ok": self._give_power_back()}
+        if not any(self._tdp_given_back or ()):
+            return {"ok": False, "detail": "inactive"}
+        return {"ok": self._write_power_back(*self._tdp_given_back)}
 
     async def restore_tdp_after_steam_sync(self, steam_limited=False) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's

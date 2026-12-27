@@ -4,7 +4,7 @@ import { PanelSectionRow, SliderField } from "@decky/ui";
 import type { PowerDraw, TdpScope, TdpState } from "../api";
 import { useI18n } from "../i18n";
 import { wattsRange } from "../tdp/extraZone";
-import { powerIsNotPanels } from "../tdp/ownership";
+import { ownershipMessage, powerIsNotPanels } from "../tdp/ownership";
 import { Loading } from "./Loading";
 import { TdpMonitorNotice } from "./TdpMonitorNotice";
 import { TdpOwnershipStatus } from "./TdpOwnershipStatus";
@@ -53,7 +53,7 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
           />
         </div>
       </PanelSectionRow>}
-      {!monitorOnly && powerIsNotPanels(tdp.ownership) && (
+      {!monitorOnly && powerIsNotPanels(tdp.ownership) && ownershipMessage(tdp.ownership) && (
         <PanelSectionRow>
           <TdpOwnershipStatus ownership={tdp.ownership} />
         </PanelSectionRow>
