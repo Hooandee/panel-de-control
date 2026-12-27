@@ -100,7 +100,7 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
             first={index === 0}
             label={item.name}
             caption={item.copy ? t("up.external.saved") : item.removable ? undefined
-              : t(item.id === "helixsr" ? "up.external.helixsr" : "up.external.unknown")}
+              : t(item.id.startsWith("file:") ? "up.external.unknown" : item.id === "helixsr" ? "up.external.helixsr" : "up.external.linked")}
             detail={item.removable && !mods.locked ? t(item.copy ? "up.external.restore" : "up.external.remove") : undefined}
             busy={busy === rowKey(item)}
             disabled={item.removable && !mods.locked && (disabled || busy !== null)}

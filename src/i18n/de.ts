@@ -650,6 +650,7 @@ export const de: Record<string, string> = {
   "up.external.restore": "Wiederherstellen",
   "up.external.saved": "Entfernt. Eine Kopie bleibt erhalten.",
   "up.external.unknown": "Nicht erkannt. Könnte zum Spiel gehören.",
+  "up.external.linked": "Der Spielordner ist eine Verknüpfung. Entferne die Mod von Hand.",
   "up.external.helixsr": "Wird mit dem eigenen Installer entfernt.",
   "up.external.locked": "Entferne zuerst den Upscaler von Panel de Control, um sie zu entfernen.",
   "up.external.confirm.title": "{name} entfernen?",

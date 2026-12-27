@@ -56,6 +56,11 @@ it("shows an unidentified file without an action", () => {
   expect(screen.getByText("winmm.dll|up.external.unknown").dataset.readonly).toBe("true");
 });
 
+it("says a mod it knows has to go by hand when the game folder is a link", () => {
+  show({ found: [{ ...luma, removable: false }] });
+  expect(screen.getByText("Luma|up.external.linked").dataset.readonly).toBe("true");
+});
+
 it("puts a removed mod back from its own row", async () => {
   show({ saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1 }] });
   await act(async () => { fireEvent.click(screen.getByText("Luma|up.external.saved|up.external.restore")); });
