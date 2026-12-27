@@ -25,7 +25,7 @@ vi.mock("./PowerPresetsModal", () => ({ openPowerPresetsModal: vi.fn() }));
 vi.mock("./Presets", () => ({ Presets: () => <div /> }));
 vi.mock("./AdvancedBoost", () => ({ AdvancedBoost: () => <div /> }));
 vi.mock("./TdpSuggestionCard", () => ({ TdpSuggestionCard: () => <div /> }));
-vi.mock("./TdpOwnershipStatus", () => ({ TdpOwnershipStatus: () => <div /> }));
+vi.mock("./TdpOwnershipStatus", () => ({ TdpOwnershipStatus: () => <div data-testid="ownership-status" /> }));
 
 import { TdpSection } from "./TdpSection";
 import { TdpWattsControl } from "./TdpWattsControl";
@@ -141,6 +141,20 @@ describe("TDP block for custom views", () => {
     (captured.slider!.onChange as (w: number) => void)(9);
     expect(props.onWatts).toHaveBeenCalledWith(9);
     expect(screen.queryByTestId("arc")).toBeNull();
+  });
+
+  it("shows the whole power in use without control, or none when unknown", () => {
+    const { rerender } = render(<TdpWattsControl {...props} monitorOnly power={{ applied: 22 } as PowerDraw} />);
+    expect(captured.slider).toMatchObject({ value: 22, max: 22 });
+    captured.slider = null;
+    rerender(<TdpWattsControl {...props} monitorOnly tdp={{ ...tdp, applied_w: null }} />);
+    expect(captured.slider).toBeNull();
+  });
+
+  it("says when Panel gave way and keeps the slider to take over again", () => {
+    render(<TdpWattsControl {...props} tdp={{ ...tdp, ownership: { ...tdp.ownership, reason: "yielded_to_plugin" } }} />);
+    expect(screen.getByTestId("ownership-status")).toBeTruthy();
+    expect(captured.slider).toMatchObject({ disabled: false });
   });
 
   it("is disabled with the Steam line and recover action without control", async () => {

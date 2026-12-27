@@ -306,12 +306,28 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(rails).toBe(12);
     });
 
-    it("leaves Steam alone while Steam manages that game", async () => {
+    it("leaves Steam alone while it is still being decided who manages the game", async () => {
       await settle();
       panel = { ...panel, active: false, watts: null, release: false };
       mocks.listeners.get("pdc_tdp_choice")?.();
       await settle();
       expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+    });
+
+    it("gives Steam its limit back with the game, once, and shows Panel's again after it", async () => {
+      await settle();
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      panel = { ...panel, appid: "42" };
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+      set(VALUE, 11); set(ENABLED, true);
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 11, [ENABLED]: true });
+      mocks.game.mockReturnValue(null);
+      panel = { ...panel, active: true, appid: null, watts: 17, release: false };
+      mocks.listeners.get("pdc_tdp_choice")?.();
+      await settle();
+      expect(steam[VALUE]).toBe(17);
     });
 
     it("puts it back when unloaded between switching the limit on and moving it", async () => {

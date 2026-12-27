@@ -86,6 +86,11 @@ export function ownershipView(ownership: TdpOwnership, physicalMin?: number): Ow
   };
 }
 
+/** Someone else sets the power for now: Panel's stored watts are not the ones in use. */
+export function powerIsNotPanels(ownership: TdpOwnership): boolean {
+  return ["yielded_to_plugin", "awaiting_first_choice"].includes(ownership.reason);
+}
+
 export interface OwnershipMessage {
   key: string;
   vars: Record<string, number>;

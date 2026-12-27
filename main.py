@@ -4705,7 +4705,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             return True
         on_ac = read_on_ac()
-        if self._machine_power_rails(self._observe_tdp_sync(), on_ac) == tuple(rails):
+        if (
+            not self._tdp_rewrite_after_hold_release
+            and self._machine_power_rails(self._observe_tdp_sync(), on_ac) == tuple(rails)
+        ):
             return True
         mode = "estable" if len(set(rails)) == 1 else "custom"
         levels = backend.physical_levels({**dict(zip(("pl1", "pl2", "pl3"), rails)), "mode": mode})
@@ -4776,6 +4779,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 state.update(owner="pdc", write_allowed=True, reason="unsupported_ownership")
         return {**state, "supported": supported,
                 "reset_pending": getattr(self, "_game_power_reset", None) is not None}
+
+    def _steam_owns_game_power(self):
+        """Settled on Steam, not just forbidden to Panel while something else finishes."""
+        return (
+            self._tdp_device_allows_control()
+            and not getattr(self, "_game_power_context_transition", False)
+            and getattr(self, "_game_power_reset", None) is None
+            and self._game_power_owner_state()["owner"] == "steam"
+        )
 
     def _game_power_write_allowed(self):
         return (
@@ -5034,6 +5046,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_reconcile_memory = ReconcileMemory()
         self._tdp_status, self._tdp_reason = "unverifiable", "game_power_owner"
         self._record_tdp_transition("game-power-owner", action="ownership")
+        if owner == "steam":
+            await self._announce_tdp_choice()
         return {**self._game_power_owner_state(), "ok": True, "detail": ""}
 
     async def update_game_steam_setting(self, appid, expected_revision, control_id, value):
@@ -5295,6 +5309,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             managing = restore.get("hhd_managing")
             if managing is None:
                 managing = False
+            if managing:
+                self._tdp_profiles.return_power()  # the power is Handheld Daemon's to set now
             if restore.get("ok"):
                 detail = result.detail
             elif restore.get("hardware_ok"):
@@ -11917,9 +11933,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return False
 
     def _cpu_differs_from_stock(self, intent) -> bool:
-        return (
+        if self._settings.get("cpu_frequency_handoff") is not None:
+            return True
+        return self._module_enabled("system") and (
             bool(self._settings.get("eco_enabled"))
-            or self._settings.get("cpu_frequency_handoff") is not None
             or not intent.get("smt", True)
             or not intent.get("boost", True)
             or intent.get("cores") is not None
@@ -13717,7 +13734,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _run_gpu_clock(
         self, requested, *, auto=False, generation=None,
-        preserve_ownership=False,
+        preserve_ownership=False, letting_go=False,
     ) -> dict:
         generation = (
             self._next_gpu_generation()
@@ -13729,7 +13746,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         marker_acquired = False
         previous_applied = None
         try:
-            if not self._game_power_write_allowed():
+            steam_owned = letting_go and self._steam_owns_game_power()
+            if not steam_owned and not self._game_power_write_allowed():
                 ok = False
                 error_code = "game_power_owner"
             elif generation != self._gpu_generation:
@@ -13739,7 +13757,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ok = False
                 error_code = "unsupported"
             elif auto:
-                ok = bool(self._gpu_clock.set_auto())
+                # A window Steam set for its game is not Panel's to lift.
+                ok = (steam_owned and not self._gpu_window_is_panels()) or bool(self._gpu_clock.set_auto())
                 if not ok:
                     error_code = "write_rejected"
                 elif not preserve_ownership:
@@ -14059,6 +14078,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         async with lock:
             return await self._release_gpu_clock_unlocked(trigger)
 
+    def _gpu_window_is_panels(self) -> bool:
+        clock = self._gpu_profiles.clock(None)
+        return clock["manual"] and self._gpu_clock.get() == (clock["min"], clock["max"])
+
     def _gpu_release_required(self) -> bool:
         return not self._monitor_only_power_fans() and bool(
             getattr(self, "_gpu_owned", False)
@@ -14076,7 +14099,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         result = None
         for attempt in range(1, 4):
             result = await self._offload_call(
-                lambda: self._run_gpu_clock(requested, auto=True)
+                lambda: self._run_gpu_clock(requested, auto=True, letting_go=True)
             )
             self._record_gpu_clock_transition(result, f"{trigger}-{attempt}")
             if result["ok"]:
@@ -14103,6 +14126,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 requested,
                 auto=True,
                 preserve_ownership=preserve_ownership,
+                letting_go=True,
             )
             self._record_gpu_clock_transition(result, f"{trigger}-{attempt}")
             if result["ok"]:
@@ -16632,9 +16656,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it."""
         appid = self._current_appid
         active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
-        release = self._game_power_write_allowed() and (
-            not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
-        )
+        if self._game_power_write_allowed():
+            release = not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
+        else:
+            release = self._steam_owns_game_power()
         state = {"active": active, "appid": appid, "watts": None, "max": None, "release": release}
         if not active:
             return state
@@ -16694,7 +16719,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if steam_limited:
                 return {"ok": False, "detail": "inactive"}
             return await self._offload_call(self._give_power_back_over_steam)
-        if state["release"] and self._tdp_mirrors_machine() and not self._tdp_yielded:
+        if (
+            state["release"] and self._game_power_write_allowed()
+            and self._tdp_mirrors_machine() and not self._tdp_yielded
+        ):
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
             await asyncio.to_thread(self._tdp_profiles.borrow_power)
         elif not state["active"]:

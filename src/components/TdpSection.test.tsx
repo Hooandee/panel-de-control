@@ -372,6 +372,21 @@ describe("TdpSection Steam Deck PPT arc", () => {
     expect(captured.arc).not.toHaveProperty("auto");
   });
 
+  it("follows the live reading on the Deck instead of the one taken with the state", () => {
+    renderTdpSection(deckState, { monitorOnly: true, power: { applied: 8 } as PowerDraw });
+    expect(captured.arc).toMatchObject({ watts: 8 });
+  });
+
+  it.each([
+    ["yielded_to_plugin", 8, true], ["yielded_to_plugin", null, true], ["awaiting_first_choice", null, false],
+  ])("shows the power in use, not Panel's target, when the reason is %s and it reads %s", (reason, applied, auto) => {
+    renderTdpSection(
+      { ...elevatedFloorState, applied_w: null, ownership: { ...elevatedFloorState.ownership, reason } } as unknown as TdpState,
+      { power: { auto_tdp: auto, setpoint: 25, applied } as PowerDraw },
+    );
+    expect(captured.arc).toMatchObject({ watts: applied, setpoint: null, auto: false });
+  });
+
   it("never shows Panel's stored watts as the ones in use while it lets go", () => {
     renderTdpSection({ ...elevatedFloorState, applied_w: null }, { monitorOnly: true });
     expect(captured.arc).toMatchObject({ watts: null });

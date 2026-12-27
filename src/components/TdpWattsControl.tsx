@@ -4,8 +4,10 @@ import { PanelSectionRow, SliderField } from "@decky/ui";
 import type { PowerDraw, TdpScope, TdpState } from "../api";
 import { useI18n } from "../i18n";
 import { wattsRange } from "../tdp/extraZone";
+import { powerIsNotPanels } from "../tdp/ownership";
 import { Loading } from "./Loading";
 import { TdpMonitorNotice } from "./TdpMonitorNotice";
+import { TdpOwnershipStatus } from "./TdpOwnershipStatus";
 
 interface Props {
   tdp: TdpState | null;
@@ -41,9 +43,9 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
         <div style={locked ? { opacity: DISABLED_OPACITY } : undefined}>
           <SliderField
             label={t("customize.block.tdpWatts")}
-            value={Math.min(shown, sliderMax)}
-            min={requestMin}
-            max={sliderMax}
+            value={monitorOnly ? shown : Math.min(shown, sliderMax)}
+            min={monitorOnly ? Math.min(requestMin, shown) : requestMin}
+            max={monitorOnly ? Math.max(sliderMax, shown) : sliderMax}
             step={1}
             showValue
             disabled={locked}
@@ -51,6 +53,11 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
           />
         </div>
       </PanelSectionRow>}
+      {!monitorOnly && powerIsNotPanels(tdp.ownership) && (
+        <PanelSectionRow>
+          <TdpOwnershipStatus ownership={tdp.ownership} />
+        </PanelSectionRow>
+      )}
     </>
   );
 };

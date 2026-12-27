@@ -227,12 +227,18 @@ def test_the_firmwares_low_battery_cap_does_not_replace_the_machines_power(make_
     assert backend.rails["pl1"] == plugin._tdp_profiles.effective(None)["pl1"] == 30
 
 
-def test_steams_limit_is_released_with_the_control_off_but_not_while_steam_manages_the_game(make_plugin):
-    plugin, _ = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, backend_cls=GoS)
+def test_steams_limit_is_released_with_the_control_off_and_once_steam_has_the_game(make_plugin):
+    plugin, backend = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, backend_cls=GoS)
     plugin._settings["tdp_control_enabled"] = False
     assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    plugin._settings["tdp_control_enabled"] = True
     plugin._game_power_write_allowed = lambda: False
-    assert not asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    assert not asyncio.run(plugin.get_steam_tdp_sync())["release"], "still being decided"
+    plugin._steam_owns_game_power = lambda: True
+    assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
+    backend.writes.clear()
+    asyncio.run(plugin.restore_tdp_after_steam_sync())
+    assert backend.writes == []
 
 
 def test_a_machine_on_low_battery_gets_back_the_power_it_had(make_plugin):

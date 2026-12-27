@@ -625,3 +625,16 @@ def test_saved_game_choices_do_not_gate_unsupported_platform(Plugin):
     plugin._power_ownership = PowerOwnershipStore(plugin._power_ownership._path)
     assert not plugin._game_power_ownership_supported()
     assert plugin._game_power_write_allowed()
+
+
+@pytest.mark.parametrize("window, lifted", [((400, 900), True), ((200, 1600), False)])
+def test_unloading_in_a_game_steam_manages_lifts_only_panels_gpu_window(Plugin, window, lifted):
+    plugin = owned_plugin(Plugin)
+    plugin._gpu_profiles.set_clock("global", True, 400, 900)
+    plugin._settings["gpu_handoff_pending"] = True
+    calls = []
+    plugin._gpu_clock.get = lambda: window
+    plugin._gpu_clock.set_auto = lambda: calls.append("auto") or True
+    assert plugin._release_gpu_clock_sync("unload") is True
+    assert bool(calls) is lifted
+    assert plugin._settings["gpu_handoff_pending"] is False

@@ -21,7 +21,7 @@ import { TdpSuggestionCard } from "./TdpSuggestionCard";
 import { TdpMonitorNotice } from "./TdpMonitorNotice";
 import { TdpOwnershipStatus } from "./TdpOwnershipStatus";
 import { ExperimentalLabel } from "./ExperimentalBadge";
-import { ownershipMessage, ownershipView } from "../tdp/ownership";
+import { ownershipMessage, ownershipView, powerIsNotPanels } from "../tdp/ownership";
 
 export interface TdpSectionProps {
   tdp: TdpState | null;
@@ -155,11 +155,12 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
   // In the extra range the dial and the note already say the firmware decides.
   const showOwnership = ownershipMessage(tdp.ownership, tdp.limits.min, tdp.on_ac) !== null
     && !(zone !== null && tdp.ownership.reason !== "yielded_to_plugin" && ["constrained", "rejected", "conflict"].includes(ownership.kind));
+  const notPanels = powerIsNotPanels(tdp.ownership);
   const deckPptActive = Boolean(tdp.ppt?.supported && view.mode !== "estable");
   const arcTarget = deckPptActive ? (tdp.ppt?.requested.slow ?? shownWatts) : shownWatts;
   const arcApplied = deckPptActive
-    ? (tdp.ppt?.applied.slow ?? null)
-    : (power?.applied ?? (monitorOnly ? tdp.applied_w : null));
+    ? (power?.applied ?? tdp.ppt?.applied.slow ?? null)
+    : (power?.applied ?? (monitorOnly || notPanels ? tdp.applied_w : null));
   const basePpt = deckPptActive ? shownWatts : null;
   const slowPpt = deckPptActive ? (tdp.ppt?.requested.slow ?? null) : null;
   const fastPpt = deckPptActive ? (tdp.ppt?.requested.fast ?? null) : null;
@@ -238,12 +239,12 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
       {targetTabs}
       <PanelSectionRow>
         <PowerArc
-          watts={editingGpu ? gpuShown : arcTarget}
+          watts={notPanels ? arcApplied : editingGpu ? gpuShown : arcTarget}
           limits={visualLimits}
           onAc={tdp.on_ac}
           actualWatts={power?.watts ?? null}
-          auto={isAutoOn}
-          setpoint={isAutoOn && editingGpu ? gpuShown : (power?.setpoint ?? null)}
+          auto={isAutoOn && !notPanels}
+          setpoint={notPanels ? null : isAutoOn && editingGpu ? gpuShown : (power?.setpoint ?? null)}
           appliedWatts={editingGpu ? null : arcApplied}
           visualMax={pptVisualMax}
           baseMarkerWatts={basePpt}

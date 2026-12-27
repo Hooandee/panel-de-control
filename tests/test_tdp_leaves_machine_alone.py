@@ -530,3 +530,59 @@ def test_a_machine_without_battery_gets_its_power_back_too(make_plugin):
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.rails == _flat(30)
+
+
+@pytest.mark.parametrize("release", ["switch", "unload"])
+def test_the_limits_of_the_low_battery_hold_do_not_stay_in_the_chip(make_plugin, release):
+    from test_tdp_guard_rpc import FakeLowBatteryHoldBackend
+
+    chip = {}
+
+    class Hold(FakeLowBatteryHoldBackend):
+        unverified_hold_restore = {"pl1": 15, "pl2": 15, "pl3": 20}
+
+        def release_hold(self):
+            chip.update(self.unverified_hold_restore)
+            return super().release_hold()
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    write = backend.set_levels
+    backend.set_levels = lambda pl1, pl2, pl3, ac: chip.update(pl1=pl1, pl2=pl2, pl3=pl3) or write(pl1, pl2, pl3, ac)
+    plugin._low_battery_hold_backend = Hold()
+    _settle(plugin)
+    plugin._battery = types.SimpleNamespace(read=lambda: {"present": True, "percent": 15, "status": "Discharging"})
+    plugin._settings["low_battery_tdp_hold"] = True
+    _settle(plugin)
+    if release == "switch":
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    else:
+        assert plugin._restore_power_handoff() is True
+    assert chip == _flat(30), "the firmware rails already read 30"
+
+
+def test_a_failed_take_leaves_the_power_to_handheld_daemon_for_good(make_plugin):
+    from tdp.types import TdpResult
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    hhd = {"on": True}
+    plugin._controller_backend = types.SimpleNamespace(manager="hhd")
+    plugin._hhd_tdp_client = types.SimpleNamespace(
+        current_tdp_enable=lambda: hhd["on"], set_tdp_enable=lambda on: hhd.update(on=on) or on,
+    )
+    plugin._tdp_profiles.set_pl1("global", 20)
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "rejected")
+    assert asyncio.run(plugin.take_tdp_control())["ok"] is False
+    backend.set_levels = accept
+    backend.rails.update(_flat(12))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(12)
+
+
+def test_a_disabled_cpu_module_leaves_the_cpu_to_other_tools(make_plugin):
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    plugin._settings.update(tdp_control_enabled=False, disabled_modules=["system"])
+    plugin._cpu_profiles.set_smt("global", False)
+    applied = []
+    plugin._run_cpu_apply = lambda *args, **_: applied.append(args)
+    plugin._apply_cpu()
+    assert applied == []
