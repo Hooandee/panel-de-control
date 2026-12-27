@@ -81,6 +81,7 @@ export function startSteamTdpSync(): () => void {
   let dueAt = Infinity;
   let edit: { appid: string | null; retries: number } | null = null;
   let choice = true;
+  let managed = false;
   let seen: Slider | null = null;
   let pushes = { target: -1, count: 0 };
   let capabilityRetry = CAPABILITY_RETRY_MS;
@@ -148,7 +149,9 @@ export function startSteamTdpSync(): () => void {
 
     const panel = await getSteamTdpSync();
     if (alive && !edit && panel.release) {
-      const before = takeLoan(seen);
+      // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
+      const before = takeLoan(seen) ?? (managed && enabled ? seen : null);
+      managed = false;
       if (!before) return;
       await prepareSteamTdpRelease();
       await asPanelWrite(() => setValue(before.value));
@@ -160,6 +163,7 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     if (!alive || edit || !panel.active || panel.watts === null || panel.max === null || panel.appid !== runningAppid()) return;
+    managed = true;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
     if (matches) { pushes = { target, count: 0 }; return; }

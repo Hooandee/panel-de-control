@@ -63,7 +63,7 @@ beforeEach(async () => {
     mocks.listeners.get("pdc_tdp_choice")?.();
     return { ok: true };
   });
-  mocks.restore.mockImplementation(async () => { rails = panel.watts!; return { ok: true }; });
+  mocks.restore.mockImplementation(async () => { rails = panel.watts ?? rails; return { ok: true }; });
   vi.stubGlobal("SteamClient", { Settings: client, System: { RegisterForSettingsChanges: (listener: () => void) => { changed = listener; return { unregister: () => {} }; } } });
   vi.stubGlobal("window", { settingsStore: { GetClientSetting: (name: string) => [steam[name], (value: number | boolean) => set(name, value)] } });
   stop = startSteamTdpSync();
@@ -222,8 +222,10 @@ describe("Steam's TDP slider and Panel's", () => {
       await settle();
       set(VALUE, 12);
       await settle();
+      rails = 40; // Panel lets go of the rails.
       await release();
       expect(steam).toEqual({ [VALUE]: 12, [ENABLED]: true });
+      expect(rails).toBe(12);
     });
 
     it("does not leave one game's value, chosen in Steam, as everyone's limit", async () => {
