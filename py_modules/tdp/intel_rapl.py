@@ -638,6 +638,16 @@ class IntelRaplBackend(TDPBackend):
             return not self._ownership_recovery_pending
         return bool(self._restore_payload("ownership")["ok"])
 
+    def disown(self):
+        if self._runtime_lock_payload is not None or not self._baseline_lock.clear() or (
+            self._owned_payload is not None and not self._ownership_lock.clear()
+        ):
+            return False
+        self._owned_payload = None
+        self._owns_state = False
+        self._ownership_recovery_pending = False
+        return True
+
     def release(self):
         self._written_w = None
         self._written_at = None

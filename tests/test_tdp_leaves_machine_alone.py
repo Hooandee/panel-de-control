@@ -251,17 +251,43 @@ def test_without_readback_panel_rarely_writes_while_another_plugin_is_active(mak
     now = _fight(plugin, backend, monkeypatch, 8)
     assert backend.writes == []
     # The firmware may still have dropped it: refreshed now and then, never at a fighting pace.
-    _tick(plugin, monkeypatch, now + 300)
-    assert backend.writes == [(17, 17, 17)]
+    for seconds in range(0, 3600, 2):
+        _tick(plugin, monkeypatch, now + seconds)
+    assert 11 <= len(backend.writes) <= 13
     backend.writes.clear()
-    _tick(plugin, monkeypatch, now + 330)
-    assert backend.writes == []
     _rivals(plugin)
-    _tick(plugin, monkeypatch, now + 350)
+    _tick(plugin, monkeypatch, now + 3650)
     assert backend.writes == [(17, 17, 17)]
 
 
-def test_cpu_is_left_alone_once_tdp_is_off_and_nothing_is_configured(make_plugin):
+def test_yields_to_handheld_daemon_too_and_leaves_its_power_when_unloaded(make_plugin, monkeypatch, tmp_path):
+    from tdp.asus_nb_wmi import AsusNbWmiBackend
+    nodes = tmp_path / "root/sys/devices/platform/asus-nb-wmi"
+    nodes.mkdir(parents=True)
+
+    def machine(watts):
+        for node in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt"):
+            (nodes / node).write_text(str(watts))
+
+    machine(30)
+    plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
+    plugin._tdp_backend = backend = AsusNbWmiBackend(
+        TdpLimits(7, 17, 35, 35), root=str(tmp_path / "root"), ownership_lock_path=str(tmp_path / "owned"))
+    asyncio.run(plugin.set_tdp_watts(17, "global"))
+    plugin._tdp_reconcile_memory = ReconcileMemory()
+    plugin._controller_backend = types.SimpleNamespace(manager="hhd")
+    plugin._hhd_tdp_client = types.SimpleNamespace(current_tdp_enable=lambda: True)
+    for start in range(1000, 1090, 15):
+        machine(12)
+        _tick(plugin, monkeypatch, start)
+        _tick(plugin, monkeypatch, start + 0.9)
+    assert plugin._tdp_reason == "yielded_to_plugin"
+    plugin._restore_power_handoff()
+    assert backend.read_applied() == 12
+
+
+@pytest.mark.parametrize("yielded", [False, True])
+def test_cpu_is_left_alone_once_tdp_is_not_panels_and_nothing_is_configured(make_plugin, yielded):
     plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
     applied = []
 
@@ -274,7 +300,8 @@ def test_cpu_is_left_alone_once_tdp_is_off_and_nothing_is_configured(make_plugin
     plugin._offload = lambda work, done=None: (work(), done and done())
     plugin._apply_cpu()
     assert len(applied) == 1
-    plugin._settings["tdp_control_enabled"] = False
+    plugin._tdp_yielded = yielded
+    plugin._settings["tdp_control_enabled"] = yielded
     plugin._apply_cpu()
     assert len(applied) == 1
 

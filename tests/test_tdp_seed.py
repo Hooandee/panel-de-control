@@ -6,10 +6,11 @@ import types
 
 import pytest
 
+from tdp.backend import TDPBackend
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 
-class ReadableBackend:
+class ReadableBackend(TDPBackend):
     supported = True
     supports_levels = True
     name = "firmware-attr:lenovo-wmi-other"
@@ -37,6 +38,9 @@ class ReadableBackend:
     def set_levels(self, pl1, pl2, pl3, ac):
         self.writes.append((pl1, pl2, pl3))
         return TdpResult(pl1, pl1, True, "")
+
+    def set_tdp(self, watts, ac):
+        return self.set_levels(watts, watts, watts, ac)
 
     def read_applied(self):
         return self.rails.get(self.primary_rail)

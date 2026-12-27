@@ -241,6 +241,13 @@ class AsusNbWmiBackend(TDPBackend):
             self._ownership_recovery_pending = False
         return restored
 
+    def disown(self) -> bool:
+        if self._recovery_blocked or (self._owned_snapshot is not None and not self._ownership_lock.clear()):
+            return False
+        self._owned_snapshot = None
+        self._ownership_recovery_pending = False
+        return True
+
     def recover_runtime_transaction(self) -> dict:
         if not self._ownership_recovery_pending:
             return {"ok": True, "detail": "no ASUS legacy recovery pending"}
@@ -263,10 +270,8 @@ class AsusNbWmiBackend(TDPBackend):
             return {"ok": True, "detail": "no ASUS legacy ownership pending"}
         if self._owned_snapshot is None:
             return {"ok": False, "detail": "ASUS legacy recovery snapshot invalid"}
-        if not self._ownership_lock.clear():
+        if not self.disown():
             return {"ok": False, "detail": "ASUS legacy ownership marker clear failed"}
-        self._owned_snapshot = None
-        self._ownership_recovery_pending = False
         return {"ok": True, "detail": "ASUS legacy ownership relinquished"}
 
     def diagnostics(self) -> dict:

@@ -86,6 +86,7 @@ class ProfileStore(ScopedProfileStore):
         stored = self._stored_flags()
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
         self._power_borrowed = self._seed_pending and stored.get("power_borrowed") is True
+        self._power_known = self._seed_pending and stored.get("power_known") is True
 
     def _stored_flags(self):
         try:
@@ -105,6 +106,11 @@ class ProfileStore(ScopedProfileStore):
         """Panel changed the power for a game, Eco, Auto... before the global one was ever
         chosen, so the machine's own power has to be put back afterwards."""
         return self._power_borrowed
+
+    @property
+    def power_known(self):
+        """The profile holds a power really read from the machine, not the model's default."""
+        return self._power_known
 
     def mirrors_machine(self, appid):
         return self._seed_pending and self.is_following_global(appid)
@@ -137,6 +143,8 @@ class ProfileStore(ScopedProfileStore):
                 flags["seed_pending"] = True
             if self._power_borrowed:
                 flags["power_borrowed"] = True
+            if self._seed_pending and self._power_known:
+                flags["power_known"] = True
             atomic_json_save(self._path, {**self._data, **flags})
 
     def mirror_machine_power(self, pl1, pl2, pl3):
@@ -150,11 +158,12 @@ class ProfileStore(ScopedProfileStore):
         }
         with self._lock:
             profile = self._data["global"]
-            if (
-                not self._seed_pending
-                or self._power_borrowed
-                or all(profile.get(key) == value for key, value in rails.items())
-            ):
+            if not self._seed_pending or self._power_borrowed:
+                return False
+            known, self._power_known = self._power_known, True
+            if all(profile.get(key) == value for key, value in rails.items()):
+                if not known:
+                    self._save()
                 return False
             if profile.get("auto_initial_tdp") == profile.get("pl1"):
                 rails["auto_initial_tdp"] = pl1

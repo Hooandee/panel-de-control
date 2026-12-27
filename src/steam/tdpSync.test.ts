@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), prepare: vi.fn(async () => true), game: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
+  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), prepare: vi.fn(async () => true), game: vi.fn(), profile: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
   listeners: new Map<string, () => void>(), loaded: null as (() => void) | null,
 }));
 vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner }));
@@ -11,7 +11,7 @@ vi.mock("@decky/api", () => ({
 }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettings", () => ({ readPerformanceSettings: vi.fn(), writePerformanceSetting: vi.fn() }));
-vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: vi.fn(), resolveSteamPerformanceStore: vi.fn() }));
+vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: vi.fn() }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }),
   subscribeSteamOsState: (listener: () => void) => { mocks.loaded = listener; return () => { mocks.loaded = null; }; } }));
 import { editedSetting, startSteamTdpSync } from "./tdpSync";
@@ -54,6 +54,7 @@ beforeEach(async () => {
   });
   client.SetSetting = original;
   mocks.game.mockReturnValue(null);
+  mocks.profile.mockReturnValue("global");
   mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
   mocks.sync.mockImplementation(async () => ({ ...panel }));
   mocks.adopt.mockImplementation(async (watts: number | null) => {
@@ -61,7 +62,7 @@ beforeEach(async () => {
     panel.watts = Math.min(panel.max, watts ?? panel.max);
     rails = panel.watts;
     mocks.listeners.get("pdc_tdp_choice")?.();
-    return { ok: true };
+    return { ok: true, scope: "global" };
   });
   mocks.restore.mockImplementation(async () => { rails = panel.watts ?? rails; return { ok: true }; });
   vi.stubGlobal("SteamClient", { Settings: client, System: { RegisterForSettingsChanges: (listener: () => void) => { changed = listener; return { unregister: () => {} }; } } });
@@ -182,6 +183,15 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(mocks.restore).toHaveBeenCalledTimes(3);
   });
 
+  it("tries again when Panel's state cannot be read", async () => {
+    await settle();
+    mocks.sync.mockRejectedValueOnce(new Error("offline"));
+    panel.watts = 20;
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(steam[VALUE]).toBe(20);
+  });
+
   it("asks Panel nothing when other Steam settings change", async () => {
     await settle();
     mocks.sync.mockClear();
@@ -235,6 +245,65 @@ describe("Steam's TDP slider and Panel's", () => {
       await settle();
       await release();
       expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("nor when the chip could not take that value yet", async () => {
+      await settle();
+      mocks.adopt.mockImplementation(async (watts: number | null) => { panel.watts = watts; return { ok: false, detail: "low-battery-firmware-limit", scope: "game" }; });
+      set(VALUE, 8);
+      await settle();
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("nor when the game closed before Panel heard of it", async () => {
+      await settle();
+      mocks.adopt.mockResolvedValue({ ok: false, detail: "stale-context" });
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      set(VALUE, 8);
+      mocks.game.mockReturnValue(null);
+      await settle();
+      expect(steam[VALUE]).toBe(17);
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("gives each game with its own Steam settings its limit back, and the global one too", async () => {
+      await settle();
+      const everywhere = { ...steam };
+      const enter = async (appid: string | null, settings: typeof steam, watts: number | null) => {
+        mocks.game.mockReturnValue(appid && { appid, liveAppid: Number(appid) });
+        mocks.profile.mockReturnValue(appid ? "game" : "global");
+        steam = settings;
+        panel = { ...panel, appid, watts };
+        changed();
+        mocks.listeners.get("pdc_tdp_choice")?.();
+        await settle();
+      };
+      await enter("42", { [VALUE]: 25, [ENABLED]: true }, 8);
+      expect(steam[VALUE]).toBe(8);
+      const game = steam;
+      await enter(null, everywhere, 17);
+      await release();
+      expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+      await enter("42", game, null);
+      expect(steam).toEqual({ [VALUE]: 25, [ENABLED]: true });
+    });
+
+    it("keeps an edit made while it lets go", async () => {
+      await settle();
+      mocks.prepare.mockImplementationOnce(async () => { set(VALUE, 22); return true; });
+      await release();
+      expect(steam[VALUE]).toBe(22);
+    });
+
+    it("has SteamOS apply again a limit chosen in Steam when the plugin is unloaded", async () => {
+      await settle();
+      set(VALUE, 12);
+      await settle();
+      rails = 30;
+      stop();
+      expect(rails).toBe(12);
     });
 
     it("leaves Steam alone while Steam manages that game", async () => {

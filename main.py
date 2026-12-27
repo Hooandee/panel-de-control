@@ -227,6 +227,8 @@ _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
 _TDP_CHOICE_EVENT = "pdc_tdp_choice"
 _RIVAL_REFRESH_S = 300.0
+# SteamOS writes its limit about 0.4 s after the setting changes, later on a busy machine.
+_STEAM_RELEASE_S = 5.0
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
@@ -718,6 +720,7 @@ class _HealthInbox:
 
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
+    _tdp_yielded = False
     _analytics_allowed = None
     _analytics_pending_disable = False
     _analytics_setting_lock = None
@@ -1145,7 +1148,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._gpu_mutation_lock = asyncio.Lock()
         self._gpu_shutdown = False
         self._gpu_owned = bool(self._settings.get("gpu_handoff_pending"))
-        self._gpu_releasing = False
+        self._gpu_releasing = None
         self._gpu_manual_inflight = 0
         self._reapply_generation = 0
         self._last_reapply_trigger = None
@@ -1221,9 +1224,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_backend_used = False
         self._tdp_backend_history = deque(maxlen=8)
         self._tdp_conflict_persistent = False
-        self._tdp_yielded = False
         self._tdp_rival_plugins = []
         self._tdp_rival_refresh_at = None
+        self._steam_release_until = 0.0
+        self._tdp_given_back = None
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -4665,11 +4669,47 @@ class Plugin(AmbientRpc, HudV2Rpc):
             backend_released = False
         if not backend_released:
             return False
+        if not preserve_ownership and backend is not None:
+            self._give_power_back()
         return (
             self._restore_steamdeck_ppt(preserve_ownership=True)
             if preserve_ownership
             else self._restore_steamdeck_ppt()
         )
+
+    def _give_power_back(self) -> None:
+        """Not every backend restores the power it found, so it is written here when still missing."""
+        if self._tdp_yielded:
+            return
+        store = self._tdp_profiles
+        rails = self._settings.get("tdp_found")
+        if store.seed_pending:
+            profile = store.effective(None)
+            rails = [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")] if store.power_borrowed else None
+        if rails:
+            self._write_power_back(rails)
+        if not self._tdp_control_on():
+            self._forget_found_power()
+            self._tdp_given_back = rails or self._tdp_given_back
+
+    def _forget_found_power(self) -> None:
+        self._tdp_profiles.return_power()
+        if self._settings.pop("tdp_found", None) is not None:
+            self._save()
+
+    def _write_power_back(self, rails) -> bool:
+        backend = self._tdp_backend
+        if (
+            getattr(backend, "unit", "W") != "W"
+            or backend.read_profile() not in (None, _CUSTOM_MODE)
+        ):
+            return True
+        on_ac = read_on_ac()
+        if self._machine_power_rails(self._observe_tdp_sync(), on_ac) == tuple(rails):
+            return True
+        result = self._apply_tdp_targets(dict(zip(("pl1", "pl2", "pl3"), rails)), on_ac, False)
+        decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
+        return bool(result.ok and backend.disown())
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:
         if self._capped_ryzenadj_max() is not None:
@@ -5430,6 +5470,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     return False
         self._settings["tdp_control_enabled"] = enabled
         self._save()
+        self._tdp_given_back = None
         if not enabled:
             self._remember_hhd_takeover(False)
             requested = (
@@ -8598,35 +8639,44 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._desktop_mode_on()
             or self._settings.get("eco_enabled")
             or self._low_battery_sidecar_active()
-        ):
-            return
-        # The firmware caps power on low battery and may keep that cap after the
-        # battery recovers; neither is the machine's own power.
-        percent = (self._battery.read() or {}).get("percent")
-        latched = self._settings.get("low_battery_hold_latched_boot")
-        if (
-            not isinstance(percent, (int, float))
-            or percent <= LOW_BATTERY_PERCENT
-            or (latched and latched == _current_boot_id())
+            or time.monotonic() < self._steam_release_until
+            or not self._machine_power_trusted()
         ):
             return
         rails = self._machine_power_rails(observation, read_on_ac())
         if rails is not None and store.mirror_machine_power(*rails):
             decky.logger.info(
                 "TDP machine power %s",
-                json.dumps({
-                    "backend": self._tdp_backend.name, "battery": percent, "power": rails,
-                }, sort_keys=True, separators=(",", ":")),
+                json.dumps({"backend": self._tdp_backend.name, "power": rails}, sort_keys=True, separators=(",", ":")),
             )
 
+    def _machine_power_trusted(self) -> bool:
+        # The firmware caps power on low battery and may keep that cap after the
+        # battery recovers; neither is the machine's own power.
+        percent = (self._battery.read() or {}).get("percent")
+        latched = self._settings.get("low_battery_hold_latched_boot")
+        return (
+            isinstance(percent, (int, float))
+            and percent > LOW_BATTERY_PERCENT
+            and not (latched and latched == _current_boot_id())
+        )
+
     def _borrow_machine_power(self, on_ac) -> None:
+        """Remember, before Panel's first write, the power the machine gets back afterwards."""
         store = self._tdp_profiles
-        if store.seed_pending and not store.power_borrowed:
-            # Whatever the machine has right now is what it gets back, even a value too low to show as its own.
-            rails = None if self._low_battery_sidecar_active() else self._machine_power_rails(self._observe_tdp_sync(), on_ac)
-            if rails is not None:
-                store.mirror_machine_power(*rails)
-        store.borrow_power()
+        if store.seed_pending:
+            if not store.power_borrowed and not self._low_battery_sidecar_active() and (
+                self._machine_power_trusted() or not store.power_known
+            ):
+                rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac)
+                if rails is not None:
+                    store.mirror_machine_power(*rails)
+            store.borrow_power()
+        elif "tdp_found" not in self._settings:
+            trusted = self._machine_power_trusted() and not self._low_battery_sidecar_active()
+            rails = self._machine_power_rails(self._observe_tdp_sync(), on_ac) if trusted else None
+            self._settings["tdp_found"] = list(rails or ())
+            self._save()
 
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
         backend = self._tdp_backend
@@ -8671,8 +8721,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._low_battery_sidecar_active() or self._tdp_rewrite_after_hold_release:
             return None  # a cap Panel set is still in the chip: the regular path lifts it
         if self._tdp_yielded:
-            self._tdp_rival_plugins = self._read_tdp_rival_plugins()
-            self._tdp_yielded = bool(self._tdp_rival_plugins)
+            self._tdp_yielded = bool(self._read_tdp_rivals())
         if self._tdp_yielded:
             # Two managers rewriting each other plays worse than either value alone.
             return "yielded_to_plugin"
@@ -8688,6 +8737,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if (
             applied
             and self._tdp_profiles.power_borrowed
+            and time.monotonic() >= self._steam_release_until
             and self._tdp_mirrors_machine()
             and not self._low_battery_sidecar_active()
             and not self._low_battery_hold_decision(on_ac).active
@@ -10179,21 +10229,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
             outcome.action == "apply"
             and outcome.status == "drift"
             and outcome.conflict_persistent
-            and (plugins := self._read_tdp_rival_plugins())
+            and (rivals := self._read_tdp_rivals())
         ):
-            self._tdp_rival_plugins = plugins
             self._tdp_yielded = True
+            # What the machine had is the other manager's business now: nothing of Panel's goes back over it.
+            self._tdp_backend.disown()
+            self._forget_found_power()
             self._tdp_conflict_persistent = True
             self._hold_tdp_untouched("yielded_to_plugin")
             self._record_tdp_transition(
                 "guard", action="yield", on_ac=command.on_ac, requested=command.requested,
             )
-            decky.logger.warning("TDP yielded to %s after repeated rewrites", ", ".join(plugins))
+            decky.logger.warning("TDP yielded to %s after repeated rewrites", ", ".join(rivals))
             return
         if outcome.reason == "read_unavailable" and self._tdp_rival_plugins:
             # Without readback a fight cannot be seen, and a write every few seconds would be one.
             due = self._tdp_rival_refresh_at
-            if due is None or now >= due:
+            if due is None or (outcome.action == "apply" and now >= due):
                 self._tdp_rival_refresh_at = now + _RIVAL_REFRESH_S
             if due is None or now < due:
                 outcome = replace(outcome, action="hold")
@@ -11864,10 +11916,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _cpu_left_to_others(self) -> bool:
-        """With TDP control off and the CPU settings as shipped there is nothing of the
+        """With TDP control off or yielded and the CPU settings as shipped there is nothing of the
         user's to restore, and writing full SMT/boost would undo another tool's choice."""
         return not (
-            self._tdp_control_on()
+            (self._tdp_control_on() and not self._tdp_yielded)
             or self._cpu_managed
             or self._cpu_differs_from_stock(self._cpu_intent())
         )
@@ -13782,21 +13834,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if not g.get("manual"):
                 if (
                     (not self._gpu_release_required() and self._gpu_manual_inflight == 0)
-                    or self._gpu_releasing
+                    or self._gpu_releasing == self._gpu_generation
                 ):
                     return
                 requested = {"mode": "auto", "min_mhz": None, "max_mhz": None}
                 self._gpu_requested = requested
-                self._gpu_releasing = True
                 holder = {}
                 # Numbered now, so the window of the next game wins over this release.
-                generation = self._next_gpu_generation()
+                generation = self._gpu_releasing = self._next_gpu_generation()
 
                 def release():
                     holder["result"] = self._run_gpu_clock(requested, auto=True, generation=generation)
 
                 def record_release():
-                    self._gpu_releasing = False
+                    if self._gpu_releasing == generation:
+                        self._gpu_releasing = None
                     result = holder.get("result")
                     if result is not None:
                         self._record_gpu_clock_transition(result, "context_auto")
@@ -16598,16 +16650,27 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def prepare_steam_tdp_release(self) -> bool:
         """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
         self._init()
-        if self._tdp_mirrors_machine():
-            await asyncio.to_thread(self._tdp_profiles.borrow_power)
+        self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
         return True
 
-    async def restore_tdp_after_steam_sync(self) -> dict:
+    def _give_power_back_over_steam(self) -> dict:
+        rails, self._tdp_given_back = self._tdp_given_back, None
+        if not rails or self._tdp_control_on():
+            return {"ok": False, "detail": "inactive"}
+        return {"ok": self._write_power_back(rails)}
+
+    async def restore_tdp_after_steam_sync(self, steam_limited=False) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
         back at once instead of counting it as another manager fighting us."""
         self._init()
         state = await asyncio.to_thread(self._steam_tdp_sync_state)
-        if state["release"] and self._tdp_mirrors_machine():
+        if state["release"] and not self._tdp_control_on():
+            # With no limit SteamOS leaves the machine at its maximum, not at the power it had.
+            if steam_limited:
+                return {"ok": False, "detail": "inactive"}
+            return await self._offload_call(self._give_power_back_over_steam)
+        if state["release"] and self._tdp_mirrors_machine() and not self._tdp_yielded:
+            self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
             await asyncio.to_thread(self._tdp_profiles.borrow_power)
         elif not state["active"]:
             return {"ok": False, "detail": "inactive"}
@@ -17936,6 +17999,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _read_tdp_rival_plugins(self) -> list[str]:
         inventory = journal_context.plugin_inventory(*self._plugin_paths())
         return journal_context.tdp_plugins(journal_context.rivals(inventory, []))
+
+    def _read_tdp_rivals(self) -> list[str]:
+        """Everyone else set to manage the TDP right now."""
+        self._tdp_rival_plugins = self._read_tdp_rival_plugins()
+        hhd = (
+            self._controller_backend.manager == controller_detect.HHD
+            and self._hhd_tdp_client.current_tdp_enable() is True
+        )
+        return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if hhd else [])]
 
     async def _support_sample(self) -> dict:
         power = await self.get_power_draw()

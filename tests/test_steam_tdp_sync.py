@@ -113,7 +113,7 @@ def test_nothing_is_shared_while_panel_is_not_in_charge(plugin, make_plugin):  #
     run(plugin.set_tdp_control_enabled(False))
     writes = list(plugin.backend_double.writes)
     assert run(plugin.adopt_steam_tdp(12))["detail"] == "inactive"
-    assert not run(plugin.restore_tdp_after_steam_sync())["ok"]
+    run(plugin.restore_tdp_after_steam_sync())
     assert plugin.backend_double.writes == writes
 
 
@@ -154,17 +154,77 @@ def _leave_a_game_with_its_own_power(make_plugin, **kwargs):
     return plugin, backend
 
 
-def test_steams_limit_is_released_after_a_game_without_changing_the_machines_power(make_plugin, monkeypatch):
+def _guard(plugin, monkeypatch, *times):
+    for now in times:
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_steams_limit_is_released_after_a_game_without_changing_the_machines_power(make_plugin, monkeypatch, late):
+    monkeypatch.setattr("time.monotonic", lambda: 990.0)
     plugin, backend = _leave_a_game_with_its_own_power(make_plugin)
     assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
     asyncio.run(plugin.prepare_steam_tdp_release())
-    backend.rails.update(pl1=40, pl2=40, pl3=40)  # what SteamOS writes when its limit goes off
+    _guard(plugin, monkeypatch, 991.0)
+    if not late:
+        backend.rails.update(pl1=40, pl2=40, pl3=40)  # what SteamOS writes when its limit goes off
     assert asyncio.run(plugin.restore_tdp_after_steam_sync())["ok"]
-    for now in (1000.0, 1002.0, 1010.0):
-        monkeypatch.setattr("time.monotonic", lambda now=now: now)
-        plugin._tdp_guard_tick(now)
+    if late:
+        backend.rails.update(pl1=40, pl2=40, pl3=40)
+    _guard(plugin, monkeypatch, 992.0, 994.0, 996.0, 1000.0, 1010.0)
     assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 30}
     assert plugin._tdp_profiles.effective(None)["pl1"] == 30 and plugin._tdp_reason == "awaiting_first_choice"
+
+
+@pytest.mark.parametrize("limited", [False, True])
+def test_control_off_ends_at_the_power_panel_found_unless_steam_limits_it(plugin, limited):
+    backend = plugin.backend_double
+    run(plugin.set_tdp_watts(8, "global"))
+    run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    run(plugin.prepare_steam_tdp_release())
+    assert run(plugin.restore_tdp_after_steam_sync(limited))["ok"] is not limited
+    assert backend.rails["pl1"] == (40 if limited else 17)
+
+
+def test_a_power_chosen_while_panel_was_off_survives_turning_it_on(make_plugin, monkeypatch):
+    plugin, backend = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, backend_cls=GoS)
+    plugin._seed_tdp_from_hardware()
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 8, appid="1")
+    run(plugin._apply_tdp_now("lifecycle"))
+    run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails["pl1"] == 30
+    plugin._current_appid = None
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    _guard(plugin, monkeypatch, 1000.0, 1002.0)
+    run(plugin.set_tdp_control_enabled(True))
+    assert backend.rails["pl1"] == 12
+
+
+@pytest.mark.parametrize("hold", [False, True])
+def test_the_firmwares_low_battery_cap_does_not_replace_the_machines_power(make_plugin, monkeypatch, hold):
+    class Primary(GoS):
+        low_battery_hold_strategy = "primary"
+
+    plugin, backend = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, backend_cls=Primary)
+    plugin._low_battery_hold_backend = None
+    plugin._seed_tdp_from_hardware()
+    plugin._settings["low_battery_tdp_hold"] = hold
+    battery = {"present": True, "percent": 15, "status": "Discharging"}
+    plugin._battery.read = lambda: battery
+    backend.rails.update(pl1=10, pl2=10, pl3=10)
+    _guard(plugin, monkeypatch, 1000.0, 1002.0)
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 8, appid="1")
+    run(plugin._apply_tdp_now("lifecycle"))
+    battery["percent"] = 80
+    plugin._current_appid = None
+    run(plugin._apply_tdp_now("lifecycle"))
+    _guard(plugin, monkeypatch, 1100.0, 1102.0, 1104.0)
+    assert backend.rails["pl1"] == plugin._tdp_profiles.effective(None)["pl1"] == 30
 
 
 def test_steams_limit_is_released_with_the_control_off_but_not_while_steam_manages_the_game(make_plugin):

@@ -96,6 +96,10 @@ class TDPBackend(ABC):
         """Return hardware owned by this backend to its pre-control state."""
         return True
 
+    def disown(self) -> bool:
+        """Leave the hardware as it is and forget the state `release` would put back."""
+        return True
+
 
 class NullBackend(TDPBackend):
     supported = False

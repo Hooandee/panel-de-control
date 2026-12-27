@@ -203,6 +203,9 @@ class MsiClawIntelBackend(TDPBackend):
     def release(self):
         return self._release_auto_surfaces()
 
+    def disown(self):
+        return all([part.disown() for part in (self._manual, self._auto_firmware, self._auto_rapl)])
+
     def profile_choices(self):
         return self._manual.profile_choices()
 

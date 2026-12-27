@@ -1642,3 +1642,36 @@ def test_gos_83l3_restart_recovery_releases_firmware_defaults(
     assert backend.recover_runtime_transaction()["ok"] is True
     assert backend.ready() is True
     assert not os.path.exists(safety_lock_path)
+
+
+def test_flow_z13_rollback_below_the_drivers_minimum_leaves_the_chip_where_it_was(tmp_path):
+    armoury = tmp_path / "sys/class/firmware-attributes/asus-armoury/attributes"
+    legacy = tmp_path / "sys/devices/platform/asus-nb-wmi"
+    legacy.mkdir(parents=True)
+    nodes = {"ppt_pl1_spl": "ppt_pl1_spl", "ppt_pl2_sppt": "ppt_pl2_sppt", "ppt_pl3_fppt": "ppt_fppt"}
+    rail_of = {}
+    for attribute, node in nodes.items():
+        (armoury / attribute).mkdir(parents=True)
+        for name, value in (("current_value", 45), ("min_value", 28), ("max_value", 80)):
+            (armoury / attribute / name).write_text(str(value))
+        (legacy / node).write_text("45")
+        rail_of[str(armoury / attribute / "current_value")] = rail_of[str(legacy / node)] = node
+    backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(15, 45, 80, 80), root=str(tmp_path), trust_live_bounds=True,
+        low_rails_via_legacy=True, safety_lock_path=str(tmp_path / "lock"),
+        ownership_lock_path=str(tmp_path / "owned"), clamp_ownership_snapshot=True,
+    )
+    chip, write, refused = {}, backend._write, []
+
+    def last_write_wins(path, value):
+        if refused and path == refused[0] and int(value) == 40:
+            return False
+        if path in rail_of:
+            chip[rail_of[path]] = int(value)
+        return write(path, value)
+
+    backend._write = last_write_wins
+    assert backend.set_levels(15, 15, 15, True).ok
+    refused.append(str(legacy / "ppt_pl1_spl"))
+    assert not backend.set_levels(40, 40, 40, True).ok
+    assert set(chip.values()) == {15} and backend.read_applied() == 15

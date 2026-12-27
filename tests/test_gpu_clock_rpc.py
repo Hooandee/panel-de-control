@@ -465,6 +465,24 @@ def test_game_change_from_owned_manual_profile_releases_gpu_to_auto(
     assert gpu.get() == gpu.get_range()
 
 
+def test_leaving_a_game_releases_its_window_even_with_an_older_release_waiting(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1_200, 2_400))
+    queued = []
+    p._offload = lambda work, done=None: queued.append((work, done))
+    clock = {"manual": False, "min": None, "max": None}
+    p._gpu_profiles.clock = lambda _appid: dict(clock)
+    p._apply_gpu_clock()
+    clock.update(manual=True, min=1_000, max=1_500)
+    p._apply_gpu_clock()
+    clock.update(manual=False, min=None, max=None)
+    p._apply_gpu_clock()
+    for work, done in queued:
+        work()
+        done()
+    assert gpu._auto is True
+
+
 def test_game_change_to_auto_queues_release_behind_manual_reapply(
     tmp_path, monkeypatch
 ):

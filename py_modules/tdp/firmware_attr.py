@@ -405,7 +405,8 @@ class FirmwareAttrBackend(TDPBackend):
         snapshot = self._snapshot_within_live_max(surfaces, snapshot)
         write_failures = []
         if restore_rails:
-            for surface, rail, path in reversed(surfaces):
+            # The chip keeps the last write, and below the driver's minimum only the legacy node holds the real value.
+            for surface, rail, path in sorted(reversed(surfaces), key=lambda item: item[0] != self.name):
                 if self._unchanged_after_io_error(path, snapshot[path]):
                     continue
                 if not self._write(path, snapshot[path]):
@@ -701,15 +702,22 @@ class FirmwareAttrBackend(TDPBackend):
                 "ok": False,
                 "detail": "firmware ownership snapshot unavailable",
             }
-        if not self._ownership_lock.clear():
+        if not self.disown():
             return {
                 "ok": False,
                 "detail": "firmware ownership marker clear failed",
             }
+        return {"ok": True, "detail": "firmware ownership relinquished"}
+
+    def disown(self):
+        if self._runtime_lock_payload is not None or (
+            self._owned_payload is not None and not self._ownership_lock.clear()
+        ):
+            return False
         self._owned_payload = None
         self._owns_state = False
         self._ownership_recovery_pending = False
-        return {"ok": True, "detail": "firmware ownership relinquished"}
+        return True
 
     def reconciliation_levels(self, levels):
         return {
