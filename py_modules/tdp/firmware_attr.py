@@ -83,6 +83,7 @@ class FirmwareAttrBackend(TDPBackend):
         rail_floors=None,
         menu_rail_floors=None,
         restore_floors_on_refusal=False,
+        low_rails_via_legacy=False,
         ignored_live_maxes=None,
         cap_boost_to_active=False,
         readback_settle_delays=None,
@@ -122,6 +123,8 @@ class FirmwareAttrBackend(TDPBackend):
         self._rail_floors = _normalise_rail_floors(rail_floors)
         self.menu_rail_floors = _normalise_rail_floors(menu_rail_floors)
         self._restore_floors_on_refusal = bool(restore_floors_on_refusal)
+        self._low_rails_via_legacy = bool(low_rails_via_legacy)
+        self._low_rails_refused = False
         self._ignored_live_maxes = _normalise_rail_values(ignored_live_maxes)
         self.probe_live_max_on_ac = bool(probe_live_max_on_ac)
         self._rearm_custom_on_unapplied_writes = bool(rearm_custom_on_unapplied_writes)
@@ -207,11 +210,43 @@ class FirmwareAttrBackend(TDPBackend):
             if rail in self._primary_rails
         )
 
-    def _live_bounds(self, attr):
+    def _reported_bounds(self, attr):
         # Read live, never cache: the firmware ceiling is dynamic.
         lo = self._read_int(self._attr(attr, "min_value"))
         hi = self._read_int(self._attr(attr, "max_value"))
         return lo, hi
+
+    def _live_bounds(self, attr):
+        lo, hi = self._reported_bounds(attr)
+        if self._reaches_low_rails() and lo is not None and lo > self._fallback.min_w:
+            lo = self._fallback.min_w
+        return lo, hi
+
+    def _reaches_low_rails(self):
+        """asus-armoury range-checks writes against a per-model table; asus-nb-wmi sends the
+        same firmware call without it, and the last write wins."""
+        return (
+            self._low_rails_via_legacy
+            and not self._low_rails_refused
+            and all(rail in self._legacy for rail, _attr in _RAIL_ATTRS)
+        )
+
+    def _parked_watts(self, rail):
+        """What asus-armoury holds while asus-nb-wmi carries a lower value. One watt above its
+        minimum, so another writer choosing that minimum is still noticed."""
+        lo, hi = self._reported_bounds(dict(_RAIL_ATTRS)[rail])
+        if lo is None or lo <= 0:
+            return None
+        return lo + 1 if hi is None or hi <= 0 or hi > lo else lo
+
+    def _below_reported_min(self, rail, watts):
+        lo, _hi = self._reported_bounds(dict(_RAIL_ATTRS)[rail])
+        return self._reaches_low_rails() and lo is not None and watts < lo
+
+    def _surface_watts(self, surface, rail, watts):
+        if surface == self.name and self._below_reported_min(rail, watts):
+            return self._parked_watts(rail)
+        return watts
 
     @staticmethod
     def _rail_for_attr(attr):
@@ -777,7 +812,7 @@ class FirmwareAttrBackend(TDPBackend):
             value = bounded.get(path)
             if surface != self.name or value is None:
                 continue
-            lo, hi = self._live_bounds(attrs[rail])
+            lo, hi = self._reported_bounds(attrs[rail])
             hi = self._effective_live_max(rail, hi)
             lo = lo if lo is not None and lo > 0 else None
             hi = hi if hi is not None and hi > 0 else None
@@ -1143,7 +1178,9 @@ class FirmwareAttrBackend(TDPBackend):
                 for surface, rail, path in surfaces
             },
             "targets": {
-                self._surface_label(surface, rail): targets[rail]
+                self._surface_label(surface, rail): self._surface_watts(
+                    surface, rail, targets[rail]
+                )
                 for surface, rail, _path in surfaces
             },
             "profile": previous_profile,
@@ -1179,7 +1216,7 @@ class FirmwareAttrBackend(TDPBackend):
                     )
         if not failed:
             for surface, rail, path in surfaces:
-                if not self._write(path, targets[rail]):
+                if not self._write(path, self._surface_watts(surface, rail, targets[rail])):
                     live_max_rejected = self._write_rejected_above_live_max(
                         surface, rail, targets[rail], ac,
                     )
@@ -1251,6 +1288,11 @@ class FirmwareAttrBackend(TDPBackend):
                     if reading.applied_w is not None and reading.applied_w != targets.get(rail)
                 }
             self._restore_refused_floors(refused_rails, targets)
+            if any(problem.startswith("asus-nb-wmi/") for problem in problems) and any(
+                self._below_reported_min(rail, watts) for rail, watts in targets.items()
+            ):
+                # Back to the range asus-armoury accepts, so the retry still applies.
+                self._low_rails_refused = True
             rollback_ok, rollback_problems = self._rollback_transaction(
                 surfaces,
                 snapshot,
@@ -1380,8 +1422,13 @@ class FirmwareAttrBackend(TDPBackend):
             if not os.path.exists(path):
                 continue
             lo, hi = self._live_bounds(attr)
+            watts = self._read_int(path)
+            if self._reaches_low_rails() and watts == self._parked_watts(rail):
+                carried = self._read_int(self._legacy[rail])
+                if carried is not None and self._below_reported_min(rail, carried):
+                    watts = carried
             primary[rail] = RailReading(
-                self._read_int(path),
+                watts,
                 lo,
                 self._effective_live_max(rail, hi),
             )
@@ -1399,7 +1446,7 @@ class FirmwareAttrBackend(TDPBackend):
         for rail, attr in _RAIL_ATTRS:
             if rail not in self._rails:
                 continue
-            lo, hi = self._live_bounds(attr)
+            lo, hi = self._reported_bounds(attr)
             reported[rail] = {"min": lo, "max": hi}
         diagnostics = {
             "boost_capped_to_active": self.cap_boost_to_active,
@@ -1410,6 +1457,12 @@ class FirmwareAttrBackend(TDPBackend):
             ),
             "reported_live_bounds": reported,
         }
+        if self._low_rails_via_legacy:
+            diagnostics["low_rails"] = (
+                "refused" if self._low_rails_refused
+                else "asus-nb-wmi" if self._reaches_low_rails()
+                else "unavailable"
+            )
         if self._custom_rearm_enabled:
             diagnostics["custom_rearm"] = {
                 "last": self._last_custom_rearm,

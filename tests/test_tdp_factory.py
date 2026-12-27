@@ -235,6 +235,97 @@ def test_flow_uses_asus_armoury_and_publishes_live_narrowed_limits(tmp_path):
     assert backend.get_limits().max_ac_w == 42
 
 
+def _flow_with_model_minimums(root):
+    base = os.path.join(root, "sys/class/firmware-attributes/asus-armoury/attributes")
+    for node, watts, high in (
+        ("ppt_pl1_spl", 28, 80), ("ppt_pl2_sppt", 32, 92), ("ppt_pl3_fppt", 45, 93),
+    ):
+        os.makedirs(os.path.join(base, node), exist_ok=True)
+        for leaf, value in (("current_value", watts), ("min_value", watts), ("max_value", high)):
+            with open(os.path.join(base, node, leaf), "w") as handle:
+                handle.write(str(value))
+    legacy = os.path.join(root, "sys/devices/platform/asus-nb-wmi")
+    os.makedirs(legacy, exist_ok=True)
+    for node, watts in (("ppt_pl1_spl", 28), ("ppt_pl2_sppt", 32), ("ppt_fppt", 45)):
+        with open(os.path.join(legacy, node), "w") as handle:
+            handle.write(str(watts))
+    return base, legacy
+
+
+def _flow_backend(root):
+    return select_backend(_p("rog_flow_z13"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+
+
+def _watts(*path):
+    with open(os.path.join(*path)) as handle:
+        return int(handle.read())
+
+
+def test_flow_goes_below_the_minimums_of_its_driver_table(tmp_path):
+    root = str(tmp_path)
+    armoury, legacy = _flow_with_model_minimums(root)
+    backend = _flow_backend(root)
+
+    assert backend.get_limits().min_w == 5
+    result = backend.set_levels(10, 10, 10, ac=False)
+
+    assert (result.ok, result.applied_w) == (True, 10)
+    assert [_watts(legacy, node) for node in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")] == [
+        10, 10, 10,
+    ]
+    for node in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+        assert _watts(armoury, node, "current_value") >= _watts(armoury, node, "min_value")
+    targets = build_targets(
+        {"pl1": 10, "pl2": 10, "pl3": 10}, backend.level_limits(), backend.observe(),
+    )
+    assert targets.target == {"pl1": 10, "pl2": 10, "pl3": 10}
+    assert {
+        reading.applied_w
+        for rails in backend.observe().surfaces.values() for reading in rails.values()
+    } == {10}
+
+    # Another writer moving asus-armoury, even to its own minimum, is seen.
+    with open(os.path.join(armoury, "ppt_pl1_spl", "current_value"), "w") as handle:
+        handle.write("28")
+    assert backend.read_applied() == 28
+
+    assert backend.set_levels(40, 40, 45, ac=False).ok
+    assert _watts(armoury, "ppt_pl1_spl", "current_value") == 40
+    assert _watts(legacy, "ppt_pl1_spl") == 40
+
+
+def test_flow_returns_to_the_driver_minimums_when_low_watts_are_refused(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    armoury, legacy = _flow_with_model_minimums(root)
+    backend = _flow_backend(root)
+    write = backend._write
+    monkeypatch.setattr(
+        backend, "_write",
+        lambda path, value: False if path.startswith(legacy) and int(value) < 28
+        else write(path, value),
+    )
+
+    assert backend.set_levels(10, 10, 10, ac=False).ok is False
+    assert _watts(armoury, "ppt_pl1_spl", "current_value") == 28
+    assert backend.get_limits().min_w == 28
+
+    retry = backend.set_levels(10, 10, 10, ac=False)
+    assert (retry.ok, retry.applied_w) == (True, 28)
+    assert backend.diagnostics()["low_rails"] == "refused"
+
+
+def test_flow_keeps_the_driver_minimums_without_the_legacy_interface(tmp_path):
+    root = str(tmp_path)
+    _armoury, legacy = _flow_with_model_minimums(root)
+    for node in os.listdir(legacy):
+        os.remove(os.path.join(legacy, node))
+
+    backend = _flow_backend(root)
+
+    assert backend.get_limits().min_w == 28
+    assert backend.set_levels(10, 10, 10, ac=False).applied_w == 28
+
+
 def test_flow_keeps_recoverable_firmware_backend_but_reports_invalid_bounds_unready(tmp_path):
     root = str(tmp_path)
     _mk_fw(root, "asus-armoury", pl1_max=0)

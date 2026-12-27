@@ -95,6 +95,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 root,
             ),
             trust_live_bounds=device.key == "rog_flow_z13",
+            low_rails_via_legacy=device.key == "rog_flow_z13",
             safety_lock_path=_runtime_lock_path(
                 root,
                 "firmware-asus-armoury.lock",
