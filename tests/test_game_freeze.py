@@ -361,5 +361,6 @@ def test_a_breath_reads_the_processes_once_however_many_games(proc, monkeypatch)
     _breath(h, BREATH_EVERY_S)()
     reads, table = [], game_force_close.process_table
     monkeypatch.setattr(game_force_close, "process_table", lambda root="/proc": reads.append(root) or table(root))
+    game_force_close.process_table()  # another part of the plugin, on its own thread
     _breath(h, BREATH_S)()
-    assert len(reads) == 1
+    assert [str(root) for root in reads if str(root) != "/proc"] == [str(proc.root)]
