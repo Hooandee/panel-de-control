@@ -48,6 +48,7 @@ import journal
 import game_force_close
 import journal_context
 import pulse
+import steam_ui_runaway
 import self_updater
 import steam_class_map
 import theme_activation
@@ -17757,8 +17758,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
             recent=diary.latest,
             lifecycle=lambda: getattr(self, "_lifecycle_recent", None) or [],
             on_unclean=on_unclean,
+            on_sample=self._watch_steam_interface(diary),
         )
         self._pulse.start()
+
+    @staticmethod
+    def _watch_steam_interface(diary):
+        detector = steam_ui_runaway.RunawayDetector()
+
+        def on_sample(sample):
+            evidence = detector.observe(sample)
+            if evidence is None:
+                return
+            diary.write("WARNING", "steam_ui", "runaway", **evidence)
+            diary.write("WARNING", "steam_ui", "restarted", result=steam_ui_runaway.restart_interface())
+
+        return on_sample
 
     def _pulse_mark(self, step, *, sync=True, **detail) -> None:
         beat = getattr(self, "_pulse", None)

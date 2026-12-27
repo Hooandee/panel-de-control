@@ -1,0 +1,104 @@
+"""Restarts Steam's interface when it runs away while a game is still counted as open.
+
+Reports show the same end on several devices: the game's window is gone, Steam keeps the game as running, and
+steamwebhelper jumps from 2 % to over 200 % of a core with its memory growing without a pause until the player
+has to cut the power. Steam brings its interface back by itself when that process ends, and the game, which
+hangs from Steam and not from its interface, stays open.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import signal
+import time
+
+MIN_CPU_PCT = 200.0
+# (seconds without a pause, MB grown): a slow climb needs longer to tell it from a heavy page.
+LIMITS = ((20.0, 600), (50.0, 200))
+# Two samples further apart than this do not prove what happened in between (a suspend, a stalled disk).
+MAX_GAP_S = 25.0
+COOLDOWN_S = 600.0
+MAX_RESTARTS = 3
+TERM_GRACE_S = 5.0
+NAME = "steamwebhelper"
+
+
+class RunawayDetector:
+    def __init__(self) -> None:
+        self._run: list[tuple[float, int, float]] = []
+        self._last_restart: float | None = None
+        self._restarts = 0
+
+    def observe(self, sample: dict) -> dict | None:
+        """Returns the evidence when the interface has to be restarted, None otherwise."""
+        now = sample.get("t")
+        rss = ((sample.get("proc") or {}).get(NAME) or {}).get("rss_mb")
+        cpu = ((sample.get("process_cpu") or {}).get("known_cpu_pct") or {}).get(NAME)
+        game = (sample.get("ctx") or {}).get("game")
+        if now is None or rss is None or cpu is None or not game or cpu < MIN_CPU_PCT:
+            self._run = []
+            return None
+        if self._run and (rss < self._run[-1][1] or not 0 < now - self._run[-1][0] <= MAX_GAP_S):
+            self._run = []
+        self._run.append((now, rss, cpu))
+        first = self._run[0]
+        if not any(now - first[0] >= span and rss - first[1] >= growth for span, growth in LIMITS):
+            return None
+        self._run = []
+        if self._restarts >= MAX_RESTARTS or (
+            self._last_restart is not None and now - self._last_restart < COOLDOWN_S
+        ):
+            return None
+        self._restarts += 1
+        self._last_restart = now
+        return {"span_s": round(now - first[0], 1), "rss_from_mb": first[1], "rss_to_mb": rss, "cpu_pct": cpu,
+                "top_cpu": (sample.get("process_cpu") or {}).get("top_cpu")}
+
+
+def _main_process(root: str) -> tuple[int, str] | None:
+    """The interface's own process: its children carry a Chromium --type."""
+    for entry in glob.glob(os.path.join(root, "proc/[0-9]*")):
+        try:
+            with open(os.path.join(entry, "comm"), encoding="utf-8") as handle:
+                if handle.read().strip() != NAME:
+                    continue
+            with open(os.path.join(entry, "cmdline"), "rb") as handle:
+                if b"--type=" in handle.read():
+                    continue
+            return int(os.path.basename(entry)), _born(entry)
+        except (OSError, ValueError, IndexError):
+            continue
+    return None
+
+
+def _born(entry: str) -> str:
+    with open(os.path.join(entry, "stat"), encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+    return text[text.rindex(")") + 2:].split()[19]
+
+
+def restart_interface(root: str = "/", *, kill=os.kill, sleep=time.sleep) -> str:
+    found = _main_process(root)
+    if found is None:
+        return "not_found"
+    pid, born = found
+    entry = os.path.join(root, "proc", str(pid))
+
+    def alive() -> bool:
+        try:
+            return _born(entry) == born
+        except (OSError, ValueError, IndexError):
+            return False
+
+    try:
+        kill(pid, signal.SIGTERM)
+        for _ in range(int(TERM_GRACE_S * 2)):
+            if not alive():
+                return "ended"
+            sleep(0.5)
+        kill(pid, signal.SIGKILL)
+        return "killed"
+    except ProcessLookupError:
+        return "ended"
+    except OSError as error:
+        return f"failed:{type(error).__name__}"

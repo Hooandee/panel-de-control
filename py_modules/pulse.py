@@ -281,6 +281,7 @@ class Pulse:
         recent: Callable[[], list] | None = None,
         lifecycle: Callable[[], list] | None = None,
         on_unclean: Callable[[dict], None] | None = None,
+        on_sample: Callable[[dict], None] | None = None,
         sample: Callable[[], dict] = system_sample,
         interval_s: float = 10.0,
         keep: int = 12,
@@ -292,6 +293,7 @@ class Pulse:
         self._recent = recent
         self._lifecycle = lifecycle
         self._on_unclean = on_unclean
+        self._on_sample = on_sample
         self._sample = sample
         self._process_sampler = ProcessSampler() if sample is system_sample else None
         self._interval_s = interval_s
@@ -399,6 +401,11 @@ class Pulse:
                 pass
         self._samples.append(sample)
         self._persist(stopped=False)
+        if self._on_sample is not None and not self._stop.is_set():
+            try:
+                self._on_sample(sample)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _persist(self, *, stopped: bool, wait_s: float = -1) -> None:
         payload: dict[str, Any] = {
