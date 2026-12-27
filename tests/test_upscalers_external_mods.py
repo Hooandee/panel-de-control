@@ -209,6 +209,35 @@ def test_a_failed_removal_leaves_no_trace(steam, fake_catalog, proc, modded, mon
     assert not list((service.state_path.parent / "external-mods").rglob("luma-*"))
 
 
+def test_putting_back_is_all_or_none(steam, fake_catalog, proc, modded, monkeypatch):
+    service, original = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    removed, real, calls = _tree(modded), external_mods.safe_move.move_entry, []
+
+    def fail_second(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise OSError(errno.ENOSPC, "disk full")
+        return real(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(external_mods.safe_move, "move_entry", fail_second)
+        with pytest.raises(UpscalerError, match="external_failed"):
+            _put_back(service)
+    assert _tree(modded) == removed
+    _put_back(service)
+    assert _tree(modded) == original
+
+
+def test_folders_that_differ_only_in_case_go_together(tmp_path, monkeypatch):
+    _write(tmp_path / "OptiScaler.ini", "[FSR]\n")
+    (tmp_path / "D3D12_OptiScaler").mkdir()
+    both = [tmp_path / "D3D12_OptiScaler", tmp_path / "D3D12_Optiscaler"]
+    monkeypatch.setattr(type(tmp_path), "iterdir", lambda folder: iter([tmp_path / "OptiScaler.ini", *both]))
+    [mod] = external_mods.scan(tmp_path, set())
+    assert {path.name for path in both} <= set(mod["items"])
+
+
 def test_running_game_is_refused(steam, fake_catalog, proc, modded, monkeypatch):
     from upscalers import games
     monkeypatch.setattr(games, "running_under", lambda *args: True)

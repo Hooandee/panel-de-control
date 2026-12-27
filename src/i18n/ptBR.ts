@@ -655,7 +655,7 @@ export const ptBR: Record<string, string> = {
   "up.external.helixsr": "É removido com o próprio instalador.",
   "up.external.locked": "Para removê-los, remova antes o upscaler do Panel de Control.",
   "up.external.confirm.title": "Remover {name}?",
-  "up.external.confirm.body": "Ele será removido deste jogo e uma cópia ficará guardada para você recolocar quando quiser.",
+  "up.external.confirm.body": "Ele será removido deste jogo e uma cópia ficará guardada para você recolocar quando quiser. Os arquivos que o jogo também possa usar continuam na pasta dele.",
   "up.error.external_locked": "Remova antes o upscaler do Panel de Control",
   "up.error.external_missing": "Esse mod não está mais no jogo",
   "up.error.external_failed": "Não foi possível mover os arquivos do mod",

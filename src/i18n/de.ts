@@ -655,7 +655,7 @@ export const de: Record<string, string> = {
   "up.external.helixsr": "Wird mit dem eigenen Installer entfernt.",
   "up.external.locked": "Entferne zuerst den Upscaler von Panel de Control, um sie zu entfernen.",
   "up.external.confirm.title": "{name} entfernen?",
-  "up.external.confirm.body": "Die Mod wird aus diesem Spiel entfernt. Eine Kopie bleibt erhalten, damit du sie jederzeit wiederherstellen kannst.",
+  "up.external.confirm.body": "Die Mod wird aus diesem Spiel entfernt. Eine Kopie bleibt erhalten, damit du sie jederzeit wiederherstellen kannst. Dateien, die auch das Spiel nutzen könnte, bleiben in seinem Ordner.",
   "up.error.external_locked": "Entferne zuerst den Upscaler von Panel de Control",
   "up.error.external_missing": "Diese Mod ist nicht mehr im Spiel",
   "up.error.external_failed": "Die Dateien der Mod konnten nicht verschoben werden",

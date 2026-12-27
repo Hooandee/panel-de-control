@@ -75,14 +75,15 @@ def _is_reshade_config(path: Path) -> bool:
 def scan(target: Path, owned: set[str]) -> list[dict]:
     if target.is_symlink():
         return []
-    entries = {entry.name.lower(): entry for entry in sorted(target.iterdir())}
+    listing = sorted(target.iterdir())
 
     def ours(path: Path) -> bool:
         key = str(path).lower()
         return key in owned or any(name.startswith(key + "/") for name in owned)
 
     def outside(names) -> list[Path]:
-        found = [entries[name] for name in dict.fromkeys(map(str.lower, names)) if name in entries]
+        # Two names that differ only in case can live side by side.
+        found = [path for name in dict.fromkeys(map(str.lower, names)) for path in listing if path.name.lower() == name]
         return [path for path in found if not path.is_symlink() and not ours(path)]
 
     mods: list[dict] = []
@@ -92,7 +93,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
         known.update(items)
         mods.append({"id": mod_id, "name": NAMES[mod_id], "removable": removable, "items": [path.name for path in items]})
 
-    luma = [path for path in entries.values() if path.name.lower().startswith("luma-") and path.suffix.lower() in _PLUGINS
+    luma = [path for path in listing if path.name.lower().startswith("luma-") and path.suffix.lower() in _PLUGINS
             and _regular(path) and not ours(path) and _is_luma_addon(path)]
     luma += [path for path in outside(("Luma",)) if _is_luma_folder(path)]
     if luma:
@@ -102,7 +103,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
     reshade_names = {name.lower() for name in _RESHADE_LOADERS}
     reshade = [path for path, info in strings.items() if path.name.lower() in reshade_names and info.get("ProductName", "").casefold() == "reshade"]
     reshade += [path for path in outside(("ReShade.ini",)) if _is_reshade_config(path)]
-    panel_reshade = any(ours(entries[name]) for name in ("reshade.ini", "reshade64.dll") if name in entries)
+    panel_reshade = any(ours(path) for path in listing if path.name.lower() in ("reshade.ini", "reshade64.dll"))
     if reshade and not panel_reshade:
         add("reshade", reshade + outside(_RESHADE_FILES))
     known.update(reshade)
@@ -118,7 +119,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
             add("optiscaler", proxies + outside(games.FOREIGN_ITEMS))
 
     unknown = [path for path, info in strings.items() if path not in known and "microsoft" not in info.get("CompanyName", "").casefold()]
-    unknown += [path for path in entries.values() if path.suffix.lower() in _PLUGINS and _regular(path) and path not in known and not ours(path)]
+    unknown += [path for path in listing if path.suffix.lower() in _PLUGINS and _regular(path) and path not in known and not ours(path)]
     mods += [{"id": f"file:{path.name}", "name": path.name, "removable": False, "items": []} for path in unknown[:_MAX_UNKNOWN]]
     return mods
 
@@ -161,13 +162,23 @@ def _files(source: Path, root: Path, items: list[str]) -> list[Path]:
 
 
 def move(source: Path, source_root: Path, destination: Path, destination_root: Path, items: list[str]) -> list[str]:
-    """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back."""
-    kept = []
-    for relative in _files(source, source_root, items):
-        try:
-            safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
-        except FileExistsError:
-            kept.append(relative.as_posix())
+    """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back.
+    If one fails, those already moved go back."""
+    kept, moved = [], []
+    try:
+        for relative in _files(source, source_root, items):
+            try:
+                safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
+                moved.append(relative)
+            except FileExistsError:
+                kept.append(relative.as_posix())
+    except (OSError, safe_move.UnsafePath):
+        for relative in moved:
+            with contextlib.suppress(OSError, safe_move.UnsafePath):
+                safe_move.move_entry(destination / relative, destination_root, source / relative, source_root, shared_target=True)
+        for item in items:
+            safe_move.prune(destination / item, destination_root)
+        raise
     for item in items:
         safe_move.prune(source / item, source_root)
     return kept
