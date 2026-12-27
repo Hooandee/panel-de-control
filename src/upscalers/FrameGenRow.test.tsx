@@ -72,6 +72,20 @@ it("keeps restoration out of the main controls and renders it through advanced o
   expect(api.restoreForeignLsfg).not.toHaveBeenCalled();
 });
 
+it("offers to manage Lossless again when another tool rewrote it over an earlier backup", async () => {
+  const locked = { ...foreign, foreign_backup: true, saved_profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } };
+  api.getLsfgStatus.mockResolvedValue(locked);
+  api.adoptForeignLsfg.mockResolvedValue({ ...locked, installed: true, foreign: false });
+  render(<FrameGenRow appid="1" liveAppid={1} isNonSteam={false} gameRunning={false} routes={{}} inputs={{}} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} renderAdvanced={restore => <section aria-label="advanced">{restore}</section>} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+  const adopt = await screen.findByRole("button", { name: "up.lsfg.adopt" });
+  expect(screen.getByText("up.lsfg.restore")).toBeTruthy();
+  api.getLsfgStatus.mockResolvedValue({ ...locked, installed: true, foreign: false });
+  fireEvent.click(adopt);
+  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
+  expect(api.adoptForeignLsfg).toHaveBeenCalledOnce();
+});
+
 it("retains advanced options when there are no frame generation controls", () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
   render(<FrameGenRow appid="1" liveAppid={1} isNonSteam={false} gameRunning={false} routes={{}} inputs={{}} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} renderAdvanced={() => <div>advanced options</div>} />);

@@ -384,6 +384,8 @@ class UpscalerService:
                 event["lsfg_profiles"] = {"active": len(status["profiles"]), "saved": len(status["saved_profiles"])}
             except Exception:
                 event["lsfg_profiles"] = {"status": "unavailable"}
+            if state != "started" and self.lsfg.exchange:
+                event["lsfg_exchange"] = dict(self.lsfg.exchange)
         if action == "lsfg_game":
             try:
                 profile = self.lsfg.status().get("profiles", {}).get(str(appid))

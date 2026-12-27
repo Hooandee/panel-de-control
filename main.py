@@ -1798,12 +1798,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def adopt_foreign_lsfg(self) -> dict:
         result = await self._upscalers_call("lsfg_adopt_foreign")
-        _upscalers_journal("INFO", "lsfg_adopt_foreign", installed=result.get("installed"))
+        _upscalers_journal("INFO", "lsfg_adopt_foreign", installed=result.get("installed"), backup=result.get("foreign_backup"))
         return result
 
     async def restore_foreign_lsfg(self) -> dict:
         result = await self._upscalers_call("lsfg_restore_foreign")
-        _upscalers_journal("INFO", "lsfg_restore_foreign", foreign=result.get("foreign"))
+        _upscalers_journal("INFO", "lsfg_restore_foreign", foreign=result.get("foreign"), backup=result.get("foreign_backup"))
         return result
 
     async def confirm_lsfg_clear(self, appid: str) -> bool:

@@ -180,7 +180,6 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     engine, new = installed
     profiles = engine.status()['profiles']
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
-    original = {path: content for path, content in snapshot(engine).items() if path != engine.manifest_path}
     engine.adopt_foreign()
     assert not engine.status()['installed']
     engine.install(new, 'new')
@@ -188,23 +187,8 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     assert engine.status()['foreign_backup']
     engine.uninstall()
     engine.restore_foreign()
-    assert {path: path.read_bytes() for path in original} == original
-
-
-def test_partial_restore_never_overwrites_the_users_backup(installed):
-    engine, new = installed
-    original = b'version = 2\n# External configuration\n'
-    engine.config_path.write_bytes(original)
-    engine.adopt_foreign()
-    engine.install(new, 'new')
-    engine.uninstall(preserve_profiles=True)
-    engine.config_path.write_bytes(b'version = 2\n# New external configuration\n')
-    assert engine.restore_foreign()['foreign_backup']
-    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
-        engine.adopt_foreign()
-    engine.config_path.unlink()
-    engine.switch_to_foreign()
-    assert engine.config_path.read_bytes() == original
+    assert engine.config_path.read_bytes() == b'version = 2\n# External configuration\n'
+    assert not any((engine.local / name).exists() for name in lsfg.LAYER_FILES)
 
 
 def test_restore_after_restart_between_adoption_and_install(installed):
@@ -225,6 +209,7 @@ def test_restore_after_restart_between_adoption_and_install(installed):
 
 def test_failed_foreign_adoption_restores_originals_and_allows_retry(installed):
     engine, _ = installed
+    engine._save({'files': {}, 'profiles': {}})
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
     before = snapshot(engine)
     move = lsfg.shutil.move
