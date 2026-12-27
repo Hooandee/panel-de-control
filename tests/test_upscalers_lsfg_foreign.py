@@ -1,3 +1,4 @@
+import contextlib
 import errno
 import json
 import os
@@ -283,10 +284,25 @@ def test_manifest_paths_cannot_leave_their_folders(reported, tmp_path, record):
     assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]
 
 
+@contextlib.contextmanager
+def between_disks():
+    """Links and renames fail between two folders, as they do when the state and the home are on different disks."""
+    rename, link = os.rename, os.link
+
+    def crossing(call):
+        def checked(source, target, *, src_dir_fd=None, dst_dir_fd=None, **kwargs):
+            if src_dir_fd != dst_dir_fd:
+                raise OSError(errno.EXDEV, 'cross-device')
+            return call(source, target, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd, **kwargs)
+        return checked
+
+    with patch.object(os, 'rename', side_effect=crossing(rename)), patch.object(os, 'link', side_effect=crossing(link)):
+        yield
+
+
 def test_a_copy_moves_between_disks_whole_or_not_at_all(reported):
     engine, _ = reported
-    crossing = OSError(errno.EXDEV, 'cross-device')
-    with patch.object(lsfg.os, 'rename', side_effect=crossing), patch.object(lsfg.os, 'link', side_effect=crossing):
+    with between_disks():
         engine.restore_foreign()
         assert engine.config_path.read_bytes() == OLD and stored(engine) == [NEW]
         with patch.object(shutil, 'copyfileobj', side_effect=OSError('disk full')), pytest.raises(OSError, match='disk full'):
@@ -323,3 +339,238 @@ def test_a_file_swapped_while_it_crosses_disks_is_not_taken(reported, tmp_path, 
     assert stored(engine) == [OLD]
     assert engine._manifest() == manifest
     assert engine.exchange['state'] == 'undone'
+
+
+LAYER = [(Path('.local') / name).as_posix() for name in lsfg.LAYER_FILES]
+
+
+@pytest.fixture
+def clean(tmp_path):
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    engine.home.mkdir()
+    return engine, payload(tmp_path / 'layer', b'panel')
+
+
+def write(engine, files):
+    for item, content in files.items():
+        path = engine.home / item
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def layer(content, names=LAYER):
+    return {name: content for name in names}
+
+
+def at_home(engine):
+    return {item: (engine.home / item).read_bytes() for item in engine._tracked() if (engine.home / item).exists()}
+
+
+def copies(engine):
+    root = engine.manifest_path.parent
+    return [{item: (Path(row['dir']) / item).read_bytes() for item in row['items']}
+            for row in engine._backups(engine._manifest()) if (root / Path(row['dir']).name).is_dir()]
+
+
+def test_going_back_completes_a_newer_config_with_the_layer_it_needs(clean):
+    engine, panel = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    engine.adopt_foreign()
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    write(engine, {CONFIG: NEW})
+    engine.adopt_foreign()
+    engine.switch_to_foreign()
+    assert at_home(engine) == {**layer(b'theirs'), CONFIG: NEW}
+    assert copies(engine) == [{CONFIG: OLD}]
+    engine.switch_to_foreign()
+    assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD}
+    assert copies(engine) == [{CONFIG: NEW}]
+
+
+def test_the_layer_that_completes_a_return_is_the_last_one_set_aside(clean):
+    engine, _ = clean
+    for content in (b'one', b'two'):
+        write(engine, layer(content))
+        engine.adopt_foreign()
+    write(engine, layer(b'three'))
+    engine.restore_foreign()
+    assert copies(engine) == [layer(b'one'), layer(b'three')]
+    # Its own tool is removed, and the next one only leaves a config.
+    for name in LAYER:
+        (engine.home / name).unlink()
+    write(engine, {CONFIG: NEW})
+    engine.adopt_foreign()
+    engine.restore_foreign()
+    assert at_home(engine) == {**layer(b'three'), CONFIG: NEW}
+    assert copies(engine) == [layer(b'one')]
+
+
+def test_layers_of_two_copies_are_never_mixed(clean):
+    engine, _ = clean
+    write(engine, {**layer(b'full'), CONFIG: OLD})
+    engine.adopt_foreign()
+    write(engine, {**layer(b'half', LAYER[:1]), CONFIG: NEW})
+    engine.adopt_foreign()
+    engine.switch_to_foreign()
+    assert at_home(engine) == {**layer(b'half', LAYER[:1]), CONFIG: NEW}
+    engine.switch_to_foreign()
+    assert at_home(engine) == {**layer(b'full'), CONFIG: OLD}
+    assert copies(engine) == [{**layer(b'half', LAYER[:1]), CONFIG: NEW}]
+    engine.switch_to_foreign()
+    assert at_home(engine) == {**layer(b'half', LAYER[:1]), CONFIG: NEW}
+    assert copies(engine) == [{**layer(b'full'), CONFIG: OLD}]
+
+
+@pytest.mark.parametrize('moved', range(1, 5))
+def test_a_return_cut_short_is_finished_by_the_next_one(clean, moved):
+    engine, _ = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    engine.adopt_foreign()
+    move, calls = lsfg.move_entry, []
+
+    class Cut(BaseException):
+        pass
+
+    def cut(*args):
+        if len(calls) == moved:
+            raise Cut
+        calls.append(args)
+        move(*args)
+
+    with patch.object(lsfg, 'move_entry', side_effect=cut), pytest.raises(Cut):
+        engine.restore_foreign()
+    engine.restore_foreign()
+    assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD}
+    assert copies(engine) == []
+
+
+@pytest.mark.parametrize('names', [LAYER, LAYER[:1], LAYER[1:2], LAYER[3:]])
+@pytest.mark.parametrize('installed_before', [True, False])
+def test_a_layer_another_tool_wrote_can_be_adopted_and_given_back(clean, names, installed_before):
+    engine, panel = clean
+    if installed_before:
+        engine.install(panel, 'lsfg-vk-2.1.0')
+        engine.set_game('10', 'Game', {'multiplier': 3})
+        assert not engine.status()['foreign']
+    write(engine, layer(b'theirs', names))
+    assert engine.status()['foreign']
+    adopted = engine.adopt_foreign()
+    assert not adopted['foreign'] and not adopted['installed']
+    ready = engine.install(panel, 'lsfg-vk-2.1.0')
+    assert ready['installed'] and not ready['foreign']
+    assert list(ready['profiles']) == (['10'] if installed_before else [])
+    engine.switch_to_foreign()
+    assert at_home(engine) == layer(b'theirs', names)
+
+
+def test_a_layer_rewritten_after_a_partial_adoption_is_not_a_dead_end(clean):
+    engine, panel = clean
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    write(engine, {LAYER[0]: b'theirs', CONFIG: OLD})
+    engine.adopt_foreign()
+    write(engine, {LAYER[0]: b'again'})
+    assert engine.status()['foreign']
+    engine.adopt_foreign()
+    assert engine.install(panel, 'lsfg-vk-2.1.0')['installed']
+    assert copies(engine) == [{LAYER[0]: b'again'}, {LAYER[0]: b'theirs', CONFIG: OLD}]
+
+
+def test_removing_panel_leaves_the_other_layer_but_not_panels_config(clean):
+    engine, panel = clean
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    write(engine, {LAYER[0]: b'theirs'})
+    engine.uninstall()
+    assert at_home(engine) == {LAYER[0]: b'theirs'}
+
+
+def test_an_unrecorded_layer_equal_to_the_official_one_is_still_accepted(clean):
+    engine, panel = clean
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.manifest_path.unlink()
+    result = engine.install(panel, 'lsfg-vk-2.1.0')
+    assert result['installed'] and not result['foreign']
+    assert set(engine.installation['files'].values()) == {'matches_archive'}
+
+
+def test_reading_the_status_hashes_each_layer_file_once(clean):
+    engine, panel = clean
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.status()
+    with patch.object(lsfg, 'sha256', side_effect=AssertionError('hashed again')):
+        assert not engine.status()['foreign']
+    path = engine.home / LAYER[0]
+    info = path.stat()
+    path.write_bytes(path.read_bytes()[::-1])
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000))
+    assert engine.status()['foreign']
+
+
+def test_adopting_the_same_files_again_keeps_one_copy(clean):
+    engine, _ = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    engine.adopt_foreign()
+    for content in (NEW, OLD, NEW, NEW, OLD):
+        write(engine, {CONFIG: content})
+        engine.adopt_foreign()
+    assert copies(engine) == [{CONFIG: OLD}, {CONFIG: NEW}, {**layer(b'theirs'), CONFIG: OLD}]
+    assert len(list(engine.manifest_path.parent.glob('lsfg-foreign*'))) == 3
+
+
+def test_a_cut_between_disks_leaves_no_half_file_with_its_final_name(clean):
+    engine, _ = clean
+    write(engine, {CONFIG: OLD})
+    unlink = os.unlink
+
+    class Cut(BaseException):
+        pass
+
+    def half(reader, writer):
+        writer.write(reader.read(4))
+        writer.flush()
+        cleanup.start()
+        raise Cut
+
+    # Nothing is cleaned up after a power cut either.
+    cleanup = patch.object(os, 'unlink', side_effect=Cut)
+    with between_disks(), patch.object(shutil, 'copyfileobj', side_effect=half), pytest.raises(Cut):
+        engine.adopt_foreign()
+    cleanup.stop()
+    assert os.unlink is unlink
+    assert not engine.status()['foreign_backup'] and at_home(engine) == {CONFIG: OLD}
+    with between_disks():
+        engine.adopt_foreign()
+        assert copies(engine) == [{CONFIG: OLD}]
+        engine.restore_foreign()
+    assert at_home(engine) == {CONFIG: OLD}
+    assert not list(engine.manifest_path.parent.glob('lsfg-foreign*'))
+
+
+def test_nothing_is_uninstalled_when_the_copy_cannot_come_back(clean, tmp_path):
+    engine, panel = clean
+    write(engine, {CONFIG: OLD})
+    engine.adopt_foreign()
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.set_game('10', 'Game', {'multiplier': 3})
+    outside(tmp_path, engine, engine.manifest_path.parent / 'lsfg-foreign' / '.config')
+    # Still listed: a folder on the way back is what fails.
+    with patch.object(lsfg, 'exists', side_effect=lambda path, root: os.path.lexists(path)):
+        before, manifest = at_home(engine), engine.manifest_path.read_bytes()
+        with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+            engine.switch_to_foreign()
+    assert at_home(engine) == before and engine.manifest_path.read_bytes() == manifest
+    assert engine.exchange['state'] == 'refused' and engine.status()['installed']
+
+
+def test_panels_own_config_is_never_kept_as_another_tools(clean):
+    engine, panel = clean
+    write(engine, {CONFIG: OLD})
+    engine.adopt_foreign()
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.manifest_path.write_text('{')
+    engine.switch_to_foreign()
+    assert at_home(engine)[CONFIG] == OLD and copies(engine) == []
+
+    engine.config_path.write_bytes(lsfg.MARKER.encode() + b'\nversion = 2\n')
+    engine.adopt_foreign()
+    assert engine.config_path.exists()
+    assert [set(row) for row in copies(engine)] == [set(LAYER)]

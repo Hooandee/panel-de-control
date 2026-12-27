@@ -305,7 +305,7 @@ def test_reinstall_reports_untracked_conflict_without_overwriting(tmp_path):
     layer = payload(tmp_path / 'archive', b'official')
     before = snapshot(engine)
 
-    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+    with pytest.raises(lsfg.LsfgError, match='lsfg_foreign'):
         engine.install(layer, 'lsfg-vk-2.0.0')
 
     assert snapshot(engine) == before

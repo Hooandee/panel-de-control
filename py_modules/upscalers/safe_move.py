@@ -9,10 +9,13 @@ import contextlib
 import errno
 import hashlib
 import os
+import secrets
 import shutil
 import stat
 from pathlib import Path
 
+# A copy between disks in progress; one left by a power cut is cleared by the next copy into that folder.
+_PARTIAL = ".lsfg-move-"
 _FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
@@ -83,6 +86,13 @@ def check_move(source: Path, source_root: Path, target: Path, target_root: Path)
         pass
 
 
+def _clear_partial(fd: int) -> None:
+    for name in os.listdir(fd):
+        if name.startswith(_PARTIAL):
+            with contextlib.suppress(OSError):
+                os.unlink(name, dir_fd=fd)
+
+
 def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.stat_result) -> None:
     if stat.S_ISLNK(info.st_mode):
         os.symlink(os.readlink(source, dir_fd=source_fd), target, dir_fd=target_fd)
@@ -95,7 +105,9 @@ def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.sta
             raise UnsafePath
         if not stat.S_ISREG(opened.st_mode):
             raise OSError(errno.EXDEV, "only files and links move between disks")
-        out = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=target_fd)
+        _clear_partial(target_fd)
+        partial = _PARTIAL + secrets.token_hex(8)
+        out = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=target_fd)
         try:
             with open(out, "wb") as writer:
                 shutil.copyfileobj(reader, writer)
@@ -104,9 +116,20 @@ def _copy(source: str, source_fd: int, target: str, target_fd: int, info: os.sta
                     os.fchown(out, opened.st_uid, opened.st_gid)
                 os.fchmod(out, stat.S_IMODE(opened.st_mode) & 0o777)
                 os.fsync(out)
-        except BaseException:
-            os.unlink(target, dir_fd=target_fd)
-            raise
+                written = os.fstat(out)
+            os.link(partial, target, src_dir_fd=target_fd, dst_dir_fd=target_fd, follow_symlinks=False)
+            try:
+                # The user can write to the folder: what got the final name has to be the file written here.
+                if not _same_entry(written, os.stat(target, dir_fd=target_fd, follow_symlinks=False)):
+                    raise UnsafePath
+                # The source is deleted next: the new name has to be on disk first.
+                os.fsync(target_fd)
+            except BaseException:
+                os.unlink(target, dir_fd=target_fd)
+                raise
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(partial, dir_fd=target_fd)
 
 
 def move_entry(source: Path, source_root: Path, target: Path, target_root: Path, shared_target: bool) -> None:
@@ -159,6 +182,7 @@ def prune(folder: Path, root: Path) -> None:
     """Remove `folder` and the folders inside it as long as they are empty."""
     with contextlib.suppress(OSError, UnsafePath), _parent(folder, root) as (fd, name):
         for _, folders, _, current in os.fwalk(name, topdown=False, follow_symlinks=False, dir_fd=fd):
+            _clear_partial(current)
             for child in folders:
                 with contextlib.suppress(OSError):
                     os.rmdir(child, dir_fd=current)
