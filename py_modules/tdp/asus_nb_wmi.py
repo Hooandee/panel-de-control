@@ -25,6 +25,7 @@ class AsusNbWmiBackend(TDPBackend):
     name = "asus-nb-wmi"
     reselection_safe_after_use = True
     low_battery_hold_strategy = "primary"
+    _AUTO_RAILS = frozenset(("pl1", "pl2", "pl3"))
 
     def __init__(
         self,
@@ -77,7 +78,7 @@ class AsusNbWmiBackend(TDPBackend):
     def _auto_tdp_rails_ready(self):
         return (
             self.supported
-            and {"pl1", "pl3"} <= set(self._rails)
+            and self._AUTO_RAILS <= set(self._rails)
             and all(
                 self._read_rail(path) is not None and os.access(path, os.W_OK)
                 for path in self._paths.values()

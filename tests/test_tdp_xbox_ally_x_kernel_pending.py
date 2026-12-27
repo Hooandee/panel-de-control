@@ -299,6 +299,9 @@ def test_xbox_ally_z2a_limits_the_chip_instead_of_the_rails_its_firmware_ignores
     assert backend.read_applied() == 11
     assert backend.set_levels(15, 18, 22, ac=False).ok
     assert caps() == (15, 22)
+    assert backend.set_levels(40, 40, 40, ac=True).ok
+    assert caps() == (29, 29)
+    assert backend.manual_write_max_ac == 29
     assert backend.release()
     assert caps() == (20, 20)
     assert _read_legacy(root) == {"pl1": 17, "pl2": 17, "pl3": 17}

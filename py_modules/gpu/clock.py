@@ -475,6 +475,9 @@ class DevfreqGpuClock(_GpuDiagnostics):
             "governor": self._governor() if self._dir is not None else None,
         }
 
+    def is_automatic(self):
+        return super().is_automatic() and self._governor() not in self._PINNED_GOVERNORS
+
     def _governor(self):
         return read_str(self._node("governor"))
 

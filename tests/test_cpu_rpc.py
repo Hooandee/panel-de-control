@@ -541,7 +541,7 @@ def test_boost_switched_on_by_the_system_goes_back_off(tmp_path, monkeypatch):
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
     asyncio.run(p.set_cpu_boost(False))
     boost.set(True)
-    asyncio.run(p._keep_cpu_boost_off(100.0))
+    asyncio.run(p._restore_undone_choices(100.0))
     assert boost.enabled() is False
 
 
@@ -552,9 +552,26 @@ def test_boost_does_not_fight_a_tool_that_insists(tmp_path, monkeypatch):
     restored = 0
     for tick in range(0, 1800, 2):
         boost.set(True)
-        asyncio.run(p._keep_cpu_boost_off(100.0 + tick))
+        asyncio.run(p._restore_undone_choices(100.0 + tick))
         restored += not boost.enabled()
     assert 5 <= restored <= 15
+
+
+def test_boost_waits_after_a_resume_the_lifecycle_has_not_seen(tmp_path, monkeypatch):
+    boost, cores, slept = _FakeToggle(on=True), _FakeCores(max_cores=8, active=8), [0.0]
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost, cores=cores)
+    asyncio.run(p.set_cpu_boost(False))
+    asyncio.run(p.set_active_cores(4))
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: slept[0])
+    asyncio.run(p._restore_undone_choices(100.0))
+    slept[0] = 3600.0
+    boost.set(True)
+    cores.set(8)
+    asyncio.run(p._restore_undone_choices(102.0))
+    asyncio.run(p._restore_undone_choices(110.0))
+    assert boost.enabled() is True and cores.active() == 8
+    asyncio.run(p._restore_undone_choices(140.0))
+    assert boost.enabled() is False and cores.active() == 4
 
 
 def test_boost_left_on_by_the_user_is_not_touched(tmp_path, monkeypatch):
@@ -562,7 +579,7 @@ def test_boost_left_on_by_the_user_is_not_touched(tmp_path, monkeypatch):
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
     asyncio.run(p.set_cpu_boost(True))
     boost.set(False)
-    asyncio.run(p._keep_cpu_boost_off(100.0))
+    asyncio.run(p._restore_undone_choices(100.0))
     assert boost.enabled() is False
 
 

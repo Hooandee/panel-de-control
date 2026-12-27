@@ -292,7 +292,7 @@ def test_gpu_clock_released_by_the_system_is_fixed_again(tmp_path, monkeypatch):
     restored = 0
     for tick in range(0, 1800, 2):
         gpu.set_auto()
-        p._keep_gpu_clock(100.0 + tick)
+        asyncio.run(p._restore_undone_choices(100.0 + tick))
         restored += gpu.get() == (1200, 2400)
         if tick == 0:
             assert restored == 1
@@ -303,7 +303,7 @@ def test_gpu_clock_fixed_by_someone_else_is_respected(tmp_path, monkeypatch):
     p, gpu = _make_plugin(tmp_path, monkeypatch)
     asyncio.run(p.set_gpu_clock(1200, 2400))
     gpu.set(1600, 1600)
-    p._keep_gpu_clock(100.0)
+    asyncio.run(p._restore_undone_choices(100.0))
     assert gpu.get() == (1600, 1600)
 
 

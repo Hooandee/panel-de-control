@@ -10392,8 +10392,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         while True:
             try:
                 await asyncio.sleep(self._tdp_guard_delay())
-                await self._keep_cpu_boost_off(time.monotonic())
-                self._keep_gpu_clock(time.monotonic())
+                try:
+                    await self._restore_undone_choices(time.monotonic())
+                except Exception:
+                    decky.logger.exception("CPU and GPU choices check failed")
                 if not self._tdp_backend.supported:
                     await self._probe_tdp_backend()
                     continue
@@ -11684,48 +11686,65 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         return True
 
-    def _keep_gpu_clock(self, now: float) -> None:
-        """SteamOS can hand the GPU back to automatic behind Panel (#607). A different
-        fixed window is someone's choice and stays."""
+    def _undone_guard_ready(self, now: float) -> bool:
+        """This loop can wake before the lifecycle notices a resume and starts its hold."""
+        slept = read_suspend_time()
+        seen = getattr(self, "_undone_suspend_time", None)
+        self._undone_suspend_time = slept
+        if slept is not None and seen is not None and slept - seen >= MIN_SUSPEND_S:
+            self._undone_quiet_until = now + _RESUME_HOLD_S
+        return now >= getattr(self, "_undone_quiet_until", 0.0) and not self._resume_hold_active()
+
+    def _boost_must_stay_off(self) -> bool:
+        """Steam has no control for boost, so if it comes back on the user did not ask."""
+        return bool(
+            not getattr(self, "_cpu_shutdown", False)
+            and getattr(self._boost, "supported", False)
+            and not self._cpu_intent().get("boost", True)
+            and self._module_enabled("system")
+            and not self._monitor_only_power_fans()
+            and not self._cpu_mutation_lock.locked()
+        )
+
+    def _gpu_window_to_keep(self) -> tuple[int, int] | None:
+        chosen = self._gpu_profiles.clock(self._current_appid)
         if (
-            self._gpu_shutdown
-            or not self._gpu_clock.supported
+            not chosen.get("manual")
+            or None in (chosen.get("min"), chosen.get("max"))
+            or self._gpu_shutdown
             or not self._module_enabled("system")
             or self._frequency_managed_by_power()
             or not self._game_power_write_allowed()
-            or self._resume_hold_active()
             or self._gpu_mutation_lock.locked()
             or self._gpu_manual_inflight
         ):
-            return
-        chosen = self._gpu_profiles.clock(self._current_appid)
-        full = self._gpu_clock.get_range()
-        if (
-            not chosen.get("manual")
-            or full is None
-            or (chosen.get("min"), chosen.get("max")) == full
-            or not self._gpu_clock.is_automatic()
-            or not self._may_restore_undone("gpu", now)
-        ):
-            return
-        self._apply_gpu_clock()
+            return None
+        return int(chosen["min"]), int(chosen["max"])
 
-    async def _keep_cpu_boost_off(self, now: float) -> None:
-        """SteamOS and the firmware can switch boost back on; Steam has no control for it,
-        so the user did not."""
-        if (
-            getattr(self, "_cpu_shutdown", False)
-            or not getattr(self._boost, "supported", False)
-            or self._cpu_intent().get("boost", True)
-            or not self._module_enabled("system")
-            or self._monitor_only_power_fans()
-            or self._cpu_mutation_lock.locked()
-            or not self._boost.enabled()
-            or not self._may_restore_undone("boost", now)
-        ):
+    def _gpu_window_released(self, window) -> bool:
+        """Only a GPU back in automatic: a different fixed window is someone's choice."""
+        clock = self._gpu_clock
+        return bool(clock.supported and window != clock.get_range() and clock.is_automatic())
+
+    async def _restore_undone_choices(self, now: float) -> None:
+        """SteamOS can switch boost back on (#749) or release the GPU (#607) behind Panel."""
+        if not self._undone_guard_ready(now):
             return
-        async with self._cpu_mutation_lock:
-            await self._apply_cpu_awaited(trigger="boost_restored")
+        boost, window = self._boost_must_stay_off(), self._gpu_window_to_keep()
+        if not boost and window is None:
+            return
+        boost_on, gpu_released = await self._offload_call(lambda: (
+            boost and self._boost.enabled(),
+            window is not None and self._gpu_window_released(window),
+        ))
+        if boost_on and self._boost_must_stay_off() and self._may_restore_undone("boost", now):
+            self._apply_cpu("boost_restored")
+        if (
+            gpu_released
+            and self._gpu_window_to_keep() == window
+            and self._may_restore_undone("gpu", now)
+        ):
+            self._apply_gpu_clock()
 
     async def _release_cpu_controls(self, trigger) -> bool:
         self._init()
@@ -11797,7 +11816,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._cpu_differs_from_stock(self._cpu_intent())
         )
 
-    def _apply_cpu(self) -> None:
+    def _apply_cpu(self, trigger="reapply") -> None:
         if self._monitor_only_power_fans() or getattr(self, "_cpu_shutdown", False):
             return
         if self._cpu_left_to_others():
@@ -11818,7 +11837,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if result is not None and current():
                 if generation == self._cpu_generation:
                     self._cpu_managed = differs or not result.ok
-                self._record_cpu_result(result, "reapply")
+                self._record_cpu_result(result, trigger)
 
         self._offload(apply, done=record)
 
@@ -13715,9 +13734,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._gpu_requested = requested
                 holder = {}
                 self._gpu_manual_inflight += 1
+                # Numbered now, so a choice made while this waits its turn wins.
+                generation = self._next_gpu_generation()
+                current = self._resume_work_current()
 
                 def apply():
-                    holder["result"] = self._run_gpu_clock(requested)
+                    if current():
+                        holder["result"] = self._run_gpu_clock(requested, generation=generation)
 
                 def record():
                     self._gpu_manual_inflight = max(

@@ -7,6 +7,8 @@ from tdp.asus_nb_wmi import AsusNbWmiBackend
 
 _UW = 1_000_000
 _NODES = (("pl1", "power1", "slowPPT"), ("pl3", "power2", "fastPPT"))
+# What the driver publishes on this chip; it refuses anything above.
+_FALLBACK_CAPS = {"pl1": 29, "pl3": 30}
 
 
 class AmdgpuPptBackend(AsusNbWmiBackend):
@@ -16,13 +18,19 @@ class AmdgpuPptBackend(AsusNbWmiBackend):
     20 W (#1469). SteamOS drives this model through amdgpu too."""
 
     name = "amdgpu-ppt"
+    _AUTO_RAILS = frozenset(("pl1", "pl3"))
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         # This path does not need the kernel's ASUS power table.
         self.kernel_power_limits_missing = False
+        self.manual_write_max_ac = min(self.manual_write_max_ac, *self._caps.values())
+
+    def _rail_max(self, rail: str) -> int:
+        return min(super()._rail_max(rail), self._caps.get(rail, _FALLBACK_CAPS["pl1"]))
 
     def _discover_paths(self, root: str) -> dict[str, str]:
+        self._caps = dict(_FALLBACK_CAPS)
         for chip in sorted(glob.glob(os.path.join(root, "sys/class/hwmon/hwmon*"))):
             if read_str(os.path.join(chip, "name")) != "amdgpu":
                 continue
@@ -31,6 +39,10 @@ class AmdgpuPptBackend(AsusNbWmiBackend):
                 and os.access(os.path.join(chip, f"{node}_cap"), os.W_OK)
                 for _rail, node, label in _NODES
             ):
+                for rail, node, _label in _NODES:
+                    self._caps[rail] = (
+                        self._read_rail(os.path.join(chip, f"{node}_cap_max")) or self._caps[rail]
+                    )
                 return {rail: os.path.join(chip, f"{node}_cap") for rail, node, _ in _NODES}
         return {}
 

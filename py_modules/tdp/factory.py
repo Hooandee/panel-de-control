@@ -178,13 +178,17 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         return MsiClawIntelBackend(manual, auto_firmware, intel())
 
     def amdgpu_ppt():
-        return AmdgpuPptBackend(
+        backend = AmdgpuPptBackend(
             fallback,
             root=root,
             ownership_lock_path=_runtime_lock_path(root, "ownership-amdgpu-ppt.lock"),
             write_max_ac=charger_write_max(device),
             overshoot_guard=True,
         )
+        if backend.supported:
+            # A version that used the ASUS rails may have stopped while holding them.
+            asus_nb_wmi().recover_runtime_transaction()
+        return backend
 
     def intel():
         return IntelRaplBackend(
