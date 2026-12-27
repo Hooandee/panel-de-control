@@ -176,6 +176,12 @@ export function startSteamTdpSync(): () => void {
     }
 
     const panel = await getSteamTdpSync();
+    if (alive && !edit && panel.appid !== runningAppid()) {
+      // Panel has not heard yet about the game that opened or closed.
+      choice = true;
+      retry();
+      return;
+    }
     retryDelay = RETRY_MS;
     if (alive && !edit && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.

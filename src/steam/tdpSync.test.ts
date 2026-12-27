@@ -330,6 +330,25 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(steam[VALUE]).toBe(17);
     });
 
+    it("waits to hear that a game Steam managed has closed before it touches the global limit", async () => {
+      await settle();
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      steam = { [VALUE]: 10, [ENABLED]: true };
+      panel = { ...panel, active: false, appid: "42", watts: null, release: true };
+      changed();
+      await settle();
+      mocks.game.mockReturnValue(null);
+      mocks.profile.mockReturnValue("global");
+      steam = { [VALUE]: 17, [ENABLED]: true };
+      changed();
+      await settle();
+      expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+      panel = { ...panel, active: true, appid: null, watts: 15, release: false };
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(steam).toEqual({ [VALUE]: 15, [ENABLED]: true });
+    });
+
     it("puts it back when unloaded between switching the limit on and moving it", async () => {
       steam[VALUE] = 10;
       await vi.advanceTimersByTimeAsync(2000);

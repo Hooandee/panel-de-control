@@ -244,3 +244,13 @@ def test_steams_limit_is_released_with_the_control_off_and_once_steam_has_the_ga
 def test_a_machine_on_low_battery_gets_back_the_power_it_had(make_plugin):
     _, backend = _leave_a_game_with_its_own_power(make_plugin, battery=15)
     assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 30}
+
+
+def test_auto_tdp_left_on_with_its_module_off_still_shows_panels_watts(make_plugin, monkeypatch):
+    plugin, _ = make_plugin({"pl1": 17, "pl2": 17, "pl3": 17}, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(17, "global"))
+    monkeypatch.setattr(plugin, "_auto_tdp_supported", lambda: True)
+    plugin._tdp_profiles.set_auto_tdp("global", True)
+    assert asyncio.run(plugin.get_steam_tdp_sync())["watts"] is None
+    plugin._settings["disabled_modules"] = ["autoTdp"]
+    assert asyncio.run(plugin.get_steam_tdp_sync())["watts"] == 17

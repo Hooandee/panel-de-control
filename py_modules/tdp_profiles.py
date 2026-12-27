@@ -122,6 +122,16 @@ class ProfileStore(ScopedProfileStore):
         rails = (self._power_found or {}).get("rails")
         return tuple(rails) if rails else None
 
+    def found_firmware_profile(self):
+        """The firmware's named mode Panel left, which sets those rails by itself."""
+        return (self._power_found or {}).get("firmware_profile")
+
+    def remember_firmware_profile(self, name):
+        with self._lock:
+            if self._power_found is not None and "firmware_profile" not in self._power_found:
+                self._power_found["firmware_profile"] = name
+                self._save()
+
     def needs_power_reading(self, boot):
         """A doubtful reading is replaced once the machine has started again by itself."""
         if self._power_found is None:

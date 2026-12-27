@@ -41,6 +41,9 @@ def _make_plugin(tmp_path, monkeypatch, boost=None):
         def machine_power_known(self):
             return True
 
+        def read_profile(self):
+            return None
+
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=20)
 

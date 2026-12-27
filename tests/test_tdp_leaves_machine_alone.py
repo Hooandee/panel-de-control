@@ -586,3 +586,42 @@ def test_a_disabled_cpu_module_leaves_the_cpu_to_other_tools(make_plugin):
     plugin._run_cpu_apply = lambda *args, **_: applied.append(args)
     plugin._apply_cpu()
     assert applied == []
+
+
+@pytest.mark.parametrize("chosen_since, ends_at", [(None, 30), (9, 9)])
+def test_a_refused_give_back_is_retried_only_while_nobody_chose_another_power(make_plugin, chosen_since, ends_at):
+    from tdp.types import TdpResult
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "refused")
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    backend.set_levels = accept
+    if chosen_since:
+        backend.rails.update(_flat(chosen_since))
+    for game in ("42", "43"):
+        asyncio.run(plugin.set_current_game(game, "Game", "unknown"))
+        assert backend.rails == _flat(ends_at)
+
+
+def test_the_firmwares_named_mode_comes_back_instead_of_fixed_watts(make_plugin):
+    class Modes(Asus):
+        mode = "balanced"
+
+        def read_profile(self):
+            return self.mode
+
+        def set_profile(self, name):
+            self.mode = name
+            return True
+
+        def set_levels(self, *rails):
+            self.mode = "custom"
+            return super().set_levels(*rails)
+
+    plugin, backend = make_plugin(_thirty(), backend_cls=Modes)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    assert backend.mode == "custom"
+    backend.writes.clear()
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert (backend.mode, backend.writes) == ("balanced", [])

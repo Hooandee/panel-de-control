@@ -26,6 +26,9 @@ class FakeBackend:
     def machine_power_known(self):
         return True
 
+    def read_profile(self):
+        return None
+
     def __init__(self):
         self.set_levels_calls = 0
         self.release_calls = 0

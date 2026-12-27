@@ -724,6 +724,8 @@ class _HealthInbox:
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
+    _give_back_refused_at = None
+    _gpu_window_written = None
     _hhd_tdp_managed = False
     _hhd_tdp_due_at = 0.0
     _hhd_tdp_misses = 0
@@ -4562,10 +4564,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             json.dumps(event, sort_keys=True, separators=(",", ":")),
         )
 
-    def _restore_steamdeck_ppt(self, preserve_ownership=False) -> bool:
-        marker = self._settings.get("steamdeck_ppt_previous")
-        if marker is None:
-            return True
+    def _write_steamdeck_ppt_back(self, marker) -> bool:
         restore = getattr(self._tdp_backend, "restore_ppt", None)
         if not callable(restore):
             self._steamdeck_ppt_recovery_blocked = True
@@ -4580,6 +4579,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not result.ok:
             self._steamdeck_ppt_recovery_blocked = True
             self._record_steamdeck_ppt("restore", False, result.reason or "restore_failed")
+            return False
+        return True
+
+    def _restore_steamdeck_ppt(self, preserve_ownership=False) -> bool:
+        marker = self._settings.get("steamdeck_ppt_previous")
+        if marker is None:
+            return True
+        # In a game Steam manages, the rails are already Steam's.
+        if not self._steam_owns_game_power() and not self._write_steamdeck_ppt_back(marker):
             return False
         if preserve_ownership:
             self._steamdeck_ppt_recovery_blocked = False
@@ -4688,21 +4696,33 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store = self._tdp_profiles
         if self._tdp_yielded or not store.power_borrowed:
             return True
-        rails = store.found_power()
-        if rails and not self._write_power_back(rails):
+        found = store.found_power(), store.found_firmware_profile()
+        if self._give_back_refused_at not in (None, self._power_in_use()):
+            found = None, None  # refused before, and someone has chosen another power since
+        if not self._write_power_back(*found):
+            self._give_back_refused_at = self._power_in_use()
             return False
+        self._give_back_refused_at = None
         if not self._tdp_control_on():
             store.return_power()
-            self._tdp_given_back = rails
+            self._tdp_given_back = found
         return True
 
-    def _write_power_back(self, rails) -> bool:
+    def _power_in_use(self) -> tuple:
+        return (
+            self._tdp_backend.read_profile(),
+            self._machine_power_rails(self._observe_tdp_sync(), read_on_ac()),
+        )
+
+    def _write_power_back(self, rails, firmware_profile=None) -> bool:
         backend = self._tdp_backend
-        if (
-            getattr(backend, "unit", "W") != "W"
-            or not self._game_power_write_allowed()
-            or backend.read_profile() not in (None, _CUSTOM_MODE)
-        ):
+        if getattr(backend, "unit", "W") != "W" or not self._game_power_write_allowed():
+            return True
+        if backend.read_profile() not in (None, _CUSTOM_MODE, self._firmware_mode()):
+            return True
+        if firmware_profile not in (None, _CUSTOM_MODE) and backend.set_profile(firmware_profile):
+            return bool(backend.disown())
+        if not rails:
             return True
         on_ac = read_on_ac()
         if (
@@ -5493,6 +5513,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._settings["tdp_control_enabled"] = enabled
         self._save()
         self._tdp_given_back = None
+        self._give_back_refused_at = None
         if not enabled:
             self._remember_hhd_takeover(False)
             requested = (
@@ -8699,6 +8720,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             store.mirror_machine_power(*rails, trusted=trusted)
         store.borrow_power(rails, boot)
 
+    def _remember_machine_power(self, on_ac) -> None:
+        self._borrow_machine_power(on_ac)
+        self._tdp_profiles.remember_firmware_profile(self._tdp_backend.read_profile())
+
     def _machine_power_rails(self, observation, on_ac) -> tuple[int, int, int] | None:
         backend = self._tdp_backend
         if getattr(backend, "unit", "W") != "W":
@@ -8731,7 +8756,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return bool(
             self._settings.get("eco_enabled")
             or self._firmware_mode() != _CUSTOM_MODE
-            or (self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
+            or (self._module_enabled("autoTdp") and self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
         )
 
     def _tdp_mirrors_machine(self) -> bool:
@@ -9319,7 +9344,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 requested=command.requested,
             )
             return result
-        self._borrow_machine_power(command.on_ac)
+        self._remember_machine_power(command.on_ac)
         sidecar = getattr(self, "_low_battery_hold_backend", None)
         mode = self._firmware_mode()
         if mode != _CUSTOM_MODE:
@@ -10167,7 +10192,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if idle is not None:
                 self._hold_tdp_untouched(idle)
                 return
-            self._borrow_machine_power(command.on_ac)
+            self._remember_machine_power(command.on_ac)
         if self._low_battery_sidecar_active():
             self._refresh_primary_tdp_live_max()
         hold = self._low_battery_hold_decision()
@@ -13784,6 +13809,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         error_code = "handoff_marker_persist_failed"
                         error_type = type(exc).__name__
                 if error_code is None:
+                    self._gpu_window_written = lo, hi
                     wrote = bool(self._gpu_clock.set(lo, hi))
                     applied = self._gpu_clock.get()
                     ok = wrote and applied == (lo, hi)
@@ -14079,8 +14105,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return await self._release_gpu_clock_unlocked(trigger)
 
     def _gpu_window_is_panels(self) -> bool:
-        clock = self._gpu_profiles.clock(None)
-        return clock["manual"] and self._gpu_clock.get() == (clock["min"], clock["max"])
+        clock = self._gpu_profiles.clock(None)  # after a restart only the saved one is known
+        ours = self._gpu_window_written or (clock["manual"] and (clock["min"], clock["max"]))
+        return self._gpu_clock.get() == ours
 
     def _gpu_release_required(self) -> bool:
         return not self._monitor_only_power_fans() and bool(
@@ -16671,7 +16698,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def get_steam_tdp_sync(self) -> dict:
         self._init()
-        return await asyncio.to_thread(self._steam_tdp_sync_state)
+        state = await asyncio.to_thread(self._steam_tdp_sync_state)
+        self._steam_tdp_announced = state  # what the slider acts on: any later change is announced
+        return state
 
     async def adopt_steam_tdp(self, watts, context_appid=None) -> dict:
         """`watts` None: the user turned Steam's limit off."""
@@ -16704,10 +16733,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return True
 
     def _give_power_back_over_steam(self) -> dict:
-        rails = self._tdp_given_back
-        if not rails or self._tdp_control_on():
+        found = self._tdp_given_back
+        if not found or self._tdp_control_on():
             return {"ok": False, "detail": "inactive"}
-        return {"ok": self._write_power_back(rails)}
+        return {"ok": self._write_power_back(*found)}
 
     async def restore_tdp_after_steam_sync(self, steam_limited=False) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
