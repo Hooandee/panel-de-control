@@ -211,7 +211,7 @@ class ProfileStore(ScopedProfileStore):
         }
         with self._lock:
             profile = self._data["global"]
-            if not self._seed_pending or self.power_borrowed:
+            if not self._seed_pending or (self.power_borrowed and self.found_note("done") is None):
                 return False
             before = self._power_known, self._power_read
             self._power_known, self._power_read = trusted, read

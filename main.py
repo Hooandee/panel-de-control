@@ -721,6 +721,10 @@ class _HealthInbox:
                     self.pending.clear()
 
 
+def _power_source() -> str:
+    return "charger" if read_on_ac() else "battery"
+
+
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
@@ -1235,6 +1239,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_rival_refresh_at = None
         self._steam_release_until = 0.0
         self._tdp_given_back = None
+        self._power_left = None
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -4697,21 +4702,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store = self._tdp_profiles
         if self._tdp_yielded or not store.power_borrowed:
             return True
-        found = store.found_power(), store.found_firmware_profile()
+        if store.found_note("done") is not None:
+            self._finish_power_back()
+            return True
+        found = self._power_owed(), store.found_firmware_profile()
         if store.found_note("refused_at") not in (None, self._power_in_use()):
             found = None, None  # refused before, and someone has chosen another power since
         if not self._write_power_back(*found):
             store.note_found_power(refused_at=self._power_in_use())
             return False
         if not self._tdp_control_on():
-            if store.found_note("short_at") is None:
-                store.return_power()
+            self._power_given_back()
             self._tdp_given_back = found
         return True
 
     def _power_in_use(self) -> list:
-        rails = self._observe_tdp_sync().surfaces.get(self._tdp_backend.name, {})
-        return [self._tdp_backend.read_profile(), {rail: reading.applied_w for rail, reading in rails.items()}]
+        return self._power_reading(self._observe_tdp_sync())
 
     def _write_power_back(self, rails, firmware_profile=None) -> bool:
         backend = self._tdp_backend
@@ -4735,33 +4741,76 @@ class Plugin(AmbientRpc, HudV2Rpc):
         levels = {**found, **backend.physical_levels({**found, "mode": mode})}
         result = self._apply_tdp_targets(levels, read_on_ac(), False, giving_back=True)
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
-        if not result.ok or not backend.disown():
-            return False
-        left = self._machine_power_rails(self._observe_tdp_sync()) or rails
-        short = not read_on_ac() and any(now < before for now, before in zip(left, rails))
-        self._tdp_profiles.note_found_power(short_at=self._power_in_use() if short else None)
-        return True
+        return bool(result.ok and backend.disown())
 
-    def _finish_power_back(self) -> None:
-        """On battery the firmware may take only part of the power it had: the rest goes back with the charger."""
-        store = self._tdp_profiles
-        short_at = store.found_note("short_at")
-        if short_at is None or time.monotonic() < self._steam_release_until:
+    def _power_reading(self, observation) -> list:
+        rails = observation.surfaces.get(self._tdp_backend.name, {})
+        return [self._tdp_backend.read_profile(), {rail: reading.applied_w for rail, reading in rails.items()}]
+
+    def _track_power_left(self, observation) -> None:
+        """Some firmware keeps one power for the charger and another for the battery: Panel's stays in the one left behind."""
+        store, before = self._tdp_profiles, self._power_left
+        if not store.power_borrowed:
             return
-        if self._power_in_use() != short_at:
-            self._forget_found_power()  # someone has chosen another power since
+        self._power_left = _power_source(), self._power_reading(observation)
+        if before and before[0] != self._power_left[0]:
+            store.note_found_power(left={**(store.found_note("left") or {}), before[0]: before[1]})
+
+    def _note_own_power(self) -> None:
+        """What the firmware brings by itself with the other power source is the machine's own there."""
+        store, before, source = self._tdp_profiles, self._power_left, _power_source()
+        if not store.power_borrowed or not before or before[0] == source:
             return
-        limits = self._observe_tdp_sync().surfaces.get(self._tdp_backend.name, {})
-        found = dict(zip(("pl1", "pl2", "pl3"), store.found_power() or ()))
-        if not read_on_ac() or any(
-            reading.max_w is not None and reading.max_w < found.get(rail, 0) for rail, reading in limits.items()
-        ):
-            return
-        store.note_found_power(short_at=None)
-        if self._tdp_control_on():
-            self._settle_machine_power(True, True)
+        observation = self._observe_tdp_sync()
+        reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
+        if rails and reading != before[1] and reading not in (store.found_note("left") or {}).values():
+            store.note_found_power(own={**(store.found_note("own") or {}), source: list(rails)})
+
+    def _power_owed(self) -> tuple | None:
+        own = (self._tdp_profiles.found_note("own") or {}).get(_power_source())
+        return tuple(own) if own else self._tdp_profiles.found_power()
+
+    def _power_given_back(self) -> None:
+        """Panel owes nothing more on this power source; what it left on the other one waits for it."""
+        store, observation = self._tdp_profiles, self._observe_tdp_sync()
+        self._track_power_left(observation)
+        source, reading = self._power_left
+        self._power_left = None
+        left = {**(store.found_note("left") or {}), source: reading}
+        done = sorted({*(store.found_note("done") or ()), source})
+        found = self._power_owed() or ()
+        rails = self._machine_power_rails(observation) or found
+        if source == "battery" and any(now < before for now, before in zip(rails, found)):
+            left.setdefault("charger", reading)  # the firmware takes the rest only with it
+        if set(left) <= set(done):
+            self._forget_found_power()
         else:
-            self._give_power_back()
+            store.note_found_power(left=left, done=done)
+
+    def _finish_power_back(self, observation=None) -> None:
+        store = self._tdp_profiles
+        left, done, source = store.found_note("left"), store.found_note("done"), _power_source()
+        if done is None or time.monotonic() < self._steam_release_until:
+            return
+        observation = observation or self._observe_tdp_sync()
+        reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
+        if rails is None:
+            return
+        if source in done:
+            if reading != left[source]:
+                # Someone has chosen another power since: that is the one to leave everywhere.
+                store.note_found_power(rails=list(rails), firmware_profile=reading[0], own=None, left={**left, source: reading})
+            return
+        found = self._power_owed()
+        if rails != found and reading in left.values():
+            limits = observation.surfaces.get(self._tdp_backend.name, {})
+            if source == "charger" and any(
+                limits[rail].max_w is not None and limits[rail].max_w < watts
+                for rail, watts in zip(("pl1", "pl2", "pl3"), found or ()) if rail in limits
+            ):
+                return
+            self._write_power_back(found, store.found_firmware_profile())
+        self._power_given_back()
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:
         if self._capped_ryzenadj_max() is not None:
@@ -8704,7 +8753,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store = self._tdp_profiles
         if (
             not store.seed_pending
-            or store.power_borrowed
+            or (store.power_borrowed and store.found_note("done") is None)
             or self._desktop_mode_on()
             or self._settings.get("eco_enabled")
             or self._low_battery_sidecar_active()
@@ -8754,11 +8803,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _remember_machine_power(self) -> None:
         self._borrow_machine_power()
+        self._note_own_power()
         self._tdp_profiles.remember_firmware_profile(self._tdp_backend.read_profile())
-        self._tdp_profiles.note_found_power(refused_at=None, short_at=None)
+        self._tdp_profiles.note_found_power(refused_at=None, done=None)
 
     def _forget_found_power(self) -> None:
         self._tdp_profiles.return_power()
+        self._power_left = None
         if self._settings.get("steamdeck_ppt_previous") is not None:
             self._settings["steamdeck_ppt_previous"] = None
             self._save()
@@ -8819,7 +8870,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return "yielded_to_plugin"
         if (
             self._tdp_mirrors_machine()
-            and (not self._tdp_profiles.power_borrowed or self._tdp_profiles.found_note("short_at") is not None)
+            and (not self._tdp_profiles.power_borrowed or self._tdp_profiles.found_note("done") is not None)
             and not self._low_battery_hold_decision(on_ac).active
         ):
             return "awaiting_first_choice"
@@ -8836,13 +8887,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._release_tdp_hardware() is True
             and self._write_power_back(
                 # A power never read is only a guess of Panel's: the backend has put back what it saw.
-                self._tdp_profiles.found_power() if self._tdp_profiles.power_known else None,
+                self._power_owed() if self._tdp_profiles.power_known else None,
                 self._tdp_profiles.found_firmware_profile(),
             )
             and self._tdp_backend.disown()
-            and self._tdp_profiles.found_note("short_at") is None
         ):
-            self._forget_found_power()
+            self._power_given_back()
 
     def _monitor_only_power_fans(self) -> bool:
         return getattr(getattr(self, "_device", None), "monitor_only_power_fans", False) is True
@@ -9591,6 +9641,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         self._tdp_targets = targets
         self._remember_tdp_observation(after)
+        self._track_power_left(after)
         self._tdp_reconcile_memory = outcome.memory
         self._tdp_status = outcome.status
         self._tdp_reason = outcome.reason
@@ -10444,13 +10495,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         self._tdp_targets = targets
         self._remember_tdp_observation(observation)
+        self._track_power_left(observation)
         self._tdp_reconcile_memory = outcome.memory
         self._tdp_status = outcome.status
         self._tdp_reason = outcome.reason
         self._tdp_conflict_persistent = outcome.conflict_persistent
         self._remember_low_battery_primary_result(hold, result)
         self._settle_machine_power(
-            result.ok if result is not None else outcome.status == "in_sync", command.on_ac,
+            result.ok if result is not None else outcome.status in ("in_sync", "constrained"), command.on_ac,
         )
         self._record_tdp_transition(
             "guard",
@@ -10468,7 +10520,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         observation = self._observe_tdp_sync()
         self._remember_tdp_observation(observation)
         if reason == "awaiting_first_choice":
-            self._finish_power_back()
+            self._finish_power_back(observation)
             self._mirror_machine_power(observation)
 
     def _hold_for_steam_download_mode(self, command, now):
@@ -16813,7 +16865,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._tdp_mirrors_machine() and not self._tdp_yielded
         ):
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
-            await asyncio.to_thread(self._tdp_profiles.borrow_power)
+            if self._tdp_profiles.power_borrowed:
+                self._tdp_profiles.note_found_power(done=None)
+            else:
+                await asyncio.to_thread(self._tdp_profiles.borrow_power)
         elif not state["active"]:
             return {"ok": False, "detail": "inactive"}
         self._tdp_reconcile_memory = replace(self._tdp_reconcile_memory, drift_times=())
