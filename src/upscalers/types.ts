@@ -248,7 +248,7 @@ export interface GameDetail {
 export interface ExternalMods {
   found: { id: string; name: string; removable: boolean }[];
   /** Set aside earlier, newest first; their files can be put back. */
-  saved: { id: string; copy: string; name: string; at: number }[];
+  saved: { id: string; copy: string; name: string; at: number; restorable: boolean }[];
   /** Panel's own injector is installed and may be loading them. */
   locked: boolean;
 }

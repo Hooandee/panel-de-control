@@ -825,3 +825,67 @@ def test_unloading_after_a_game_keeps_the_power_chosen_since(wmi):
     _settle(plugin)
     plugin._restore_power_handoff()
     assert chip() == [8, 8, 8]
+
+
+def test_a_boost_above_panels_range_goes_back_whole(make_plugin, tmp_path):
+    root = str(tmp_path / "root")
+    attributes = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+    for attribute, watts in zip(attributes, (30, 43, 53)):
+        _mk_attr(root, "asus-armoury", attribute, watts, 7, watts)
+    plugin, _backend = make_plugin(_thirty(), on_ac=True)
+    backend = plugin._tdp_backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(7, 17, 25, 30), root=root, safety_lock_path=str(tmp_path / "lock"),
+    )
+
+    def rails():
+        return [backend._read_int(backend._attr(attribute)) for attribute in attributes]
+
+    _settle(plugin)
+    plugin._current_appid = "1"
+    plugin._tdp_profiles.set_pl1("game", 10, appid="1")
+    _settle(plugin)
+    assert rails()[0] == 10
+    plugin._current_appid = None
+    _settle(plugin)
+    assert rails() == [30, 43, 53]
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert rails() == [30, 43, 53]
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_ryzenadj_gives_back_each_rail(make_plugin, tmp_path, strict):
+    from tdp.ryzenadj import RyzenadjBackend
+
+    chip = {"stapm": 28, "slow": 32, "fast": 40}
+
+    def run(argv, **_kwargs):
+        for rail in chip:
+            if f"--{rail}-limit" in argv:
+                chip[rail] = int(argv[argv.index(f"--{rail}-limit") + 1]) // 1000
+        table = {"STAPM LIMIT": "stapm", "PPT LIMIT FAST": "fast", "PPT LIMIT SLOW": "slow"}
+        info = "".join(f"| {label} | {chip[rail]}.000 | x |\n" for label, rail in table.items())
+        return types.SimpleNamespace(returncode=0, stdout=info, stderr="")
+
+    plugin, _backend = make_plugin(_flat(28))
+    plugin._tdp_backend = RyzenadjBackend(
+        TdpLimits(4, 15, 35, 35), resolve=lambda: "ryzenadj", runner=run,
+        require_readback=strict, safety_lock_path=str(tmp_path / "lock"),
+    )
+    plugin._tdp_backend.probe()
+    _settle(plugin)
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    assert set(chip.values()) == {10}
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip == {"stapm": 28, "slow": 32, "fast": 40}
+
+
+def test_the_firmware_mode_survives_a_quick_off_on_off(lenovo):
+    plugin, backend = lenovo("balanced")
+    asyncio.run(plugin.set_tdp_watts(9, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    backend.set_profile("custom")  # SteamOS, putting its limit back
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.read_profile() == "balanced"

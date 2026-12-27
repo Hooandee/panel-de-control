@@ -72,6 +72,10 @@ def _same_entry(info: os.stat_result, other: os.stat_result) -> bool:
     return (info.st_dev, info.st_ino) == (other.st_dev, other.st_ino)
 
 
+def is_partial(name: str) -> bool:
+    return name.startswith(_PARTIAL)
+
+
 def exists(path: Path, root: Path) -> bool:
     try:
         with _parent(path, root) as (fd, name):
@@ -81,7 +85,8 @@ def exists(path: Path, root: Path) -> bool:
 
 
 def files_under(folder: Path, root: Path) -> list[Path] | None:
-    """Files and links inside `folder`, relative to it, without following any link. None if it isn't a folder."""
+    """Files and links inside `folder`, relative to it, without following any link. None if it isn't a folder.
+    A copy cut short is not one of them."""
     with _parent(folder, root) as (fd, name):
         if not stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
             return None
@@ -90,7 +95,7 @@ def files_under(folder: Path, root: Path) -> list[Path] | None:
             found = []
             for current, folders, names, here in os.fwalk(".", follow_symlinks=False, dir_fd=top):
                 links = [child for child in folders if stat.S_ISLNK(os.stat(child, dir_fd=here, follow_symlinks=False).st_mode)]
-                found += [Path(current) / child for child in (*names, *links)]
+                found += [Path(current) / child for child in (*names, *links) if not is_partial(child)]
             return found
         finally:
             os.close(top)
@@ -106,7 +111,7 @@ def check_move(source: Path, source_root: Path, target: Path, target_root: Path)
 
 def _clear_partial(fd: int) -> None:
     for name in os.listdir(fd):
-        if name.startswith(_PARTIAL):
+        if is_partial(name):
             with contextlib.suppress(OSError):
                 os.unlink(name, dir_fd=fd)
 

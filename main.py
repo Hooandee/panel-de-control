@@ -4730,8 +4730,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             return True
         mode = "estable" if len(set(rails)) == 1 else "custom"
-        levels = backend.physical_levels({**dict(zip(("pl1", "pl2", "pl3"), rails)), "mode": mode})
-        result = self._apply_tdp_targets(levels, read_on_ac(), False)
+        found = dict(zip(("pl1", "pl2", "pl3"), rails))
+        levels = {**found, **backend.physical_levels({**found, "mode": mode})}
+        result = self._apply_tdp_targets(levels, read_on_ac(), False, giving_back=True)
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
         return bool(result.ok and backend.disown())
 
@@ -8685,7 +8686,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             return
         rails = self._machine_power_rails(observation)
-        if rails is not None and store.mirror_machine_power(*rails):
+        if rails is not None and store.mirror_machine_power(*self._within_limits(rails), read=rails):
             decky.logger.info(
                 "TDP machine power %s",
                 json.dumps({"backend": self._tdp_backend.name, "power": rails}, sort_keys=True, separators=(",", ":")),
@@ -8713,12 +8714,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         rails, trusted = None, self._machine_power_trusted()
         if not self._low_battery_sidecar_active() and (trusted or (store.seed_pending and not store.power_known)):
             rails = self._machine_power_rails(self._observe_tdp_sync())
-        if self._tdp_given_back and time.monotonic() < self._steam_release_until:
-            rails = self._tdp_given_back[0]  # what is in the chip now is SteamOS's maximum
+        # What SteamOS leaves in the chip while its limit goes back is not the machine's own power.
+        given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
+        if given_back:
+            rails = given_back[0]
         if store.seed_pending and rails:
             store.return_power()
-            store.mirror_machine_power(*rails, trusted=trusted)
+            store.mirror_machine_power(*self._within_limits(rails), trusted=trusted, read=rails)
         store.borrow_power(rails, boot)
+        if given_back:
+            store.remember_firmware_profile(given_back[1])
 
     def _remember_machine_power(self) -> None:
         self._borrow_machine_power()
@@ -8748,17 +8753,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
         sustained = applied("pl1") or applied(getattr(backend, "primary_rail", "pl1"))
         if sustained is None:
             return None
+        pl2 = applied("pl2") or sustained
+        return sustained, pl2, applied("pl3") or pl2
+
+    def _within_limits(self, rails) -> tuple[int, int, int]:
+        """The machine's own power as a profile of Panel's can hold it."""
         limits = self._limits()
-        # The charger's ceiling, so the same power reads the same with it and without it.
-        pl1 = max(limits.min_w, min(sustained, self._active_max(limits, True)))
-        rail_limits = backend.level_limits() or {}
+        rail_limits = self._tdp_backend.level_limits() or {}
 
         def within_rail(rail, value):
             ceiling = (rail_limits.get(rail) or {}).get("max")
             return min(value, ceiling) if isinstance(ceiling, int) else value
 
-        pl2 = within_rail("pl2", applied("pl2") or pl1)
-        return pl1, pl2, within_rail("pl3", applied("pl3") or pl2)
+        return (
+            max(limits.min_w, min(rails[0], self._active_max(limits, read_on_ac()))),
+            within_rail("pl2", rails[1]),
+            within_rail("pl3", rails[2]),
+        )
 
     def _panel_picks_power(self, appid) -> bool:
         return bool(
@@ -8795,11 +8806,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._tdp_mirrors_machine()
             and not self._low_battery_sidecar_active()
             and not self._low_battery_hold_decision(on_ac).active
-            # Above what the battery allows, the rest goes back with the charger.
-            and self._tdp_profiles.effective(None)["pl1"] <= self._active_max(self._limits(), on_ac)
-            and self._write_power_back(None, self._tdp_profiles.found_firmware_profile())
-            # A power never read is only a guess of Panel's: the backend puts back what it saw.
-            and (self._tdp_backend.disown() if self._tdp_profiles.power_known else self._tdp_backend.release())
+            and self._release_tdp_hardware() is True
+            and self._write_power_back(
+                # A power never read is only a guess of Panel's: the backend has put back what it saw.
+                self._tdp_profiles.found_power() if self._tdp_profiles.power_known else None,
+                self._tdp_profiles.found_firmware_profile(),
+            )
+            and self._tdp_backend.disown()
         ):
             self._forget_found_power()
 
@@ -9121,7 +9134,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._remember_primary_tdp_live_max(observation)
         return observation
 
-    def _apply_tdp_targets(self, target, on_ac, auto_tdp):
+    def _apply_tdp_targets(self, target, on_ac, auto_tdp, giving_back=False):
         if not self._game_power_write_allowed():
             return TdpResult(target.get("pl1", 0), None, False, "game-power-owner")
         if self._capped_ryzenadj_max() is not None:
@@ -9130,7 +9143,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_backend_used = True
         apply_targets = getattr(
             self._tdp_backend,
-            "apply_auto_targets" if auto_tdp else "apply_targets",
+            "give_back_targets" if giving_back else "apply_auto_targets" if auto_tdp else "apply_targets",
             None,
         )
         if auto_tdp and not callable(apply_targets):

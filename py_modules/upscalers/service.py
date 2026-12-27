@@ -3827,7 +3827,8 @@ class UpscalerService:
             found = []
         saved = self._saved_external_mods(appid, installed, Path(analysis["target"]))
         return {"found": [{key: mod[key] for key in ("id", "name", "removable")} for mod in found],
-                "saved": [{"id": record["id"], "copy": record["copy"], "name": external_mods.NAMES[record["id"]], "at": record["at"]} for record in saved],
+                "saved": [{"id": record["id"], "copy": record["copy"], "name": external_mods.NAMES[record["id"]], "at": record["at"],
+                           "restorable": not installed.root.is_symlink()} for record in saved],
                 "locked": self._external_mods_locked(appid)}
 
     def remove_external_mod(self, appid: str, mod_id: str) -> dict:

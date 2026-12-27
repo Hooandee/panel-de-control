@@ -19,7 +19,7 @@ from user_session import x11_displays
 
 MIN_CPU_PCT = 200.0
 # (seconds without a pause, MB grown): a slow climb needs longer to tell it from a heavy page.
-LIMITS = ((20.0, 600), (50.0, 200))
+LIMITS = ((20.0, 600), (50.0, 400))
 # With the game still on screen, or no way to tell, a heavy page in Steam's browser can climb slowly too: only the reported pace counts.
 WINDOWED_MB_PER_S = 30.0
 # Two samples further apart than this do not prove what happened in between (a suspend, a stalled disk).
@@ -65,6 +65,9 @@ class RunawayDetector:
             return None
         if self._run and (rss < self._run[-1][1] or not 0 < now - self._run[-1][0] <= MAX_GAP_S):
             self._run = []
+        # Only the latest stretch counts: a video drips a little memory for as long as it plays.
+        while len(self._run) > 1 and now - self._run[1][0] >= LIMITS[-1][0]:
+            self._run.pop(0)
         self._run.append((now, rss, cpu))
         first = self._run[0]
         if not any(now - first[0] >= span and rss - first[1] >= growth for span, growth in LIMITS):

@@ -16,6 +16,8 @@ const EDIT_SETTLE_MS = 600;
 /** Steam loads a game's own settings in several notifications. */
 const STEAM_SETTLE_MS = 1500;
 const CHOICE_SETTLE_MS = 50;
+/** Steam moves its slider to another profile's values without a notification. */
+const WATCH_MS = 2000;
 /** SteamOS flattens the rails about 0.4 s after its setting changes. */
 const RAILS_SETTLE_MS = 1000;
 /** A busy machine can take longer, and with no limit left nobody else corrects it. */
@@ -246,12 +248,17 @@ export function startSteamTdpSync(): () => void {
     const system = SteamClient.System as unknown as { RegisterForSettingsChanges(cb: () => void): typeof subscription };
     subscription = system.RegisterForSettingsChanges(() => schedule(STEAM_SETTLE_MS));
   } catch { /* Older clients: Panel's own choices still reach the slider. */ }
+  const watch = setInterval(() => {
+    const slider = seen && !edit && readSlider();
+    if (seen && slider && !(seen.owner === settingsOwner() && same(seen, slider))) schedule(STEAM_SETTLE_MS);
+  }, WATCH_MS);
   schedule(STEAM_SETTLE_MS);
 
   return () => {
     alive = false;
     clearTimeout(timer);
     clearTimeout(lateRails);
+    clearInterval(watch);
     removeEventListener(CHOICE_EVENT, onChoice);
     subscription?.unregister?.();
     unwatchLimits?.();

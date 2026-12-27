@@ -49,8 +49,8 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
 
   const items: Item[] = [
     ...mods.found,
-    ...mods.saved.map(({ id, copy, name, at }) => ({
-      id, copy, removable: true,
+    ...mods.saved.map(({ id, copy, name, at, restorable }) => ({
+      id, copy, removable: restorable,
       name: mods.saved.filter((mod) => mod.id === id).length > 1 ? `${name} (${new Date(at * 1000).toLocaleString()})` : name,
     })),
   ].sort((a, b) => Number(b.removable) - Number(a.removable) || a.name.localeCompare(b.name));
@@ -99,7 +99,7 @@ export const ExternalMods: FC<Props> = ({ appid, mods, disabled, errorText, onCh
             returnKey={`external-${rowKey(item)}`}
             first={index === 0}
             label={item.name}
-            caption={item.copy ? t("up.external.saved") : item.removable ? undefined
+            caption={item.copy ? t(item.removable ? "up.external.saved" : "up.external.savedLinked") : item.removable ? undefined
               : t(item.id.startsWith("file:") ? "up.external.unknown" : item.id === "helixsr" ? "up.external.helixsr" : "up.external.linked")}
             detail={item.removable && !mods.locked ? t(item.copy ? "up.external.restore" : "up.external.remove") : undefined}
             busy={busy === rowKey(item)}

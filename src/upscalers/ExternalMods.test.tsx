@@ -61,15 +61,20 @@ it("says a mod it knows has to go by hand when the game folder is a link", () =>
   expect(screen.getByText("Luma|up.external.linked").dataset.readonly).toBe("true");
 });
 
+it("keeps a saved copy without an action when the game folder is a link", () => {
+  show({ saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1, restorable: false }] });
+  expect(screen.getByText("Luma|up.external.savedLinked").dataset.readonly).toBe("true");
+});
+
 it("puts a removed mod back from its own row", async () => {
-  show({ saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1 }] });
+  show({ saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1, restorable: true }] });
   await act(async () => { fireEvent.click(screen.getByText("Luma|up.external.saved|up.external.restore")); });
   expect(mocks.confirm).not.toHaveBeenCalled();
   expect(mocks.restore).toHaveBeenCalledWith("1462040", "luma-1");
 });
 
 it("still offers a saved copy while another one is in the game", async () => {
-  show({ found: [luma], saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1 }] });
+  show({ found: [luma], saved: [{ id: "luma", copy: "luma-1", name: "Luma", at: 1, restorable: true }] });
   expect(screen.getByText("Luma|up.external.remove")).toBeTruthy();
   expect(screen.getByText("Luma|up.external.saved|up.external.restore")).toBeTruthy();
 });

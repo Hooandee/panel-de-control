@@ -83,6 +83,10 @@ class TDPBackend(ABC):
     def apply_auto_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
         return self.apply_targets(targets, ac)
 
+    def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
+        """Write the power the machine had, which can be above what Panel offers."""
+        return self.apply_targets(targets, ac)
+
     def profile_choices(self) -> list:
         return []
 

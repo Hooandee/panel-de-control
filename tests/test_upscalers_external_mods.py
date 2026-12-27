@@ -309,3 +309,24 @@ def test_removal_is_not_offered_in_a_game_folder_that_is_a_link(steam, fake_cata
     game.rename(tmp_path / "moved")
     game.symlink_to(tmp_path / "moved")
     assert not any(_found(_service(steam, fake_catalog, proc)).values())
+
+
+@pytest.mark.parametrize("leftover", [".lsfg-move-1", "Luma/.lsfg-move-1"])
+def test_a_copy_cut_short_is_neither_offered_nor_put_in_the_game(steam, fake_catalog, proc, modded, leftover):
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    copy = _copy_of(service)
+    _write(copy / leftover, "half")
+    _put_back(service)
+    assert _tree(modded) == before
+    assert service.game(APPID)["external_mods"]["saved"] == []
+
+
+def test_a_saved_mod_waits_while_the_game_folder_is_a_link(steam, fake_catalog, proc, modded, tmp_path):
+    service = _service(steam, fake_catalog, proc)
+    service.remove_external_mod(APPID, "luma")
+    game = steam[1]
+    game.rename(tmp_path / "moved")
+    assert not game.exists()
+    game.symlink_to(tmp_path / "moved")
+    assert [saved["restorable"] for saved in service.game(APPID)["external_mods"]["saved"]] == [False]

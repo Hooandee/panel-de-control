@@ -108,6 +108,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._driver_prefix = driver_prefix
         self._fallback = fallback
         self.manual_write_max_ac = max(fallback.max_ac_w, write_max_ac or 0)
+        self._giving_back: dict[str, int] = {}
         self._root = root
         self._profile_name = profile_name  # Lenovo: set this platform-profile to "custom" first
         self._is_generic = is_generic
@@ -1089,7 +1090,15 @@ class FirmwareAttrBackend(TDPBackend):
         return mx
 
     def _write_rail_max(self, attr):
-        return max(self._profile_rail_max(attr), self.manual_write_max_ac)
+        found = self._giving_back.get(self._rail_for_attr(attr), 0)
+        return max(self._profile_rail_max(attr), self.manual_write_max_ac, found)
+
+    def give_back_targets(self, targets, ac):
+        self._giving_back = targets
+        try:
+            return self.apply_targets(targets, ac)
+        finally:
+            self._giving_back = {}
 
     def _effective_live_max(self, rail, reported):
         if reported == self._ignored_live_maxes.get(rail):

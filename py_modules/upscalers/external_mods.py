@@ -136,7 +136,7 @@ def copies(state_dir: Path, appid: str) -> list[dict]:
         for folder in (state_dir / COPIES / str(appid)).iterdir():
             mod_id, _, taken = folder.name.partition("-")
             if _COPY_NAME.fullmatch(folder.name) and mod_id in NAMES and not folder.is_symlink():
-                items = sorted(path.name for path in folder.iterdir())
+                items = sorted(path.name for path in folder.iterdir() if not safe_move.is_partial(path.name))
                 found += [{"id": mod_id, "copy": folder.name, "items": items, "at": int(taken) / 1e9}] if items else []
     return found
 

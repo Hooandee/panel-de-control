@@ -86,6 +86,8 @@ class ProfileStore(ScopedProfileStore):
         stored = self._stored_flags()
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
         self._power_known = self._seed_pending and stored.get("power_known") is True
+        read = stored.get("power_read") if self._seed_pending else None
+        self._power_read = read if isinstance(read, list) and len(read) == 3 else None
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or "power_found" in stored
         found = stored.get("power_found")
@@ -153,7 +155,8 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             if self._seed_pending:
                 profile = self.effective(None)
-                rails, sure = [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")], self._power_known
+                rails = rails or self._power_read or [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")]
+                sure = self._power_known
             else:
                 doubted = not self._power_tracked or self._power_found is not None
                 if doubted and rails and rails[0] == self.effective(None)["pl1"]:
@@ -191,9 +194,13 @@ class ProfileStore(ScopedProfileStore):
                 flags["power_found"] = self._power_found
             if self._seed_pending and self._power_known:
                 flags["power_known"] = True
+            if self._seed_pending and self._power_read:
+                flags["power_read"] = self._power_read
             atomic_json_save(self._path, {**self._data, **flags})
 
-    def mirror_machine_power(self, pl1, pl2, pl3, trusted=True):
+    def mirror_machine_power(self, pl1, pl2, pl3, trusted=True, read=None):
+        """`read`: the same rails before Panel's own limits, which is what goes back."""
+        read = [int(watts) for watts in read or (pl1, pl2, pl3)]
         pl1 = int(pl1)
         pl2 = max(pl1, int(pl2))
         pl3 = max(pl2, int(pl3))
@@ -206,9 +213,10 @@ class ProfileStore(ScopedProfileStore):
             profile = self._data["global"]
             if not self._seed_pending or self.power_borrowed:
                 return False
-            known, self._power_known = self._power_known, trusted
+            before = self._power_known, self._power_read
+            self._power_known, self._power_read = trusted, read
             if all(profile.get(key) == value for key, value in rails.items()):
-                if known != trusted:
+                if before != (trusted, read):
                     self._save()
                 return False
             if profile.get("auto_initial_tdp") == profile.get("pl1"):

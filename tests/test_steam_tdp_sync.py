@@ -142,8 +142,8 @@ def test_the_interface_hears_only_about_real_changes(plugin, monkeypatch):
     assert heard == ["pdc_tdp_choice"] * 2
 
 
-def _leave_a_game_with_its_own_power(make_plugin, **kwargs):
-    plugin, backend = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, backend_cls=GoS, **kwargs)
+def _leave_a_game_with_its_own_power(make_plugin, watts=30, **kwargs):
+    plugin, backend = make_plugin({"pl1": watts, "pl2": watts, "pl3": watts}, backend_cls=GoS, **kwargs)
     plugin._seed_tdp_from_hardware()
     plugin._current_appid = "1"
     plugin._tdp_profiles.set_pl1("game", 8, appid="1")
@@ -238,6 +238,15 @@ def test_steams_limit_is_released_with_the_control_off_and_once_steam_has_the_ga
     assert asyncio.run(plugin.get_steam_tdp_sync())["release"]
     backend.writes.clear()
     asyncio.run(plugin.restore_tdp_after_steam_sync())
+    assert backend.writes == []
+
+
+def test_a_power_above_the_battery_ceiling_goes_back_and_leaves_steams_slider_alone(make_plugin, monkeypatch):  # noqa: F811
+    built, backend = _leave_a_game_with_its_own_power(make_plugin, watts=40)
+    assert set(backend.rails.values()) == {40}
+    backend.writes.clear()
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    _guard(built, monkeypatch, 1000.0, 1001.0, 1004.0)
     assert backend.writes == []
 
 

@@ -649,6 +649,7 @@ export const ptBR: Record<string, string> = {
   "up.external.remove": "Remover",
   "up.external.restore": "Recolocar",
   "up.external.saved": "Removido. Uma cópia fica guardada.",
+  "up.external.savedLinked": "Removido. A pasta do jogo é um link: a cópia continua guardada.",
   "up.external.unknown": "Não identificado. Pode fazer parte do jogo.",
   "up.external.linked": "A pasta do jogo é um link. Remova o mod manualmente.",
   "up.external.helixsr": "É removido com o próprio instalador.",

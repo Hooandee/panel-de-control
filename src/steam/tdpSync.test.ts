@@ -104,6 +104,17 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(rails).toBe(17);
   });
 
+  it("brings the slider back when Steam changes profile without a notification", async () => {
+    mocks.game.mockReturnValue({ appid: "588650", liveAppid: 588650 });
+    panel = { ...panel, appid: "588650", watts: 10 };
+    await settle();
+    mocks.profile.mockReturnValue("game");
+    Object.assign(steam, { [VALUE]: 15, [ENABLED]: false });
+    await settle(); await settle();
+    expect(steam).toEqual({ [VALUE]: 10, [ENABLED]: true });
+    expect(mocks.adopt).not.toHaveBeenCalled();
+  });
+
   it("reads Steam's limit switched off as no limit", async () => {
     await settle();
     set(ENABLED, false); await settle();
