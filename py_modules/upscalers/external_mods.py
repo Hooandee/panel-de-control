@@ -129,6 +129,18 @@ def copy_folder(state_dir: Path, appid: str, name) -> Path:
     return state_dir / COPIES / str(appid) / name
 
 
+def copies(state_dir: Path, appid: str) -> list[dict]:
+    """The copies with something in them, as far as their own folders tell."""
+    found = []
+    with contextlib.suppress(OSError):
+        for folder in (state_dir / COPIES / str(appid)).iterdir():
+            mod_id, _, taken = folder.name.partition("-")
+            if _COPY_NAME.fullmatch(folder.name) and mod_id in NAMES and not folder.is_symlink():
+                items = sorted(path.name for path in folder.iterdir())
+                found += [{"id": mod_id, "copy": folder.name, "items": items, "at": int(taken) / 1e9}] if items else []
+    return found
+
+
 def _check_copy(backup: Path, state_dir: Path) -> None:
     copies = state_dir / COPIES
     if ".." in backup.parts or copies not in backup.parents:
@@ -182,8 +194,14 @@ def put_back(backup: Path, state_dir: Path, target: Path, root: Path, items: lis
     present = _present(backup, state_dir, items)
     if not present:
         raise ModsError("copy_missing")
-    taken = [relative.as_posix() for relative in _files(backup, state_dir, present) if safe_move.exists(target / relative, root)]
-    return taken or _return(backup, state_dir, target, root, present)
+    there = [relative for relative in _files(backup, state_dir, present) if safe_move.exists(target / relative, root)]
+    taken = [relative for relative in there if not safe_move.same_file(backup / relative, state_dir, target / relative, root)]
+    if taken:
+        return [relative.as_posix() for relative in taken]
+    for relative in there:
+        # A move cut short leaves the file on both sides.
+        safe_move.remove(backup / relative, state_dir)
+    return _return(backup, state_dir, target, root, _present(backup, state_dir, items))
 
 
 def _return(backup: Path, state_dir: Path, target: Path, root: Path, items: list[str]) -> list[str]:

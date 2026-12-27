@@ -208,7 +208,7 @@ def test_a_copy_swapped_for_a_link_never_reaches_another_folder(steam, fake_cata
 
     if moment == "before":
         swap()
-        with pytest.raises(UpscalerError, match="external_failed"):
+        with pytest.raises(UpscalerError, match="external_(failed|missing)"):
             _put_back(service)
         assert not (modded / "Luma").exists()
     else:
@@ -225,7 +225,7 @@ def test_a_copy_outside_its_folder_is_refused(steam, fake_catalog, proc, modded,
     record = service._game_state(APPID)["external_backups"][0]
     record.update(copy=name, dir=str(other.parents[1]))
     before = _tree(service.state_path.parent), _tree(modded)
-    with pytest.raises(UpscalerError, match="external_failed"):
+    with pytest.raises(UpscalerError, match="external_missing"):
         _put_back(service)
     assert (_tree(service.state_path.parent), _tree(modded)) == before
 
@@ -261,5 +261,51 @@ def test_a_lost_copy_is_not_reported_as_put_back(steam, fake_catalog, proc, modd
     service = _service(steam, fake_catalog, proc)
     service.remove_external_mod(APPID, "luma")
     shutil.rmtree(_copy_of(service))
-    with pytest.raises(UpscalerError, match="external_failed"):
+    with pytest.raises(UpscalerError, match="external_missing"):
         _put_back(service)
+
+
+@pytest.mark.parametrize("cut_at", [1, 2, 3])
+@pytest.mark.parametrize("returning", [False, True])
+def test_a_move_cut_between_both_names_can_still_be_finished(steam, fake_catalog, proc, modded, monkeypatch, returning, cut_at):
+    class PowerCut(BaseException):
+        pass
+
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    if returning:
+        service.remove_external_mod(APPID, "luma")
+    real, calls = external_mods.safe_move.os.unlink, []
+
+    def unlink(name, *args, **kwargs):
+        calls.append(name)
+        if len(calls) == cut_at:
+            raise PowerCut
+        return real(name, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(external_mods.safe_move.os, "unlink", unlink)
+        with pytest.raises(PowerCut):
+            _put_back(service) if returning else service.remove_external_mod(APPID, "luma")
+
+    restarted = _service(steam, fake_catalog, proc)
+    for saved in restarted.game(APPID)["external_mods"]["saved"]:
+        _put_back(restarted, saved["copy"])
+    assert _tree(modded) == before
+    assert restarted.game(APPID)["external_mods"]["saved"] == []
+
+
+def test_a_copy_whose_record_was_lost_can_be_put_back(steam, fake_catalog, proc, modded):
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    service._game_state(APPID).pop("external_backups")
+    [saved] = service.game(APPID)["external_mods"]["saved"]
+    _put_back(service, saved["copy"])
+    assert _tree(modded) == before
+    assert service.game(APPID)["external_mods"]["saved"] == []
+
+
+def test_removal_is_not_offered_in_a_game_folder_that_is_a_link(steam, fake_catalog, proc, modded, tmp_path):
+    _, game = steam
+    game.rename(tmp_path / "moved")
+    game.symlink_to(tmp_path / "moved")
+    assert not any(_found(_service(steam, fake_catalog, proc)).values())

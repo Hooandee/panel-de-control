@@ -3800,7 +3800,16 @@ class UpscalerService:
         install = self._game_state(appid).get("install")
         folders = dict.fromkeys([target, installed.root, *([Path(install["target"])] if isinstance(install, dict) and install.get("target") else [])])
         owned = external_mods.owned_files(installed.root, folders, self.eclipse.directory / installed.appid / "receipt.json")
-        return external_mods.scan(target, owned)
+        found = external_mods.scan(target, owned)
+        # Nothing is moved through a link, and a game moved to another disk can be one.
+        return [{**mod, "removable": False} for mod in found] if installed.root.is_symlink() else found
+
+    def _saved_external_mods(self, appid: str, installed: games.Installed, target: Path) -> list[dict]:
+        # The files decide: a removal cut short may have left a record without any, or lost the record.
+        records = {record.get("copy"): record for record in self._game_state(appid).get("external_backups", [])}
+        folder = target.relative_to(installed.root).as_posix()
+        found = [records.get(copy["copy"]) or {**copy, "target": folder} for copy in external_mods.copies(self.state_path.parent, appid)]
+        return sorted(found, key=lambda record: record["at"], reverse=True)
 
     def _external_mods_locked(self, appid: str) -> bool:
         # Panel's OptiScaler can be loading that ReShade or Luma; the DLL and Proton routes never do.
@@ -3816,7 +3825,7 @@ class UpscalerService:
             if self.logger:
                 self.logger.warning("Mods beside the game could not be read: appid=%s error=%s", appid, type(error).__name__)
             found = []
-        saved = [record for record in reversed(self._game_state(appid).get("external_backups", [])) if record["id"] in external_mods.NAMES]
+        saved = self._saved_external_mods(appid, installed, Path(analysis["target"]))
         return {"found": [{key: mod[key] for key in ("id", "name", "removable")} for mod in found],
                 "saved": [{"id": record["id"], "copy": record["copy"], "name": external_mods.NAMES[record["id"]], "at": record["at"]} for record in saved],
                 "locked": self._external_mods_locked(appid)}
@@ -3854,11 +3863,10 @@ class UpscalerService:
 
     def restore_external_mod(self, appid: str, copy: str) -> dict:
         with self._manual_scaler_change(appid):
-            installed, _analysis, _target = self._guard(appid, True)
+            installed, _analysis, target = self._guard(appid, True)
             if self._external_mods_locked(appid):
                 raise UpscalerError("external_locked")
-            entry = self._game_state(appid)
-            record = next((record for record in entry.get("external_backups", []) if record.get("copy") == copy), None)
+            record = next((record for record in self._saved_external_mods(appid, installed, target) if record.get("copy") == copy), None)
             if record is None:
                 raise UpscalerError("external_missing")
             try:
@@ -3870,7 +3878,8 @@ class UpscalerService:
             if kept:
                 # Something new sits where those files were: their copy stays.
                 raise UpscalerError("external_conflict")
-            entry["external_backups"].remove(record)
+            entry = self._game_state(appid)
+            entry["external_backups"] = [other for other in entry.get("external_backups", []) if other is not record]
             self._save()
             return {"id": record["id"]}
 
