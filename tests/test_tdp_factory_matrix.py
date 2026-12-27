@@ -100,6 +100,7 @@ def test_bazzite_rog_xbox_ally_skips_unreadable_armoury_and_uses_legacy(
 
     assert backend.name == "asus-nb-wmi"
     assert backend.probe_trace == (
+        {"candidate": "amdgpu_ppt", "backend": "amdgpu-ppt", "supported": False},
         {
             "candidate": "asus",
             "backend": "firmware-attr:asus-armoury",

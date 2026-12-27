@@ -43,13 +43,8 @@ class AsusNbWmiBackend(TDPBackend):
             self._thermal_policy_path
         )
         self.manual_write_max_ac = max(fallback.max_ac_w, write_max_ac or 0)
-        base = os.path.join(root, _BASE)
-        self._paths = {
-            rail: os.path.join(base, node)
-            for rail, node in _NODES
-            if os.path.isfile(os.path.join(base, node))
-        }
-        self._rails = tuple(rail for rail, _node in _NODES if rail in self._paths)
+        self._paths = self._discover_paths(root)
+        self._rails = tuple(self._paths)
         self.supported = "pl1" in self._paths
         armoury_pl1 = os.path.join(root, _ARMOURY_PL1)
         self.kernel_power_limits_missing = os.path.isdir(armoury_pl1) and (
@@ -71,12 +66,20 @@ class AsusNbWmiBackend(TDPBackend):
         self._recovery_blocked = False
         self._selection_failure = {}
 
+    def _discover_paths(self, root: str) -> dict[str, str]:
+        base = os.path.join(root, _BASE)
+        return {
+            rail: os.path.join(base, node)
+            for rail, node in _NODES
+            if os.path.isfile(os.path.join(base, node))
+        }
+
     def _auto_tdp_rails_ready(self):
         return (
             self.supported
-            and len(self._rails) == len(_NODES)
+            and {"pl1", "pl3"} <= set(self._rails)
             and all(
-                self._read_int(path) is not None and os.access(path, os.W_OK)
+                self._read_rail(path) is not None and os.access(path, os.W_OK)
                 for path in self._paths.values()
             )
         )
@@ -99,13 +102,13 @@ class AsusNbWmiBackend(TDPBackend):
 
     def set_tdp(self, watts: int, ac: bool) -> TdpResult:
         if not self.supported:
-            return TdpResult(watts, None, False, "asus-nb-wmi TDP path not present")
+            return TdpResult(watts, None, False, f"{self.name} TDP path not present")
         target = self._fallback.clamp(watts, ac)
         return self.set_levels(target, target, target, ac)
 
     def set_levels(self, pl1: int, pl2: int, pl3: int, ac: bool) -> TdpResult:
         if not self.supported:
-            return TdpResult(pl1, None, False, "asus-nb-wmi TDP path not present")
+            return TdpResult(pl1, None, False, f"{self.name} TDP path not present")
         if self.safety_locked:
             return TdpResult(pl1, self.read_applied(), False, "TDP recovery pending")
         requested = {"pl1": pl1, "pl2": pl2, "pl3": pl3}
@@ -168,14 +171,14 @@ class AsusNbWmiBackend(TDPBackend):
         return self._read_int(self._thermal_policy_path)
 
     def read_applied(self) -> int | None:
-        return self._read_int(self._paths.get("pl1"))
+        return self._read_rail(self._paths.get("pl1"))
 
     def observe(self) -> TdpObservation:
         surfaces = (
             {
                 self.name: {
                     rail: RailReading(
-                        self._read_int(path),
+                        self._read_rail(path),
                         self._fallback.min_w,
                         self._rail_max(rail),
                     )
@@ -211,7 +214,7 @@ class AsusNbWmiBackend(TDPBackend):
         unavailable = [
             f"{self.name}/{rail}=unavailable"
             for rail, path in self._paths.items()
-            if self._read_int(path) is None
+            if self._read_rail(path) is None
         ]
         if unavailable:
             self._selection_failure = {
@@ -294,17 +297,17 @@ class AsusNbWmiBackend(TDPBackend):
         return self._fallback.max_ac_w
 
     def _read_snapshot(self) -> dict[str, int] | None:
-        values = {rail: self._read_int(path) for rail, path in self._paths.items()}
+        values = {rail: self._read_rail(path) for rail, path in self._paths.items()}
         if any(value is None for value in values.values()):
             return None
         return {rail: int(value) for rail, value in values.items()}
 
     def _write_and_verify(self, values: dict[str, int]) -> str | None:
         for rail in reversed(self._rails):
-            if not self._write(self._paths[rail], values[rail]):
+            if not self._write_rail(self._paths[rail], values[rail]):
                 return f"{self.name}/{rail} write failed"
         for rail in self._rails:
-            observed = self._read_int(self._paths[rail])
+            observed = self._read_rail(self._paths[rail])
             if observed != values[rail]:
                 shown = "unavailable" if observed is None else observed
                 return f"{self.name}/{rail}={shown}"
@@ -312,13 +315,19 @@ class AsusNbWmiBackend(TDPBackend):
 
     def _restore(self, values: dict[str, int]) -> bool:
         writes = [
-            self._write(self._paths[rail], values[rail])
+            self._write_rail(self._paths[rail], values[rail])
             for rail in reversed(self._rails)
         ]
         return all(writes) and all(
-            self._read_int(self._paths[rail]) == values[rail]
+            self._read_rail(self._paths[rail]) == values[rail]
             for rail in self._rails
         )
+
+    def _read_rail(self, path: str | None) -> int | None:
+        return self._read_int(path)
+
+    def _write_rail(self, path: str, watts: int) -> bool:
+        return self._write(path, watts)
 
     @staticmethod
     def _read_int(path: str | None) -> int | None:

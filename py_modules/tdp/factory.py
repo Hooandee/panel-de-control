@@ -18,6 +18,7 @@ from device_quirks import (
     asus_legacy_overshoot_guard,
 )
 from lifecycle import read_mains_state
+from tdp.amdgpu_ppt import AmdgpuPptBackend
 from tdp.alib import AlibBackend
 from tdp.amd_dptc import AmdDptcBackend
 from tdp.arm_levels import ArmPerformanceLevels
@@ -176,6 +177,15 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         )
         return MsiClawIntelBackend(manual, auto_firmware, intel())
 
+    def amdgpu_ppt():
+        return AmdgpuPptBackend(
+            fallback,
+            root=root,
+            ownership_lock_path=_runtime_lock_path(root, "ownership-amdgpu-ppt.lock"),
+            write_max_ac=charger_write_max(device),
+            overshoot_guard=True,
+        )
+
     def intel():
         return IntelRaplBackend(
             fallback,
@@ -279,6 +289,8 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         return []
     if key.startswith("steam_deck"):
         return [deck]
+    if key == "rog_xbox_ally":
+        return [amdgpu_ppt, asus, asus_nb_wmi, *amd_tail]
     if os_id != "anatase":
         if key == "msi_claw_a8":
             if os_id == "steamos":
