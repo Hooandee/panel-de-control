@@ -82,7 +82,7 @@ def scan(target: Path, owned: set[str]) -> list[dict]:
         return key in owned or any(name.startswith(key + "/") for name in owned)
 
     def outside(names) -> list[Path]:
-        found = [entries[name.lower()] for name in names if name.lower() in entries]
+        found = [entries[name] for name in dict.fromkeys(map(str.lower, names)) if name in entries]
         return [path for path in found if not path.is_symlink() and not ours(path)]
 
     mods: list[dict] = []
@@ -181,6 +181,7 @@ def set_aside(target: Path, root: Path, backup: Path, state_dir: Path, items: li
     except (OSError, safe_move.UnsafePath, ModsError):
         with contextlib.suppress(OSError, safe_move.UnsafePath, ModsError):
             _return(backup, state_dir, target, root, _present(backup, state_dir, items))
+            safe_move.prune(backup, state_dir)
         raise
 
 

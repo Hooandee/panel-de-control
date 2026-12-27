@@ -169,6 +169,36 @@ def test_another_optiscaler_can_be_removed_but_helixsr_keeps_its_own_installer(s
     assert found["helixsr"] is False and "optiscaler" not in found
 
 
+@pytest.mark.parametrize("folder", ["D3D12_Optiscaler", "D3D12_OptiScaler"])
+def test_another_optiscaler_goes_and_comes_back_with_its_folders(steam, fake_catalog, proc, modded, folder):
+    _write(modded / "winmm.dll", b"MZ...OptiScaler build...")
+    _write(modded / "OptiScaler.ini", "[FSR]\n")
+    _write(modded / folder / "D3D12Core.dll", b"MZ agility")
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "optiscaler")
+    assert not (modded / folder).exists() and not (modded / "winmm.dll").exists()
+    _put_back(service)
+    assert _tree(modded) == before
+
+
+def test_a_failed_removal_leaves_no_trace(steam, fake_catalog, proc, modded, monkeypatch):
+    service, before = _service(steam, fake_catalog, proc), _tree(modded)
+    real, calls = external_mods.safe_move.move_entry, []
+
+    def fail_second(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise OSError(errno.EIO, "disk")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(external_mods.safe_move, "move_entry", fail_second)
+    with pytest.raises(UpscalerError, match="external_failed"):
+        service.remove_external_mod(APPID, "luma")
+    assert _tree(modded) == before
+    assert not service._game_state(APPID)["external_backups"]
+    assert not list((service.state_path.parent / "external-mods").rglob("luma-*"))
+
+
 def test_running_game_is_refused(steam, fake_catalog, proc, modded, monkeypatch):
     from upscalers import games
     monkeypatch.setattr(games, "running_under", lambda *args: True)
