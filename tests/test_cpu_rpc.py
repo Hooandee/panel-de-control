@@ -552,6 +552,20 @@ def test_boost_switched_on_by_the_system_goes_back_off(tmp_path, monkeypatch):
     assert boost.enabled() is False
 
 
+def test_putting_boost_back_off_leaves_the_cores_alone(tmp_path, monkeypatch):
+    boost, smt, cores = _FakeToggle(on=True), _FakeToggle(on=True), _FakeCores(max_cores=8, active=8)
+    p = _make_plugin(tmp_path, monkeypatch, smt=smt, boost=boost, cores=cores, frequency=_FakeFrequency())
+    asyncio.run(p.set_cpu_boost(False))
+    asyncio.run(p.set_smt(False))
+    asyncio.run(p.set_active_cores(6))
+    boost.set(True)
+    writes = []
+    for name, control in (("smt", smt), ("cores", cores)):
+        monkeypatch.setattr(control, "set", lambda value, name=name: writes.append((name, value)) or True)
+    asyncio.run(_restore_undone(p, 100.0))
+    assert boost.enabled() is False and not writes
+
+
 def test_boost_does_not_fight_a_tool_that_insists(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
@@ -578,7 +592,7 @@ def test_boost_waits_after_a_resume_the_lifecycle_has_not_seen(tmp_path, monkeyp
     asyncio.run(_restore_undone(p, 110.0))
     assert boost.enabled() is True and cores.active() == 8
     asyncio.run(_restore_undone(p, 140.0))
-    assert boost.enabled() is False and cores.active() == 4
+    assert boost.enabled() is False
 
 
 def test_boost_left_on_by_the_user_is_not_touched(tmp_path, monkeypatch):

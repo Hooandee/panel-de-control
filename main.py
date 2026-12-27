@@ -11995,6 +11995,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and not self._cpu_mutation_lock.locked()
         )
 
+    def _switch_boost_back_off(self, generation, current) -> None:
+        """Only boost: applying the whole CPU profile wakes and parks cores in the middle of a game."""
+        if generation == self._cpu_generation and current():
+            decky.logger.info("CPU boost switched back off ok=%s", self._boost.set(False))
+
     def _gpu_window_to_keep(self) -> tuple[int, int] | None:
         chosen = self._gpu_profiles.clock(self._current_appid)
         if (
@@ -12027,7 +12032,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             window is not None and self._gpu_window_released(window),
         ))
         if boost_on and self._boost_must_stay_off() and self._may_restore_undone("boost", now):
-            self._apply_cpu("boost_restored")
+            generation, current = self._cpu_generation, self._resume_work_current()
+            await self._offload_call(lambda: self._switch_boost_back_off(generation, current))
         if (
             gpu_released
             and self._gpu_window_to_keep() == window
