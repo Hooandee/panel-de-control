@@ -229,6 +229,16 @@ def test_putting_back_is_all_or_none(steam, fake_catalog, proc, modded, monkeypa
     assert _tree(modded) == original
 
 
+def test_putting_back_sees_a_newer_file_with_other_capitals(tmp_path, monkeypatch):
+    state, game = tmp_path / "state", tmp_path / "game"
+    backup = state / external_mods.COPIES / "1" / "reshade-1"
+    _write(backup / "dxgi.dll", b"MZ reshade")
+    game.mkdir()
+    monkeypatch.setattr(external_mods.os, "listdir", lambda folder: ["DXGI.DLL"])
+    assert external_mods.put_back(backup, state, game, tmp_path, ["dxgi.dll"]) == ["dxgi.dll"]
+    assert (backup / "dxgi.dll").exists() and not list(game.iterdir())
+
+
 def test_folders_that_differ_only_in_case_go_together(tmp_path, monkeypatch):
     _write(tmp_path / "OptiScaler.ini", "[FSR]\n")
     (tmp_path / "D3D12_OptiScaler").mkdir()
