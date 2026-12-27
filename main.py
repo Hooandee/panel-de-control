@@ -3922,6 +3922,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "reload_delivery": getattr(self, "_hud_last_delivery", "unknown"),
             "unobserved_reloads": int(getattr(self, "_hud_unobserved_reloads", 0)),
             "power_source": getattr(self, "_hud_power_source", None),
+            "cpu_temp_sources": self._fan_reader.cpu_temp_sources(),
             "conflict": bool(state.get("conflict") or conflict),
             "conflict_reason": conflict.get("reason"),
             "shutdown": bool(getattr(self, "_hud_shutdown", False)),

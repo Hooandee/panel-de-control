@@ -966,6 +966,12 @@ def _snap_hwmon(root: str) -> list[dict]:
                     if (label := read_str(os.path.join(chip, f"temp{n}_label")))
                     in ("edge", "junction", "mem")
                 }
+            elif entry["name"] in ("k10temp", "acpitz"):
+                entry["temperatures_mc"] = {
+                    read_str(os.path.join(chip, f"temp{n}_label")) or f"temp{n}": value
+                    for n in (1, 2, 3, 4)
+                    if (value := _read_int(os.path.join(chip, f"temp{n}_input"))) is not None
+                }
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes

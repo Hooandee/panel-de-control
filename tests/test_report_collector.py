@@ -892,6 +892,17 @@ def test_snapshot_keeps_amd_temperatures_per_card(tmp_path):
     ]
 
 
+def test_snapshot_keeps_cpu_and_acpi_temperatures(tmp_path):
+    for idx, (name, values) in enumerate((("acpitz", [49000, 71000]), ("k10temp", [49125]))):
+        chip = tmp_path / "sys/class/hwmon" / f"hwmon{idx}"
+        _mk(str(chip / "name"), f"{name}\n")
+        for n, value in enumerate(values, 1):
+            _mk(str(chip / f"temp{n}_input"), str(value))
+    _mk(str(tmp_path / "sys/class/hwmon/hwmon1/temp1_label"), "Tctl\n")
+    chips = sysfs_snapshot(root=str(tmp_path))["hwmon"]
+    assert [c["temperatures_mc"] for c in chips] == [{"temp1": 49000, "temp2": 71000}, {"Tctl": 49125}]
+
+
 def test_sysfs_snapshot_captures_deck_ppt_values_and_permissions(tmp_path):
     root = str(tmp_path)
     chip = os.path.join(root, "sys/class/hwmon/hwmon7")
