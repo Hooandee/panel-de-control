@@ -139,6 +139,8 @@ class AutoTdpController:
         self._settle_samples = 0
         self._cooldown_until = 0.0
         self._probe_retry_at = 0.0
+        self._missed_w = None
+        self._missed_until = 0.0
         self._probe_from = None
         self._probe_baseline_fps = None
         self._pending_apply_from = None
@@ -243,6 +245,9 @@ class AutoTdpController:
         self.setpoint = self._clamp(self.setpoint + 2)
         if self.setpoint == previous:
             return self._result("recovering", "at_maximum", previous)
+        if reason == "fps_below_target":
+            self._missed_w = previous
+            self._missed_until = now + self._failed_probe_retry_s
         self._pending_apply_from = previous
         return self._result("recovering", reason, previous)
 
@@ -501,6 +506,12 @@ class AutoTdpController:
         self._reset_stability()
         if self.setpoint <= self.min_w:
             return self._result("holding", "at_minimum", previous)
+        if (
+            self._missed_w is not None
+            and self.setpoint - 1 <= self._missed_w
+            and now < self._missed_until
+        ):
+            return self._result("holding", "cooldown", previous)
         self._probe_from = self.setpoint
         self._probe_baseline_fps = sum(values) / len(values)
         self.setpoint = self._clamp(self.setpoint - 1)
