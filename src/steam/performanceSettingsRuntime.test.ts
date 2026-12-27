@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ runtime: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runtime: vi.fn(), exports: [] as unknown[] }));
+vi.mock("@decky/ui", () => ({ findModuleExport: (matches: (value: unknown) => boolean) => mocks.exports.find(matches) }));
 vi.mock("./performanceRuntime", () => ({ currentSteamRuntime: mocks.runtime, resolveSteamPerformanceStore: () => null }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: () => null }));
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
@@ -41,6 +42,14 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
 afterEach(() => vi.useRealTimers());
 
 describe("performance settings capability hydration", () => {
+  it("reads what SteamOS supports in clients built without webpack", () => {
+    mocks.runtime.mockReturnValue(null);
+    const cache = new Map([["SteamOSService/State/Manager", { is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 }]]);
+    mocks.exports = [null, { GetState: () => {} }, { getQueryCache: () => {}, getQueryData: (key: string[]) => cache.get(key.join("/")) }];
+    const deps = createPerformanceSettingsDeps();
+    expect(deps.steamOs()).toMatchObject({ is_tdp_limit_available: true, tdp_limit_max: 40 });
+    expect(deps.gamescope()).toBeNull();
+  });
   it("hydrates all capability queries without mounting native controls and deduplicates reads", async () => {
     const { deps, client, gamescopeRead, managerRead, displayRead } = fixture();
     expect(deps.gamescope()).toBeNull(); expect(deps.steamOs()).toBeNull(); expect(deps.display()).toBeNull();

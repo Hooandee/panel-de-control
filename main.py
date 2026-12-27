@@ -223,6 +223,7 @@ _ECO_INPUT_REPORT_S = 1.0
 _ECO_RESCAN_S = 5.0
 _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
+_TDP_CHOICE_EVENT = "pdc_tdp_choice"
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
@@ -7727,6 +7728,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._offer_pdc_refresh()
                 await self._measured_power_tick()
                 await self._auto_tick()
+                await self._announce_tdp_choice()
                 self._auto_last_tick_at = _monotonic()
                 self._auto_last_error = None
             except asyncio.CancelledError:
@@ -9490,9 +9492,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             on_ac,
             auto_watts=auto_watts,
         )
-        return await self._offload_call(
+        result = await self._offload_call(
             lambda: self._execute_tdp_command(command)
         )
+        if auto_guard is None:
+            await self._announce_tdp_choice()
+        return result
 
     def _schedule_tdp_apply(self, reason, on_ac=None):
         if self._tdp_shutdown:
@@ -16371,6 +16376,70 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_profiles.set_pl1(resolved, clamped, appid=appid)
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
+
+    def _steam_tdp_sync_state(self) -> dict:
+        """What Steam's own TDP slider should show. `watts` is None while Panel picks the
+        power by itself: the slider is left alone but still counts as a user choice."""
+        appid = self._current_appid
+        active = (
+            bool(getattr(self._tdp_backend, "supported", False))
+            and getattr(self._tdp_backend, "unit", "W") == "W"
+            and self._tdp_control_on()
+            and self._tdp_write_authorized()
+            and not self._tdp_yielded
+            and not self._tdp_profiles.mirrors_machine(appid)
+        )
+        state = {"active": active, "appid": appid, "watts": None, "max": None}
+        if not active:
+            return state
+        levels, maximum, _ac = self._effective_levels(appid)
+        automatic = (
+            self._settings.get("eco_enabled")
+            or self._firmware_mode() != _CUSTOM_MODE
+            or (self._auto_tdp_supported() and self._tdp_profiles.auto_tdp(appid))
+        )
+        state.update(watts=None if automatic else int(levels["pl1"]), max=int(maximum))
+        return state
+
+    async def get_steam_tdp_sync(self) -> dict:
+        self._init()
+        return await asyncio.to_thread(self._steam_tdp_sync_state)
+
+    async def adopt_steam_tdp(self, watts, context_appid=None) -> dict:
+        """The user moved Steam's TDP slider: that is now Panel's setpoint. None = no limit."""
+        self._init()
+        state = await asyncio.to_thread(self._steam_tdp_sync_state)
+        appid = self._current_appid
+        if not state["active"]:
+            return {"ok": False, "detail": "inactive"}
+        if context_appid != appid:
+            return {"ok": False, "detail": "stale-context"}
+        watts = state["max"] if watts is None else int(watts)
+        scope = "global" if self._tdp_profiles.is_following_global(appid) else "game"
+        target = None if scope == "global" else appid
+        if self._tdp_profiles.auto_tdp(appid):
+            self._tdp_profiles.set_auto_tdp(scope, False, appid=target)
+            self._reset_auto_session("disabled")
+        return await self.set_tdp_watts(watts, scope, target)
+
+    async def restore_tdp_after_steam_sync(self) -> dict:
+        """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
+        back at once instead of counting it as another manager fighting us."""
+        self._init()
+        if not (await asyncio.to_thread(self._steam_tdp_sync_state))["active"]:
+            return {"ok": False, "detail": "inactive"}
+        self._tdp_reconcile_memory = replace(self._tdp_reconcile_memory, drift_times=())
+        return self._apply_result(await self._apply_tdp_now("steam-sync"))
+
+    async def _announce_tdp_choice(self) -> None:
+        state = await asyncio.to_thread(self._steam_tdp_sync_state)
+        if state == getattr(self, "_steam_tdp_announced", None):
+            return
+        self._steam_tdp_announced = state
+        try:
+            await _emit_to_frontend(_TDP_CHOICE_EVENT)
+        except Exception:  # noqa: BLE001
+            self._steam_tdp_announced = None
 
     async def set_gpu_level(
         self, level, scope: str, appid=None,

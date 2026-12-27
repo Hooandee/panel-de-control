@@ -3,11 +3,14 @@ import { getLsfgStatus, getMakoRuntime, getUpscalerLive, type LsfgProfile } from
 import { makoName as labelMako } from "./makoName";
 
 type Live = Awaited<ReturnType<typeof getUpscalerLive>>;
-export function useOverlayLive(appid: string | null, optiscaler: boolean) {
+/** `reading` false keeps the last values and asks nothing: these reads reach the game's logs while it plays. */
+export function useOverlayLive(appid: string | null, optiscaler: boolean, reading = true) {
   const [state, setState] = useState<{ live: Live | null; lossless: LsfgProfile | null }>({ live: null, lossless: null });
   useEffect(() => {
     setState({ live: null, lossless: null });
-    if (!appid) return;
+  }, [appid, optiscaler]);
+  useEffect(() => {
+    if (!appid || !reading) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
@@ -27,7 +30,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     };
     void read();
     return () => { alive = false; clearTimeout(timer); clearTimeout(expiry); };
-  }, [appid, optiscaler]);
+  }, [appid, optiscaler, reading]);
   const [makoSpatial, setMakoSpatial] = useState<NonNullable<Awaited<ReturnType<typeof getMakoRuntime>>["spatial_resolution"]> | null>(null);
   // "adaptive": generating towards a target FPS. Mako doesn't publish the multiplier it picks, only the saved one.
   const [makoMultiplier, setMakoMultiplier] = useState<number | "adaptive" | null>(null);
@@ -40,7 +43,9 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     setMakoMultiplier(null);
     setMakoSpatial(null);
     setMakoFgName(null);
-    if (!appid) return;
+  }, [appid]);
+  useEffect(() => {
+    if (!appid || !reading) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
@@ -81,6 +86,6 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
     };
     void read();
     return () => { alive = false; clearTimeout(timer); clearTimeout(expiry); };
-  }, [appid]);
+  }, [appid, reading]);
   return { ...state, makoResolutionWarning, makoMultiplier, makoSpatial, makoName, ...(makoFgName ? { makoFgName } : {}) };
 }

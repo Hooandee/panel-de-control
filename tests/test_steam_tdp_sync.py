@@ -1,0 +1,110 @@
+"""Panel and Steam's own TDP slider share one value: the last one the user picked."""
+import asyncio
+
+import pytest
+
+from tdp.types import TdpLimits
+from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
+
+
+class GoS(ReadableBackend):
+    """Rails of an 83N6: SteamOS writes one flat value, Panel keeps a boost margin."""
+
+    def get_limits(self):
+        return TdpLimits(min_w=5, default_w=15, max_w=33, max_ac_w=40)
+
+    def level_limits(self):
+        return {rail: {"min": 5, "max": 40} for rail in ("pl1", "pl2", "pl3")}
+
+    def set_levels(self, pl1, pl2, pl3, ac):
+        self.rails.update(pl1=pl1, pl2=pl2, pl3=pl3)
+        return super().set_levels(pl1, pl2, pl3, ac)
+
+
+def run(value):
+    return asyncio.run(value)
+
+
+@pytest.fixture
+def plugin(make_plugin):  # noqa: F811
+    built, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    run(built.set_tdp_watts(17, "global"))
+    built.backend_double = backend
+    return built
+
+
+def test_steams_slider_becomes_panels_value_and_survives_the_guard(plugin, monkeypatch):
+    plugin.backend_double.rails.update(pl1=12, pl2=12, pl3=12)
+    assert run(plugin.adopt_steam_tdp(12))["ok"]
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 12
+    for now in (1000.0, 1002.0, 1010.0):
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+    assert plugin.backend_double.rails["pl1"] == 12
+    run(plugin.set_tdp_watts(20, "global"))
+    assert run(plugin.get_steam_tdp_sync())["watts"] == 20
+
+
+def test_turning_steams_limit_off_means_panels_maximum(plugin):
+    assert run(plugin.adopt_steam_tdp(None))["ok"]
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 33
+
+
+def test_a_value_above_the_battery_ceiling_is_clamped_and_reported_back(plugin):
+    run(plugin.adopt_steam_tdp(40))
+    assert run(plugin.get_steam_tdp_sync())["watts"] == 33
+
+
+def test_steam_changes_the_game_profile_in_use_and_not_the_global_one(plugin):
+    run(plugin.create_game_profile("42"))
+    run(plugin.adopt_steam_tdp(12, "42"))
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 12
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 17
+
+
+def test_an_edit_made_in_a_game_already_closed_is_dropped(plugin):
+    assert run(plugin.adopt_steam_tdp(12, "42"))["detail"] == "stale-context"
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 17
+
+
+def test_choosing_watts_in_steam_ends_auto_tdp(plugin, monkeypatch):
+    monkeypatch.setattr(plugin, "_auto_tdp_supported", lambda: True)
+    plugin._tdp_profiles.set_auto_tdp("global", True)
+    state = run(plugin.get_steam_tdp_sync())
+    assert state["active"] and state["watts"] is None
+    run(plugin.adopt_steam_tdp(12))
+    assert not plugin._tdp_profiles.auto_tdp(None)
+    assert run(plugin.get_steam_tdp_sync())["watts"] == 12
+
+
+def test_nothing_is_shared_while_panel_is_not_in_charge(plugin, make_plugin):  # noqa: F811
+    run(plugin.set_tdp_control_enabled(False))
+    writes = list(plugin.backend_double.writes)
+    assert run(plugin.adopt_steam_tdp(12))["detail"] == "inactive"
+    assert not run(plugin.restore_tdp_after_steam_sync())["ok"]
+    assert plugin.backend_double.writes == writes
+
+
+def test_steam_keeps_its_value_until_one_is_chosen_in_panel(plugin, monkeypatch):
+    monkeypatch.setattr(plugin._tdp_profiles, "mirrors_machine", lambda appid: True)
+    assert not run(plugin.get_steam_tdp_sync())["active"]
+
+
+def test_showing_the_value_in_steam_puts_panels_rails_back_without_a_conflict(plugin):
+    plugin.backend_double.rails.update(pl1=17, pl2=17, pl3=17)
+    before = plugin.backend_double.writes[-1]
+    assert run(plugin.restore_tdp_after_steam_sync())["ok"]
+    assert plugin.backend_double.writes[-1] == before
+    assert plugin._tdp_reconcile_memory.drift_times == ()
+
+
+def test_the_interface_hears_only_about_real_changes(plugin, monkeypatch):
+    heard = []
+
+    async def emit(event, *_args):
+        heard.append(event)
+    monkeypatch.setattr("main._emit_to_frontend", emit)
+    run(plugin.set_tdp_watts(20, "global"))
+    run(plugin.set_tdp_watts(20, "global"))
+    run(plugin.set_tdp_watts(21, "global"))
+    assert heard == ["pdc_tdp_choice"] * 2

@@ -67,6 +67,7 @@ import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents
 import { startProductAnalytics, trackProductEvent } from "./system/productAnalytics";
 import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
+import { startSteamTdpSync } from "./steam/tdpSync";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
@@ -305,6 +306,7 @@ export default definePlugin(() => {
   setWindowsProbe(windowsState);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
+  const stopSteamTdpSync = startSteamTdpSync();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
   const stopQamDocumentActivity = startQamDocumentActivity();
   const stopEcoAmbient = startEcoAmbient();
@@ -443,6 +445,7 @@ export default definePlugin(() => {
       stopSteamOverlayActivity();
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
+      stopSteamTdpSync();
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();

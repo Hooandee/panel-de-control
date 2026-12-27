@@ -1,3 +1,4 @@
+import { findModuleExport } from "@decky/ui";
 import { currentSteamRuntime, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { readRunningGame } from "../tdp/runningGame";
 import type { PerformanceSettingsDeps } from "./performanceSettings";
@@ -104,9 +105,18 @@ function hydrate(client: QueryClientView, key: string[]): void {
     .finally(() => { state.pending.delete(id); });
 }
 
+let viteClient: QueryClientView | null = null;
+/** Current Steam clients have no webpack table, but Decky still lists their loaded modules. */
+function loadedQueryClient(): QueryClientView | null {
+  viteClient ??= (findModuleExport((value) => (
+    !!value && typeof value === "object" && typeof value.getQueryData === "function" && typeof value.getQueryCache === "function"
+  )) as QueryClientView | undefined) ?? null;
+  return viteClient;
+}
+
 function queryClient(): QueryClientView | null {
   const runtime = currentSteamRuntime();
-  if (!runtime?.m) return null;
+  if (!runtime?.m) return loadedQueryClient();
   if (cachedClient?.runtime === runtime) return cachedClient.client;
   const candidates = new Set<QueryClientView>();
   for (const value of exportsMatching(["ReactQueryDevtools", "offlineFirst"])) {

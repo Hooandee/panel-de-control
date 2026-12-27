@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), game: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
+  listeners: new Map<string, () => void>(),
+}));
+vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, getGamePowerOwner: mocks.owner }));
+vi.mock("@decky/api", () => ({
+  addEventListener: (name: string, listener: () => void) => mocks.listeners.set(name, listener),
+  removeEventListener: (name: string) => mocks.listeners.delete(name),
+}));
+vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
+vi.mock("./performanceSettings", () => ({ readPerformanceSettings: vi.fn(), writePerformanceSetting: vi.fn() }));
+vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: vi.fn(), resolveSteamPerformanceStore: vi.fn() }));
+vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }) }));
+import { editedSetting, startSteamTdpSync } from "./tdpSync";
+
+const VALUE = "steamos_tdp_limit";
+const ENABLED = "steamos_tdp_limit_enabled";
+/** As sent by Steam's interface on an 83N6. */
+const edits: Record<string, (value: number | boolean) => string> = {
+  [VALUE]: (value) => btoa(String.fromCharCode(0x90, 0xdf, 0x0a, value as number)),
+  [ENABLED]: (value) => btoa(String.fromCharCode(0x88, 0xdf, 0x0a, value ? 1 : 0)),
+};
+
+let steam: Record<string, number | boolean>;
+let panel: { active: boolean; appid: string | null; watts: number | null; max: number };
+let changed: () => void;
+let rails: number;
+let stop: () => void;
+const client = { SetSetting: vi.fn() };
+const original = client.SetSetting;
+
+/** What Steam's interface does when the user moves the slider or the switch. */
+function set(name: string, value: number | boolean) {
+  client.SetSetting(edits[name](value));
+  steam[name] = value;
+  rails = steam[ENABLED] ? steam[VALUE] as number : 40;
+  changed();
+}
+const settle = () => vi.advanceTimersByTimeAsync(4000);
+
+beforeEach(async () => {
+  vi.useFakeTimers(); vi.clearAllMocks();
+  steam = { [VALUE]: 40, [ENABLED]: false };
+  panel = { active: true, appid: null, watts: 17, max: 33 };
+  rails = 17;
+  client.SetSetting = original;
+  mocks.game.mockReturnValue(null);
+  mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
+  mocks.sync.mockImplementation(async () => ({ ...panel }));
+  mocks.adopt.mockImplementation(async (watts: number | null) => {
+    if (!panel.active) return { ok: false };
+    panel.watts = Math.min(panel.max, watts ?? panel.max);
+    rails = panel.watts;
+    mocks.listeners.get("pdc_tdp_choice")?.();
+    return { ok: true };
+  });
+  mocks.restore.mockImplementation(async () => { rails = panel.watts!; return { ok: true }; });
+  vi.stubGlobal("SteamClient", { Settings: client, System: { RegisterForSettingsChanges: (listener: () => void) => { changed = listener; return { unregister: () => {} }; } } });
+  vi.stubGlobal("window", { settingsStore: { GetClientSetting: (name: string) => [steam[name], (value: number | boolean) => set(name, value)] } });
+  stop = startSteamTdpSync();
+});
+afterEach(() => { stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("Steam's TDP slider and Panel's", () => {
+  it("shows Panel's value in Steam and keeps Panel's rails", async () => {
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+    expect(rails).toBe(17);
+    expect(mocks.adopt).not.toHaveBeenCalled();
+  });
+
+  it("follows whoever was moved last: 12 in Steam, then 20 in Panel", async () => {
+    await settle();
+    set(VALUE, 12); await settle();
+    expect(panel.watts).toBe(12);
+    panel.watts = 20; mocks.listeners.get("pdc_tdp_choice")!(); await settle();
+    expect(steam[VALUE]).toBe(20);
+    expect(panel.watts).toBe(20);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null);
+  });
+
+  it("adopts the end of a drag once", async () => {
+    await settle();
+    for (const watts of [16, 14, 13, 12]) { set(VALUE, watts); await vi.advanceTimersByTimeAsync(200); }
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null);
+  });
+
+  it("does not take the settings Steam loads for a game as a choice", async () => {
+    await settle();
+    steam[VALUE] = 9; rails = 9; changed(); await settle();
+    expect(mocks.adopt).not.toHaveBeenCalled();
+    expect(steam[VALUE]).toBe(17);
+    expect(rails).toBe(17);
+  });
+
+  it("reads Steam's limit switched off as no limit", async () => {
+    await settle();
+    set(ENABLED, false); await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null);
+    expect(steam[ENABLED]).toBe(false);
+    expect(panel.watts).toBe(33);
+  });
+
+  it("returns the slider to what this machine allows", async () => {
+    await settle();
+    set(VALUE, 40); await settle();
+    expect(steam[VALUE]).toBe(33);
+  });
+
+  it.each([
+    ["another manager is in charge", { active: false }],
+    ["Panel picks the power itself", { watts: null }],
+  ])("leaves the slider alone while %s", async (_name, state) => {
+    Object.assign(panel, state);
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it("does nothing where Steam has no slider", async () => {
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: false });
+    set(VALUE, 12); await settle();
+    expect(mocks.adopt).not.toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("stops insisting when Steam keeps refusing the value", async () => {
+    vi.stubGlobal("window", { settingsStore: { GetClientSetting: (name: string) => [name === ENABLED ? true : 9, () => changed()] } });
+    for (let i = 0; i < 10; i += 1) { mocks.listeners.get("pdc_tdp_choice")!(); await settle(); }
+    expect(mocks.restore).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks Panel nothing when other Steam settings change", async () => {
+    await settle();
+    mocks.sync.mockClear();
+    for (let i = 0; i < 5; i += 1) { changed(); await settle(); }
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("puts Steam's client back unless another plugin wrapped it later", () => {
+    stop();
+    expect(client.SetSetting).toBe(original);
+  });
+
+  it.each([["kN8KFQ==", 22002], ["iN8KAA==", 22001], ["", null], ["%%", null], [42, null]])("decodes %s", (payload, field) => {
+    expect(editedSetting(payload)).toBe(field);
+  });
+});
