@@ -310,9 +310,10 @@ export function startSteamTdpSync(): () => void {
       if (interrupted({ enabled, value })) return;
       await prepareSteamTdpRelease(max, value);
       if (interrupted({ enabled, value })) return;
-      await asPanelWrite(() => setValue(before.value));
-      if (interrupted({ enabled, value: before.value })) return;
+      // The switch goes first: SteamOS applies a value set while it is on, and may then refuse to lift it.
       await asPanelWrite(() => setEnabled(before.enabled));
+      if (interrupted({ enabled: before.enabled, value })) return;
+      await asPanelWrite(() => setValue(before.value));
       dropLoan(owner);
       seen = { enabled: before.enabled, value: before.value, owner: shownOwner };
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
@@ -402,7 +403,7 @@ export function startSteamTdpSync(): () => void {
     const last = settingsOwner() ?? GLOBAL;
     const before = slider && (owedLoan(last, slider) ?? (managed && slider.enabled ? slider : null));
     if (slider) dropLoan(last);
-    if (before) void asPanelWrite(() => { slider.setValue(before.value); slider.setEnabled(before.enabled); });
+    if (before) void asPanelWrite(() => { slider.setEnabled(before.enabled); slider.setValue(before.value); });
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;
   };

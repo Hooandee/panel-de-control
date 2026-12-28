@@ -839,6 +839,39 @@ describe("Steam's TDP slider and Panel's", () => {
   });
 });
 
+describe("a SteamOS that refuses to lift its limit", () => {
+  const refuseToLift = () => {
+    // RC72LA on battery: "Invalid limit" when it goes off, so the last value set while it was on stays.
+    const store = (window as unknown as { settingsStore: { GetClientSetting: unknown } }).settingsStore;
+    store.GetClientSetting = (name: string) => [steam[name], (value: number | boolean) => {
+      steam[name] = value;
+      if (steam[ENABLED]) rails = steam[VALUE] as number;
+      changed();
+    }];
+  };
+
+  it("keeps the power Panel gave back when the limit was off", async () => {
+    steam = { [VALUE]: 20, [ENABLED]: false };
+    await settle();
+    refuseToLift();
+    mocks.restore.mockResolvedValue({ ok: false, detail: "inactive" });
+    panel = { ...panel, active: false, release: true }; rails = 15;
+    mocks.listeners.get("pdc_tdp_choice")!(); await settle();
+    expect(steam).toEqual({ [VALUE]: 20, [ENABLED]: false });
+    expect(rails).toBe(15);
+  });
+
+  it("keeps the power in the chip when Panel is unloaded", async () => {
+    steam = { [VALUE]: 20, [ENABLED]: false };
+    await settle();
+    refuseToLift();
+    rails = 15;
+    stop(); await settle();
+    expect(steam).toEqual({ [VALUE]: 20, [ENABLED]: false });
+    expect(rails).toBe(15);
+  });
+});
+
 describe("an edit in Steam while something else changes", () => {
   const inGame = () => {
     mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
