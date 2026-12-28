@@ -546,21 +546,48 @@ def test_a_refused_correction_also_brings_back_the_firmware_mode(make_plugin, mo
     assert (backend.profile, backend.rails) == ("balanced", {"pl1": 17, "pl2": 17, "pl3": 20})
 
 
+@pytest.mark.parametrize("on_battery", ("nothing", "control off", "steam's limit off"))
 @pytest.mark.parametrize("mirrored", (True, False))
-def test_a_refused_correction_waits_for_the_charger_it_belongs_to(make_plugin, monkeypatch, mirrored):
+def test_a_refused_correction_waits_for_the_charger_it_belongs_to(make_plugin, monkeypatch, mirrored, on_battery):
     monkeypatch.setattr(Refusing, "power_per_source", True, raising=False)
     plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored, on_ac=True)
+    own = {"pl1": 13, "pl2": 13, "pl3": 15}
     monkeypatch.setattr("main.read_on_ac", lambda root="/": False)
-    backend.rails.update(pl1=13, pl2=13, pl3=15)
+    backend.rails.update(own)
     wait()
-    assert backend.rails == {"pl1": 13, "pl2": 13, "pl3": 15}
+    if on_battery == "control off":
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    elif on_battery == "steam's limit off" and mirrored:
+        asyncio.run(plugin.prepare_steam_tdp_release())
+        backend.rails.update(pl1=40, pl2=40, pl3=40)
+        asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))
+    wait()
+    assert backend.rails == own
     monkeypatch.setattr("main.read_on_ac", lambda root="/": True)
     backend.rails.update(pl1=40, pl2=40, pl3=40)
     wait()
     assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
 
 
-def test_a_debt_from_a_game_survives_the_control_going_off_and_on(make_plugin, monkeypatch):
+def test_watts_picked_in_steam_right_after_a_return_are_what_a_game_leaves_behind(make_plugin):
+    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    plugin._seed_tdp_from_hardware()
+    asyncio.run(plugin.set_tdp_watts(25, "game", "42"))
+    plugin._set_current_appid(None)
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    asyncio.run(plugin.adopt_steam_tdp(12, None, False))
+    plugin._set_current_appid("42")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    plugin._steam_release_until = 0.0
+    plugin._set_current_appid(None)
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
+
+
+@pytest.mark.parametrize("corrected", (True, False))
+def test_a_debt_from_a_game_survives_the_control_going_off_and_on(make_plugin, monkeypatch, corrected):
     clock = [5000.0]
     monkeypatch.setattr("time.monotonic", lambda: clock[0])
     plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=NamedModes)
@@ -579,7 +606,8 @@ def test_a_debt_from_a_game_survives_the_control_going_off_and_on(make_plugin, m
     backend.rails.update(pl1=40, pl2=40, pl3=40)
     plugin._tdp_guard_tick(clock[0])
     clock[0] += 1
-    asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))
+    if corrected:
+        asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))
     backend.refuse = False
     for _ in range(60):
         clock[0] += 2
