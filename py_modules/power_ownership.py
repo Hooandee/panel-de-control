@@ -123,6 +123,10 @@ class PowerOwnershipStore:
                 "steam_settings": dict(self._steam_settings.get(self._context_appid, {})),
             }
 
+    def explicit_owner(self, appid):
+        with self._lock:
+            return self._owners.get(_appid(appid))
+
     def set_context(self, appid):
         appid = _appid(appid)
         with self._lock:

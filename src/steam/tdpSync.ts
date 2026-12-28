@@ -197,6 +197,7 @@ export function startSteamTdpSync(): () => void {
     const owner = shownOwner ?? GLOBAL;
     if (shownOwner) settleUnknownLoan(owner, slider);
     const edited = edit;
+    let kept = false;
     edit = null;
     // Once another profile is on screen, the value read is no longer the one the user moved.
     const onScreen = edited && (edited.owner === shownOwner || (edited.appid === runningAppid() && (edited.owner ?? GLOBAL) === owner));
@@ -238,7 +239,8 @@ export function startSteamTdpSync(): () => void {
       }
       recordSteamPerformanceDiagnostic("control", { status: result.ok ? "tdp_adopted_from_steam" : "tdp_edit_ignored" });
       // With a scope the choice is kept, even when the chip could not take it yet.
-      if (result.scope) notifySteamTdpAdopted();
+      kept = Boolean(result.scope);
+      if (kept) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
       if (result.scope && !onScreen) {
         takeLoan(edited.owner ?? UNKNOWN, moved);
@@ -254,6 +256,7 @@ export function startSteamTdpSync(): () => void {
     }
 
     const panel = await getSteamTdpSync();
+    if (kept && !onScreen && edited?.owner && edited.owner === panel.appid) inSteams = { appid: edited.owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edit && (panel.appid !== runningAppid() || (panel.steams_profile && gameOnGlobal() === panel.appid))) {
       // Panel had not heard yet about the game that opened or closed.
       choice = true;
@@ -261,17 +264,23 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     retryDelay = RETRY_MS;
-    if (owner === panel.appid || (edited && !onScreen && edited.owner === panel.appid)) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
+    if (owner === panel.appid) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edit && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
       settleUnknownLoan(owner, seen);
       const before = takeLoan(owner, seen) ?? (managed && enabled ? seen : null);
       managed = false;
       if (!before) return;
+      // Steam shows another profile's slider now: this one is put back when it returns.
+      const interrupted = (shown: Slider) => {
+        if (alive && !edit && settingsOwner() === shownOwner) return false;
+        saveLoan(owner, before, shown);
+        return true;
+      };
       await prepareSteamTdpRelease();
-      if (!alive || edit || settingsOwner() !== shownOwner) return;
+      if (interrupted({ enabled, value })) return;
       await asPanelWrite(() => setValue(before.value));
-      if (!alive || edit || settingsOwner() !== shownOwner) return;
+      if (interrupted({ enabled, value: before.value })) return;
       await asPanelWrite(() => setEnabled(before.enabled));
       seen = { enabled: before.enabled, value: before.value, owner: shownOwner };
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });

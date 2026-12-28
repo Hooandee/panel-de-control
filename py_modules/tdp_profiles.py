@@ -21,8 +21,8 @@ _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
 AUTO_RANGE_UNSET = object()
-# Far above any handheld's boost: only a damaged record holds more.
-_MAX_RAIL_W = 250
+# Some desktop firmware publishes 4096 W for "unlimited": only a damaged record holds more.
+_MAX_RAIL_W = 5000
 
 
 def _derive(pl1):
@@ -50,6 +50,10 @@ def _auto_target_fps(value):
 def _auto_initial_tdp(value, fallback):
     parsed = _int0(value)
     return parsed if parsed > 0 else int(fallback)
+
+
+def _holds_watts(profile):
+    return isinstance(profile, dict) and _int0(profile.get("pl1", profile.get("watts"))) > 0
 
 
 def _valid_rails(rails):
@@ -131,8 +135,9 @@ class ProfileStore(ScopedProfileStore):
         """The model's default is not what the user chose: start over as if nothing had been."""
         try:
             with open(path) as f:
-                if isinstance(json.load(f), dict):
-                    return False
+                raw = json.load(f)
+            if isinstance(raw, dict) and (raw.get("seed_pending") is True or _holds_watts(raw.get("global"))):
+                return False
         except OSError:
             return False
         except ValueError:
@@ -322,12 +327,13 @@ class ProfileStore(ScopedProfileStore):
     def _profile_dict(self, pl1, mode=_DEFAULT_MODE, off2=0, off3=0):
         # off2/off3 coerced None-safe: _clean is the shape-validator and must never
         # raise on a malformed/partial persisted profile (a raise here bricks the panel).
-        pl1 = int(pl1)
+        pl1 = _int0(pl1)
+        pl1 = pl1 if pl1 > 0 else self._default
         return {
             "pl1": pl1,
             "mode": _norm_mode(mode),
-            "off2": max(0, int(off2 or 0)),
-            "off3": max(0, int(off3 or 0)),
+            "off2": max(0, _int0(off2)),
+            "off3": max(0, _int0(off3)),
             "auto_target_fps": _DEFAULT_AUTO_TARGET_FPS,
             "auto_initial_tdp": pl1,
             "auto_min_tdp": None,
@@ -369,23 +375,23 @@ class ProfileStore(ScopedProfileStore):
             return self._profile_dict(raw.get("pl1", self._default), raw.get("mode"),
                                       raw.get("off2", 0), raw.get("off3", 0))
         if "off2" in raw or "off3" in raw:  # previous shape (None=old auto default)
-            pl1 = int(raw.get("pl1", self._default))
+            pl1 = _int0(raw.get("pl1", self._default))
             o2, o3 = raw.get("off2"), raw.get("off3")
             if o2 is None or o3 is None:
                 # Old auto (silent default derived boost) → migrate to flat.
                 return self._profile_dict(pl1, "estable")
             return self._profile_dict(pl1, "custom", o2, o3)
         if "pl1" in raw and "pl2" in raw:  # old absolute shape
-            pl1 = int(raw["pl1"])
-            o2 = max(0, int(raw.get("pl2", pl1)) - pl1)
-            o3 = max(0, int(raw.get("pl3", pl1)) - int(raw.get("pl2", pl1)))
+            pl1 = _int0(raw["pl1"])
+            o2 = max(0, _int0(raw.get("pl2", pl1)) - pl1)
+            o3 = max(0, _int0(raw.get("pl3", pl1)) - _int0(raw.get("pl2", pl1)))
             if o2 == 0 and o3 == 0:
                 return self._profile_dict(pl1, "estable")  # truly flat → estable
             return self._profile_dict(pl1, "custom", o2, o3)
         if "pl1" in raw:
-            return self._profile_dict(int(raw["pl1"]))
+            return self._profile_dict(_int0(raw["pl1"]))
         if "watts" in raw:  # oldest shape → flat
-            return self._profile_dict(int(raw["watts"]))
+            return self._profile_dict(_int0(raw["watts"]))
         return self._profile_dict(self._default)
 
     def sanitize(self, min_w, max_w):

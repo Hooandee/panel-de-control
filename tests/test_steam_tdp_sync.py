@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from tdp.types import TdpLimits
+from tdp.types import TdpLimits, TdpResult
 from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
 
 
@@ -426,3 +426,89 @@ def test_a_games_steam_profile_is_saved_with_its_power_in_one_go(plugin, monkeyp
     ) or save(path, data))
     run(plugin.adopt_steam_tdp(9, "42", True))
     assert saved and all(following == not_steams for following, not_steams in saved)
+
+
+class Refusing(GoS):
+    refuse = False
+
+    def set_levels(self, pl1, pl2, pl3, on_ac):
+        return TdpResult(pl1, None, False, "refused") if self.refuse else super().set_levels(pl1, pl2, pl3, on_ac)
+
+
+def _lifted_and_refused(make_plugin, monkeypatch, *, mirrored):
+    clock = [5000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=Refusing)
+    plugin._seed_tdp_from_hardware()
+    if mirrored:
+        plugin._set_current_appid("42")
+        asyncio.run(plugin.set_tdp_watts(25, "game", "42"))
+        plugin._set_current_appid(None)
+        asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    else:
+        asyncio.run(plugin.set_tdp_watts(25, "global"))
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    backend.refuse = True
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    for _ in range(2):
+        assert not asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
+        clock[0] += 2.5
+    backend.refuse = False
+
+    def wait():
+        for _ in range(60):
+            clock[0] += 2
+            plugin._tdp_guard_tick(clock[0])
+
+    return plugin, backend, wait
+
+
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_a_correction_the_firmware_refuses_is_tried_again(make_plugin, monkeypatch, mirrored):
+    plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored)
+    wait()
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    wait()
+    assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
+
+
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_a_power_chosen_after_a_refused_correction_stays(make_plugin, monkeypatch, mirrored):
+    plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored)
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    wait()
+    assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
+
+
+def test_choosing_for_one_profile_does_not_discard_an_edit_made_in_another(make_plugin):
+    plugin, _ = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(17, "global"))
+    plugin._tdp_chosen_at = {}
+    asyncio.run(plugin.set_tdp_watts(20, "game", "42"))
+    assert asyncio.run(plugin.adopt_steam_tdp(12, None, False, 0.6, True))["scope"] == "global"
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 12
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 20
+    for later in (lambda: plugin.set_tdp_watts(15, "global"), lambda: plugin.set_eco(False, 0)):
+        plugin._tdp_chosen_at = {}
+        asyncio.run(later())
+        assert asyncio.run(plugin.adopt_steam_tdp(9, None, False, 0.6, True))["detail"] == "superseded"
+
+
+def test_an_edit_left_behind_in_a_game_given_to_steam_never_reaches_its_profile(make_plugin):
+    plugin, _ = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(17, "global"))
+    asyncio.run(plugin.set_tdp_watts(20, "game", "42"))
+    plugin._tdp_chosen_at = {}
+    owners = plugin._power_ownership
+    plugin._game_power_ownership_supported = lambda: True
+    owners.observe("42", "inactive")
+    owners.set_owner("42", "steam", owners.state()["revision"])
+    plugin._set_current_appid(None)
+    owners.observe(None, "inactive")
+    assert asyncio.run(plugin.adopt_steam_tdp(9, "42", False, 0.0, True))["scope"] == "global"
+    assert asyncio.run(plugin.adopt_steam_tdp(6, "42", True, 0.0, True))["detail"] == "inactive"
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 9
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 20

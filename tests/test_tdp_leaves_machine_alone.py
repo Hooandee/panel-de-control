@@ -6,6 +6,7 @@ import types
 
 import pytest
 
+from tdp_profiles import ProfileStore
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import ReconcileMemory
@@ -1211,6 +1212,12 @@ def test_handheld_daemon_started_after_panel_is_not_fought(make_plugin, monkeypa
     ('{"global":', None),
     ('[]', None),
     ('{"seed_pending": true, "power_known": true, "power_read": [9000, 9000, 9000]}', None),
+    ("{}", None),
+    ('{"global": null, "games": {}}', None),
+    ('{"global": {"pl1": "x", "mode": "estable"}}', None),
+    ('{"global": {"pl1": -5, "mode": "estable"}}', None),
+    ('{"global": {"pl1": 11, "mode": "estable", "off2": "x"}}', 11),
+    ('{"global": {"pl1": 11}, "games": {"42": {"pl1": null, "mode": "auto"}}}', 11),
     ('{"global": {"pl1": 11}, "power_found": {"rails": [14]}}', 11),
     ('{"global": {"pl1": 11}, "power_found": {"rails": [9000, 9000, 9000]}}', 11),
 ])
@@ -1222,3 +1229,60 @@ def test_a_damaged_profile_file_never_decides_the_power(make_plugin, tmp_path, c
     assert backend.rails == (_flat(watts) if watts else _thirty())
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.rails == _thirty()
+
+
+def test_a_desktop_power_above_any_handhelds_survives_a_restart(tmp_path):
+    path = str(tmp_path / "tdp_profiles.json")
+    store = ProfileStore(path, 65)
+    store.mirror_machine_power(125, 253, 4096)
+    store.set_pl1("global", 65)
+    assert ProfileStore(path, 65).found_power() == (125, 253, 4096)
+
+
+def test_a_limit_left_out_of_one_reading_is_not_made_up(make_plugin):
+    class Partial(Asus):
+        hidden = False
+
+        def observe(self):
+            observation = super().observe()
+            if self.hidden:
+                rails = observation.surfaces[self.name]
+                observation.surfaces[self.name] = {"pl1": rails["pl1"]}
+            return observation
+
+        def level_limits(self):
+            return {}
+
+    plugin, backend = make_plugin({"pl1": 15, "pl2": 25, "pl3": 30}, backend_cls=Partial)
+    plugin._seed_tdp_from_hardware()
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    backend.hidden = True
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    backend.hidden = False
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert backend.rails["pl1"] == 10
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == {"pl1": 15, "pl2": 25, "pl3": 30}
+
+
+@pytest.mark.parametrize("chosen", (True, False))
+def test_a_late_handheld_daemon_gives_way_only_if_the_user_chose_panel(make_plugin, monkeypatch, chosen):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin)
+    plugin._settings["hhd_tdp_takeover"] = chosen
+    plugin._hhd_tdp_client = types.SimpleNamespace(current_tdp_enable=lambda: True)
+    taken = []
+
+    async def take():
+        taken.append(True)
+        return {"ok": True}
+
+    plugin.take_tdp_control = take
+    monkeypatch.setattr(plugin, "_tdp_guard_tick", lambda *_: setattr(plugin, "_tdp_yielded", True))
+    plugin._hhd_tdp_managed = True
+    asyncio.run(plugin._guard_tdp())
+    asyncio.run(plugin._guard_tdp())
+    assert taken == ([True] if chosen else [])

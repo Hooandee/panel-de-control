@@ -493,10 +493,9 @@ def test_sanitize_is_noop_and_no_write_when_all_valid(tmp_path):
 
 
 def test_sanitize_raises_below_minimum(tmp_path):
-    # Corrupt low values (0) are floored to the device minimum too.
     path = str(tmp_path / "tdp_profiles.json")
     with open(path, "w") as f:
-        json.dump({"global": {"pl1": 0, "mode": "estable", "off2": 0, "off3": 0},
+        json.dump({"global": {"pl1": 3, "mode": "estable", "off2": 0, "off3": 0},
                    "games": {}}, f)
     s = ProfileStore(path, default_watts=15)
     assert s.sanitize(7, 35) is True

@@ -112,6 +112,44 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(steam[VALUE]).toBe(23);
   });
 
+  it("follows the global power when the game's own profile goes off right after an edit in it", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42", watts: 10, steams_profile: { pl1: 10 } };
+    mocks.adopt.mockImplementation(async (watts: number | null) => {
+      panel = { ...panel, watts, steams_profile: { pl1: watts } };
+      mocks.listeners.get("pdc_tdp_choice")?.();
+      return { ok: true, scope: "game" };
+    });
+    mocks.leave.mockImplementationOnce(async () => {
+      panel = { ...panel, watts: 23, steams_profile: null };
+      return true;
+    });
+    await settle();
+    set(VALUE, 14); await vi.advanceTimersByTimeAsync(300);
+    mocks.profile.mockReturnValue("global"); steam[VALUE] = 23; changed();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+  });
+
+  it("gives the slider back later when Steam changes profile in the middle", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("global");
+    panel = { ...panel, appid: "42" };
+    await settle();
+    panel = { ...panel, active: false, watts: null, release: true };
+    const globalSteam = { ...steam };
+    mocks.prepare.mockImplementationOnce(async () => {
+      mocks.profile.mockReturnValue("game"); steam = { [VALUE]: 9, [ENABLED]: true };
+      return true;
+    });
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    mocks.profile.mockReturnValue("global"); steam = globalSteam; changed();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(steam[ENABLED]).toBe(false);
+  });
+
   it("adopts the end of a drag once", async () => {
     await settle();
     for (const watts of [16, 14, 13, 12]) { set(VALUE, watts); await vi.advanceTimersByTimeAsync(200); }
