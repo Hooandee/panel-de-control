@@ -559,3 +559,11 @@ def test_the_first_watts_chosen_are_flat_whatever_boost_the_machine_ran(tmp_path
     s.set_pl1("global", 18)
     eff = s.effective(None)
     assert (eff["pl1"], eff["pl2"], eff["pl3"], eff["mode"]) == (18, 18, 18, "estable")
+
+
+def test_a_damaged_global_profile_keeps_the_games_ones(tmp_path):
+    path = tmp_path / "tdp_profiles.json"
+    path.write_text('{"global": {"pl1": 0}, "games": {"42": {"pl1": 11, "mode": "estable"}}}')
+    for _ in range(2):
+        store = ProfileStore(str(path), default_watts=15)
+        assert store.seed_pending and store.effective("42")["pl1"] == 11

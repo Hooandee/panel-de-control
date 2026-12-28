@@ -1283,6 +1283,7 @@ def test_a_late_handheld_daemon_gives_way_only_if_the_user_chose_panel(make_plug
     plugin.take_tdp_control = take
     monkeypatch.setattr(plugin, "_tdp_guard_tick", lambda *_: setattr(plugin, "_tdp_yielded", True))
     plugin._hhd_tdp_managed = True
-    asyncio.run(plugin._guard_tdp())
-    asyncio.run(plugin._guard_tdp())
+    for _ in range(3):
+        plugin._tdp_yielded = False
+        asyncio.run(plugin._guard_tdp())
     assert taken == ([True] if chosen else [])

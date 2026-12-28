@@ -731,6 +731,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
     _tdp_chosen_at = {}
+    _tdp_own_since = {}
+    _hhd_retaken = False
     _partial_power_reads = 0
     _power_rails_seen = frozenset()
     _gpu_window_written = None
@@ -4724,14 +4726,35 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._write_power_back(*found):
             self._note_power_back_refused()
             return False
-        if not self._tdp_control_on():
+        if not self._tdp_control_on() or self._tdp_mirrors_machine():
             self._power_given_back()
             self._tdp_given_back = found
         return True
 
     def _note_power_back_refused(self) -> None:
-        self._tdp_profiles.note_found_power(refused_at=self._power_in_use())
+        self._tdp_profiles.note_found_power(refused_at=self._power_in_use(), refused_source=_power_source())
         self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
+
+    def _owes_refused_power(self) -> bool:
+        return self._tdp_profiles.found_note("refused_at") is not None and self._tdp_backend.can_give_back()
+
+    def _retry_refused_power(self) -> None:
+        """With Panel in charge but no power chosen in it yet."""
+        if time.monotonic() < self._steam_release_until or self._refused_on_the_other_source():
+            return
+        if self._chosen_since_refusal():
+            self._tdp_backend.disown()
+            self._forget_found_power()
+        else:
+            self._settle_machine_power(True, read_on_ac())
+
+    def _refused_on_the_other_source(self) -> bool:
+        """What the firmware brings with this power source is no one's choice: the debt waits for its own."""
+        return (
+            getattr(self._tdp_backend, "power_per_source", False)
+            and self._tdp_profiles.found_note("refused_source") not in (None, _power_source())
+            and self._chosen_since_refusal()
+        )
 
     def _chosen_since_refusal(self) -> bool:
         """A refused hand-back can still move some rails, but only between Panel's watts and the machine's own."""
@@ -4740,7 +4763,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if refused is None or not any(refused[1].values()):
             return False
         profile, rails = self._power_in_use()
-        if profile not in (refused[0], store.found_firmware_profile()):
+        if profile not in (None, refused[0], store.found_firmware_profile()):
             return True
         panels = [refused, *filter(None, (store.found_note("left") or {}).values())]
         owed = dict(zip(("pl1", "pl2", "pl3"), self._power_owed() or ()))
@@ -4842,6 +4865,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if (
                 store.power_borrowed
                 and not (self._tdp_control_on() or self._tdp_yielded or self._desktop_power_active())
+                and not self._refused_on_the_other_source()
             ):
                 # Refused when the control was switched off.
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
@@ -8849,6 +8873,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             return
         rails = self._machine_power_rails(observation)
+        if rails is not None and self._tdp_given_back and rails != self._tdp_given_back[0]:
+            self._tdp_given_back = None  # someone has chosen another power since
         if rails is not None and store.mirror_machine_power(*self._within_limits(rails), read=rails):
             decky.logger.info(
                 "TDP machine power %s",
@@ -8979,7 +9005,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return "yielded_to_plugin"
         if (
             self._tdp_mirrors_machine()
-            and (not self._tdp_profiles.power_borrowed or self._tdp_profiles.found_note("done") is not None)
+            and (
+                not self._tdp_profiles.power_borrowed
+                or self._tdp_profiles.found_note("done") is not None
+                or self._owes_refused_power()
+            )
             and not self._low_battery_hold_decision(on_ac).active
         ):
             return "awaiting_first_choice"
@@ -9000,15 +9030,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # A power never read is only a guess of Panel's: the backend has put back what it saw, unless
         # that was a mode Panel chose.
         known = store.power_known or store.found_note("panel_profile")
+        found = self._power_owed() if known else None, store.found_firmware_profile()
         if (
             self._release_tdp_hardware() is True
-            and self._write_power_back(
-                self._power_owed() if known else None,
-                store.found_firmware_profile(),
-            )
+            and self._write_power_back(*found)
             and self._tdp_backend.disown()
         ):
             self._power_given_back()
+            self._tdp_given_back = found
         else:
             self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
 
@@ -10416,9 +10445,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_reconcile_memory = ReconcileMemory()
             return
         if self._tdp_control_on() and self._tdp_write_authorized():
-            if self._tdp_mirrors_machine() and self._chosen_since_refusal():
-                self._tdp_backend.disown()
-                self._forget_found_power()
             idle = self._tdp_idle_reason()
             if idle is not None:
                 self._hold_tdp_untouched(idle)
@@ -10646,6 +10672,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         observation = self._observe_tdp_sync()
         self._remember_tdp_observation(observation)
         if reason == "awaiting_first_choice":
+            if self._owes_refused_power():
+                self._retry_refused_power()
+                return
             self._finish_power_back(observation)
             self._mirror_machine_power(observation)
 
@@ -10774,8 +10803,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _guard_tdp(self) -> None:
         yielded = self._tdp_yielded
         await self._offload_call(self._tdp_guard_tick)
-        if self._tdp_yielded and not yielded:
-            # The user had already chosen Panel over a Handheld Daemon that started later.
+        if self._tdp_yielded and not yielded and not self._hhd_retaken:
+            # The user had already chosen Panel over a Handheld Daemon that started later. Switched on again, it stays.
+            self._hhd_retaken = True
             await self._resume_hhd_takeover()
 
     def _start_tdp_guard_loop(self):
@@ -16975,6 +17005,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         None while Steam does not say, so it goes wherever the game takes its power from.
         `age_s`: how long ago it was moved. `left_behind`: in a game that has closed or opened since."""
         self._init()
+        if game_only is False and self._tdp_own_since.get(str(context_appid), 0.0) > time.monotonic() - age_s:
+            # The game still followed the global power when this was moved.
+            return await self._keep_steam_tdp_left_behind(watts, None, False, age_s)
         appid = self._current_appid
         if context_appid != appid:
             if left_behind:
@@ -17022,7 +17055,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _note_tdp_choice(self, scope=None, appid=None) -> None:
         """Without a scope it counts for every profile."""
         profile = str(appid) if scope == "game" and appid is not None else scope
-        self._tdp_chosen_at = {**self._tdp_chosen_at, profile: time.monotonic()}
+        now = time.monotonic()
+        self._tdp_chosen_at = {**self._tdp_chosen_at, profile: now}
+        if profile not in (None, "global") and self._tdp_profiles.is_following_global(profile):
+            self._tdp_own_since = {**self._tdp_own_since, profile: now}
 
     def _tdp_chosen_since(self, moment, *appids) -> bool:
         profiles = (None, *("global" if appid is None else str(appid) for appid in appids))
@@ -17154,12 +17190,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return {"ok": False, "detail": "inactive"}
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
             if not self._tdp_profiles.power_borrowed and self._tdp_backend.can_give_back():
-                power = self._tdp_profiles.machine_power()
-                return {"ok": await self._offload_call(lambda: self._give_back_or_owe(power))}
+                given_back = self._tdp_given_back
+                power = given_back if given_back and given_back[0] else (self._tdp_profiles.machine_power(),)
+                return {"ok": await self._offload_call(lambda: self._give_back_or_owe(*power))}
+            if self._owes_refused_power():
+                await self._offload_call(self._note_power_back_refused)
+                return {"ok": await self._offload_call(self._give_power_back)}
             if self._tdp_profiles.power_borrowed:
                 self._tdp_profiles.note_found_power(done=None)
-                if self._tdp_profiles.found_note("refused_at") is not None:
-                    await self._offload_call(self._note_power_back_refused)
             else:
                 await asyncio.to_thread(self._tdp_profiles.borrow_power)
         elif not state["active"]:

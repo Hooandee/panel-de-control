@@ -132,7 +132,7 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
   });
 
-  it("gives the slider back later when Steam changes profile in the middle", async () => {
+  it.each([200, 1000, 6000])("gives the slider back when Steam changes profile in the middle for %i ms", async (ms) => {
     mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
     mocks.profile.mockReturnValue("global");
     panel = { ...panel, appid: "42" };
@@ -141,11 +141,10 @@ describe("Steam's TDP slider and Panel's", () => {
     const globalSteam = { ...steam };
     mocks.prepare.mockImplementationOnce(async () => {
       mocks.profile.mockReturnValue("game"); steam = { [VALUE]: 9, [ENABLED]: true };
+      setTimeout(() => { mocks.profile.mockReturnValue("global"); steam = globalSteam; changed(); }, ms);
       return true;
     });
     mocks.listeners.get("pdc_tdp_choice")!();
-    await settle();
-    mocks.profile.mockReturnValue("global"); steam = globalSteam; changed();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(steam[ENABLED]).toBe(false);
   });

@@ -275,6 +275,8 @@ export function startSteamTdpSync(): () => void {
       const interrupted = (shown: Slider) => {
         if (alive && !edit && settingsOwner() === shownOwner) return false;
         saveLoan(owner, before, shown);
+        choice = true;
+        schedule(STEAM_SETTLE_MS);
         return true;
       };
       await prepareSteamTdpRelease();

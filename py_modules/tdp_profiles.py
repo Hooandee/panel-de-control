@@ -132,7 +132,8 @@ class ProfileStore(ScopedProfileStore):
 
     @staticmethod
     def _set_aside_damaged(path):
-        """The model's default is not what the user chose: start over as if nothing had been."""
+        """The model's default is not what the user chose: the global power starts over as if nothing had been."""
+        raw = None
         try:
             with open(path) as f:
                 raw = json.load(f)
@@ -144,6 +145,8 @@ class ProfileStore(ScopedProfileStore):
             pass
         with contextlib.suppress(OSError):
             os.replace(path, f"{path}.damaged")
+            if isinstance(raw, dict):
+                atomic_json_save(path, {**raw, "global": None, "seed_pending": True})
         return True
 
     def _stored_flags(self):

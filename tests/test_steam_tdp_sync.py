@@ -435,10 +435,34 @@ class Refusing(GoS):
         return TdpResult(pl1, None, False, "refused") if self.refuse else super().set_levels(pl1, pl2, pl3, on_ac)
 
 
-def _lifted_and_refused(make_plugin, monkeypatch, *, mirrored):
+class NamedModes(Refusing):
+    profile = "balanced"
+
+    def read_profile(self):
+        return self.profile
+
+    def profile_choices(self):
+        return ["balanced", "performance", "custom"]
+
+    def set_profile(self, mode):
+        if self.refuse:
+            return False
+        self.profile = mode
+        if mode == "balanced":
+            self.rails.update(pl1=17, pl2=17, pl3=20)
+        return True
+
+    def set_levels(self, *levels):
+        if not self.refuse:
+            self.profile = "custom"
+        return super().set_levels(*levels)
+
+
+def _lifted_and_refused(make_plugin, monkeypatch, *, mirrored, found=(17, 17, 20), backend_cls=Refusing, on_ac=False):
     clock = [5000.0]
     monkeypatch.setattr("time.monotonic", lambda: clock[0])
-    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=Refusing)
+    found = dict(zip(("pl1", "pl2", "pl3"), found))
+    plugin, backend = make_plugin(dict(found), backend_cls=backend_cls, on_ac=on_ac)
     plugin._seed_tdp_from_hardware()
     if mirrored:
         plugin._set_current_appid("42")
@@ -448,9 +472,9 @@ def _lifted_and_refused(make_plugin, monkeypatch, *, mirrored):
     else:
         asyncio.run(plugin.set_tdp_watts(25, "global"))
         asyncio.run(plugin.set_tdp_control_enabled(False))
-    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    assert backend.rails == found
     backend.rails.update(pl1=40, pl2=40, pl3=40)
-    backend.refuse = True
+    backend.refuse, backend.profile = True, "custom"
     asyncio.run(plugin.prepare_steam_tdp_release())
     for _ in range(2):
         assert not asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
@@ -465,11 +489,12 @@ def _lifted_and_refused(make_plugin, monkeypatch, *, mirrored):
     return plugin, backend, wait
 
 
+@pytest.mark.parametrize("found", ((17, 17, 20), (22, 18, 37), (4, 4, 4)))
 @pytest.mark.parametrize("mirrored", (True, False))
-def test_a_correction_the_firmware_refuses_is_tried_again(make_plugin, monkeypatch, mirrored):
-    plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored)
+def test_a_correction_the_firmware_refuses_is_tried_again(make_plugin, monkeypatch, mirrored, found):
+    plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored, found=found)
     wait()
-    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    assert tuple(backend.rails.values()) == found
     backend.rails.update(pl1=12, pl2=12, pl3=12)
     wait()
     assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
@@ -511,4 +536,64 @@ def test_an_edit_left_behind_in_a_game_given_to_steam_never_reaches_its_profile(
     assert asyncio.run(plugin.adopt_steam_tdp(9, "42", False, 0.0, True))["scope"] == "global"
     assert asyncio.run(plugin.adopt_steam_tdp(6, "42", True, 0.0, True))["detail"] == "inactive"
     assert plugin._tdp_profiles.effective(None)["pl1"] == 9
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 20
+
+
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_a_refused_correction_also_brings_back_the_firmware_mode(make_plugin, monkeypatch, mirrored):
+    _, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored, backend_cls=NamedModes)
+    wait()
+    assert (backend.profile, backend.rails) == ("balanced", {"pl1": 17, "pl2": 17, "pl3": 20})
+
+
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_a_refused_correction_waits_for_the_charger_it_belongs_to(make_plugin, monkeypatch, mirrored):
+    monkeypatch.setattr(Refusing, "power_per_source", True, raising=False)
+    plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored, on_ac=True)
+    monkeypatch.setattr("main.read_on_ac", lambda root="/": False)
+    backend.rails.update(pl1=13, pl2=13, pl3=15)
+    wait()
+    assert backend.rails == {"pl1": 13, "pl2": 13, "pl3": 15}
+    monkeypatch.setattr("main.read_on_ac", lambda root="/": True)
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    wait()
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+
+
+def test_a_debt_from_a_game_survives_the_control_going_off_and_on(make_plugin, monkeypatch):
+    clock = [5000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=NamedModes)
+
+    async def probed(force=False):
+        return True
+
+    plugin._probe_tdp_backend = probed
+    plugin._seed_tdp_from_hardware()
+    asyncio.run(plugin.set_tdp_watts(25, "game", "42"))
+    backend.refuse = True
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    plugin._set_current_appid(None)
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    plugin._tdp_guard_tick(clock[0])
+    clock[0] += 1
+    asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))
+    backend.refuse = False
+    for _ in range(60):
+        clock[0] += 2
+        plugin._tdp_guard_tick(clock[0])
+    assert (backend.profile, backend.rails) == ("balanced", {"pl1": 17, "pl2": 17, "pl3": 20})
+
+
+def test_a_global_edit_made_just_before_choosing_for_the_game_is_kept(make_plugin):
+    plugin, _ = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(17, "global"))
+    plugin._set_current_appid("42")
+    plugin._tdp_chosen_at = {}
+    for watts in (19, 20):
+        asyncio.run(plugin.set_tdp_watts(watts, "game", "42"))
+    assert asyncio.run(plugin.adopt_steam_tdp(12, "42", False, 0.6))["scope"] == "global"
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 12
     assert plugin._tdp_profiles.effective("42")["pl1"] == 20
