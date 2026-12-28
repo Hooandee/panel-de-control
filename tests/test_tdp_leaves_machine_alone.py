@@ -1203,6 +1203,7 @@ def test_handheld_daemon_started_after_panel_is_not_fought(make_plugin, monkeypa
 @pytest.mark.parametrize("content,watts", [
     ('{"global":', None),
     ('[]', None),
+    ('{"seed_pending": true, "power_known": true, "power_read": [9000, 9000, 9000]}', None),
     ('{"global": {"pl1": 11}, "power_found": {"rails": [14]}}', 11),
     ('{"global": {"pl1": 11}, "power_found": {"rails": [9000, 9000, 9000]}}', 11),
 ])

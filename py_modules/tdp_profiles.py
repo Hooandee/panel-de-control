@@ -112,9 +112,11 @@ class ProfileStore(ScopedProfileStore):
         super().__init__(path)
         stored = self._stored_flags()
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
-        self._power_known = self._seed_pending and stored.get("power_known") is True
         read = stored.get("power_read") if self._seed_pending else None
-        self._power_read = read if isinstance(read, list) and len(read) == 3 else None
+        self._power_read = read if _valid_rails(read) else None
+        self._power_known = (
+            self._seed_pending and stored.get("power_known") is True and (read is None or self._power_read is not None)
+        )
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or "power_found" in stored
         found = stored.get("power_found")
