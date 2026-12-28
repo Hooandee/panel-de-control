@@ -290,6 +290,8 @@ class PipeWireEq:
         self._cleanup_pending = False
         self._unsaved_bypass = None
         self._last_applied = None
+        self._settled_request = None
+        self._confirmed_levels = {}
         self._last_apply = None
         self._mono_bluetooth_link = False
         self._active = False
@@ -917,7 +919,9 @@ class PipeWireEq:
 
         readback = self._settled_read(lambda: self._sink_volume_pcts(sink), matches)
         _journal_sink_write("volume", sink, before, values, readback, sys._getframe(1).f_code.co_name)
-        return matches(readback)
+        confirmed = matches(readback)
+        self._confirmed_levels[sink] = readback if confirmed else None
+        return confirmed
 
     def _settled_read(self, read, matches):
         """The sound server acknowledges a write before its readback shows it."""
@@ -1365,6 +1369,16 @@ class PipeWireEq:
             return False
         return True
 
+    def _still_applied(self, downstream):
+        """Every game change and reapply asks for the same EQ again; reading it back spares writing it all again."""
+        levels = self._confirmed_levels.get(downstream)
+        return (
+            bool(levels)
+            and self._sink_volume_pcts(downstream) == levels
+            and self._sink_muted(downstream) is False
+            and self._sync_state()
+        )
+
     def _restore_snapshot(self, downstream, values, muted):
         # A reconnected profile owns both its levels and its mute setting.
         if not values or len(self._current_layout(downstream, values)) == len(values):
@@ -1594,6 +1608,11 @@ class PipeWireEq:
         if not downstream:
             self._record_apply(False, "downstream_missing")
             return False
+        settled = (tuple(gains), bass, bool(loudness), balance, downstream)
+        if self._active and self._settled_request == settled and self._still_applied(downstream):
+            self._record_apply(True, downstream=downstream, unchanged=True)
+            return True
+        self._settled_request = None
         current_default = self._runner(["pactl", "get-default-sink"])
         state = self._route_state()
         if state is not None:
@@ -2093,6 +2112,7 @@ class PipeWireEq:
                 downstream,
             )
         self._last_applied = applied
+        self._settled_request = settled
         self._active_downstream = downstream
         if self._requested_downstream == downstream:
             self._requested_downstream = None

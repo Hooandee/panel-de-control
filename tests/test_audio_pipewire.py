@@ -4303,9 +4303,46 @@ def test_waiting_out_a_backoff_reads_the_audio_graph_once(tmp_path):
     fake = _FakeRunner()
     eq = _make_eq(tmp_path, fake, conf_exists=False)
     assert eq.ensure_sink([0] * 10) is True
+    eq._record_apply(False, "target_link_not_confirmed")
     eq._defer_retry((tuple([0] * 10), 0, False, "alsa_speaker"), "link")
     fake.calls.clear()
 
     assert eq.ensure_sink([0] * 10) is False
     assert eq.apply_diagnostics()["reason"] == "service_restart_backoff"
     assert len(fake.calls) == len({tuple(call) for call in fake.calls})
+
+
+def test_asking_again_for_the_eq_already_applied_only_reads(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    fake.calls.clear()
+
+    assert eq.ensure_sink([0] * 10) is True
+    assert eq.apply_diagnostics() == {"ok": True, "downstream": "alsa_speaker", "unchanged": True}
+    assert all(pipewire._is_read(call) for call in fake.calls)
+    assert len(fake.calls) == len({tuple(call) for call in fake.calls})
+
+
+@pytest.mark.parametrize("disturb, restored", [
+    (lambda fake: fake._volumes.update(alsa_speaker="30%") or fake._volume_channels.pop("alsa_speaker"),
+     lambda fake: fake._volumes["alsa_speaker"] == "100%"),
+    (lambda fake: fake._mutes.update(alsa_speaker=True), lambda fake: fake._mutes["alsa_speaker"] is False),
+    (lambda fake: setattr(fake, "_default", "alsa_speaker"), lambda fake: fake._default == "X EQ"),
+])
+def test_asking_again_repairs_what_something_else_changed(tmp_path, disturb, restored):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    disturb(fake)
+
+    assert eq.ensure_sink([0] * 10) is True
+    assert restored(fake)
+
+
+def test_a_new_balance_is_written_with_the_same_curve(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    assert eq.ensure_sink([0] * 10, balance=50) is True
+    assert fake._volume_channels["alsa_speaker"] != ("100%",)
