@@ -268,8 +268,9 @@ export function startSteamTdpSync(): () => void {
       }, LATE_RAILS_MS);
       return;
     }
-    if (!alive || edit || !panel.active || panel.watts === null || panel.max === null) return;
+    if (!alive || edit || !panel.active) return;
     managed = true;
+    if (panel.watts === null || panel.max === null) return;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
     if (matches || pushes.target !== target || Date.now() - pushes.at > PUSHES_WINDOW_MS) pushes = { target, count: 0, at: 0 };

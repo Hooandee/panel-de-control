@@ -547,6 +547,18 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(steam[VALUE]).toBe(22);
     });
 
+    it("has Steam set its own limit again when Panel was picking the power by itself since it was loaded", async () => {
+      stop();
+      steam = { [VALUE]: 12, [ENABLED]: true };
+      panel = { ...panel, watts: null };
+      stop = startSteamTdpSync();
+      await settle();
+      expect(mocks.restore).not.toHaveBeenCalled();
+      await release();
+      expect(steam).toEqual({ [VALUE]: 12, [ENABLED]: true });
+      expect(mocks.restore).toHaveBeenCalledWith(true);
+    });
+
     it("writes nothing when it is loaded in a game with its own limit and nobody chose a power", async () => {
       stop();
       steam = { [VALUE]: 9, [ENABLED]: true };
