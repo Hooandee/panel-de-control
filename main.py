@@ -16828,14 +16828,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _steam_tdp_sync_state(self) -> dict:
         """`watts` is None while Panel picks the power by itself: Steam's slider is left alone.
-        `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it."""
+        `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it.
+        `steams_profile`: the game's own profile, when it came from Steam."""
         appid = self._current_appid
         active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
         if self._game_power_write_allowed():
             release = not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
         else:
             release = self._steam_owns_game_power()
-        state = {"active": active, "appid": appid, "watts": None, "max": None, "release": release}
+        state = {
+            "active": active, "appid": appid, "watts": None, "max": None, "release": release,
+            "steams_profile": self._tdp_profiles.steams_game_profile(appid),
+        }
         if not active:
             return state
         levels, maximum, _ac = self._effective_levels(appid)

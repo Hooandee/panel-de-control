@@ -84,10 +84,10 @@ function runningAppid(): string | null {
   return readRunningGame()?.appid ?? null;
 }
 
-/** The game still running whose own profile was switched off in Steam. Unknown owner: maybe before Panel was loaded. */
-function leftProfileOf(owner: string | undefined): string | null {
+/** The running game, when Steam applies its global settings to it. */
+function gameOnGlobal(): string | null {
   const game = readRunningGame();
-  return game && (owner ?? game.appid) === game.appid && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
+  return game && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
 }
 
 /** Whose settings Steam's slider shows now. */
@@ -109,6 +109,8 @@ export function startSteamTdpSync(): () => void {
   let edit: { appid: string | null; owner: string; retries: number } | null = null;
   let choice = true;
   let leaving: string | null = null;
+  /** The game's profile in Panel the last time Steam's own was on. */
+  let inSteams: { appid: string; profile: string } | null = null;
   let managed = false;
   let seen: (Slider & { owner: string }) | null = null;
   let pushes = { target: -1, count: 0, at: 0 };
@@ -163,20 +165,23 @@ export function startSteamTdpSync(): () => void {
     const edited = edit?.owner === owner ? edit : null;
     edit = null;
     const previous = seen;
-    const left = leftProfileOf(previous?.owner);
-    if (left && !edited && leaving !== left) {
-      // A game that is closing can look the same for a moment.
-      leaving = left;
-      schedule(STEAM_SETTLE_MS);
-      return;
-    }
+    const confirmed = leaving;
     leaving = null;
-    if (left && !edited) {
-      const { active, watts } = await getSteamTdpSync();
-      const chosenSince = active && watts !== null && previous?.enabled === true && Math.min(max, Math.max(min, watts)) !== previous.value;
-      await leaveSteamGameProfile(left, chosenSince);
-    }
     if (!edited && !choice && previous?.owner === owner && same(previous, slider)) return;
+    const onGlobal = edited ? null : gameOnGlobal();
+    const profile = onGlobal && await getSteamTdpSync().then((state) => state.appid === onGlobal ? state.steams_profile : null);
+    if (!alive || edit) return;
+    if (onGlobal && profile) {
+      if (confirmed !== onGlobal) {
+        // A game that is closing can look the same for a moment.
+        leaving = onGlobal;
+        schedule(STEAM_SETTLE_MS);
+        return;
+      }
+      // Changed in Panel since: that is the user's latest choice.
+      await leaveSteamGameProfile(onGlobal, inSteams?.appid === onGlobal && inSteams.profile !== JSON.stringify(profile));
+      notifySteamTdpAdopted();
+    }
     choice = false;
     seen = { enabled, value, owner };
     if (edited) {
@@ -206,6 +211,7 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     retryDelay = RETRY_MS;
+    if (owner === panel.appid) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edit && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
       const before = takeLoan(owner, seen) ?? (managed && enabled ? seen : null);

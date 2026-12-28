@@ -527,6 +527,8 @@ export interface SteamTdpSync {
   max: number | null;
   /** Panel manages no power now: Steam's slider goes back to how Panel found it. */
   release: boolean;
+  /** The game's own profile in Panel, when it came from an edit in Steam's. */
+  steams_profile: Record<string, unknown> | null;
 }
 export const leaveSteamGameProfile = callable<[appid: string, keep: boolean], boolean>("leave_steam_game_profile");
 export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");

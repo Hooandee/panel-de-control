@@ -217,6 +217,10 @@ class ProfileStore(ScopedProfileStore):
                 self._steam_games.add(str(appid))
                 self._save()
 
+    def steams_game_profile(self, appid):
+        """What the profile this game got from Steam holds, or None when it is Panel's."""
+        return self.game_profile(appid) if str(appid) in self._steam_games else None
+
     def leave_steams_game_profile(self, appid, keep=False):
         """Switched off in Steam. A profile made in Panel stays, and so does one to `keep`, from now on Panel's."""
         if str(appid) not in self._steam_games:

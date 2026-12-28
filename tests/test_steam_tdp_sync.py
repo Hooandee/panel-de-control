@@ -1,5 +1,6 @@
 """Panel and Steam's own TDP slider share one value: the last one the user picked."""
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -112,6 +113,19 @@ def test_switching_steams_game_profile_off_goes_back_to_the_global_power(plugin,
     assert plugin._tdp_profiles.effective(None)["pl1"] == 20
 
 
+def test_only_the_running_game_is_told_whose_its_profile_is(plugin):
+    plugin._set_current_appid("42")
+    assert run(plugin.get_steam_tdp_sync())["steams_profile"] is None
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    assert run(plugin.get_steam_tdp_sync())["steams_profile"]["pl1"] == 10
+    plugin._tdp_profiles = type(plugin._tdp_profiles)(plugin._tdp_profiles._path, 15)
+    assert run(plugin.get_steam_tdp_sync())["steams_profile"]["pl1"] == 10
+    plugin._set_current_appid(None)
+    assert run(plugin.get_steam_tdp_sync())["steams_profile"] is None
+    assert not run(plugin.leave_steam_game_profile("42"))
+    assert not plugin._tdp_profiles.is_following_global("42")
+
+
 def test_switching_steams_game_profile_off_counts_with_the_control_off(plugin):
     plugin._set_current_appid("42")
     run(plugin.adopt_steam_tdp(10, "42", True))
@@ -174,6 +188,7 @@ def test_steam_keeps_its_value_until_one_is_chosen_in_panel(plugin, monkeypatch)
 def test_showing_the_value_in_steam_puts_panels_rails_back_without_a_conflict(plugin):
     plugin.backend_double.rails.update(pl1=17, pl2=17, pl3=17)
     before = plugin.backend_double.writes[-1]
+    plugin._tdp_reconcile_memory = replace(plugin._tdp_reconcile_memory, drift_times=(1.0,))
     assert run(plugin.restore_tdp_after_steam_sync())["ok"]
     assert plugin.backend_double.writes[-1] == before
     assert plugin._tdp_reconcile_memory.drift_times == ()

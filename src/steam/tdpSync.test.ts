@@ -14,6 +14,7 @@ vi.mock("./performanceSettings", () => ({ readPerformanceSettings: vi.fn(), writ
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: vi.fn() }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }),
   subscribeSteamOsState: (listener: () => void) => { mocks.loaded = listener; return () => { mocks.loaded = null; }; } }));
+import { subscribeSteamTdpAdopted } from "../tdp/steamTdpAdoption";
 import { editedSetting, startSteamTdpSync } from "./tdpSync";
 
 const VALUE = "steamos_tdp_limit";
@@ -25,7 +26,7 @@ const edits: Record<string, (value: number | boolean) => string> = {
 };
 
 let steam: Record<string, number | boolean>;
-let panel: { active: boolean; appid: string | null; watts: number | null; max: number; release?: boolean };
+let panel: { active: boolean; appid: string | null; watts: number | null; max: number; release?: boolean; steams_profile: Record<string, unknown> | null };
 let storage: Record<string, string>;
 let changed: () => void;
 let rails: number;
@@ -45,7 +46,7 @@ const settle = () => vi.advanceTimersByTimeAsync(4000);
 beforeEach(async () => {
   vi.useFakeTimers(); vi.clearAllMocks();
   steam = { [VALUE]: 40, [ENABLED]: false };
-  panel = { active: true, appid: null, watts: 17, max: 33 };
+  panel = { active: true, appid: null, watts: 17, max: 33, steams_profile: null };
   rails = 17;
   storage = {};
   vi.stubGlobal("localStorage", {
@@ -167,7 +168,7 @@ describe("Steam's TDP slider and Panel's", () => {
     await vi.advanceTimersByTimeAsync(1600);
     expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: true });
     mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
-    steam[VALUE] = 9; panel = { active: false, appid: "42", watts: 17, max: 33 };
+    steam[VALUE] = 9; panel = { ...panel, active: false, appid: "42", watts: 17, max: 33 };
     changed(); await settle();
     expect(steam[VALUE]).toBe(9);
   });
@@ -268,41 +269,89 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(10, "42", true);
     });
 
-    it("tells Panel when a game's own profile is switched off, but not when the game closes", async () => {
-      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
-      mocks.profile.mockReturnValue("game");
-      panel = { ...panel, appid: "42" };
-      await settle();
-      mocks.profile.mockReturnValue("global");
-      await vi.advanceTimersByTimeAsync(3000);
-      mocks.game.mockReturnValue(null);
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(mocks.leave).not.toHaveBeenCalled();
-      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
-      mocks.profile.mockReturnValue("game");
-      await vi.advanceTimersByTimeAsync(10_000);
-      mocks.profile.mockReturnValue("global");
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
-    });
+    describe("a game's own profile switched off", () => {
+      const playing = (own: "game" | "global") => {
+        mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+        mocks.profile.mockReturnValue(own);
+      };
+      const wait = () => vi.advanceTimersByTimeAsync(10_000);
 
-    it("tells Panel to keep what was chosen in it after the game's profile was switched off", async () => {
-      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
-      mocks.profile.mockReturnValue("game");
-      panel = { ...panel, appid: "42" };
-      await settle();
-      mocks.profile.mockReturnValue("global");
-      panel = { ...panel, watts: 13 };
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
-    });
+      beforeEach(() => {
+        playing("game");
+        panel = { ...panel, appid: "42", watts: 10, steams_profile: { pl1: 10 } };
+        mocks.leave.mockImplementation(async () => {
+          panel = { ...panel, watts: 17, steams_profile: null };
+          return true;
+        });
+      });
 
-    it("notices a game's profile switched off before Panel was loaded", async () => {
-      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
-      mocks.profile.mockReturnValue("global");
-      panel = { ...panel, appid: "42" };
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+      it("reaches Panel and its open page once", async () => {
+        const heard = vi.fn();
+        const unsubscribe = subscribeSteamTdpAdopted(heard);
+        await settle();
+        playing("global");
+        await wait();
+        unsubscribe();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(heard).toHaveBeenCalledOnce();
+        expect(steam[VALUE]).toBe(17);
+      });
+
+      it("is not what a closing game looks like for a moment", async () => {
+        await settle();
+        playing("global");
+        await vi.advanceTimersByTimeAsync(4500);
+        mocks.game.mockReturnValue(null);
+        panel = { ...panel, appid: null, watts: 17, steams_profile: null };
+        await wait();
+        expect(mocks.leave).not.toHaveBeenCalled();
+      });
+
+      it("counts too when the game closed before Panel noticed", async () => {
+        await settle();
+        playing("global");
+        await vi.advanceTimersByTimeAsync(500);
+        const own = panel;
+        mocks.game.mockReturnValue(null);
+        panel = { ...panel, appid: null, watts: 17, steams_profile: null };
+        await wait();
+        playing("global");
+        panel = own;
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+      });
+
+      it("counts too when it happened before Panel was loaded", async () => {
+        playing("global");
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+      });
+
+      it.each([["limited", true], ["without a limit", false]])("keeps what was chosen in Panel since, %s", async (_name, enabled) => {
+        steam[VALUE] = 10; steam[ENABLED] = enabled;
+        await settle();
+        playing("global");
+        panel = { ...panel, watts: 13, steams_profile: { pl1: 13 } };
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+      });
+
+      it("is no choice in Panel when only the battery's ceiling changed", async () => {
+        await settle();
+        playing("global");
+        panel = { ...panel, watts: 8, max: 8 };
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+      });
+
+      it("means nothing for a profile made in Panel", async () => {
+        panel = { ...panel, steams_profile: null };
+        await settle();
+        playing("global");
+        await wait();
+        expect(mocks.leave).not.toHaveBeenCalled();
+      });
     });
 
     it("does not take a game's stored value for the edit made just before it opened", async () => {
@@ -469,6 +518,18 @@ describe("Steam's TDP slider and Panel's", () => {
   it("puts Steam's client back unless another plugin wrapped it later", () => {
     stop();
     expect(client.SetSetting).toBe(original);
+    stop = startSteamTdpSync();
+    const wrapper = vi.fn();
+    client.SetSetting = wrapper;
+    stop();
+    expect(client.SetSetting).toBe(wrapper);
+  });
+
+  it("never asks Steam for a value outside its range", async () => {
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 15 });
+    steam[VALUE] = 9; steam[ENABLED] = true;
+    await settle();
+    expect(steam[VALUE]).toBe(15);
   });
 
   it.each([["kN8KFQ==", 22002], ["iN8KAA==", 22001], ["", null], ["%%", null], [42, null]])("decodes %s", (payload, field) => {
