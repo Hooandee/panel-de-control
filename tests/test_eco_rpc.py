@@ -88,6 +88,13 @@ def test_get_eco_state_shape(tmp_path, monkeypatch):
     assert st["affects_boost"] is True
 
 
+def test_download_mode_does_not_promise_power_it_cannot_change(tmp_path, monkeypatch):
+    p = _make_plugin(tmp_path, monkeypatch)
+    assert asyncio.run(p.get_eco_state())["affects_tdp"] is True
+    p._tdp_backend.supported = False
+    assert asyncio.run(p.get_eco_state())["affects_tdp"] is False
+
+
 def test_eco_on_forces_min_tdp_and_boost_off(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, boost=boost)

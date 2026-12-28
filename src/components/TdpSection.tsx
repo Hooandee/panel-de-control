@@ -265,6 +265,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
             ownership={tdp.ownership}
             onAc={tdp.on_ac}
             physicalMin={tdp.limits.min}
+            unit={tdp.unit}
           />
         </PanelSectionRow>
       )}

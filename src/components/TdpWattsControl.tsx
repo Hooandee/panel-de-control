@@ -55,7 +55,7 @@ export const TdpWattsControl: FC<Props> = ({ tdp, scope, power, onWatts, monitor
       </PanelSectionRow>}
       {!monitorOnly && powerIsNotPanels(tdp.ownership) && ownershipMessage(tdp.ownership) && (
         <PanelSectionRow>
-          <TdpOwnershipStatus ownership={tdp.ownership} />
+          <TdpOwnershipStatus ownership={tdp.ownership} unit={tdp.unit} />
         </PanelSectionRow>
       )}
     </>

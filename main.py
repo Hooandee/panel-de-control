@@ -12239,7 +12239,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "enabled": bool(self._settings.get("eco_enabled", False)),
             "tdp_min_w": self._limits().min_w,
             "tdp_unit": getattr(self._tdp_backend, "unit", "W"),
-            "affects_tdp": (
+            "affects_tdp": self._tdp_backend.supported and (
                 self._tdp_control_on() if self._capped_ryzenadj_max() is not None
                 else not self._monitor_only_power_fans()
             ),

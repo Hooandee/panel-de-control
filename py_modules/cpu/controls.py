@@ -5,20 +5,20 @@ from collections import defaultdict
 
 import device_tree
 from cpu.info import read_cpu_list
-from sysfs import read_int, read_str, write_str
+from sysfs import can_write, read_int, read_str, write_str
 
 _CPU = "sys/devices/system/cpu"
 
 
 class SmtControl:
     """Simultaneous multi-threading via `cpu/smt/control` (on/off/forceoff/
-    notsupported). Generic across AMD/Intel. Writing needs root; set() reads back
+    notsupported/notimplemented). Generic across AMD/Intel. Writing needs root; set() reads back
     to confirm."""
 
     def __init__(self, root="/"):
         self._path = os.path.join(root, _CPU, "smt", "control")
         val = read_str(self._path)
-        self.supported = val is not None and val != "notsupported"
+        self.supported = val in ("on", "off") and can_write(self._path)
 
     def get(self):
         return read_str(self._path) if self.supported else None
@@ -123,7 +123,8 @@ class CoreControl:
         # Toggleable only if there's more than one core AND at least one online node
         # to write (cpu0-only trees expose nothing to change).
         self.supported = bool(self.max_cores and self.max_cores > 1
-                              and glob.glob(os.path.join(self._base, "cpu[0-9]*", "online")))
+                              and any(map(can_write, glob.glob(
+                                  os.path.join(self._base, "cpu[0-9]*", "online")))))
 
     def restore_offline(self):
         """Leave the CPUs that were offline at start as whoever limited them wanted."""

@@ -42,9 +42,22 @@ def test_smt_reads_and_toggles(tmp_path):
 
 def test_smt_notsupported(tmp_path):
     root = str(tmp_path)
-    _write(root, "sys/devices/system/cpu/smt/control", "notsupported")
-    smt = SmtControl(root=root)
-    assert smt.supported is False
+    for value in ("notsupported", "notimplemented", "forceoff"):
+        _write(root, "sys/devices/system/cpu/smt/control", value)
+        assert SmtControl(root=root).supported is False
+
+
+def test_controls_the_kernel_refuses_are_not_offered_under_a_fake_root(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    _make_cpu_tree(root, 4)
+    nodes = [_write(root, "sys/devices/system/cpu/smt/control", "on")]
+    nodes += [os.path.join(root, f"sys/devices/system/cpu/cpu{index}/online") for index in (1, 2, 3)]
+    for node in nodes:
+        os.chmod(node, 0o444)
+    monkeypatch.setattr(os, "access", lambda *_args, **_kwargs: True)
+
+    assert SmtControl(root=root).supported is False
+    assert CoreControl(root=root).supported is False
 
 
 def test_smt_absent(tmp_path):
