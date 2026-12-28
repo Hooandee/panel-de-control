@@ -897,8 +897,9 @@ export const GameView: FC<{
   // These ports draw their own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
   const recomp = detail?.mhgu_recomp && detail.mhgu_recomp.state !== "linux_build" ? detail.mhgu_recomp : null;
   const sotc = detail?.sotc_pc && detail.sotc_pc.state !== "linux_build" ? detail.sotc_pc : null;
+  const port = recomp ?? sotc;
   const recompLine = recomp ? portStatusLine("mhgu", recomp, t) : sotc ? portStatusLine("sotc", sotc, t) : null;
-  const ownRecipe = !!standalone || !!recomp || !!sotc;
+  const ownRecipe = !!standalone || !!port;
   const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
   useEffect(() => {
     if (!modState || running || gameRunning || foreignBusy) return;
@@ -1025,14 +1026,14 @@ export const GameView: FC<{
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
               ready={detail.recipe_info?.needs.includes("mod") ? finishImport : undefined} onApply={install ? reinstall : undefined} />
           )}
-          {(detail.native || externalHelix) && !recomp && !sotc && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
+          {(detail.native || externalHelix) && !port && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
           {wikiUpdating && (
             <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <Spinner size={10} /> {t("up.wiki.updating")}
             </span>
           )}
           {detail.launcher && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`up.launcher.${detail.launcher}`)}</span>}
-          {detail.shortcut && !detail.native && !recomp && (
+          {detail.shortcut && !detail.native && !port && (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <span style={{ flex: 1 }}>
                 {detail.identity?.steam_appid
