@@ -16818,13 +16818,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
 
-    def _manages_tdp_in_watts(self, *, undecided=False) -> bool:
-        """`undecided`: also while it is not known yet whether Steam or Panel powers the game."""
+    def _manages_tdp_in_watts(self, *, later=False) -> bool:
+        """`later`: also while Panel does not power the game, or it is not known yet."""
         return (
             bool(getattr(self._tdp_backend, "supported", False))
             and getattr(self._tdp_backend, "unit", "W") == "W"
             and self._tdp_control_on()
-            and (undecided or self._game_power_write_allowed())
+            and (later or self._game_power_write_allowed())
             and not self._tdp_yielded
         )
 
@@ -16869,15 +16869,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
         store = self._tdp_profiles
-        undecided = not game_only and self._game_power_owner_state()["owner"] == "unresolved"
+        owner = self._game_power_owner_state()["owner"]
+        # The global slider, moved in a game that Steam powers: Panel's once the game closes.
+        past_the_game = owner == "steam" and game_only is False
+        later = past_the_game or (owner == "unresolved" and not game_only)
         managed, holding = await asyncio.to_thread(lambda: (
-            self._manages_tdp_in_watts(undecided=undecided), self._tdp_idle_reason() is None,
+            self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None,
         ))
         if game_only is False:
             store.leave_steams_game_profile(appid)
         game_only = game_only and appid is not None
         unchosen = await asyncio.to_thread(self._tdp_mirrors_machine)
-        if not managed or (unchosen and (undecided or (game_only and not holding))):
+        if not managed or (unchosen and (later or (game_only and not holding))):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
@@ -16889,12 +16892,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return await self._take_machine_power_from_steam(watts, holding)
         if game_only:
             store.enter_steams_game_profile(appid)
-        scope = "global" if store.is_following_global(appid) else "game"
+        scope = "global" if past_the_game or store.is_following_global(appid) else "game"
         target = None if scope == "global" else appid
-        if store.auto_tdp(appid):
+        if store.auto_tdp(target):
             store.set_auto_tdp(scope, False, appid=target)
             self._reset_auto_session("disabled")
-        if undecided:
+        if later:
             self._clear_eco()
         result = await self._choose_tdp_watts(watts, scope, target)
         if unlimited and result["ok"]:

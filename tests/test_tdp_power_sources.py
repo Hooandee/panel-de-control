@@ -279,6 +279,26 @@ def test_a_choice_in_steam_is_kept_until_it_says_who_powers_the_game(deck, own):
     assert plugin._tdp_profiles.effective(None)["pl1"] == (10 if own else 8)
 
 
+@pytest.mark.parametrize("own", [True, False])
+def test_steams_global_limit_moved_in_a_game_it_powers_is_the_power_after_it(deck, own):
+    plugin, chip = deck
+    plugin._set_current_appid("42")
+    plugin._power_ownership.observe("42", "inactive")
+    if own:
+        asyncio.run(plugin.set_tdp_watts(12, "game", "42"))
+    plugin._power_ownership.set_owner("42", "steam", plugin._power_ownership.state()["revision"])
+    before = chip()
+    assert asyncio.run(plugin.adopt_steam_tdp(8, "42", False))["scope"] == "global"
+    assert "scope" not in asyncio.run(plugin.adopt_steam_tdp(6, "42", True))
+    assert chip() == before
+    if own:
+        assert plugin._tdp_profiles.effective("42")["pl1"] == 12
+    plugin._set_current_appid(None)
+    plugin._power_ownership.observe(None, "inactive")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert chip() == [8, 8]
+
+
 def test_a_choice_in_steam_ends_download_mode_before_it_says_who_powers_the_game(deck):
     plugin, chip = deck
     asyncio.run(plugin.set_eco(True, 50))
