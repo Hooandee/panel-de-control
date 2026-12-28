@@ -6,11 +6,14 @@ export function qamWindowReport(doc: Document | null | undefined): Record<string
     const view = doc?.defaultView;
     if (!doc || !view) return {};
     const panel = qamPanelWidth(doc);
+    const title = doc.querySelector("[data-pdc-title]");
     return {
       width: view.innerWidth,
       height: view.innerHeight,
       scale: view.devicePixelRatio,
       ...(panel === null ? {} : { panel_width: Math.round(panel) }),
+      // Steam's own class pads the title: 0 means Decky did not find Steam's styles.
+      ...(title ? { title_padding: parseFloat(view.getComputedStyle(title).paddingLeft) || 0 } : {}),
     };
   } catch {
     return {};

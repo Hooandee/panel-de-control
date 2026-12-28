@@ -96,7 +96,7 @@ def _detect_arm(root: str) -> DeviceProfile:
             return dataclasses.replace(profile, chip=chip or profile.chip)
     return dataclasses.replace(
         GENERIC_ARM,
-        display_name=tree.model or GENERIC_ARM.display_name,
+        display_name=device_tree.product_model(tree) or GENERIC_ARM.display_name,
         chip=chip or GENERIC_ARM.chip,
         vendor=device_tree.soc_vendor(tree) or GENERIC_ARM.vendor,
     )

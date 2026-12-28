@@ -766,9 +766,9 @@ def test_build_bundle_keeps_the_measured_window_and_drops_the_rest():
     bundle = build_bundle(
         app="panel-de-control", categories=["ui"], text="",
         environment={}, capabilities={}, state={}, stores={}, logs=[],
-        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y"},
+        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y", "title_padding": 0},
     )
-    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03}
+    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03, "title_padding": 0}
 
 
 def test_build_bundle_keeps_only_the_known_report_surface():

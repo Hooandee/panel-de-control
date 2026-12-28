@@ -133,7 +133,7 @@ const PluginTitle: FC = () => {
     // A theme switched later repaints the menu: the bar follows it.
     return keepTitleBarSolid(title.current, staticClasses?.Title);
   }, []);
-  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+  return <div ref={title} data-pdc-title="" className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
 
 const ControlCenterContent: FC = () => (

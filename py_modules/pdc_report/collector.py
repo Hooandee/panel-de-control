@@ -1743,8 +1743,8 @@ def capabilities_from(states: dict) -> dict:
 def _report_window(report_ui: dict) -> dict:
     return {
         key: round(value, 3)
-        for key in ("width", "height", "scale", "panel_width")
-        if type(value := report_ui.get(key)) in (int, float) and 0 < value < 100_000
+        for key in ("width", "height", "scale", "panel_width", "title_padding")
+        if type(value := report_ui.get(key)) in (int, float) and 0 <= value < 100_000
     }
 
 
