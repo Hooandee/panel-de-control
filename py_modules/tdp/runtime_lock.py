@@ -7,6 +7,10 @@ from json_store import record_check
 class RuntimeSafetyLock:
     def __init__(self, path: str | None = None) -> None:
         self._path = path
+        self.signed = False
+
+    def exists(self) -> bool:
+        return bool(self._path) and os.path.exists(self._path)
 
     def load(self) -> str | None:
         if not self._path:
@@ -45,11 +49,13 @@ class RuntimeSafetyLock:
         try:
             payload = json.loads(detail)
         except (TypeError, ValueError):
-            return {"state": detail, "detail": detail}
+            state = "damaged" if detail.startswith("{") else detail
+            return {"state": state, "detail": state}
         if not isinstance(payload, dict) or not isinstance(payload.get("state"), str):
             return {"state": detail, "detail": detail}
         check = payload.pop("check", None)
-        if check not in (None, record_check(payload)):
+        self.signed = check is not None
+        if self.signed and check != record_check(payload):
             return {"state": "damaged", "detail": "damaged"}
         return payload
 
