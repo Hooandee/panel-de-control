@@ -100,6 +100,8 @@ class Story:
                     game is None or not self.plugin._tdp_profiles.is_following_global(game)
                 ):
                     self.chosen[game] = self.choosing
+                    if game and self.plugin._tdp_profiles.steams_game_profile(game) is not None:
+                        self.from_steam.add(game)
                     break
         finally:
             self.choosing = None

@@ -241,16 +241,18 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             self._seen = {**self._seen, source: [int(watts) for watts in rails]}
 
-    def note_chosen_at(self, boot, moments):
+    def note_chosen_at(self, boot, *moments):
         """Saved with the choice itself: an edit made in Steam before it may arrive after a restart."""
-        self._chosen_at = [boot, [[profile, at] for profile, at in moments.items()]]
+        self._chosen_at = [boot, *([[profile, at] for profile, at in kind.items()] for kind in moments)]
 
     def chosen_at(self, boot):
         try:
-            noted, moments = self._chosen_at
-            return {profile: float(at) for profile, at in moments} if noted == boot else {}
+            noted, chosen, own_since = self._chosen_at
+            if noted == boot:
+                return {profile: float(at) for profile, at in chosen}, {profile: float(at) for profile, at in own_since}
         except (TypeError, ValueError):
-            return {}
+            pass
+        return {}, {}
 
     def holds_power(self, source):
         """The power to give back on this source is in the file and none of it has gone back yet."""
@@ -575,6 +577,13 @@ class ProfileStore(ScopedProfileStore):
     def effective(self, appid):
         prof = self._effective_prof(appid)
         return self._effective_from_profile(prof, prof["pl1"])
+
+    def known_watts(self):
+        """Every power Panel can have left in the chip, None when it was changing it by itself."""
+        profiles = [None, *self._data["games"]]
+        if any(self.auto_tdp(appid) for appid in profiles):
+            return None
+        return {self.effective(appid)[rail] for appid in profiles for rail in ("pl1", "pl2", "pl3")}
 
     def effective_at(self, appid, pl1):
         return self._effective_from_profile(self._effective_prof(appid), pl1)

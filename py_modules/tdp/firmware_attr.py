@@ -847,8 +847,6 @@ class FirmwareAttrBackend(TDPBackend):
         return live_hi is not None and int(value) > live_hi
 
     def _snapshot_within_live_max(self, surfaces, snapshot):
-        if not self.probe_live_max_on_ac:
-            return snapshot
         attrs = dict(_RAIL_ATTRS)
         bounded = dict(snapshot)
         for surface, rail, path in surfaces:

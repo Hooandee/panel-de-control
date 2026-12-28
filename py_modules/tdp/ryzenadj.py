@@ -12,9 +12,9 @@ from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 # The sustained (STAPM) limit line of `ryzenadj -i`.
-_STAPM_RE = re.compile(r"STAPM LIMIT\s*\|\s*([\d.]+)", re.IGNORECASE)
-_FAST_RE = re.compile(r"PPT LIMIT FAST\s*\|\s*([\d.]+)", re.IGNORECASE)
-_SLOW_RE = re.compile(r"PPT LIMIT SLOW\s*\|\s*([\d.]+)", re.IGNORECASE)
+_STAPM_RE = re.compile(r"STAPM LIMIT\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
+_FAST_RE = re.compile(r"PPT LIMIT FAST\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
+_SLOW_RE = re.compile(r"PPT LIMIT SLOW\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
 
 # Readback slack (W): the STAPM readback rounds, so treat a near-match as applied.
 _READBACK_TOLERANCE_W = 2
@@ -65,8 +65,7 @@ def _parse_snapshot(out: str, *, milliwatts: bool = False) -> dict[str, int] | N
             return None
         token = match.group(1)
         if milliwatts:
-            if (not re.fullmatch(r"[0-9]{1,7}(?:[.][0-9]{1,3})?", token)
-                    or not out[match.end():].lstrip(" \t").startswith("|")):
+            if not re.fullmatch(r"[0-9]{1,7}(?:[.][0-9]{1,3})?", token):
                 return None
             whole, _, fraction = token.partition(".")
             value = int(whole) * 1000 + int(fraction.ljust(3, "0"))

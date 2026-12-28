@@ -482,9 +482,12 @@ class IntelRaplBackend(TDPBackend):
         return os.path.join(directory, "constraint_0_power_limit_uw")
 
     def read_applied(self) -> int | None:
-        values = [self._read_int(self._pl1_path(d)) for d in self._pl1_dirs]
-        values = [value for value in values if value is not None]
-        return round(min(values) / 1_000_000) if values else None
+        return self._lowest_w([self._read_int(self._pl1_path(d)) for d in self._pl1_dirs])
+
+    @staticmethod
+    def _lowest_w(limits_uw) -> int | None:
+        known = [value for value in limits_uw if value is not None]
+        return round(min(known) / 1_000_000) if known else None
 
     def capture_limit_uw(self) -> dict | None:
         """Every driven PL1 surface, verbatim, keyed by its powercap directory."""
@@ -529,12 +532,13 @@ class IntelRaplBackend(TDPBackend):
                 surfaces[surface] = rails
             return TdpObservation(readable=True, surfaces=surfaces)
         rails = {}
-        self._note_partial_read(any(self._read_int(self._pl1_path(directory)) is None for directory in self._pl1_dirs))
-        for rail, index in (("pl1", 0), ("pl2", 1)):
-            value = self.read_applied() if index == 0 else self._read_constraint_w(index)
-            if value is not None:
-                ceiling = self._observe_battery_ceiling() if index == 0 else None
-                rails[rail] = RailReading(value, max_w=ceiling)
+        sustained = [self._read_int(self._pl1_path(directory)) for directory in self._pl1_dirs]
+        boost = self._read_constraint_w(1)
+        self._note_partial_read(None in sustained or (boost is None and os.path.exists(self._constraint(1))))
+        if (applied := self._lowest_w(sustained)) is not None:
+            rails["pl1"] = RailReading(applied, max_w=self._observe_battery_ceiling())
+        if boost is not None:
+            rails["pl2"] = RailReading(boost)
         return TdpObservation(
             readable=True,
             surfaces={self.name: rails} if rails else {},

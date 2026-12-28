@@ -62,7 +62,7 @@ class AsusNbWmiBackend(TDPBackend):
             {rail: int(value) for rail, value in saved.items()}
             if isinstance(saved, dict)
             and set(saved) == set(self._rails)
-            and all(isinstance(value, int) for value in saved.values())
+            and all(isinstance(value, int) and 0 < value <= 2 * fallback.max_ac_w for value in saved.values())
             else None
         )
         self._ownership_recovery_pending = payload is not None

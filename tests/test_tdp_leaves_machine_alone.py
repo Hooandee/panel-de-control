@@ -1245,6 +1245,7 @@ def test_a_limit_left_out_of_one_reading_is_not_made_up(make_plugin):
 
         def observe(self):
             observation = super().observe()
+            self.partial_read = self.hidden
             if self.hidden:
                 rails = observation.surfaces[self.name]
                 observation.surfaces[self.name] = {"pl1": rails["pl1"]}
