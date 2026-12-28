@@ -543,6 +543,7 @@ def test_set_boost_toggles(tmp_path, monkeypatch):
     assert boost.enabled() is False
 
 
+@pytest.mark.report(749)
 def test_boost_switched_on_by_the_system_goes_back_off(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)

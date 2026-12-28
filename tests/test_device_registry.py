@@ -105,6 +105,7 @@ def test_new_experimental_profiles_require_exact_dmi(tmp_path):
         assert _detect_dmi(root, product, vendor, board).key == key
 
 
+@pytest.mark.report(2011, 2019)
 def test_verified_family_variants_do_not_depend_on_unstable_dmi_fields(tmp_path):
     fixtures = (
         ("Default string", "ZOTAC", "G0A1W", "zotac_gaming_zone"),

@@ -282,6 +282,7 @@ def _mk_amdgpu_ppt(root):
     return caps
 
 
+@pytest.mark.report(1469)
 def test_xbox_ally_z2a_limits_the_chip_instead_of_the_rails_its_firmware_ignores(tmp_path):
     root = str(tmp_path)
     _rc73ya(root)

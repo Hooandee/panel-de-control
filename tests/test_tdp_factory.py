@@ -261,6 +261,7 @@ def _watts(*path):
         return int(handle.read())
 
 
+@pytest.mark.report(1405)
 def test_flow_goes_below_the_minimums_of_its_driver_table(tmp_path):
     root = str(tmp_path)
     armoury, legacy = _flow_with_model_minimums(root)
@@ -1058,6 +1059,7 @@ def _go_s_83n6_s0cn26ww(root):
     return backend, rails
 
 
+@pytest.mark.report(1931)
 def test_s0cn26ww_applies_the_low_boost_rails_the_user_picked(tmp_path):
     backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
 
@@ -1091,6 +1093,7 @@ def test_s0cn26ww_goes_back_to_the_floors_when_the_firmware_refuses(
     assert backend.level_limits()["pl2"]["min"] == 15
 
 
+@pytest.mark.report(1931)
 def test_s0cn26ww_keeps_low_boost_when_steamos_writes_at_the_same_time(tmp_path, monkeypatch):
     backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
     backend._readback_settle_delays = ()

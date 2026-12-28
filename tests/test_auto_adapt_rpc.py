@@ -1042,6 +1042,7 @@ def _run_averaged_fps(p, monkeypatch, fps_values, *, duration, target, initial, 
     ("target", "fps_values"),
     [(45, (44.997749, 45.004501)), (40, (40.0, 39.99)), (30, (30.0, 29.99))],
 )
+@pytest.mark.report(1469)
 def test_auto_lowers_tdp_when_the_target_is_met_below_sixty_fps(
     Plugin, monkeypatch, target, fps_values
 ):

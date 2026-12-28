@@ -793,6 +793,7 @@ def test_idle_headroom_never_blocks_undoing_a_failed_probe():
     assert (undone.reason, undone.setpoint) == ("probe_regressed", 15)
 
 
+@pytest.mark.report(1594)
 def test_watts_that_just_missed_the_target_are_not_retried_right_away():
     control = controller(
         initial=20, minimum=20, maximum=30, target=60,

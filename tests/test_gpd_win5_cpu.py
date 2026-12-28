@@ -51,6 +51,7 @@ def test_selection_preserves_other_devices(tmp_path, dmi):
     assert type(select_core_control(tmp_path)) is CoreControl
 
 
+@pytest.mark.report(1422)
 def test_reported_parking_is_preserved_on_probe_reapply_and_release(tmp_path, monkeypatch):
     base = tree(tmp_path)
     cores = select_core_control(tmp_path)

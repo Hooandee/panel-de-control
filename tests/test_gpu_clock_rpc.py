@@ -7,6 +7,8 @@ import json
 import sys
 import threading
 import types
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -302,6 +304,7 @@ def test_set_gpu_clock_pins_and_persists(tmp_path, monkeypatch):
     assert gpu2.get() == (1200, 2400)
 
 
+@pytest.mark.report(607)
 def test_gpu_clock_released_by_the_system_is_fixed_again(tmp_path, monkeypatch):
     p, gpu = _make_plugin(tmp_path, monkeypatch)
     asyncio.run(p.set_gpu_clock(1200, 2400))

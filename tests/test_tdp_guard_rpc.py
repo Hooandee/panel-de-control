@@ -2940,6 +2940,7 @@ def test_platform_profile_change_rewrites_asus_rails_twice(
 
 
 @pytest.mark.parametrize("appid", ["3240220", None])
+@pytest.mark.report(514)
 def test_returning_fans_to_auto_rewrites_asus_rails(plugin, appid):
     backend = HiddenLimitBackend()
     start_game(plugin, backend)

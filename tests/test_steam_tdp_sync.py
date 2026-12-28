@@ -34,6 +34,7 @@ def plugin(make_plugin):  # noqa: F811
     return built
 
 
+@pytest.mark.report(1772, 1011)
 def test_steams_slider_becomes_panels_value_and_survives_the_guard(plugin, monkeypatch):
     plugin.backend_double.rails.update(pl1=12, pl2=12, pl3=12)
     assert run(plugin.adopt_steam_tdp(12))["ok"]

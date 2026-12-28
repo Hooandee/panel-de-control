@@ -2,6 +2,23 @@ import device_registry
 import pytest
 
 
+def pytest_addoption(parser):
+    parser.addoption("--report", type=int, help="run only what reproduces this user report")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "report(*numbers): fails in the version those users reported")
+
+
+def pytest_collection_modifyitems(config, items):
+    number = config.getoption("--report")
+    if number is not None:
+        items[:] = [
+            item for item in items
+            if any(number in mark.args for mark in item.iter_markers("report"))
+        ]
+
+
 @pytest.fixture(autouse=True)
 def _host_is_not_a_desktop(monkeypatch):
     # Unrecognised hardware falls back to the desktop profile when the host has
