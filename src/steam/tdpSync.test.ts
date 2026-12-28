@@ -355,6 +355,15 @@ describe("Steam's TDP slider and Panel's", () => {
         expect(steam[VALUE]).toBe(17);
       });
 
+      it("keeps what was chosen in Panel right after it was loaded", async () => {
+        playing("global");
+        await vi.advanceTimersByTimeAsync(3000);
+        panel = { ...panel, watts: 12, steams_profile: { pl1: 12 } };
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+      });
+
       it("does not keep Panel's value from Steam for ever when Steam never says", async () => {
         playing("unknown");
         await vi.advanceTimersByTimeAsync(15_000);
@@ -369,6 +378,14 @@ describe("Steam's TDP slider and Panel's", () => {
         await vi.advanceTimersByTimeAsync(1500);
         playing("game");
         await wait();
+        expect(mocks.leave).not.toHaveBeenCalled();
+      });
+
+      it("starts counting again when Steam stops saying it", async () => {
+        for (const [own, ms] of [["global", 3000], ["unknown", 6000], ["global", 3000], ["game", 10_000]] as const) {
+          playing(own);
+          await vi.advanceTimersByTimeAsync(ms);
+        }
         expect(mocks.leave).not.toHaveBeenCalled();
       });
 
@@ -389,17 +406,39 @@ describe("Steam's TDP slider and Panel's", () => {
       });
     });
 
-    it("keeps in the game an edit made before Steam says it is the game's", async () => {
+    it("takes at once an edit made before Steam says whose settings apply", async () => {
       await settle();
       mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
       mocks.profile.mockReturnValue("unknown");
       panel = { ...panel, appid: "42" };
       set(VALUE, 8);
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(mocks.adopt).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, "42", null);
       mocks.profile.mockReturnValue("game");
+      steam[VALUE] = 25;
+      panel = { ...panel, watts: 8 };
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.adopt).toHaveBeenCalledOnce();
+      expect(steam[VALUE]).toBe(8);
+    });
+
+    it("gives Steam its own limit back after an edit made before it said whose settings apply", async () => {
+      steam[VALUE] = 22; steam[ENABLED] = true;
+      panel = { ...panel, active: false, watts: null };
       await settle();
-      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, "42", true);
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("unknown");
+      mocks.adopt.mockImplementationOnce(async (watts: number) => {
+        panel = { ...panel, active: true, watts };
+        return { ok: true, scope: "game" };
+      });
+      panel = { ...panel, appid: "42" };
+      set(VALUE, 12);
+      await vi.advanceTimersByTimeAsync(15_000);
+      mocks.game.mockReturnValue(null);
+      panel = { ...panel, active: false, appid: null, watts: null, release: true };
+      await settle();
+      expect(steam[VALUE]).toBe(22);
     });
 
     it("does not take a game's stored value for the edit made just before it opened", async () => {

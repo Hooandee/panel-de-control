@@ -113,6 +113,16 @@ def test_switching_steams_game_profile_off_goes_back_to_the_global_power(plugin,
     assert plugin._tdp_profiles.effective(None)["pl1"] == 20
 
 
+@pytest.mark.parametrize("own, scope", [(True, "game"), (False, "global")])
+def test_an_edit_steam_does_not_say_whose_it_is_goes_where_the_game_takes_its_power(plugin, own, scope):
+    plugin._set_current_appid("42")
+    if own:
+        run(plugin.adopt_steam_tdp(10, "42", True))
+    assert run(plugin.adopt_steam_tdp(8, "42", None))["scope"] == scope
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 8
+    assert plugin._tdp_profiles.effective(None)["pl1"] == (17 if own else 8)
+
+
 def test_only_the_running_game_is_told_whose_its_profile_is(plugin):
     plugin._set_current_appid("42")
     assert run(plugin.get_steam_tdp_sync())["steams_profile"] is None

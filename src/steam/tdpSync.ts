@@ -114,8 +114,8 @@ export function startSteamTdpSync(): () => void {
   let edit: { appid: string | null; owner: string | null; retries: number } | null = null;
   let choice = true;
   let leaving: { appid: string; since: number } | null = null;
-  let unknownSince: number | null = null;
-  /** The game's profile in Panel the last time Steam's own was on. */
+  let unknown: { appid: string | null; since: number } | null = null;
+  /** The game's profile in Panel the last time Steam's own was on, or when it was first found off. */
   let inSteams: { appid: string; profile: string } | null = null;
   let managed = false;
   let seen: (Slider & { owner: string | null }) | null = null;
@@ -167,15 +167,17 @@ export function startSteamTdpSync(): () => void {
     const { enabled, value, setEnabled, setValue } = slider;
 
     const shownOwner = settingsOwner();
-    unknownSince = shownOwner === null ? unknownSince ?? Date.now() : null;
-    if (unknownSince !== null && Date.now() - unknownSince < UNKNOWN_OWNER_MS) {
+    if (shownOwner !== null) unknown = null;
+    else if (unknown?.appid !== runningAppid()) unknown = { appid: runningAppid(), since: Date.now() };
+    if (!edit && unknown && Date.now() - unknown.since < UNKNOWN_OWNER_MS) {
+      leaving = null;
       choice = true;
-      schedule(edit ? EDIT_RETRY_MS : STEAM_SETTLE_MS);
+      schedule(STEAM_SETTLE_MS);
       return;
     }
     const owner = shownOwner ?? GLOBAL;
     // Once another profile is on screen, the value read is no longer the one the user moved.
-    const edited = edit && (edit.owner === shownOwner || (edit.owner === null && edit.appid === runningAppid())) ? edit : null;
+    const edited = edit && (edit.owner ?? GLOBAL) === owner ? edit : null;
     edit = null;
     const previous = seen;
     if (!edited && !choice && previous?.owner === shownOwner && same(previous, slider)) return;
@@ -185,6 +187,7 @@ export function startSteamTdpSync(): () => void {
     if (onGlobal && profile) {
       // A game that is closing or opening can look the same for a moment.
       if (leaving?.appid !== onGlobal) leaving = { appid: onGlobal, since: Date.now() };
+      if (inSteams?.appid !== onGlobal) inSteams = { appid: onGlobal, profile: JSON.stringify(profile) };
       const wait = leaving.since + (previous?.owner === onGlobal ? STEAM_SETTLE_MS : OPENING_MS) - Date.now();
       if (wait > 0) {
         choice = true;
@@ -192,14 +195,14 @@ export function startSteamTdpSync(): () => void {
         return;
       }
       // Changed in Panel since: that is the user's latest choice.
-      await leaveSteamGameProfile(onGlobal, inSteams?.appid === onGlobal && inSteams.profile !== JSON.stringify(profile));
+      await leaveSteamGameProfile(onGlobal, inSteams.profile !== JSON.stringify(profile));
       notifySteamTdpAdopted();
     }
     leaving = null;
     choice = false;
     seen = { enabled, value, owner: shownOwner };
     if (edited) {
-      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid, owner !== GLOBAL)
+      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid, shownOwner === null ? null : shownOwner !== GLOBAL)
         .catch(() => ({ ok: false, detail: "unreachable" }));
       // The backend may not know yet about the game that just opened.
       if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
@@ -213,7 +216,7 @@ export function startSteamTdpSync(): () => void {
       // With a scope the choice is kept, even when the chip could not take it yet.
       if (result.scope) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
-      if (result.scope === "game" && owner === GLOBAL) saveLoan(owner, previous?.owner === shownOwner ? previous : seen, seen);
+      if (result.scope === "game" && owner === GLOBAL) saveLoan(owner, previous && (previous.owner ?? GLOBAL) === owner ? previous : seen, seen);
       else if (result.scope) takeLoan(owner, seen);
     }
 

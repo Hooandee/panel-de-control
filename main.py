@@ -16855,20 +16855,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return state
 
     async def adopt_steam_tdp(self, watts, context_appid=None, game_only=False) -> dict:
-        """`watts` None: the user turned Steam's limit off. `game_only`: in the game's own Steam profile."""
+        """`watts` None: the user turned Steam's limit off. `game_only`: in the game's own Steam profile;
+        None while Steam does not say, so it goes wherever the game takes its power from."""
         self._init()
         appid = self._current_appid
         if context_appid != appid:
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
-        game_only = game_only and appid is not None
         store = self._tdp_profiles
         managed, holding = await asyncio.to_thread(lambda: (
             self._manages_tdp_in_watts(), self._tdp_idle_reason() is None,
         ))
-        if not game_only:
+        if game_only is False:
             store.leave_steams_game_profile(appid)
+        game_only = game_only and appid is not None
         unchosen = await asyncio.to_thread(self._tdp_mirrors_machine)
         if not managed or (unchosen and game_only and not holding):
             return {"ok": False, "detail": "inactive"}
