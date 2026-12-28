@@ -15,6 +15,10 @@
       "windows": "pending",
       "note": "On Windows the AMD driver reports the GPU family itself, so the FSR 4 module needs no pdc-gpuinfo there."
     },
+    "set_upscaler_sotc_pc": {
+      "windows": "pending",
+      "note": "On Windows the AMD driver reports the GPU family itself, so the port's own FSR 4 option needs no stand-in there."
+    },
     "get_upscalers_overview": {
       "windows": "partial",
       "op": "overview",

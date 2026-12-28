@@ -85,6 +85,8 @@ export interface AutoRepairAttempt {
 export interface UpscalersOverview {
   /** Games where Panel switched MHGU Recomp to FSR 4: the port has no OptiScaler install. */
   mhgu_recomp?: string[];
+  /** The same for Shadow of the Colossus PC. */
+  sotc_pc?: string[];
   gpu: string;
   xemfg_available?: boolean;
   device?: string;
@@ -242,17 +244,19 @@ export interface GameDetail {
   mod_download?: string | null;
   eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
   mhgu_recomp?: MhguRecompState | null;
+  sotc_pc?: PortFsr4State | null;
 }
 
-export type MhguRecompState =
-  | { state: "linux_build" }
-  | {
-    state: "off" | "active" | "changed" | "no_game_files";
-    quality: Quality;
-    bundled: boolean;
-    verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
-    hd?: MhguHdPack;
-  };
+/** A PC port that draws its own FSR and that Panel switches to FSR 4: `verdict` is what the port logged. */
+export interface PortFsr4 {
+  state: "off" | "active" | "changed" | "no_game_files";
+  quality: Quality;
+  bundled: boolean;
+  verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr1" | "fsr_off"; version?: string; model?: string };
+}
+export type PortFsr4State = { state: "linux_build" } | PortFsr4;
+
+export type MhguRecompState = { state: "linux_build" } | (PortFsr4 & { hd?: MhguHdPack });
 
 /** PixelCover's HD Pixel Pack in the port's mods: `log` is what the port logged since Panel put it there. */
 export interface MhguHdPack {

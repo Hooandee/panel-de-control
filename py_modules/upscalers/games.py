@@ -76,6 +76,8 @@ class Installed:
     # Why a shortcut is listed by Steam but has no game Panel can work on (a store game not installed).
     unavailable: str | None = None
     manual_location: bool = False
+    # The Linux file a native shortcut starts; `exe` stays empty because there is nothing of Windows to patch.
+    script: str | None = None
 
 
 def steam_roots(home: str) -> list[Path]:
@@ -362,7 +364,7 @@ def _script_shortcut(home: str, appid: str, name: str, exe: str, launch_options:
             return Installed(appid, name, start, STATE_FULLY_INSTALLED, None, True, native=True,
                              unavailable="unifideck_missing")
     # Otherwise an AppImage, script or Linux binary: its start folder is not a Windows game to patch.
-    return Installed(appid, name, start, STATE_FULLY_INSTALLED, None, True, native=True)
+    return Installed(appid, name, start, STATE_FULLY_INSTALLED, None, True, native=True, script=exe)
 
 
 def shortcut_appid(home: str, key: str, *, require_unique: bool = False) -> str | None:
