@@ -375,6 +375,36 @@ def test_a_power_someone_chose_after_panel_let_go_is_left_alone(plugin, retried)
     assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
 
 
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_a_power_chosen_just_before_steams_limit_goes_back_is_put_back(make_plugin, mirrored):
+    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    plugin._seed_tdp_from_hardware()
+    run(plugin.set_tdp_watts(25, "game", "42"))
+    if mirrored:
+        plugin._set_current_appid(None)
+        run(plugin._apply_tdp_now("lifecycle"))
+    else:
+        run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    run(plugin.prepare_steam_tdp_release(40))
+    backend.rails.update(pl1=9, pl2=9, pl3=9)  # Steam's own value, written on the way and interrupted
+    run(plugin.prepare_steam_tdp_release(40))
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    assert run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
+    assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
+
+
+def test_steams_own_maximum_is_not_taken_for_a_choice(plugin):
+    backend = plugin.backend_double
+    run(plugin.set_tdp_control_enabled(False))
+    for _ in range(2):
+        backend.rails.update(pl1=36, pl2=36, pl3=36)
+        run(plugin.prepare_steam_tdp_release(36))
+        assert run(plugin.restore_tdp_after_steam_sync(False, 36))["ok"]
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+
+
 def test_no_limit_in_steam_stays_within_the_makers_maximum(plugin, monkeypatch):
     limits = plugin._limits()
     monkeypatch.setattr(plugin, "_limits", lambda *_args: replace(limits, max_w=60, max_ac_w=60))

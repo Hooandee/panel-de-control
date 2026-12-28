@@ -279,7 +279,7 @@ export function startSteamTdpSync(): () => void {
         schedule(STEAM_SETTLE_MS);
         return true;
       };
-      await prepareSteamTdpRelease();
+      await prepareSteamTdpRelease(max);
       if (interrupted({ enabled, value })) return;
       await asPanelWrite(() => setValue(before.value));
       if (interrupted({ enabled, value: before.value })) return;

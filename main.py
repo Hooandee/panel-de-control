@@ -733,6 +733,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _tdp_chosen_at = {}
     _tdp_own_since = {}
     _hhd_retaken = False
+    _steam_releasing = False
     _partial_power_reads = 0
     _power_rails_seen = frozenset()
     _gpu_window_written = None
@@ -17136,11 +17137,26 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._apply_tdp_now("steam-sync")
         return True
 
-    async def prepare_steam_tdp_release(self) -> bool:
+    async def prepare_steam_tdp_release(self, steam_max=None) -> bool:
         """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
         self._init()
         self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
+        if not self._steam_releasing:
+            await self._offload_call(lambda: self._note_power_chosen_since_return(steam_max))
+        self._steam_releasing = True
         return True
+
+    def _note_power_chosen_since_return(self, steam_max) -> None:
+        """Watts picked elsewhere between Panel's return and Steam's are the ones to put back after SteamOS answers."""
+        if not self._tdp_given_back or not self._tdp_given_back[0]:
+            return
+        rails = self._machine_power_rails(self._observe_tdp_sync())
+        if (
+            rails not in (None, tuple(self._tdp_given_back[0]))
+            and self._tdp_backend.read_profile() in (None, _CUSTOM_MODE)
+            and not self._steam_lifted_power(steam_max)
+        ):
+            self._tdp_given_back = rails, None
 
     def _steam_lifted_power(self, steam_max) -> bool:
         """SteamOS answers its limit going off with the machine's maximum. Any other power is someone's choice."""
@@ -17175,6 +17191,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
         back at once instead of counting it as another manager fighting us."""
         self._init()
+        self._steam_releasing = False
         state = await asyncio.to_thread(self._steam_tdp_sync_state)
         if state["release"] and not self._tdp_control_on():
             # With no limit SteamOS leaves the machine at its maximum, not at the power it had.
