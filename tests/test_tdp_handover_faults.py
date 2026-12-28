@@ -333,8 +333,8 @@ def test_a_restart_while_steam_lifts_its_limit_does_not_leave_its_maximum(make_p
     assert backend.rails == FOUND
 
 
-@pytest.mark.parametrize("rebooted", [True, False])
-def test_a_maximum_found_long_after_steam_lifted_its_limit_is_someones_choice(make_plugin, monkeypatch, rebooted):  # noqa: F811
+@pytest.mark.parametrize("since", ["reboot", "stopped", "answered"])
+def test_a_maximum_found_long_after_steam_lifted_its_limit_is_someones_choice(make_plugin, monkeypatch, since):  # noqa: F811
     now, boot, real = 1000.0, "one", open
     monkeypatch.setattr("time.monotonic", lambda: now)
     monkeypatch.setattr("builtins.open", lambda file, *args, **kwargs: (
@@ -344,10 +344,12 @@ def test_a_maximum_found_long_after_steam_lifted_its_limit_is_someones_choice(ma
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
     asyncio.run(plugin.prepare_steam_tdp_release(40, 12))
-    if rebooted:
+    if since == "reboot":
         boot = "two"
-    else:
+    elif since == "stopped":
         now += 60
+    else:
+        now += 6
         plugin._tdp_guard_tick(now)
     plugin, backend = make_plugin(_flat(40), backend_cls=GoS)
     for _ in range(20):

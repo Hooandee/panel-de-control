@@ -4815,8 +4815,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._tdp_yielded or not store.owes(source):
             return True
         loan = store.loan(source)
-        guessed = loan.get("doubted_boot") and not loan.get("panel_mode") and store.seed_pending
-        if not self._write_power_back(source, None if guessed else self._own_power(source), loan.get("mode")):
+        if not self._write_power_back(source, self._own_power(source), loan.get("mode")):
             if self._kept_source() == source:
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
             return False
@@ -4889,13 +4888,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if now == source or not store.power_borrowed:
             return
         untouched = self._untouched_rails(now, self._look_at_power()[2])
-        if store.owes(source):
-            store.lend(source, panel=None)
         if store.owes(now):
             store.lend(now, panel=None)
         else:
             before = self._tdp_backend.rails_before_write
-            own = before[1] if before and before[0] == now else untouched or store.seen(now)
+            own = before[1] if before and before[0] == now else untouched
             self._owe_unseen_source(now, own)
         self._panel_left = now, None
 
@@ -4952,7 +4949,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         source, reading, rails = self._look_at_power()
         trusted = self._machine_power_trusted()
         if not store.owes(source):
-            if rails and trusted and now >= self._steam_release_until:
+            if rails and trusted:
                 store.see(source, rails)
             return
         loan = store.loan(source)
@@ -8991,9 +8988,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return False
             sure = trusted and rails is not None
         others = [other for name, other in store.loans.items() if name != source and store.owes(name)]
-        if reading and (any(other.get("panel") == reading for other in others) or (
-            any(other.get("panel") is None for other in others) and not self._untouched_rails(source, rails)
-        )):
+        if reading and any(other.get("panel") is None for other in others) and not self._untouched_rails(source, rails):
             rails, sure = seen, True  # Panel's watts are in what it shows: an earlier look knows better
         returned = loan if loan.get("back_at") and time.monotonic() < self._steam_release_until and (
             rails == tuple(loan["own"]) or self._steam_lifted_power(self._steam_release_max) is not False

@@ -9,14 +9,14 @@ from device_profiles import DEVICE_TABLE
 from tdp.factory import select_backend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.intel_rapl import IntelRaplBackend
-from tdp.types import RailReading, TdpLimits
+from tdp.types import RailReading, TdpLimits, TdpResult
 from test_steam_tdp_sync import GoS
 from test_tdp_factory import _mk_dmi, _p
 from test_tdp_handover_faults import FOUND, _meanwhile, chip  # noqa: F401
 from test_tdp_intel_rapl import _FALLBACK, _LEGACY, _MMIO, _mk_rapl, _read_uw
-from test_tdp_leaves_machine_alone import _flat, _settle, lenovo, wmi  # noqa: F401
+from test_tdp_leaves_machine_alone import LenovoModes, _flat, _settle, lenovo, wmi  # noqa: F401
 from test_tdp_msi_claw_intel import _MSR, _claw_profile, _make_claw_dmi, _make_firmware, _make_rapl, _select
-from test_tdp_power_sources import TOPS, ally, claw_a8, deck  # noqa: F401
+from test_tdp_power_sources import ATTRIBUTES, TOPS, ally, claw_a8, deck  # noqa: F401
 from test_tdp_rog_ally_ownership import REPORT, ally as ally_rc71l  # noqa: F401
 from test_tdp_seed import make_plugin  # noqa: F401
 
@@ -706,3 +706,246 @@ def test_unplugging_between_limits_keeps_a_battery_power_changed_since_last_seen
     run(ally.plugin.set_tdp_control_enabled(False))
     ally.tick(40)
     assert ally.rails() == original
+
+
+OWN = {True: (20, 22, 25), False: (14, 17, 20)}
+
+
+@pytest.fixture
+def ally_own(ally):  # noqa: F811
+    """Each power source with a power of its own, below its limits."""
+    ally.write(OWN[True])
+    ally.tick()
+    ally.charger(False)
+    ally.write(OWN[False])
+    ally.tick()
+    ally.charger(True)
+    return ally
+
+
+@pytest.mark.parametrize("look", range(1, 6))
+def test_the_charger_can_move_at_any_look_of_the_return(ally_own, monkeypatch, look):
+    run(ally_own.plugin.set_tdp_watts(10, "global"))
+    ally_own.tick()
+    observe, looks = ally_own.backend.observe, []
+
+    def moved():
+        looks.append(1)
+        if len(looks) == look:
+            ally_own.charger(False, ticks=0)
+        return observe()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally_own.backend, "observe", moved)
+        run(ally_own.plugin.set_tdp_control_enabled(False))
+    ally_own.tick(35)
+    assert ally_own.rails() == OWN[False]
+    ally_own.charger(True, ticks=35)
+    assert ally_own.rails() == OWN[True]
+
+
+@pytest.mark.parametrize("during", ["return", "idle"])
+def test_a_power_read_as_the_charger_moves_is_not_the_other_sources(ally_own, monkeypatch, during):
+    """On low battery the last power seen is all Panel has to go by."""
+    plugin, backend = ally_own.plugin, ally_own.backend
+    if during == "return":
+        run(plugin.set_tdp_watts(10, "global"))
+        ally_own.tick()
+        name, call = "_note_power_back", plugin._note_power_back
+        target = plugin
+    else:
+        run(plugin.set_tdp_control_enabled(False))
+        name, call = "observe", backend.observe
+        target = backend
+
+    def moved(*args):
+        ally_own.charger(False, ticks=0)
+        return call(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(target, name, moved)
+        if during == "return":
+            run(plugin.set_tdp_control_enabled(False))
+        else:
+            plugin._finish_power_back()
+    ally_own.battery["percent"] = 5
+    ally_own.charger(True, ticks=0)
+    run(plugin.set_tdp_control_enabled(True))
+    run(plugin.set_tdp_watts(12, "global"))
+    run(plugin.set_tdp_control_enabled(False))
+    ally_own.tick(35)
+    assert ally_own.rails() == OWN[True]
+
+
+def test_a_write_cut_by_the_charger_does_not_forget_what_the_other_source_had(ally_own, monkeypatch):
+    plugin, backend = ally_own.plugin, ally_own.backend
+    run(plugin.set_tdp_watts(10, "global"))
+    ally_own.charger(False)
+    ally_own.charger(True)
+    plugin._tdp_profiles._seen.clear()
+    run_levels, moved = backend.set_levels, []
+
+    def cut(*args):
+        if not moved:
+            moved.append(ally_own.charger(False, ticks=0))
+        return run_levels(*args)
+
+    monkeypatch.setattr(backend, "set_levels", cut)
+    run(plugin.set_tdp_watts(12, "global"))
+    ally_own.tick()
+    run(plugin.set_tdp_control_enabled(False))
+    ally_own.tick(5)
+    assert ally_own.rails() == OWN[False]
+
+
+def test_a_cap_on_low_battery_does_not_settle_a_return_that_was_refused(ally_own, monkeypatch):
+    plugin, backend = ally_own.plugin, ally_own.backend
+    ally_own.charger(False)
+    run(plugin.set_tdp_watts(10, "global"))
+    ally_own.tick()
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "give_back_targets", lambda *_: TdpResult(None, None, False, "refused"))
+        run(plugin.set_tdp_control_enabled(False))
+    assert ally_own.rails() == (10, 10, 10)
+    ally_own.battery["percent"] = 5
+    ally_own.write((8, 8, 8))
+    ally_own.tick(40)
+    ally_own.write((10, 10, 10))
+    ally_own.battery["percent"] = 80
+    ally_own.tick(40)
+    assert ally_own.rails() == OWN[False]
+
+
+def test_a_charger_whose_limits_stay_low_is_not_written_over_and_over(ally_own, monkeypatch):
+    backend, writes = ally_own.backend, []
+    run(ally_own.plugin.set_tdp_watts(10, "global"))
+    ceilings = [Path(backend._attr(name)).with_name("max_value") for name in ATTRIBUTES]
+    for ceiling in ceilings:
+        ceiling.write_text("15")
+    run(ally_own.plugin.set_tdp_control_enabled(False))
+    write = backend._write
+    monkeypatch.setattr(backend, "_write", lambda path, watts: writes.append(watts) or write(path, watts))
+    ally_own.tick(40)
+    assert writes == []
+    for ceiling, top in zip(ceilings, TOPS[True]):
+        ceiling.write_text(str(top))
+    ally_own.tick()
+    assert ally_own.rails() == OWN[True]
+
+
+def test_a_power_chosen_after_a_refused_return_is_the_one_given_back_next(ally_own, monkeypatch):
+    plugin = ally_own.plugin
+    run(plugin.set_tdp_watts(10, "global"))
+    ally_own.tick()
+    with monkeypatch.context() as patch:
+        patch.setattr(ally_own.backend, "give_back_targets", lambda *_: TdpResult(None, None, False, "refused"))
+        run(plugin.set_tdp_control_enabled(False))
+    ally_own.write((16, 16, 16))
+    run(plugin.set_tdp_control_enabled(True))
+    ally_own.tick()
+    assert ally_own.rails() == (10, 10, 10)
+    run(plugin.set_tdp_control_enabled(False))
+    ally_own.tick()
+    assert ally_own.rails() == (16, 16, 16)
+
+
+def test_a_mode_chosen_after_a_refused_return_is_the_one_given_back_next(lenovo, monkeypatch):  # noqa: F811
+    plugin, backend = lenovo("custom", custom=LenovoModes.WATTS["performance"], hands_back=False)
+    run(plugin.set_tdp_watts(9, "global"))
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "give_back_targets", lambda *_: TdpResult(None, None, False, "refused"))
+        run(plugin.set_tdp_control_enabled(False))
+    backend.set_profile("performance")
+    run(plugin.set_tdp_control_enabled(True))
+    _settle(plugin)
+    assert backend.state() == ("custom", (9, 9, 9))
+    run(plugin.set_tdp_control_enabled(False))
+    assert backend.state()[0] == "performance"
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_watts_panel_left_on_the_other_source_before_a_crash_are_not_its_own(ally_own, make_plugin, auto):  # noqa: F811
+    plugin, backend = ally_own.plugin, ally_own.backend
+    watts = 13 if auto else 10
+    run(plugin.set_tdp_watts(10, "global"))
+    if auto:
+        plugin._tdp_profiles.set_auto_tdp("global", True)
+    ally_own.charger(False, ticks=0)
+    ally_own.write((watts,) * 3)  # the write that was under way
+    again, _ = make_plugin(_flat(watts), on_ac=False)
+    again._tdp_backend, again._battery = backend, plugin._battery
+    if auto:
+        again._tdp_profiles.set_auto_tdp("global", False)
+    _settle(again)
+    run(again.set_tdp_control_enabled(False))
+    _settle(again)
+    assert ally_own.rails() == OWN[False]
+
+
+def test_what_a_source_shows_counts_only_for_that_stay(ally_own):
+    plugin = ally_own.plugin
+    for taken_along in (False, True):
+        run(plugin.set_tdp_control_enabled(True))
+        run(plugin.set_tdp_watts(10, "global"))
+        ally_own.tick()
+        ally_own.charger(False, ticks=0)
+        if taken_along:
+            ally_own.write((10, 10, 10))
+        run(plugin.set_tdp_control_enabled(False))
+        ally_own.tick()
+        assert ally_own.rails() == OWN[False]
+        ally_own.charger(True)
+        assert ally_own.rails() == OWN[True]
+
+
+def test_an_edit_made_in_a_games_own_profile_does_not_lose_to_a_later_global_one(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, _ = make_plugin(FOUND, on_ac=True, backend_cls=GoS)
+    plugin._current_appid = "42"
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    now += 5
+    run(plugin.set_tdp_watts(20, "global"))
+    run(plugin.adopt_steam_tdp(12, "42", True, 3))
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 12
+
+
+def test_what_was_kept_in_memory_does_not_replace_what_the_disk_took_later(make_plugin, monkeypatch, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, on_ac=True, backend_cls=GoS)
+    run(plugin.set_tdp_watts(12, "global"))
+
+    def full(*args):
+        raise OSError(28, "ENOSPC")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tdp_profiles.atomic_json_save", full)
+        run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    hw.rails.update(_flat(16))
+    advance(plugin)
+    run(plugin.set_tdp_control_enabled(True))
+    assert hw.rails == _flat(12)
+    again, hw = make_plugin(hw.rails, on_ac=True, backend_cls=GoS)
+    _settle(again)
+    run(again.set_tdp_control_enabled(False))
+    advance(again)
+    assert hw.rails == _flat(16)
+
+
+def test_a_deck_starts_on_a_full_disk_with_a_copy_it_no_longer_needs(deck, monkeypatch, tmp_path):  # noqa: F811
+    plugin, chip = deck
+    plugin._tdp_profiles.settle()
+    chip(8)
+    save, room = plugin._store.save, []
+
+    def full(settings):
+        if not room:
+            raise OSError(28, "ENOSPC")
+        save(settings)
+
+    monkeypatch.setattr(plugin._store, "save", full)
+    plugin._restore_steamdeck_startup_ppt()
+    room.append(1)
+    plugin._tdp_guard_tick()
+    assert json.loads((tmp_path / "state.json").read_text())["steamdeck_ppt_previous"] is None
+    assert chip() == [8, 8]

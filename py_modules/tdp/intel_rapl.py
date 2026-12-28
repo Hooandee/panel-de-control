@@ -534,7 +534,7 @@ class IntelRaplBackend(TDPBackend):
         rails = {}
         sustained = [self._read_int(self._pl1_path(directory)) for directory in self._pl1_dirs]
         boost = self._read_constraint_w(1)
-        self._note_partial_read(None in sustained or (boost is None and os.path.exists(self._constraint(1))))
+        self._note_partial_read(None in sustained)
         if (applied := self._lowest_w(sustained)) is not None:
             rails["pl1"] = RailReading(applied, max_w=self._observe_battery_ceiling())
         if boost is not None:
