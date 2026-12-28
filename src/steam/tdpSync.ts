@@ -300,7 +300,6 @@ export function startSteamTdpSync(): () => void {
       const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(moved.enabled ? moved.value : null, edited.appid,
         editOwner === null ? null : editOwner !== GLOBAL, (performance.now() - edited.at) / 1000, edited.appid !== runningAppid())
         .catch(() => ({ ok: false, detail: "unreachable" }));
-      if (!alive) return;
       taking = undefined;
       // The backend may not know yet about the game that just opened.
       const retries = edited.retries < MAX_EDIT_RETRIES;

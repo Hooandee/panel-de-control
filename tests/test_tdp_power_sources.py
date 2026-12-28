@@ -905,6 +905,7 @@ def test_a_full_disk_after_unplugging_leaves_the_battery_power_alone(ally, monke
     monkeypatch.setattr(tdp_profiles, "atomic_json_save", save_until_full)
     asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
     ally.tick(10)
+    assert not asyncio.run(ally.plugin.get_steam_tdp_sync())["active"]
     assert ally.rails() == TOPS[False]
 
 

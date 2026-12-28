@@ -5403,7 +5403,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return (
             not self._steam_download_mode_active()
             and self._game_power_write_allowed()
-            and self._tdp_profiles.readable()
             and (getattr(self, "_os_id", None) != "anatase"
                  or self._tdp_external_owner is False)
             and (self._capped_ryzenadj_max() is None or self._capped_tdp_owner_confirmed)
@@ -10551,7 +10550,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         now = time.monotonic() if now is None else float(now)
         if time.monotonic() >= self._steam_release_until:
             self._tdp_profiles.note_returning(None)
-        elif self._tdp_profiles.returning and self._tdp_profiles.returning[2] == self._kept_source():
+        elif self._tdp_profiles.returning:
             self._give_power_back_over_steam(self._steam_release_max)
         self._tdp_overshoot_clock = now
         self._mark_fan_power_limits_reset()
