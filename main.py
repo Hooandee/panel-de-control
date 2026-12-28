@@ -16894,6 +16894,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if store.auto_tdp(appid):
             store.set_auto_tdp(scope, False, appid=target)
             self._reset_auto_session("disabled")
+        if undecided:
+            self._clear_eco()
         result = await self._choose_tdp_watts(watts, scope, target)
         if unlimited and result["ok"]:
             # Kept as the charger's ceiling, so on battery it still means no limit.

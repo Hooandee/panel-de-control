@@ -186,7 +186,7 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     const owner = shownOwner ?? GLOBAL;
-    if (shownOwner || !edit) settleUnknownLoan(owner, slider);
+    if (shownOwner) settleUnknownLoan(owner, slider);
     // Once another profile is on screen, the value read is no longer the one the user moved.
     const edited = edit && (edit.owner === shownOwner || (edit.appid === runningAppid() && (edit.owner ?? GLOBAL) === owner)) ? edit : null;
     edit = null;
@@ -249,6 +249,7 @@ export function startSteamTdpSync(): () => void {
     if (owner === panel.appid) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edit && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
+      settleUnknownLoan(owner, seen);
       const before = takeLoan(owner, seen) ?? (managed && enabled ? seen : null);
       managed = false;
       if (!before) return;
@@ -315,11 +316,7 @@ export function startSteamTdpSync(): () => void {
     if (seen && slider && !(seen.owner === settingsOwner() && same(seen, slider))) schedule(STEAM_SETTLE_MS);
   }, WATCH_MS);
   const loaded = readSlider();
-  if (loaded) {
-    seen = { enabled: loaded.enabled, value: loaded.value, owner: settingsOwner() };
-    // Panel's service may have set its global power before it knew about a game Steam powers.
-    managed = seen.owner !== GLOBAL;
-  }
+  if (loaded) seen = { enabled: loaded.enabled, value: loaded.value, owner: settingsOwner() };
   schedule(STEAM_SETTLE_MS);
 
   return () => {

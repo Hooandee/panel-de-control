@@ -481,6 +481,32 @@ describe("Steam's TDP slider and Panel's", () => {
         expect(steam[VALUE]).toBe(returned);
       });
 
+      it.each([true, false])("gives the machine its limit back however long Steam takes to say it was the game's (it does: %s)", async (told) => {
+        open("unknown");
+        if (told) steam = { ...own };
+        await vi.advanceTimersByTimeAsync(2500);
+        mocks.adopt.mockImplementationOnce(async (watts: number) => {
+          panel = { ...panel, watts };
+          return { ok: true, scope: "game" };
+        });
+        set(VALUE, 8);
+        await settle();
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await vi.advanceTimersByTimeAsync(20_000);
+        if (told) {
+          mocks.profile.mockReturnValue("game");
+          await settle();
+          close();
+          steam = { [VALUE]: 17, [ENABLED]: true };
+          panel = { ...panel, watts: 17 };
+          await settle();
+        }
+        panel = { ...panel, active: false, watts: null, release: true };
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await vi.advanceTimersByTimeAsync(12_000);
+        expect(steam[VALUE]).toBe(22);
+      });
+
       it("is dropped when another game's value is on screen by then", async () => {
         set(VALUE, 8);
         open("unknown");
@@ -521,7 +547,7 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(steam[VALUE]).toBe(22);
     });
 
-    it("has Steam set again the limit of a game it powers when Panel is loaded", async () => {
+    it("writes nothing when it is loaded in a game with its own limit and nobody chose a power", async () => {
       stop();
       steam = { [VALUE]: 9, [ENABLED]: true };
       mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
@@ -529,7 +555,7 @@ describe("Steam's TDP slider and Panel's", () => {
       panel = { ...panel, appid: "42", active: false, watts: null, release: true };
       stop = startSteamTdpSync();
       await settle();
-      expect(mocks.restore).toHaveBeenCalledWith(true);
+      expect(mocks.restore).not.toHaveBeenCalled();
       expect(steam[VALUE]).toBe(9);
     });
 

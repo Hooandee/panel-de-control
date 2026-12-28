@@ -279,6 +279,17 @@ def test_a_choice_in_steam_is_kept_until_it_says_who_powers_the_game(deck, own):
     assert plugin._tdp_profiles.effective(None)["pl1"] == (10 if own else 8)
 
 
+def test_a_choice_in_steam_ends_download_mode_before_it_says_who_powers_the_game(deck):
+    plugin, chip = deck
+    asyncio.run(plugin.set_eco(True, 50))
+    plugin._power_ownership.observe(None, "unknown")
+    asyncio.run(plugin.adopt_steam_tdp(8, None, None))
+    assert plugin._settings["eco_enabled"] is False
+    plugin._power_ownership.observe(None, "inactive")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert chip() == [8, 8]
+
+
 def test_steams_game_limit_is_not_taken_for_the_battery_power(deck, monkeypatch):
     plugin, chip = deck
     plugin._set_current_appid("42")
