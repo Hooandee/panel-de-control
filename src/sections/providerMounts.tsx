@@ -1,4 +1,5 @@
 import { FC, ReactNode, useCallback, useEffect, useRef } from "react";
+import { toaster } from "@decky/api";
 import { Focusable, PanelSectionRow } from "@decky/ui";
 import { LuCpu, LuPlugZap } from "react-icons/lu";
 
@@ -131,12 +132,14 @@ export const PotenciaProviderMount: FC<{
     ) {
       shownTakeover.current = true;
       openTdpConflictModal(
-        () => void conflictRef.current.takeAll(),
+        () => void conflictRef.current.takeAll().then((left) => {
+          if (left.length) toaster.toast({ title: t("tdp.conflict.card.title"), body: t("tdp.conflict.take.left", { names: left.join(", ") }) });
+        }),
         () => void onDisablePdcTdp(),
       );
       setSeenTdpConflictTakeover(true).then(() => refresh()).catch(() => {});
     }
-  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh, onDisablePdcTdp]);
+  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh, onDisablePdcTdp, t]);
 
   return (
     <PotenciaProvider value={{
@@ -144,8 +147,8 @@ export const PotenciaProviderMount: FC<{
       monitorOnly: conflict.monitorOnly,
       autoTdpEnabled,
       onReactivate,
-      // With another TDP plugin enabled, it is not SteamOS Manager that would be in charge.
-      steamOsManagerActive: conflict.steamOsManagerActive && conflict.rivals.plugins.length === 0,
+      // With another TDP manager active, it is not SteamOS Manager that would be in charge.
+      steamOsManagerActive: conflict.steamOsManagerActive && steamOnlyConflict({ ...conflict.rivals, steamOsManager: true }),
       onReleaseControl: onDisablePdcTdp,
     }}>
       {conflictCardVisible(conflict, tdp?.hide_tdp_steamos_card === true) && (

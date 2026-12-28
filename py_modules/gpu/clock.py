@@ -226,11 +226,14 @@ class AmdGpuClock(_GpuDiagnostics):
             return False
         try:
             target = self.get_range()
+            if target is not None and self.is_automatic() and self.get() == target:
+                self._record("auto", target, True)
+                return True
             # The driver refuses the reset while the level is already automatic.
             reset = write_str(self._od, "r") or (
                 write_str(self._level, "manual") and write_str(self._od, "r")
             )
-            released = write_str(self._level, "auto")
+            released = write_str(self._level, "auto") or write_str(self._level, "auto")
             applied = self.get()
             ok = (
                 target is not None

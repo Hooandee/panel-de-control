@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import threading
@@ -20,6 +21,8 @@ _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
 AUTO_RANGE_UNSET = object()
+# Far above any handheld's boost: only a damaged record holds more.
+_MAX_RAIL_W = 250
 
 
 def _derive(pl1):
@@ -47,6 +50,30 @@ def _auto_target_fps(value):
 def _auto_initial_tdp(value, fallback):
     parsed = _int0(value)
     return parsed if parsed > 0 else int(fallback)
+
+
+def _valid_rails(rails):
+    return isinstance(rails, list) and len(rails) == 3 and all(
+        type(watts) is int and 0 < watts <= _MAX_RAIL_W for watts in rails
+    )
+
+
+def _valid_reading(reading):
+    return isinstance(reading, list) and len(reading) == 2 and isinstance(reading[1], dict)
+
+
+def _valid_found_power(found):
+    if not isinstance(found, dict):
+        return False
+    own, left = found.get("own") or {}, found.get("left") or {}
+    done, refused = found.get("done"), found.get("refused_at")
+    return (
+        (found.get("rails") is None or _valid_rails(found["rails"]))
+        and isinstance(own, dict) and all(map(_valid_rails, own.values()))
+        and isinstance(left, dict) and all(reading is None or _valid_reading(reading) for reading in left.values())
+        and (done is None or isinstance(done, list) and all(source in list(left) for source in done))
+        and (refused is None or _valid_reading(refused))
+    )
 
 
 def _gpu_level(value):
@@ -81,7 +108,7 @@ class ProfileStore(ScopedProfileStore):
         self._sanitize_pending = False
         # The guard records the machine's power from a worker while RPCs edit profiles.
         self._lock = threading.RLock()
-        fresh_install = not os.path.exists(path)
+        fresh_install = not os.path.exists(path) or self._set_aside_damaged(path)
         super().__init__(path)
         stored = self._stored_flags()
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
@@ -91,9 +118,26 @@ class ProfileStore(ScopedProfileStore):
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or "power_found" in stored
         found = stored.get("power_found")
-        self._power_found = found if isinstance(found, dict) else None
+        self._power_found = found if _valid_found_power(found) else None
+        if found is not None and self._power_found is None:
+            self._power_tracked = False
         games = stored.get("steam_games")
         self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
+
+    @staticmethod
+    def _set_aside_damaged(path):
+        """The model's default is not what the user chose: start over as if nothing had been."""
+        try:
+            with open(path) as f:
+                if isinstance(json.load(f), dict):
+                    return False
+        except OSError:
+            return False
+        except ValueError:
+            pass
+        with contextlib.suppress(OSError):
+            os.replace(path, f"{path}.damaged")
+        return True
 
     def _stored_flags(self):
         try:
@@ -158,11 +202,15 @@ class ProfileStore(ScopedProfileStore):
         doubted = self._power_found.get("doubted_boot")
         return bool(doubted and boot and doubted != boot)
 
+    def machine_power(self):
+        """The rails the mirrored profile stands for."""
+        profile = self.effective(None)
+        return tuple(self._power_read or (int(profile[rail]) for rail in ("pl1", "pl2", "pl3")))
+
     def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False):
         with self._lock:
             if self._seed_pending:
-                profile = self.effective(None)
-                rails = rails or self._power_read or [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")]
+                rails = rails or self.machine_power()
                 sure = self._power_known
             else:
                 if self._power_doubtful and rails and (
@@ -217,9 +265,7 @@ class ProfileStore(ScopedProfileStore):
         """The user edits the game's own profile in Steam: the game gets its own here too."""
         with self._lock:
             if self.is_following_global(appid):
-                if not self.has_game(appid):
-                    self.create_game_from_global(appid)
-                self.set_follow_global(appid, False)
+                self._target("game", appid)
                 self._steam_games.add(str(appid))
                 self._save()
 

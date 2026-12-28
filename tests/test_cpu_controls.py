@@ -1,3 +1,4 @@
+import errno
 import os
 
 from cpu.controls import CoreControl, SmtControl, select_boost
@@ -252,3 +253,16 @@ def test_core_control_unsupported_single_core(tmp_path):
     cc = CoreControl(root=root)
     assert cc.supported is False  # nothing to toggle
     assert cc.set(1) is False
+
+
+def test_boost_busy_while_the_plugin_loads_is_still_offered(tmp_path, monkeypatch):
+    _write(str(tmp_path), "sys/devices/system/cpu/cpufreq/boost", "1")
+    opened = os.open
+
+    def busy(path, *args, **kwargs):
+        if str(path).endswith("cpufreq/boost"):
+            raise OSError(errno.EBUSY, "busy")
+        return opened(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", busy)
+    assert select_boost(root=str(tmp_path)).supported

@@ -1841,6 +1841,7 @@ export const de: Record<string, string> = {
   "tdp.conflict.take.body": "Mehrere TDP-Manager sind aktiv. Spiele laufen besser, wenn nur einer die TDP steuert. Wählst du das Kontrollzentrum, werden die anderen deaktiviert.",
   "tdp.conflict.leave": "TDP nicht mit dem Kontrollzentrum steuern",
   "tdp.conflict.take.fine": "Du kannst das jederzeit unter Leistung ändern.",
+  "tdp.conflict.take.left": "Weiterhin aktiv: {names}. Deaktiviere sie unter Leistung oder in Decky.",
   "tdp.charger.title": "Ladegerätfehler erkannt",
   "tdp.charger.desc": "Die Stromversorgung ist in kurzer Zeit {n}-mal weggefallen und zurückgekommen. Ursache kann das Ladegerät, das Kabel oder der USB-C-Anschluss sein. Solange das passiert, können TDP und Laden schwanken. Am besten ein anderes Kabel oder Ladegerät ausprobieren.",
   "tdp.charger.dismiss": "Verstanden",

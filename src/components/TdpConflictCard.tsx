@@ -3,6 +3,7 @@ import { LuTriangleAlert } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import { NoticeActionButton, NoticeDismissButton } from "./NoticeCard";
+import { steamOnlyConflict } from "../tdp/conflict";
 import { theme } from "../theme";
 
 interface RivalRowProps {
@@ -52,7 +53,7 @@ export const TdpConflictCard: FC<Props> = ({
   onHide,
 }) => {
   const { t } = useI18n();
-  const steam = rivals.steamOsManager === true && rivals.plugins.length === 0;
+  const steam = steamOnlyConflict(rivals);
   return (
     <div
       style={{

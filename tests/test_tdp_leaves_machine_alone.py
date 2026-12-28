@@ -472,14 +472,16 @@ def test_a_refused_give_back_is_reported_and_tried_again(make_plugin):
 
 
 def test_a_give_back_refused_as_the_control_goes_off_is_tried_again_by_itself(make_plugin, monkeypatch):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(15, "global"))
     _refuse(plugin, backend, plugin.set_tdp_control_enabled(False))
     assert backend.rails == _flat(15)
     accept, tried = backend.set_levels, []
     backend.set_levels = lambda pl1, *_: tried.append(pl1) or TdpResult(pl1, None, False, "refused")
-    for now in (1000.0, 1002.0, 1004.0):
+    for now in (902.0, 928.0, 1000.0, 1002.0, 1004.0):
         _tick(plugin, monkeypatch, now)
+        assert bool(tried) is (now >= 1000.0)
     assert tried == [30], "not at every tick"
     backend.set_levels = accept
     _tick(plugin, monkeypatch, 1040.0)
@@ -891,6 +893,7 @@ def wmi(make_plugin, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("chosen,left", [(None, 30), (20, 20)])
 def test_an_asus_that_refuses_its_power_back_gets_it_later_unless_another_was_chosen(wmi, monkeypatch, chosen, left):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip, _charger = wmi
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     with monkeypatch.context() as refusing:
@@ -907,6 +910,7 @@ def test_an_asus_that_refuses_its_power_back_gets_it_later_unless_another_was_ch
 
 
 def test_an_asus_gets_boost_limits_above_panels_back_whole_after_a_refusal(wmi, monkeypatch):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip, _charger = wmi
     for node, watts in zip(plugin._tdp_backend._paths.values(), (30, 43, 53)):
         with open(node, "w") as file:
@@ -939,6 +943,7 @@ def test_an_asus_that_refused_every_write_takes_the_chosen_power_later(wmi, monk
 
 
 def test_an_asus_nobody_has_written_to_since_it_started_gets_its_default_back_after_a_refusal(wmi, monkeypatch):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip, _charger = wmi
     chip(5)  # the driver's placeholder
     asyncio.run(plugin.set_tdp_watts(12, "global"))
@@ -1134,3 +1139,78 @@ def test_a_power_below_panels_range_goes_back_too(make_plugin, tmp_path):
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.read_applied() == 5
+
+
+def test_nothing_is_written_until_every_limit_can_be_read(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    pl3 = backend.rails.pop("pl3")
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    assert backend.writes == []
+    backend.rails["pl3"] = pl3 + 10
+    _settle(plugin)
+    assert backend.rails == _flat(12)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 40}
+
+
+def test_a_limit_that_is_never_readable_does_not_leave_the_chosen_power_out(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    observe = backend.observe
+
+    def without_pl3():
+        observation = observe()
+        observation.surfaces[backend.name].pop("pl3")
+        return observation
+
+    backend.observe = without_pl3
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    for _ in range(5):
+        _settle(plugin)
+    assert backend.rails["pl1"] == 12
+
+
+def test_a_power_chosen_on_one_limit_only_is_noticed_after_a_refusal(make_plugin, monkeypatch):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
+    plugin, backend = make_plugin({"pl1": 20, "pl2": 25, "pl3": 30}, backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_levels(3, 6, "global"))
+    _refuse(plugin, backend, plugin.set_tdp_control_enabled(False))
+    backend.rails["pl1"] = 15  # what Panel had on pl2
+    _tick(plugin, monkeypatch, 1000.0)
+    assert backend.rails == {"pl1": 15, "pl2": 15, "pl3": 21}
+
+
+def test_ryzenadj_owes_the_limits_that_did_not_go_back():
+    from tdp.ryzenadj import RyzenadjBackend
+
+    backend = RyzenadjBackend(TdpLimits(5, 15, 30, 35), resolve=lambda: "ryzenadj")
+    backend._apply_limits = lambda *_args, **_kwargs: 0
+    backend._read_snapshot = lambda: {"stapm": 18, "slow": 10, "fast": 10}
+    assert not backend.give_back_targets({"pl1": 18, "pl2": 22, "pl3": 28}, True).ok
+
+
+def test_handheld_daemon_started_after_panel_is_not_fought(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin)
+    plugin._controller_backend.manager = None
+    plugin._hhd_tdp_client = types.SimpleNamespace(current_tdp_enable=lambda: True)
+    _fight(plugin, backend, monkeypatch, 6)
+    assert len(backend.writes) <= 2
+    assert asyncio.run(plugin.get_tdp_conflict())["hhd_managing"]
+
+
+@pytest.mark.parametrize("content,watts", [
+    ('{"global":', None),
+    ('[]', None),
+    ('{"global": {"pl1": 11}, "power_found": {"rails": [14]}}', 11),
+    ('{"global": {"pl1": 11}, "power_found": {"rails": [9000, 9000, 9000]}}', 11),
+])
+def test_a_damaged_profile_file_never_decides_the_power(make_plugin, tmp_path, content, watts):
+    (tmp_path / "tdp_profiles.json").write_text(content)
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    plugin._seed_tdp_from_hardware()
+    _settle(plugin)
+    assert backend.rails == (_flat(watts) if watts else _thirty())
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _thirty()

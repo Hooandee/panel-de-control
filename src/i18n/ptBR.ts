@@ -1871,6 +1871,7 @@ export const ptBR: Record<string, string> = {
   "tdp.conflict.take.body": "Há mais de um gerenciador de TDP ativo, e os jogos rodam melhor com apenas um no comando. Se você escolher o Painel de Controle, os outros são desativados.",
   "tdp.conflict.leave": "Não controlar o TDP com o Painel de Controle",
   "tdp.conflict.take.fine": "Você pode mudar isso quando quiser em Potência.",
+  "tdp.conflict.take.left": "Ainda ativos: {names}. Desative-os em Potência ou pelo Decky.",
   "tdp.charger.title": "Falha detectada no carregador",
   "tdp.charger.desc": "A energia caiu e voltou {n} vezes em pouco tempo. Pode ser o carregador, o cabo ou a porta USB-C. Enquanto isso acontecer, o TDP e o carregamento podem variar. Vale testar outro cabo ou carregador.",
   "tdp.charger.dismiss": "Entendi",

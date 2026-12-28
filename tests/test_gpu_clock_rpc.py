@@ -1047,3 +1047,13 @@ def test_the_next_games_window_wins_over_a_release_still_waiting(tmp_path, monke
 
     asyncio.run(change_game_twice())
     assert gpu.get() == (1200, 2400)
+
+
+def test_a_clock_that_stays_manual_is_still_owed_after_automatic_is_refused(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1000, 1500))
+    monkeypatch.setattr(gpu, "set_auto", lambda: False)
+    monkeypatch.setattr(gpu, "is_automatic", lambda: False, raising=False)
+    p._settings["gpu_handoff_pending"] = False
+    asyncio.run(p.set_gpu_clock_auto())
+    assert p._settings["gpu_handoff_pending"] is True

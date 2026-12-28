@@ -232,6 +232,7 @@ _HHD_TDP_MISSES = 3
 # SteamOS writes its limit about 0.4 s after the setting changes, later on a busy machine.
 _STEAM_RELEASE_S = 5.0
 _POWER_BACK_RETRY_S = 30.0
+_MAX_PARTIAL_POWER_READS = 5
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
@@ -729,6 +730,8 @@ def _power_source() -> str:
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
+    _tdp_chosen_at = 0.0
+    _partial_power_reads = 0
     _gpu_window_written = None
     _hhd_tdp_managed = False
     _hhd_tdp_due_at = 0.0
@@ -4718,12 +4721,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if chosen:
             found = None, None
         if not self._write_power_back(*found):
-            store.note_found_power(refused_at=self._power_in_use())
+            self._note_power_back_refused()
             return False
         if not self._tdp_control_on():
             self._power_given_back()
             self._tdp_given_back = found
         return True
+
+    def _note_power_back_refused(self) -> None:
+        self._tdp_profiles.note_found_power(refused_at=self._power_in_use())
+        self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
 
     def _chosen_since_refusal(self) -> bool:
         """A refused hand-back can still move some rails, but only between Panel's watts and the machine's own."""
@@ -4735,9 +4742,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if profile not in (refused[0], store.found_firmware_profile()):
             return True
         panels = [refused, *filter(None, (store.found_note("left") or {}).values())]
-        own = {None, *(watts for reading in panels for watts in reading[1].values())}
         owed = dict(zip(("pl1", "pl2", "pl3"), self._power_owed() or ()))
-        return any(watts not in own and watts != owed.get(rail) for rail, watts in rails.items())
+        return any(
+            watts not in (None, owed.get(rail), *(reading[1].get(rail) for reading in panels))
+            for rail, watts in rails.items()
+        )
 
     def _power_in_use(self) -> list:
         return self._power_reading(self._observe_tdp_sync())
@@ -4898,7 +4907,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 and not self._low_battery_sidecar_active()
                 and not getattr(self._tdp_backend, "safety_locked", False)
             ):
-                store.note_found_power(refused_at=self._power_in_use())
+                self._note_power_back_refused()
             return hardware_released
         if preserve_ownership:
             return self._restore_hhd_tdp(preserve_ownership=True)
@@ -5368,7 +5377,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_tdp_conflict(self) -> dict:
         """External managers and observed service presence, not exclusive ownership."""
         self._init()
-        hhd_present = self._controller_backend.manager == controller_detect.HHD
+        hhd_present = self._hhd_tdp_managed or self._controller_backend.manager == controller_detect.HHD
         hhd_call = (
             self._offload_call(self._hhd_tdp_client.current_tdp_enable)
             if hhd_present
@@ -8063,6 +8072,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._tdp_profiles.set_auto_tdp("global", bool(enabled))
                 return {"auto_tdp": self._tdp_profiles.auto_tdp(None)}
             return {"auto_tdp": auto_tdp, "ok": False}
+        self._tdp_chosen_at = time.monotonic()
         self._clear_eco()
         self._tdp_yielded = False
         before = self._tdp_profiles.auto_tdp(self._current_appid)
@@ -8855,15 +8865,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and not (latched and latched == _current_boot_id())
         )
 
-    def _borrow_machine_power(self) -> None:
-        """Remember, before Panel's first write, the power the machine gets back afterwards."""
+    def _borrow_machine_power(self) -> bool:
+        """Remember, before Panel's first write, the power the machine gets back afterwards.
+        False: only part of it could be read, and writing now would lose the rest."""
         store, boot = self._tdp_profiles, _current_boot_id()
         if not store.needs_power_reading(boot):
-            return
+            return True
         rails, trusted = None, self._machine_power_trusted()
         known = store.seed_pending and store.power_known
         if not self._low_battery_sidecar_active() and (trusted or not known):
             rails = self._machine_power_rails(self._observe_tdp_sync())
+            if 0 < self._partial_power_reads < _MAX_PARTIAL_POWER_READS:
+                return False
         # What SteamOS leaves in the chip while its limit goes back is not the machine's own power.
         given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
         if given_back:
@@ -8879,12 +8892,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         if given_back:
             store.remember_firmware_profile(given_back[1])
+        return True
 
-    def _remember_machine_power(self) -> None:
-        self._borrow_machine_power()
+    def _remember_machine_power(self) -> bool:
+        if not self._borrow_machine_power():
+            return False
         self._note_own_power()
         self._tdp_profiles.remember_firmware_profile(self._tdp_backend.read_profile())
         self._tdp_profiles.note_found_power(refused_at=None, done=None)
+        return True
 
     def _forget_found_power(self) -> None:
         self._tdp_profiles.return_power()
@@ -8910,8 +8926,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             value = reading.applied_w if reading is not None else None
             return value if isinstance(value, int) and value > 0 else None
 
+        read = [applied(rail) is not None for rail in {*rails, *backend.level_limits()}]
+        self._partial_power_reads = self._partial_power_reads + 1 if any(read) and not all(read) else 0
         sustained = applied("pl1") or applied(getattr(backend, "primary_rail", "pl1"))
-        if sustained is None:
+        # Read in part for a moment, or a limit this machine never tells.
+        if sustained is None or 0 < self._partial_power_reads < _MAX_PARTIAL_POWER_READS:
             return None
         pl2 = applied("pl2") or sustained
         return sustained, pl2, applied("pl3") or pl2
@@ -9539,7 +9558,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 requested=command.requested,
             )
             return result
-        self._remember_machine_power()
+        if not self._remember_machine_power():
+            self._tdp_status, self._tdp_reason = "rejected", "machine_power_unreadable"
+            return TdpResult(logical_watts, None, False, "machine-power-unreadable")
         sidecar = getattr(self, "_low_battery_hold_backend", None)
         mode = self._firmware_mode()
         if mode != _CUSTOM_MODE:
@@ -10391,7 +10412,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if idle is not None:
                 self._hold_tdp_untouched(idle)
                 return
-            self._remember_machine_power()
+            if not self._remember_machine_power():
+                return
         if self._low_battery_sidecar_active():
             self._refresh_primary_tdp_live_max()
         hold = self._low_battery_hold_decision()
@@ -12350,6 +12372,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # to black on exit (unrecoverable from the card). Keep the previous value then.
         if enabled and int(current_brightness) > 0:
             self._settings["eco_brightness"] = int(current_brightness)
+        self._tdp_chosen_at = time.monotonic()
         diary = journal.active
         generation = getattr(self, "_eco_request_generation", 0) + 1
         self._eco_request_generation = generation
@@ -13994,6 +14017,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ok = (steam_owned and not self._gpu_window_is_panels()) or bool(self._gpu_clock.set_auto())
                 if not ok:
                     error_code = "write_rejected"
+                    if not self._settings.get("gpu_handoff_pending") and not self._gpu_clock.is_automatic():
+                        self._settings["gpu_handoff_pending"] = True
+                        self._save()
                 elif not preserve_ownership:
                     self._settings["gpu_handoff_pending"] = False
                     try:
@@ -16866,18 +16892,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if resolved is None:
             return {"requested_w": watts, "applied_w": None, "ok": False,
                     "detail": f"unknown scope: {scope}"}
+        self._tdp_chosen_at = time.monotonic()
         return await self._choose_tdp_watts(watts, resolved, appid)
 
-    async def _choose_tdp_watts(self, watts, scope, appid) -> dict:
-        """Kept even while the chip can't take it."""
+    async def _choose_tdp_watts(self, watts, scope, appid, *, on_charger=False) -> dict:
+        """Kept even while the chip can't take it. `on_charger`: kept as the charger's, whatever powers it now."""
         if self._game_power_write_allowed():
             self._clear_eco()  # manual TDP change exits download mode (after scope is valid)
         if self._game_power_write_allowed():
             self._exit_firmware_mode()  # moving the slider means "I want custom"
-        limits = self._limits()
-        active = self._active_max(limits, read_on_ac())
-        clamped = self._clamp_tdp_request(watts, active)
-        self._tdp_profiles.set_pl1(scope, clamped, appid=appid)
+        active = self._active_max(self._limits(), on_charger or read_on_ac())
+        self._tdp_profiles.set_pl1(scope, self._clamp_tdp_request(watts, active), appid=appid)
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
 
@@ -16912,9 +16937,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         }
         if not active:
             return state
-        levels, maximum, _ac = self._effective_levels(appid)
+        levels, maximum, on_ac = self._effective_levels(appid)
         state.update(
-            watts=None if self._panel_picks_power(appid) else int(levels["pl1"]), max=int(maximum),
+            watts=None if self._panel_picks_power(appid) else int(levels["pl1"]),
+            max=int(min(maximum, self._active_max(self._safe_limits(), on_ac))),
         )
         return state
 
@@ -16924,12 +16950,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._steam_tdp_announced = state  # what the slider acts on: any later change is announced
         return state
 
-    async def adopt_steam_tdp(self, watts, context_appid=None, game_only=False) -> dict:
+    async def adopt_steam_tdp(
+        self, watts, context_appid=None, game_only=False, age_s=0.0, left_behind=False,
+    ) -> dict:
         """`watts` None: the user turned Steam's limit off. `game_only`: in the game's own Steam profile;
-        None while Steam does not say, so it goes wherever the game takes its power from."""
+        None while Steam does not say, so it goes wherever the game takes its power from.
+        `age_s`: how long ago it was moved. `left_behind`: in a game that has closed or opened since."""
         self._init()
+        if time.monotonic() - age_s < self._tdp_chosen_at:
+            return {"ok": False, "detail": "superseded"}
         appid = self._current_appid
         if context_appid != appid:
+            if left_behind:
+                return await self._keep_steam_tdp_left_behind(watts, context_appid, game_only)
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
@@ -16949,8 +16982,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not managed or (unchosen and (later or (game_only and not holding))):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
-        ceiling = self._active_max(self._limits(), True)
-        watts = ceiling if unlimited else int(watts)
+        watts = self._steam_tdp_watts(watts)
         rejected = self._reject_over_capped_tdp(watts)
         if rejected is not None:
             return rejected
@@ -16965,11 +16997,33 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._reset_auto_session("disabled")
         if later:
             self._clear_eco()
-        result = await self._choose_tdp_watts(watts, scope, target)
-        if unlimited and result["ok"]:
-            # Kept as the charger's ceiling, so on battery it still means no limit.
-            store.set_pl1(scope, ceiling, appid=target)
-        return {**result, "scope": scope}
+        # Without a limit there is none on either power source.
+        return {**await self._choose_tdp_watts(watts, scope, target, on_charger=unlimited), "scope": scope}
+
+    def _steam_tdp_watts(self, watts) -> int:
+        # The extra range past the maker's maximum is only for watts asked of Panel.
+        return self._active_max(self._safe_limits(), True) if watts is None else int(watts)
+
+    async def _keep_steam_tdp_left_behind(self, watts, appid, game_only) -> dict:
+        """For the profile it was moved in, never for the one that applies now."""
+        store = self._tdp_profiles
+        watts = self._steam_tdp_watts(watts)
+        if (
+            self._reject_over_capped_tdp(watts) is not None
+            or store.mirrors_machine(appid)
+            or not await asyncio.to_thread(self._manages_tdp_in_watts, later=True)
+        ):
+            return {"ok": False, "detail": "inactive"}
+        if game_only and appid is not None:
+            store.enter_steams_game_profile(appid)
+        elif game_only is False:
+            store.leave_steams_game_profile(appid)
+        scope = "global" if store.is_following_global(appid) else "game"
+        target = None if scope == "global" else appid
+        if store.auto_tdp(target):
+            store.set_auto_tdp(scope, False, appid=target)
+        store.set_pl1(scope, self._clamp_tdp_request(watts, self._active_max(self._limits(), True)), appid=target)
+        return {**self._apply_result(await self._apply_tdp_now("steam-sync")), "scope": scope}
 
     async def _take_machine_power_from_steam(self, watts, holding) -> dict:
         """Nothing chosen in Panel: what the user picks in Steam is the machine's power, for Panel to leave behind."""
@@ -17004,18 +17058,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
         return True
 
-    def _give_power_back_over_steam(self) -> dict:
-        if self._tdp_control_on():
-            return {"ok": False, "detail": "inactive"}
-        if self._tdp_profiles.found_note("refused_at") is not None:
-            # Moved by Panel since, through Steam's slider.
+    def _steam_lifted_power(self, steam_max) -> bool:
+        """SteamOS answers its limit going off with the machine's maximum. Any other power is someone's choice."""
+        observation, limits = self._observe_tdp_sync(), self._safe_limits()
+        rails = self._machine_power_rails(observation)
+        if rails is None:
+            return not self._tdp_backend.readback
+        reading = observation.surfaces[self._tdp_backend.name].get(self._tdp_backend.primary_rail)
+        return rails[0] in (steam_max, limits.max_w, limits.max_ac_w, reading and reading.max_w)
+
+    def _give_power_back_over_steam(self, steam_max) -> dict:
+        lifted = not self._tdp_control_on() and self._steam_lifted_power(steam_max)
+        if lifted and self._tdp_profiles.found_note("refused_at") is not None:
             self._tdp_profiles.note_found_power(refused_at=self._power_in_use())
             return {"ok": self._give_power_back()}
-        if not any(self._tdp_given_back or ()):
+        if not lifted or not any(self._tdp_given_back or ()):
             return {"ok": False, "detail": "inactive"}
         return {"ok": self._write_power_back(*self._tdp_given_back)}
 
-    async def restore_tdp_after_steam_sync(self, steam_limited=False) -> dict:
+    async def restore_tdp_after_steam_sync(self, steam_limited=False, steam_max=None) -> dict:
         """Moving Steam's slider makes SteamOS flatten the rails to one value: put Panel's
         back at once instead of counting it as another manager fighting us."""
         self._init()
@@ -17024,7 +17085,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # With no limit SteamOS leaves the machine at its maximum, not at the power it had.
             if steam_limited:
                 return {"ok": False, "detail": "inactive"}
-            return await self._offload_call(self._give_power_back_over_steam)
+            return await self._offload_call(lambda: self._give_power_back_over_steam(steam_max))
         if (
             state["release"] and self._game_power_write_allowed()
             and self._tdp_mirrors_machine() and not self._tdp_yielded
@@ -17034,7 +17095,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if not self._tdp_backend.can_give_back() and await self._offload_call(self._tdp_backend.disown):
                     self._tdp_profiles.return_power()
                 return {"ok": False, "detail": "inactive"}
+            if not await self._offload_call(lambda: self._steam_lifted_power(steam_max)):
+                return {"ok": False, "detail": "inactive"}
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
+            if not self._tdp_profiles.power_borrowed and self._tdp_backend.can_give_back():
+                power = self._tdp_profiles.machine_power()
+                return {"ok": await self._offload_call(lambda: self._write_power_back(power))}
             if self._tdp_profiles.power_borrowed:
                 self._tdp_profiles.note_found_power(done=None)
             else:
@@ -17111,6 +17177,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             return await self._read_tdp_state()
         if appid is not None:
+            self._tdp_chosen_at = time.monotonic()
             self._clear_eco()
             appid = str(appid)
             self._set_current_appid(appid)
@@ -17145,6 +17212,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         valid = set(self._firmware_choices()) | {_CUSTOM_MODE}
         if mode not in valid:
             return await self.get_tdp_state()
+        self._tdp_chosen_at = time.monotonic()
         self._clear_eco()
         previous = self._firmware_mode()
         self._settings["firmware_mode"] = mode
@@ -17182,6 +17250,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._clear_eco()
         if self._game_power_write_allowed():
             self._exit_firmware_mode()
+        self._tdp_chosen_at = time.monotonic()
         self._tdp_profiles.set_offsets(resolved, off2, off3, appid=appid)
         res = await self._apply_tdp_now("manual-levels")
         # requested_w/applied_w reflect resulting sustained pl1 (readback), not the offsets
@@ -17287,6 +17356,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         limits = self._automatic_limits()
         active = self._active_max(limits, read_on_ac())
         requested = self._clamp_tdp_request(watts, active)
+        self._tdp_chosen_at = time.monotonic()
         self._tdp_profiles.apply_preset(resolved, requested, boost, appid=appid)
         res = await self._apply_tdp_now("preset")
         return self._apply_result(res)
@@ -18369,16 +18439,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _read_tdp_rivals(self, fresh=False) -> list[str]:
         """Everyone else set to manage the TDP right now."""
-        if fresh:
-            self._hhd_tdp_due_at = 0.0
         self._tdp_rival_plugins = self._read_tdp_rival_plugins()
-        return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if self._hhd_manages_tdp() else [])]
+        return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if self._hhd_manages_tdp(fresh) else [])]
 
-    def _hhd_manages_tdp(self) -> bool:
-        if self._controller_backend.manager != controller_detect.HHD:
+    def _hhd_manages_tdp(self, fresh=False) -> bool:
+        # Started after Panel, it only shows when asked, and only a fight is reason to ask.
+        if not (fresh or self._hhd_tdp_managed or self._controller_backend.manager == controller_detect.HHD):
             return False
         now = time.monotonic()
-        if now < self._hhd_tdp_due_at:
+        if not fresh and now < self._hhd_tdp_due_at:
             return self._hhd_tdp_managed
         managing = self._hhd_tdp_client.current_tdp_enable()
         self._hhd_tdp_due_at = now + _HHD_TDP_POLL_S

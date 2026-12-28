@@ -87,14 +87,36 @@ describe("Steam's TDP slider and Panel's", () => {
     panel.watts = 20; mocks.listeners.get("pdc_tdp_choice")!(); await settle();
     expect(steam[VALUE]).toBe(20);
     expect(panel.watts).toBe(20);
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false, expect.any(Number), false);
+  });
+
+  it("follows Panel when it was moved right after Steam", async () => {
+    await settle();
+    mocks.adopt.mockResolvedValue({ ok: false, detail: "superseded" });
+    set(VALUE, 12); await vi.advanceTimersByTimeAsync(150);
+    panel.watts = 20; mocks.listeners.get("pdc_tdp_choice")!(); await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false, 0.2, false);
+    expect(steam[VALUE]).toBe(20);
+  });
+
+  it("does not write one profile's value into another that comes up while the limit switches on", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42", watts: 10 };
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(steam[ENABLED]).toBe(true);
+    mocks.profile.mockReturnValue("global");
+    Object.assign(steam, { [VALUE]: 23, [ENABLED]: true });
+    panel = { ...panel, watts: 23 };
+    await vi.advanceTimersByTimeAsync(950);
+    expect(steam[VALUE]).toBe(23);
   });
 
   it("adopts the end of a drag once", async () => {
     await settle();
     for (const watts of [16, 14, 13, 12]) { set(VALUE, watts); await vi.advanceTimersByTimeAsync(200); }
     await settle();
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false, expect.any(Number), false);
   });
 
   it("does not take the settings Steam loads for a game as a choice", async () => {
@@ -119,7 +141,7 @@ describe("Steam's TDP slider and Panel's", () => {
   it("reads Steam's limit switched off as no limit", async () => {
     await settle();
     set(ENABLED, false); await settle();
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null, false);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null, false, expect.any(Number), false);
     expect(steam[ENABLED]).toBe(false);
     expect(panel.watts).toBe(33);
   });
@@ -266,7 +288,7 @@ describe("Steam's TDP slider and Panel's", () => {
       await settle();
       set(VALUE, 10);
       await settle();
-      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(10, "42", true);
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(10, "42", true, expect.any(Number), false);
     });
 
     describe("a game's own profile switched off", () => {
@@ -413,7 +435,7 @@ describe("Steam's TDP slider and Panel's", () => {
       panel = { ...panel, appid: "42" };
       set(VALUE, 8);
       await vi.advanceTimersByTimeAsync(1000);
-      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, "42", null);
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, "42", null, expect.any(Number), false);
       mocks.profile.mockReturnValue("game");
       steam[VALUE] = 25;
       panel = { ...panel, watts: 8 };
@@ -507,12 +529,12 @@ describe("Steam's TDP slider and Panel's", () => {
         expect(steam[VALUE]).toBe(22);
       });
 
-      it("is dropped when another game's value is on screen by then", async () => {
+      it("goes to the profile it was moved in when another game's value is on screen by then", async () => {
         set(VALUE, 8);
         open("unknown");
         steam = { ...own };
         await vi.advanceTimersByTimeAsync(3000);
-        expect(mocks.adopt).not.toHaveBeenCalled();
+        expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, null, false, expect.any(Number), true);
       });
 
       it("outlives a game's profile switched off in Steam before Panel was loaded", async () => {
@@ -556,7 +578,7 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(mocks.restore).not.toHaveBeenCalled();
       await release();
       expect(steam).toEqual({ [VALUE]: 12, [ENABLED]: true });
-      expect(mocks.restore).toHaveBeenCalledWith(true);
+      expect(mocks.restore).toHaveBeenCalledWith(true, 40);
     });
 
     it("writes nothing when it is loaded in a game with its own limit and nobody chose a power", async () => {
@@ -578,7 +600,21 @@ describe("Steam's TDP slider and Panel's", () => {
       mocks.profile.mockReturnValue("game");
       steam[VALUE] = 9;
       await settle();
-      expect(mocks.adopt).not.toHaveBeenCalled();
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(20, null, false, expect.any(Number), true);
+    });
+
+    it("keeps an edit for the game's own profile when Steam goes back to the global one at once", async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: "42", watts: 10 };
+      await settle();
+      set(VALUE, 14);
+      await vi.advanceTimersByTimeAsync(300);
+      mocks.profile.mockReturnValue("global");
+      steam[VALUE] = 23;
+      changed();
+      await settle();
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(14, "42", true, expect.any(Number), false);
     });
 
     it("nor when the chip could not take that value yet", async () => {
@@ -697,7 +733,7 @@ describe("Steam's TDP slider and Panel's", () => {
       mocks.restore.mockClear();
       await release();
       await settle();
-      expect(mocks.restore.mock.calls).toEqual([[false], [false]]);
+      expect(mocks.restore.mock.calls).toEqual([[false, 40], [false, 40]]);
     });
 
     it("puts it back when the plugin is unloaded", async () => {
@@ -749,7 +785,7 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(steam[VALUE]).toBe(15);
   });
 
-  it.each([["kN8KFQ==", 22002], ["iN8KAA==", 22001], ["", null], ["%%", null], [42, null]])("decodes %s", (payload, field) => {
-    expect(editedSetting(payload)).toBe(field);
+  it.each([["kN8KFQ==", { field: 22002, value: 21 }], ["iN8KAA==", { field: 22001, value: 0 }], ["", null], ["%%", null], [42, null]])("decodes %s", (payload, change) => {
+    expect(editedSetting(payload)).toEqual(change);
   });
 });

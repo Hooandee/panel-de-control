@@ -2916,3 +2916,23 @@ def test_exact_legion_go_2_83n1_low_battery_pin_does_not_lock_tdp(tmp_path, monk
     assert result.failure_kind == "target_not_applied"
     assert backend.ready() is True
     assert not os.path.exists(lock_path)
+
+
+def test_flow_puts_the_chip_back_below_its_driver_minimums_after_a_refusal(tmp_path, monkeypatch):
+    _armoury, legacy = _flow_with_model_minimums(str(tmp_path))
+    backend = _flow_backend(str(tmp_path))
+    nodes = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")
+    chip, write = {}, backend._write
+
+    def last_write_wins(path, value):
+        if path == os.path.join(legacy, "ppt_pl1_spl") and int(value) == 12:
+            return False
+        node = "ppt_fppt" if "ppt_pl3_fppt" in path else next((name for name in nodes if name in path), None)
+        chip[node] = int(value)
+        return write(path, value)
+
+    monkeypatch.setattr(backend, "_write", last_write_wins)
+    assert backend.set_levels(15, 15, 15, ac=True).ok
+    assert not backend.set_levels(12, 12, 12, ac=True).ok
+    assert [chip[node] for node in nodes] == [15, 15, 15]
+    assert backend.read_applied() == 15

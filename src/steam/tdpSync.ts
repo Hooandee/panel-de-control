@@ -11,7 +11,8 @@ const CHOICE_EVENT = "pdc_tdp_choice";
 const VALUE = "steamos_tdp_limit";
 const ENABLED = "steamos_tdp_limit_enabled";
 /** Field numbers of those two settings in the message Steam's interface sends for each edit. */
-const FIELDS = new Set([22001, 22002]);
+const ENABLED_FIELD = 22001;
+const VALUE_FIELD = 22002;
 const EDIT_SETTLE_MS = 600;
 /** Steam loads a game's own settings in several notifications. */
 const STEAM_SETTLE_MS = 1500;
@@ -46,17 +47,25 @@ interface Loan { before: Slider; shown: Slider }
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
 interface Limits { is_tdp_limit_available?: boolean; tdp_limit_min?: number; tdp_limit_max?: number }
 
-/** The setting a one-field edit changes, or null when the message is anything else. */
-export function editedSetting(payload: unknown): number | null {
+/** The setting a one-field edit changes and its new value, or null when the message is anything else. */
+export function editedSetting(payload: unknown): { field: number; value: number } | null {
   if (typeof payload !== "string" || payload.length > 64) return null;
   try {
     const bytes = atob(payload);
-    let tag = 0;
-    for (let i = 0; i < Math.min(bytes.length, 4); i += 1) {
-      const byte = bytes.charCodeAt(i);
-      tag |= (byte & 127) << (7 * i);
-      if (!(byte & 128)) return (tag & 7) === 0 ? tag >> 3 : null;
-    }
+    let at = 0;
+    const varint = () => {
+      let result = 0;
+      for (let shift = 0; at < bytes.length && shift < 28; shift += 7) {
+        const byte = bytes.charCodeAt(at);
+        at += 1;
+        result |= (byte & 127) << shift;
+        if (!(byte & 128)) return result;
+      }
+      return null;
+    };
+    const tag = varint();
+    const value = tag !== null && (tag & 7) === 0 ? varint() : null;
+    return tag === null || value === null ? null : { field: tag >> 3, value };
   } catch { /* Not a settings edit. */ }
   return null;
 }
@@ -121,7 +130,7 @@ export function startSteamTdpSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lateRails: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Infinity;
-  let edit: { appid: string | null; owner: string | null; retries: number } | null = null;
+  let edit: { appid: string | null; owner: string | null; retries: number; at: number; shown: Slider } | null = null;
   let choice = true;
   let leaving: { appid: string; since: number } | null = null;
   let unknown: { appid: string | null; since: number } | null = null;
@@ -187,9 +196,11 @@ export function startSteamTdpSync(): () => void {
     }
     const owner = shownOwner ?? GLOBAL;
     if (shownOwner) settleUnknownLoan(owner, slider);
-    // Once another profile is on screen, the value read is no longer the one the user moved.
-    const edited = edit && (edit.owner === shownOwner || (edit.appid === runningAppid() && (edit.owner ?? GLOBAL) === owner)) ? edit : null;
+    const edited = edit;
     edit = null;
+    // Once another profile is on screen, the value read is no longer the one the user moved.
+    const onScreen = edited && (edited.owner === shownOwner || (edited.appid === runningAppid() && (edited.owner ?? GLOBAL) === owner));
+    const moved = edited && !onScreen ? edited.shown : { enabled, value };
     const previous = seen;
     if (!edited && !choice && previous?.owner === shownOwner && same(previous, slider)) return;
     const onGlobal = edited ? null : gameOnGlobal();
@@ -213,7 +224,9 @@ export function startSteamTdpSync(): () => void {
     choice = false;
     seen = { enabled, value, owner: shownOwner };
     if (edited) {
-      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid, shownOwner === null ? null : shownOwner !== GLOBAL)
+      const editOwner = onScreen ? shownOwner : edited.owner;
+      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(moved.enabled ? moved.value : null, edited.appid,
+        editOwner === null ? null : editOwner !== GLOBAL, (performance.now() - edited.at) / 1000, edited.appid !== runningAppid())
         .catch(() => ({ ok: false, detail: "unreachable" }));
       // The backend may not know yet about the game that just opened.
       if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
@@ -227,7 +240,9 @@ export function startSteamTdpSync(): () => void {
       // With a scope the choice is kept, even when the chip could not take it yet.
       if (result.scope) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
-      if (result.scope === "game" && owner === GLOBAL) {
+      if (result.scope && !onScreen) {
+        takeLoan(edited.owner ?? UNKNOWN, moved);
+      } else if (result.scope === "game" && owner === GLOBAL) {
         const found = previous && (previous.owner ?? GLOBAL) === owner ? previous : seen;
         saveLoan(shownOwner ?? UNKNOWN, readLoans()[GLOBAL]?.before ?? found, seen);
       } else if (result.scope) {
@@ -246,7 +261,7 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     retryDelay = RETRY_MS;
-    if (owner === panel.appid) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
+    if (owner === panel.appid || (edited && !onScreen && edited.owner === panel.appid)) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edit && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
       settleUnknownLoan(owner, seen);
@@ -256,15 +271,16 @@ export function startSteamTdpSync(): () => void {
       await prepareSteamTdpRelease();
       if (!alive || edit || settingsOwner() !== shownOwner) return;
       await asPanelWrite(() => setValue(before.value));
+      if (!alive || edit || settingsOwner() !== shownOwner) return;
       await asPanelWrite(() => setEnabled(before.enabled));
       seen = { enabled: before.enabled, value: before.value, owner: shownOwner };
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
       await pause(RAILS_SETTLE_MS);
-      await restoreTdpAfterSteamSync(before.enabled);
+      await restoreTdpAfterSteamSync(before.enabled, max);
       if (before.enabled) return;
       clearTimeout(lateRails);
       lateRails = setTimeout(() => {
-        if (!edit && readSlider()?.enabled === false) void restoreTdpAfterSteamSync(false).catch(() => undefined);
+        if (!edit && readSlider()?.enabled === false) void restoreTdpAfterSteamSync(false, max).catch(() => undefined);
       }, LATE_RAILS_MS);
       return;
     }
@@ -282,8 +298,8 @@ export function startSteamTdpSync(): () => void {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
-      // Steam keeps a value per game: this one belongs to the game it was read for.
-      if (!alive || edit || panel.appid !== runningAppid()) return;
+      // Steam keeps a value per profile: this one belongs to the one it was read for.
+      if (!alive || edit || panel.appid !== runningAppid() || settingsOwner() !== shownOwner) return;
     }
     saveLoan(owner, found, { enabled: true, value: target });
     if (value !== target) await asPanelWrite(() => setValue(target));
@@ -296,10 +312,18 @@ export function startSteamTdpSync(): () => void {
   const settings = (globalThis as { SteamClient?: { Settings?: SettingsClient } }).SteamClient?.Settings;
   const original = settings?.SetSetting;
   const patched = typeof original !== "function" ? null : function (this: unknown, payload: unknown, ...rest: unknown[]) {
-    const field = panelIsWriting() ? null : editedSetting(payload);
-    if (alive && field !== null && FIELDS.has(field)) {
-      edit = { appid: runningAppid(), owner: settingsOwner(), retries: 0 };
-      schedule(EDIT_SETTLE_MS, true);
+    const change = panelIsWriting() ? null : editedSetting(payload);
+    if (alive && (change?.field === ENABLED_FIELD || change?.field === VALUE_FIELD)) {
+      const [appid, owner] = [runningAppid(), settingsOwner()];
+      const shown = edit?.appid === appid && edit.owner === owner ? edit.shown : readSlider();
+      if (shown) {
+        const { enabled, value } = shown;
+        edit = {
+          appid, owner, retries: 0, at: performance.now(),
+          shown: change.field === VALUE_FIELD ? { enabled, value: change.value } : { enabled: change.value !== 0, value },
+        };
+        schedule(EDIT_SETTLE_MS, true);
+      }
     }
     return original.call(this, payload, ...rest);
   };

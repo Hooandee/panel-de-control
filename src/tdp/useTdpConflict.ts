@@ -18,8 +18,8 @@ export interface TdpConflictHook {
   disableRival: (name: string) => Promise<void>;
   // Hand HHD's TDP module over to us (reversible; restored on release/unload).
   takeHhd: () => Promise<void>;
-  // Turn off every active rival in one gesture.
-  takeAll: () => Promise<void>;
+  // Turn off every active rival in one gesture; resolves to the ones still in charge.
+  takeAll: () => Promise<string[]>;
 }
 
 // Detects rival TDP managers and exposes reversible actions to disable them.
@@ -73,9 +73,11 @@ export function useTdpConflict(supported: boolean, weControl: boolean): TdpConfl
   }, [refetch]);
 
   const takeAll = useCallback(async () => {
-    for (const name of plugins) await disablePlugin(name);
-    if (hhdManaging) await takeTdpControl().catch(() => {});
+    const left: string[] = [];
+    for (const name of plugins) if (!(await disablePlugin(name))) left.push(name);
+    if (hhdManaging && !(await takeTdpControl().catch(() => null))?.ok) left.push("Handheld Daemon");
     await refetch();
+    return left;
   }, [plugins, hhdManaging, refetch]);
 
   return {

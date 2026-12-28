@@ -243,9 +243,10 @@ def test_steams_limit_is_released_after_a_game_without_changing_the_machines_pow
     _guard(plugin, monkeypatch, 991.0)
     if not late:
         backend.rails.update(pl1=40, pl2=40, pl3=40)  # what SteamOS writes when its limit goes off
-    assert asyncio.run(plugin.restore_tdp_after_steam_sync())["ok"]
+    assert asyncio.run(plugin.restore_tdp_after_steam_sync())["ok"] is not late
     if late:
         backend.rails.update(pl1=40, pl2=40, pl3=40)
+        assert asyncio.run(plugin.restore_tdp_after_steam_sync())["ok"]
     _guard(plugin, monkeypatch, 992.0, 994.0, 996.0, 1000.0, 1010.0)
     assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 30}
     assert plugin._tdp_profiles.effective(None)["pl1"] == 30 and plugin._tdp_reason == "awaiting_first_choice"
@@ -350,3 +351,78 @@ def test_steam_puts_its_limit_back_only_after_panel_has_given_the_power_back(plu
     run(plugin.set_tdp_control_enabled(False) if off == "control" else plugin.set_ui_module("power", True))
     assert during[0] is False
     assert run(plugin.get_steam_tdp_sync())["release"]
+
+
+@pytest.mark.parametrize("age,kept", [(0.6, 20), (0.1, 12)])
+def test_the_last_one_moved_wins_whichever_arrives_first(plugin, monkeypatch, age, kept):
+    monkeypatch.setattr("time.monotonic", lambda: 1000.0)
+    run(plugin.set_tdp_watts(20, "global"))
+    monkeypatch.setattr("time.monotonic", lambda: 1000.45)
+    assert run(plugin.adopt_steam_tdp(12, None, False, age))["ok"] is (kept == 12)
+    assert plugin._tdp_profiles.effective(None)["pl1"] == plugin.backend_double.rails["pl1"] == kept
+
+
+@pytest.mark.parametrize("retried", [False, True])
+def test_a_power_someone_chose_after_panel_let_go_is_left_alone(plugin, retried):
+    backend = plugin.backend_double
+    run(plugin.set_tdp_control_enabled(False))
+    run(plugin.prepare_steam_tdp_release())
+    if retried:
+        backend.rails.update(pl1=40, pl2=40, pl3=40)
+        assert run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
+    backend.rails.update(pl1=12, pl2=12, pl3=12)
+    assert not run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
+    assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
+
+
+def test_no_limit_in_steam_stays_within_the_makers_maximum(plugin, monkeypatch):
+    limits = plugin._limits()
+    monkeypatch.setattr(plugin, "_limits", lambda *_args: replace(limits, max_w=60, max_ac_w=60))
+    monkeypatch.setattr(plugin, "_safe_limits", lambda: limits)
+    run(plugin.adopt_steam_tdp(None))
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 40
+    assert run(plugin.get_steam_tdp_sync())["max"] == 33
+
+
+def test_a_choice_made_while_no_limit_is_applied_is_kept(plugin, monkeypatch):
+    async def overlap():
+        entered, go = asyncio.Event(), asyncio.Event()
+
+        async def announce():
+            if not entered.is_set():
+                entered.set()
+                await go.wait()
+
+        monkeypatch.setattr(plugin, "_announce_tdp_choice", announce)
+        lifting = asyncio.create_task(plugin.adopt_steam_tdp(None, None, False))
+        await entered.wait()
+        await plugin.set_tdp_watts(12, "global")
+        go.set()
+        await lifting
+
+    run(overlap())
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 12
+
+
+def test_an_edit_goes_to_the_game_it_was_made_in_after_it_closes(plugin):
+    plugin._current_appid = "42"
+    assert run(plugin.adopt_steam_tdp(9, "42", True))["ok"]
+    plugin._current_appid = None
+    run(plugin.set_tdp_watts(20, "global"))
+    assert not run(plugin.adopt_steam_tdp(14, "42", True))["ok"]
+    result = run(plugin.adopt_steam_tdp(14, "42", True, 0.0, True))
+    assert result["ok"] and result["scope"] == "game"
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 14
+    assert plugin._tdp_profiles.effective(None)["pl1"] == plugin.backend_double.rails["pl1"] == 20
+
+
+def test_a_games_steam_profile_is_saved_with_its_power_in_one_go(plugin, monkeypatch):
+    import tdp_profiles
+
+    plugin._current_appid = "42"
+    saved, save = [], tdp_profiles.atomic_json_save
+    monkeypatch.setattr(tdp_profiles, "atomic_json_save", lambda path, data: saved.append(
+        (plugin._tdp_profiles.is_following_global("42"), plugin._tdp_profiles.steams_game_profile("42") is None),
+    ) or save(path, data))
+    run(plugin.adopt_steam_tdp(9, "42", True))
+    assert saved and all(following == not_steams for following, not_steams in saved)

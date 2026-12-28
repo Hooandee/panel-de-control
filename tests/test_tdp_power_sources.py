@@ -266,6 +266,7 @@ def deck(make_plugin, tmp_path):  # noqa: F811
 
 @pytest.mark.parametrize("chosen,left", [(None, 15), (6, 6)])
 def test_a_deck_that_refuses_its_power_back_gets_it_later_unless_another_was_chosen(deck, monkeypatch, chosen, left):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip = deck
     with monkeypatch.context() as refusing:
         refusing.setattr("tdp.steamdeck_hwmon.write_str", lambda *_args: False)
@@ -281,6 +282,7 @@ def test_a_deck_that_refuses_its_power_back_gets_it_later_unless_another_was_cho
 
 @pytest.mark.parametrize("trouble", ["half goes in", "nothing can be read"])
 def test_a_deck_retry_that_fails_too_is_not_someone_choosing_a_power(deck, monkeypatch, trouble):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip = deck
     write, left = steamdeck_hwmon.write_str, [True]
 
@@ -302,6 +304,7 @@ def test_a_deck_retry_that_fails_too_is_not_someone_choosing_a_power(deck, monke
 
 
 def test_a_deck_retry_does_not_take_its_own_copy_for_a_power_someone_chose(deck, monkeypatch):
+    monkeypatch.setattr("time.monotonic", lambda: 900.0)
     plugin, chip = deck
     plugin._settings["steamdeck_ppt_previous"] = {"slow": 12, "fast": 12}  # copied at another time
     with monkeypatch.context() as refusing:

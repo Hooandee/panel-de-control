@@ -21,11 +21,25 @@ class AmdgpuPptBackend(AsusNbWmiBackend):
     _AUTO_RAILS = frozenset(("pl1", "pl3"))
     _UNWRITTEN_W = None
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, former: AsusNbWmiBackend | None = None, **kwargs) -> None:
+        # A version that used the ASUS rails may have stopped while holding them.
+        self._former = former
         super().__init__(*args, **kwargs)
         # This path does not need the kernel's ASUS power table.
         self.kernel_power_limits_missing = False
         self.manual_write_max_ac = min(self.manual_write_max_ac, *self._caps.values())
+
+    @property
+    def safety_locked(self) -> bool:
+        return super().safety_locked or (self._former is not None and self._former.safety_locked)
+
+    def recover_runtime_transaction(self) -> dict:
+        former = self._former.recover_runtime_transaction() if self._former else {"ok": True}
+        return super().recover_runtime_transaction() if former["ok"] else former
+
+    def relinquish_ownership(self) -> dict:
+        former = self._former.relinquish_ownership() if self._former else {"ok": True}
+        return super().relinquish_ownership() if former["ok"] else former
 
     def _rail_max(self, rail: str) -> int:
         return min(super()._rail_max(rail), self._caps.get(rail, _FALLBACK_CAPS["pl1"]))

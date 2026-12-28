@@ -923,7 +923,7 @@ class RyzenadjBackend(TDPBackend):
             live = self._read_snapshot()
             if live == rails:
                 break
-        ok = live["stapm"] == rails["stapm"] if live else exit_code == 0
+        ok = live == rails if live or self._require_readback else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 
     def read_applied(self) -> int | None:

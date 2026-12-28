@@ -1841,6 +1841,7 @@ export const fr: Record<string, string> = {
   "tdp.conflict.take.body": "Plusieurs gestionnaires de TDP sont actifs et les jeux tournent mieux avec un seul aux commandes. Si vous choisissez le Centre de contrôle, les autres sont désactivés.",
   "tdp.conflict.leave": "Ne pas contrôler le TDP avec le Centre de contrôle",
   "tdp.conflict.take.fine": "Vous pouvez changer cela à tout moment dans Puissance.",
+  "tdp.conflict.take.left": "Toujours actifs : {names}. Désactivez-les dans Puissance ou depuis Decky.",
   "tdp.charger.title": "Problème de chargeur détecté",
   "tdp.charger.desc": "L'alimentation s'est coupée puis rétablie {n} fois en peu de temps. Le chargeur, le câble ou le port USB-C peut être en cause. Tant que cela dure, le TDP et la charge peuvent varier. Essayez un autre câble ou chargeur.",
   "tdp.charger.dismiss": "Compris",

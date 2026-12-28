@@ -222,7 +222,12 @@ class FirmwareAttrBackend(TDPBackend):
 
     def _live_bounds(self, attr):
         lo, hi = self._reported_bounds(attr)
-        if self._reaches_low_rails() and lo is not None and lo > self._fallback.min_w:
+        if (
+            self._reaches_low_rails()
+            and not self._low_rails_refused
+            and lo is not None
+            and lo > self._fallback.min_w
+        ):
             lo = self._fallback.min_w
         return lo, hi
 
@@ -231,7 +236,6 @@ class FirmwareAttrBackend(TDPBackend):
         same firmware call without it, and the last write wins."""
         return (
             self._low_rails_via_legacy
-            and not self._low_rails_refused
             and all(rail in self._legacy for rail, _attr in _RAIL_ATTRS)
         )
 

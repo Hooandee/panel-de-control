@@ -610,3 +610,20 @@ def test_ps5_auto_switches_to_simple_ondemand_when_offered(tmp_path):
     assert select_gpu_clock(Ps5(), root=root).set_auto() is True
     with open(os.path.join(node, "governor")) as handle:
         assert handle.read() == "simple_ondemand"
+
+
+def test_amd_set_auto_tries_again_when_the_driver_was_busy(tmp_path, monkeypatch):
+    state = _emulate_amd_sysfs(monkeypatch)
+    backend = AmdGpuClock(root=_amd_tree(str(tmp_path)))
+    assert backend.set(1_200, 2_400) is True
+    write, refused = clock_module.write_str, []
+
+    def busy_once(path, value):
+        if value == "auto" and not refused:
+            refused.append(value)
+            return False
+        return write(path, value)
+
+    monkeypatch.setattr(clock_module, "write_str", busy_once)
+    assert backend.set_auto() is True
+    assert refused and state["level"] == "auto"

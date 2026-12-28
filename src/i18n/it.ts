@@ -1704,6 +1704,7 @@ export const it: Record<string, string> = {
   "tdp.conflict.take.body": "È attivo più di un gestore TDP e i giochi vanno meglio se ne comanda uno solo. Se scegli Pannello di controllo, gli altri vengono disattivati.",
   "tdp.conflict.leave": "Non controllare il TDP con Pannello di controllo",
   "tdp.conflict.take.fine": "Puoi cambiarlo quando vuoi in Potenza.",
+  "tdp.conflict.take.left": "Ancora attivi: {names}. Disattivali in Potenza o da Decky.",
   "tdp.charger.title": "Rilevato un problema al caricatore",
   "tdp.charger.desc": "L'alimentazione è saltata ed è tornata {n} volte in poco tempo. Può dipendere dal caricatore, dal cavo o dalla porta USB-C. Finché succede, TDP e ricarica possono variare. Conviene provare un altro cavo o caricatore.",
   "tdp.charger.dismiss": "Ho capito",

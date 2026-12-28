@@ -4,6 +4,7 @@ returns None (honest 'unknown'), a failed write returns False.
 Consolidation target: fans/hwmon.py, fans/control.py and power/reader.py still
 carry their own private copies of these (pre-existing backlog); new code should
 import from here, and those can migrate incrementally."""
+import errno
 import os
 
 import journal
@@ -43,5 +44,5 @@ def can_write(path) -> bool:
     try:
         os.close(os.open(path, os.O_WRONLY))
         return True
-    except OSError:
-        return False
+    except OSError as error:
+        return error.errno in (errno.EBUSY, errno.EAGAIN)  # taken for a moment, not refused
