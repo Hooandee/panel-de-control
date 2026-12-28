@@ -16866,7 +16866,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store = self._tdp_profiles
         if self._tdp_mirrors_machine():
             # Nothing chosen in Panel: this is the machine's power, for Panel to leave behind.
-            rails = (watts,) * 3
+            rejected = self._reject_over_capped_tdp(watts)
+            if rejected is not None:
+                return rejected
+            rails = (self._clamp_tdp_request(watts, ceiling),) * 3
             store.return_power()
             store.mirror_machine_power(*self._within_limits(rails), read=rails)
             store.borrow_power()
