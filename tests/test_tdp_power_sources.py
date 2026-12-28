@@ -299,6 +299,48 @@ def test_steams_global_limit_moved_in_a_game_it_powers_is_the_power_after_it(dec
     assert chip() == [8, 8]
 
 
+def test_a_choice_made_as_steams_profile_is_switched_off_stays_in_the_games_panel_profile(deck):
+    plugin, chip = deck
+    plugin._set_current_appid("42")
+    plugin._power_ownership.observe("42", "inactive")
+    asyncio.run(plugin.set_tdp_watts(12, "game", "42"))
+    plugin._power_ownership.observe("42", "active")
+    assert asyncio.run(plugin.adopt_steam_tdp(8, "42", False))["scope"] == "game"
+    plugin._power_ownership.observe("42", "inactive")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert chip() == [8, 8]
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 10
+
+
+@pytest.fixture
+def given_to_steam(deck):
+    plugin, _chip = deck
+    plugin._set_current_appid("42")
+    plugin._power_ownership.observe("42", "inactive")
+    plugin._power_ownership.set_owner("42", "steam", plugin._power_ownership.state()["revision"])
+    return plugin
+
+
+def test_steams_global_limit_moved_in_a_game_it_powers_ends_the_global_auto_tdp(given_to_steam):
+    store = given_to_steam._tdp_profiles
+    store.set_pl1("game", 12, appid="42")
+    store.set_auto_tdp("global", True)
+    asyncio.run(given_to_steam.adopt_steam_tdp(8, "42", False))
+    assert store.auto_tdp(None) is False
+
+
+def test_steams_limit_moved_in_a_game_it_powers_is_not_panels_until_it_is_known_to_be_the_global_one(given_to_steam):
+    assert asyncio.run(given_to_steam.adopt_steam_tdp(8, "42", None)) == {"ok": False, "detail": "inactive"}
+    assert given_to_steam._tdp_profiles.effective(None)["pl1"] == 10
+
+
+def test_steams_limit_moved_in_a_game_it_powers_is_not_a_choice_in_panel(given_to_steam, monkeypatch):
+    monkeypatch.setattr(given_to_steam, "_tdp_mirrors_machine", lambda: True)
+    before = given_to_steam._tdp_profiles.effective(None)["pl1"]
+    assert asyncio.run(given_to_steam.adopt_steam_tdp(8, "42", False)) == {"ok": False, "detail": "inactive"}
+    assert given_to_steam._tdp_profiles.effective(None)["pl1"] == before
+
+
 def test_a_choice_in_steam_ends_download_mode_before_it_says_who_powers_the_game(deck):
     plugin, chip = deck
     asyncio.run(plugin.set_eco(True, 50))

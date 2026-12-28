@@ -16869,10 +16869,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
         store = self._tdp_profiles
-        owner = self._game_power_owner_state()["owner"]
-        # The global slider, moved in a game that Steam powers: Panel's once the game closes.
-        past_the_game = owner == "steam" and game_only is False
-        later = past_the_game or (owner == "unresolved" and not game_only)
+        ownership = self._game_power_owner_state()
+        owner = ownership["owner"]
+        later = (owner == "steam" and game_only is False) or (owner == "unresolved" and not game_only)
+        # The global slider, moved in a game given to Steam: Panel's once the game closes.
+        past_the_game = later and owner == ownership["explicit_owner"]
         managed, holding = await asyncio.to_thread(lambda: (
             self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None,
         ))
