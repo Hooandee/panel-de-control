@@ -11,7 +11,7 @@ from . import proton_runtime
 
 SHORT_SESSION_S = 90
 PROBE_DELAYS_S = (5, 20)
-LAST_PROBE_EVERY_S = 30
+LAST_PROBE_EVERY_S = 120
 MAX_PROCESS_NAMES = 10
 _QUIET = frozenset({"reaper", "bwrap", "pv-adverb", "pressure-vessel", "wineserver", "services.exe", "winedevice.exe",
                     "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "explorer.exe", "tabtip.exe", "steam.exe",

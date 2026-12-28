@@ -384,9 +384,9 @@ class SteamDeckHwmonBackend(TDPBackend):
         if surface is None:
             return TdpObservation(readable=False)
         rails = {}
+        capability = self.ppt_capability()
         slow = _watts(read_int(surface["slow"]))
         if slow is not None:
-            capability = self.ppt_capability()
             bounds = capability["slow"] if capability["supported"] else {
                 "min": self._fallback.min_w,
                 "max": self._fallback.max_ac_w,
@@ -394,7 +394,6 @@ class SteamDeckHwmonBackend(TDPBackend):
             rails["pl2"] = RailReading(slow, bounds["min"], bounds["max"])
         if surface["fast"] is not None:
             fast = _watts(read_int(surface["fast"]))
-            capability = self.ppt_capability()
             if fast is not None and capability["supported"]:
                 rails["pl3"] = RailReading(
                     fast, capability["fast"]["min"], capability["fast"]["max"]
