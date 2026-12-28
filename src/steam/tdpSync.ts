@@ -39,7 +39,7 @@ const PUSHES_WINDOW_MS = 5 * 60_000;
  *  and those of games with their own. Kept across restarts of Steam. */
 const LOANS = "pdc-steam-tdp-loans";
 const GLOBAL = "global";
-/** The slider edited before Steam said whose it was. */
+/** The slider moved, by the user or by Panel, before Steam said whose it was. */
 const UNKNOWN = "unknown";
 
 interface Slider { enabled: boolean; value: number }
@@ -48,6 +48,9 @@ interface Edit { appid: string | null; owner: string | null; retries: number; at
 interface Loan { before: Slider; shown: Slider }
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
 interface Limits { is_tdp_limit_available?: boolean; tdp_limit_min?: number; tdp_limit_max?: number }
+
+const hasRange = (limits: Limits | null): limits is Required<Limits> =>
+  typeof limits?.tdp_limit_min === "number" && typeof limits.tdp_limit_max === "number";
 
 /** The setting a one-field edit changes and its new value, or null when the message is anything else. */
 export function editedSetting(payload: unknown): { field: number; value: number } | null {
@@ -89,10 +92,13 @@ function saveLoan(owner: string, before: Slider, shown: Slider): void {
   localStorage.setItem(LOANS, JSON.stringify(loans));
 }
 
-/** What to put back, unless someone moved the slider after Panel. */
+/** What to put back, unless someone moved the slider after Panel. Lending and returning go one field at a time, so
+ *  either can be found halfway. */
 function owedLoan(owner: string, now: Slider): Slider | null {
-  const loan = readLoans()[owner];
-  return loan?.before && loan.shown && same(loan.shown, now) ? loan.before : null;
+  const { before, shown } = readLoans()[owner] ?? {};
+  if (!before || !shown || same(before, now)) return null;
+  const isPanels = (field: keyof Slider) => now[field] === before[field] || now[field] === shown[field];
+  return isPanels("enabled") && isPanels("value") ? before : null;
 }
 
 function dropLoan(owner: string): void {
@@ -100,11 +106,14 @@ function dropLoan(owner: string): void {
   localStorage.setItem(LOANS, JSON.stringify(others));
 }
 
-/** It was the global slider if that is the one showing the edit. */
+/** It was this one's if its slider shows what was left there. */
 function settleUnknownLoan(owner: string, now: Slider): void {
-  const { [UNKNOWN]: edited, ...loans } = readLoans();
-  if (!edited) return;
-  if (owner === GLOBAL && edited.shown && same(edited.shown, now)) loans[GLOBAL] = edited;
+  const { [UNKNOWN]: moved, ...loans } = readLoans();
+  if (!moved) return;
+  if (moved.shown && same(moved.shown, now)) {
+    const chosen = same(moved.before, moved.shown);
+    loans[owner] = { before: (chosen ? null : loans[owner]?.before) ?? moved.before, shown: moved.shown };
+  }
   localStorage.setItem(LOANS, JSON.stringify(loans));
 }
 
@@ -179,22 +188,43 @@ export function startSteamTdpSync(): () => void {
     return typeof enabled === "boolean" && typeof value === "number" ? { enabled, value, setEnabled, setValue } : null;
   };
 
+  /** Puts back what Steam's slider had. False: it is still owed, and goes on from where it stopped. */
+  async function putBack(owner: string, shownOwner: string | null, before: Slider): Promise<boolean> {
+    const theirs = () => !edits.length && settingsOwner() === shownOwner;
+    // The switch goes first: SteamOS applies a value set while it is on, and may then refuse to lift it.
+    for (const field of ["enabled", "value"] as const) {
+      const now = readSlider();
+      if (!now || !theirs()) return false;
+      saveLoan(owner, before, { enabled: now.enabled, value: now.value });
+      try {
+        const sent = asPanelWrite(() => field === "enabled" ? now.setEnabled(before.enabled) : now.setValue(before.value));
+        if (alive) await sent;
+      } catch { /* What the slider shows next is what counts. */ }
+      const done = () => readSlider()?.[field] === before[field];
+      for (let waited = 0; !done() && waited < RAILS_SETTLE_MS; waited += CHOICE_SETTLE_MS) await pause(CHOICE_SETTLE_MS);
+      if (!theirs() || !done()) return false;
+    }
+    dropLoan(owner);
+    return true;
+  }
+
   async function settle(): Promise<void> {
     if (!alive) return;
     const limits = deps.steamOs() as Limits | null;
     unwatchLimits ??= subscribeSteamOsState(() => { if (!limitsKnown) schedule(STEAM_SETTLE_MS); });
-    limitsKnown = limits?.is_tdp_limit_available === true;
+    const offered = limits?.is_tdp_limit_available === true;
+    limitsKnown = offered && hasRange(limits);
     const slider = readSlider();
-    if (!limits || (limitsKnown && !slider)) {
+    if (!limits || (offered && !(slider && limitsKnown))) {
       if (edits.length) schedule(EDIT_RETRY_MS);
       else retry();
       return;
     }
-    const { tdp_limit_min: min, tdp_limit_max: max } = limits;
-    if (!slider || !limitsKnown || typeof min !== "number" || typeof max !== "number") {
+    if (!slider || !hasRange(limits) || !limitsKnown) {
       edits.length = 0;
       return;
     }
+    const { tdp_limit_min: min, tdp_limit_max: max } = limits;
     const { enabled, value, setEnabled, setValue } = slider;
 
     const shownOwner = settingsOwner();
@@ -287,34 +317,30 @@ export function startSteamTdpSync(): () => void {
       retry();
       return;
     }
-    retryDelay = RETRY_MS;
     if (owner === panel.appid) inSteams = { appid: owner, profile: JSON.stringify(panel.steams_profile) };
     if (alive && !edits.length && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
       settleUnknownLoan(owner, seen);
       const before = owedLoan(owner, seen) ?? (managed && enabled ? seen : null);
-      managed = false;
       if (!before) {
+        managed = false;
+        retryDelay = RETRY_MS;
         dropLoan(owner);
         return;
       }
       pushes.count = 0;
-      // Owed until the last step: if Steam shows another profile's slider now, or a call fails, this one still goes back.
-      const interrupted = (shown: Slider) => {
-        saveLoan(owner, before, shown);
-        if (alive && !edits.length && settingsOwner() === shownOwner) return false;
-        choice = true;
-        schedule(STEAM_SETTLE_MS);
-        return true;
-      };
-      if (interrupted({ enabled, value })) return;
+      saveLoan(owner, before, { enabled, value });
       await prepareSteamTdpRelease(max, value);
-      if (interrupted({ enabled, value })) return;
-      // The switch goes first: SteamOS applies a value set while it is on, and may then refuse to lift it.
-      await asPanelWrite(() => setEnabled(before.enabled));
-      if (interrupted({ enabled: before.enabled, value })) return;
-      await asPanelWrite(() => setValue(before.value));
-      dropLoan(owner);
+      if (!alive) return;
+      if (!await putBack(owner, shownOwner, before)) {
+        if (!alive) return;
+        choice = true;
+        if (edits.length || settingsOwner() !== shownOwner) schedule(STEAM_SETTLE_MS);
+        else retry();
+        return;
+      }
+      managed = false;
+      retryDelay = RETRY_MS;
       seen = { enabled: before.enabled, value: before.value, owner: shownOwner };
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
       await pause(RAILS_SETTLE_MS);
@@ -326,7 +352,13 @@ export function startSteamTdpSync(): () => void {
       }, LATE_RAILS_MS);
       return;
     }
-    if (!alive || edits.length || !panel.active) return;
+    if (!alive || edits.length) return;
+    if (!panel.active) {
+      choice = true;
+      retry();
+      return;
+    }
+    retryDelay = RETRY_MS;
     managed = true;
     if (panel.watts === null || panel.max === null) return;
     const target = Math.min(max, Math.max(min, panel.watts));
@@ -335,15 +367,16 @@ export function startSteamTdpSync(): () => void {
     if (matches || pushes.count >= MAX_PUSHES) return;
     pushes = { target, count: pushes.count + 1, at: Date.now() };
     const found = { enabled, value };
+    const lentTo = shownOwner ?? UNKNOWN;
     if (!enabled) {
-      saveLoan(owner, found, { enabled: true, value });
+      saveLoan(lentTo, found, { enabled: true, value });
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
       // Steam keeps a value per profile: this one belongs to the one it was read for.
       if (!alive || edits.length || panel.appid !== runningAppid() || settingsOwner() !== shownOwner) return;
     }
-    saveLoan(owner, found, { enabled: true, value: target });
+    saveLoan(lentTo, found, { enabled: true, value: target });
     if (value !== target) await asPanelWrite(() => setValue(target));
     seen = { enabled: true, value: target, owner: shownOwner };
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
@@ -399,11 +432,15 @@ export function startSteamTdpSync(): () => void {
     subscription?.unregister?.();
     unwatchLimits?.();
     const slider = readSlider();
-    if (slider) settleUnknownLoan(settingsOwner() ?? GLOBAL, slider);
-    const last = settingsOwner() ?? GLOBAL;
-    const before = slider && (owedLoan(last, slider) ?? (managed && slider.enabled ? slider : null));
-    if (slider) dropLoan(last);
-    if (before) void asPanelWrite(() => { slider.setEnabled(before.enabled); slider.setValue(before.value); });
+    const shownOwner = settingsOwner();
+    const last = shownOwner ?? GLOBAL;
+    if (slider) {
+      settleUnknownLoan(last, slider);
+      const before = owedLoan(last, slider) ?? (managed && slider.enabled ? { enabled: slider.enabled, value: slider.value } : null);
+      edits.length = 0;
+      if (before) void putBack(last, shownOwner, before);
+      else dropLoan(last);
+    }
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;
   };

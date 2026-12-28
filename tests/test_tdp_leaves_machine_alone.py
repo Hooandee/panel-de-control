@@ -10,7 +10,7 @@ from tdp_profiles import ProfileStore
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import ReconcileMemory
-from tdp.types import TdpLimits, TdpObservation, TdpResult
+from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 from test_tdp_firmware_attr import _mk_attr, _mk_profile
 from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
 
@@ -1157,19 +1157,15 @@ def test_nothing_is_written_until_every_limit_can_be_read(make_plugin):
     assert backend.rails == {"pl1": 30, "pl2": 30, "pl3": 40}
 
 
-def test_a_limit_that_is_never_readable_does_not_leave_the_chosen_power_out(make_plugin):
-    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
-    observe = backend.observe
+def test_a_machine_that_cannot_be_read_still_takes_the_chosen_power(make_plugin):
+    class Mute(Asus):
+        tells_power = False
 
-    def without_pl3():
-        observation = observe()
-        observation.surfaces[backend.name].pop("pl3")
-        return observation
+        def observe(self):
+            return TdpObservation(readable=False, surfaces={self.name: {"pl1": RailReading(None)}})
 
-    backend.observe = without_pl3
+    plugin, backend = make_plugin(_thirty(), backend_cls=Mute)
     asyncio.run(plugin.set_tdp_watts(12, "global"))
-    for _ in range(5):
-        _settle(plugin)
     assert backend.rails["pl1"] == 12
 
 

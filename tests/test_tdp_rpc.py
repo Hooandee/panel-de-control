@@ -24,6 +24,8 @@ def _device_with_experimental_tdp_unlock():
 
 
 class FakeBackend:
+    tells_power, withholds_reading = True, False
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"

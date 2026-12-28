@@ -87,6 +87,30 @@ def test_a_game_played_on_both_leaves_nothing_behind(ally, starts, ends, how):
     assert not ally.plugin._tdp_profiles.power_borrowed
 
 
+@pytest.mark.parametrize("starts", [True, False])
+@pytest.mark.parametrize("writes", [1, 2, 3])
+def test_the_charger_can_move_after_any_write_of_the_return(ally, monkeypatch, starts, writes):
+    ally.charger(starts)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    write, done = ally.backend._write, []
+
+    def cut(path, watts):
+        written = write(path, watts)
+        done.append(watts)
+        if len(done) == writes:
+            ally.charger(not starts, ticks=0)
+        return written
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "_write", cut)
+        asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(35)
+    assert ally.rails() == TOPS[not starts]
+    ally.charger(starts, ticks=35)
+    assert ally.rails() == TOPS[starts]
+
+
 def test_a_power_chosen_in_between_is_the_one_that_goes_back(ally):
     ally.play(10)
     ally.charger(False)

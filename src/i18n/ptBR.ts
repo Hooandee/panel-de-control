@@ -659,6 +659,7 @@ export const ptBR: Record<string, string> = {
   "up.error.external_locked": "Remova antes o upscaler do Panel de Control",
   "up.error.external_missing": "Esse mod não está mais no jogo",
   "up.error.external_failed": "Não foi possível mover os arquivos do mod",
+  "up.error.external_half_moved": "Só parte do mod foi movida. Libere espaço e tente de novo",
   "up.error.external_conflict": "Há arquivos novos no lugar. A cópia continua guardada.",
   "up.foreign.adopt": "Trocar pelo do Panel de Control",
   "up.lsfg.light": "Modo desempenho",

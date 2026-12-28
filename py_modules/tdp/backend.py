@@ -10,12 +10,15 @@ class TDPBackend(ABC):
     blocking: bool = False
     name: str = "base"
     readback: bool = True
+    # Whether this machine can be read at all: a failed reading is then waited for, not guessed.
+    tells_power: bool = True
     withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
     heartbeat_s: float | None = None
     # The firmware keeps one power for the charger and another for the battery.
     power_per_source: bool = False
+    read_power_source = None  # set by who writes, to notice the charger moving halfway through
     authoritative_reassert_s: float | None = None
     low_battery_hold_strategy: str | None = None
     read_tolerance_w: int = 0
@@ -102,6 +105,10 @@ class TDPBackend(ABC):
     def release(self) -> bool:
         """Return hardware owned by this backend to its pre-control state."""
         return True
+
+    def can_hold(self, rails) -> bool:
+        """Whether this machine could really have had that power: more means a damaged record."""
+        return max(rails) <= 3 * self.get_limits().max_ac_w
 
     def disown(self) -> bool:
         """Leave the hardware as it is and forget the state `release` would put back."""

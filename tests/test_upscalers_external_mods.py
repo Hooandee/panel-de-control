@@ -482,3 +482,23 @@ def test_a_mod_left_between_two_folders_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(external_mods.safe_move, "move_entry", interrupted)
     with pytest.raises(external_mods.ModsError, match="half_moved"):
         external_mods.put_back(copy, state, game, game, names)
+
+
+def test_a_mod_left_half_moved_is_said_and_can_be_finished(steam, fake_catalog, proc, modded, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    before = _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    move_entry, moves = external_mods.safe_move.move_entry, []
+
+    def disk_full(*args, **kwargs):
+        moves.append(args[0])
+        if len(moves) > 1:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        move_entry(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(external_mods.safe_move, "move_entry", disk_full)
+        with pytest.raises(UpscalerError, match="external_half_moved"):
+            _put_back(service)
+    _put_back(service)
+    assert _tree(modded) == before

@@ -69,7 +69,7 @@ def _valid_reading(reading):
 
 def _valid_found_power(found, machine):
     """A record made on another machine says nothing about this one's power."""
-    if not isinstance(found, dict) or found.get("machine") != machine:
+    if not isinstance(found, dict) or found.get("machine", machine) != machine:
         return False
     own, left = found.get("own") or {}, found.get("left") or {}
     done, refused = found.get("done"), found.get("refused_at")
@@ -80,6 +80,7 @@ def _valid_found_power(found, machine):
         and all(isinstance(found.get(key), (str, type(None))) for key in ("firmware_profile", "panel_profile", "doubted_boot"))
         and isinstance(left, dict) and {*own, *left} <= set(_POWER_SOURCES) and all(reading is None or _valid_reading(reading) for reading in left.values())
         and (done is None or isinstance(done, list) and all(source in list(left) for source in done))
+        and set(found.get("unseen") or ()) <= set(_POWER_SOURCES)
         and (refused is None or _valid_reading(refused))
     )
 
@@ -198,8 +199,17 @@ class ProfileStore(ScopedProfileStore):
     def remember_firmware_profile(self, name):
         with self._lock:
             if self._power_found is not None and "firmware_profile" not in self._power_found:
-                self._power_found["firmware_profile"] = name
-                self._save()
+                self._keep_found({**self._power_found, "firmware_profile": name})
+
+    def _keep_found(self, found, tracked=True):
+        """What does not reach the disk does not count: Panel writes over a power only once its record is safe."""
+        before = self._power_found, self._power_tracked
+        self._power_found, self._power_tracked = found, tracked
+        try:
+            self._save()
+        except BaseException:
+            self._power_found, self._power_tracked = before
+            raise
 
     def found_note(self, key):
         return (self._power_found or {}).get(key)
@@ -212,8 +222,7 @@ class ProfileStore(ScopedProfileStore):
         """Facts about the hand-back that have to outlive a restart, dropped with it."""
         with self._lock:
             if self._power_found is not None and any(self.found_note(key) != value for key, value in notes.items()):
-                self._power_found.update(notes)
-                self._save()
+                self._keep_found({**self._power_found, **notes})
 
     def needs_power_reading(self, boot):
         """A doubtful reading is replaced once the machine has started again by itself."""
@@ -227,7 +236,7 @@ class ProfileStore(ScopedProfileStore):
         profile = self.effective(None)
         return tuple(self._power_read or (int(profile[rail]) for rail in ("pl1", "pl2", "pl3")))
 
-    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False):
+    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False, **notes):
         with self._lock:
             if self._seed_pending:
                 rails = rails or self.machine_power()
@@ -238,26 +247,29 @@ class ProfileStore(ScopedProfileStore):
                 ):
                     rails = None  # Panel's own watts, written again at boot by whoever showed them
                 sure = bool(rails) and trusted and self._power_tracked
-            self._power_found = {
+            self._keep_found({
                 "machine": self._machine, "rails": list(rails) if rails else None,
-                "doubted_boot": None if sure else boot,
-            }
-            self._power_tracked = True
-            self._save()
+                "doubted_boot": None if sure else boot, **notes,
+            })
 
     def return_power(self):
         with self._lock:
             if self._power_found is not None:
-                self._power_found = None
-                self._save()
+                self._keep_found(None)
+
+    def drop_impossible_power(self, can_hold):
+        """A damaged record: the watts in the chip may be Panel's, and what they replaced is not known."""
+        with self._lock:
+            kept = [self.found_power(), *(self.found_note("own") or {}).values()]
+            if not all(can_hold(rails) for rails in kept if rails):
+                self._keep_found(None, tracked=False)
 
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
             return
         with self._lock:
             if self._seed_pending and self._power_known and self._power_found is None:
-                self.borrow_power()
-                self._power_found["unwritten"] = True
+                self.borrow_power(unwritten=True)
             if self._seed_pending and watts:
                 # The mirrored boost was the firmware's: chosen watts are what it draws.
                 self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)

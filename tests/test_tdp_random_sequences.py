@@ -13,16 +13,22 @@ RAILS = ("pl1", "pl2", "pl3")
 GAMES = (None, "42", "43")
 
 
+class Killed(BaseException):
+    """The plugin's process ends in the middle of something."""
+
+
 class Machine(ReadableBackend):
     """Keeps one power for each source when `power_per_source`, and can refuse writes or stop answering reads."""
 
     tops = {True: 40, False: 33}
-    refuses = blind = False
+    refuses = blind = half_blind = False
+    # What happens halfway through the next write, and after how many limits.
+    halfway = None
 
-    def __init__(self, rails, *, per_source, on_ac):
+    def __init__(self, rails, *, per_source, on_ac, other):
         super().__init__(rails)
         self.power_per_source, self.on_ac = per_source, on_ac
-        self.other = dict(rails)
+        self.other = dict(other)
 
     def get_limits(self):
         return TdpLimits(min_w=5, default_w=15, max_w=self.tops[False], max_ac_w=self.tops[True])
@@ -32,12 +38,23 @@ class Machine(ReadableBackend):
 
     def observe(self):
         seen = super().observe()
+        if self.half_blind:
+            seen.surfaces[self.name].pop("pl3")
         return dataclasses.replace(seen, readable=False, surfaces={self.name: {}}) if self.blind else seen
 
     def set_levels(self, pl1, pl2, pl3, ac):
         if self.refuses:
             return TdpResult(pl1, None, False, "refused")
-        self.rails.update(pl1=pl1, pl2=pl2, pl3=pl3)
+        source = self.on_ac
+        for done, (rail, watts) in enumerate(zip(RAILS, (pl1, pl2, pl3))):
+            if self.halfway and self.halfway[1] == done:
+                event, self.halfway = self.halfway[0], None
+                if event == "killed":
+                    raise Killed
+                self.plug(not self.on_ac)
+            if self.power_per_source and self.on_ac != source:
+                return TdpResult(pl1, None, False, "power source changed")
+            self.rails[rail] = watts
         return super().set_levels(pl1, pl2, pl3, ac)
 
     def plug(self, connected):
@@ -56,10 +73,13 @@ class Story:
         self.clock = 5000.0
         monkeypatch.setattr("time.monotonic", lambda: self.clock)
         found = {rail: watts for rail, watts in zip(RAILS, self.pick.choice([(18, 22, 28), (20, 20, 20), (25, 30, 33)]))}
-        self.machine = Machine(found, per_source=self.pick.random() < 0.5, on_ac=self.pick.random() < 0.5)
+        per_source, on_ac = self.pick.random() < 0.5, self.pick.random() < 0.5
+        other = dict(zip(RAILS, self.pick.choice([(16, 19, 24), (30, 32, 33)]))) if per_source else found
+        self.machine = Machine(found, per_source=per_source, on_ac=on_ac, other=other)
         self.build = build
-        self.own = {True: {tuple(found.values())}, False: {tuple(found.values())}}
+        self.own = {on_ac: {tuple(found.values())}, not on_ac: {tuple(other.values())}}
         self.chosen, self.from_steam, self.control, self.game = {}, set(), True, None
+        self.choosing = None
         self.start()
 
     def start(self):
@@ -70,12 +90,27 @@ class Story:
         self.wait(4)
 
     def run(self, call):
-        return asyncio.run(call)
+        try:
+            return asyncio.run(call)
+        except Killed:
+            self.restart()
+            # The choice being applied counts from the moment it is in the file.
+            for game in (self.game, None):
+                if self.choosing and self.plugin._tdp_profiles.effective(game)["pl1"] == self.choosing and (
+                    game is None or not self.plugin._tdp_profiles.is_following_global(game)
+                ):
+                    self.chosen[game] = self.choosing
+                    break
+        finally:
+            self.choosing = None
 
     def wait(self, seconds):
         for _ in range(int(seconds // 2) or 1):
             self.clock += 2
-            self.plugin._tdp_guard_tick(self.clock)
+            try:
+                self.plugin._tdp_guard_tick(self.clock)
+            except Killed:
+                self.restart()
 
     def power_chosen(self):
         return self.chosen.get(self.game, self.chosen.get(None))
@@ -94,6 +129,7 @@ class Story:
         game = self.game if self.game and self.pick.random() < 0.5 else None
         watts = self.watts()
         self.steps.append(("panel", game, watts))
+        self.choosing = watts
         await self.plugin.set_tdp_watts(watts, "game" if game else "global", game)
         self.chosen[game] = watts
 
@@ -107,6 +143,7 @@ class Story:
         # Steam shows either the game's own settings or the global ones.
         own = bool(self.game) and self.pick.random() < 0.5
         self.steps.append(("steam", self.game if own else None, watts))
+        self.choosing = watts
         if meanwhile is None:
             self.clock += age
             result = await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
@@ -154,12 +191,15 @@ class Story:
         self.control = False
         await self.plugin.set_tdp_control_enabled(False)
 
+    def shown_in_steam(self):
+        """Panel moves Steam's slider for watts someone chose, once it knows what to give back."""
+        return self.power_chosen() is not None and self.plugin._tdp_profiles.holds_power()
+
     def control_off(self):
         """Steam's limit goes back to off after it: SteamOS answers with its maximum, sooner or later."""
         if not self.control:
             return
-        # Panel only moves Steam's slider to show watts someone chose.
-        moved = self.power_chosen() is not None and self.pick.random() < 0.7
+        moved = self.shown_in_steam() and self.pick.random() < 0.7
         late = self.pick.random() < 0.3
         self.run(self.let_go())
         if moved and not self.machine.refuses:
@@ -189,7 +229,10 @@ class Story:
     def choose_elsewhere(self):
         if self.machine.refuses or (self.control and self.power_chosen() is not None):
             return
-        watts = self.pick.choice([self.machine.tops[self.machine.on_ac], self.watts()])
+        watts = self.watts()
+        # Right after SteamOS lifts its limit to where the machine already was, a maximum could be either's.
+        if self.machine.power != (40,) * 3 and self.pick.random() < 0.5:
+            watts = self.machine.tops[self.machine.on_ac]
         self.steps.append(("elsewhere", watts))
         self.machine.rails.update(dict.fromkeys(RAILS, watts))
         # Unread, Panel cannot know about it and may still leave what it saw before.
@@ -204,18 +247,22 @@ class Story:
         self.machine.plug(not self.machine.on_ac)
 
     def change_game(self):
-        chosen = self.power_chosen()
+        shown = self.shown_in_steam()
         self.game = self.pick.choice([game for game in GAMES if game != self.game])
         self.steps.append(("game", self.game))
         self.plugin._set_current_appid(self.game)
         self.run(self.plugin._apply_tdp_now("lifecycle"))
-        if self.control and chosen is not None and self.power_chosen() is None and not self.machine.refuses:
+        if self.control and shown and self.power_chosen() is None and not self.machine.refuses:
             self.steam_lets_go(late=self.pick.random() < 0.3)
 
     def stop_answering(self):
-        for flaw in self.pick.choice([("refuses",), ("blind",), ("refuses", "blind")]):
+        for flaw in self.pick.choice([("refuses",), ("blind",), ("half_blind",), ("refuses", "blind")]):
             self.steps.append(flaw)
             setattr(self.machine, flaw, True)
+
+    def cut_the_next_write(self):
+        self.machine.halfway = self.pick.choice(["killed", "charger"]), self.pick.randrange(3)
+        self.steps.append(self.machine.halfway)
 
     def restart(self):
         self.steps.append("restart")
@@ -224,7 +271,8 @@ class Story:
     # What has to hold once things calm down.
 
     def check(self):
-        self.machine.refuses = self.machine.blind = False
+        self.machine.refuses = self.machine.blind = self.machine.half_blind = False
+        self.machine.halfway = None
         self.steps.append("calm")
         self.wait(80)
         choice = self.power_chosen() if self.control else None
@@ -240,6 +288,7 @@ class Story:
         events = [
             self.choose_in_panel, self.choose_in_panel, self.choose_in_steam, self.choose_in_both_at_once, self.control_off,
             self.control_on, self.choose_elsewhere, self.plug, self.change_game, self.stop_answering, self.restart,
+            self.cut_the_next_write,
         ]
         for _ in range(length):
             self.pick.choice(events)()

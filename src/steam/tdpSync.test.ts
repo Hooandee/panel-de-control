@@ -928,3 +928,154 @@ describe("an edit in Steam while something else changes", () => {
     expect(editedSetting(btoa(atob(edits[VALUE](12)) + atob(edits[ENABLED](false))))).toBeNull();
   });
 });
+
+describe("giving Steam's slider back when something gets in the way", () => {
+  /** Every write to Steam's settings goes through `write` from here on. */
+  const writes = (write: (name: string, value: number | boolean) => void) => vi.stubGlobal("window", { settingsStore: {
+    GetClientSetting: (name: string) => [steam[name], (value: number | boolean) => write(name, value)],
+  } });
+  const release = () => {
+    panel = { ...panel, active: false, release: true, watts: null };
+    mocks.listeners.get("pdc_tdp_choice")!();
+  };
+  const inOwnProfile = () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42", watts: 10 };
+  };
+  const globalComesUp = () => {
+    mocks.profile.mockReturnValue("global");
+    steam = { [VALUE]: 23, [ENABLED]: true };
+  };
+
+  it.each([
+    [ENABLED, "is ignored", false], [VALUE, "is ignored", false], [ENABLED, "fails once done", true],
+  ])("tries again when the write of %s %s", async (name, _how, done) => {
+    await settle();
+    let first = true;
+    writes((written, value) => {
+      const trouble = first && written === name;
+      if (trouble) first = false;
+      if (!trouble || done) steam[written] = value;
+      if (trouble && done) throw new Error("offline");
+      changed();
+    });
+    release();
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it("goes on after a restart that left only the switch back", async () => {
+    await settle();
+    const saved = { ...storage };
+    stop();
+    await settle();
+    storage = saved;
+    steam = { [VALUE]: 17, [ENABLED]: false };
+    panel = { ...panel, active: false, release: true, watts: null };
+    stop = startSteamTdpSync();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it("leaves alone a profile that comes up between its two writes, and finishes when the first one is back", async () => {
+    inOwnProfile();
+    await settle();
+    let switched = false;
+    writes((name, value) => {
+      steam[name] = value;
+      if (switched || name !== ENABLED) return;
+      switched = true;
+      globalComesUp();
+      changed();
+    });
+    release();
+    await settle();
+    expect(steam[VALUE]).toBe(23);
+    mocks.profile.mockReturnValue("game");
+    steam = { [VALUE]: 10, [ENABLED]: false };
+    changed();
+    await settle();
+    expect(steam[VALUE]).toBe(40);
+  });
+
+  it("does not take another profile's slider for its own put back", async () => {
+    inOwnProfile();
+    await settle();
+    let switched = false;
+    writes((name, value) => {
+      if (switched || name !== VALUE) { steam[name] = value; return; }
+      switched = true;
+      mocks.profile.mockReturnValue("global");
+      steam = { [VALUE]: 40, [ENABLED]: false };
+    });
+    release();
+    await settle();
+    mocks.profile.mockReturnValue("game");
+    steam = { [VALUE]: 10, [ENABLED]: false };
+    changed();
+    await settle();
+    expect(steam[VALUE]).toBe(40);
+  });
+
+  it("stops owing it once the user switches Steam's limit on by hand", async () => {
+    await settle();
+    mocks.adopt.mockResolvedValue({ ok: false, detail: "inactive" });
+    let ignored = true;
+    writes((name, value) => { if (name !== VALUE || !ignored) steam[name] = value; });
+    release();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: false });
+    ignored = false;
+    set(ENABLED, true);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+  });
+
+  it("leaves alone a profile that comes up while the plugin is unloaded", async () => {
+    inOwnProfile();
+    await settle();
+    writes((name, value) => {
+      steam[name] = value;
+      if (name === ENABLED) globalComesUp();
+    });
+    stop();
+    await settle();
+    expect(steam[VALUE]).toBe(23);
+  });
+
+  it("still owes what it lent before Steam said whose settings they were", async () => {
+    inOwnProfile();
+    mocks.profile.mockReturnValue("unknown");
+    await vi.advanceTimersByTimeAsync(16_000);
+    mocks.profile.mockReturnValue("game");
+    changed();
+    await settle();
+    release();
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+});
+
+describe("what Steam or Panel tell late", () => {
+  it("shows Panel's power even if nobody announces that it is active", async () => {
+    panel.active = false;
+    await settle();
+    panel.active = true;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+  });
+
+  it("keeps an edit made before Steam knows its maximum", async () => {
+    const known = mocks.capabilities();
+    mocks.capabilities.mockReturnValue({ ...known, tdp_limit_max: undefined });
+    await settle();
+    set(ENABLED, true);
+    set(VALUE, 12);
+    await vi.advanceTimersByTimeAsync(2000);
+    mocks.capabilities.mockReturnValue(known);
+    mocks.loaded?.();
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(mocks.adopt.mock.calls.map(([watts]) => watts)).toEqual([12]);
+  });
+});

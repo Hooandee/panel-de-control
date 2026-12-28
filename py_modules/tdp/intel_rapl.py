@@ -638,6 +638,9 @@ class IntelRaplBackend(TDPBackend):
             return not self._ownership_recovery_pending
         return bool(self._restore_payload("ownership")["ok"])
 
+    def can_hold(self, rails):
+        return True  # makers do write thousands of watts here for "unlimited"
+
     def disown(self):
         if self._runtime_lock_payload is not None or not self._baseline_lock.clear() or (
             self._owned_payload is not None and not self._ownership_lock.clear()

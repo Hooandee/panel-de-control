@@ -19,6 +19,7 @@ _SLOW_RE = re.compile(r"PPT LIMIT SLOW\s*\|\s*([\d.]+)", re.IGNORECASE)
 # Readback slack (W): the STAPM readback rounds, so treat a near-match as applied.
 _READBACK_TOLERANCE_W = 2
 _UNREADABLE_READS_TO_HIDE_AUTO = 2
+_UNTOLD_READS_TO_GIVE_UP = 5
 _LIMIT_RAILS = ("stapm", "fast", "slow")
 _MAX_RYZENADJ_MW = (1 << 32) - 1
 
@@ -179,6 +180,8 @@ class RyzenadjBackend(TDPBackend):
         self.low_battery_hold_strategy = "primary" if self._require_readback else None
         self.auto_tdp_safe = self._require_readback or not self._power_only_retry
         self._unreadable_reads = 0
+        self._has_told = False
+        self._untold_reads = 0
         self._auto_readback = (
             "required" if self._require_readback
             else "unsupported" if self._power_only_retry
@@ -912,19 +915,24 @@ class RyzenadjBackend(TDPBackend):
         res = self._runner(argv, capture_output=True, text=True, timeout=5, env=_clean_env())
         return int(getattr(res, "returncode", 0) or 0)
 
+    @property
+    def tells_power(self) -> bool:
+        if self._readback_state == "write_only" or self._auto_readback in ("unreadable", "unsupported"):
+            return False
+        return self._has_told or self._untold_reads < _UNTOLD_READS_TO_GIVE_UP
+
     def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
         rails = {"stapm": targets["pl1"], "slow": targets["pl2"], "fast": targets["pl3"]}
         if self._hard_write_max_mw is not None or not self.supported:
             return super().give_back_targets(targets, ac)
-        exit_code, live, contradicted = 1, None, False
+        exit_code, live = 1, None
         for _ in range(2):  # as in set_tdp, the first write may not hold
             with contextlib.suppress(OSError, subprocess.SubprocessError):
                 exit_code = self._apply_limits(rails["stapm"], rails["fast"], rails["slow"], include_temp=False)
             live = self._read_snapshot()
             if live == rails:
                 break
-            contradicted = contradicted or live is not None
-        ok = live == rails if contradicted or self._require_readback else exit_code == 0
+        ok = live == rails if live is not None or self.tells_power else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 
     def read_applied(self) -> int | None:
@@ -1194,6 +1202,7 @@ class RyzenadjBackend(TDPBackend):
             )
         except (OSError, subprocess.SubprocessError) as error:
             self._last_read_error = {"error": type(error).__name__}
+            self._untold_reads += not self._has_told
             return False, None
         returncode = getattr(res, "returncode", 0)
         stdout = getattr(res, "stdout", "") or ""
@@ -1206,4 +1215,6 @@ class RyzenadjBackend(TDPBackend):
             }
         else:
             self._last_read_error = None
+            self._has_told = True
+        self._untold_reads += not self._has_told
         return not returncode, stdout

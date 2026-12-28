@@ -401,6 +401,29 @@ class FirmwareAttrBackend(TDPBackend):
             and profile in self.profile_choices()
         )
 
+    def _source(self):
+        return self.read_power_source() if self.power_per_source and self.read_power_source else None
+
+    def _leave_to_other_source(self, pl1, source, first_claim, crossed=None, targets=None):
+        """The charger moved halfway: what was read before belongs to the other source and is not written here."""
+        attrs = dict(_RAIL_ATTRS)
+        rails = {rail: self._read_int(self._attr(attrs[rail])) for rail in self._primary_rails}
+        if crossed and rails.get(crossed) == targets[crossed] and any(
+            watts != targets[rail] for rail, watts in rails.items()
+        ):
+            # That write landed on this side, over a power nobody had read.
+            top = self._live_bounds(attrs[crossed])[1]
+            for surface, rail, path in self._transaction_surfaces(targets) if top else ():
+                if rail == crossed:
+                    self._write(path, self._surface_watts(surface, rail, top))
+        if self._safety_lock.clear():
+            self._runtime_lock_payload = None
+        else:
+            self._write_circuit_open = "runtime lock clear failed"
+        if first_claim and self._ownership_lock.clear():
+            self._owned_payload = None
+        return TdpResult(pl1, self.read_applied(), False, f"power source changed from {source}")
+
     def _rollback_transaction(
         self,
         surfaces,
@@ -410,6 +433,7 @@ class FirmwareAttrBackend(TDPBackend):
         allow_rearm=True,
     ):
         self._rollback_rearmed = False
+        source = self._source()
         snapshot = self._snapshot_within_live_max(surfaces, snapshot)
         write_failures = []
         profile_path = os.path.join(self._pp_dir, "profile") if self._pp_dir else None
@@ -427,6 +451,8 @@ class FirmwareAttrBackend(TDPBackend):
                 )
 
             for surface, rail, path in sorted(reversed(surfaces), key=lambda item: carries_rail(*item)):
+                if self._source() != source:
+                    break
                 if self._unchanged_after_io_error(path, snapshot[path]):
                     continue
                 if not self._write(path, snapshot[path]):
@@ -503,6 +529,12 @@ class FirmwareAttrBackend(TDPBackend):
             and self._handoff_profile is not None
         ):
             return self._retry_firmware_handoff(payload)
+        if purpose == "transaction" and isinstance(payload, dict) and payload.get("source") not in (None, self._source()):
+            # Its watts are the other source's: Panel, which knows both, settles each one.
+            if not self._safety_lock.clear():
+                return {"ok": False, "detail": "firmware transaction lock clear failed"}
+            self._runtime_lock_payload = self._write_circuit_open = None
+            return {"ok": True, "detail": "firmware transaction of the other power source dropped"}
         saved = payload.get("snapshot") if isinstance(payload, dict) else None
         if not isinstance(saved, dict) or not saved:
             return self._unrestorable(purpose, f"firmware {purpose} snapshot unavailable")
@@ -1179,6 +1211,7 @@ class FirmwareAttrBackend(TDPBackend):
             for rail in self._rails
         }
         surfaces = self._transaction_surfaces(targets)
+        source = self._source()
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
         self._firmware_io_error = False
         if missing:
@@ -1227,6 +1260,7 @@ class FirmwareAttrBackend(TDPBackend):
                 for surface, rail, _path in surfaces
             },
             "profile": previous_profile,
+            "source": source,
         }
         if not self._safety_lock.persist_payload(lock_payload):
             if first_claim:
@@ -1258,7 +1292,11 @@ class FirmwareAttrBackend(TDPBackend):
                         + (current_profile if current_profile is not None else "unavailable")
                     )
         if not failed:
+            crossed = None
             for surface, rail, path in surfaces:
+                if self._source() != source:
+                    break
+                crossed = rail
                 if not self._write(path, self._surface_watts(surface, rail, targets[rail])):
                     live_max_rejected = self._write_rejected_above_live_max(
                         surface, rail, targets[rail], ac,
@@ -1266,6 +1304,12 @@ class FirmwareAttrBackend(TDPBackend):
                     failed.append(self._failed_write_label(surface, rail))
                     refused_rails = {rail}
                     break
+                if self._source() != source:
+                    break
+            else:
+                crossed = None
+            if self._source() != source:
+                return self._leave_to_other_source(pl1, source, first_claim, crossed, targets)
 
         observation = self.observe()
         mismatches = self._observation_mismatches(observation, targets)
@@ -1320,6 +1364,8 @@ class FirmwareAttrBackend(TDPBackend):
                 )
         applied = observation.surfaces.get(self.name, {}).get("pl1")
         applied_w = applied.applied_w if applied else None
+        if self._source() != source:
+            return self._leave_to_other_source(pl1, source, first_claim)
         problems = failed + mismatches + ([rearm_detail] if rearm_detail else [])
         if problems:
             if not failed and applied_w == targets["pl1"]:
@@ -1344,6 +1390,8 @@ class FirmwareAttrBackend(TDPBackend):
                     "transaction", previous_profile
                 ),
             )
+            if self._source() != source:
+                return self._leave_to_other_source(pl1, source, first_claim)
             rollback_detail = "rollback confirmed"
             if not rollback_ok and self._firmware_holds_rails(
                 surfaces,

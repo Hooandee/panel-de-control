@@ -17,6 +17,8 @@ from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 
 class FakeBackend:
+    tells_power = withholds_reading = False  # reads nothing until it is written to
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"

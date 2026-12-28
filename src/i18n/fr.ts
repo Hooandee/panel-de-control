@@ -659,6 +659,7 @@ export const fr: Record<string, string> = {
   "up.error.external_locked": "Retirez d'abord l'upscaler de Panel de Control",
   "up.error.external_missing": "Ce mod n'est plus dans le jeu",
   "up.error.external_failed": "Impossible de déplacer les fichiers du mod",
+  "up.error.external_half_moved": "Seule une partie du mod a été déplacée. Libérez de l'espace et réessayez",
   "up.error.external_conflict": "De nouveaux fichiers ont pris sa place. La copie est conservée.",
   "up.foreign.adopt": "Le remplacer par celui de Panel de Control",
   "up.lsfg.light": "Mode performance",

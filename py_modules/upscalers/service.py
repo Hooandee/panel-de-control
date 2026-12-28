@@ -220,6 +220,10 @@ class UpscalerError(Exception):
         self.lookup: dict | None = None
 
 
+def _external_mods_error(error: Exception) -> UpscalerError:
+    return UpscalerError("external_half_moved" if str(error) == "half_moved" else "external_failed")
+
+
 def panel_resolution(drm: str = "/sys/class/drm") -> list[int] | None:
     """Native mode of the built-in panel (first connected eDP/DSI/LVDS), else any connected output."""
     connected = []
@@ -3856,11 +3860,11 @@ class UpscalerService:
             self._save()
             try:
                 external_mods.set_aside(target, installed.root, backup, state_dir, mod["items"])
-            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath) as error:
                 if not external_mods.safe_move.exists(backup, state_dir):
                     entry["external_backups"].remove(record)
                     self._save()
-                raise UpscalerError("external_failed") from None
+                raise _external_mods_error(error) from None
             return {"id": mod_id, "removed": mod["items"]}
 
     def restore_external_mod(self, appid: str, copy: str) -> dict:
@@ -3876,8 +3880,8 @@ class UpscalerService:
                 state_dir = self.state_path.parent
                 backup = external_mods.copy_folder(state_dir, appid, copy)
                 kept = external_mods.put_back(backup, state_dir, installed.root / record["target"], installed.root, record["items"])
-            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath):
-                raise UpscalerError("external_failed") from None
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath) as error:
+                raise _external_mods_error(error) from None
             if kept:
                 # Something new sits where those files were: their copy stays.
                 raise UpscalerError("external_conflict")
