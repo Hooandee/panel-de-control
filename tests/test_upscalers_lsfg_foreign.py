@@ -561,6 +561,54 @@ def test_nothing_is_uninstalled_when_the_copy_cannot_come_back(clean, tmp_path):
     assert engine.exchange['state'] == 'refused' and engine.status()['installed']
 
 
+def _failing(at, error):
+    move, calls = lsfg.move_entry, []
+
+    def fail(*args):
+        calls.append(args)
+        if len(calls) == at:
+            raise error
+        return move(*args)
+
+    return patch.object(lsfg, 'move_entry', side_effect=fail)
+
+
+# Panel's four layer files and its config go out, then the other tool's five come in.
+@pytest.mark.parametrize('failing', range(1, 11))
+def test_a_failed_return_leaves_panels_install_working(clean, failing):
+    engine, panel = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    engine.adopt_foreign()
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.set_game('10', 'Game', {'multiplier': 3})
+    before, status, backups = at_home(engine), engine.status(), copies(engine)
+    with _failing(failing, OSError('disk full')), pytest.raises(OSError, match='disk full'):
+        engine.switch_to_foreign()
+    assert engine.exchange['state'] == 'undone'
+    assert at_home(engine) == before and engine.status() == status and copies(engine) == backups
+    assert status['installed'] and '10' in status['profiles']
+    assert engine.switch_to_foreign()['cleared'] == ['10']
+    assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD} and copies(engine) == []
+    assert not list(engine.manifest_path.parent.glob('lsfg-panel*'))
+
+
+@pytest.mark.parametrize('cut', range(1, 11))
+def test_a_switch_cut_short_is_finished_by_the_next_one(clean, cut):
+    class Cut(BaseException):
+        pass
+
+    engine, panel = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    engine.adopt_foreign()
+    engine.install(panel, 'lsfg-vk-2.1.0')
+    engine.set_game('10', 'Game', {'multiplier': 3})
+    with _failing(cut, Cut()), pytest.raises(Cut):
+        engine.switch_to_foreign()
+    assert engine.switch_to_foreign()['cleared'] == ['10']
+    assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD} and copies(engine) == []
+    assert not list(engine.manifest_path.parent.glob('lsfg-panel*'))
+
+
 def test_panels_own_config_is_never_kept_as_another_tools(clean):
     engine, panel = clean
     write(engine, {CONFIG: OLD})
