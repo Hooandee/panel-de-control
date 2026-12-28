@@ -148,8 +148,10 @@ class GpdWin5Cores:
             self._mark("failed", index, bool(value))
             self._save()
             return False
-        changes.append((index, before, was_owned))
-        self._mark("owned", index, after_owned)
+        # When the kernel refused the request, whoever moved the CPU was not Panel.
+        if written:
+            changes.append((index, before, was_owned))
+        self._mark("owned", index, written and after_owned)
         self._mark("failed", index, False)
         self._mark("uncertain", index, False)
         self._save()
@@ -201,6 +203,12 @@ class GpdWin5Cores:
         written = write_str(str(path), target)
         actual = read_str(path)
         observed = self._offline()
+        if not written and actual == target == "off":
+            # The kernel publishes "off" only when the write succeeds, so another service did it.
+            # A refused "on" is published before the siblings start and stays ours to undo.
+            self.state.pop("pending", None)
+            self._save()
+            return False
         if actual != current:
             changes.append(("smt", current, owned))
         if observed is not None:

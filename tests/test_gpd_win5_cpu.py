@@ -279,6 +279,46 @@ def test_partial_smt_disable_reverts_confirmed_sibling_only(tmp_path, monkeypatc
     assert cores._online(16) == 1 and cores._online(8) == 0
 
 
+def test_a_core_parked_by_someone_else_during_a_refused_write_is_not_undone(tmp_path, monkeypatch):
+    base = tree(tmp_path)
+    cores = select_core_control(tmp_path)
+    calls = []
+
+    def write(path, value):
+        path = Path(path)
+        calls.append((path.parent.name, value))
+        path.write_text(str(value))
+        return not (path.parent.name == "cpu24" and value == 0)
+
+    monkeypatch.setattr("cpu.gpd_win5.write_str", write)
+    result = coordinator(cores).apply({**PROFILE, "cores": 8}, 1)
+    assert result.error_code == "cores_write_failed" and result.rollback["ok"]
+    assert calls == [("cpu8", 0), ("cpu24", 0), ("cpu8", 1)]
+    assert (base / "cpu24/online").read_text() == "0"
+    with cores.transaction():
+        assert cores.release()
+    assert (base / "cpu24/online").read_text() == "0"
+
+
+def test_smt_turned_off_by_someone_else_during_a_refused_write_is_not_undone(tmp_path, monkeypatch):
+    base = tree(tmp_path)
+    cores = select_core_control(tmp_path)
+    calls = []
+
+    def refused(path, value):
+        calls.append((Path(path).name, value))
+        put(base / "smt/control", "off")
+        mask(base, "0-15")
+        return False
+
+    monkeypatch.setattr("cpu.gpd_win5.write_str", refused)
+    result = coordinator(cores).apply({**PROFILE, "smt": False, "_manual_topology": "smt"}, 1)
+    assert result.error_code == "smt_write_failed"
+    with cores.transaction():
+        assert cores.release()
+    assert calls == [("control", "off")]
+
+
 def test_write_receipt_failure_rolls_back_before_unlocking(tmp_path, monkeypatch):
     tree(tmp_path)
     cores = select_core_control(tmp_path)
