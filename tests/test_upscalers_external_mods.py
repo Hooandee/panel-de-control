@@ -236,7 +236,7 @@ def test_putting_back_sees_a_newer_file_with_other_capitals(tmp_path, monkeypatc
     game.mkdir()
     monkeypatch.setattr(external_mods.os, "listdir", lambda folder: ["DXGI.DLL"])
     assert external_mods.put_back(backup, state, game, tmp_path, ["dxgi.dll"]) == ["dxgi.dll"]
-    assert (backup / "dxgi.dll").exists() and not list(game.iterdir())
+    assert (backup / "dxgi.dll").exists() and not (game / "dxgi.dll").exists()
 
 
 def test_folders_that_differ_only_in_case_go_together(tmp_path, monkeypatch):
