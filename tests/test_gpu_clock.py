@@ -272,11 +272,7 @@ def test_amd_missing_frequency_readback_unsupported(tmp_path):
 
 def test_amd_unwritable_surface_unsupported(tmp_path, monkeypatch):
     root = _amd_tree(str(tmp_path))
-    monkeypatch.setattr(
-        clock_module.os,
-        "access",
-        lambda path, mode: not path.endswith("pp_od_clk_voltage"),
-    )
+    monkeypatch.setattr(clock_module, "can_write", lambda path: not path.endswith("pp_od_clk_voltage"))
 
     assert AmdGpuClock(root=root).supported is False
 

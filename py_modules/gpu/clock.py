@@ -13,7 +13,7 @@ import glob
 import os
 import re
 
-from sysfs import read_int, read_str, write_str
+from sysfs import can_write, read_int, read_str, write_str
 
 _DRM = "sys/class/drm"
 
@@ -127,8 +127,8 @@ class AmdGpuClock(_GpuDiagnostics):
                 parse_od_range(contents) is not None
                 and parse_od_sclk(contents) is not None
                 and read_str(level) is not None
-                and os.access(od, os.W_OK)
-                and os.access(level, os.W_OK)
+                and can_write(od)
+                and can_write(level)
             ):
                 self._od = od
                 self._level = level
@@ -270,7 +270,7 @@ class _FreqPairClock(_GpuDiagnostics):
             for path in (self._min, self._max, self._rpn, self._rp0)
         )
         writable = all(
-            path is not None and os.access(path, os.W_OK)
+            path is not None and can_write(path)
             for path in (self._min, self._max)
         )
         return readable and writable
@@ -423,7 +423,7 @@ class DevfreqGpuClock(_GpuDiagnostics):
         if self._dir is None or not self._table_at(self._dir):
             return False
         return all(
-            read_int(self._node(name)) is not None and os.access(self._node(name), os.W_OK)
+            read_int(self._node(name)) is not None and can_write(self._node(name))
             for name in ("min_freq", "max_freq")
         )
 

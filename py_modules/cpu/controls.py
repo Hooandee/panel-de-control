@@ -20,11 +20,8 @@ class SmtControl:
         val = read_str(self._path)
         self.supported = val in ("on", "off") and can_write(self._path)
 
-    def get(self):
-        return read_str(self._path) if self.supported else None
-
     def enabled(self):
-        return self.get() == "on"
+        return read_str(self._path) == "on"
 
     def set(self, enabled):
         if not self.supported:
@@ -55,7 +52,7 @@ class AmdBoost(_Boost):
         self._path = os.path.join(root, _CPU, "cpufreq", "boost")
         # Gate on a successful READ (not mere existence) so an unreadable node isn't
         # mis-reported as boost-off, matching SmtControl.
-        self.supported = read_int(self._path) is not None
+        self.supported = read_int(self._path) is not None and can_write(self._path)
 
     def enabled(self):
         return read_int(self._path) == 1
@@ -74,7 +71,7 @@ class IntelBoost(_Boost):
 
     def __init__(self, root="/"):
         self._path = os.path.join(root, _CPU, "intel_pstate", "no_turbo")
-        self.supported = read_int(self._path) is not None
+        self.supported = read_int(self._path) is not None and can_write(self._path)
 
     def enabled(self):
         return read_int(self._path) == 0
