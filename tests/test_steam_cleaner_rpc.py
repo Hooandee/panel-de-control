@@ -444,6 +444,25 @@ def test_report_keeps_bounded_nested_cleaner_diagnostics_without_paths():
     assert "/home/deck" not in json.dumps(snapshot)
 
 
+def test_an_oversized_cleaner_history_drops_its_oldest_events_without_encoding_it_over_and_over(monkeypatch):
+    def events(prefix, width):
+        return [{"event": f"{prefix}{number}", "reason": "ñ" * width} for number in range(120)]
+
+    encoded = []
+    dumps = json.dumps
+    monkeypatch.setattr(report_collector.json, "dumps", lambda *a, **k: encoded.append(len(text := dumps(*a, **k))) or text)
+    snapshot = report_collector.steam_cleaner_snapshot({
+        "phase": "idle", "events": events("a", 60), "proton": {"events": events("p", 40)}, "media": {"events": events("m", 90)},
+    })
+    monkeypatch.undo()
+
+    assert 47_000 < len(dumps(snapshot)) <= 48_000
+    kept = [snapshot["events"], snapshot["proton"]["events"], snapshot["media"]["events"]]
+    assert [group[-1]["event"] for group in kept] == ["a119", "p119", "m119"]
+    assert max(map(len, kept)) - min(map(len, kept)) <= 1
+    assert sum(encoded) < 400_000
+
+
 def test_first_report_recovers_journal_without_opening_cleaner(plugin, monkeypatch):
     stub_other_report_sources(plugin, monkeypatch)
     service = BlockingService()

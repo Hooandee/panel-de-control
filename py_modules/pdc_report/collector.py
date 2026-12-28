@@ -1643,15 +1643,20 @@ def steam_cleaner_snapshot(diagnostics) -> dict:
         if isinstance(diagnostics.get(key), dict):
             snapshot[key] = bounded(diagnostics[key])
     try:
-        while len(json.dumps(snapshot).encode("utf-8")) > 48_000:
-            candidates = [snapshot["events"]]
-            for key in ("proton", "media"):
-                if isinstance(snapshot.get(key), dict):
-                    candidates.append(snapshot[key]["events"])
-            longest = max(candidates, key=len)
-            if not longest:
+        lists = [snapshot["events"], *(snapshot[key]["events"] for key in ("proton", "media")
+                                       if isinstance(snapshot.get(key), dict))]
+        excess = len(json.dumps(snapshot)) - 48_000
+        dropped = [0] * len(lists)
+        while excess > 0:
+            longest = max(range(len(lists)), key=lambda index: len(lists[index]) - dropped[index])
+            left = len(lists[longest]) - dropped[longest]
+            if not left:
                 return {"error": "diagnostics_unavailable"}
-            longest.pop(0)
+            separator = 2 if left > 1 else 0
+            excess -= len(json.dumps(lists[longest][dropped[longest]])) + separator
+            dropped[longest] += 1
+        for events, count in zip(lists, dropped):
+            del events[:count]
     except (TypeError, ValueError):
         return {"error": "diagnostics_unavailable"}
     return snapshot
