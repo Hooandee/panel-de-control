@@ -245,14 +245,9 @@ class AsusNbWmiBackend(TDPBackend):
         if self._owned_snapshot is None:
             return not self.safety_locked
         restored = self._restore(self._owned_snapshot)
-        self._recovery_blocked = not restored
-        if restored:
-            if not self._ownership_lock.clear():
-                self._recovery_blocked = True
-                return False
-            self._owned_snapshot = None
-            self._ownership_recovery_pending = False
-        return restored
+        self._recovery_blocked = not restored and self._ownership_recovery_pending
+        # Refused: Panel, which remembers that power too, tries again.
+        return self.disown() and restored
 
     def disown(self) -> bool:
         if self._recovery_blocked or (self._owned_snapshot is not None and not self._ownership_lock.clear()):
@@ -262,7 +257,7 @@ class AsusNbWmiBackend(TDPBackend):
         return True
 
     def recover_runtime_transaction(self) -> dict:
-        if not self._ownership_recovery_pending:
+        if not self.safety_locked:
             return {"ok": True, "detail": "no ASUS legacy recovery pending"}
         if self._owned_snapshot is None:
             return {"ok": False, "detail": "ASUS legacy recovery snapshot invalid"}

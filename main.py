@@ -4814,8 +4814,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if done is None:
             if (
                 store.power_borrowed
-                and not (self._tdp_control_on() or self._tdp_yielded)
-                and not self._low_battery_hold_decision().active
+                and not (self._tdp_control_on() or self._tdp_yielded or self._desktop_power_active())
             ):
                 # Refused when the control was switched off.
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
@@ -4861,6 +4860,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return True
         hardware_released = self._release_tdp_hardware(preserve_ownership)
         if hardware_released is not True:
+            store = self._tdp_profiles
+            if (
+                hardware_released is False
+                and store.power_borrowed
+                and store.found_note("refused_at") is None
+                and not self._low_battery_sidecar_active()
+            ):
+                store.note_found_power(refused_at=self._power_in_use())
             return hardware_released
         if preserve_ownership:
             return self._restore_hhd_tdp(preserve_ownership=True)

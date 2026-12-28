@@ -889,6 +889,47 @@ def wmi(make_plugin, tmp_path, monkeypatch):
     return plugin, chip, charger
 
 
+@pytest.mark.parametrize("chosen,left", [(None, 30), (20, 20)])
+def test_an_asus_that_refuses_its_power_back_gets_it_later_unless_another_was_chosen(wmi, monkeypatch, chosen, left):
+    plugin, chip, _charger = wmi
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    with monkeypatch.context() as refusing:
+        refusing.setattr(plugin._tdp_backend, "_write", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [12] * 3
+    if chosen:
+        chip(chosen)
+    _tick(plugin, monkeypatch, 1000.0)
+    _tick(plugin, monkeypatch, 1040.0)
+    assert chip() == [left] * 3
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    assert chip() == [12] * 3
+
+
+def test_an_asus_that_refused_every_write_takes_the_chosen_power_later(wmi, monkeypatch):
+    plugin, chip, _charger = wmi
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    chip(18)
+    write, backend = plugin._tdp_backend._write, plugin._tdp_backend
+    left = [1]  # the first rail goes in, then neither the rest nor the way back does
+    monkeypatch.setattr(backend, "_write", lambda *args: bool(left) and left.pop() and write(*args))
+    asyncio.run(plugin.set_tdp_watts(14, "global"))
+    assert backend.safety_locked
+    monkeypatch.setattr(backend, "_write", write)
+    asyncio.run(plugin._probe_tdp_backend())
+    _settle(plugin)
+    assert chip() == [14] * 3
+
+
+def test_a_power_refused_back_waits_while_the_desktop_mode_sets_it(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    _refuse(plugin, backend, plugin.set_tdp_control_enabled(False))
+    monkeypatch.setattr(plugin, "_desktop_power_active", lambda: True)
+    _tick(plugin, monkeypatch, 1000.0)
+    assert backend.rails == _flat(15)
+
+
 @pytest.mark.parametrize("found_on_ac", [False, True])
 def test_the_charger_does_not_change_what_goes_back(wmi, found_on_ac):
     plugin, chip, charger = wmi
