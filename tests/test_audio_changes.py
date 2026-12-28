@@ -1,6 +1,7 @@
 import subprocess
 import threading
 import time
+import types
 
 import pytest
 
@@ -73,3 +74,19 @@ def test_without_a_listener_every_look_is_due():
 
     changes = AudioChanges(missing)
     assert [changes.pending(), changes.pending()] == [True, True]
+
+
+def test_a_change_announced_while_it_looks_is_not_lost(monkeypatch):
+    changes = AudioChanges(None)
+    changes._proc = types.SimpleNamespace(poll=lambda: None)
+    look = changes._changed.is_set
+
+    def announced_meanwhile():
+        seen = look()
+        changes._changed.set()
+        return seen
+
+    with monkeypatch.context() as patch:
+        patch.setattr(changes._changed, "is_set", announced_meanwhile)
+        first = changes.pending()
+    assert first or changes.pending()

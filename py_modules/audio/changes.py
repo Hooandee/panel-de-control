@@ -18,9 +18,10 @@ class AudioChanges:
         if self._proc is None or self._proc.poll() is not None:
             self._listen()
             return True
-        changed = self._changed.is_set()
+        if not self._changed.is_set():
+            return False
         self._changed.clear()
-        return changed
+        return True
 
     def stop(self) -> None:
         proc, self._proc = self._proc, None
