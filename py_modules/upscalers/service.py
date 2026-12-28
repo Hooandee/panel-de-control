@@ -21,7 +21,7 @@ from pathlib import Path
 from ambient.adapters.known_paths import download_folders
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, sotc_pc, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -462,6 +462,7 @@ class UpscalerService:
             "cached": [a.id for a in catalog.ASSETS.values() if self.cache.ready(a)],
             "installs": installs,
             "mhgu_recomp": [appid for appid, entry in self.state["games"].items() if entry.get("mhgu_recomp")],
+            "sotc_pc": [appid for appid, entry in self.state["games"].items() if entry.get("sotc_pc")],
             "engines": self._engine_summaries(),
             "job": self.job(),
             "helixsr": {"downloaded": self.helix.ready()},
@@ -1259,7 +1260,9 @@ class UpscalerService:
             if not install or (install.get("engine") or "optiscaler") == "optiscaler":
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
         mhgu = mhgu_recomp.status(installed)
-        self._mhgu_mark(appid, mhgu)
+        self._port_mark(appid, "mhgu_recomp", mhgu)
+        sotc = sotc_pc.status(installed)
+        self._port_mark(appid, "sotc_pc", sotc)
         if mhgu and mhgu["state"] not in ("linux_build", "no_game_files"):
             self._mhgu_sweep(mhgu_recomp.folder(installed))
             mhgu["hd"] = mhgu_hd.status(mhgu_recomp.folder(installed))
@@ -1294,6 +1297,7 @@ class UpscalerService:
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
             "eclipse": self.eclipse.status(installed),
             "mhgu_recomp": mhgu,
+            "sotc_pc": sotc,
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1413,11 +1417,38 @@ class UpscalerService:
                 else:
                     mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc, home=self.home)
             finally:
-                self._mhgu_mark(appid, mhgu_recomp.status(installed))
+                self._port_mark(appid, "mhgu_recomp", mhgu_recomp.status(installed))
         except mhgu_recomp.RecompError as error:
             if error.code == "game_running":
                 raise UpscalerError("game_running") from None
             raise UpscalerError(f"mhgu_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_copy") from None
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
+        return self.game(appid)
+
+    def set_sotc_pc(self, appid: str, quality: str | None) -> dict:
+        """FSR 4 in Shadow of the Colossus PC on (with that quality) or off (None)."""
+        with self._lock:
+            self._require_idle_locked()
+            self._mhgu_busy = True
+        try:
+            installed = self._find(appid)
+            if sotc_pc.folder(installed) is None:
+                raise UpscalerError("not_installed")
+            try:
+                if quality is None:
+                    sotc_pc.disable(installed, self.proc, self.home)
+                else:
+                    sotc_pc.enable(installed, str(quality), self.proc, self.home)
+            finally:
+                self._port_mark(appid, "sotc_pc", sotc_pc.status(installed))
+        except mhgu_recomp.RecompError as error:
+            if error.code == "game_running":
+                raise UpscalerError("game_running") from None
+            raise UpscalerError(f"{'sotc' if error.code in ('no_settings', 'old_port') else 'mhgu'}_{error.code}") from None
         except OSError:
             raise UpscalerError("mhgu_copy") from None
         finally:
@@ -1483,15 +1514,15 @@ class UpscalerService:
                 self._mhgu_busy = False
         return self.game(appid)
 
-    def _mhgu_mark(self, appid: str, current: dict | None) -> None:
+    def _port_mark(self, appid: str, port: str, current: dict | None) -> None:
         """The in-game pill finds the port among Panel's installs without reading shortcuts on every overview."""
         on = bool(current and current["state"] in ("active", "changed"))
         entry = self.state["games"].get(appid) or {}
-        if on != bool(entry.get("mhgu_recomp")):
+        if on != bool(entry.get(port)):
             if on:
-                self._game_state(appid)["mhgu_recomp"] = True
+                self._game_state(appid)[port] = True
             else:
-                entry.pop("mhgu_recomp", None)
+                entry.pop(port, None)
             self._save()
 
     def _sparking_settings(self, installed, active):
@@ -4221,8 +4252,8 @@ class UpscalerService:
                 reader = logread.sparking_live if appid == eclipse.DBSZ else logread.dlss_iv_live
                 if observed := reader(game.root, since):
                     return observed
-        if (self.state["games"].get(appid) or {}).get("mhgu_recomp"):
-            if observed := mhgu_recomp.live(self._find(appid)):
+        for port, recipe in (("mhgu_recomp", mhgu_recomp), ("sotc_pc", sotc_pc)):
+            if (self.state["games"].get(appid) or {}).get(port) and (observed := recipe.live(self._find(appid))):
                 return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):

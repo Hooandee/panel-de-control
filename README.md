@@ -130,6 +130,8 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 
 **MHGU Recomp en Proton**. Añade `mhgurecomp.exe` de la versión de Windows como juego no de Steam, ejecútalo con Proton y activa FSR 4.1.2 en su ficha. Panel de Control descarga el [módulo de FSR 4](https://github.com/Huss3A/mhgurecomp-fsr4-module) y le indica la GPU a FSR 4. La versión de Linux no admite FSR 4. En la misma ficha puedes instalar el Pack HD de PixelCover (texturas e interfaz HD): se abre su página, lo descargas y Panel lo pone en la carpeta `mods` del recomp sin ejecutar su instalador.
 
+**Shadow of the Colossus PC en Proton**. Añade `SotC.exe` de la versión de Windows de [ShadowOfTheColossus-PC](https://github.com/AjncSystem/ShadowOfTheColossus-PC) como juego no de Steam, ejecútalo con Proton, ábrelo una vez para elegir la carpeta con tu copia de PS4 y activa FSR 4.1.2 en su ficha. No descarga nada: Panel de Control usa el FSR 4 que trae el juego y le indica la GPU. La versión de Linux no admite FSR 4.
+
 **Sparking! ZERO en Proton y Windows**. En la versión 26908194, desactiva otros inyectores y descarga el [ZIP principal de DBSZ Upscaler 1.4.0](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) desde su ficha. El mod empieza con FSR 4 INT8. Para activar también la generación de frames, usa **F5 → Enable Frame Generation**.
 
 Para ambos juegos, Panel de Control añade los parámetros necesarios en Steam y retira solo los que añadió al desactivar el mod. Si ya tenías el mod instalado desde Escaladores, abre su ficha con el juego cerrado.

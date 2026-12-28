@@ -57,7 +57,8 @@ import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameC
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { EclipseMod } from "./EclipseMod";
-import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
+import { MhguRecomp } from "./MhguRecomp";
+import { PortFsr4Switch, portStatusLine } from "./PortFsr4";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
 import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
@@ -893,10 +894,11 @@ export const GameView: FC<{
   ].filter((line): line is string => !!line);
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
-  // MHGU Recomp draws its own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
+  // These ports draw their own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
   const recomp = detail?.mhgu_recomp && detail.mhgu_recomp.state !== "linux_build" ? detail.mhgu_recomp : null;
-  const recompLine = recomp ? mhguStatusLine(recomp, t) : null;
-  const ownRecipe = !!standalone || !!recomp;
+  const sotc = detail?.sotc_pc && detail.sotc_pc.state !== "linux_build" ? detail.sotc_pc : null;
+  const recompLine = recomp ? portStatusLine("mhgu", recomp, t) : sotc ? portStatusLine("sotc", sotc, t) : null;
+  const ownRecipe = !!standalone || !!recomp || !!sotc;
   const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
   useEffect(() => {
     if (!modState || running || gameRunning || foreignBusy) return;
@@ -944,7 +946,7 @@ export const GameView: FC<{
               </>
             ) : (
               <>
-                <StatusLine tone="warn" icon={<LuTriangleAlert size={16} />} title={t("up.native.title")} sub={detail.mhgu_recomp?.state === "linux_build" ? t("up.mhgu.linux")
+                <StatusLine tone="warn" icon={<LuTriangleAlert size={16} />} title={t("up.native.title")} sub={(detail.mhgu_recomp ?? detail.sotc_pc)?.state === "linux_build" ? t("up.mhgu.linux")
                   : windowsRefused ? t("up.windows.manual") : noWindows ? t("up.native") : t("up.native.how")} />
               </>
             )
@@ -1015,13 +1017,15 @@ export const GameView: FC<{
           )}
           {recomp && <MhguRecomp key={appid} game={{ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }} mod={recomp} onDetail={(next) => { setDetail(next); void onChanged(); }}
             disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
+          {sotc && <PortFsr4Switch key={appid} appid={appid} port="sotc" mod={sotc} onDetail={(next) => { setDetail(next); void onChanged(); }}
+            disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
           {!ownRecipe && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
               name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
               ready={detail.recipe_info?.needs.includes("mod") ? finishImport : undefined} onApply={install ? reinstall : undefined} />
           )}
-          {(detail.native || externalHelix) && !recomp && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
+          {(detail.native || externalHelix) && !recomp && !sotc && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
           {wikiUpdating && (
             <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <Spinner size={10} /> {t("up.wiki.updating")}
