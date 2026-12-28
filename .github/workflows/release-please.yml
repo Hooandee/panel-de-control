@@ -64,10 +64,10 @@ jobs:
       # Rewrite the release body into clean, link-free, Spanish-first multilingual
       # note. Done in this job (not a separate on:release workflow) because a release
       # the bot creates with GITHUB_TOKEN does not trigger on:release workflows.
-      # Back to a draft until its zip is attached: a failed build must not leave a latest
-      # release whose only download is GitHub's source archive, which Decky cannot load.
-      # Re-running a failed job does not rebuild it: attach the zip by hand and publish with
-      # `gh release edit TAG --draft=false --latest`, or carry its notes to the next version.
+      # release-please creates it as a draft, published only once its zip is attached: a failed
+      # build must not leave a latest release whose only download is GitHub's source archive,
+      # which Decky cannot load. Re-running a failed job does not rebuild it, and a zip made by
+      # hand has no provenance, telemetry token or Windows installer: release the next version.
       - name: Rewrite release notes from the changelog
         if: ${{ steps.release.outputs.release_created }}
         env:
@@ -75,7 +75,6 @@ jobs:
           TAG: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
-          gh release edit "$TAG" --draft
           python3 scripts/changelog_notes.py --release-body > "$RUNNER_TEMP/notes.md"
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
@@ -179,7 +178,9 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" "$PLUGIN_NAME.zip" --clobber
-          gh release edit "$TAG" --draft=false --latest
+          # "legacy" keeps a newer version that finished building first as the latest one.
+          id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=legacy
 
       # Sign the exact release artifact with build provenance (Sigstore, keyless).
       # Anyone can verify the zip really came from this workflow/commit with:
