@@ -242,6 +242,31 @@ def test_putting_back_is_all_or_none(steam, fake_catalog, proc, modded, monkeypa
     assert _tree(modded) == original
 
 
+def test_a_file_that_appears_while_putting_back_undoes_the_rest(steam, fake_catalog, proc, modded, monkeypatch):
+    service, original = _service(steam, fake_catalog, proc), _tree(modded)
+    service.remove_external_mod(APPID, "luma")
+    removed, copy, real, late = _tree(modded), _tree(_copy_of(service)), external_mods.safe_move.move_entry, []
+
+    def appear(source, source_root, target, *args, **kwargs):
+        late.append(target)
+        if len(late) == 2:
+            _write(target, "newer")
+        real(source, source_root, target, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(external_mods.safe_move, "move_entry", appear)
+        with pytest.raises(UpscalerError, match="external_conflict"):
+            _put_back(service)
+    newer = late[1]
+    assert newer.read_text() == "newer"
+    assert _tree(_copy_of(service)) == copy
+    newer.unlink()
+    external_mods.safe_move.prune(newer.parent, modded)
+    assert _tree(modded) == removed
+    _put_back(service)
+    assert _tree(modded) == original
+
+
 @pytest.mark.parametrize("name, there", [("dxgi.dll", "DXGI.DLL"), ("shaders/Fx/a.fx", "shaders/FX")])
 def test_putting_back_sees_a_newer_file_with_other_capitals(tmp_path, monkeypatch, name, there):
     state, game = tmp_path / "state", tmp_path / "game"

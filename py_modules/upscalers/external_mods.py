@@ -163,26 +163,24 @@ def _files(source: Path, root: Path, items: list[str]) -> list[Path]:
 
 
 def move(source: Path, source_root: Path, destination: Path, destination_root: Path, items: list[str]) -> list[str]:
-    """Move every file under `items`, keeping whatever already sits at the destination. Returns what was kept back.
-    If one fails, those already moved go back."""
-    kept, moved = [], []
+    """Move every file under `items`, all of them or none. Returns the one whose place was already taken, if any."""
+    moved = []
     try:
         for relative in _files(source, source_root, items):
-            try:
-                safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
-                moved.append(relative)
-            except FileExistsError:
-                kept.append(relative.as_posix())
-    except (OSError, safe_move.UnsafePath):
+            safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
+            moved.append(relative)
+    except (OSError, safe_move.UnsafePath) as error:
         for relative in moved:
             with contextlib.suppress(OSError, safe_move.UnsafePath):
                 safe_move.move_entry(destination / relative, destination_root, source / relative, source_root, shared_target=True)
         for item in items:
             safe_move.prune(destination / item, destination_root)
+        if isinstance(error, FileExistsError):
+            return [relative.as_posix()]
         raise
     for item in items:
         safe_move.prune(source / item, source_root)
-    return kept
+    return []
 
 
 def set_aside(target: Path, root: Path, backup: Path, state_dir: Path, items: list[str]) -> None:
