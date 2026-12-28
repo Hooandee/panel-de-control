@@ -6,6 +6,7 @@ import types
 import pytest
 
 from device_profiles import DEVICE_TABLE
+from tdp import steamdeck_hwmon
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.msi_claw_a8 import MsiClawA8FirmwareBackend
 from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
@@ -276,6 +277,46 @@ def test_a_deck_that_refuses_its_power_back_gets_it_later_unless_another_was_cho
         plugin._tdp_guard_tick(now)
     assert chip() == [left, left]
     assert plugin._store.load({}).get("steamdeck_ppt_previous") is None
+
+
+@pytest.mark.parametrize("trouble", ["half goes in", "nothing can be read"])
+def test_a_deck_retry_that_fails_too_is_not_someone_choosing_a_power(deck, monkeypatch, trouble):
+    plugin, chip = deck
+    write, left = steamdeck_hwmon.write_str, [True]
+
+    def tick(now):
+        monkeypatch.setattr("time.monotonic", lambda: now)
+        plugin._tdp_guard_tick(now)
+
+    with monkeypatch.context() as refusing:
+        refusing.setattr(steamdeck_hwmon, "write_str", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+        if trouble == "half goes in":
+            refusing.setattr(steamdeck_hwmon, "write_str", lambda *args: bool(left) and left.pop() and write(*args))
+        else:
+            refusing.setattr(steamdeck_hwmon, "read_int", lambda *_args: None)
+        tick(1000.0)
+    tick(1040.0)
+    tick(1080.0)
+    assert chip() == [15, 15]
+
+
+def test_a_charger_plugged_in_after_a_refusal_gets_its_own_power_back(ally, monkeypatch):
+    asyncio.run(ally.plugin.set_tdp_watts(20, "global"))
+    ally.tick()
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_watts(12, "global"))
+    ally.tick()
+    with monkeypatch.context() as refusing:
+        refusing.setattr(ally.backend, "_write", lambda *_args: False)
+        asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+        ally.tick()
+    ally.charger(True)
+    ally.tick(40)
+    assert ally.rails() == TOPS[True]
+    ally.charger(False)
+    ally.tick(40)
+    assert ally.rails()[0] == 25
 
 
 def test_a_claw_that_refuses_one_write_leaving_auto_tdp_still_gets_its_power_back(make_plugin, tmp_path, monkeypatch):  # noqa: F811

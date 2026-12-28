@@ -4712,7 +4712,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return True
         self._note_own_power()
         found = self._power_owed(), store.found_firmware_profile()
-        if store.found_note("refused_at") not in (None, self._power_in_use()):
+        if self._chosen_since_refusal():
             found = None, None  # refused before, and someone has chosen another power since
         if not self._write_power_back(*found):
             store.note_found_power(refused_at=self._power_in_use())
@@ -4721,6 +4721,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._power_given_back()
             self._tdp_given_back = found
         return True
+
+    def _chosen_since_refusal(self) -> bool:
+        """A refused hand-back can still move some rails, but only between Panel's watts and the machine's own."""
+        store = self._tdp_profiles
+        refused = store.found_note("refused_at")
+        if refused is None or not any(refused[1].values()):
+            return False
+        profile, rails = self._power_in_use()
+        if profile not in (refused[0], store.found_firmware_profile()):
+            return True
+        panels = [refused, *filter(None, (store.found_note("left") or {}).values())]
+        own = {None, *(watts for reading in panels for watts in reading[1].values())}
+        owed = dict(zip(("pl1", "pl2", "pl3"), self._power_owed() or ()))
+        return any(watts not in own and watts != owed.get(rail) for rail, watts in rails.items())
 
     def _power_in_use(self) -> list:
         return self._power_reading(self._observe_tdp_sync())
@@ -4859,7 +4873,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._monitor_only_power_fans():
             return True
         store = self._tdp_profiles
-        if store.power_borrowed and store.found_note("refused_at") not in (None, self._power_in_use()):
+        if store.power_borrowed and self._chosen_since_refusal():
             # Refused before, and someone has chosen another power since.
             self._tdp_backend.disown()
             self._drop_steamdeck_ppt()
@@ -8842,7 +8856,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
         if given_back:
             rails = given_back[0]
-        if rails is None and not store.seed_pending and not self._tdp_backend.machine_power_known():
+        if rails is None and not self._tdp_backend.machine_power_known():
             rails = (self._limits().default_w,) * 3  # what the backend puts back over a placeholder
         if store.seed_pending and rails:
             store.return_power()

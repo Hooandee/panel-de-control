@@ -936,6 +936,24 @@ def test_an_asus_nobody_has_written_to_since_it_started_gets_its_default_back_af
     assert chip() == [17] * 3
 
 
+def test_control_back_on_after_a_refusal_does_not_take_a_games_power_for_the_machines(wmi, monkeypatch):
+    plugin, chip, _charger = wmi
+    chip(5)  # the driver's placeholder
+    plugin._tdp_profiles.set_pl1("game", 12, appid="1")
+    plugin._current_appid = "1"
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert chip() == [12] * 3
+    with monkeypatch.context() as refusing:
+        refusing.setattr(plugin._tdp_backend, "_write", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    plugin._current_appid = None
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    _tick(plugin, monkeypatch, 1000.0)
+    _tick(plugin, monkeypatch, 1040.0)
+    assert chip() == [17] * 3
+
+
 def test_a_power_refused_back_waits_while_the_desktop_mode_sets_it(make_plugin, monkeypatch):
     plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(15, "global"))
