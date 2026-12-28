@@ -64,6 +64,8 @@ jobs:
       # Rewrite the release body into clean, link-free, Spanish-first multilingual
       # note. Done in this job (not a separate on:release workflow) because a release
       # the bot creates with GITHUB_TOKEN does not trigger on:release workflows.
+      # Back to a draft until its zip is attached: a failed build must not leave a latest
+      # release whose only download is GitHub's source archive, which Decky cannot load.
       - name: Rewrite release notes from the changelog
         if: ${{ steps.release.outputs.release_created }}
         env:
@@ -72,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/changelog_notes.py --release-body > "$RUNNER_TEMP/notes.md"
-          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --draft --notes-file "$RUNNER_TEMP/notes.md"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: ${{ steps.release.outputs.release_created }}
@@ -165,13 +167,16 @@ jobs:
 
       # Attach the artifact first, so provenance signing can never block the release
       # asset (e.g. build provenance is unavailable on private repos).
-      - name: Upload zip to the release
+      - name: Upload zip and publish the release
         if: ${{ steps.release.outputs.release_created }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag_name }}
           PLUGIN_NAME: Panel de Control
-        run: gh release upload "$TAG" "$PLUGIN_NAME.zip" --clobber
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "$PLUGIN_NAME.zip" --clobber
+          gh release edit "$TAG" --draft=false --latest
 
       # Sign the exact release artifact with build provenance (Sigstore, keyless).
       # Anyone can verify the zip really came from this workflow/commit with:
