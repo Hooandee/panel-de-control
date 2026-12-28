@@ -838,3 +838,60 @@ describe("Steam's TDP slider and Panel's", () => {
     expect(editedSetting(payload)).toEqual(change);
   });
 });
+
+describe("an edit in Steam while something else changes", () => {
+  const inGame = () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42", watts: 10 };
+  };
+
+  it("takes the value that was moved, not one Steam reads later", async () => {
+    await settle();
+    set(VALUE, 12); await vi.advanceTimersByTimeAsync(200);
+    steam[VALUE] = 17; changed(); await settle();
+    expect(mocks.adopt.mock.calls[0][0]).toBe(12);
+  });
+
+  it("keeps an edit for the game and the global one made right after it", async () => {
+    inGame(); await settle();
+    set(VALUE, 14); await vi.advanceTimersByTimeAsync(200);
+    mocks.profile.mockReturnValue("global"); steam[VALUE] = 23; changed(); await vi.advanceTimersByTimeAsync(100);
+    set(VALUE, 18); await settle();
+    expect(mocks.adopt.mock.calls.map(([watts, , game]) => [watts, game])).toEqual([[14, true], [18, false]]);
+  });
+
+  it("switches Steam's limit back off after a call to Panel fails once", async () => {
+    await settle();
+    expect(steam[ENABLED]).toBe(true);
+    mocks.prepare.mockRejectedValueOnce(new Error("offline"));
+    panel = { ...panel, active: false, watts: null, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!(); await vi.advanceTimersByTimeAsync(30000);
+    expect(steam[ENABLED]).toBe(false);
+  });
+
+  it("writes nothing into a profile that came up while Panel was answering", async () => {
+    inGame(); Object.assign(steam, { [ENABLED]: true, [VALUE]: 14 });
+    mocks.sync.mockImplementationOnce(async () => {
+      mocks.profile.mockReturnValue("global"); steam[VALUE] = 23; changed();
+      const before = { ...panel };
+      panel.watts = 23;
+      return before;
+    });
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(steam[VALUE]).toBe(23);
+  });
+
+  it("is still read when Steam's store was missing for a moment", async () => {
+    await settle();
+    set(VALUE, 12);
+    const store = (window as unknown as { settingsStore: unknown }).settingsStore;
+    vi.stubGlobal("window", {}); await vi.advanceTimersByTimeAsync(800);
+    vi.stubGlobal("window", { settingsStore: store }); await vi.advanceTimersByTimeAsync(30000);
+    expect(mocks.adopt.mock.calls.map(([watts]) => watts)).toEqual([12]);
+  });
+
+  it("is not a message that carries two settings at once", () => {
+    expect(editedSetting(btoa(atob(edits[VALUE](12)) + atob(edits[ENABLED](false))))).toBeNull();
+  });
+});
