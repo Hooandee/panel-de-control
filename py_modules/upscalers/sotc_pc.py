@@ -164,56 +164,65 @@ def enable(installed, quality: str, proc: str = "/proc", home=None) -> None:
         raise RecompError("bundle_missing")
     if games.running_under(root, proc):
         raise RecompError("game_running")
+    # The plugin folder is root's; everything in the port's folder is read and written with its owner's permissions, so
+    # a link swapped in at any moment can't make Panel read or replace someone else's file.
+    stand_in, digest = STAND_IN.read_bytes(), _digest(STAND_IN)
+    with ownership.as_owner(home):
+        _install(root, quality, stand_in, digest)
+
+
+def _install(root: Path, quality: str, stand_in: bytes, digest: str) -> None:
     _check_paths(root)
     settings = _object(_settings_file(root))
     if not settings:
         raise RecompError("no_settings")
-    binaries = root / "bin"
-    loader, original = binaries / LOADER, binaries / ORIGINAL
+    loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
     receipt = _receipt(root)
-    stand_in = STAND_IN.read_bytes()
-    ours = {_digest(STAND_IN), (receipt or {}).get("stand_in")}
     # Whatever isn't Panel's under the loader's name is the port's current one, also after it updated itself.
-    source = loader if _digest(loader) not in (None, *ours) else original
-    if not source.is_file() or not (binaries / UPSCALER).is_file():
+    source = loader if _digest(loader) not in (None, digest, (receipt or {}).get("stand_in")) else original
+    if not source.is_file() or not (root / "bin" / UPSCALER).is_file():
         raise RecompError("old_port")
     # PS4 Pro mode keeps its own render size, so FSR 4 would only add its cost.
     applied = {"upscaler": "fsr4", "dlss_mode": QUALITIES[quality], "neo": False}
     previous = (receipt or {}).get("settings") or {key: settings.get(key) for key in applied}
-    receipt = {"version": 1, "at": time.time(), "original": _digest(source), "stand_in": _digest(STAND_IN),
-               "settings": previous, "applied": applied}
-    with ownership.as_owner(home):
-        atomic_json_save(binaries / RECEIPT, receipt)
-        if source == loader:
-            os.replace(loader, original)
-        ownership.replace_bytes(loader, stand_in)
-        _write_settings(root, {**settings, **applied})
+    atomic_json_save(root / "bin" / RECEIPT, {
+        "version": 1, "at": time.time(), "original": _digest(source), "stand_in": digest,
+        "settings": previous, "applied": applied})
+    if source == loader:
+        os.replace(loader, original)
+    ownership.replace_bytes(loader, stand_in)
+    _write_settings(root, {**settings, **applied})
 
 
 def disable(installed, proc: str = "/proc", home=None) -> None:
     root = folder(installed)
     if root is None:
         raise RecompError("not_recomp")
+    if games.running_under(root, proc):
+        raise RecompError("game_running")
+    digest = _digest(STAND_IN)
+    with ownership.as_owner(home):
+        _remove(root, digest)
+
+
+def _remove(root: Path, digest: str | None) -> None:
+    _check_paths(root)
     receipt = _receipt(root)
     if receipt is None:
         return
-    if games.running_under(root, proc):
-        raise RecompError("game_running")
-    _check_paths(root)
     loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
-    ours = _digest(loader) in (None, _digest(STAND_IN), receipt.get("stand_in"))
+    ours = _digest(loader) in (None, digest, receipt.get("stand_in"))
+    if ours and original.is_file():
+        os.replace(original, loader)
+    elif not ours and _digest(original) == receipt.get("original"):
+        original.unlink()
     settings = _object(_settings_file(root))
-    with ownership.as_owner(home):
-        if ours and original.is_file():
-            os.replace(original, loader)
-        elif not ours and _digest(original) == receipt.get("original"):
-            original.unlink()
-        if settings:
-            applied, before = receipt.get("applied") or {}, receipt.get("settings") or {}
-            for key in [key for key in applied if settings.get(key) == applied[key]]:
-                if before.get(key) is None:
-                    settings.pop(key)
-                else:
-                    settings[key] = before[key]
-            _write_settings(root, settings)
-        (root / "bin" / RECEIPT).unlink(missing_ok=True)
+    if settings:
+        applied, before = receipt.get("applied") or {}, receipt.get("settings") or {}
+        for key in [key for key in applied if settings.get(key) == applied[key]]:
+            if before.get(key) is None:
+                settings.pop(key)
+            else:
+                settings[key] = before[key]
+        _write_settings(root, settings)
+    (root / "bin" / RECEIPT).unlink(missing_ok=True)

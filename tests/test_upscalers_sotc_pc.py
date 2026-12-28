@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import time
@@ -121,6 +122,29 @@ def test_it_refuses_links_and_a_port_never_configured(port, tmp_path):
     with pytest.raises(RecompError, match="link"):
         sotc_pc.enable(game, "quality", proc)
     assert json.loads(outside.read_text()) == SETTINGS
+
+
+def test_the_ports_files_are_only_opened_with_the_owners_permissions(port, monkeypatch):
+    root, game, proc = port
+    inside = []
+
+    @contextlib.contextmanager
+    def as_owner(_home):
+        inside.append(True)
+        yield
+        inside.pop()
+
+    def owned(read):
+        def check(path):
+            assert inside or path == sotc_pc.STAND_IN, path
+            return read(path)
+        return check
+
+    monkeypatch.setattr(sotc_pc.ownership, "as_owner", as_owner)
+    monkeypatch.setattr(sotc_pc, "_object", owned(sotc_pc._object))
+    monkeypatch.setattr(sotc_pc, "_digest", owned(sotc_pc._digest))
+    sotc_pc.enable(game, "quality", proc)
+    sotc_pc.disable(game, proc)
 
 
 def test_the_linux_build_is_told_apart(tmp_path):
