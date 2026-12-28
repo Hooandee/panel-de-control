@@ -208,25 +208,53 @@ def _install(root: Path, quality: str, stand_in: bytes, digest: str) -> None:
     settings = _object(_settings_file(root))
     if not settings:
         raise RecompError("no_settings")
-    loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
     receipt = _receipt(root)
+    source, amd = _amds_loader(root)
+    # PS4 Pro mode keeps its own render size, so FSR 4 would only add its cost.
+    applied = {"upscaler": "fsr4", "dlss_mode": QUALITIES[quality], "neo": False}
+    previous = (receipt or {}).get("settings") or {key: settings.get(key) for key in applied}
+    encoded = _encode({**settings, **applied})
+    _put_stand_in(root, source, amd, stand_in, {
+        "version": 1, "at": time.time(), "original": hashlib.sha256(amd).hexdigest(), "stand_in": digest,
+        "settings": previous, "applied": applied})
+    ownership.replace_bytes(_settings_file(root), encoded)
+
+
+def _amds_loader(root: Path) -> tuple[Path, bytes]:
+    loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
     # Whatever isn't Panel's under the loader's name is the port's current one, also after it updated itself.
     source = original if _is_stand_in(loader) or not loader.is_file() else loader
     amd = _read(source)
     if amd is None or _MARK in amd or not (root / "bin" / UPSCALER).is_file():
         raise RecompError("old_port")
-    # PS4 Pro mode keeps its own render size, so FSR 4 would only add its cost.
-    applied = {"upscaler": "fsr4", "dlss_mode": QUALITIES[quality], "neo": False}
-    previous = (receipt or {}).get("settings") or {key: settings.get(key) for key in applied}
-    encoded = _encode({**settings, **applied})
-    atomic_json_save(root / "bin" / RECEIPT, {
-        "version": 1, "at": time.time(), "original": hashlib.sha256(amd).hexdigest(), "stand_in": digest,
-        "settings": previous, "applied": applied})
+    return source, amd
+
+
+def _put_stand_in(root: Path, source: Path, amd: bytes, stand_in: bytes, receipt: dict) -> None:
+    loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
+    atomic_json_save(root / "bin" / RECEIPT, receipt)
     # Copied, not moved: the port has a loader at every step, whatever fails in between.
     if source == loader:
         ownership.replace_bytes(original, amd)
     ownership.replace_bytes(loader, stand_in)
-    ownership.replace_bytes(_settings_file(root), encoded)
+
+
+def repair(installed, home=None, starting: bool = False, proc: str = "/proc") -> bool:
+    """Put Panel's DLL back after the port updated itself, or a newer one after Panel did. The port's settings stay as
+    the player left them. While it starts, only its launcher is open: the DLL loads later, when the game does."""
+    root = folder(installed)
+    if root is None or not STAND_IN.is_file() or (not starting and games.running_under(root, proc)):
+        return False
+    stand_in, digest = STAND_IN.read_bytes(), _digest(STAND_IN)
+    with ownership.as_owner(home):
+        receipt = _receipt(root)
+        if receipt is None or _status(root, digest, 0.0)["state"] != "changed":
+            return False
+        _check_paths(root)
+        source, amd = _amds_loader(root)
+        _put_stand_in(root, source, amd, stand_in, {
+            **receipt, "at": time.time(), "original": hashlib.sha256(amd).hexdigest(), "stand_in": digest})
+    return True
 
 
 def disable(installed, proc: str = "/proc", home=None) -> None:

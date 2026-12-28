@@ -1457,6 +1457,24 @@ class UpscalerService:
                 self._mhgu_busy = False
         return self.game(appid)
 
+    def _repair_sotc_pc(self, appid: str, starting: bool) -> None:
+        if not (self.state["games"].get(appid) or {}).get("sotc_pc"):
+            return
+        with self._lock:
+            if self._eclipse_busy or self._mhgu_busy or (self._job and self._job.get("state") == "running"):
+                return
+            self._mhgu_busy = True
+        when = "launch" if starting else "session_end"
+        try:
+            if sotc_pc.repair(self._find(appid), self.home, starting, self.proc):
+                self.record_action(appid, "repair_sotc_pc", "done", {"mode": when})
+        except (mhgu_recomp.RecompError, OSError) as error:
+            self.record_action(appid, "repair_sotc_pc", "error", {"mode": when},
+                               getattr(error, "code", type(error).__name__))
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
+
     def _download_folders(self) -> list[Path]:
         home = Path(self.home)
         named = [Path(folder) for folder in download_folders(self.home)]
@@ -2676,6 +2694,7 @@ class UpscalerService:
         marks that build for the game; a normal launch with the same build clears it."""
         if not isinstance(record, dict):
             return
+        self._repair_sotc_pc(self._live_appid(record.get("appid")), starting=False)
         attached = (record.get("start") == "attached" and record.get("ended_by") in ("context_change", "game_stopped")
                     and _game_ran(record) and _correction_session(record))
         if not attached and (record.get("start") != "launch" or record.get("ended_by") != "game_stopped"
@@ -2756,6 +2775,7 @@ class UpscalerService:
             timer.cancel()
 
     def session_launch_config(self, appid: str) -> None:
+        self._repair_sotc_pc(self._live_appid(appid), starting=True)
         if not appid.isdecimal() or appid not in self.state["games"]:
             return
         try:

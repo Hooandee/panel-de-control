@@ -204,3 +204,36 @@ def test_the_last_sessions_log_is_not_this_one(port):
     os.utime(log, (time.time() + 5,) * 2)
     assert sotc_pc.live(game)["result"] == "active"
     assert sotc_pc.live(game, since=time.time() + 10)["result"] == "not_run"
+
+
+def test_a_port_update_is_repaired_without_touching_the_players_settings(port):
+    root, game, proc = port
+    assert not sotc_pc.repair(game, proc=proc)
+    sotc_pc.enable(game, "quality", proc)
+    assert not sotc_pc.repair(game, proc=proc)
+    (root / "bin" / sotc_pc.LOADER).write_bytes(b"newer amd loader")
+    chosen = {**_settings(root), "dlss_mode": "ultra", "upscaler": "fsr1"}
+    (root / "user" / "launcher_settings.json").write_text(json.dumps(chosen))
+
+    assert sotc_pc.repair(game, proc=proc)
+    assert sotc_pc.status(game)["state"] == "active" and _settings(root) == chosen
+    assert _files(root)[sotc_pc.ORIGINAL] == b"newer amd loader"
+
+    sotc_pc.STAND_IN.write_bytes(b"MZ [pdc-gpuinfo] v2")
+    assert sotc_pc.repair(game, proc=proc)
+    assert _files(root)[sotc_pc.LOADER] == b"MZ [pdc-gpuinfo] v2"
+    sotc_pc.disable(game, proc)
+    assert _files(root)[sotc_pc.LOADER] == b"newer amd loader"
+
+
+def test_an_open_port_is_only_repaired_while_it_starts(port):
+    root, game, proc = port
+    sotc_pc.enable(game, "quality", proc)
+    (root / "bin" / sotc_pc.LOADER).write_bytes(b"newer amd loader")
+    process = os.path.join(proc, "7")
+    os.mkdir(process)
+    with open(os.path.join(process, "cmdline"), "w") as handle:
+        handle.write(f"{root}/SotC.exe")
+    assert not sotc_pc.repair(game, proc=proc)
+    assert sotc_pc.repair(game, proc=proc, starting=True)
+    assert sotc_pc.status(game)["state"] == "active"
