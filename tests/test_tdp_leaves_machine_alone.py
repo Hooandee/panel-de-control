@@ -1199,6 +1199,13 @@ def test_handheld_daemon_started_after_panel_is_not_fought(make_plugin, monkeypa
     assert len(backend.writes) <= 2
     assert asyncio.run(plugin.get_tdp_conflict())["hhd_managing"]
 
+    async def take():
+        return {"ok": taken.append(True) is None}
+
+    taken, plugin.take_tdp_control = [], take
+    asyncio.run(plugin._take_tdp_if_hhd_manages())
+    assert taken
+
 
 @pytest.mark.parametrize("content,watts", [
     ('{"global":', None),

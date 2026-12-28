@@ -5279,7 +5279,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._offload_call(self._capped_tdp_owner_clear)
         if self._os_id != "anatase":
             return False
-        hhd_present = self._controller_backend.manager == controller_detect.HHD
+        hhd_present = self._hhd_present()
         if not hhd_present:
             self._tdp_external_owner = False
             return False
@@ -5377,7 +5377,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_tdp_conflict(self) -> dict:
         """External managers and observed service presence, not exclusive ownership."""
         self._init()
-        hhd_present = self._hhd_tdp_managed or self._controller_backend.manager == controller_detect.HHD
+        hhd_present = self._hhd_present()
         hhd_call = (
             self._offload_call(self._hhd_tdp_client.current_tdp_enable)
             if hhd_present
@@ -5525,10 +5525,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._take_tdp_if_hhd_manages()
 
     async def _take_tdp_if_hhd_manages(self) -> None:
-        if (
-            not self._tdp_control_on()
-            or self._controller_backend.manager != controller_detect.HHD
-        ):
+        if not self._tdp_control_on() or not self._hhd_present():
             return
         try:
             managing = await self._offload_call(self._hhd_tdp_client.current_tdp_enable)
@@ -16512,7 +16509,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 and authorized()
                 and self._powerstation_detector.tdp_active() is False
                 and (
-                    self._controller_backend.manager != controller_detect.HHD
+                    not self._hhd_present()
                     or self._hhd_tdp_client.current_tdp_enable() is False
                 )
                 and authorized()
@@ -16677,7 +16674,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return "powerstation"
         except Exception:  # noqa: BLE001
             pass
-        if self._controller_backend.manager != controller_detect.HHD:
+        if not self._hhd_present():
             return None
         try:
             return "hhd" if self._hhd_tdp_client.current_tdp_enable() else None
@@ -18442,9 +18439,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_rival_plugins = self._read_tdp_rival_plugins()
         return [*self._tdp_rival_plugins, *(["Handheld Daemon"] if self._hhd_manages_tdp(fresh) else [])]
 
+    def _hhd_present(self) -> bool:
+        return self._hhd_tdp_managed or self._controller_backend.manager == controller_detect.HHD
+
     def _hhd_manages_tdp(self, fresh=False) -> bool:
         # Started after Panel, it only shows when asked, and only a fight is reason to ask.
-        if not (fresh or self._hhd_tdp_managed or self._controller_backend.manager == controller_detect.HHD):
+        if not (fresh or self._hhd_present()):
             return False
         now = time.monotonic()
         if not fresh and now < self._hhd_tdp_due_at:
