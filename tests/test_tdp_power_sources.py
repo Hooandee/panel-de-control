@@ -186,26 +186,54 @@ def test_a_limit_the_firmware_keeps_refusing_is_not_hammered(ally, monkeypatch):
     assert len(writes) < 60
 
 
-def test_a_machine_that_boots_without_limits_keeps_its_control(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+@pytest.fixture
+def claw_a8(make_plugin, tmp_path):  # noqa: F811
+    """Boots with every limit at zero, a power its firmware does not take back."""
     board = tmp_path / "root/sys/class/dmi/id/board_name"
     board.parent.mkdir(parents=True)
     board.write_text("MS-1T8K\n")
     for attribute, top in zip(ATTRIBUTES, (35, 37, 55)):
         _mk_attr(str(tmp_path / "root"), "msi-wmi-platform", attribute, 0, 8, top)
     plugin, _backend = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, on_ac=True)
-    backend = plugin._tdp_backend = MsiClawA8FirmwareBackend(
+    plugin._tdp_backend = MsiClawA8FirmwareBackend(
         TdpLimits(8, 17, 30, 35), root=str(tmp_path / "root"),
         safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
     )
     plugin._seed_tdp_from_hardware()
+    return plugin
+
+
+def test_a_machine_that_boots_without_limits_keeps_its_control(claw_a8):
     for appid, watts in (("1", 10), (None, None), ("2", 12)):
-        plugin._current_appid = appid
+        claw_a8._current_appid = appid
         if watts:
-            plugin._tdp_profiles.set_pl1("game", watts, appid=appid)
-        assert asyncio.run(plugin._apply_tdp_now("lifecycle")).ok
-        plugin._tdp_guard_tick(1000.0)
-        assert backend.supported
-    assert backend.read_applied() == 12
+            claw_a8._tdp_profiles.set_pl1("game", watts, appid=appid)
+        assert asyncio.run(claw_a8._apply_tdp_now("lifecycle")).ok
+        claw_a8._tdp_guard_tick(1000.0)
+        assert claw_a8._tdp_backend.supported
+    assert claw_a8._tdp_backend.read_applied() == 12
+
+
+def test_and_follows_steams_limit_after_a_game(claw_a8, monkeypatch):
+    clock = iter(range(1000, 1400, 2))
+
+    def tick(times=3):
+        for now in [float(next(clock)) for _ in range(times)]:
+            monkeypatch.setattr("time.monotonic", lambda now=now: now)
+            claw_a8._tdp_guard_tick(now)
+
+    claw_a8._tdp_profiles.set_pl1("game", 9, appid="1")
+    for appid in (None, "1", None):
+        claw_a8._current_appid = appid
+        asyncio.run(claw_a8._apply_tdp_now("lifecycle"))
+        tick()
+    asyncio.run(claw_a8.prepare_steam_tdp_release())
+    for attribute in ATTRIBUTES:
+        with open(claw_a8._tdp_backend._attr(attribute), "w") as node:
+            node.write("22")
+    asyncio.run(claw_a8.restore_tdp_after_steam_sync(True))
+    tick(20)
+    assert claw_a8._tdp_backend.read_applied() == 22
 
 
 def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_path, monkeypatch):  # noqa: F811
@@ -242,6 +270,40 @@ def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_p
     assert chip() == [10, 10]
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert chip() == [15, 15]
+
+
+def test_a_choice_in_steam_does_not_leave_a_games_power_in_the_other_source(ally):
+    ally.play(10)
+    ally.charger(False)
+    asyncio.run(ally.plugin.prepare_steam_tdp_release())
+    ally.plugin._current_appid = None
+    asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
+    ally.write((12, 12, 12))
+    asyncio.run(ally.plugin.adopt_steam_tdp(12))
+    ally.tick(6)
+    assert ally.rails() == (12, 12, 12)
+    ally.charger(True, ticks=20)
+    assert ally.rails() == (12, 12, 12)
+
+
+def test_a_choice_in_steam_on_low_battery_is_the_machines_power(ally):
+    ally.battery.update(percent=15)
+    ally.write((14, 14, 14))
+    assert asyncio.run(ally.plugin.adopt_steam_tdp(14))["detail"] == "inactive"
+    assert ally.plugin._tdp_profiles.effective(None)["pl1"] == 14
+
+
+def test_a_choice_in_steams_game_profile_leaves_with_the_game(ally):
+    ally.plugin._settings["low_battery_tdp_hold"] = True
+    ally.battery.update(percent=12, status="Discharging")
+    ally.charger(False)
+    ally.plugin._current_appid = "43"
+    before = ally.plugin._tdp_profiles.effective(None)["pl1"]
+    assert asyncio.run(ally.plugin.adopt_steam_tdp(12, "43", True))["scope"] == "game"
+    ally.tick()
+    assert ally.rails()[0] == 12
+    ally.play(None)
+    assert ally.plugin._tdp_profiles.effective(None)["pl1"] == before and ally.rails()[0] != 12
 
 
 def test_a_value_from_steam_never_goes_back_above_the_machines_ceiling(ally):

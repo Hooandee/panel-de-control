@@ -92,6 +92,8 @@ class ProfileStore(ScopedProfileStore):
         self._power_tracked = self._seed_pending or "power_found" in stored
         found = stored.get("power_found")
         self._power_found = found if isinstance(found, dict) else None
+        games = stored.get("steam_games")
+        self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
 
     def _stored_flags(self):
         try:
@@ -196,7 +198,31 @@ class ProfileStore(ScopedProfileStore):
                 flags["power_known"] = True
             if self._seed_pending and self._power_read:
                 flags["power_read"] = self._power_read
+            if self._steam_games:
+                flags["steam_games"] = sorted(self._steam_games)
             atomic_json_save(self._path, {**self._data, **flags})
+
+    def set_follow_global(self, appid, follow):
+        with self._lock:
+            self._steam_games.discard(str(appid))
+            super().set_follow_global(appid, follow)
+
+    def enter_steams_game_profile(self, appid):
+        """The user edits the game's own profile in Steam: the game gets its own here too."""
+        with self._lock:
+            if self.is_following_global(appid):
+                if not self.has_game(appid):
+                    self.create_game_from_global(appid)
+                self.set_follow_global(appid, False)
+                self._steam_games.add(str(appid))
+                self._save()
+
+    def leave_steams_game_profile(self, appid):
+        """Switched off in Steam. A profile made in Panel stays."""
+        if str(appid) not in self._steam_games:
+            return False
+        self.set_follow_global(appid, True)
+        return True
 
     def mirror_machine_power(self, pl1, pl2, pl3, trusted=True, read=None):
         """`read`: the same rails before Panel's own limits, which is what goes back."""

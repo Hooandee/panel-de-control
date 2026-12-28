@@ -528,6 +528,7 @@ export interface SteamTdpSync {
   /** Panel manages no power now: Steam's slider goes back to how Panel found it. */
   release: boolean;
 }
+export const leaveSteamGameProfile = callable<[appid: string], boolean>("leave_steam_game_profile");
 export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");
 export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null, gameOnly: boolean], { ok: boolean; detail?: string; scope?: TdpScope }>("adopt_steam_tdp");
 export const prepareSteamTdpRelease = callable<[], boolean>("prepare_steam_tdp_release");

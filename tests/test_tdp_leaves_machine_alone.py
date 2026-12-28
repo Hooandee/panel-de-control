@@ -723,6 +723,20 @@ def test_a_lenovo_nobody_chose_watts_for_is_back_in_its_mode_after_a_game(lenovo
     assert backend.state() == ("balanced", (15, 15, 20))
 
 
+def test_watts_picked_in_steam_replace_the_mode_a_lenovo_had_before_the_game(lenovo):
+    plugin, backend = lenovo("balanced")
+    plugin._tdp_profiles.set_pl1("game", 10, appid="10")
+    plugin._current_appid = "10"
+    _settle(plugin)
+    asyncio.run(plugin.prepare_steam_tdp_release())
+    plugin._current_appid = None
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    asyncio.run(plugin.adopt_steam_tdp(12))
+    plugin._steam_release_until = 0.0
+    _settle(plugin)
+    assert backend.state() == ("custom", (12, 12, 12))
+
+
 @pytest.mark.parametrize("unload", [True, False])
 def test_letting_go_from_a_mode_chosen_in_panel_brings_the_found_watts_back(lenovo, unload):
     plugin, backend = lenovo("custom")

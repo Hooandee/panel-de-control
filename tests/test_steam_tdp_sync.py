@@ -101,6 +101,24 @@ def test_steams_own_profile_for_a_game_never_moves_the_global_choice(plugin):
     assert plugin._tdp_profiles.effective(None)["pl1"] == 17
 
 
+@pytest.mark.parametrize("switched_off", ["seen", "missed"])
+def test_switching_steams_game_profile_off_goes_back_to_the_global_power(plugin, switched_off):
+    plugin._set_current_appid("42")
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    if switched_off == "seen":
+        assert run(plugin.leave_steam_game_profile("42"))
+        assert plugin.backend_double.rails["pl1"] == 17
+    assert run(plugin.adopt_steam_tdp(20, "42"))["scope"] == "global"
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 20
+
+
+def test_switching_steams_game_profile_off_keeps_the_one_made_in_panel(plugin):
+    run(plugin.create_game_profile("42"))
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    assert not run(plugin.leave_steam_game_profile("42"))
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 10
+
+
 def test_an_edit_made_in_a_game_already_closed_is_dropped(plugin):
     assert run(plugin.adopt_steam_tdp(12, "42"))["detail"] == "stale-context"
     assert plugin._tdp_profiles.effective(None)["pl1"] == 17

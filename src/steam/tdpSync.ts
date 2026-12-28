@@ -1,5 +1,5 @@
 import { addEventListener, removeEventListener } from "@decky/api";
-import { adoptSteamTdp, getSteamTdpSync, prepareSteamTdpRelease, restoreTdpAfterSteamSync } from "../api";
+import { adoptSteamTdp, getSteamTdpSync, leaveSteamGameProfile, prepareSteamTdpRelease, restoreTdpAfterSteamSync } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { notifySteamTdpAdopted } from "../tdp/steamTdpAdoption";
 import { asPanelWrite, panelIsWriting, runSteamPerformanceTransaction, type PowerSettingsStore } from "./performanceOwnership";
@@ -84,6 +84,12 @@ function runningAppid(): string | null {
   return readRunningGame()?.appid ?? null;
 }
 
+/** The game still running whose own profile was just switched off in Steam. */
+function leftProfileOf(owner: string | undefined): string | null {
+  const game = readRunningGame();
+  return game && game.appid === owner && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
+}
+
 /** Whose settings Steam's slider shows now. */
 function settingsOwner(): string {
   const game = readRunningGame();
@@ -102,6 +108,7 @@ export function startSteamTdpSync(): () => void {
   let dueAt = Infinity;
   let edit: { appid: string | null; owner: string; retries: number } | null = null;
   let choice = true;
+  let leaving: string | null = null;
   let managed = false;
   let seen: (Slider & { owner: string }) | null = null;
   let pushes = { target: -1, count: 0, at: 0 };
@@ -156,6 +163,15 @@ export function startSteamTdpSync(): () => void {
     const edited = edit?.owner === owner ? edit : null;
     edit = null;
     const previous = seen;
+    const left = leftProfileOf(previous?.owner);
+    if (left && !edited && leaving !== left) {
+      // A game that is closing can look the same for a moment.
+      leaving = left;
+      schedule(STEAM_SETTLE_MS);
+      return;
+    }
+    leaving = null;
+    if (left && !edited) await leaveSteamGameProfile(left);
     if (!edited && !choice && previous?.owner === owner && same(previous, slider)) return;
     choice = false;
     seen = { enabled, value, owner };

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), prepare: vi.fn(async () => true), game: vi.fn(), profile: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
+  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), leave: vi.fn(async () => true), prepare: vi.fn(async () => true), game: vi.fn(), profile: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
   listeners: new Map<string, () => void>(), loaded: null as (() => void) | null,
 }));
-vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner }));
+vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, leaveSteamGameProfile: mocks.leave, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner }));
 vi.mock("@decky/api", () => ({
   addEventListener: (name: string, listener: () => void) => mocks.listeners.set(name, listener),
   removeEventListener: (name: string) => mocks.listeners.delete(name),
@@ -266,6 +266,24 @@ describe("Steam's TDP slider and Panel's", () => {
       set(VALUE, 10);
       await settle();
       expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(10, "42", true);
+    });
+
+    it("tells Panel when a game's own profile is switched off, but not when the game closes", async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: "42" };
+      await settle();
+      mocks.profile.mockReturnValue("global");
+      await vi.advanceTimersByTimeAsync(3000);
+      mocks.game.mockReturnValue(null);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.leave).not.toHaveBeenCalled();
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      await vi.advanceTimersByTimeAsync(10_000);
+      mocks.profile.mockReturnValue("global");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42");
     });
 
     it("does not take a game's stored value for the edit made just before it opened", async () => {

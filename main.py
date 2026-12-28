@@ -4761,10 +4761,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         source = _power_source()
         self._power_left = source, self._power_reading(observation)
         left, last = store.found_note("left") or {}, store.found_note("source") or source
-        if before and before[0] != source:
-            store.note_found_power(left={**left, before[0]: before[1]})
-        elif not before and last != source and getattr(self._tdp_backend, "power_per_source", False):
-            store.note_found_power(left={last: None, **left})  # Panel's too, from a run that never got to stop
+        if getattr(self._tdp_backend, "power_per_source", False):
+            if before and before[0] != source:
+                store.note_found_power(left={**left, before[0]: before[1]})
+            elif not before and last != source:
+                store.note_found_power(left={last: None, **left})  # Panel's too, from a run that never got to stop
         store.note_found_power(source=source)
 
     def _note_own_power(self) -> None:
@@ -16825,10 +16826,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _shares_tdp_with_steam(self) -> bool:
         return self._manages_tdp_in_watts() and not self._tdp_mirrors_machine()
 
-    def _takes_tdp_from_steam(self) -> bool:
-        # Before the first choice Panel can still be holding a power of its own, and would undo Steam's.
-        return self._manages_tdp_in_watts() and (not self._tdp_mirrors_machine() or self._tdp_idle_reason() is None)
-
     def _steam_tdp_sync_state(self) -> dict:
         """`watts` is None while Panel picks the power by itself: Steam's slider is left alone.
         `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it."""
@@ -16861,26 +16858,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
-        if not await asyncio.to_thread(self._takes_tdp_from_steam):
+        managed, unchosen, holding = await asyncio.to_thread(lambda: (
+            self._manages_tdp_in_watts(), self._tdp_mirrors_machine(), self._tdp_idle_reason() is None,
+        ))
+        game_only = game_only and appid is not None
+        if not managed or (unchosen and game_only and not holding):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
         watts = ceiling if unlimited else int(watts)
         store = self._tdp_profiles
-        if self._tdp_mirrors_machine():
-            # Nothing chosen in Panel: this is the machine's power, for Panel to leave behind.
-            rejected = self._reject_over_capped_tdp(watts)
-            if rejected is not None:
-                return rejected
-            rails = (self._clamp_tdp_request(watts, ceiling),) * 3
-            store.return_power()
-            store.mirror_machine_power(*self._within_limits(rails), read=rails)
-            store.borrow_power()
-            return self._apply_result(await self._apply_tdp_now("steam-sync"))
-        if game_only and appid is not None and store.is_following_global(appid):
-            if not store.has_game(appid):
-                store.create_game_from_global(appid)
-            store.set_follow_global(appid, False)
+        if unchosen and not game_only:
+            return await self._take_machine_power_from_steam(watts, holding)
+        if game_only:
+            store.enter_steams_game_profile(appid)
+        elif appid is not None:
+            store.leave_steams_game_profile(appid)
         scope = "global" if store.is_following_global(appid) else "game"
         target = None if scope == "global" else appid
         if store.auto_tdp(appid):
@@ -16891,6 +16884,36 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # Kept as the charger's ceiling, so on battery it still means no limit.
             store.set_pl1(scope, ceiling, appid=target)
         return {**result, "scope": scope}
+
+    async def _take_machine_power_from_steam(self, watts, holding) -> dict:
+        """Nothing chosen in Panel: what the user picks in Steam is the machine's power, for Panel to leave behind."""
+        rejected = self._reject_over_capped_tdp(watts)
+        if rejected is not None:
+            return rejected
+        store = self._tdp_profiles
+        rails = (self._clamp_tdp_request(watts, self._active_max(self._limits(), True)),) * 3
+        if not holding:
+            store.mirror_machine_power(*self._within_limits(rails), read=rails)
+            return {"ok": False, "detail": "inactive"}
+        # Neither the power nor the firmware mode found before counts any more, but Panel's own
+        # watts may still be in the other power source.
+        kept = {note: store.found_note(note) for note in ("left", "source")}
+        await self._offload_call(self._tdp_backend.disown)
+        store.return_power()
+        store.mirror_machine_power(*self._within_limits(rails), read=rails)
+        store.borrow_power()
+        store.note_found_power(**kept)
+        return self._apply_result(await self._apply_tdp_now("steam-sync"))
+
+    async def leave_steam_game_profile(self, appid) -> bool:
+        """The user switched the game's own profile off in Steam: back to the global power."""
+        self._init()
+        if appid != self._current_appid or not await asyncio.to_thread(self._manages_tdp_in_watts):
+            return False
+        if not self._tdp_profiles.leave_steams_game_profile(appid):
+            return False
+        await self._apply_tdp_now("steam-sync")
+        return True
 
     async def prepare_steam_tdp_release(self) -> bool:
         """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
@@ -16924,6 +16947,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._tdp_mirrors_machine() and not self._tdp_yielded
         ):
             if steam_limited:
+                # Panel would hold on for good where it cannot give the power back: Steam's limit rules now.
+                if not self._tdp_backend.can_give_back() and await self._offload_call(self._tdp_backend.disown):
+                    self._tdp_profiles.return_power()
                 return {"ok": False, "detail": "inactive"}
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
             if self._tdp_profiles.power_borrowed:
