@@ -283,7 +283,26 @@ describe("Steam's TDP slider and Panel's", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       mocks.profile.mockReturnValue("global");
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42");
+      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+    });
+
+    it("tells Panel to keep what was chosen in it after the game's profile was switched off", async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: "42" };
+      await settle();
+      mocks.profile.mockReturnValue("global");
+      panel = { ...panel, watts: 13 };
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+    });
+
+    it("notices a game's profile switched off before Panel was loaded", async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("global");
+      panel = { ...panel, appid: "42" };
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
     });
 
     it("does not take a game's stored value for the edit made just before it opened", async () => {

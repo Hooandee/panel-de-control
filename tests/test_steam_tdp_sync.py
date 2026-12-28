@@ -112,6 +112,30 @@ def test_switching_steams_game_profile_off_goes_back_to_the_global_power(plugin,
     assert plugin._tdp_profiles.effective(None)["pl1"] == 20
 
 
+def test_switching_steams_game_profile_off_counts_with_the_control_off(plugin):
+    plugin._set_current_appid("42")
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    run(plugin.set_tdp_control_enabled(False))
+    assert run(plugin.leave_steam_game_profile("42"))
+    run(plugin.set_tdp_control_enabled(True))
+    assert plugin.backend_double.rails["pl1"] == 17
+
+
+@pytest.mark.parametrize("made_panels", ["reset", "reset all", "chosen since"])
+def test_a_game_profile_no_longer_steams_stays_when_steam_switches_its_own_off(plugin, made_panels):
+    plugin._set_current_appid("42")
+    run(plugin.adopt_steam_tdp(10, "42", True))
+    if made_panels == "chosen since":
+        run(plugin.set_tdp_watts(12, "game", "42"))
+        assert not run(plugin.leave_steam_game_profile("42", True))
+    else:
+        store = plugin._tdp_profiles
+        store.forget_game("42") if made_panels == "reset" else store.reset()
+        run(plugin.set_tdp_watts(12, "game", "42"))
+    assert not run(plugin.leave_steam_game_profile("42"))
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 12
+
+
 def test_switching_steams_game_profile_off_keeps_the_one_made_in_panel(plugin):
     run(plugin.create_game_profile("42"))
     run(plugin.adopt_steam_tdp(10, "42", True))

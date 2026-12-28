@@ -16858,22 +16858,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
-        managed, unchosen, holding = await asyncio.to_thread(lambda: (
-            self._manages_tdp_in_watts(), self._tdp_mirrors_machine(), self._tdp_idle_reason() is None,
-        ))
         game_only = game_only and appid is not None
+        store = self._tdp_profiles
+        managed, holding = await asyncio.to_thread(lambda: (
+            self._manages_tdp_in_watts(), self._tdp_idle_reason() is None,
+        ))
+        if not game_only:
+            store.leave_steams_game_profile(appid)
+        unchosen = await asyncio.to_thread(self._tdp_mirrors_machine)
         if not managed or (unchosen and game_only and not holding):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
         watts = ceiling if unlimited else int(watts)
-        store = self._tdp_profiles
         if unchosen and not game_only:
             return await self._take_machine_power_from_steam(watts, holding)
         if game_only:
             store.enter_steams_game_profile(appid)
-        elif appid is not None:
-            store.leave_steams_game_profile(appid)
         scope = "global" if store.is_following_global(appid) else "game"
         target = None if scope == "global" else appid
         if store.auto_tdp(appid):
@@ -16905,14 +16906,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store.note_found_power(**kept)
         return self._apply_result(await self._apply_tdp_now("steam-sync"))
 
-    async def leave_steam_game_profile(self, appid) -> bool:
-        """The user switched the game's own profile off in Steam: back to the global power."""
+    async def leave_steam_game_profile(self, appid, keep=False) -> bool:
+        """The user switched the game's own profile off in Steam: back to the global power, unless Panel's was
+        chosen after that (`keep`)."""
         self._init()
-        if appid != self._current_appid or not await asyncio.to_thread(self._manages_tdp_in_watts):
+        if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(appid, keep):
             return False
-        if not self._tdp_profiles.leave_steams_game_profile(appid):
-            return False
-        await self._apply_tdp_now("steam-sync")
+        if await asyncio.to_thread(self._manages_tdp_in_watts):
+            await self._apply_tdp_now("steam-sync")
         return True
 
     async def prepare_steam_tdp_release(self) -> bool:

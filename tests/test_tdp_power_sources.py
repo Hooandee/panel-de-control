@@ -306,6 +306,19 @@ def test_a_choice_in_steams_game_profile_leaves_with_the_game(ally):
     assert ally.plugin._tdp_profiles.effective(None)["pl1"] == before and ally.rails()[0] != 12
 
 
+def test_a_choice_in_steam_right_after_its_game_profile_goes_is_the_machines_power(ally):
+    ally.plugin._settings["low_battery_tdp_hold"] = True
+    ally.battery.update(percent=12, status="Discharging")
+    ally.charger(False)
+    ally.plugin._current_appid = "43"
+    asyncio.run(ally.plugin.adopt_steam_tdp(12, "43", True))
+    ally.write((14, 14, 14))
+    asyncio.run(ally.plugin.adopt_steam_tdp(14, "43"))
+    assert ally.plugin._tdp_mirrors_machine()
+    ally.plugin._restore_power_handoff()
+    assert ally.rails() == (14, 14, 14)
+
+
 def test_a_value_from_steam_never_goes_back_above_the_machines_ceiling(ally):
     ally.play(10)
     asyncio.run(ally.plugin.prepare_steam_tdp_release())

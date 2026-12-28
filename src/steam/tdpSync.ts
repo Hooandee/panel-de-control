@@ -84,10 +84,10 @@ function runningAppid(): string | null {
   return readRunningGame()?.appid ?? null;
 }
 
-/** The game still running whose own profile was just switched off in Steam. */
+/** The game still running whose own profile was switched off in Steam. Unknown owner: maybe before Panel was loaded. */
 function leftProfileOf(owner: string | undefined): string | null {
   const game = readRunningGame();
-  return game && game.appid === owner && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
+  return game && (owner ?? game.appid) === game.appid && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
 }
 
 /** Whose settings Steam's slider shows now. */
@@ -171,7 +171,11 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     leaving = null;
-    if (left && !edited) await leaveSteamGameProfile(left);
+    if (left && !edited) {
+      const { active, watts } = await getSteamTdpSync();
+      const chosenSince = active && watts !== null && previous?.enabled === true && Math.min(max, Math.max(min, watts)) !== previous.value;
+      await leaveSteamGameProfile(left, chosenSince);
+    }
     if (!edited && !choice && previous?.owner === owner && same(previous, slider)) return;
     choice = false;
     seen = { enabled, value, owner };

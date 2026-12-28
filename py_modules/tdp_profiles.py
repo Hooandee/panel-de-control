@@ -217,12 +217,22 @@ class ProfileStore(ScopedProfileStore):
                 self._steam_games.add(str(appid))
                 self._save()
 
-    def leave_steams_game_profile(self, appid):
-        """Switched off in Steam. A profile made in Panel stays."""
+    def leave_steams_game_profile(self, appid, keep=False):
+        """Switched off in Steam. A profile made in Panel stays, and so does one to `keep`, from now on Panel's."""
         if str(appid) not in self._steam_games:
             return False
-        self.set_follow_global(appid, True)
-        return True
+        self.set_follow_global(appid, not keep)
+        return not keep
+
+    def forget_game(self, appid):
+        with self._lock:
+            self._steam_games.discard(str(appid))
+            super().forget_game(appid)
+
+    def reset(self):
+        with self._lock:
+            self._steam_games = set()
+            super().reset()
 
     def mirror_machine_power(self, pl1, pl2, pl3, trusted=True, read=None):
         """`read`: the same rails before Panel's own limits, which is what goes back."""
