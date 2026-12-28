@@ -261,6 +261,10 @@ class AsusNbWmiBackend(TDPBackend):
             return {"ok": True, "detail": "no ASUS legacy recovery pending"}
         if self._owned_snapshot is None:
             return {"ok": False, "detail": "ASUS legacy recovery snapshot invalid"}
+        if not self._ownership_recovery_pending:
+            # A write failed and so did its way back: Panel is still in charge, and writes its power again.
+            self._recovery_blocked = False
+            return {"ok": True, "detail": "ASUS legacy writes allowed again"}
         ok = self.release()
         return {
             "ok": ok,

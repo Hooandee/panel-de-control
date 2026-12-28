@@ -917,8 +917,23 @@ def test_an_asus_that_refused_every_write_takes_the_chosen_power_later(wmi, monk
     assert backend.safety_locked
     monkeypatch.setattr(backend, "_write", write)
     asyncio.run(plugin._probe_tdp_backend())
+    assert max(chip()) <= 18, "the machine's own power is not for now"
     _settle(plugin)
     assert chip() == [14] * 3
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [30] * 3
+
+
+def test_an_asus_nobody_has_written_to_since_it_started_gets_its_default_back_after_a_refusal(wmi, monkeypatch):
+    plugin, chip, _charger = wmi
+    chip(5)  # the driver's placeholder
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    with monkeypatch.context() as refusing:
+        refusing.setattr(plugin._tdp_backend, "_write", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [12] * 3
+    _tick(plugin, monkeypatch, 1000.0)
+    assert chip() == [17] * 3
 
 
 def test_a_power_refused_back_waits_while_the_desktop_mode_sets_it(make_plugin, monkeypatch):

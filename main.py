@@ -4858,14 +4858,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return bool(trace_tdp_operation(backend, "release", backend.release))
         if self._monitor_only_power_fans():
             return True
+        store = self._tdp_profiles
+        if store.power_borrowed and store.found_note("refused_at") not in (None, self._power_in_use()):
+            # Refused before, and someone has chosen another power since.
+            self._tdp_backend.disown()
+            self._drop_steamdeck_ppt()
         hardware_released = self._release_tdp_hardware(preserve_ownership)
         if hardware_released is not True:
-            store = self._tdp_profiles
             if (
                 hardware_released is False
                 and store.power_borrowed
                 and store.found_note("refused_at") is None
+                # These still have to move the power by themselves.
                 and not self._low_battery_sidecar_active()
+                and not getattr(self._tdp_backend, "safety_locked", False)
             ):
                 store.note_found_power(refused_at=self._power_in_use())
             return hardware_released
@@ -8836,6 +8842,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
         if given_back:
             rails = given_back[0]
+        if rails is None and not store.seed_pending and not self._tdp_backend.machine_power_known():
+            rails = (self._limits().default_w,) * 3  # what the backend puts back over a placeholder
         if store.seed_pending and rails:
             store.return_power()
             store.mirror_machine_power(*self._within_limits(rails), trusted=trusted, read=rails)
@@ -8852,6 +8860,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _forget_found_power(self) -> None:
         self._tdp_profiles.return_power()
         self._power_left = None
+        self._drop_steamdeck_ppt()
+
+    def _drop_steamdeck_ppt(self) -> None:
         if self._settings.get("steamdeck_ppt_previous") is not None:
             self._settings["steamdeck_ppt_previous"] = None
             self._save()

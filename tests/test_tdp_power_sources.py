@@ -11,6 +11,7 @@ from tdp.msi_claw_a8 import MsiClawA8FirmwareBackend
 from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
 from tdp.types import TdpLimits, TdpResult
 from test_tdp_firmware_attr import _mk_attr
+from test_tdp_msi_claw_intel import _MMIO, _MSR, _claw_profile, _make_claw_dmi, _make_firmware, _make_rapl, _select
 from test_tdp_seed import make_plugin  # noqa: F401
 
 ATTRIBUTES = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
@@ -260,6 +261,50 @@ def deck(make_plugin, tmp_path):  # noqa: F811
     plugin._power_ownership.observe(None, "inactive")
     asyncio.run(plugin.set_tdp_watts(10, "global"))
     return plugin, chip
+
+
+@pytest.mark.parametrize("chosen,left", [(None, 15), (6, 6)])
+def test_a_deck_that_refuses_its_power_back_gets_it_later_unless_another_was_chosen(deck, monkeypatch, chosen, left):
+    plugin, chip = deck
+    with monkeypatch.context() as refusing:
+        refusing.setattr("tdp.steamdeck_hwmon.write_str", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [10, 10]
+    chip(chosen)
+    for now in (1000.0, 1040.0):
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+    assert chip() == [left, left]
+    assert plugin._store.load({}).get("steamdeck_ppt_previous") is None
+
+
+def test_a_claw_that_refuses_one_write_leaving_auto_tdp_still_gets_its_power_back(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    firmware = _make_firmware(root, 25, 25)
+    _make_rapl(root, _MMIO, 22, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    plugin, _backend = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, on_ac=True)
+    plugin._tdp_backend, plugin._device = _select(root), _claw_profile()
+
+    def rails():
+        return [int(open(os.path.join(firmware, name, "current_value")).read()) for name in ATTRIBUTES[:2]]
+
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_auto_tdp(True, "global"))
+    asyncio.run(plugin._apply_tdp_now("auto-tick", auto_watts=18))
+    part = plugin._tdp_backend._auto_firmware
+    write, refusals = part._write, [False]
+    monkeypatch.setattr(part, "_write", lambda *args: refusals.pop() if refusals else write(*args))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    for step in range(30):
+        now = 1000.0 + 4 * step
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        monkeypatch.setattr("main._monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+        if not plugin._tdp_supported():
+            asyncio.run(plugin._probe_tdp_backend())
+    assert rails() == [25, 25]
 
 
 @pytest.mark.parametrize("own", [True, False])
