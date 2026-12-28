@@ -2402,8 +2402,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 await self._apply_charge_limit_intent(charge_generation)
             self._sync_sampler()
             return {"disabled": self._user_disabled_all()}
-        if module_id == "power" and disabled:
-            self._tdp_given_back = None
+        if module_id == "power":
+            if disabled:
+                self._tdp_given_back = None
+            else:
+                self._tdp_yielded = False
         early_release = None
         if module_id == "power" and disabled and self._power_uses_levels():
             # The level's ceilings must be gone before the CPU window and GPU clock
@@ -16847,8 +16850,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._steam_tdp_announced = state  # what the slider acts on: any later change is announced
         return state
 
-    async def adopt_steam_tdp(self, watts, context_appid=None) -> dict:
-        """`watts` None: the user turned Steam's limit off."""
+    async def adopt_steam_tdp(self, watts, context_appid=None, game_only=False) -> dict:
+        """`watts` None: the user turned Steam's limit off. `game_only`: in the game's own Steam profile."""
         self._init()
         appid = self._current_appid
         if context_appid != appid:
@@ -16860,15 +16863,27 @@ class Plugin(AmbientRpc, HudV2Rpc):
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
         watts = ceiling if unlimited else int(watts)
-        scope = "global" if self._tdp_profiles.is_following_global(appid) else "game"
+        store = self._tdp_profiles
+        if self._tdp_mirrors_machine():
+            # Nothing chosen in Panel: this is the machine's power, for Panel to leave behind.
+            rails = (watts,) * 3
+            store.return_power()
+            store.mirror_machine_power(*self._within_limits(rails), read=rails)
+            store.borrow_power()
+            return self._apply_result(await self._apply_tdp_now("steam-sync"))
+        if game_only and appid is not None and store.is_following_global(appid):
+            if not store.has_game(appid):
+                store.create_game_from_global(appid)
+            store.set_follow_global(appid, False)
+        scope = "global" if store.is_following_global(appid) else "game"
         target = None if scope == "global" else appid
-        if self._tdp_profiles.auto_tdp(appid):
-            self._tdp_profiles.set_auto_tdp(scope, False, appid=target)
+        if store.auto_tdp(appid):
+            store.set_auto_tdp(scope, False, appid=target)
             self._reset_auto_session("disabled")
         result = await self.set_tdp_watts(watts, scope, target)
         if unlimited and result["ok"]:
             # Kept as the charger's ceiling, so on battery it still means no limit.
-            self._tdp_profiles.set_pl1(scope, ceiling, appid=target)
+            store.set_pl1(scope, ceiling, appid=target)
         return {**result, "scope": scope}
 
     async def prepare_steam_tdp_release(self) -> bool:
@@ -16902,6 +16917,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             state["release"] and self._game_power_write_allowed()
             and self._tdp_mirrors_machine() and not self._tdp_yielded
         ):
+            if steam_limited:
+                return {"ok": False, "detail": "inactive"}
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
             if self._tdp_profiles.power_borrowed:
                 self._tdp_profiles.note_found_power(done=None)

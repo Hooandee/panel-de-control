@@ -212,6 +212,22 @@ def test_a_power_chosen_in_panel_is_applied_even_after_yielding(make_plugin, mon
     assert backend.rails["pl1"] == 25
 
 
+def test_switching_power_off_and_on_takes_control_back_after_yielding(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    _choose(plugin, backend, 17)
+    _rivals(plugin, "SimpleDeckyTDP")
+    _fight(plugin, backend, monkeypatch, 4)
+    assert plugin._tdp_yielded is True
+
+    async def off_and_on():
+        for disabled in (True, False):
+            await plugin.set_ui_module("power", disabled)
+            await plugin._drain_offloaded()
+
+    asyncio.run(off_and_on())
+    assert plugin._tdp_yielded is False and backend.rails["pl1"] == 17
+
+
 def test_keeps_correcting_the_firmware_when_no_plugin_competes(make_plugin, monkeypatch):
     plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
     _choose(plugin, backend, 17)
