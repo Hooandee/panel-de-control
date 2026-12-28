@@ -289,6 +289,7 @@ class UpscalerService:
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
         self.mako = mako.Mako(home, Path(state_dir))
         self._session_wall: dict[str, deque] = {}
+        self._session_since: dict[str, float] = {}
         self._correction_starts: dict[str, deque] = {}
         self._helix_fg_logs = helixsr_fg.RuntimeLogs()
         self._helix_fg_session: tuple[str, float, tuple | None] | None = None
@@ -1261,7 +1262,7 @@ class UpscalerService:
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
         mhgu = mhgu_recomp.status(installed)
         self._port_mark(appid, "mhgu_recomp", mhgu)
-        sotc = sotc_pc.status(installed)
+        sotc = sotc_pc.status(installed, self.home)
         self._port_mark(appid, "sotc_pc", sotc)
         if mhgu and mhgu["state"] not in ("linux_build", "no_game_files"):
             self._mhgu_sweep(mhgu_recomp.folder(installed))
@@ -1444,11 +1445,11 @@ class UpscalerService:
                 else:
                     sotc_pc.enable(installed, str(quality), self.proc, self.home)
             finally:
-                self._port_mark(appid, "sotc_pc", sotc_pc.status(installed))
+                self._port_mark(appid, "sotc_pc", sotc_pc.status(installed, self.home))
         except mhgu_recomp.RecompError as error:
             if error.code == "game_running":
                 raise UpscalerError("game_running") from None
-            raise UpscalerError(f"{'sotc' if error.code in ('no_settings', 'old_port') else 'mhgu'}_{error.code}") from None
+            raise UpscalerError(f"{'sotc' if error.code in ('no_settings', 'old_port', 'no_original') else 'mhgu'}_{error.code}") from None
         except OSError:
             raise UpscalerError("mhgu_copy") from None
         finally:
@@ -2737,6 +2738,7 @@ class UpscalerService:
         started = time.time()
         self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(started)
         live_appid = self._live_appid(appid, require_unique=runtime)
+        self._session_since[live_appid] = started
         if runtime:
             target = None
             if live_appid.isdecimal():
@@ -4252,9 +4254,11 @@ class UpscalerService:
                 reader = logread.sparking_live if appid == eclipse.DBSZ else logread.dlss_iv_live
                 if observed := reader(game.root, since):
                     return observed
-        for port, recipe in (("mhgu_recomp", mhgu_recomp), ("sotc_pc", sotc_pc)):
-            if (self.state["games"].get(appid) or {}).get(port) and (observed := recipe.live(self._find(appid))):
-                return observed
+        ports = self.state["games"].get(appid) or {}
+        if ports.get("mhgu_recomp") and (observed := mhgu_recomp.live(self._find(appid))):
+            return observed
+        if ports.get("sotc_pc") and (observed := sotc_pc.live(self._find(appid), self.home, self._session_since.get(appid, 0.0))):
+            return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):
             return {"result": "not_patched"}

@@ -780,6 +780,7 @@ export const it: Record<string, string> = {
   "up.sotc.noGameFiles": "Apri il gioco una volta e scegli la cartella con la tua copia",
   "up.error.sotc_no_settings": "Apri il gioco una volta perché salvi le impostazioni, poi riprova.",
   "up.error.sotc_old_port": "A questa versione del gioco mancano i file di FSR 4. Aggiornala.",
+  "up.error.sotc_no_original": "Manca il file originale di AMD nella cartella del gioco. Reinstalla il gioco sopra e riprova.",
   "up.phase.extract": "Estrazione del Pack HD: {done} di {total} MB",
   "up.mhgu.hd.section": "Texture HD",
   "up.mhgu.hd.install": "Installa il Pack HD di PixelCover",

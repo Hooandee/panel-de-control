@@ -6,16 +6,17 @@ Windows driver reports, and under Proton no driver answers: most GPUs stay on FS
 port's settings. A receipt lists the changes, and turning it off only undoes what is still Panel's.
 """
 
+import hashlib
 import json
 import os
 import re
+import stat
 import time
 from pathlib import Path
 
 from json_store import atomic_json_save
 
 from . import games, ownership
-from .assets import sha256
 from .mhgu_recomp import RecompError
 
 EXE = "sotc.exe"
@@ -28,6 +29,8 @@ STAND_IN = Path(__file__).resolve().parents[2] / "bin" / "pdc-fsr-loader.dll"
 QUALITIES = {"native": "dlaa", "quality": "quality", "balanced": "balanced", "performance": "performance",
              "ultra": "ultra"}
 _MAX_LOG = 2 * 1024 * 1024
+_MAX_FILE = 64 * 1024 * 1024
+_MARK = b"[pdc-gpuinfo] "
 _VERSION = re.compile(r"SOTC FSR: AMD FSR SDK loaded, .*; using FSR (\d+(?:\.\d+)*)")
 _UPSCALING = re.compile(r"SOTC FSR: .*?(\d+(?:\.\d+)+) upscaling (\d+)x(\d+) -> (\d+)x(\d+)")
 _MODEL = re.compile(r"\[pdc-gpuinfo\] .*?: family 0x[0-9a-f]+ revision 0x[0-9a-f]+, (.+)$")
@@ -44,7 +47,7 @@ def folder(installed) -> Path | None:
 
 def linux_build(installed) -> bool:
     """A shortcut to the port's AppImage: AMD's FSR 4 DLLs only run in the Windows build."""
-    return bool(installed and installed.shortcut and installed.exe and APPIMAGE.match(Path(installed.exe).name))
+    return bool(installed and installed.shortcut and installed.script and APPIMAGE.match(Path(installed.script).name))
 
 
 def _settings_file(root: Path) -> Path:
@@ -60,31 +63,51 @@ def _check_paths(root: Path) -> None:
             raise RecompError("link")
 
 
+def _read(path: Path) -> bytes | None:
+    """A plain file of the port, whole. A link, a pipe or a device in its place counts as missing: it could never end."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(fd)
+            return handle.read() if stat.S_ISREG(info.st_mode) and info.st_size <= _MAX_FILE else None
+    except OSError:
+        return None
+
+
 def _object(path: Path) -> dict | None:
     try:
-        data = json.loads(path.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
+        data = json.loads((_read(path) or b"").decode("utf-8-sig"))
+    except (ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
 
 
 def _receipt(root: Path) -> dict | None:
     data = _object(root / "bin" / RECEIPT)
-    return data if data and data.get("version") == 1 else None
+    if not data or data.get("version") != 1:
+        return None
+    for key, kind in (("at", (int, float)), ("original", str), ("settings", dict), ("applied", dict)):
+        if not isinstance(data.get(key), kind):
+            data.pop(key, None)
+    return data
 
 
 def _digest(path: Path) -> str | None:
-    try:
-        return sha256(path)
-    except OSError:
-        return None
+    data = _read(path)
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _is_stand_in(path: Path) -> bool:
+    """Any version of Panel's DLL, told by its own log tag: a hash would only know the versions a receipt lists."""
+    return _MARK in (_read(path) or b"")
 
 
 def verdict(root: Path, since: float = 0.0) -> dict:
     """What the last start of the port logged about FSR (last_run.log is a new file at every start)."""
     path = root / "user" / "last_run.log"
     try:
-        if path.stat().st_mtime < since:
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_mtime < since:
             return {"state": "not_run"}
         # The SDK is logged at the top; a change of upscaler or resolution during a long session, at the end.
         with path.open("rb") as handle:
@@ -110,34 +133,40 @@ def verdict(root: Path, since: float = 0.0) -> dict:
     return result
 
 
-def status(installed) -> dict | None:
+def status(installed, home=None, since: float = 0.0) -> dict | None:
     if linux_build(installed):
         return {"state": "linux_build"}
-    root = folder(installed)
-    if root is None:
-        return None
-    settings = _object(_settings_file(root))
+    digest = _digest(STAND_IN)
+    with ownership.as_owner(home):
+        root = folder(installed)
+        return None if root is None else _status(root, digest, since)
+
+
+def _status(root: Path, digest: str | None, since: float) -> dict:
+    settings = _object(_settings_file(root)) or {}
     receipt = _receipt(root)
-    quality = next((key for key, value in QUALITIES.items() if value == (settings or {}).get("dlss_mode")), "quality")
-    result = {"state": "off", "quality": quality, "bundled": STAND_IN.is_file()}
-    if receipt is None:
-        if not (settings or {}).get("game_dir"):
+    quality = next((key for key, value in QUALITIES.items() if value == settings.get("dlss_mode")), "quality")
+    result = {"state": "off", "quality": quality, "bundled": digest is not None}
+    if receipt is None and not _is_stand_in(root / "bin" / LOADER):
+        if not settings.get("game_dir"):
             result["state"] = "no_game_files"
         return result
+    receipt = receipt or {}
     # The port's updater puts AMD's loader back, and a newer Panel ships a newer stand-in: both show as changed.
-    intact = (_digest(root / "bin" / LOADER) == (_digest(STAND_IN) or receipt.get("stand_in"))
-              and _digest(root / "bin" / ORIGINAL) == receipt.get("original"))
+    original = _digest(root / "bin" / ORIGINAL)
+    intact = original is not None and original == receipt.get("original") \
+        and _digest(root / "bin" / LOADER) == (digest or receipt.get("stand_in"))
     result["state"] = "active" if intact else "changed"
-    if (settings or {}).get("upscaler") != "fsr4":
+    if settings.get("upscaler") != "fsr4":
         result["verdict"] = {"state": "fsr_off"}
     else:
-        result["verdict"] = verdict(root, float(receipt.get("at") or 0))
+        result["verdict"] = verdict(root, max(float(receipt.get("at") or 0), since))
     return result
 
 
-def live(installed) -> dict | None:
+def live(installed, home=None, since: float = 0.0) -> dict | None:
     """The in-game pill's reading: what the port's log says it upscales with right now."""
-    current = status(installed)
+    current = status(installed, home, since)
     if not current or current["state"] not in ("active", "changed"):
         return None
     seen = current.get("verdict") or {}
@@ -150,8 +179,11 @@ def live(installed) -> dict | None:
             "provider_source": "sotc_log", "provider_confidence": "log_provider"}
 
 
-def _write_settings(root: Path, settings: dict) -> None:
-    ownership.replace_bytes(_settings_file(root), json.dumps(settings, indent=2, ensure_ascii=False).encode())
+def _encode(settings: dict) -> bytes:
+    try:
+        return json.dumps(settings, indent=2, ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        raise RecompError("no_settings") from None
 
 
 def enable(installed, quality: str, proc: str = "/proc", home=None) -> None:
@@ -179,19 +211,22 @@ def _install(root: Path, quality: str, stand_in: bytes, digest: str) -> None:
     loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
     receipt = _receipt(root)
     # Whatever isn't Panel's under the loader's name is the port's current one, also after it updated itself.
-    source = loader if _digest(loader) not in (None, digest, (receipt or {}).get("stand_in")) else original
-    if not source.is_file() or not (root / "bin" / UPSCALER).is_file():
+    source = original if _is_stand_in(loader) or not loader.is_file() else loader
+    amd = _read(source)
+    if amd is None or _MARK in amd or not (root / "bin" / UPSCALER).is_file():
         raise RecompError("old_port")
     # PS4 Pro mode keeps its own render size, so FSR 4 would only add its cost.
     applied = {"upscaler": "fsr4", "dlss_mode": QUALITIES[quality], "neo": False}
     previous = (receipt or {}).get("settings") or {key: settings.get(key) for key in applied}
+    encoded = _encode({**settings, **applied})
     atomic_json_save(root / "bin" / RECEIPT, {
-        "version": 1, "at": time.time(), "original": _digest(source), "stand_in": digest,
+        "version": 1, "at": time.time(), "original": hashlib.sha256(amd).hexdigest(), "stand_in": digest,
         "settings": previous, "applied": applied})
+    # Copied, not moved: the port has a loader at every step, whatever fails in between.
     if source == loader:
-        os.replace(loader, original)
+        ownership.replace_bytes(original, amd)
     ownership.replace_bytes(loader, stand_in)
-    _write_settings(root, {**settings, **applied})
+    ownership.replace_bytes(_settings_file(root), encoded)
 
 
 def disable(installed, proc: str = "/proc", home=None) -> None:
@@ -200,29 +235,32 @@ def disable(installed, proc: str = "/proc", home=None) -> None:
         raise RecompError("not_recomp")
     if games.running_under(root, proc):
         raise RecompError("game_running")
-    digest = _digest(STAND_IN)
     with ownership.as_owner(home):
-        _remove(root, digest)
+        _remove(root)
 
 
-def _remove(root: Path, digest: str | None) -> None:
+def _remove(root: Path) -> None:
     _check_paths(root)
-    receipt = _receipt(root)
-    if receipt is None:
-        return
     loader, original = root / "bin" / LOADER, root / "bin" / ORIGINAL
-    ours = _digest(loader) in (None, digest, receipt.get("stand_in"))
-    if ours and original.is_file():
-        os.replace(original, loader)
-    elif not ours and _digest(original) == receipt.get("original"):
-        original.unlink()
+    receipt = _receipt(root)
+    ours = _is_stand_in(loader) or not loader.is_file()
+    if receipt is None and not ours:
+        return
+    receipt = receipt or {}
     settings = _object(_settings_file(root))
-    if settings:
-        applied, before = receipt.get("applied") or {}, receipt.get("settings") or {}
-        for key in [key for key in applied if settings.get(key) == applied[key]]:
-            if before.get(key) is None:
-                settings.pop(key)
-            else:
-                settings[key] = before[key]
-        _write_settings(root, settings)
+    applied, before = receipt.get("applied") or {}, receipt.get("settings") or {}
+    for key in [key for key in applied if settings and settings.get(key) == applied[key]]:
+        if before.get(key) is None:
+            settings.pop(key)
+        else:
+            settings[key] = before[key]
+    encoded = _encode(settings) if settings else None
+    if ours:
+        if not original.is_file() or _is_stand_in(original):
+            raise RecompError("no_original")
+        os.replace(original, loader)
+    elif original.is_file() and (_is_stand_in(original) or _digest(original) == receipt.get("original")):
+        original.unlink()
+    if encoded:
+        ownership.replace_bytes(_settings_file(root), encoded)
     (root / "bin" / RECEIPT).unlink(missing_ok=True)

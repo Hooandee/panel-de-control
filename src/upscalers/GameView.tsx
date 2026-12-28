@@ -1205,15 +1205,15 @@ export const GameView: FC<{
       </>}
       {detail && !recomp && (!standalone || appid === "12210") && (
         <FrameGenRow duo={duo} disabled={running || foreignBusy}
-          onApplyOptiscaler={(fg, route, consent) => applyFrameGeneration(fg, route, undefined, consent)} optiscalerDisabled={blocked || !!standalone}
+          onApplyOptiscaler={(fg, route, consent) => applyFrameGeneration(fg, route, undefined, consent)} optiscalerDisabled={blocked || !!standalone || !!port}
           appid={appid}
           liveAppid={game.liveAppid}
           isNonSteam={game.isNonSteam}
           gameRunning={gameRunning}
           recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
-          routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
+          routes={detail.native || !selectedFgPlan || replacesFsr || port ? {} : routes}
           canConfigureModFg={installedOptiscaler}
-          inputs={detail.native || gameFsrMako ? {} : inputs}
+          inputs={detail.native || gameFsrMako || port ? {} : inputs}
           optiscaler={{ fg: choice.fg ?? "off", route }}
           fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
           installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}

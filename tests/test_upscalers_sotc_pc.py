@@ -5,11 +5,12 @@ import time
 
 import pytest
 
-from upscalers import sotc_pc
+from upscalers import games, sotc_pc
 from upscalers.games import Installed
 from upscalers.mhgu_recomp import RecompError
 
 SETTINGS = {"game_dir": "Z:\\games\\CUSA08809", "upscaler": "fsr1", "dlss_mode": "balanced", "neo": True, "volume": "80"}
+STAND_IN = b"MZ [pdc-gpuinfo] v1"
 SDK = "SOTC FSR: AMD FSR SDK loaded, versions for this GPU: {}; using FSR {}\n"
 
 
@@ -24,7 +25,7 @@ def port(tmp_path, monkeypatch):
     (root / "bin" / sotc_pc.UPSCALER).write_bytes(b"amd upscaler")
     (root / "user" / "launcher_settings.json").write_text(json.dumps(SETTINGS))
     dll = tmp_path / "pdc-fsr-loader.dll"
-    dll.write_bytes(b"stand-in")
+    dll.write_bytes(STAND_IN)
     monkeypatch.setattr(sotc_pc, "STAND_IN", dll)
     proc = tmp_path / "proc"
     proc.mkdir()
@@ -45,7 +46,7 @@ def test_turning_it_off_leaves_the_port_as_it_was_except_what_the_player_changed
 
     sotc_pc.enable(game, "quality", proc)
     assert sotc_pc.status(game)["state"] == "active"
-    assert _files(root)[sotc_pc.LOADER] == b"stand-in" and _files(root)[sotc_pc.ORIGINAL] == b"amd loader"
+    assert _files(root)[sotc_pc.LOADER] == STAND_IN and _files(root)[sotc_pc.ORIGINAL] == b"amd loader"
     assert _settings(root) == {**SETTINGS, "upscaler": "fsr4", "dlss_mode": "quality", "neo": False}
 
     sotc_pc.enable(game, "performance", proc)
@@ -148,5 +149,58 @@ def test_the_ports_files_are_only_opened_with_the_owners_permissions(port, monke
 
 
 def test_the_linux_build_is_told_apart(tmp_path):
-    game = Installed("1", "SotC", tmp_path, 4, str(tmp_path / "SotC-PC-linux-x86_64.AppImage"), shortcut=True, native=True)
+    game = games.from_hint("1", {"exe": str(tmp_path / "SotC-PC-linux-x86_64.AppImage"), "dir": str(tmp_path), "name": "SotC"})
     assert sotc_pc.status(game) == {"state": "linux_build"}
+
+
+@pytest.mark.parametrize("failing", [sotc_pc.ORIGINAL, sotc_pc.LOADER, "launcher_settings.json"])
+@pytest.mark.parametrize("then", ["enable", "disable"])
+def test_amds_loader_survives_a_failed_write_after_panel_updates(port, monkeypatch, failing, then):
+    root, game, proc = port
+    if failing != sotc_pc.ORIGINAL:
+        sotc_pc.enable(game, "quality", proc)
+        sotc_pc.STAND_IN.write_bytes(b"MZ [pdc-gpuinfo] v2")
+    write = sotc_pc.ownership.replace_bytes
+
+    def full_disk(path, data):
+        if path.name == failing:
+            raise OSError("no space left")
+        write(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sotc_pc.ownership, "replace_bytes", full_disk)
+        with pytest.raises(OSError):
+            sotc_pc.enable(game, "performance", proc)
+    assert (root / "bin" / sotc_pc.LOADER).is_file()
+
+    if then == "enable":
+        sotc_pc.enable(game, "performance", proc)
+        assert _files(root)[sotc_pc.ORIGINAL] == b"amd loader" and sotc_pc.status(game)["state"] == "active"
+    sotc_pc.disable(game, proc)
+    assert _files(root)[sotc_pc.LOADER] == b"amd loader" and _settings(root)["upscaler"] == SETTINGS["upscaler"]
+
+
+def test_without_a_receipt_or_the_original_it_never_claims_to_be_off(port):
+    root, game, proc = port
+    sotc_pc.enable(game, "quality", proc)
+    (root / "bin" / sotc_pc.RECEIPT).write_text(json.dumps({"version": 1, "at": "x", "applied": [1], "settings": 3}))
+    assert sotc_pc.status(game)["state"] == "changed"
+    (root / "bin" / sotc_pc.RECEIPT).unlink()
+    assert sotc_pc.status(game)["state"] == "changed"
+
+    (root / "bin" / sotc_pc.ORIGINAL).rename(root / "amd")
+    with pytest.raises(RecompError, match="no_original"):
+        sotc_pc.disable(game, proc)
+    (root / "amd").rename(root / "bin" / sotc_pc.ORIGINAL)
+    sotc_pc.disable(game, proc)
+    assert _files(root)[sotc_pc.LOADER] == b"amd loader" and sotc_pc.status(game)["state"] == "off"
+
+
+def test_the_last_sessions_log_is_not_this_one(port):
+    root, game, proc = port
+    sotc_pc.enable(game, "quality", proc)
+    log = root / "user" / "last_run.log"
+    log.write_text("SOTC FSR: FSR 4.1.2 upscaling 1280x720 -> 1920x1080\n")
+    os.utime(log, (time.time() + 5,) * 2)
+    assert sotc_pc.live(game)["result"] == "active"
+    assert sotc_pc.live(game, since=time.time() + 10)["result"] == "not_run"
