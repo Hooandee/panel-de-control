@@ -151,6 +151,11 @@ def test_a_return_nobody_could_read_is_still_owed(chip):
     assert chip.plugin._tdp_profiles.power_borrowed
 
 
+def test_ryzenadj_never_gives_back_more_than_the_machine_takes(chip):
+    assert chip.plugin._tdp_backend.give_back_targets({"pl1": 98, "pl2": 150, "pl3": 53}, True).ok
+    assert [*chip.watts.values()] == [35, 70, 53]
+
+
 def test_a_chip_that_stops_answering_for_good_is_let_go(chip, monkeypatch):
     now = 1000.0
     monkeypatch.setattr("time.monotonic", lambda: now)

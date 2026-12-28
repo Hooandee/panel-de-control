@@ -922,7 +922,8 @@ class RyzenadjBackend(TDPBackend):
         return self._has_told or self._untold_reads < _UNTOLD_READS_TO_GIVE_UP
 
     def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
-        rails = {"stapm": targets["pl1"], "slow": targets["pl2"], "fast": targets["pl3"]}
+        top = self.get_limits().max_ac_w  # no driver stands between these watts and the chip
+        rails = {"stapm": min(targets["pl1"], top), "slow": min(targets["pl2"], 2 * top), "fast": min(targets["pl3"], 2 * top)}
         if self._hard_write_max_mw is not None or not self.supported:
             return super().give_back_targets(targets, ac)
         exit_code, live = 1, None
