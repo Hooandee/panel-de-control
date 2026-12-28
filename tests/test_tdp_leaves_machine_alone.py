@@ -758,6 +758,21 @@ def test_letting_go_from_watts_after_a_panel_mode_brings_the_found_mode_back(len
     assert backend.state()[0] == "balanced"
 
 
+@pytest.mark.parametrize("unload", [True, False])
+@pytest.mark.parametrize("found", ["performance", "custom"])
+def test_letting_go_after_two_panel_modes_brings_the_found_power_back(lenovo, found, unload):
+    plugin, backend = lenovo(found, custom=(25, 25, 25))
+    before = backend.state()
+    asyncio.run(plugin.set_tdp_firmware_mode("low-power"))
+    asyncio.run(plugin.set_tdp_watts(14, "global"))
+    asyncio.run(plugin.set_tdp_firmware_mode("balanced"))
+    if unload:
+        plugin._restore_power_handoff()
+    else:
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.state() == before
+
+
 def _refuse(plugin, backend, let_go):
     from tdp.types import TdpResult
 

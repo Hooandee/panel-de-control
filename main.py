@@ -9515,6 +9515,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 )
                 return result
             self._tdp_profiles.note_found_power(panel_profile=mode)
+            # Letting go must not bring back an earlier Panel mode, taken by the backend for the machine's.
+            self._tdp_backend.disown()
             self._tdp_status = "unverifiable"
             self._tdp_reason = "firmware_mode"
             self._tdp_targets = None
