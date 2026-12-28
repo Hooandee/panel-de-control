@@ -1,17 +1,23 @@
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
 
 from tdp.asus_nb_wmi import AsusNbWmiBackend
+from device_profiles import DEVICE_TABLE
 from tdp.factory import select_backend
+from tdp.firmware_attr import FirmwareAttrBackend
+from tdp.intel_rapl import IntelRaplBackend
+from tdp.types import RailReading, TdpLimits
 from test_steam_tdp_sync import GoS
 from test_tdp_factory import _mk_dmi, _p
 from test_tdp_handover_faults import FOUND, _meanwhile, chip  # noqa: F401
-from test_tdp_intel_rapl import _MMIO
+from test_tdp_intel_rapl import _FALLBACK, _LEGACY, _MMIO, _mk_rapl, _read_uw
 from test_tdp_leaves_machine_alone import _flat, _settle, lenovo, wmi  # noqa: F401
 from test_tdp_msi_claw_intel import _MSR, _claw_profile, _make_claw_dmi, _make_firmware, _make_rapl, _select
 from test_tdp_power_sources import TOPS, ally, claw_a8, deck  # noqa: F401
+from test_tdp_rog_ally_ownership import REPORT, ally as ally_rc71l  # noqa: F401
 from test_tdp_seed import make_plugin  # noqa: F401
 
 run = asyncio.run
@@ -411,3 +417,292 @@ def test_the_claw_a8_gets_the_models_power_when_let_go_in_a_game(claw_a8, advanc
     run(plugin.set_tdp_control_enabled(False))
     advance(plugin)
     assert plugin._tdp_backend.read_applied() == plugin._tdp_backend.get_limits().default_w
+
+
+def test_unplugging_while_panel_restarts_gives_the_battery_its_own_power(ally, make_plugin, tmp_path, advance):  # noqa: F811
+    original = (14, 17, 20)
+    ally.charger(False, ticks=0)
+    ally.write(original)
+    ally.charger(True)
+    assert run(ally.plugin.set_tdp_watts(16, "global"))["ok"]
+    ally.charger(False, ticks=0)
+    plugin, _ = make_plugin({}, on_ac=False)
+    plugin._tdp_backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"),
+        safety_lock_path=str(tmp_path / "lock"),
+    )
+    plugin._seed_tdp_from_hardware()
+    _settle(plugin)
+    advance(plugin, 4)
+    assert ally.rails() == (16,) * 3
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert ally.rails() == original
+
+
+def test_a_reading_cut_short_after_steam_answers_does_not_undo_a_choice(make_plugin, monkeypatch, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS, on_ac=True)
+    plugin._seed_tdp_from_hardware()
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    run(plugin.set_tdp_control_enabled(False))
+    assert hw.rails == FOUND
+    run(plugin.prepare_steam_tdp_release(40, 10))
+    hw.rails.update(_flat(40))
+    hw.rails.update(_flat(13))
+    observe = hw.observe
+    calls = []
+
+    def read():
+        observation = observe()
+        calls.append(1)
+        if len(calls) == 2:
+            observation.surfaces[hw.name]["pl3"] = RailReading(None)
+        return observation
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hw, "observe", read)
+        run(plugin.restore_tdp_after_steam_sync(False, 40))
+    assert calls
+    advance(plugin, 1)
+    run(plugin.restore_tdp_after_steam_sync(False, 40))
+    advance(plugin)
+    assert hw.rails == _flat(13)
+
+
+def test_one_failed_rapl_reading_does_not_raise_the_limit_given_back(make_plugin, tmp_path, monkeypatch, advance):  # noqa: F811
+    mmio = _mk_rapl(str(tmp_path), _MMIO, pl1_uw=22_000_000)
+    msr = _mk_rapl(str(tmp_path), _LEGACY, pl1_uw=30_000_000)
+    plugin, _ = make_plugin(_flat(22), on_ac=True)
+    hw = plugin._tdp_backend = IntelRaplBackend(
+        _FALLBACK, root=str(tmp_path), sync_surfaces=True, baseline_path=str(tmp_path / "baseline"),
+    )
+    plugin._seed_tdp_from_hardware()
+    read, calls = hw._read_int, []
+
+    def once(path):
+        if path == hw._pl1_path(mmio):
+            calls.append(1)
+            if len(calls) == 2:
+                return None
+        return read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hw, "_read_int", once)
+        run(plugin.set_tdp_watts(12, "global"))
+    advance(plugin)
+    assert hw.read_applied() == 12
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert (_read_uw(mmio, 0), _read_uw(msr, 0)) == (22_000_000, 30_000_000)
+
+
+def test_the_claw_a8_goes_on_after_a_cut_in_its_first_write(claw_a8, make_plugin, monkeypatch, tmp_path, advance):  # noqa: F811
+    hw = claw_a8._tdp_backend
+    write = hw._write
+
+    def cut(path, watts):
+        assert write(path, watts)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hw, "_write", cut)
+        with pytest.raises(KeyboardInterrupt):
+            run(claw_a8.set_tdp_watts(10, "global"))
+    assert (tmp_path / "lock").exists()
+    plugin, _ = make_plugin({}, on_ac=True)
+    again = plugin._tdp_backend = type(hw)(
+        hw.get_limits(), root=str(tmp_path / "root"),
+        safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+    )
+    plugin._device = next(d for d in DEVICE_TABLE if d.key == "msi_claw_a8")
+    plugin._tdp_external_owner = False
+    plugin._recover_tdp_runtime_transaction()
+    run(plugin._probe_tdp_backend(force=True))
+    assert plugin._tdp_backend is again
+    run(plugin.set_tdp_watts(14, "global"))
+    for _ in range(3):
+        plugin._recover_tdp_runtime_transaction()
+        advance(plugin, 5)
+    assert again.read_applied() == 14, again.diagnostics()
+
+
+def test_an_older_copy_out_of_range_is_not_written_to_an_asus(wmi, tmp_path, monkeypatch):  # noqa: F811
+    plugin, hw, charger = wmi
+    charger(True)
+    hw(12)
+    path = tmp_path / "own"
+    path.write_text(json.dumps({"state": "ownership_pending", "snapshot": _flat(30)}).replace("30", "70", 1))
+    backend = plugin._tdp_backend = type(plugin._tdp_backend)(
+        TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"), ownership_lock_path=str(path),
+    )
+    write, sent = backend._write, []
+
+    def spy(node, watts):
+        sent.append(watts)
+        return write(node, watts) if watts <= 30 else False
+
+    monkeypatch.setattr(backend, "_write", spy)
+    plugin._recover_tdp_runtime_transaction()
+    assert 70 not in sent
+
+
+def test_half_a_row_of_the_table_is_not_a_limit(chip, monkeypatch, advance, tmp_path):  # noqa: F811
+    root = str(tmp_path)
+    _mk_dmi(root, "GPD", "G1617-02")
+    plugin = chip.plugin
+    plugin._device = _p("gpd_win_mini_2025")
+    plugin._tdp_backend = select_backend(plugin._device, root=root, ryzenadj_resolve=lambda: "ryzenadj")
+    assert plugin._tdp_backend._power_only_retry
+    plugin._tdp_backend._runner = chip.run
+    chip.watts.update(stapm=20)
+    plugin._seed_tdp_from_hardware()
+    assert plugin._tdp_profiles.seen("charger") == (20, 22, 28)
+    sent = []
+    first = True
+
+    def runner(argv, **kwargs):
+        nonlocal first
+        answer = chip.run(argv, **kwargs)
+        if "-i" in argv and first:
+            first = False
+            answer.returncode = -9
+            answer.stdout = answer.stdout.split("22.000")[0] + "2"
+        if "--slow-limit" in argv:
+            sent.append(int(argv[argv.index("--slow-limit") + 1]))
+        return answer
+
+    monkeypatch.setattr(plugin._tdp_backend, "_runner", runner)
+    run(plugin.set_tdp_watts(25, "global"))
+    advance(plugin, 5)
+    assert chip.watts["stapm"] == 25
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert 2000 not in sent
+
+
+def test_a_global_edit_in_steam_survives_a_restart_after_the_game_got_its_own_power(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    run(plugin.set_tdp_watts(17, "global"))
+    plugin._set_current_appid("42")
+    now += 20
+    moved_at = now
+    hw.rails.update(_flat(12))
+    now += 0.4
+    run(plugin.set_tdp_watts(20, "game", "42"))
+    now += 6
+    plugin, hw = make_plugin(hw.rails, backend_cls=GoS)
+    plugin._set_current_appid("42")
+    run(plugin.adopt_steam_tdp(12, "42", False, now - moved_at))
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 20
+    plugin._set_current_appid(None)
+    _settle(plugin)
+    assert hw.rails == _flat(12)
+
+
+def test_panels_own_watts_chosen_after_the_return_stay(ally):  # noqa: F811
+    ally.charger(False)
+    ally.write((14, 17, 20))
+    ally.tick()
+    ally.charger(True)
+    assert run(ally.plugin.set_tdp_watts(16, "global"))["ok"]
+    ally.tick()
+    ally.charger(False)
+    assert ally.rails() == (16,) * 3
+    run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(40)
+    assert ally.rails() == (14, 17, 20)
+    assert not ally.plugin._tdp_profiles.owes("battery")
+    ally.write((16, 16, 16))
+    ally.tick(40)
+    assert ally.rails() == (16, 16, 16)
+
+
+def test_control_let_go_with_a_full_disk_stays_off_after_a_restart(make_plugin, monkeypatch, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+
+    def full(*args):
+        raise OSError(28, "ENOSPC")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plugin._store, "save", full)
+        try:
+            run(plugin.set_tdp_control_enabled(False))
+        except OSError:
+            pass
+    advance(plugin)
+    assert hw.rails == FOUND
+    assert not run(plugin.get_tdp_control_enabled())
+    hw.rails.update(_flat(13))
+    plugin._begin_tdp_shutdown()
+    plugin._restore_power_handoff()
+    again, hw = make_plugin(hw.rails, backend_cls=GoS)
+    _settle(again)
+    advance(again)
+    assert hw.rails == _flat(13)
+
+
+def test_the_claw_a8_is_never_asked_for_zero_watts(claw_a8, monkeypatch):  # noqa: F811
+    hw = claw_a8._tdp_backend
+    write, sent = hw._write, []
+
+    def refuse(path, watts):
+        sent.append(watts)
+        if len(sent) == 2 or watts == 0:
+            hw._last_write_error = "EINVAL"
+            return False
+        return write(path, watts)
+
+    monkeypatch.setattr(hw, "_write", refuse)
+    run(claw_a8.set_tdp_watts(15, "global"))
+    assert 0 not in sent
+
+
+def test_undoing_a_refused_write_on_battery_stays_within_its_limits(ally_rc71l):  # noqa: F811
+    for rail, path in ally_rc71l["primary"].items():
+        path.write_text(str(REPORT["ac_default"][rail]))
+    hw = ally_rc71l["create"]()
+    ally_rc71l["rejected"].add(ally_rc71l["primary"]["pl2"])
+    assert not hw.set_levels(16, 16, 16, False).ok
+    assert not [(node.parent.name, watts) for node, watts in ally_rc71l["writes"]
+                if node in ally_rc71l["primary"].values() and watts > int((node.parent / "max_value").read_text())]
+
+
+def test_a_table_that_stops_telling_a_limit_does_not_block_panel(chip, monkeypatch, advance):  # noqa: F811
+    plugin = chip.plugin
+    plugin._seed_tdp_from_hardware()
+    assert plugin._tdp_profiles.seen("charger") == (18, 22, 28)
+    monkeypatch.setattr(chip, "LABELS", {"STAPM LIMIT": "stapm", "PPT LIMIT FAST": "fast"})
+    run(plugin.set_tdp_watts(10, "global"))
+    advance(plugin, 20)
+    assert chip.watts["stapm"] == 10
+
+
+def test_unplugging_between_limits_keeps_a_battery_power_changed_since_last_seen(ally, monkeypatch):  # noqa: F811
+    ally.charger(False)
+    ally.write((14, 17, 20))
+    ally.tick()
+    assert ally.plugin._tdp_profiles.seen("battery") == (14, 17, 20)
+    original = (18, 19, 23)
+    ally.write(original)
+    ally.charger(True)
+    write, samples = ally.backend._write, []
+
+    def unplug(path, watts):
+        ok = write(path, watts)
+        if not samples:
+            ally.charger(False, ticks=0)
+            samples.append(ally.rails())
+        return ok
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "_write", unplug)
+        run(ally.plugin.set_tdp_watts(16, "global"))
+    assert samples == [original]
+    ally.tick(10)
+    assert ally.rails() == (16,) * 3
+    run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(40)
+    assert ally.rails() == original

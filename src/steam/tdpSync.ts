@@ -85,20 +85,16 @@ const same = (a: Slider, b: Slider) => a.enabled === b.enabled && a.value === b.
 const isSlider = (slider: Slider | undefined): slider is Slider =>
   typeof slider?.enabled === "boolean" && Number.isFinite(slider.value);
 
-/** What the browser's storage did not take: Steam restarting loses it. */
-const unsaved = new Map<string, string>();
-
-function store(key: string, value: unknown): void {
-  const text = JSON.stringify(value);
+function store(key: string, value: unknown): boolean {
   try {
-    localStorage.setItem(key, text);
-    unsaved.delete(key);
-  } catch { unsaved.set(key, text); }
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch { return false; }
 }
 
 function readStored<T>(key: string): Record<string, T> {
   try {
-    const stored = JSON.parse(unsaved.get(key) ?? localStorage.getItem(key) ?? "{}");
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
     return stored && typeof stored === "object" ? stored : {};
   } catch { return {}; }
 }
@@ -108,12 +104,10 @@ function readLoans(): Record<string, Loan> {
   return Object.fromEntries(loans.filter(([, loan]) => isSlider(loan?.before) && isSlider(loan.shown)));
 }
 
-/** False: it would not outlive a restart of Steam. */
 function saveLoan(owner: string, before: Slider, shown: Slider, from?: Slider): boolean {
   const loans = readLoans();
   loans[owner] = { before: loans[owner]?.before ?? before, shown, from };
-  store(LOANS, loans);
-  return !unsaved.has(LOANS);
+  return store(LOANS, loans);
 }
 
 /** What to put back, unless someone moved the slider after Panel. A damaged record never asks for what Steam does not offer. */
@@ -314,7 +308,7 @@ export function startSteamTdpSync(): () => void {
       taking = undefined;
       // The backend may not know yet about the game that just opened.
       const retries = edited.retries < MAX_EDIT_RETRIES;
-      const unheard = result.detail === "stale-context" && edited.appid === runningAppid() && performance.now() - edited.at < RETRY_MAX_MS;
+      const unheard = result.detail === "stale-context" && edited.appid === runningAppid();
       if (!result.ok && (result.detail === "unreachable" || unheard)) {
         if (!edits.some((later) => sameScope(later, edited))) edits.unshift({ ...edited, retries: edited.retries + 1 });
         keepEdits();
@@ -416,7 +410,6 @@ export function startSteamTdpSync(): () => void {
     const lentTo = shownOwner ?? UNKNOWN;
     if (!saveLoan(lentTo, found, { enabled: true, value: target }, { enabled: true, value })) {
       // What it had would be lost: it stays as it is until there is room.
-      if (!owedLoan(lentTo, found, min, max)) dropLoan(lentTo);
       choice = true;
       retry();
       return;

@@ -1277,6 +1277,47 @@ describe("what Steam or Panel tell late", () => {
     expect(steam[ENABLED]).toBe(true);
   });
 
+  it("leaves Steam's slider alone while what it had cannot be stored", async () => {
+    const setItem = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    localStorage.setItem = setItem;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+  });
+
+  it("does not write Panel's watts once its control goes off while Steam's limit switches on", async () => {
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: true });
+    panel = { ...panel, active: false, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(steam[VALUE]).toBe(40);
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it("does not put back more than Steam offers when Steam stops saying it", async () => {
+    steam = { [VALUE]: 30, [ENABLED]: true };
+    await settle();
+    storage["pdc-steam-tdp-loans"] = storage["pdc-steam-tdp-loans"].replace('"value":30', '"value":90');
+    mocks.capabilities.mockReturnValue(null);
+    stop();
+    await settle();
+    expect(steam[VALUE]).toBe(40);
+  });
+
+  it("keeps a limit switched off right before the plugin is unloaded", async () => {
+    await settle();
+    set(ENABLED, false);
+    stop();
+    await settle();
+    stop = startSteamTdpSync();
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null, false, expect.any(Number), false);
+  });
+
   it("has Panel undo what SteamOS answers when the plugin is unloaded", async () => {
     await settle();
     panel = { ...panel, active: false, release: true };
