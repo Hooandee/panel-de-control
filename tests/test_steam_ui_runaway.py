@@ -89,10 +89,12 @@ def test_an_interface_that_ignores_the_request_is_killed_and_a_reused_pid_is_not
 
 
 HEAVY_VIDEO = [(t, 1200 + t * 4.5, 230) for t in range(0, 300, 10)]
+HEAVY_PAGE = [(t, 1200 + t * 10, 230) for t in range(0, 300, 10)]
 
 
 @pytest.mark.parametrize("rows, window, caught", [
     (HEAVY_VIDEO, True, False), (HEAVY_VIDEO, False, False), (HEAVY_VIDEO, None, False), (APEX_PAPER_MARIO, True, True),
+    (HEAVY_PAGE, True, False), (HEAVY_PAGE, None, False), (HEAVY_PAGE, False, True),
 ])
 def test_a_game_still_on_screen_needs_the_pace_of_the_reports(rows, window, caught):
     assert bool(_fires(rows, RunawayDetector(lambda: window))) is caught
