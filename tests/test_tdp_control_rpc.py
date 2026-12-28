@@ -19,6 +19,7 @@ from tdp.types import TdpLimits, TdpResult
 
 
 class FakeBackend:
+    told_rails = {}
     tells_power = withholds_reading = False  # reads nothing until it is written to
     can_hold = staticmethod(lambda rails: True)
     supported = True

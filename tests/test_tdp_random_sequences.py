@@ -116,7 +116,8 @@ class Story:
         return self.chosen.get(self.game, self.chosen.get(None))
 
     def watts(self):
-        return self.pick.choice([w for w in range(8, 32) if w not in (18, 20, 25)])
+        # None that a machine has by itself: read once, nobody could tell whose they are.
+        return self.pick.choice([w for w in range(8, 32) if w not in (16, 18, 19, 20, 22, 24, 25, 28, 30)])
 
     # What can happen.
 
@@ -147,9 +148,9 @@ class Story:
         panels = self.game in self.chosen and self.game not in self.from_steam
         if meanwhile is None:
             self.clock += age
-            result = await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
-            scope = result.get("scope") or ("game" if own else "global")  # kept even if the chip refuses it for now
-            self.chosen[self.game if scope == "game" else None] = watts
+            await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
+            # Kept even if the chip refuses it for now, in the profile that was giving the game its power.
+            self.chosen[self.game if own or panels else None] = watts
             if own and not panels:
                 self.from_steam.add(self.game)
             elif self.game in self.from_steam:
@@ -240,8 +241,10 @@ class Story:
             watts = self.machine.tops[self.machine.on_ac]
         self.steps.append(("elsewhere", watts))
         self.machine.rails.update(dict.fromkeys(RAILS, watts))
-        # Unread, Panel cannot know about it and may still leave what it saw before.
-        self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if self.machine.blind else set())
+        # Unread, Panel cannot know about it and may still leave what it had left to give back.
+        pending = self.plugin._tdp_profiles.power_borrowed or self.clock < self.plugin._steam_release_until
+        unseen = self.machine.blind and pending
+        self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if unseen else set())
         if not self.machine.power_per_source:
             self.own[not self.machine.on_ac] = {(watts,) * 3}
 

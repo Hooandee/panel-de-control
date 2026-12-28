@@ -158,6 +158,8 @@ def _make_plugin(tmp_path, monkeypatch):
     from tdp.types import TdpLimits, TdpResult
 
     class _FakeBackend:
+        tells_power = withholds_reading = partial_read = False
+        told_rails = {}
         supported = True
         supports_levels = True
         name = "fake"
@@ -899,6 +901,8 @@ class _SlowBackend:
     """TDP backend whose set_levels lags — so a readback that races an offloaded
     apply is deterministic (reads the stale value if not awaited)."""
 
+    tells_power = withholds_reading = partial_read = False
+    told_rails = {}
     supported = True
     supports_levels = True
     blocking = True  # simulates the ryzenadj subprocess fallback (must run off-loop)

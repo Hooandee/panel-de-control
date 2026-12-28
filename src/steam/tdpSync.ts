@@ -85,9 +85,20 @@ const same = (a: Slider, b: Slider) => a.enabled === b.enabled && a.value === b.
 const isSlider = (slider: Slider | undefined): slider is Slider =>
   typeof slider?.enabled === "boolean" && Number.isFinite(slider.value);
 
+/** What the browser's storage did not take, which is lost only if Steam restarts. */
+const unsaved = new Map<string, string>();
+
+function store(key: string, value: unknown): void {
+  const text = JSON.stringify(value);
+  try {
+    localStorage.setItem(key, text);
+    unsaved.delete(key);
+  } catch { unsaved.set(key, text); }
+}
+
 function readStored<T>(key: string): Record<string, T> {
   try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const stored = JSON.parse(unsaved.get(key) ?? localStorage.getItem(key) ?? "{}");
     return stored && typeof stored === "object" ? stored : {};
   } catch { return {}; }
 }
@@ -100,7 +111,7 @@ function readLoans(): Record<string, Loan> {
 function saveLoan(owner: string, before: Slider, shown: Slider, from?: Slider): void {
   const loans = readLoans();
   loans[owner] = { before: loans[owner]?.before ?? before, shown, from };
-  localStorage.setItem(LOANS, JSON.stringify(loans));
+  store(LOANS, loans);
 }
 
 /** What to put back, unless someone moved the slider after Panel. A damaged record never asks for what Steam does not offer. */
@@ -110,12 +121,12 @@ function owedLoan(owner: string, now: Slider, min = 0, max = Infinity): Slider |
   const { before, shown, from } = loan;
   const halfReturned = { enabled: before.enabled, value: shown.value };
   return [shown, from, halfReturned].some((left) => isSlider(left) && same(left, now))
-    ? { ...before, value: Math.min(before.value, max) } : null;
+    ? { ...before, value: Math.max(min, Math.min(before.value, max)) } : null;
 }
 
 function dropLoan(owner: string): void {
   const { [owner]: _settled, ...others } = readLoans();
-  localStorage.setItem(LOANS, JSON.stringify(others));
+  store(LOANS, others);
 }
 
 /** It was this one's if its slider shows what was left there. */
@@ -126,7 +137,7 @@ function settleUnknownLoan(owner: string, now: Slider): void {
     const chosen = same(moved.before, moved.shown);
     loans[owner] = { before: (chosen ? null : loans[owner]?.before) ?? moved.before, shown: moved.shown };
   }
-  localStorage.setItem(LOANS, JSON.stringify(loans));
+  store(LOANS, loans);
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -166,7 +177,7 @@ export function startSteamTdpSync(): () => void {
     .map((edit) => ({ ...edit, retries: 0, at: performance.now() - (Date.now() - edit.at) }));
   const keepEdits = () => {
     const pending = [...(taking ? [taking] : []), ...edits, ...recovered];
-    localStorage.setItem(EDITS, JSON.stringify(pending.map((edit) => ({ ...edit, at: Date.now() - (performance.now() - edit.at) }))));
+    store(EDITS, pending.map((edit) => ({ ...edit, at: Date.now() - (performance.now() - edit.at) })));
   };
   let choice = true;
   let leaving: { appid: string; since: number } | null = null;
@@ -239,11 +250,7 @@ export function startSteamTdpSync(): () => void {
       else retry();
       return;
     }
-    if (!slider || !hasRange(limits) || !limitsKnown) {
-      edits.length = 0;
-      keepEdits();
-      return;
-    }
+    if (!slider || !hasRange(limits) || !limitsKnown) return;  // offered again, it goes on with what is pending
     const { tdp_limit_min: min, tdp_limit_max: max } = limits;
     const { enabled, value, setEnabled, setValue } = slider;
 
@@ -303,7 +310,8 @@ export function startSteamTdpSync(): () => void {
       taking = undefined;
       // The backend may not know yet about the game that just opened.
       const retries = edited.retries < MAX_EDIT_RETRIES;
-      if (!result.ok && (result.detail === "unreachable" || (retries && result.detail === "stale-context" && edited.appid === runningAppid()))) {
+      const unheard = result.detail === "stale-context" && edited.appid === runningAppid() && performance.now() - edited.at < RETRY_MAX_MS;
+      if (!result.ok && (result.detail === "unreachable" || unheard)) {
         if (!edits.some((later) => sameScope(later, edited))) edits.unshift({ ...edited, retries: edited.retries + 1 });
         keepEdits();
         seen = previous;
@@ -475,8 +483,15 @@ export function startSteamTdpSync(): () => void {
       settleUnknownLoan(last, slider);
       const before = owedLoan(last, slider, limits?.tdp_limit_min, limits?.tdp_limit_max) ?? (managed && slider.enabled ? { enabled: slider.enabled, value: slider.value } : null);
       edits.length = 0;
-      if (before) void putBack(last, shownOwner, before);
-      else dropLoan(last);
+      const max = limits?.tdp_limit_max;
+      if (before) {
+        void prepareSteamTdpRelease(max, slider.value).catch(() => undefined);
+        void putBack(last, shownOwner, before).then(async (done) => {
+          if (!done) return;
+          await pause(RAILS_SETTLE_MS);
+          await restoreTdpAfterSteamSync(before.enabled, max);
+        }).catch(() => undefined);
+      } else dropLoan(last);
     }
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;

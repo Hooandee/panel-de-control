@@ -25,6 +25,7 @@ def _device_with_experimental_tdp_unlock():
 
 class FakeBackend:
     tells_power, withholds_reading, partial_read = True, False, False
+    told_rails = {}
     can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
@@ -32,9 +33,6 @@ class FakeBackend:
 
     def factory_power(self):
         return None
-
-    def can_give_back(self):
-        return True
 
     def machine_power_known(self):
         return True

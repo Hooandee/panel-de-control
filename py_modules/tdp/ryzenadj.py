@@ -41,14 +41,20 @@ def _gpd_detail(*, variant, primary_exit, exit_code, readback):
     )
 
 
-def _parse_stapm(out: str) -> int | None:
-    m = _STAPM_RE.search(out)
+def _parse_stapm(out: str, pattern=_STAPM_RE) -> int | None:
+    m = pattern.search(out)
     if not m:
         return None
     try:
         return round(float(m.group(1)))
     except ValueError:
         return None
+
+
+def _parse_told(out: str) -> dict[str, int]:
+    """The limits a table shows, which on some chips are not all three."""
+    told = {rail: _parse_stapm(out, pattern) for rail, pattern in (("pl1", _STAPM_RE), ("pl2", _SLOW_RE), ("pl3", _FAST_RE))}
+    return {rail: watts for rail, watts in told.items() if watts}
 
 
 def _parse_snapshot(out: str, *, milliwatts: bool = False) -> dict[str, int] | None:
@@ -970,11 +976,11 @@ class RyzenadjBackend(TDPBackend):
     def _observe_normal(self) -> TdpObservation:
         exit_ok, out = self._read_info_result() if self.supported else (False, None)
         snapshot = self._note_auto_readback(out, exit_ok) if out is not None else None
+        self.told_rails = _parse_told(out or "")
+        applied = self.told_rails.get("pl1")
+        self._note_partial_read(applied is not None and len(self.told_rails) < 3)
         if snapshot is not None:
-            self._note_partial_read(False)
             return self._snapshot_observation(snapshot)
-        applied = _parse_stapm(out) if out is not None else None
-        self._note_partial_read(applied is not None)
         # Listed without a value, it is a failed read and not a chip that never tells.
         tells = self.supported and self.tells_power
         surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None or tells else {}

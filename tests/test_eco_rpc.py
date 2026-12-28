@@ -35,6 +35,7 @@ def _make_plugin(tmp_path, monkeypatch, boost=None):
 
     class _FakeBackend:
         tells_power, withholds_reading, partial_read = True, False, False
+        told_rails = {}
         can_hold = staticmethod(lambda rails: True)
         supported = True
         supports_levels = True

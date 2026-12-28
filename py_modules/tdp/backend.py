@@ -16,6 +16,7 @@ class TDPBackend(ABC):
     tells_power: bool = True
     partial_read: bool = False  # the last reading left out a limit this machine may well tell
     _partial_reads: int = 0
+    told_rails: dict = {}  # limits the last reading showed, also those the guard does not watch
     withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
@@ -118,9 +119,6 @@ class TDPBackend(ABC):
 
     def disown(self) -> bool:
         """Leave the hardware as it is and forget the state `release` would put back."""
-        return True
-
-    def can_give_back(self) -> bool:
         return True
 
     def machine_power_known(self) -> bool:

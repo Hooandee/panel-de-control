@@ -4873,14 +4873,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store, now = self._tdp_profiles, self._kept_source()
         if now == source or not store.power_borrowed:
             return
+        untouched = self._untouched_rails(now)
         if store.owes(source):
             store.lend(source, panel=None)
         if store.owes(now):
             store.lend(now, panel=None)
         else:
             before = self._tdp_backend.rails_before_write
-            self._owe_unseen_source(now, before[1] if before and before[0] == now else None)
+            own = before[1] if before and before[0] == now else store.seen(now) or untouched
+            self._owe_unseen_source(now, own)
         self._panel_left = now, None
+
+    def _untouched_rails(self, source) -> list | None:
+        """What the chip shows, when neither Panel's writes nor the other power source can have left it there."""
+        _source, _reading, rails = self._look_at_power()
+        others = [loan for name, loan in self._tdp_profiles.loans.items() if name != source]
+        if not rails or any(ours == theirs for loan in others for ours, theirs in zip(rails, loan.get("own") or ())):
+            return None  # some firmware takes along what the other had, as far as each limit goes
+        panels = [self._tdp_last_written, *((loan.get("panel") or (None, None))[1] for loan in others)]
+        return None if set(rails) & {watts for written in panels for watts in (written or {}).values()} else list(rails)
 
     def _owe_unseen_source(self, source, own=None, panel=None) -> None:
         """Panel's watts reached a power source before Panel could note what it had: an earlier look knows better."""
@@ -8946,11 +8957,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         loan = store.loan(source) or {}
         owed, doubted = store.owes(source), loan.get("doubted_boot")
         if owed and not loan.get("own") and not doubted:
-            _source, _reading, rails = self._look_at_power()
+            untouched = self._untouched_rails(source)
             if self._power_unread:
                 return False
-            if rails and not set(rails) & set((self._tdp_last_written or {}).values()):
-                store.lend(source, needed=True, own=list(rails))  # Panel's write never got here
+            if untouched:
+                store.lend(source, needed=True, own=untouched)
         if owed and not (doubted and boot and doubted != boot):
             _source, reading, rails = self._look_at_power() if loan.get("giving") else (source, None, None)
             if not self._chosen_since_return_began(source, reading, rails):
@@ -9014,7 +9025,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
         def applied(rail):
             reading = rails.get(rail)
-            value = reading.applied_w if reading is not None else None
+            value = reading.applied_w if reading is not None else backend.told_rails.get(rail)
             return value if isinstance(value, int) and value > 0 else None
 
         live = {rail: applied(rail) for rail in rails if applied(rail) is not None}
@@ -9070,7 +9081,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_mirrors_machine()
             and (
                 not self._tdp_profiles.owes(self._kept_source())
-                or (self._tdp_profiles.loan(self._kept_source()).get("panel") and self._tdp_backend.can_give_back())
+                or self._tdp_profiles.loan(self._kept_source()).get("panel")
             )
             and not self._low_battery_hold_decision(on_ac).active
         ):
@@ -9086,11 +9097,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._low_battery_sidecar_active()
             or self._low_battery_hold_decision(on_ac).active
         ):
-            return
-        if not self._tdp_backend.can_give_back():
-            # What it had cannot go back, and nobody has chosen Panel's watts: whoever chooses next rules.
-            if self._tdp_backend.disown():
-                self._settle_power()
             return
         if self._begin_return() and not (self._release_tdp_hardware() is True and self._give_power_back()):
             self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
@@ -17082,7 +17088,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # The global slider, moved in a game given to Steam: Panel's once the game closes.
         past_the_game = later and owner == ownership["explicit_owner"]
         target = self._steam_edit_target(appid, game_only, past_the_game)
-        if self._tdp_chosen_since(moved_at, appid, target):
+        if self._tdp_chosen_since(moved_at, target):
             return {"ok": False, "detail": "superseded"}
         # Edited in the global profile: the one the game got from Steam no longer counts.
         applies = None if game_only is False and store.steams_game_profile(appid) is not None else appid
@@ -17093,7 +17099,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return await self._keep_steam_tdp_left_behind(watts, appid, game_only, time.monotonic() - moved_at)
         if self._game_power_owner_state()["owner"] != owner:
             return {"ok": False, "detail": "stale-context"}
-        if self._tdp_chosen_since(moved_at, appid, target):
+        if self._tdp_chosen_since(moved_at, target):
             return {"ok": False, "detail": "superseded"}
         managed = managed and self._tdp_control_on() and not self._tdp_yielded
         game_only = game_only and appid is not None
@@ -17134,9 +17140,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if profile not in (None, "global") and self._tdp_profiles.is_following_global(profile):
             self._tdp_own_since = {**self._tdp_own_since, profile: now}
 
-    def _tdp_chosen_since(self, moment, *appids) -> bool:
-        profiles = (None, *("global" if appid is None else str(appid) for appid in appids))
-        return any(self._tdp_chosen_at.get(profile, 0.0) > moment for profile in profiles)
+    def _tdp_chosen_since(self, moment, target) -> bool:
+        return any(self._tdp_chosen_at.get(profile, 0.0) > moment for profile in (None, target or "global"))
 
     def _steam_edit_target(self, appid, game_only, past_the_game):
         """The game whose profile an edit made in Steam belongs to, or None for the global one."""
@@ -17163,7 +17168,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         managed = await asyncio.to_thread(self._manages_tdp_in_watts, later=True)
         steams = self._steam_powers_game(appid, game_only)
         target = self._steam_edit_target(appid, game_only, steams)
-        if self._tdp_chosen_since(moved_at, appid, target):
+        if self._tdp_chosen_since(moved_at, target):
             return {"ok": False, "detail": "superseded"}
         if (
             self._reject_over_capped_tdp(watts) is not None
@@ -17299,19 +17304,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         state = await asyncio.to_thread(self._steam_tdp_sync_state)
         mirrors = self._game_power_write_allowed() and self._tdp_mirrors_machine() and not self._tdp_yielded
         if state["release"] and (mirrors or not self._tdp_control_on()):
-            can_give_back = not mirrors or self._tdp_backend.can_give_back()
-            if steam_limited:
-                # Panel would hold on for good where it cannot give the power back: Steam's limit rules now.
-                if not can_give_back and await self._offload_call(self._tdp_backend.disown):
-                    self._tdp_profiles.settle()
+            if steam_limited or time.monotonic() >= self._steam_release_until:
                 return {"ok": False, "detail": "inactive"}
-            if time.monotonic() >= self._steam_release_until:
-                return {"ok": False, "detail": "inactive"}
-            if can_give_back:
-                return await self._offload_call(lambda: self._undo_steams_answer(steam_max))
-            if not await self._offload_call(lambda: self._steam_lifted_power(steam_max)):
-                return {"ok": False, "detail": "inactive"}
-            self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
+            return await self._offload_call(lambda: self._undo_steams_answer(steam_max))
         elif not state["active"]:
             return {"ok": False, "detail": "inactive"}
         self._tdp_reconcile_memory = replace(self._tdp_reconcile_memory, drift_times=())

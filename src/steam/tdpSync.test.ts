@@ -866,6 +866,7 @@ describe("a SteamOS that refuses to lift its limit", () => {
     await settle();
     refuseToLift();
     rails = 15;
+    mocks.restore.mockRejectedValue(new Error("unloaded"));
     stop(); await settle();
     expect(steam).toEqual({ [VALUE]: 20, [ENABLED]: false });
     expect(rails).toBe(15);
@@ -1158,6 +1159,16 @@ describe("a choice made in Steam at a bad moment", () => {
     expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(11, "42", true, expect.any(Number), true);
   });
 
+  it("puts back a value within what Steam offers from a damaged record of a limit that was off", async () => {
+    stop();
+    steam = { [VALUE]: 17, [ENABLED]: true };
+    panel = { ...panel, active: false, watts: null, release: true };
+    storage["pdc-steam-tdp-loans"] = JSON.stringify({ global: { before: { enabled: false, value: 1 }, shown: { enabled: true, value: 17 } } });
+    stop = startSteamTdpSync();
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(steam).toEqual({ [VALUE]: 5, [ENABLED]: false });
+  });
+
   it("ignores a record below what Steam offers", async () => {
     stop();
     steam = { [VALUE]: 25, [ENABLED]: true };
@@ -1227,5 +1238,51 @@ describe("what Steam or Panel tell late", () => {
     mocks.loaded?.();
     await vi.advanceTimersByTimeAsync(65_000);
     expect(mocks.adopt.mock.calls.map(([watts]) => watts)).toEqual([12]);
+  });
+
+  it("keeps an edit made while Steam stops offering its limit for a moment", async () => {
+    await settle();
+    const offered = mocks.capabilities();
+    set(VALUE, 12);
+    mocks.capabilities.mockReturnValue({ ...offered, is_tdp_limit_available: false });
+    await vi.advanceTimersByTimeAsync(2000);
+    mocks.capabilities.mockReturnValue(offered);
+    mocks.loaded?.();
+    await settle();
+    expect(panel.watts).toBe(12);
+  });
+
+  it("keeps an edit made in a game Panel takes long to hear about", async () => {
+    await settle();
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 }); mocks.profile.mockReturnValue("game");
+    const adopt = mocks.adopt.getMockImplementation()!;
+    mocks.adopt.mockResolvedValue({ ok: false, detail: "stale-context" });
+    set(VALUE, 12);
+    await vi.advanceTimersByTimeAsync(8000);
+    mocks.adopt.mockImplementation(adopt);
+    panel = { ...panel, appid: "42" };
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(panel.watts).toBe(12);
+  });
+
+  it("moves Steam's slider even if nothing more can be stored", async () => {
+    await settle();
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    expect(() => set(VALUE, 12)).not.toThrow();
+    await settle();
+    expect(panel.watts).toBe(12);
+    panel = { ...panel, active: false, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam[ENABLED]).toBe(true);
+  });
+
+  it("has Panel undo what SteamOS answers when the plugin is unloaded", async () => {
+    await settle();
+    panel = { ...panel, active: false, release: true };
+    stop();
+    expect(mocks.prepare).toHaveBeenCalledWith(40, 17);
+    await settle();
+    expect(mocks.restore).toHaveBeenLastCalledWith(false, 40);
   });
 });

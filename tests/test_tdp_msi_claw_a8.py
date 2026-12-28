@@ -88,14 +88,7 @@ def test_report_restart_resumes_control_without_restoring_or_replacing_baseline(
     assert detail['ownership_restore_pending'] is True
     assert detail['ownership_lock']['snapshot'] == {'pl1': 0, 'pl2': 0, 'pl3': 0}
 
-    assert backend.release() is False
-    assert ownership.read_bytes() == original
-    assert backend.safety_locked is True
-    assert all(value != 0 for _path, value in writes)
-    assert backend.diagnostics()['owns_state'] is False
-
-    restarted = create()
-    plugin._tdp_backend = restarted
+    plugin._tdp_backend = create()
     assert plugin._recover_tdp_runtime_transaction() is True
     assert ownership.read_bytes() == original
 
@@ -232,23 +225,25 @@ def test_crashed_resumed_write_restores_transaction_before_resuming(Plugin, repo
     assert ownership.read_bytes() == original
 
 
-def test_control_disabled_rpc_keeps_failed_handoff_and_does_not_resume(Plugin, reported_a8):
+def test_turning_control_off_puts_back_the_models_power_instead_of_the_zeros(Plugin, reported_a8):
     import asyncio
 
-    create, _paths, ownership, _transaction, writes = reported_a8
-    original = ownership.read_bytes()
-    backend = create()
-    plugin = _plugin(Plugin, backend)
-    assert plugin._recover_tdp_runtime_transaction() is True
+    create, paths, ownership, _transaction, writes = reported_a8
+    ownership.unlink()
+    for path in paths:
+        path.write_text('0')
+    plugin = _plugin(Plugin, create())
+    assert asyncio.run(plugin.set_tdp_watts(10, 'global'))['ok']
+    writes.clear()
     assert asyncio.run(plugin.set_tdp_control_enabled(False)) is False
-    assert plugin._settings['tdp_control_enabled'] is False
-    assert plugin._tdp_reason == 'release_failed'
-    assert plugin._recover_tdp_runtime_transaction() is False
-    assert ownership.read_bytes() == original
-    assert writes == []
+    assert plugin._tdp_reason == 'control_disabled'
+    assert [int(p.read_text()) for p in paths] == [17, 17, 17]
+    assert all(value for _path, value in writes) and not ownership.exists()
+    assert asyncio.run(plugin.set_tdp_control_enabled(True)) is True
+    assert [int(p.read_text()) for p in paths] == [10, 10, 10]
 
 
-def test_cold_boot_snapshot_remains_original_after_release_and_resume(Plugin, reported_a8):
+def test_cold_boot_snapshot_remains_original_after_a_restart(Plugin, reported_a8):
     create, paths, ownership, _transaction, writes = reported_a8
     ownership.unlink()
     for path in paths:
@@ -259,9 +254,6 @@ def test_cold_boot_snapshot_remains_original_after_release_and_resume(Plugin, re
     assert payload['snapshot'] == REPORT['ownership']['snapshot']
     assert payload['profile'] is None
     original = ownership.read_bytes()
-    writes.clear()
-    assert backend.release() is False
-    assert writes == []
     plugin = _plugin(Plugin, create())
     assert plugin._recover_tdp_runtime_transaction() is True
     assert ownership.read_bytes() == original
@@ -276,24 +268,6 @@ def test_resume_rejects_different_board_even_with_msi_marker(Plugin, reported_a8
     assert backend.diagnostics()['owns_state'] is False
     assert ownership.exists()
     assert all(value == 0 for _path, value in writes)
-
-
-def test_explicit_enable_resumes_after_disabled_handoff_without_replacing_baseline(Plugin, reported_a8):
-    import asyncio
-
-    create, paths, ownership, _transaction, _writes = reported_a8
-    original = ownership.read_bytes()
-    backend = create()
-    plugin = _plugin(Plugin, backend)
-    assert plugin._recover_tdp_runtime_transaction() is True
-    assert asyncio.run(plugin.set_tdp_control_enabled(False)) is False
-    assert plugin._settings['tdp_control_enabled'] is False
-    assert asyncio.run(plugin.set_tdp_control_enabled(True)) is True
-    assert plugin._settings['tdp_control_enabled'] is True
-    assert plugin._tdp_supported() is True
-    assert backend.set_levels(18, 21, 25, ac=True).ok
-    assert [int(p.read_text()) for p in paths] == [18, 21, 25]
-    assert ownership.read_bytes() == original
 
 
 @pytest.mark.parametrize('denial', ['external', 'game', 'download'])

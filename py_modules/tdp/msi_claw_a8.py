@@ -44,8 +44,14 @@ class MsiClawA8FirmwareBackend(FirmwareAttrBackend):
             and all(type(value) is int for value in payload["snapshot"].values())
         )
 
-    def can_give_back(self):
-        return not self._zero_ownership_baseline(self._owned_payload)  # the firmware refuses its own zeros
+    def release(self):
+        # The firmware refuses its own zeros: the model's power goes back instead.
+        if self._runtime_lock_payload is None and self._zero_ownership_baseline(self._owned_payload):
+            return self.disown()
+        return super().release()
+
+    def factory_power(self):
+        return (self.get_limits().default_w,) * 3 if self.supported else None
 
     def ownership_resume_ready(self):
         if (
