@@ -29,6 +29,7 @@ import decky
 # py_modules/ is on sys.path → import TOP-LEVEL (never `from py_modules.x import`).
 # First plugin import: puts py_modules ahead of system packages with the same name.
 import pdc_import_paths  # noqa: F401
+import bytecode_cache
 import auto_tdp
 from auto_tdp_learning import AutoTdpLearningStore
 import decky_socket_guard
@@ -347,6 +348,7 @@ _UNDONE_RETRY_MAX_S = 300.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
 _SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
+bytecode_cache.keep_main(sys._getframe().f_code, __file__)
 _DECKY_SOCKET_GUARD = decky_socket_guard.install(log=decky.logger)
 _RPC_CONTEXT_UNSET = object()
 _monotonic = time.monotonic

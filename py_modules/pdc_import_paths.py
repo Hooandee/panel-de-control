@@ -55,3 +55,7 @@ def prefer_plugin_modules(local_modules: str, paths: list, modules: dict) -> lis
 
 
 prefer_plugin_modules(os.path.dirname(os.path.abspath(__file__)), sys.path, sys.modules)
+# Decky is a frozen program, and those never store compiled Python: Panel compiled all of itself on every start,
+# some 14 s of CPU on a power-limited Deck with a game open. bytecode_cache keeps main.py, loaded before this.
+if getattr(sys, "frozen", False):
+    sys.dont_write_bytecode = False
