@@ -38,6 +38,8 @@ const PUSHES_WINDOW_MS = 5 * 60_000;
  *  and those of games with their own. Kept across restarts of Steam. */
 const LOANS = "pdc-steam-tdp-loans";
 const GLOBAL = "global";
+/** The slider edited before Steam said whose it was. */
+const UNKNOWN = "unknown";
 
 interface Slider { enabled: boolean; value: number }
 interface Loan { before: Slider; shown: Slider }
@@ -79,6 +81,14 @@ function takeLoan(owner: string, now: Slider): Slider | null {
   const { [owner]: loan, ...others } = readLoans();
   localStorage.setItem(LOANS, JSON.stringify(others));
   return loan?.before && loan.shown && same(loan.shown, now) ? loan.before : null;
+}
+
+/** It was the global slider if that is the one showing the edit. */
+function settleUnknownLoan(owner: string, now: Slider): void {
+  const { [UNKNOWN]: edited, ...loans } = readLoans();
+  if (!edited) return;
+  if (owner === GLOBAL && edited.shown && same(edited.shown, now)) loans[GLOBAL] = edited;
+  localStorage.setItem(LOANS, JSON.stringify(loans));
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -176,8 +186,9 @@ export function startSteamTdpSync(): () => void {
       return;
     }
     const owner = shownOwner ?? GLOBAL;
+    if (shownOwner || !edit) settleUnknownLoan(owner, slider);
     // Once another profile is on screen, the value read is no longer the one the user moved.
-    const edited = edit && (edit.owner ?? GLOBAL) === owner ? edit : null;
+    const edited = edit && (edit.owner === shownOwner || (edit.appid === runningAppid() && (edit.owner ?? GLOBAL) === owner)) ? edit : null;
     edit = null;
     const previous = seen;
     if (!edited && !choice && previous?.owner === shownOwner && same(previous, slider)) return;
@@ -216,8 +227,15 @@ export function startSteamTdpSync(): () => void {
       // With a scope the choice is kept, even when the chip could not take it yet.
       if (result.scope) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
-      if (result.scope === "game" && owner === GLOBAL) saveLoan(owner, previous && (previous.owner ?? GLOBAL) === owner ? previous : seen, seen);
-      else if (result.scope) takeLoan(owner, seen);
+      if (result.scope === "game" && owner === GLOBAL) {
+        const found = previous && (previous.owner ?? GLOBAL) === owner ? previous : seen;
+        saveLoan(shownOwner ?? UNKNOWN, readLoans()[GLOBAL]?.before ?? found, seen);
+      } else if (result.scope) {
+        takeLoan(shownOwner ?? UNKNOWN, seen);
+        if (!shownOwner) saveLoan(UNKNOWN, seen, seen);
+      }
+      // Whatever Steam says next, this is later than its profile.
+      if (result.scope === "game" && !shownOwner && edited.appid) inSteams = { appid: edited.appid, profile: "" };
     }
 
     const panel = await getSteamTdpSync();
@@ -249,7 +267,7 @@ export function startSteamTdpSync(): () => void {
       }, LATE_RAILS_MS);
       return;
     }
-    if (!alive || edit || !panel.active || panel.watts === null || panel.max === null || panel.appid !== runningAppid()) return;
+    if (!alive || edit || !panel.active || panel.watts === null || panel.max === null) return;
     managed = true;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
@@ -296,6 +314,12 @@ export function startSteamTdpSync(): () => void {
     const slider = seen && !edit && readSlider();
     if (seen && slider && !(seen.owner === settingsOwner() && same(seen, slider))) schedule(STEAM_SETTLE_MS);
   }, WATCH_MS);
+  const loaded = readSlider();
+  if (loaded) {
+    seen = { enabled: loaded.enabled, value: loaded.value, owner: settingsOwner() };
+    // Panel's service may have set its global power before it knew about a game Steam powers.
+    managed = seen.owner !== GLOBAL;
+  }
   schedule(STEAM_SETTLE_MS);
 
   return () => {
@@ -307,6 +331,7 @@ export function startSteamTdpSync(): () => void {
     subscription?.unregister?.();
     unwatchLimits?.();
     const slider = readSlider();
+    if (slider) settleUnknownLoan(settingsOwner() ?? GLOBAL, slider);
     const before = slider && (takeLoan(settingsOwner() ?? GLOBAL, slider) ?? (managed && slider.enabled ? slider : null));
     if (before) void asPanelWrite(() => { slider.setValue(before.value); slider.setEnabled(before.enabled); });
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.

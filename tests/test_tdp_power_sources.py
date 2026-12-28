@@ -236,7 +236,9 @@ def test_and_follows_steams_limit_after_a_game(claw_a8, monkeypatch):
     assert claw_a8._tdp_backend.read_applied() == 22
 
 
-def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+@pytest.fixture
+def deck(make_plugin, tmp_path):  # noqa: F811
+    """Steam or Panel powers each game: nothing is written until Steam says which."""
     node = tmp_path / "root/sys/class/hwmon/hwmon4"
     node.mkdir(parents=True)
     caps = [node / "power1_cap", node / "power2_cap"]
@@ -257,6 +259,28 @@ def test_steams_game_limit_is_not_taken_for_the_battery_power(make_plugin, tmp_p
     )
     plugin._power_ownership.observe(None, "inactive")
     asyncio.run(plugin.set_tdp_watts(10, "global"))
+    return plugin, chip
+
+
+@pytest.mark.parametrize("own", [True, False])
+def test_a_choice_in_steam_is_kept_until_it_says_who_powers_the_game(deck, own):
+    plugin, chip = deck
+    plugin._set_current_appid("42")
+    if own:
+        plugin._power_ownership.observe("42", "inactive")
+        asyncio.run(plugin.set_tdp_watts(12, "game", "42"))
+    plugin._power_ownership.observe("42", "unknown")
+    before = chip()
+    assert asyncio.run(plugin.adopt_steam_tdp(8, "42", None))["scope"] == ("game" if own else "global")
+    assert chip() == before
+    plugin._power_ownership.observe("42", "inactive")
+    asyncio.run(plugin._apply_tdp_now("lifecycle"))
+    assert chip() == [8, 8]
+    assert plugin._tdp_profiles.effective(None)["pl1"] == (10 if own else 8)
+
+
+def test_steams_game_limit_is_not_taken_for_the_battery_power(deck, monkeypatch):
+    plugin, chip = deck
     plugin._set_current_appid("42")
     plugin._power_ownership.observe("42", "active")
     chip(8)

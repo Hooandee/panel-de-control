@@ -441,6 +441,98 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(steam[VALUE]).toBe(22);
     });
 
+    describe("an edit made before Steam says whose settings apply", () => {
+      const own = { [VALUE]: 25, [ENABLED]: true };
+      const open = (profile: "game" | "global" | "unknown") => {
+        mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+        mocks.profile.mockReturnValue(profile);
+        panel = { ...panel, appid: "42" };
+      };
+      const close = () => {
+        mocks.game.mockReturnValue(null);
+        panel = { ...panel, appid: null };
+      };
+
+      beforeEach(async () => {
+        steam = { [VALUE]: 22, [ENABLED]: true };
+        await settle();
+        expect(steam[VALUE]).toBe(17);
+      });
+
+      it.each([["the game's", 22], ["the global one", 8]])("leaves the machine its own limit when the slider was %s", async (whose, returned) => {
+        open("unknown");
+        if (whose === "the game's") steam = { ...own };
+        await vi.advanceTimersByTimeAsync(2500);
+        set(VALUE, 8);
+        await settle();
+        mocks.profile.mockReturnValue(whose === "the game's" ? "game" : "global");
+        await settle();
+        close();
+        if (whose === "the game's") steam = { [VALUE]: 17, [ENABLED]: true };
+        await settle();
+        expect(steam[VALUE]).toBe(8);
+        panel = { ...panel, watts: 14 };
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await settle();
+        expect(steam[VALUE]).toBe(14);
+        panel = { ...panel, active: false, watts: null, release: true };
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await settle();
+        expect(steam[VALUE]).toBe(returned);
+      });
+
+      it("is dropped when another game's value is on screen by then", async () => {
+        set(VALUE, 8);
+        open("unknown");
+        steam = { ...own };
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(mocks.adopt).not.toHaveBeenCalled();
+      });
+
+      it("outlives a game's profile switched off in Steam before Panel was loaded", async () => {
+        open("unknown");
+        panel = { ...panel, watts: 10, steams_profile: { pl1: 10 } };
+        mocks.adopt.mockImplementationOnce(async (watts: number) => {
+          panel = { ...panel, watts, steams_profile: { pl1: watts } };
+          return { ok: true, scope: "game" };
+        });
+        set(VALUE, 8);
+        await settle();
+        mocks.profile.mockReturnValue("global");
+        await vi.advanceTimersByTimeAsync(12_000);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+      });
+    });
+
+    it("remembers the machine's limit when the first thing after loading is an edit for one game", async () => {
+      stop();
+      steam = { [VALUE]: 22, [ENABLED]: true };
+      panel = { ...panel, active: false, watts: null };
+      stop = startSteamTdpSync();
+      mocks.adopt.mockImplementationOnce(async (watts: number) => {
+        panel = { ...panel, active: true, watts };
+        return { ok: true, scope: "game" };
+      });
+      set(VALUE, 12);
+      await settle();
+      panel = { ...panel, active: false, watts: null, release: true };
+      mocks.listeners.get("pdc_tdp_choice")!();
+      await settle();
+      expect(steam[VALUE]).toBe(22);
+    });
+
+    it("has Steam set again the limit of a game it powers when Panel is loaded", async () => {
+      stop();
+      steam = { [VALUE]: 9, [ENABLED]: true };
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: "42", active: false, watts: null, release: true };
+      stop = startSteamTdpSync();
+      await settle();
+      expect(mocks.restore).toHaveBeenCalledWith(true);
+      expect(steam[VALUE]).toBe(9);
+    });
+
     it("does not take a game's stored value for the edit made just before it opened", async () => {
       await settle();
       set(VALUE, 20);

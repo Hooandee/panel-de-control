@@ -16803,6 +16803,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if resolved is None:
             return {"requested_w": watts, "applied_w": None, "ok": False,
                     "detail": f"unknown scope: {scope}"}
+        return await self._choose_tdp_watts(watts, resolved, appid)
+
+    async def _choose_tdp_watts(self, watts, scope, appid) -> dict:
+        """Kept even while the chip can't take it."""
         if self._game_power_write_allowed():
             self._clear_eco()  # manual TDP change exits download mode (after scope is valid)
         if self._game_power_write_allowed():
@@ -16810,16 +16814,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         limits = self._limits()
         active = self._active_max(limits, read_on_ac())
         clamped = self._clamp_tdp_request(watts, active)
-        self._tdp_profiles.set_pl1(resolved, clamped, appid=appid)
+        self._tdp_profiles.set_pl1(scope, clamped, appid=appid)
         res = await self._apply_tdp_now("manual-watts")
         return self._apply_result(res)
 
-    def _manages_tdp_in_watts(self) -> bool:
+    def _manages_tdp_in_watts(self, *, undecided=False) -> bool:
+        """`undecided`: also while it is not known yet whether Steam or Panel powers the game."""
         return (
             bool(getattr(self._tdp_backend, "supported", False))
             and getattr(self._tdp_backend, "unit", "W") == "W"
             and self._tdp_control_on()
-            and self._game_power_write_allowed()
+            and (undecided or self._game_power_write_allowed())
             and not self._tdp_yielded
         )
 
@@ -16864,18 +16869,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
         store = self._tdp_profiles
+        undecided = not game_only and self._game_power_owner_state()["owner"] == "unresolved"
         managed, holding = await asyncio.to_thread(lambda: (
-            self._manages_tdp_in_watts(), self._tdp_idle_reason() is None,
+            self._manages_tdp_in_watts(undecided=undecided), self._tdp_idle_reason() is None,
         ))
         if game_only is False:
             store.leave_steams_game_profile(appid)
         game_only = game_only and appid is not None
         unchosen = await asyncio.to_thread(self._tdp_mirrors_machine)
-        if not managed or (unchosen and game_only and not holding):
+        if not managed or (unchosen and (undecided or (game_only and not holding))):
             return {"ok": False, "detail": "inactive"}
         unlimited = watts is None
         ceiling = self._active_max(self._limits(), True)
         watts = ceiling if unlimited else int(watts)
+        rejected = self._reject_over_capped_tdp(watts)
+        if rejected is not None:
+            return rejected
         if unchosen and not game_only:
             return await self._take_machine_power_from_steam(watts, holding)
         if game_only:
@@ -16885,7 +16894,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if store.auto_tdp(appid):
             store.set_auto_tdp(scope, False, appid=target)
             self._reset_auto_session("disabled")
-        result = await self.set_tdp_watts(watts, scope, target)
+        result = await self._choose_tdp_watts(watts, scope, target)
         if unlimited and result["ok"]:
             # Kept as the charger's ceiling, so on battery it still means no limit.
             store.set_pl1(scope, ceiling, appid=target)
@@ -16893,9 +16902,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def _take_machine_power_from_steam(self, watts, holding) -> dict:
         """Nothing chosen in Panel: what the user picks in Steam is the machine's power, for Panel to leave behind."""
-        rejected = self._reject_over_capped_tdp(watts)
-        if rejected is not None:
-            return rejected
         store = self._tdp_profiles
         rails = (self._clamp_tdp_request(watts, self._active_max(self._limits(), True)),) * 3
         if not holding:
