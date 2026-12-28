@@ -450,7 +450,7 @@ def test_a_doubtful_reading_is_replaced_after_a_reboot(make_plugin, monkeypatch,
     boot[0] = "two"
     plugin, _ = start(_flat(15))  # SteamOS applies at boot the limit Panel left in its slider
     _settle(plugin)
-    assert plugin._tdp_profiles.found_power() is None
+    assert plugin._tdp_profiles.loan("charger")["own"] is None
     boot[0] = "three"
     plugin, _ = start(_thirty())
     _settle(plugin)
@@ -865,7 +865,7 @@ def test_steamos_maximum_is_not_taken_for_the_machines_power(make_plugin):
     plugin, backend = make_plugin(_flat(15), backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(20, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
-    asyncio.run(plugin.prepare_steam_tdp_release())
+    asyncio.run(plugin.prepare_steam_tdp_release(33, 20))
     backend.rails.update(_flat(33))
     asyncio.run(plugin.set_tdp_control_enabled(True))
     asyncio.run(plugin.set_tdp_control_enabled(False))
@@ -1217,8 +1217,8 @@ def test_handheld_daemon_started_after_panel_is_not_fought(make_plugin, monkeypa
     ('{"global": {"pl1": -5, "mode": "estable"}}', None),
     ('{"global": {"pl1": 11, "mode": "estable", "off2": "x"}}', 11),
     ('{"global": {"pl1": 11}, "games": {"42": {"pl1": null, "mode": "auto"}}}', 11),
-    ('{"global": {"pl1": 11}, "power_found": {"rails": [14]}}', 11),
-    ('{"global": {"pl1": 11}, "power_found": {"rails": [9000, 9000, 9000]}}', 11),
+    ('{"global": {"pl1": 11}, "power": {"loans": {"charger": {"own": [14]}}}}', 11),
+    ('{"global": {"pl1": 11}, "power": {"loans": {"charger": {"own": [9000, 9000, 9000]}}}}', 11),
 ])
 def test_a_damaged_profile_file_never_decides_the_power(make_plugin, tmp_path, content, watts):
     (tmp_path / "tdp_profiles.json").write_text(content)
@@ -1234,8 +1234,9 @@ def test_a_desktop_power_above_any_handhelds_survives_a_restart(tmp_path):
     path = str(tmp_path / "tdp_profiles.json")
     store = ProfileStore(path, 65)
     store.mirror_machine_power(125, 253, 4096)
+    store.see("charger", (125, 253, 4096))
     store.set_pl1("global", 65)
-    assert ProfileStore(path, 65).found_power() == (125, 253, 4096)
+    assert ProfileStore(path, 65).seen("charger") == (125, 253, 4096)
 
 
 def test_a_limit_left_out_of_one_reading_is_not_made_up(make_plugin):

@@ -16,6 +16,7 @@ if "decky" not in sys.modules:
 import main
 from tdp.backend import NullBackend
 from tdp.types import TdpLimits
+from tdp_profiles import ProfileStore
 
 
 class _Store:
@@ -107,9 +108,8 @@ def _plugin(backend):
     plugin._settings = {"steamdeck_ppt_previous": None}
     plugin._store = _Store()
     plugin._tdp_history = []
-    plugin._tdp_profiles = types.SimpleNamespace(
-        power_borrowed=False, power_settled=False, readable=lambda: True, found_power=lambda: None, found_note=lambda _: None,
-    )
+    plugin._tdp_profiles = ProfileStore("/nonexistent/tdp.json", 15)
+    plugin._tdp_profiles._power_tracked = False
     return plugin
 
 
@@ -117,15 +117,16 @@ class _Profiles:
     def __init__(self, pl1):
         self._pl1 = pl1
 
-    power_settled = power_borrowed = False
+    power_tracked = power_borrowed = False
 
     def readable(self):
         return True
 
-    def found_note(self, _key):
-        return None
+    def owes(self, _source):
+        return False
 
-    found_power = found_firmware_profile = lambda self: None
+    def loan(self, _source):
+        return None
 
     def effective(self, _appid):
         return {

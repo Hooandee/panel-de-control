@@ -112,6 +112,7 @@ def _make_plugin(tmp_path, monkeypatch, gpu=None):
         supported = True
         supports_levels = False
         name = "fake"
+        tells_power = withholds_reading = partial_read = False
 
         def factory_power(self):
             return None

@@ -51,3 +51,9 @@ def _isolated_steam_libraries(monkeypatch):
     monkeypatch.setattr(games, "MOUNT_ROOTS", ())
     monkeypatch.setattr(games, "_steam_reported", {})
     monkeypatch.setattr(games, "_discovered", None)
+
+
+@pytest.fixture(autouse=True)
+def _own_spare_power_record(monkeypatch, tmp_path_factory):
+    # Outside tests it lives in the running system's memory, shared by every instance of the plugin.
+    monkeypatch.setattr("tdp_profiles.SPARE_PATH", str(tmp_path_factory.mktemp("run") / "power-owed.json"))

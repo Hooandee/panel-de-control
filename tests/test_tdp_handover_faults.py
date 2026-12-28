@@ -78,9 +78,8 @@ def test_only_a_record_of_this_machine_is_given_back(make_plugin, tmp_path, mach
     store = tdp_profiles.ProfileStore(
         str(tmp_path / "tdp_profiles.json"), 15, machine=plugin._tdp_profiles._machine if machine is None else machine,
     )
-    store.mirror_machine_power(18, 22, 28)
     store.set_pl1("global", 12)
-    store.note_found_power(unwritten=None)
+    store.lend("charger", own=[18, 22, 28])
     plugin, backend = make_plugin(_flat(30), backend_cls=Asus)
     _settle(plugin)
     asyncio.run(plugin.set_tdp_control_enabled(False))
@@ -242,13 +241,13 @@ def test_nothing_is_written_while_what_to_give_back_cannot_be_saved(make_plugin,
 
 
 @pytest.mark.parametrize("control", [True, False])
-@pytest.mark.parametrize("damage", [{"rails": [31, 22, 28]}, {"rails": [18]}, {"unseen": True}, {"left": {"charger": 7}}])
+@pytest.mark.parametrize("damage", [{"own": [31, 22, 28]}, {"own": [18]}, {"giving": 7}, {"panel": {"charger": 7}}])
 def test_a_record_that_is_not_as_panel_wrote_it_is_never_used(make_plugin, tmp_path, control, damage):  # noqa: F811
     plugin, _ = make_plugin(FOUND, backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     path = tmp_path / "tdp_profiles.json"
     saved = json.loads(path.read_text())
-    saved["power_found"].update(damage)
+    saved["power"]["loans"]["charger"].update(damage)
     path.write_text(json.dumps(saved))
     plugin, backend = make_plugin(_flat(30), backend_cls=Asus)
     if control:
@@ -282,7 +281,7 @@ def test_steams_slider_waits_until_the_machines_power_is_on_disk(make_plugin, mo
     save, during = tdp_profiles.atomic_json_save, []
 
     def saving(path, data):
-        if data.get("power_found") and not data["power_found"].get("unwritten") and not during:
+        if data["power"]["loans"] and not during:
             during.append(plugin._steam_tdp_sync_state()["active"])
         save(path, data)
 
@@ -299,7 +298,7 @@ def test_a_return_the_disk_could_not_note_is_not_repeated(make_plugin, monkeypat
     save = tdp_profiles.atomic_json_save
 
     def full(path, data):
-        if data.get("power_found") is None:
+        if not data["power"]["loans"]:
             raise OSError("disk full")
         save(path, data)
 
@@ -329,7 +328,7 @@ def test_a_restart_while_steam_lifts_its_limit_does_not_leave_its_maximum(make_p
     for wait in range(20):
         now += 2
         plugin._tdp_guard_tick(now)
-        if wait == 0:
+        if wait == 0 and not answered:
             backend.rails.update(_flat(40))
     assert backend.rails == FOUND
 
@@ -515,7 +514,7 @@ def test_steams_slider_waits_until_the_power_to_give_back_is_noted(make_plugin):
     asyncio.run(built.set_ui_module("power", True))
     backend.rails.update(pl1=13, pl2=13, pl3=13)
     built._settings[built._MODULE_SETTING["power"]] = True
-    built._tdp_given_back = None
+    built._tdp_profiles.settle()
     # The interface asks before Panel's first write: SteamOS would write 8 W through the slider.
     assert not asyncio.run(built.get_steam_tdp_sync())["active"]
     asyncio.run(built.set_tdp_watts(8, "global"))

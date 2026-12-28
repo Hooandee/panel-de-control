@@ -1213,6 +1213,8 @@ class FirmwareAttrBackend(TDPBackend):
         surfaces = self._transaction_surfaces(targets)
         source = self._source()
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
+        found = [snapshot.get(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
+        self.rails_before_write = (source, found) if all(found) and self._source() == source else None
         self._firmware_io_error = False
         if missing:
             return TdpResult(

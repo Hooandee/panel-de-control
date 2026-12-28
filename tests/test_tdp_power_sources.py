@@ -429,7 +429,7 @@ def test_the_source_can_change_while_panel_is_stopped(ally):
     ally.charger(False)
     asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
     ally.tick()
-    ally.plugin._power_left = None
+    ally.plugin._panel_left = None
     ally.charger(True, ticks=0)
     asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
     asyncio.run(ally.plugin.set_tdp_control_enabled(False))
@@ -672,7 +672,7 @@ def test_a_claw_still_holding_an_older_panels_watts_after_a_reboot_gets_its_full
     plugin._tdp_backend, plugin._device = _select(root), _claw_profile()
     plugin._tdp_profiles._choose_power("global", watts=True)
     plugin._tdp_profiles._data["global"]["pl1"] = panels
-    plugin._tdp_profiles._power_tracked, plugin._tdp_profiles._power_found = False, None
+    plugin._tdp_profiles._power_tracked = False
 
     asyncio.run(plugin._apply_tdp_now("lifecycle"))
     monkeypatch.setattr("main._current_boot_id", lambda: "another-boot")
@@ -842,7 +842,7 @@ def test_a_value_from_steam_never_goes_back_above_the_machines_ceiling(ally):
     ally.plugin._current_appid = None
     asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
     asyncio.run(ally.plugin.adopt_steam_tdp(500))
-    assert ally.plugin._tdp_profiles.found_power()[0] == ally.plugin._limits().max_ac_w
+    assert ally.plugin._tdp_profiles.loan("charger")["own"][0] == ally.plugin._limits().max_ac_w
 
 
 @pytest.mark.parametrize("holding", ["low battery", "just out of a game", None])
@@ -980,7 +980,7 @@ def test_a_return_the_disk_could_not_note_keeps_what_is_chosen_next(make_plugin,
     save = tdp_profiles.atomic_json_save
 
     def full(path, data):
-        if data.get("power_found") is None:
+        if not data["power"]["loans"]:
             raise OSError("No space left on device")
         save(path, data)
 
@@ -1015,6 +1015,6 @@ def test_a_return_cut_halfway_on_the_other_source_is_finished_after_a_restart(al
         with pytest.raises(KeyboardInterrupt):
             ally.charger(True)
     assert ally.rails() not in ((10, 10, 10), TOPS[True])
-    ally.plugin._own_power_seen = {}
+    ally.plugin._tdp_profiles._seen = {}
     ally.tick(40)
     assert ally.rails() == TOPS[True]

@@ -2,9 +2,11 @@ import contextlib
 import json
 import os
 import threading
+import time
 
 from json_store import atomic_json_save, record_check
 from scoped_store import ScopedProfileStore
+from tdp.runtime_lock import RuntimeSafetyLock
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
 # headroom above PL1, clamped later to each rail's firmware max. SPPT = 1.2x, FPPT = 1.4x.
@@ -20,6 +22,8 @@ _DEFAULT_MODE = "estable"
 _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
+# In memory of the running system: what Panel owes outlives the plugin there when the disk does not take it.
+SPARE_PATH = "/run/panel-de-control/power-owed.json"
 AUTO_RANGE_UNSET = object()
 
 
@@ -104,6 +108,7 @@ class ProfileStore(ScopedProfileStore):
     def __init__(self, path, default_watts, *, legacy_auto_key=None, machine=""):
         self._path = path
         self._machine = machine
+        self._spare = RuntimeSafetyLock(SPARE_PATH)
         self._saving_together = False
         self._legacy_auto_key = legacy_auto_key
         self._default = int(default_watts)
@@ -121,17 +126,17 @@ class ProfileStore(ScopedProfileStore):
         super().__init__(self._path)
         stored = self._stored
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
-        power = [stored.get(key) for key in ("power_found", "power_read", "power_returning")]
-        whole = stored.get("power_check") == record_check(power)
-        found, read, returning = power if whole else (None, None, None)
-        self._power_read = read if self._seed_pending else None
-        self._power_known = self._seed_pending and whole and stored.get("power_known") is True
+        record, whole = stored.get("power"), "power" in stored and stored.get("power_check") == record_check(stored["power"])
+        spare = self._spare.load_copy()
+        if spare:
+            record, whole = spare["power"], True
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or whole
-        self._power_found = found
-        if found and found["machine"] != self._machine:
-            self._power_found, self._power_tracked = None, False
-        self._power_returning = returning
+        self._loans, self._seen = {}, {}
+        if whole and record["machine"] == self._machine:
+            self._loans, self._seen = record["loans"], record["seen"]
+        elif whole:
+            self._power_tracked = False
         self._unsaved = False
         self._chosen_at = stored.get("chosen_at")
         games = stored.get("steam_games")
@@ -153,48 +158,68 @@ class ProfileStore(ScopedProfileStore):
         return self._seed_pending
 
     @property
-    def power_borrowed(self):
-        """Panel changed the machine's power and owes it back."""
-        return self._power_found is not None
-
-    @property
-    def power_settled(self):
-        """Known to have gone back, whatever other copies say."""
-        return self._power_tracked and self._power_found is None
-
-    @property
     def power_known(self):
         """The profile holds a power really read from the machine, not the model's default."""
-        return self._power_known
+        return self._seed_pending and bool(self._seen)
 
     @property
-    def _power_doubtful(self):
-        """The watts in the chip may be Panel's own."""
-        return not self._power_tracked or self._power_found is not None
+    def power_tracked(self):
+        """Whether Panel can tell its own watts from the machine's."""
+        return self._power_tracked
 
     def mirrors_machine(self, appid):
         return self._seed_pending and self.is_following_global(appid)
 
-    def found_power(self):
-        """The rails the machine had before Panel's first write, or None when unknown."""
-        rails = (self._power_found or {}).get("rails")
-        return tuple(rails) if rails else None
+    def loan(self, source):
+        """What Panel took from a power source, or None:
+        `own` and `mode`: the rails and the firmware's named mode it had;
+        `panel`: what the chip showed with Panel's watts in it, None while that can still change;
+        `giving`: the return has begun, so the chip may hold some limits of each;
+        `back_at`: returned, but SteamOS may still answer its own limit going off;
+        `doubted_boot`: the reading may not be the machine's own, and is replaced after another boot;
+        `panel_mode`: the firmware mode Panel put."""
+        return self._loans.get(source)
 
-    def found_firmware_profile(self):
-        """The firmware's named mode Panel left, which sets those rails by itself."""
-        return (self._power_found or {}).get("firmware_profile")
+    def owes(self, source):
+        loan = self._loans.get(source)
+        return loan is not None and loan.get("back_at") is None
 
-    def remember_firmware_profile(self, name):
+    @property
+    def power_borrowed(self):
+        """Panel changed the machine's power and owes it back."""
+        return any(self.owes(source) for source in self._loans)
+
+    @property
+    def loans(self):
+        return dict(self._loans)
+
+    def lend(self, source, needed=False, **facts):
         with self._lock:
-            if self._power_found is not None and "firmware_profile" not in self._power_found:
-                self._keep_found({**self._power_found, "firmware_profile": name}, needed=True)
+            self._keep({**self._loans, source: {**self._loans.get(source, {}), **facts}}, needed)
 
-    def _keep_found(self, found, needed=False):
+    def give_back(self, source, own, mode, boot):
+        """Panel owes it no more, but SteamOS may still answer its own limit going off."""
+        with self._lock:
+            self._keep({**self._loans, source: {"own": list(own), "mode": mode, "back_at": [boot, time.monotonic()]}})
+
+    def settle(self, *sources):
+        """Nothing is owed to those power sources any more; without any, to none."""
+        with self._lock:
+            gone = sources or tuple(self._loans)
+            self._keep({source: loan for source, loan in self._loans.items() if source not in gone})
+
+    def forget_returned(self):
+        with self._lock:
+            self._keep({source: loan for source, loan in self._loans.items() if self.owes(source)})
+
+    def _keep(self, loans, needed=False):
         """`needed`: Panel is about to write over that power, so nothing counts until the disk has it. The rest
         tells what has already happened, and counts even while the disk takes nothing."""
+        if loans == self._loans and self._power_tracked and not (needed and self._unsaved):
+            return
         if needed:
-            self._save(found=found)
-        self._power_found, self._power_tracked = found, True
+            self._save(loans=loans)
+        self._loans, self._power_tracked = loans, True
         if not needed:
             self._unsaved = True
             self.save_pending()
@@ -202,19 +227,19 @@ class ProfileStore(ScopedProfileStore):
     def save_pending(self):
         with self._lock:
             if self._unsaved:
-                with contextlib.suppress(OSError):
+                try:
                     self._save()
+                except OSError:
+                    self._spare.persist_payload({"state": "power", "power": self._record(self._loans)})
 
-    @property
-    def returning(self):
-        """What Panel gave back while SteamOS still has to answer its own limit going off."""
-        return self._power_returning
+    def seen(self, source):
+        """The last rails the machine had there by itself."""
+        rails = self._seen.get(source)
+        return tuple(rails) if rails else None
 
-    def note_returning(self, power):
+    def see(self, source, rails):
         with self._lock:
-            if power != self._power_returning:
-                self._power_returning, self._unsaved = power, True
-                self.save_pending()
+            self._seen = {**self._seen, source: [int(watts) for watts in rails]}
 
     def note_chosen_at(self, boot, moments):
         """Saved with the choice itself: an edit made in Steam before it may arrive after a restart."""
@@ -227,62 +252,19 @@ class ProfileStore(ScopedProfileStore):
         except (TypeError, ValueError):
             return {}
 
-    def found_note(self, key):
-        return (self._power_found or {}).get(key)
-
     def holds_power(self, source):
         """The power to give back on this source is in the file and none of it has gone back yet."""
-        return (
-            self._power_found is not None and not self._unsaved and self.found_note("source") in (None, source)
-            and not self.found_note("unwritten") and self.found_note("done") is None
-        )
+        return self.owes(source) and not self._unsaved and not self._loans[source].get("giving")
 
-    def note_found_power(self, needed=False, **notes):
-        """Facts about the hand-back that have to outlive a restart, dropped with it."""
-        with self._lock:
-            changed = any(self.found_note(key) != value for key, value in notes.items())
-            if self._power_found is not None and (changed or (needed and self._unsaved)):
-                self._keep_found({**self._power_found, **notes}, needed)
-
-    def needs_power_reading(self, boot):
-        """A doubtful reading is replaced once the machine has started again by itself."""
-        if self._power_found is None or self._power_found.get("unwritten"):
-            return True
-        doubted = self._power_found.get("doubted_boot")
-        return bool(doubted and boot and doubted != boot)
-
-    def machine_power(self):
+    def machine_power(self, source):
         """The rails the mirrored profile stands for."""
         profile = self.effective(None)
-        return tuple(self._power_read or (int(profile[rail]) for rail in ("pl1", "pl2", "pl3")))
-
-    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False, needed=True, **notes):
-        with self._lock:
-            if self._seed_pending:
-                rails = rails or self.machine_power()
-                sure = self._power_known
-            else:
-                if self._power_doubtful and rails and (
-                    outlives_boots or rails[0] == self.effective(None)["pl1"]
-                ):
-                    rails = None  # Panel's own watts, written again at boot by whoever showed them
-                sure = bool(rails) and trusted and self._power_tracked
-            self._keep_found({
-                "machine": self._machine, "rails": list(rails) if rails else None,
-                "doubted_boot": None if sure else boot, **notes,
-            }, needed)
-
-    def return_power(self):
-        with self._lock:
-            if self._power_found is not None:
-                self._keep_found(None)
+        return self.seen(source) or tuple(int(profile[rail]) for rail in ("pl1", "pl2", "pl3"))
 
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
             return
         with self._lock:
-            if self._seed_pending and self._power_known and self._power_found is None:
-                self.borrow_power(unwritten=True)
             if self._seed_pending and watts:
                 # The mirrored boost was the firmware's: chosen watts are what it draws.
                 self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
@@ -299,30 +281,28 @@ class ProfileStore(ScopedProfileStore):
                 self._saving_together = False
             self._save()
 
-    def _save(self, **power):
+    def _record(self, loans):
+        return {"machine": self._machine, "loans": loans, "seen": self._seen}
+
+    def _save(self, loans=None):
         with self._lock:
             if self._saving_together:
                 return
             if self._unread:
                 raise OSError("profiles not read yet")
-            found = power.get("found", self._power_found)
             flags = {}
             if self._seed_pending:
                 flags["seed_pending"] = True
-            read = self._power_read if self._seed_pending else None
-            if self._power_tracked or power:
-                flags.update(
-                    power_found=found, power_read=read, power_returning=self._power_returning,
-                    power_check=record_check([found, read, self._power_returning]),
-                )
-            if self._seed_pending and self._power_known:
-                flags["power_known"] = True
+            if self._power_tracked or loans is not None:
+                flags["power"] = self._record(self._loans if loans is None else loans)
+                flags["power_check"] = record_check(flags["power"])
             if self._chosen_at:
                 flags["chosen_at"] = self._chosen_at
             if self._steam_games:
                 flags["steam_games"] = sorted(self._steam_games)
             atomic_json_save(self._path, {**self._data, **flags})
             self._unsaved = False
+            self._spare.clear()
 
     def set_follow_global(self, appid, follow):
         with self._lock:
@@ -358,9 +338,7 @@ class ProfileStore(ScopedProfileStore):
             self._steam_games = set()
             super().reset()
 
-    def mirror_machine_power(self, pl1, pl2, pl3, trusted=True, read=None):
-        """`read`: the same rails before Panel's own limits, which is what goes back."""
-        read = [int(watts) for watts in read or (pl1, pl2, pl3)]
+    def mirror_machine_power(self, pl1, pl2, pl3):
         pl1 = int(pl1)
         pl2 = max(pl1, int(pl2))
         pl3 = max(pl2, int(pl3))
@@ -370,16 +348,10 @@ class ProfileStore(ScopedProfileStore):
             "off2": off2, "off3": off3,
         }
         with self._lock:
-            if not self.readable():
+            if not self.readable() or not self._seed_pending:
                 return False
             profile = self._data["global"]
-            if not self._seed_pending or (self.power_borrowed and self.found_note("done") is None):
-                return False
-            before = self._power_known, self._power_read
-            self._power_known, self._power_read = trusted, read
             if all(profile.get(key) == value for key, value in rails.items()):
-                if before != (trusted, read):
-                    self._save()
                 return False
             if profile.get("auto_initial_tdp") == profile.get("pl1"):
                 rails["auto_initial_tdp"] = pl1

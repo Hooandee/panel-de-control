@@ -11,6 +11,7 @@ if "decky" not in sys.modules:
     sys.modules["decky"] = _decky
 
 import main
+from tdp_profiles import ProfileStore
 
 
 def _plugin(disabled=None, telemetry=True, tdp_control=True):
@@ -232,7 +233,7 @@ def test_disabling_power_module_hands_hhd_back():
     import asyncio
 
     p = main.Plugin.__new__(main.Plugin)
-    p._tdp_profiles = types.SimpleNamespace(power_borrowed=False)
+    p._tdp_profiles = ProfileStore("/nonexistent/tdp.json", 15)
     p._settings = {
         "disabled_modules": [],
         "tdp_control_enabled": True,
@@ -302,7 +303,7 @@ def test_emergency_hhd_restore_keeps_marker_for_final_handoff():
 
 def test_power_handoff_reports_failure_while_hhd_marker_is_pending():
     p = main.Plugin.__new__(main.Plugin)
-    p._tdp_profiles = types.SimpleNamespace(power_borrowed=False)
+    p._tdp_profiles = ProfileStore("/nonexistent/tdp.json", 15)
     p._settings = {
         "steamdeck_ppt_previous": None,
         "hhd_tdp_prev": True,

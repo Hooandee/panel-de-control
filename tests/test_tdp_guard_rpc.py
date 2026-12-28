@@ -807,7 +807,7 @@ def test_low_battery_hold_off_does_not_read_battery_or_add_writes(plugin, monkey
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("battery read while disabled")),
     )
-    plugin._tdp_profiles.borrow_power()
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = False
     plugin._tdp_reconcile_memory = ReconcileMemory(last_write_at=100.0)
@@ -1304,7 +1304,7 @@ def test_string_false_does_not_enable_low_battery_hold(plugin, monkeypatch):
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("invalid bool read battery")),
     )
-    plugin._tdp_profiles.borrow_power()
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = "false"
     plugin._tdp_backend.set_levels_calls = 0
