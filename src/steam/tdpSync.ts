@@ -16,6 +16,9 @@ const EDIT_SETTLE_MS = 600;
 /** Steam loads a game's own settings in several notifications. */
 const STEAM_SETTLE_MS = 1500;
 const CHOICE_SETTLE_MS = 50;
+/** A game that has just opened, or Panel itself, can come before Steam says whose settings apply. */
+const OPENING_MS = 5000;
+const UNKNOWN_OWNER_MS = 10_000;
 /** Steam moves its slider to another profile's values without a notification. */
 const WATCH_MS = 2000;
 /** SteamOS flattens the rails about 0.4 s after its setting changes. */
@@ -90,10 +93,12 @@ function gameOnGlobal(): string | null {
   return game && readSteamPerformanceProfile(game.liveAppid) === "global" ? game.appid : null;
 }
 
-/** Whose settings Steam's slider shows now. */
-function settingsOwner(): string {
+/** Whose settings Steam's slider shows now, or null while Steam does not say. */
+function settingsOwner(): string | null {
   const game = readRunningGame();
-  return game && readSteamPerformanceProfile(game.liveAppid) === "game" ? game.appid : GLOBAL;
+  if (!game) return GLOBAL;
+  const profile = readSteamPerformanceProfile(game.liveAppid);
+  return profile === "unknown" ? null : profile === "game" ? game.appid : GLOBAL;
 }
 
 /**
@@ -106,13 +111,14 @@ export function startSteamTdpSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lateRails: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Infinity;
-  let edit: { appid: string | null; owner: string; retries: number } | null = null;
+  let edit: { appid: string | null; owner: string | null; retries: number } | null = null;
   let choice = true;
-  let leaving: string | null = null;
+  let leaving: { appid: string; since: number } | null = null;
+  let unknownSince: number | null = null;
   /** The game's profile in Panel the last time Steam's own was on. */
   let inSteams: { appid: string; profile: string } | null = null;
   let managed = false;
-  let seen: (Slider & { owner: string }) | null = null;
+  let seen: (Slider & { owner: string | null }) | null = null;
   let pushes = { target: -1, count: 0, at: 0 };
   let retryDelay = RETRY_MS;
   let limitsKnown = false;
@@ -160,30 +166,38 @@ export function startSteamTdpSync(): () => void {
     if (!slider || limits.is_tdp_limit_available !== true || typeof min !== "number" || typeof max !== "number") return;
     const { enabled, value, setEnabled, setValue } = slider;
 
-    const owner = settingsOwner();
+    const shownOwner = settingsOwner();
+    unknownSince = shownOwner === null ? unknownSince ?? Date.now() : null;
+    if (unknownSince !== null && Date.now() - unknownSince < UNKNOWN_OWNER_MS) {
+      choice = true;
+      schedule(edit ? EDIT_RETRY_MS : STEAM_SETTLE_MS);
+      return;
+    }
+    const owner = shownOwner ?? GLOBAL;
     // Once another profile is on screen, the value read is no longer the one the user moved.
-    const edited = edit?.owner === owner ? edit : null;
+    const edited = edit && (edit.owner === shownOwner || (edit.owner === null && edit.appid === runningAppid())) ? edit : null;
     edit = null;
     const previous = seen;
-    const confirmed = leaving;
-    leaving = null;
-    if (!edited && !choice && previous?.owner === owner && same(previous, slider)) return;
+    if (!edited && !choice && previous?.owner === shownOwner && same(previous, slider)) return;
     const onGlobal = edited ? null : gameOnGlobal();
     const profile = onGlobal && await getSteamTdpSync().then((state) => state.appid === onGlobal ? state.steams_profile : null);
     if (!alive || edit) return;
     if (onGlobal && profile) {
-      if (confirmed !== onGlobal) {
-        // A game that is closing can look the same for a moment.
-        leaving = onGlobal;
-        schedule(STEAM_SETTLE_MS);
+      // A game that is closing or opening can look the same for a moment.
+      if (leaving?.appid !== onGlobal) leaving = { appid: onGlobal, since: Date.now() };
+      const wait = leaving.since + (previous?.owner === onGlobal ? STEAM_SETTLE_MS : OPENING_MS) - Date.now();
+      if (wait > 0) {
+        choice = true;
+        schedule(wait);
         return;
       }
       // Changed in Panel since: that is the user's latest choice.
       await leaveSteamGameProfile(onGlobal, inSteams?.appid === onGlobal && inSteams.profile !== JSON.stringify(profile));
       notifySteamTdpAdopted();
     }
+    leaving = null;
     choice = false;
-    seen = { enabled, value, owner };
+    seen = { enabled, value, owner: shownOwner };
     if (edited) {
       const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid, owner !== GLOBAL)
         .catch(() => ({ ok: false, detail: "unreachable" }));
@@ -199,13 +213,13 @@ export function startSteamTdpSync(): () => void {
       // With a scope the choice is kept, even when the chip could not take it yet.
       if (result.scope) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
-      if (result.scope === "game" && owner === GLOBAL) saveLoan(owner, previous?.owner === owner ? previous : seen, seen);
+      if (result.scope === "game" && owner === GLOBAL) saveLoan(owner, previous?.owner === shownOwner ? previous : seen, seen);
       else if (result.scope) takeLoan(owner, seen);
     }
 
     const panel = await getSteamTdpSync();
-    if (alive && !edit && panel.appid !== runningAppid()) {
-      // Panel has not heard yet about the game that opened or closed.
+    if (alive && !edit && (panel.appid !== runningAppid() || (panel.steams_profile && gameOnGlobal() === panel.appid))) {
+      // Panel had not heard yet about the game that opened or closed.
       choice = true;
       retry();
       return;
@@ -218,10 +232,10 @@ export function startSteamTdpSync(): () => void {
       managed = false;
       if (!before) return;
       await prepareSteamTdpRelease();
-      if (!alive || edit || settingsOwner() !== owner) return;
+      if (!alive || edit || settingsOwner() !== shownOwner) return;
       await asPanelWrite(() => setValue(before.value));
       await asPanelWrite(() => setEnabled(before.enabled));
-      seen = { enabled: before.enabled, value: before.value, owner };
+      seen = { enabled: before.enabled, value: before.value, owner: shownOwner };
       recordSteamPerformanceDiagnostic("control", { status: "tdp_returned_to_steam" });
       await pause(RAILS_SETTLE_MS);
       await restoreTdpAfterSteamSync(before.enabled);
@@ -250,7 +264,7 @@ export function startSteamTdpSync(): () => void {
     }
     saveLoan(owner, found, { enabled: true, value: target });
     if (value !== target) await asPanelWrite(() => setValue(target));
-    seen = { enabled: true, value: target, owner };
+    seen = { enabled: true, value: target, owner: shownOwner };
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
     await pause(RAILS_SETTLE_MS);
     if (alive) await restoreTdpAfterSteamSync();
@@ -290,7 +304,7 @@ export function startSteamTdpSync(): () => void {
     subscription?.unregister?.();
     unwatchLimits?.();
     const slider = readSlider();
-    const before = slider && (takeLoan(settingsOwner(), slider) ?? (managed && slider.enabled ? slider : null));
+    const before = slider && (takeLoan(settingsOwner() ?? GLOBAL, slider) ?? (managed && slider.enabled ? slider : null));
     if (before) void asPanelWrite(() => { slider.setValue(before.value); slider.setEnabled(before.enabled); });
     // Another plugin may have wrapped it since: leave its wrapper, ours only passes through.
     if (settings && patched && settings.SetSetting === patched) settings.SetSetting = original;

@@ -270,7 +270,7 @@ describe("Steam's TDP slider and Panel's", () => {
     });
 
     describe("a game's own profile switched off", () => {
-      const playing = (own: "game" | "global") => {
+      const playing = (own: "game" | "global" | "unknown") => {
         mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
         mocks.profile.mockReturnValue(own);
       };
@@ -345,6 +345,41 @@ describe("Steam's TDP slider and Panel's", () => {
         expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
       });
 
+      it.each([3000, 15_000])("counts too when Steam takes %i ms to say whose settings apply", async (ms) => {
+        steam[VALUE] = 10; steam[ENABLED] = true;
+        playing("unknown");
+        await vi.advanceTimersByTimeAsync(ms);
+        playing("global");
+        await wait();
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(steam[VALUE]).toBe(17);
+      });
+
+      it("does not keep Panel's value from Steam for ever when Steam never says", async () => {
+        playing("unknown");
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(steam[VALUE]).toBe(10);
+        expect(mocks.leave).not.toHaveBeenCalled();
+      });
+
+      it("is not what a game still opening looks like, even if Panel's power changes meanwhile", async () => {
+        playing("global");
+        await vi.advanceTimersByTimeAsync(3000);
+        mocks.listeners.get("pdc_tdp_choice")!();
+        await vi.advanceTimersByTimeAsync(1500);
+        playing("game");
+        await wait();
+        expect(mocks.leave).not.toHaveBeenCalled();
+      });
+
+      it("counts too when Panel hears about the game late", async () => {
+        playing("global");
+        const own = panel;
+        mocks.sync.mockImplementationOnce(async () => ({ ...own, appid: null, steams_profile: null }));
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+      });
+
       it("means nothing for a profile made in Panel", async () => {
         panel = { ...panel, steams_profile: null };
         await settle();
@@ -352,6 +387,19 @@ describe("Steam's TDP slider and Panel's", () => {
         await wait();
         expect(mocks.leave).not.toHaveBeenCalled();
       });
+    });
+
+    it("keeps in the game an edit made before Steam says it is the game's", async () => {
+      await settle();
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("unknown");
+      panel = { ...panel, appid: "42" };
+      set(VALUE, 8);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(mocks.adopt).not.toHaveBeenCalled();
+      mocks.profile.mockReturnValue("game");
+      await settle();
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(8, "42", true);
     });
 
     it("does not take a game's stored value for the edit made just before it opened", async () => {
