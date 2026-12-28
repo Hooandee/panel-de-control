@@ -100,7 +100,7 @@ export function startSteamTdpSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lateRails: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Infinity;
-  let edit: { appid: string | null; retries: number } | null = null;
+  let edit: { appid: string | null; owner: string; retries: number } | null = null;
   let choice = true;
   let managed = false;
   let seen: (Slider & { owner: string }) | null = null;
@@ -152,14 +152,15 @@ export function startSteamTdpSync(): () => void {
     const { enabled, value, setEnabled, setValue } = slider;
 
     const owner = settingsOwner();
-    const edited = edit;
+    // Once another profile is on screen, the value read is no longer the one the user moved.
+    const edited = edit?.owner === owner ? edit : null;
+    edit = null;
     const previous = seen;
     if (!edited && !choice && previous?.owner === owner && same(previous, slider)) return;
-    edit = null;
     choice = false;
     seen = { enabled, value, owner };
     if (edited) {
-      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid)
+      const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(enabled ? value : null, edited.appid, owner !== GLOBAL)
         .catch(() => ({ ok: false, detail: "unreachable" }));
       // The backend may not know yet about the game that just opened.
       if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
@@ -234,7 +235,7 @@ export function startSteamTdpSync(): () => void {
   const patched = typeof original !== "function" ? null : function (this: unknown, payload: unknown, ...rest: unknown[]) {
     const field = panelIsWriting() ? null : editedSetting(payload);
     if (alive && field !== null && FIELDS.has(field)) {
-      edit = { appid: runningAppid(), retries: 0 };
+      edit = { appid: runningAppid(), owner: settingsOwner(), retries: 0 };
       schedule(EDIT_SETTLE_MS, true);
     }
     return original.call(this, payload, ...rest);

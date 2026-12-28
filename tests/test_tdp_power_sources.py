@@ -257,5 +257,7 @@ def test_steams_slider_counts_while_panel_still_writes(ally, holding):
         asyncio.run(ally.plugin._apply_tdp_now("lifecycle"))
     ally.write((12, 12, 12))
     assert asyncio.run(ally.plugin.adopt_steam_tdp(12))["ok"] is bool(holding)
+    asyncio.run(ally.plugin.restore_tdp_after_steam_sync(True))
+    assert ally.plugin._tdp_profiles.seed_pending
     ally.tick(6)
     assert ally.rails()[0] == 12

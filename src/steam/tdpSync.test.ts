@@ -86,14 +86,14 @@ describe("Steam's TDP slider and Panel's", () => {
     panel.watts = 20; mocks.listeners.get("pdc_tdp_choice")!(); await settle();
     expect(steam[VALUE]).toBe(20);
     expect(panel.watts).toBe(20);
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false);
   });
 
   it("adopts the end of a drag once", async () => {
     await settle();
     for (const watts of [16, 14, 13, 12]) { set(VALUE, watts); await vi.advanceTimersByTimeAsync(200); }
     await settle();
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false);
   });
 
   it("does not take the settings Steam loads for a game as a choice", async () => {
@@ -118,7 +118,7 @@ describe("Steam's TDP slider and Panel's", () => {
   it("reads Steam's limit switched off as no limit", async () => {
     await settle();
     set(ENABLED, false); await settle();
-    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null);
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(null, null, false);
     expect(steam[ENABLED]).toBe(false);
     expect(panel.watts).toBe(33);
   });
@@ -256,6 +256,26 @@ describe("Steam's TDP slider and Panel's", () => {
       await settle();
       await release();
       expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    });
+
+    it("says when the slider moved is the game's own", async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: "42" };
+      await settle();
+      set(VALUE, 10);
+      await settle();
+      expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(10, "42", true);
+    });
+
+    it("does not take a game's stored value for the edit made just before it opened", async () => {
+      await settle();
+      set(VALUE, 20);
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      steam[VALUE] = 9;
+      await settle();
+      expect(mocks.adopt).not.toHaveBeenCalled();
     });
 
     it("nor when the chip could not take that value yet", async () => {

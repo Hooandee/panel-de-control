@@ -94,6 +94,13 @@ def test_steam_changes_the_game_profile_in_use_and_not_the_global_one(plugin):
     assert plugin._tdp_profiles.effective(None)["pl1"] == 17
 
 
+def test_steams_own_profile_for_a_game_never_moves_the_global_choice(plugin):
+    plugin._set_current_appid("42")
+    assert run(plugin.adopt_steam_tdp(10, "42", True))["scope"] == "game"
+    assert plugin._tdp_profiles.effective("42")["pl1"] == 10
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 17
+
+
 def test_an_edit_made_in_a_game_already_closed_is_dropped(plugin):
     assert run(plugin.adopt_steam_tdp(12, "42"))["detail"] == "stale-context"
     assert plugin._tdp_profiles.effective(None)["pl1"] == 17
