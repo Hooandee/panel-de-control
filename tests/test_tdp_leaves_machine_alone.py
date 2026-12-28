@@ -906,6 +906,20 @@ def test_an_asus_that_refuses_its_power_back_gets_it_later_unless_another_was_ch
     assert chip() == [12] * 3
 
 
+def test_an_asus_gets_boost_limits_above_panels_back_whole_after_a_refusal(wmi, monkeypatch):
+    plugin, chip, _charger = wmi
+    for node, watts in zip(plugin._tdp_backend._paths.values(), (30, 43, 53)):
+        with open(node, "w") as file:
+            file.write(str(watts))
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    with monkeypatch.context() as refusing:
+        refusing.setattr(plugin._tdp_backend, "_write", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [12] * 3
+    _tick(plugin, monkeypatch, 1000.0)
+    assert chip() == [30, 43, 53]
+
+
 def test_an_asus_that_refused_every_write_takes_the_chosen_power_later(wmi, monkeypatch):
     plugin, chip, _charger = wmi
     asyncio.run(plugin.set_tdp_watts(12, "global"))

@@ -68,6 +68,7 @@ class AsusNbWmiBackend(TDPBackend):
         self._ownership_recovery_pending = payload is not None
         self._recovery_blocked = False
         self._selection_failure = {}
+        self._giving_back = False
 
     def _discover_paths(self, root: str) -> dict[str, str]:
         base = os.path.join(root, _BASE)
@@ -116,7 +117,7 @@ class AsusNbWmiBackend(TDPBackend):
             return TdpResult(pl1, self.read_applied(), False, "TDP recovery pending")
         requested = {"pl1": pl1, "pl2": pl2, "pl3": pl3}
         targets = {
-            rail: max(
+            rail: int(requested[rail]) if self._giving_back else max(
                 self._rail_min(rail),
                 min(int(requested[rail]), max(self._rail_max(rail), self.manual_write_max_ac)),
             )
@@ -164,6 +165,13 @@ class AsusNbWmiBackend(TDPBackend):
             return TdpResult(pl1, self.read_applied(), False, detail)
 
         return TdpResult(pl1, targets["pl1"], True, "")
+
+    def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
+        self._giving_back = True
+        try:
+            return self.apply_targets(targets, ac)
+        finally:
+            self._giving_back = False
 
     def reassert_thermal_policy(self) -> dict:
         policy = self._read_int(self._thermal_policy_path)
