@@ -1,6 +1,8 @@
 import json
 import errno
+import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -229,14 +231,28 @@ def test_putting_back_is_all_or_none(steam, fake_catalog, proc, modded, monkeypa
     assert _tree(modded) == original
 
 
-def test_putting_back_sees_a_newer_file_with_other_capitals(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name, there", [("dxgi.dll", "DXGI.DLL"), ("shaders/Fx/a.fx", "shaders/FX")])
+def test_putting_back_sees_a_newer_file_with_other_capitals(tmp_path, monkeypatch, name, there):
+    state, game = tmp_path / "state", tmp_path / "game"
+    backup, folder = state / external_mods.COPIES / "1" / "reshade-1", (game / there).parent
+    _write(backup / name, b"MZ reshade")
+    folder.mkdir(parents=True)
+    listdir = os.listdir  # the disk running the test may not tell capitals apart
+    monkeypatch.setattr(external_mods.os, "listdir", lambda path=".": [Path(there).name] if path == folder else listdir(path))
+    assert external_mods.put_back(backup, state, game, tmp_path, [name.split("/")[0]]) == [name]
+    assert (backup / name).exists() and not (game / name).exists()
+
+
+def test_a_return_cut_between_two_folders_that_differ_in_case_can_be_finished(tmp_path):
+    (tmp_path / "case").touch()
+    if (tmp_path / "CASE").exists():
+        pytest.skip("this disk does not tell capitals apart")
     state, game = tmp_path / "state", tmp_path / "game"
     backup = state / external_mods.COPIES / "1" / "reshade-1"
-    _write(backup / "dxgi.dll", b"MZ reshade")
-    game.mkdir()
-    monkeypatch.setattr(external_mods.os, "listdir", lambda folder: ["DXGI.DLL"])
-    assert external_mods.put_back(backup, state, game, tmp_path, ["dxgi.dll"]) == ["dxgi.dll"]
-    assert (backup / "dxgi.dll").exists() and not (game / "dxgi.dll").exists()
+    _write(game / "Luma" / "a.hlsl", b"1")
+    _write(backup / "luma" / "b.hlsl", b"2")
+    assert external_mods.put_back(backup, state, game, tmp_path, ["Luma", "luma"]) == []
+    assert (game / "luma" / "b.hlsl").exists() and (game / "Luma" / "a.hlsl").exists()
 
 
 def test_folders_that_differ_only_in_case_go_together(tmp_path, monkeypatch):

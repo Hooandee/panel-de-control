@@ -202,11 +202,12 @@ def _present(backup: Path, state_dir: Path, items: list[str]) -> list[str]:
     return [item for item in items if safe_move.exists(backup / item, state_dir)]
 
 
-def _other_case(target: Path, relative: Path) -> bool:
-    """Whether the name is there with other capitals: Windows games take both for the same file."""
+def _other_case(target: Path, relative: Path, own: list[str]) -> bool:
+    """Whether another file has the name with other capitals: Windows games take both for the same one."""
     for part in relative.parts:
         if not (target / part).exists():
-            return target.is_dir() and part.lower() in {name.lower() for name in os.listdir(target)}
+            names = os.listdir(target) if target.is_dir() else []
+            return any(name.lower() == part.lower() and name not in own for name in names)
         target /= part
     return False
 
@@ -219,7 +220,7 @@ def put_back(backup: Path, state_dir: Path, target: Path, root: Path, items: lis
         raise ModsError("copy_missing")
     files = _files(backup, state_dir, present)
     there = [relative for relative in files if safe_move.exists(target / relative, root)]
-    taken = [relative for relative in files if relative not in there and _other_case(target, relative)]
+    taken = [relative for relative in files if relative not in there and _other_case(target, relative, items)]
     taken += [relative for relative in there if not safe_move.same_file(backup / relative, state_dir, target / relative, root)]
     if taken:
         return [relative.as_posix() for relative in taken]
