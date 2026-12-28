@@ -23,6 +23,9 @@ class FakeBackend:
     supports_levels = True
     name = "fake"
 
+    def factory_power(self):
+        return None
+
     def machine_power_known(self):
         return True
 

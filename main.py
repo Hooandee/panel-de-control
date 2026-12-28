@@ -4801,7 +4801,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _power_owed(self) -> tuple | None:
         own = (self._tdp_profiles.found_note("own") or {}).get(_power_source())
-        return tuple(own) if own else self._tdp_profiles.found_power()
+        return tuple(own) if own else self._tdp_profiles.found_power() or self._tdp_backend.factory_power()
 
     def _power_given_back(self) -> None:
         """Panel owes nothing more on this power source; what it left on the other one waits for it."""
@@ -5819,7 +5819,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _recover_gpd_fan(self) -> None:
         if (
             getattr(self._fan_ctrl, "supported", False)
-            or getattr(self._device, "key", None) != "gpd_win_mini_2025"
+            or getattr(self._device, "key", None) not in gpd_recovery.RECOVERY_KEYS
         ):
             return
         try:

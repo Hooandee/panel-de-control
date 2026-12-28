@@ -361,6 +361,27 @@ def test_a_claw_that_refuses_one_write_leaving_auto_tdp_still_gets_its_power_bac
     assert rails() == [25, 25]
 
 
+def test_a_claw_still_holding_an_older_panels_watts_after_a_reboot_gets_its_full_power_back(
+    make_plugin, tmp_path,  # noqa: F811
+):
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    firmware = _make_firmware(root, 12, 12)
+    _make_rapl(root, _MMIO, 30, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    plugin, _backend = make_plugin({"pl1": 12, "pl2": 12, "pl3": 12}, on_ac=True)
+    plugin._tdp_backend, plugin._device = _select(root), _claw_profile()
+    plugin._tdp_profiles._choose_power("global", watts=True)
+    plugin._tdp_profiles._data["global"]["pl1"] = 12
+    plugin._tdp_profiles._power_tracked, plugin._tdp_profiles._power_found = False, None
+
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_watts(18, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+
+    assert [int(open(os.path.join(firmware, name, "current_value")).read()) for name in ATTRIBUTES[:2]] == [30, 37]
+
+
 @pytest.mark.parametrize("own", [True, False])
 def test_a_choice_in_steam_is_kept_until_it_says_who_powers_the_game(deck, own):
     plugin, chip = deck

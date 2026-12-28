@@ -103,12 +103,14 @@ class FirmwareAttrBackend(TDPBackend):
         low_battery_pins_rails=False,
         firmware_fallback_rails=None,
         write_max_ac=None,
+        keeps_watts_across_boots=False,
     ):
         self.name = f"firmware-attr:{driver_prefix}"
         self._driver_prefix = driver_prefix
         self._fallback = fallback
         self.manual_write_max_ac = max(fallback.max_ac_w, write_max_ac or 0)
         self._giving_back: dict[str, int] = {}
+        self._keeps_watts_across_boots = bool(keeps_watts_across_boots)
         self._root = root
         self._profile_name = profile_name  # Lenovo: set this platform-profile to "custom" first
         self._is_generic = is_generic
@@ -1016,6 +1018,13 @@ class FirmwareAttrBackend(TDPBackend):
             if read_str(os.path.join(d, "name")) == self._profile_name:
                 return d
         return None
+
+    def factory_power(self):
+        if not self._keeps_watts_across_boots:
+            return None
+        rails = self.observe().surfaces.get(self.name, {})
+        tops = [rails[rail].max_w for rail in ("pl1", "pl2", "pl3") if rail in rails]
+        return tuple((tops + tops[-1:] * 2)[:3]) if tops and all(tops) else None
 
     def read_profile(self):
         """Active firmware profile (e.g. 'performance', 'custom'), or None. Read live —

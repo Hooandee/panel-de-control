@@ -113,6 +113,10 @@ class TDPBackend(ABC):
         """Whether the current reading is the machine's own power and not a driver placeholder."""
         return True
 
+    def factory_power(self) -> tuple[int, int, int] | None:
+        """What to give back when Panel's own watts outlive a reboot and hide the machine's."""
+        return None
+
 
 class NullBackend(TDPBackend):
     supported = False
