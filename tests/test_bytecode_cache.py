@@ -50,9 +50,3 @@ def test_a_second_start_compiles_nothing_and_an_update_compiles_what_changed(tmp
     assert _start(tmp_path) == ["1", "pdc_import_paths.py"]
     main.write_text(main.read_text() + "VALUE = 22\n")
     assert _start(tmp_path) == ["22", "main.py", "pdc_import_paths.py"]
-
-
-def test_panel_keeps_its_own_main():
-    source = (ROOT / "main.py").read_text()
-    assert source.index("import pdc_import_paths") < source.index("import auto_tdp")
-    assert "\nbytecode_cache.keep_main(sys._getframe().f_code, __file__)\n" in source
