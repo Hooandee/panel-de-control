@@ -20,7 +20,7 @@ def _sample(t, rss, cpu, game="ns:sekiro"):
 
 
 def _fires(rows, detector=None, **kwargs):
-    detector = detector or RunawayDetector(lambda: False)
+    detector = detector or RunawayDetector(lambda: False, lambda: (12, "77"))
     return [row[0] for row in rows if detector.observe(_sample(*row, **kwargs))]
 
 
@@ -35,6 +35,28 @@ def test_the_interface_without_a_game_or_with_steady_memory_is_left_alone():
     assert _fires(APEX_STELLAR_BLADE, game=None) == []
     assert _fires([(t, 1600, 350) for t in range(0, 200, 10)]) == []
     assert _fires([(t, 1600 + t * 10, 90) for t in range(0, 200, 10)]) == []
+
+
+@pytest.mark.parametrize("rows", [
+    [(0, 500, 205), (10, 500, 205), (20, 1100, 205), (30, 1100, 205), (40, 1110, 205), (50, 1120, 205), (60, 1130, 205)],
+    [(0, 500, 205), (10, 1100, 205), (20, 1100, 205), (30, 1100, 205)],
+])
+def test_one_jump_in_memory_is_not_a_runaway(rows):
+    assert _fires(rows) == []
+
+
+def test_a_jump_inside_a_steady_climb_does_not_hide_it():
+    # The report's own samples: most of the growth came in a single step.
+    rows = [(0, 1492, 4.5), (10, 1828, 228.1), (20, 2380, 322.9), (30, 2468, 319.9)]
+    assert _fires(rows, RunawayDetector(lambda: True)) == [30]
+
+
+def test_another_game_or_another_interface_process_starts_over():
+    rows = APEX_PAPER_MARIO[2:]
+    detector = RunawayDetector(lambda: False)
+    assert _fires(rows[:2], detector, game="1") == _fires(rows[2:], detector, game="2") == []
+    process = iter([(12, "77"), (12, "77"), (12, "99")])
+    assert _fires(rows, RunawayDetector(lambda: False, lambda: next(process))) == []
 
 
 def test_a_suspend_between_samples_does_not_count_as_growth():
@@ -58,34 +80,68 @@ def _process(root, pid, name, args, born="77"):
     return entry
 
 
-def test_only_the_interface_process_is_signalled(tmp_path):
-    _process(tmp_path, 10, "steam", [b"steam"])
-    _process(tmp_path, 11, "steamwebhelper", [b"steamwebhelper", b"--type=zygote"])
-    main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper", b"-lang=es_ES"])
+def _signals(monkeypatch, on_signal=lambda pid, sig: None):
+    """Records what is sent by number, as on a system without pidfd."""
     sent = []
 
     def kill(pid, sig):
         sent.append((pid, sig))
-        (main / "stat").unlink()
+        on_signal(pid, sig)
 
-    assert restart_interface(str(tmp_path), kill=kill, sleep=lambda _s: None) == "ended"
+    monkeypatch.setattr(steam_ui_runaway, "_pidfd", lambda _pid: None)
+    monkeypatch.setattr(steam_ui_runaway.os, "kill", kill)
+    return sent
+
+
+def _reuse(main):
+    text = (main / "stat").read_text()
+    (main / "stat").write_text(text.replace(" 77 0", " 99 0"))
+
+
+def test_only_the_interface_process_is_signalled(tmp_path, monkeypatch):
+    _process(tmp_path, 10, "steam", [b"steam"])
+    _process(tmp_path, 11, "steamwebhelper", [b"steamwebhelper", b"--type=zygote"])
+    main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper", b"-lang=es_ES"])
+    sent = _signals(monkeypatch, lambda *_: (main / "stat").unlink())
+    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "ended"
     assert sent == [(12, signal.SIGTERM)]
 
 
-def test_an_interface_that_ignores_the_request_is_killed_and_a_reused_pid_is_not(tmp_path):
-    main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper"])
-    sent = []
-    assert restart_interface(str(tmp_path), kill=lambda *a: sent.append(a), sleep=lambda _s: None) == "killed"
+def test_an_interface_that_ignores_the_request_is_killed(tmp_path, monkeypatch):
+    _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper"])
+    sent = _signals(monkeypatch)
+    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "killed"
     assert sent == [(12, signal.SIGTERM), (12, signal.SIGKILL)]
 
-    def reuse(pid, sig):
-        sent.append((pid, sig))
-        text = (main / "stat").read_text()
-        (main / "stat").write_text(text.replace(" 77 0", " 99 0"))
+
+@pytest.mark.parametrize("wait", [1, 10])
+def test_a_process_that_takes_over_the_number_is_never_signalled(tmp_path, monkeypatch, wait):
+    main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper"])
+    sent, waits = _signals(monkeypatch), []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == wait:
+            _reuse(main)
+
+    assert restart_interface(str(tmp_path), sleep=sleep) == "ended"
+    assert sent == [(12, signal.SIGTERM)]
+
+
+def test_signals_go_through_a_pidfd_opened_on_the_same_process(tmp_path, monkeypatch):
+    main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper"])
+    by_number, sent, closed = _signals(monkeypatch), [], []
+    monkeypatch.setattr(steam_ui_runaway, "_pidfd", lambda pid: 1000 + pid)
+    monkeypatch.setattr(steam_ui_runaway.signal, "pidfd_send_signal", lambda *args: sent.append(args), raising=False)
+    monkeypatch.setattr(steam_ui_runaway.os, "close", closed.append)
+    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "killed"
+    assert sent == [(1012, signal.SIGTERM), (1012, signal.SIGKILL)]
+    assert closed == [1012] and by_number == []
 
     sent.clear()
-    assert restart_interface(str(tmp_path), kill=reuse, sleep=lambda _s: None) == "ended"
-    assert sent == [(12, signal.SIGTERM)]
+    monkeypatch.setattr(steam_ui_runaway, "_pidfd", lambda pid: _reuse(main) or 1000 + pid)
+    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "ended"
+    assert sent == []
 
 
 HEAVY_VIDEO = [(t, 1200 + t * 4.5, 230) for t in range(0, 300, 10)]

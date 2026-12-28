@@ -18,8 +18,9 @@ from pdc_platform.user_session import find_session, session_command
 from user_session import x11_displays
 
 MIN_CPU_PCT = 200.0
-# (seconds without a pause, MB grown): a slow climb needs longer to tell it from a heavy page.
-LIMITS = ((20.0, 600), (50.0, 400))
+# (seconds without a pause, MB grown, MB/s it keeps up without its largest step): a slow climb needs longer to tell
+# it from a heavy page, and one jump in memory is a page loading.
+LIMITS = ((20.0, 600, 8.0), (50.0, 400, 4.0))
 # With the game still on screen, or no way to tell, a heavy page in Steam's browser can climb slowly too: only the reported pace counts.
 WINDOWED_MB_PER_S = 30.0
 # Two samples further apart than this do not prove what happened in between (a suspend, a stalled disk).
@@ -48,9 +49,17 @@ def game_has_window() -> bool | None:
     return None
 
 
+def _keeps_climbing(run: list[tuple[float, int, float]], pace: float) -> bool:
+    steps = [(after[1] - before[1], after[0] - before[0]) for before, after in zip(run, run[1:])]
+    steps.remove(max(steps))
+    return sum(grown for grown, _ in steps) >= pace * sum(span for _, span in steps) > 0
+
+
 class RunawayDetector:
-    def __init__(self, game_has_window=lambda: None) -> None:
+    def __init__(self, game_has_window=lambda: None, main_process=lambda: _main_process("/")) -> None:
         self._game_has_window = game_has_window
+        self._main_process = main_process
+        self._subject: tuple | None = None
         self._run: list[tuple[float, int, float]] = []
         self._last_restart: float | None = None
         self._restarts = 0
@@ -63,6 +72,9 @@ class RunawayDetector:
         if now is None or rss is None or cpu is None or not game or cpu < MIN_CPU_PCT:
             self._run = []
             return None
+        subject = game, self._main_process()
+        if subject != self._subject:
+            self._subject, self._run = subject, []
         if self._run and (rss < self._run[-1][1] or not 0 < now - self._run[-1][0] <= MAX_GAP_S):
             self._run = []
         # Only the latest stretch counts: a video drips a little memory for as long as it plays.
@@ -70,7 +82,8 @@ class RunawayDetector:
             self._run.pop(0)
         self._run.append((now, rss, cpu))
         first = self._run[0]
-        if not any(now - first[0] >= span and rss - first[1] >= growth for span, growth in LIMITS):
+        if not any(now - first[0] >= span and rss - first[1] >= growth and _keeps_climbing(self._run, pace)
+                   for span, growth, pace in LIMITS):
             return None
         window = self._game_has_window()
         grown, span = rss - first[1], now - first[0]
@@ -109,7 +122,17 @@ def _born(entry: str) -> str:
     return text[text.rindex(")") + 2:].split()[19]
 
 
-def restart_interface(root: str = "/", *, kill=os.kill, sleep=time.sleep) -> str:
+def _pidfd(pid: int) -> int | None:
+    """A reference that never reaches a later process with the same number. None where Python or the kernel lack it."""
+    try:
+        return os.pidfd_open(pid)
+    except ProcessLookupError:
+        raise
+    except (AttributeError, OSError):
+        return None
+
+
+def restart_interface(root: str = "/", *, sleep=time.sleep) -> str:
     found = _main_process(root)
     if found is None:
         return "not_found"
@@ -122,15 +145,29 @@ def restart_interface(root: str = "/", *, kill=os.kill, sleep=time.sleep) -> str
         except (OSError, ValueError, IndexError):
             return False
 
+    def send(sig: int) -> None:
+        # Also right after opening the pidfd: the number could have changed hands since it was read.
+        if not alive():
+            raise ProcessLookupError
+        if pidfd is None:
+            os.kill(pid, sig)
+        else:
+            signal.pidfd_send_signal(pidfd, sig)
+
+    pidfd = None
     try:
-        kill(pid, signal.SIGTERM)
+        pidfd = _pidfd(pid)
+        send(signal.SIGTERM)
         for _ in range(int(TERM_GRACE_S * 2)):
             if not alive():
                 return "ended"
             sleep(0.5)
-        kill(pid, signal.SIGKILL)
+        send(signal.SIGKILL)
         return "killed"
     except ProcessLookupError:
         return "ended"
     except OSError as error:
         return f"failed:{type(error).__name__}"
+    finally:
+        if pidfd is not None:
+            os.close(pidfd)
