@@ -16,7 +16,7 @@ import main
 
 def _plugin():
     p = main.Plugin.__new__(main.Plugin)
-    p._tdp_profiles = types.SimpleNamespace(power_borrowed=False)
+    p._tdp_profiles = types.SimpleNamespace(power_borrowed=False, found_note=lambda _: None)
     p._settings = {"disabled_modules": [], "tdp_control_enabled": True, "telemetry_enabled": True}
     p._init = lambda: None
     p._save = lambda: None

@@ -2,9 +2,8 @@ import contextlib
 import json
 import os
 import threading
-import zlib
 
-from json_store import atomic_json_save
+from json_store import atomic_json_save, record_check
 from scoped_store import ScopedProfileStore
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
@@ -22,7 +21,6 @@ _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
 AUTO_RANGE_UNSET = object()
-_READ_ATTEMPTS = 3
 
 
 def _derive(pl1):
@@ -60,17 +58,13 @@ def _read_stored(path):
     """The file's contents, and whether the global power starts over as if nothing had been chosen:
     the model's default is not what the user chose."""
     raw = None
-    for _ in range(_READ_ATTEMPTS):
-        try:
-            with open(path) as f:
-                raw = json.load(f)
-            break
-        except FileNotFoundError:
-            return {}, True
-        except ValueError:
-            break
-        except OSError:
-            continue
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return {}, True
+    except ValueError:
+        pass
     if isinstance(raw, dict) and (raw.get("seed_pending") is True or _holds_watts(raw.get("global"))):
         return raw, False
     kept = {**raw, "global": None, "seed_pending": True} if isinstance(raw, dict) else {}
@@ -79,11 +73,6 @@ def _read_stored(path):
         if kept:
             atomic_json_save(path, kept)
     return kept, True
-
-
-def _power_check(*power):
-    """What goes back to the chip is written unclamped, so a record that is not whole is never used."""
-    return zlib.crc32(json.dumps(power, sort_keys=True).encode())
 
 
 def _gpu_level(value):
@@ -113,6 +102,7 @@ class ProfileStore(ScopedProfileStore):
     a stale install stops over-drawing on the next apply."""
 
     def __init__(self, path, default_watts, *, legacy_auto_key=None, machine=""):
+        self._path = path
         self._machine = machine
         self._saving_together = False
         self._legacy_auto_key = legacy_auto_key
@@ -120,19 +110,26 @@ class ProfileStore(ScopedProfileStore):
         self._sanitize_pending = False
         # The guard records the machine's power from a worker while RPCs edit profiles.
         self._lock = threading.RLock()
-        self._stored, fresh_install = _read_stored(path)
-        super().__init__(path)
+        self._open()
+
+    def _open(self):
+        try:
+            self._stored, fresh_install = _read_stored(self._path)
+            self._unread = False
+        except OSError:
+            self._stored, fresh_install, self._unread = {}, True, True
+        super().__init__(self._path)
         stored = self._stored
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
         power = [stored.get(key) for key in ("power_found", "power_read", "power_returning")]
-        whole = stored.get("power_check") == _power_check(*power)
+        whole = stored.get("power_check") == record_check(power)
         found, read, returning = power if whole else (None, None, None)
         self._power_read = read if self._seed_pending else None
         self._power_known = self._seed_pending and whole and stored.get("power_known") is True
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or whole
         self._power_found = found
-        if found and found["machine"] != machine:
+        if found and found["machine"] != self._machine:
             self._power_found, self._power_tracked = None, False
         self._power_returning = returning
         self._unsaved = False
@@ -141,6 +138,13 @@ class ProfileStore(ScopedProfileStore):
 
     def _read(self):
         return self._stored
+
+    def readable(self):
+        """What the user chose and what Panel owes are in a file the disk may take a while to read."""
+        with self._lock:
+            if self._unread:
+                self._open()
+            return not self._unread
 
     @property
     def seed_pending(self):
@@ -151,6 +155,11 @@ class ProfileStore(ScopedProfileStore):
     def power_borrowed(self):
         """Panel changed the machine's power and owes it back."""
         return self._power_found is not None
+
+    @property
+    def power_settled(self):
+        """Known to have gone back, whatever other copies say."""
+        return self._power_tracked and self._power_found is None
 
     @property
     def power_known(self):
@@ -209,14 +218,18 @@ class ProfileStore(ScopedProfileStore):
     def found_note(self, key):
         return (self._power_found or {}).get(key)
 
-    def holds_power(self):
-        """The power to give back is noted and none of it has gone back yet."""
-        return self._power_found is not None and not self.found_note("unwritten") and self.found_note("done") is None
+    def holds_power(self, source):
+        """The power to give back on this source is in the file and none of it has gone back yet."""
+        return (
+            self._power_found is not None and not self._unsaved and self.found_note("source") in (None, source)
+            and not self.found_note("unwritten") and self.found_note("done") is None
+        )
 
     def note_found_power(self, needed=False, **notes):
         """Facts about the hand-back that have to outlive a restart, dropped with it."""
         with self._lock:
-            if self._power_found is not None and any(self.found_note(key) != value for key, value in notes.items()):
+            changed = any(self.found_note(key) != value for key, value in notes.items())
+            if self._power_found is not None and (changed or (needed and self._unsaved)):
                 self._keep_found({**self._power_found, **notes}, needed)
 
     def needs_power_reading(self, boot):
@@ -278,6 +291,8 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             if self._saving_together:
                 return
+            if self._unread:
+                raise OSError("profiles not read yet")
             found = power.get("found", self._power_found)
             flags = {}
             if self._seed_pending:
@@ -286,7 +301,7 @@ class ProfileStore(ScopedProfileStore):
             if self._power_tracked or power:
                 flags.update(
                     power_found=found, power_read=read, power_returning=self._power_returning,
-                    power_check=_power_check(found, read, self._power_returning),
+                    power_check=record_check([found, read, self._power_returning]),
                 )
             if self._seed_pending and self._power_known:
                 flags["power_known"] = True
@@ -341,6 +356,8 @@ class ProfileStore(ScopedProfileStore):
             "off2": off2, "off3": off3,
         }
         with self._lock:
+            if not self.readable():
+                return False
             profile = self._data["global"]
             if not self._seed_pending or (self.power_borrowed and self.found_note("done") is None):
                 return False

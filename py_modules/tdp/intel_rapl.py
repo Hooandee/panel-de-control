@@ -607,7 +607,8 @@ class IntelRaplBackend(TDPBackend):
         payload = self._baseline_lock.load_payload()
         if payload is None:
             return True
-        if not self.restore_limit_uw(payload.get("pl1_uw")):
+        # Panel remembers that power too, and gives it back when this copy is damaged.
+        if "pl1_uw" in payload and not self.restore_limit_uw(payload["pl1_uw"]):
             return False
         return self._baseline_lock.clear()
 

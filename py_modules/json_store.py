@@ -1,6 +1,12 @@
 import json
 import os
 import tempfile
+import zlib
+
+
+def record_check(record):
+    """What goes back to the hardware is written as it was found, so a copy that is not whole is never used."""
+    return zlib.crc32(json.dumps(record, sort_keys=True).encode())
 
 
 def atomic_json_save(path, data):

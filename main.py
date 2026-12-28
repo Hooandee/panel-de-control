@@ -738,6 +738,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _tdp_own_since = {}
     _hhd_retaken = False
     _steam_releasing = False
+    _steam_release_max = None
     _power_unread = False
     _given_back_source = None
     _gpu_window_written = None
@@ -4616,6 +4617,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         marker = self._settings.get("steamdeck_ppt_previous")
         if marker is None:
             return True
+        store = self._tdp_profiles
+        if not store.readable():
+            return False
+        if store.power_settled:
+            self._drop_steamdeck_ppt()
+            return True
+        if store.found_power():
+            marker = dict(zip(("slow", "fast"), store.found_power()[1:]))
         # In a game Steam manages, the rails are already Steam's.
         if not self._steam_owns_game_power() and not self._write_steamdeck_ppt_back(marker):
             return False
@@ -4647,6 +4656,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return state["status"] in {"unavailable", "unsupported"}
 
     def _restore_steamdeck_startup_ppt(self) -> bool:
+        if self._chosen_since_refusal():
+            self._power_given_back()
         return self._restore_steamdeck_ppt(
             preserve_ownership=self._steamdeck_ppt_probe_pending()
         )
@@ -4749,10 +4760,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _note_given_back(self, power) -> None:
         self._tdp_given_back, self._given_back_source = power, self._kept_source()
 
+    def _note_giving_back(self) -> None:
+        """Before it is written: stopped halfway, or with a disk that notes no more, what the chip shows afterwards
+        tells whether it is still Panel's."""
+        store = self._tdp_profiles
+        if store.power_borrowed and not store.found_note("unwritten") and store.found_note("done") is None:
+            store.note_found_power(
+                left=self._left_with_refused(), refused_at=self._power_in_use(), refused_source=self._kept_source(),
+            )
+
     def _note_power_back_refused(self) -> None:
-        self._tdp_profiles.note_found_power(
-            left=self._left_with_refused(), refused_at=self._power_in_use(), refused_source=self._kept_source(),
-        )
+        self._note_giving_back()
         self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
 
     def _left_with_refused(self) -> dict | None:
@@ -4829,7 +4847,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store = self._tdp_profiles
         if self._keeps_power_per_source() and store.power_borrowed:
             left = store.found_note("left") or {}
-            store.note_found_power(left={**dict.fromkeys(left), source: None}, source=source)
+            store.note_found_power(left={**dict.fromkeys(left), source: None}, source=source, refused_at=None, refused_source=None)
             self._power_left = source, None
             self._note_own_power(overwritten=True)  # before anyone else writes there
 
@@ -4955,11 +4973,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if rails is None:
             return
         if source in done:
-            if left[source] is None:
-                store.note_found_power(left={**left, source: reading})
-            elif reading != left[source] and self._machine_power_trusted():
-                # Someone has chosen another power since: that is the one to leave everywhere.
-                store.note_found_power(rails=list(rails), firmware_profile=reading[0], own=None, left={**left, source: reading})
             return
         if source in (store.found_note("unseen") or ()) and not self._steam_lifted_power(None):
             self._power_given_back()
@@ -5002,17 +5015,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # Refused before, and someone has chosen another power since.
             self._tdp_backend.disown()
             self._drop_steamdeck_ppt()
+        elif not preserve_ownership and store.found_note("refused_at") is None:
+            self._note_giving_back()
         hardware_released = self._release_tdp_hardware(preserve_ownership)
         if hardware_released is not True:
-            if (
-                hardware_released is False
-                and store.power_borrowed
-                and store.found_note("refused_at") is None
-                # These still have to move the power by themselves.
-                and not self._low_battery_sidecar_active()
-                and not getattr(self._tdp_backend, "safety_locked", False)
-            ):
-                self._note_power_back_refused()
+            if hardware_released is False:
+                if self._low_battery_sidecar_active() or getattr(self._tdp_backend, "safety_locked", False):
+                    # These still have to move the power by themselves.
+                    store.note_found_power(refused_at=None, refused_source=None)
+                else:
+                    self._note_power_back_refused()
             return hardware_released
         if preserve_ownership:
             return self._restore_hhd_tdp(preserve_ownership=True)
@@ -5380,6 +5392,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return (
             not self._steam_download_mode_active()
             and self._game_power_write_allowed()
+            and self._tdp_profiles.readable()
             and (getattr(self, "_os_id", None) != "anatase"
                  or self._tdp_external_owner is False)
             and (self._capped_ryzenadj_max() is None or self._capped_tdp_owner_confirmed)
@@ -8976,10 +8989,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return True
         percent = battery.get("percent")
         latched = self._settings.get("low_battery_hold_latched_boot")
-        return (
-            isinstance(percent, (int, float))
-            and percent > LOW_BATTERY_PERCENT
-            and not (latched and latched == _current_boot_id())
+        return not (
+            (isinstance(percent, (int, float)) and percent <= LOW_BATTERY_PERCENT)
+            or (latched and latched == _current_boot_id())
         )
 
     def _borrow_machine_power(self) -> bool:
@@ -9133,6 +9145,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # that was a mode Panel chose.
         known = store.power_known or store.found_note("panel_profile")
         found = self._power_owed() if known else None, store.found_firmware_profile()
+        self._note_giving_back()
         if (
             self._release_tdp_hardware() is True
             and self._write_power_back(*found)
@@ -9327,6 +9340,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         auto_watts=None,
     ):
         backend = self._tdp_backend
+        self._tdp_profiles.readable()  # or the command would carry the model's default
         ac = read_on_ac() if on_ac is None else bool(on_ac)
         overclock = self._steamdeck_overclock_state()
         limits = self._limits(overclock)
@@ -10526,6 +10540,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         now = time.monotonic() if now is None else float(now)
         if time.monotonic() >= self._steam_release_until:
             self._tdp_profiles.note_returning(None)
+        elif self._tdp_profiles.returning and self._tdp_profiles.returning[2] == self._kept_source():
+            self._give_power_back_over_steam(self._steam_release_max)
         self._tdp_overshoot_clock = now
         self._mark_fan_power_limits_reset()
         profile_reassert_due = (
@@ -17083,7 +17099,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         `steams_profile`: the game's own profile, when it came from Steam."""
         appid = self._current_appid
         # SteamOS writes what its slider shows: before Panel notes the machine's power, that would replace it.
-        active = self._shares_tdp_with_steam() and self._tdp_write_authorized() and self._tdp_profiles.holds_power()
+        active = self._shares_tdp_with_steam() and self._tdp_write_authorized() and self._tdp_profiles.holds_power(self._kept_source())
         if self._game_power_write_allowed():
             release = not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
         else:
@@ -17264,7 +17280,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def prepare_steam_tdp_release(self, steam_max=None, steam_watts=None) -> bool:
         """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
         self._init()
-        self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
+        self._steam_release_until, self._steam_release_max = time.monotonic() + _STEAM_RELEASE_S, steam_max
         if not self._steam_releasing:
             await self._offload_call(lambda: self._note_steam_release(steam_max, steam_watts))
         self._steam_releasing = True

@@ -1,6 +1,8 @@
 import json
 import os
 
+from json_store import record_check
+
 
 class RuntimeSafetyLock:
     def __init__(self, path: str | None = None) -> None:
@@ -46,11 +48,14 @@ class RuntimeSafetyLock:
             return {"state": detail, "detail": detail}
         if not isinstance(payload, dict) or not isinstance(payload.get("state"), str):
             return {"state": detail, "detail": detail}
+        check = payload.pop("check", None)
+        if check not in (None, record_check(payload)):
+            return {"state": "damaged", "detail": "damaged"}
         return payload
 
     def persist_payload(self, payload: dict) -> bool:
         try:
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+            encoded = json.dumps({**payload, "check": record_check(payload)}, sort_keys=True, separators=(",", ":"))
         except (TypeError, ValueError):
             return False
         return self.persist(encoded)

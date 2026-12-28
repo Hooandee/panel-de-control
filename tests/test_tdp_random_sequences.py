@@ -194,7 +194,7 @@ class Story:
 
     def shown_in_steam(self):
         """Panel moves Steam's slider for watts someone chose, once it knows what to give back."""
-        return self.power_chosen() is not None and self.plugin._tdp_profiles.holds_power()
+        return self.power_chosen() is not None and self.plugin._tdp_profiles.holds_power(self.plugin._kept_source())
 
     def control_off(self):
         """Steam's limit goes back to off after it: SteamOS answers with its maximum, sooner or later."""
@@ -242,9 +242,6 @@ class Story:
         self.machine.rails.update(dict.fromkeys(RAILS, watts))
         # Unread, Panel cannot know about it and may still leave what it saw before.
         self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if self.machine.blind else set())
-        # Panel may still owe the other source its power, and then leaves the latest one there.
-        if tuple(self.machine.other[rail] for rail in RAILS) not in self.own[not self.machine.on_ac]:
-            self.own[not self.machine.on_ac] |= {(watts,) * 3}
         if not self.machine.power_per_source:
             self.own[not self.machine.on_ac] = {(watts,) * 3}
 

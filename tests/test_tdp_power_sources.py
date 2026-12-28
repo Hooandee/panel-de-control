@@ -360,7 +360,7 @@ def test_a_source_panel_never_got_to_write_keeps_its_power(ally, monkeypatch):
     assert ally.rails() == TOPS[True]
 
 
-def test_a_power_chosen_in_between_is_the_one_that_goes_back(ally):
+def test_a_power_chosen_in_between_stays_on_its_own_source(ally):
     ally.play(10)
     ally.charger(False)
     ally.play(None)
@@ -368,6 +368,8 @@ def test_a_power_chosen_in_between_is_the_one_that_goes_back(ally):
     ally.tick()
     assert ally.rails() == (12, 12, 12) and ally.plugin._tdp_profiles.effective(None)["pl1"] == 12
     ally.charger(True)
+    assert ally.rails() == TOPS[True]
+    ally.charger(False)
     assert ally.rails() == (12, 12, 12)
 
 

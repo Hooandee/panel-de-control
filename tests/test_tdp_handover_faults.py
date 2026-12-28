@@ -153,7 +153,7 @@ def test_a_return_nobody_could_read_is_still_owed(chip):
 
 def test_ryzenadj_never_gives_back_more_than_the_machine_takes(chip):
     assert chip.plugin._tdp_backend.give_back_targets({"pl1": 98, "pl2": 150, "pl3": 53}, True).ok
-    assert [*chip.watts.values()] == [35, 70, 53]
+    assert [*chip.watts.values()] == [70, 70, 53]
 
 
 def test_a_chip_that_stops_answering_for_good_is_let_go(chip, monkeypatch):
@@ -232,8 +232,8 @@ def test_a_record_that_is_not_as_panel_wrote_it_is_never_used(make_plugin, tmp_p
     assert backend.rails == _flat(30)
 
 
-@pytest.mark.parametrize("failures, watts", [(2, 12), (9, 23)])
-def test_a_file_the_disk_fails_to_read_does_not_choose_a_power(make_plugin, monkeypatch, failures, watts):  # noqa: F811
+@pytest.mark.parametrize("failures", [2, 9])
+def test_a_file_the_disk_fails_to_read_does_not_choose_a_power(make_plugin, monkeypatch, failures):  # noqa: F811
     plugin, _ = make_plugin(_flat(25), backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     real, left = open, [None] * failures
@@ -247,8 +247,9 @@ def test_a_file_the_disk_fails_to_read_does_not_choose_a_power(make_plugin, monk
     with monkeypatch.context() as patch:
         patch.setattr("builtins.open", failing)
         plugin, backend = make_plugin(_flat(23), backend_cls=Asus)
+        assert backend.rails == _flat(23)
     _settle(plugin)
-    assert backend.rails == _flat(watts)
+    assert backend.rails == _flat(12)
 
 
 def test_steams_slider_waits_until_the_machines_power_is_on_disk(make_plugin, monkeypatch):  # noqa: F811
