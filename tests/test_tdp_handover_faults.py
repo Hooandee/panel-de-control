@@ -2,15 +2,20 @@
 import asyncio
 import contextlib
 import dataclasses
+import io
 import json
 import types
 
 import pytest
 
 import tdp_profiles
+from tdp.firmware_attr import FirmwareAttrBackend
+from tdp.intel_rapl import IntelRaplBackend
 from tdp.ryzenadj import RyzenadjBackend
-from tdp.types import TdpLimits
+from tdp.types import TdpLimits, TdpResult
 from test_steam_tdp_sync import GoS
+from test_tdp_firmware_attr import FALLBACK, _mk_full, _mk_profile
+from test_tdp_intel_rapl import _FALLBACK, _LEGACY, _MMIO, _mk_rapl, _read_uw
 from test_tdp_leaves_machine_alone import Asus, _flat, _settle
 from test_tdp_seed import make_plugin  # noqa: F401
 
@@ -66,18 +71,19 @@ def test_an_edit_in_steam_does_not_undo_a_later_choice_in_panel(make_plugin, mon
     assert plugin._tdp_profiles.effective(None)["pl1"] == 14
 
 
-@pytest.mark.parametrize("found", [
-    {"rails": [125, 253, 4096]},
-    {"rails": [18, 22, 28], "machine": "ANOTHER/MACHINE/BOARD"},
-    {"rails": [18, 22, 28], "source": ["charger"]},
-])
-def test_a_record_that_is_not_of_this_machine_is_never_written(make_plugin, tmp_path, found):  # noqa: F811
-    _saved(tmp_path, **{"global": {"pl1": 12}, "power_found": found})
+@pytest.mark.parametrize("machine", ["ANOTHER/MACHINE/BOARD", None])
+def test_only_a_record_of_this_machine_is_given_back(make_plugin, tmp_path, machine):  # noqa: F811
+    plugin, _ = make_plugin(FOUND, backend_cls=Asus)
+    store = tdp_profiles.ProfileStore(
+        str(tmp_path / "tdp_profiles.json"), 15, machine=plugin._tdp_profiles._machine if machine is None else machine,
+    )
+    store.mirror_machine_power(18, 22, 28)
+    store.set_pl1("global", 12)
+    store.note_found_power(unwritten=None)
     plugin, backend = make_plugin(_flat(30), backend_cls=Asus)
     _settle(plugin)
     asyncio.run(plugin.set_tdp_control_enabled(False))
-    assert backend.rails == _flat(30)
-    assert (18, 22, 28) not in backend.writes
+    assert ((18, 22, 28) in backend.writes) == (machine is None)
 
 
 def test_a_game_without_valid_watts_takes_the_global_ones(make_plugin, tmp_path):  # noqa: F811
@@ -145,6 +151,22 @@ def test_a_return_nobody_could_read_is_still_owed(chip):
     assert chip.plugin._tdp_profiles.power_borrowed
 
 
+def test_a_chip_that_stops_answering_for_good_is_let_go(chip, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    asyncio.run(chip.plugin.set_tdp_watts(10, "global"))
+    chip.trouble = "empty"
+    asyncio.run(chip.plugin.set_tdp_control_enabled(False))
+    for _ in range(4):
+        now += 40
+        chip.plugin._tdp_guard_tick(now)
+    chip.watts.update(stapm=13, slow=13, fast=13)
+    for _ in range(4):
+        now += 40
+        chip.plugin._tdp_guard_tick(now)
+    assert set(chip.watts.values()) == {13}
+
+
 def _losing(backend, monkeypatch, lost):
     """Its readings come without `lost`: one limit, all of them, or not even the list."""
     observe = backend.observe
@@ -189,28 +211,182 @@ def test_nothing_is_written_while_what_to_give_back_cannot_be_saved(make_plugin,
         assert backend.rails == FOUND and not asyncio.run(plugin.get_steam_tdp_sync())["active"]
 
 
-def test_a_power_this_machine_cannot_hold_is_not_given_back(make_plugin, tmp_path):  # noqa: F811
-    plugin, _ = make_plugin(_flat(30), backend_cls=Asus)
+@pytest.mark.parametrize("control", [True, False])
+@pytest.mark.parametrize("damage", [{"rails": [31, 22, 28]}, {"rails": [18]}, {"unseen": True}, {"left": {"charger": 7}}])
+def test_a_record_that_is_not_as_panel_wrote_it_is_never_used(make_plugin, tmp_path, control, damage):  # noqa: F811
+    plugin, _ = make_plugin(FOUND, backend_cls=Asus)
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     path = tmp_path / "tdp_profiles.json"
     saved = json.loads(path.read_text())
-    saved["power_found"]["rails"] = [125, 253, 4096]
+    saved["power_found"].update(damage)
     path.write_text(json.dumps(saved))
     plugin, backend = make_plugin(_flat(30), backend_cls=Asus)
-    _settle(plugin)
+    if control:
+        _settle(plugin)
     asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.rails == _flat(30)
 
 
-def test_what_an_older_panel_noted_is_given_back(make_plugin, tmp_path):  # noqa: F811
-    _saved(tmp_path, **{"global": {"pl1": 10}, "power_found": {"rails": [*FOUND.values()]}})
-    plugin, backend = make_plugin(_flat(10), backend_cls=Asus)
+@pytest.mark.parametrize("failures, watts", [(2, 12), (9, 23)])
+def test_a_file_the_disk_fails_to_read_does_not_choose_a_power(make_plugin, monkeypatch, failures, watts):  # noqa: F811
+    plugin, _ = make_plugin(_flat(25), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    real, left = open, [None] * failures
+
+    def failing(file, *args, **kwargs):
+        if str(file).endswith("tdp_profiles.json") and left:
+            left.pop()
+            raise OSError("read error")
+        return real(file, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("builtins.open", failing)
+        plugin, backend = make_plugin(_flat(23), backend_cls=Asus)
     _settle(plugin)
+    assert backend.rails == _flat(watts)
+
+
+def test_steams_slider_waits_until_the_machines_power_is_on_disk(make_plugin, monkeypatch):  # noqa: F811
+    plugin, _ = make_plugin(_flat(17), backend_cls=GoS)
+    save, during = tdp_profiles.atomic_json_save, []
+
+    def saving(path, data):
+        if data.get("power_found") and not data["power_found"].get("unwritten") and not during:
+            during.append(plugin._steam_tdp_sync_state()["active"])
+        save(path, data)
+
+    monkeypatch.setattr(tdp_profiles, "atomic_json_save", saving)
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    assert during == [False] and plugin._steam_tdp_sync_state()["active"]
+
+
+def test_a_return_the_disk_could_not_note_is_not_repeated(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, backend = make_plugin(FOUND, backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    save = tdp_profiles.atomic_json_save
+
+    def full(path, data):
+        if data.get("power_found") is None:
+            raise OSError("disk full")
+        save(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tdp_profiles, "atomic_json_save", full)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == FOUND
+    for restart in (False, True):
+        backend.rails.update(_flat(13))
+        if restart:
+            plugin, backend = make_plugin(_flat(13), backend_cls=Asus)
+        for _ in range(3):
+            now += 40
+            plugin._tdp_guard_tick(now)
+        assert backend.rails == _flat(13)
+
+
+@pytest.mark.parametrize("answered", [True, False])
+def test_a_restart_while_steam_lifts_its_limit_does_not_leave_its_maximum(make_plugin, monkeypatch, answered):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, backend = make_plugin(FOUND, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.prepare_steam_tdp_release(40, 12))
+    plugin, backend = make_plugin(_flat(40) if answered else FOUND, backend_cls=GoS)
+    for wait in range(20):
+        now += 2
+        plugin._tdp_guard_tick(now)
+        if wait == 0:
+            backend.rails.update(_flat(40))
     assert backend.rails == FOUND
 
 
+@pytest.mark.parametrize("rebooted", [True, False])
+def test_a_maximum_found_long_after_steam_lifted_its_limit_is_someones_choice(make_plugin, monkeypatch, rebooted):  # noqa: F811
+    now, boot, real = 1000.0, "one", open
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    monkeypatch.setattr("builtins.open", lambda file, *args, **kwargs: (
+        io.StringIO(boot) if str(file).endswith("boot_id") else real(file, *args, **kwargs)
+    ))
+    plugin, _ = make_plugin(FOUND, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.prepare_steam_tdp_release(40, 12))
+    if rebooted:
+        boot = "two"
+    else:
+        now += 60
+        plugin._tdp_guard_tick(now)
+    plugin, backend = make_plugin(_flat(40), backend_cls=GoS)
+    for _ in range(20):
+        now += 2
+        plugin._tdp_guard_tick(now)
+    assert backend.rails == _flat(40)
+
+
+def test_a_first_reading_with_one_limit_only_is_not_the_whole_power(chip, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(chip, "LABELS", {"STAPM LIMIT": "stapm"})
+        asyncio.run(chip.plugin.set_tdp_watts(10, "global"))
+    _settle(chip.plugin)
+    assert chip.watts["stapm"] == 10
+    asyncio.run(chip.plugin.set_tdp_control_enabled(False))
+    assert [*chip.watts.values()] == [18, 22, 28]
+
+
+def test_a_chip_that_only_tells_one_limit_can_still_be_used(chip, monkeypatch):
+    monkeypatch.setattr(chip, "LABELS", {"STAPM LIMIT": "stapm"})
+    asyncio.run(chip.plugin.set_tdp_watts(10, "global"))
+    for _ in range(5):
+        _settle(chip.plugin)
+    assert chip.watts["stapm"] == 10
+
+
+def test_a_rapl_surface_that_fails_to_read_is_not_left_out(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    mmio, msr = _mk_rapl(str(tmp_path), _MMIO, pl1_uw=22_000_000), _mk_rapl(str(tmp_path), _LEGACY, pl1_uw=30_000_000)
+    plugin, _ = make_plugin(_flat(22), on_ac=True)
+    backend = plugin._tdp_backend = IntelRaplBackend(
+        _FALLBACK, root=str(tmp_path), sync_surfaces=True, baseline_path=str(tmp_path / "baseline"),
+    )
+    read = backend._read_int
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "_read_int", lambda path: None if path == backend._pl1_path(mmio) else read(path))
+        asyncio.run(plugin.set_tdp_watts(12, "global"))
+    _settle(plugin)
+    assert backend.read_applied() == 12
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert (_read_uw(mmio, 0), _read_uw(msr, 0)) == (22_000_000, 30_000_000)
+
+
+def test_a_mode_the_firmware_does_not_take_back_yet_is_still_owed(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    root = str(tmp_path)
+    _mk_full(root)
+    profile = _mk_profile(root, cur="balanced")
+    plugin, _ = make_plugin(_flat(17), on_ac=True)
+    backend = plugin._tdp_backend = FirmwareAttrBackend(
+        "lenovo-wmi-other", FALLBACK, root=root, profile_name="lenovo-wmi-gamezone", restore_on_release=True,
+        relinquish_failed_restore=True, safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+    )
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    write = backend._write
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "_write", lambda path, value: (path == profile and value == "balanced") or write(path, value))
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+        now += 40
+        plugin._tdp_guard_tick(now)
+    assert backend.read_profile() == "custom"
+    now += 40
+    plugin._tdp_guard_tick(now)
+    assert backend.read_profile() == "balanced"
+
+
 def test_a_power_chosen_elsewhere_stays_when_steams_answer_cannot_be_read(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
     plugin, backend = make_plugin(_flat(17), backend_cls=GoS)
     asyncio.run(plugin.set_tdp_watts(10, "global"))
     asyncio.run(plugin.set_tdp_control_enabled(False))
@@ -219,9 +395,30 @@ def test_a_power_chosen_elsewhere_stays_when_steams_answer_cannot_be_read(make_p
     with monkeypatch.context() as patch:
         _losing(backend, patch, "all")
         asyncio.run(plugin.restore_tdp_after_steam_sync(False, 40))
-    for _ in range(4):
-        _settle(plugin)
+    for _ in range(20):
+        now += 2
+        plugin._tdp_guard_tick(now)
     assert backend.rails == _flat(13)
+
+
+def test_a_refused_return_seen_in_part_is_not_someones_choice(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, backend = make_plugin(FOUND, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "set_levels", lambda pl1, *_args: TdpResult(pl1, None, False, "refused"))
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    backend.rails.update(_flat(40))
+    with monkeypatch.context() as patch:
+        _losing(backend, patch, "pl3")
+        patch.setattr(backend, "set_levels", lambda pl1, *_args: TdpResult(pl1, None, False, "refused"))
+        now += 40
+        plugin._tdp_guard_tick(now)
+    for _ in range(3):
+        now += 40
+        plugin._tdp_guard_tick(now)
+    assert backend.rails == FOUND
 
 
 def test_the_last_of_two_edits_in_steam_wins(make_plugin, monkeypatch):  # noqa: F811

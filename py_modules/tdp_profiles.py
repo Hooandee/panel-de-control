@@ -2,6 +2,7 @@ import contextlib
 import json
 import os
 import threading
+import zlib
 
 from json_store import atomic_json_save
 from scoped_store import ScopedProfileStore
@@ -21,9 +22,7 @@ _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
 AUTO_RANGE_UNSET = object()
-# Some desktop firmware publishes 4096 W for "unlimited": only a damaged record holds more.
-_MAX_RAIL_W = 5000
-_POWER_SOURCES = ("charger", "battery")
+_READ_ATTEMPTS = 3
 
 
 def _derive(pl1):
@@ -57,32 +56,34 @@ def _holds_watts(profile):
     return isinstance(profile, dict) and _int0(profile.get("pl1", profile.get("watts"))) > 0
 
 
-def _valid_rails(rails):
-    return isinstance(rails, list) and len(rails) == 3 and all(
-        type(watts) is int and 0 < watts <= _MAX_RAIL_W for watts in rails
-    )
+def _read_stored(path):
+    """The file's contents, and whether the global power starts over as if nothing had been chosen:
+    the model's default is not what the user chose."""
+    raw = None
+    for _ in range(_READ_ATTEMPTS):
+        try:
+            with open(path) as f:
+                raw = json.load(f)
+            break
+        except FileNotFoundError:
+            return {}, True
+        except ValueError:
+            break
+        except OSError:
+            continue
+    if isinstance(raw, dict) and (raw.get("seed_pending") is True or _holds_watts(raw.get("global"))):
+        return raw, False
+    kept = {**raw, "global": None, "seed_pending": True} if isinstance(raw, dict) else {}
+    with contextlib.suppress(OSError):
+        os.replace(path, f"{path}.damaged")
+        if kept:
+            atomic_json_save(path, kept)
+    return kept, True
 
 
-def _valid_reading(reading):
-    return isinstance(reading, list) and len(reading) == 2 and isinstance(reading[1], dict)
-
-
-def _valid_found_power(found, machine):
-    """A record made on another machine says nothing about this one's power."""
-    if not isinstance(found, dict) or found.get("machine", machine) != machine:
-        return False
-    own, left = found.get("own") or {}, found.get("left") or {}
-    done, refused = found.get("done"), found.get("refused_at")
-    return (
-        (found.get("rails") is None or _valid_rails(found["rails"]))
-        and isinstance(own, dict) and all(map(_valid_rails, own.values()))
-        and all(found.get(key) in (None, *_POWER_SOURCES) for key in ("source", "refused_source"))
-        and all(isinstance(found.get(key), (str, type(None))) for key in ("firmware_profile", "panel_profile", "doubted_boot"))
-        and isinstance(left, dict) and {*own, *left} <= set(_POWER_SOURCES) and all(reading is None or _valid_reading(reading) for reading in left.values())
-        and (done is None or isinstance(done, list) and all(source in list(left) for source in done))
-        and set(found.get("unseen") or ()) <= set(_POWER_SOURCES)
-        and (refused is None or _valid_reading(refused))
-    )
+def _power_check(*power):
+    """What goes back to the chip is written unclamped, so a record that is not whole is never used."""
+    return zlib.crc32(json.dumps(power, sort_keys=True).encode())
 
 
 def _gpu_level(value):
@@ -119,50 +120,27 @@ class ProfileStore(ScopedProfileStore):
         self._sanitize_pending = False
         # The guard records the machine's power from a worker while RPCs edit profiles.
         self._lock = threading.RLock()
-        fresh_install = not os.path.exists(path) or self._set_aside_damaged(path)
+        self._stored, fresh_install = _read_stored(path)
         super().__init__(path)
-        stored = self._stored_flags()
+        stored = self._stored
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
-        read = stored.get("power_read") if self._seed_pending else None
-        self._power_read = read if _valid_rails(read) else None
-        self._power_known = (
-            self._seed_pending and stored.get("power_known") is True and (read is None or self._power_read is not None)
-        )
+        power = [stored.get(key) for key in ("power_found", "power_read", "power_returning")]
+        whole = stored.get("power_check") == _power_check(*power)
+        found, read, returning = power if whole else (None, None, None)
+        self._power_read = read if self._seed_pending else None
+        self._power_known = self._seed_pending and whole and stored.get("power_known") is True
         # A version that kept no record may have left its own watts in the chip.
-        self._power_tracked = self._seed_pending or "power_found" in stored
-        found = stored.get("power_found")
-        self._power_found = found if _valid_found_power(found, machine) else None
-        if found is not None and self._power_found is None:
-            self._power_tracked = False
+        self._power_tracked = self._seed_pending or whole
+        self._power_found = found
+        if found and found["machine"] != machine:
+            self._power_found, self._power_tracked = None, False
+        self._power_returning = returning
+        self._unsaved = False
         games = stored.get("steam_games")
         self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
 
-    @staticmethod
-    def _set_aside_damaged(path):
-        """The model's default is not what the user chose: the global power starts over as if nothing had been."""
-        raw = None
-        try:
-            with open(path) as f:
-                raw = json.load(f)
-            if isinstance(raw, dict) and (raw.get("seed_pending") is True or _holds_watts(raw.get("global"))):
-                return False
-        except OSError:
-            return False
-        except ValueError:
-            pass
-        with contextlib.suppress(OSError):
-            os.replace(path, f"{path}.damaged")
-            if isinstance(raw, dict):
-                atomic_json_save(path, {**raw, "global": None, "seed_pending": True})
-        return True
-
-    def _stored_flags(self):
-        try:
-            with open(self._path) as f:
-                raw = json.load(f)
-        except (OSError, ValueError):
-            return {}
-        return raw if isinstance(raw, dict) else {}
+    def _read(self):
+        return self._stored
 
     @property
     def seed_pending(self):
@@ -199,17 +177,34 @@ class ProfileStore(ScopedProfileStore):
     def remember_firmware_profile(self, name):
         with self._lock:
             if self._power_found is not None and "firmware_profile" not in self._power_found:
-                self._keep_found({**self._power_found, "firmware_profile": name})
+                self._keep_found({**self._power_found, "firmware_profile": name}, needed=True)
 
-    def _keep_found(self, found, tracked=True):
-        """What does not reach the disk does not count: Panel writes over a power only once its record is safe."""
-        before = self._power_found, self._power_tracked
-        self._power_found, self._power_tracked = found, tracked
-        try:
-            self._save()
-        except BaseException:
-            self._power_found, self._power_tracked = before
-            raise
+    def _keep_found(self, found, needed=False):
+        """`needed`: Panel is about to write over that power, so nothing counts until the disk has it. The rest
+        tells what has already happened, and counts even while the disk takes nothing."""
+        if needed:
+            self._save(found=found)
+        self._power_found, self._power_tracked = found, True
+        if not needed:
+            self._unsaved = True
+            self.save_pending()
+
+    def save_pending(self):
+        with self._lock:
+            if self._unsaved:
+                with contextlib.suppress(OSError):
+                    self._save()
+
+    @property
+    def returning(self):
+        """What Panel gave back while SteamOS still has to answer its own limit going off."""
+        return self._power_returning
+
+    def note_returning(self, power):
+        with self._lock:
+            if power != self._power_returning:
+                self._power_returning, self._unsaved = power, True
+                self.save_pending()
 
     def found_note(self, key):
         return (self._power_found or {}).get(key)
@@ -218,11 +213,11 @@ class ProfileStore(ScopedProfileStore):
         """The power to give back is noted and none of it has gone back yet."""
         return self._power_found is not None and not self.found_note("unwritten") and self.found_note("done") is None
 
-    def note_found_power(self, **notes):
+    def note_found_power(self, needed=False, **notes):
         """Facts about the hand-back that have to outlive a restart, dropped with it."""
         with self._lock:
             if self._power_found is not None and any(self.found_note(key) != value for key, value in notes.items()):
-                self._keep_found({**self._power_found, **notes})
+                self._keep_found({**self._power_found, **notes}, needed)
 
     def needs_power_reading(self, boot):
         """A doubtful reading is replaced once the machine has started again by itself."""
@@ -236,7 +231,7 @@ class ProfileStore(ScopedProfileStore):
         profile = self.effective(None)
         return tuple(self._power_read or (int(profile[rail]) for rail in ("pl1", "pl2", "pl3")))
 
-    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False, **notes):
+    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False, needed=True, **notes):
         with self._lock:
             if self._seed_pending:
                 rails = rails or self.machine_power()
@@ -250,19 +245,12 @@ class ProfileStore(ScopedProfileStore):
             self._keep_found({
                 "machine": self._machine, "rails": list(rails) if rails else None,
                 "doubted_boot": None if sure else boot, **notes,
-            })
+            }, needed)
 
     def return_power(self):
         with self._lock:
             if self._power_found is not None:
                 self._keep_found(None)
-
-    def drop_impossible_power(self, can_hold):
-        """A damaged record: the watts in the chip may be Panel's, and what they replaced is not known."""
-        with self._lock:
-            kept = [self.found_power(), *(self.found_note("own") or {}).values()]
-            if not all(can_hold(rails) for rails in kept if rails):
-                self._keep_found(None, tracked=False)
 
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
@@ -286,22 +274,26 @@ class ProfileStore(ScopedProfileStore):
                 self._saving_together = False
             self._save()
 
-    def _save(self):
+    def _save(self, **power):
         with self._lock:
             if self._saving_together:
                 return
+            found = power.get("found", self._power_found)
             flags = {}
             if self._seed_pending:
                 flags["seed_pending"] = True
-            if self._power_tracked:
-                flags["power_found"] = self._power_found
+            read = self._power_read if self._seed_pending else None
+            if self._power_tracked or power:
+                flags.update(
+                    power_found=found, power_read=read, power_returning=self._power_returning,
+                    power_check=_power_check(found, read, self._power_returning),
+                )
             if self._seed_pending and self._power_known:
                 flags["power_known"] = True
-            if self._seed_pending and self._power_read:
-                flags["power_read"] = self._power_read
             if self._steam_games:
                 flags["steam_games"] = sorted(self._steam_games)
             atomic_json_save(self._path, {**self._data, **flags})
+            self._unsaved = False
 
     def set_follow_global(self, appid, follow):
         with self._lock:

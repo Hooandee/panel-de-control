@@ -34,7 +34,7 @@ def _make_plugin(tmp_path, monkeypatch, boost=None):
     from tdp.types import TdpLimits, TdpResult
 
     class _FakeBackend:
-        tells_power, withholds_reading = True, False
+        tells_power, withholds_reading, partial_read = True, False, False
         can_hold = staticmethod(lambda rails: True)
         supported = True
         supports_levels = True

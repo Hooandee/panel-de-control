@@ -38,6 +38,8 @@ const PUSHES_WINDOW_MS = 5 * 60_000;
 /** Steam's slider as it was before Panel moved it, and as Panel left it, for each set of Steam settings: the global one
  *  and those of games with their own. Kept across restarts of Steam. */
 const LOANS = "pdc-steam-tdp-loans";
+/** Edits Panel had not taken when it was unloaded. */
+const EDITS = "pdc-steam-tdp-edits";
 const GLOBAL = "global";
 /** The slider moved, by the user or by Panel, before Steam said whose it was. */
 const UNKNOWN = "unknown";
@@ -45,7 +47,8 @@ const UNKNOWN = "unknown";
 interface Slider { enabled: boolean; value: number }
 /** What the user moved, in one set of Steam settings. `shown` completes it with what the slider had. */
 interface Edit { appid: string | null; owner: string | null; retries: number; at: number; moved: Partial<Slider>; shown: Slider }
-interface Loan { before: Slider; shown: Slider }
+/** `from`: what the slider still shows if Panel stops halfway through moving it. */
+interface Loan { before: Slider; shown: Slider; from?: Slider }
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
 interface Limits { is_tdp_limit_available?: boolean; tdp_limit_min?: number; tdp_limit_max?: number }
 
@@ -79,26 +82,35 @@ export function editedSetting(payload: unknown): { field: number; value: number 
 const sameScope = (a: Pick<Edit, "appid" | "owner">, b: Pick<Edit, "appid" | "owner">) => a.appid === b.appid && a.owner === b.owner;
 const same = (a: Slider, b: Slider) => a.enabled === b.enabled && a.value === b.value;
 
-function readLoans(): Record<string, Loan> {
+const isSlider = (slider: Slider | undefined): slider is Slider =>
+  typeof slider?.enabled === "boolean" && Number.isFinite(slider.value);
+
+function readStored<T>(key: string): Record<string, T> {
   try {
-    const loans = JSON.parse(localStorage.getItem(LOANS) ?? "{}");
-    return loans && typeof loans === "object" ? loans : {};
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return stored && typeof stored === "object" ? stored : {};
   } catch { return {}; }
 }
 
-function saveLoan(owner: string, before: Slider, shown: Slider): void {
+function readLoans(): Record<string, Loan> {
+  const loans = Object.entries(readStored<Loan>(LOANS));
+  return Object.fromEntries(loans.filter(([, loan]) => isSlider(loan?.before) && isSlider(loan.shown)));
+}
+
+function saveLoan(owner: string, before: Slider, shown: Slider, from?: Slider): void {
   const loans = readLoans();
-  loans[owner] = { before: loans[owner]?.before ?? before, shown };
+  loans[owner] = { before: loans[owner]?.before ?? before, shown, from };
   localStorage.setItem(LOANS, JSON.stringify(loans));
 }
 
-/** What to put back, unless someone moved the slider after Panel. Lending and returning go one field at a time, so
- *  either can be found halfway. */
-function owedLoan(owner: string, now: Slider): Slider | null {
-  const { before, shown } = readLoans()[owner] ?? {};
-  if (!before || !shown || same(before, now)) return null;
-  const isPanels = (field: keyof Slider) => now[field] === before[field] || now[field] === shown[field];
-  return isPanels("enabled") && isPanels("value") ? before : null;
+/** What to put back, unless someone moved the slider after Panel. A damaged record never asks for more than `max`. */
+function owedLoan(owner: string, now: Slider, max = Infinity): Slider | null {
+  const loan = readLoans()[owner];
+  if (!loan || same(loan.before, now)) return null;
+  const { before, shown, from } = loan;
+  const halfReturned = { enabled: before.enabled, value: shown.value };
+  return [shown, from, halfReturned].some((left) => isSlider(left) && same(left, now))
+    ? { ...before, value: Math.min(before.value, max) } : null;
 }
 
 function dropLoan(owner: string): void {
@@ -110,7 +122,7 @@ function dropLoan(owner: string): void {
 function settleUnknownLoan(owner: string, now: Slider): void {
   const { [UNKNOWN]: moved, ...loans } = readLoans();
   if (!moved) return;
-  if (moved.shown && same(moved.shown, now)) {
+  if (same(moved.shown, now)) {
     const chosen = same(moved.before, moved.shown);
     loans[owner] = { before: (chosen ? null : loans[owner]?.before) ?? moved.before, shown: moved.shown };
   }
@@ -249,6 +261,11 @@ export function startSteamTdpSync(): () => void {
     const onGlobal = edited ? null : gameOnGlobal();
     const profile = onGlobal && await getSteamTdpSync().then((state) => state.appid === onGlobal ? state.steams_profile : null);
     if (!alive || (!edited && edits.length)) return;
+    if (onGlobal && gameOnGlobal() !== onGlobal) {
+      choice = true;
+      schedule(STEAM_SETTLE_MS);
+      return;
+    }
     if (onGlobal && profile) {
       // A game that is closing or opening can look the same for a moment.
       if (leaving?.appid !== onGlobal) leaving = { appid: onGlobal, since: Date.now() };
@@ -272,11 +289,12 @@ export function startSteamTdpSync(): () => void {
         editOwner === null ? null : editOwner !== GLOBAL, (performance.now() - edited.at) / 1000, edited.appid !== runningAppid())
         .catch(() => ({ ok: false, detail: "unreachable" }));
       // The backend may not know yet about the game that just opened.
-      if (!result.ok && (result.detail === "unreachable" || (result.detail === "stale-context" && edited.appid === runningAppid()))
-        && edited.retries < MAX_EDIT_RETRIES) {
+      const retries = edited.retries < MAX_EDIT_RETRIES;
+      if (!result.ok && (result.detail === "unreachable" || (retries && result.detail === "stale-context" && edited.appid === runningAppid()))) {
         if (!edits.some((later) => sameScope(later, edited))) edits.unshift({ ...edited, retries: edited.retries + 1 });
         seen = previous;
-        schedule(EDIT_RETRY_MS);
+        if (retries) schedule(EDIT_RETRY_MS);
+        else retry();
         return;
       }
       recordSteamPerformanceDiagnostic("control", { status: result.ok ? "tdp_adopted_from_steam" : "tdp_edit_ignored" });
@@ -292,6 +310,8 @@ export function startSteamTdpSync(): () => void {
       } else if (result.scope) {
         dropLoan(shownOwner ?? UNKNOWN);
         if (!shownOwner) saveLoan(UNKNOWN, seen, seen);
+      } else if (result.detail === "inactive" && onScreen) {
+        dropLoan(shownOwner ?? UNKNOWN);  // the user's now, even where it matches what Panel left
       }
       // Whatever Steam says next, this is later than its profile.
       if (result.scope === "game" && !shownOwner && edited.appid) inSteams = { appid: edited.appid, profile: "" };
@@ -321,7 +341,7 @@ export function startSteamTdpSync(): () => void {
     if (alive && !edits.length && panel.release) {
       // Panel has just put the machine's power back: Steam writes its limit again so the chip matches its slider.
       settleUnknownLoan(owner, seen);
-      const before = owedLoan(owner, seen) ?? (managed && enabled ? seen : null);
+      const before = owedLoan(owner, seen, max) ?? (managed && enabled ? seen : null);
       if (!before) {
         managed = false;
         retryDelay = RETRY_MS;
@@ -376,7 +396,7 @@ export function startSteamTdpSync(): () => void {
       // Steam keeps a value per profile: this one belongs to the one it was read for.
       if (!alive || edits.length || panel.appid !== runningAppid() || settingsOwner() !== shownOwner) return;
     }
-    saveLoan(lentTo, found, { enabled: true, value: target });
+    saveLoan(lentTo, found, { enabled: true, value: target }, { enabled: true, value });
     if (value !== target) await asPanelWrite(() => setValue(target));
     seen = { enabled: true, value: target, owner: shownOwner };
     recordSteamPerformanceDiagnostic("control", { status: "tdp_shown_in_steam" });
@@ -420,7 +440,15 @@ export function startSteamTdpSync(): () => void {
     if (seen && slider && !(seen.owner === settingsOwner() && same(seen, slider))) schedule(STEAM_SETTLE_MS);
   }, WATCH_MS);
   const loaded = readSlider();
-  if (loaded) seen = { enabled: loaded.enabled, value: loaded.value, owner: settingsOwner() };
+  if (loaded) {
+    seen = { enabled: loaded.enabled, value: loaded.value, owner: settingsOwner() };
+    for (const edit of Object.values(readStored<Edit>(EDITS))) {
+      if (isSlider(edit?.shown) && same(edit.shown, loaded) && edit.owner === seen.owner && edit.appid === runningAppid()) {
+        edits.push({ ...edit, retries: 0, at: performance.now() - (Date.now() - edit.at) });
+      }
+    }
+  }
+  localStorage.removeItem(EDITS);
   schedule(STEAM_SETTLE_MS);
 
   return () => {
@@ -434,9 +462,13 @@ export function startSteamTdpSync(): () => void {
     const slider = readSlider();
     const shownOwner = settingsOwner();
     const last = shownOwner ?? GLOBAL;
+    if (edits.length) {
+      const pending = edits.map((edit) => ({ ...edit, at: Date.now() - (performance.now() - edit.at) }));
+      localStorage.setItem(EDITS, JSON.stringify(pending));
+    }
     if (slider) {
       settleUnknownLoan(last, slider);
-      const before = owedLoan(last, slider) ?? (managed && slider.enabled ? { enabled: slider.enabled, value: slider.value } : null);
+      const before = owedLoan(last, slider, (deps.steamOs() as Limits | null)?.tdp_limit_max) ?? (managed && slider.enabled ? { enabled: slider.enabled, value: slider.value } : null);
       edits.length = 0;
       if (before) void putBack(last, shownOwner, before);
       else dropLoan(last);

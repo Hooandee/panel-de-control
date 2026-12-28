@@ -144,12 +144,13 @@ class Story:
         own = bool(self.game) and self.pick.random() < 0.5
         self.steps.append(("steam", self.game if own else None, watts))
         self.choosing = watts
+        panels = self.game in self.chosen and self.game not in self.from_steam
         if meanwhile is None:
             self.clock += age
             result = await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
             if "scope" in result:  # kept even if the chip refuses it for now
                 self.chosen[self.game if result["scope"] == "game" else None] = watts
-                if own:
+                if own and not panels:
                     self.from_steam.add(self.game)
                 elif self.game in self.from_steam:
                     # Switched off in Steam: the game goes back to the global power.
@@ -207,6 +208,10 @@ class Story:
 
     def steam_lets_go(self, late):
         self.steps.append(("steam released", "late" if late else "in time"))
+        if self.machine.blind or self.machine.half_blind:
+            if self.machine.power_per_source and self.machine.power in self.own[self.machine.on_ac]:
+                # SteamOS writes over a power that Panel never got to see.
+                self.own[self.machine.on_ac] |= {(40,) * 3}
         self.run(self.plugin.prepare_steam_tdp_release(40, None))
         if not late:
             self.machine.rails.update(dict.fromkeys(RAILS, 40))
@@ -238,7 +243,8 @@ class Story:
         # Unread, Panel cannot know about it and may still leave what it saw before.
         self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if self.machine.blind else set())
         # Panel may still owe the other source its power, and then leaves the latest one there.
-        self.own[not self.machine.on_ac] |= {(watts,) * 3}
+        if tuple(self.machine.other[rail] for rail in RAILS) not in self.own[not self.machine.on_ac]:
+            self.own[not self.machine.on_ac] |= {(watts,) * 3}
         if not self.machine.power_per_source:
             self.own[not self.machine.on_ac] = {(watts,) * 3}
 

@@ -111,6 +111,255 @@ def test_the_charger_can_move_after_any_write_of_the_return(ally, monkeypatch, s
     assert ally.rails() == TOPS[starts]
 
 
+def _used_on_both(ally, ends):
+    """Panel's 10 W stay in both power sources."""
+    ally.charger(not ends)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    ally.charger(ends)
+    assert ally.rails() == (10, 10, 10)
+
+
+@pytest.mark.parametrize("ends", [True, False])
+@pytest.mark.parametrize("moment", ["written", "checked"])
+@pytest.mark.parametrize("and_back", [True, False])
+def test_the_charger_can_move_once_the_return_is_written(ally, monkeypatch, ends, moment, and_back):
+    own = {**TOPS, False: (14, 17, 20)}
+    ally.charger(False)
+    ally.write(own[False])
+    ally.tick()
+    _used_on_both(ally, ends)
+    give_back, observe, state = ally.backend.give_back_targets, ally.backend.observe, {"left": None}
+
+    def move(result):
+        state["left"] = None
+        ally.charger(not ends, ticks=0)
+        return result
+
+    def written(*args):
+        result = give_back(*args)
+        state["left"] = moment
+        return move(result) if moment == "written" else result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "give_back_targets", written)
+        patch.setattr(ally.backend, "observe", lambda: move(observe()) if state["left"] == "checked" else observe())
+        asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    if and_back:
+        ally.charger(ends)
+        ally.charger(not ends, ticks=0)
+    ally.tick(35)
+    assert ally.rails() == own[not ends]
+    ally.charger(ends, ticks=35)
+    assert ally.rails() == own[ends]
+
+
+def _without_pl3(ally, patch):
+    observe = ally.backend.observe
+
+    def partial():
+        seen = observe()
+        seen.surfaces[ally.backend.name].pop("pl3")
+        return seen
+
+    patch.setattr(ally.backend, "observe", partial)
+
+
+def test_steams_answer_on_the_source_the_charger_moved_to_is_not_its_own_power(ally, monkeypatch):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    write = ally.backend._write
+
+    def cut(path, watts):
+        written = write(path, watts)
+        if not cut.done:
+            cut.done = True
+            ally.charger(False, ticks=0)
+        return written
+
+    cut.done = False
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "_write", cut)
+        asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    asyncio.run(ally.plugin.prepare_steam_tdp_release(30, 10))
+    ally.write((25, 25, 25))
+    asyncio.run(ally.plugin.restore_tdp_after_steam_sync(False, 30))
+    ally.tick(35)
+    assert ally.rails() == TOPS[False]
+
+
+def test_an_answer_from_steam_nobody_saw_is_undone_only_where_it_landed(ally, monkeypatch):
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    asyncio.run(ally.plugin.prepare_steam_tdp_release(30, 10))
+    ally.write((25, 25, 25))
+    with monkeypatch.context() as patch:
+        _without_pl3(ally, patch)
+        asyncio.run(ally.plugin.restore_tdp_after_steam_sync(False, 30))
+        ally.charger(True, ticks=0)
+        asyncio.run(ally.plugin.restore_tdp_after_steam_sync(False, 30))
+    ally.tick(5)
+    assert ally.rails() == TOPS[True]
+    ally.charger(False, ticks=5)
+    assert ally.rails() == TOPS[False]
+
+
+def test_an_answer_nobody_saw_is_forgotten_once_panel_writes_again(ally, monkeypatch):
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    asyncio.run(ally.plugin.prepare_steam_tdp_release(30, 10))
+    with monkeypatch.context() as patch:
+        _without_pl3(ally, patch)
+        asyncio.run(ally.plugin.restore_tdp_after_steam_sync(False, 30))
+    asyncio.run(ally.plugin.set_tdp_control_enabled(True))
+    ally.tick()
+    ally.charger(True)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.charger(False, ticks=35)
+    assert ally.rails() == TOPS[False]
+
+
+def test_a_limit_missing_from_a_reading_is_not_someones_choice(ally, monkeypatch):
+    _used_on_both(ally, False)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    with monkeypatch.context() as patch:
+        _without_pl3(ally, patch)
+        ally.tick(5)
+    ally.charger(True, ticks=5)
+    assert ally.rails() == TOPS[True]
+
+
+def test_the_power_of_a_source_not_read_yet_is_not_lost(ally, monkeypatch):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    with monkeypatch.context() as patch:
+        _without_pl3(ally, patch)
+        ally.charger(False, ticks=5)
+    ally.tick()
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick()
+    assert ally.rails() == TOPS[False]
+
+
+def test_a_source_whose_own_power_is_the_one_chosen_in_panel_keeps_it(ally):
+    ally.charger(False)
+    ally.write((12, 12, 12))
+    ally.tick()
+    ally.charger(True)
+    asyncio.run(ally.plugin.set_tdp_watts(12, "global"))
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_watts(9, "global"))
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(5)
+    assert ally.rails() == (12, 12, 12)
+
+
+def test_a_first_write_that_lands_on_the_other_source_is_undone_there(ally, monkeypatch):
+    ally.charger(False)
+    ally.write((14, 17, 20))
+    ally.tick()
+    ally.charger(True)
+    write, moved = ally.backend._write, []
+
+    def cut(path, watts):
+        if not moved:
+            moved.append(ally.charger(False, ticks=0))
+        return write(path, watts)
+
+    monkeypatch.setattr(ally.backend, "_write", cut)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick(5)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(5)
+    assert ally.rails() == (14, 17, 20)
+
+
+def test_a_power_chosen_while_the_other_source_is_owed_outlives_another_session(ally):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.write((13, 13, 13))
+    asyncio.run(ally.plugin.set_tdp_control_enabled(True))
+    ally.tick()
+    assert ally.rails() == (10, 10, 10)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(5)
+    assert ally.rails() == (13, 13, 13)
+
+
+def test_a_charger_whose_limits_rise_late_still_gets_its_whole_power(ally):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ceiling = os.path.join(os.path.dirname(ally.backend._attr(ATTRIBUTES[0])), "max_value")
+    for watts in (25, 30):
+        with open(ceiling, "w") as node:
+            node.write(str(watts))
+        if watts == 25:
+            asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+        ally.tick(5)
+    assert ally.rails() == TOPS[True]
+
+
+def test_a_charger_moved_during_a_blind_write_does_not_lose_the_new_sources_power(ally, monkeypatch):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.charger(False, ticks=0)
+    ally.write((14, 17, 20))
+    ally.charger(True, ticks=0)
+    give, moved = ally.backend.set_levels, []
+
+    def cut(*args):
+        if not moved:
+            moved.append(ally.charger(False, ticks=0))
+            return TdpResult(args[0], None, False, "power source changed")
+        return give(*args)
+
+    monkeypatch.setattr(ally.backend, "set_levels", cut)
+    with monkeypatch.context() as patch:
+        _without_pl3(ally, patch)
+        asyncio.run(ally.plugin.set_tdp_watts(9, "global"))
+        ally.tick()
+    ally.tick()
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(5)
+    assert ally.rails() == (14, 17, 20)
+
+
+def test_steams_answer_after_a_game_is_undone_at_once_with_the_other_source_still_owed(ally):
+    ally.play(10)
+    ally.charger(False)
+    ally.play(None)
+    asyncio.run(ally.plugin.prepare_steam_tdp_release(30, 10))
+    ally.write((25, 25, 25))
+    asyncio.run(ally.plugin.restore_tdp_after_steam_sync(False, 30))
+    assert ally.rails() == TOPS[False]
+    ally.write((12, 12, 12))
+    ally.tick(5)
+    assert ally.rails() == (12, 12, 12)
+
+
+def test_a_source_panel_never_got_to_write_keeps_its_power(ally, monkeypatch):
+    give, moved = ally.backend.set_levels, []
+
+    def cut(*args):
+        if not moved:
+            moved.append(ally.charger(False, ticks=0))
+            return TdpResult(args[0], None, False, "power source changed")
+        return give(*args)
+
+    monkeypatch.setattr(ally.backend, "set_levels", cut)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick()
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(5)
+    ally.write((20, 20, 20))
+    ally.tick(5)
+    ally.charger(True)
+    assert ally.rails() == TOPS[True]
+
+
 def test_a_power_chosen_in_between_is_the_one_that_goes_back(ally):
     ally.play(10)
     ally.charger(False)
@@ -238,6 +487,23 @@ def test_a_machine_that_boots_without_limits_keeps_its_control(claw_a8):
         claw_a8._tdp_guard_tick(1000.0)
         assert claw_a8._tdp_backend.supported
     assert claw_a8._tdp_backend.read_applied() == 12
+
+
+def test_and_does_not_defend_a_power_nobody_chose_after_a_game(claw_a8, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    claw_a8._current_appid = "1"
+    asyncio.run(claw_a8.set_tdp_watts(10, "game", "1"))
+    claw_a8._current_appid = None
+    asyncio.run(claw_a8._apply_tdp_now("lifecycle"))
+    for step in range(12):
+        now += 2
+        claw_a8._tdp_guard_tick(now)
+        if step == 5:
+            for attribute in ATTRIBUTES:
+                with open(claw_a8._tdp_backend._attr(attribute), "w") as node:
+                    node.write("22")
+    assert claw_a8._tdp_backend.read_applied() == 22
 
 
 def test_and_follows_steams_limit_after_a_game(claw_a8, monkeypatch):

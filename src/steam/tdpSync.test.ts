@@ -1057,6 +1057,106 @@ describe("giving Steam's slider back when something gets in the way", () => {
   });
 });
 
+describe("a choice made in Steam at a bad moment", () => {
+  const LOANS = "pdc-steam-tdp-loans";
+
+  it("never asks for more than Steam allows, whatever its own record says", async () => {
+    stop();
+    storage[LOANS] = JSON.stringify({ global: { before: { enabled: true, value: 92 }, shown: { enabled: true, value: 17 } } });
+    steam = { [VALUE]: 17, [ENABLED]: true };
+    panel = { ...panel, active: false, watts: null, release: true };
+    stop = startSteamTdpSync();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(steam[VALUE]).toBe(40);
+  });
+
+  it("starts even when its record holds something else", async () => {
+    stop();
+    storage[LOANS] = JSON.stringify({ global: { before: 7, shown: null }, unknown: null });
+    stop = startSteamTdpSync();
+    await settle();
+    expect(steam[VALUE]).toBe(17);
+    panel = { ...panel, active: false, watts: null, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it("gives the slider back when it stopped between its switch and its value", async () => {
+    stop();
+    const [before, from] = [{ enabled: false, value: 40 }, { enabled: true, value: 40 }];
+    storage[LOANS] = JSON.stringify({ global: { before, shown: { enabled: true, value: 17 }, from } });
+    steam = { [VALUE]: 40, [ENABLED]: true };
+    panel = { ...panel, active: false, watts: null, release: true };
+    stop = startSteamTdpSync();
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+  });
+
+  it.each([12, 17])("keeps the %i W picked right after Panel lets go", async (watts) => {
+    stop();
+    steam[VALUE] = 12;
+    stop = startSteamTdpSync();
+    await settle();
+    mocks.adopt.mockResolvedValue({ ok: false, detail: "inactive" });
+    panel = { ...panel, active: false, watts: null, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    set(VALUE, watts);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(steam).toEqual({ [VALUE]: watts, [ENABLED]: true });
+  });
+
+  it("takes an edit after a restart that came before Panel had it", async () => {
+    await settle();
+    set(VALUE, 14);
+    await vi.advanceTimersByTimeAsync(100);
+    stop();
+    await vi.advanceTimersByTimeAsync(1500);
+    stop = startSteamTdpSync();
+    await settle();
+    expect(panel.watts).toBe(14);
+    expect(steam[VALUE]).toBe(14);
+  });
+
+  it("does not bring back an edit once the slider shows something else", async () => {
+    await settle();
+    set(VALUE, 14);
+    stop();
+    steam[VALUE] = 20;
+    stop = startSteamTdpSync();
+    await settle();
+    expect(mocks.adopt).not.toHaveBeenCalled();
+  });
+
+  it("insists until Panel answers", async () => {
+    await settle();
+    const adopt = mocks.adopt.getMockImplementation()!;
+    mocks.adopt.mockRejectedValue(new Error("unreachable"));
+    set(VALUE, 14);
+    await vi.advanceTimersByTimeAsync(20_000);
+    mocks.adopt.mockImplementation(adopt);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(panel.watts).toBe(14);
+  });
+
+  it("does not leave a game's profile that is back on by the time Panel answers", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42", watts: 11, steams_profile: { pl1: 11 } };
+    await vi.advanceTimersByTimeAsync(5000);
+    mocks.profile.mockReturnValue("global");
+    steam[VALUE] = 17; changed();
+    await vi.advanceTimersByTimeAsync(1600);
+    mocks.sync.mockImplementationOnce(async () => {
+      mocks.profile.mockReturnValue("game");
+      steam[VALUE] = 11;
+      return { ...panel };
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mocks.leave).not.toHaveBeenCalled();
+  });
+});
+
 describe("what Steam or Panel tell late", () => {
   it("shows Panel's power even if nobody announces that it is active", async () => {
     panel.active = false;

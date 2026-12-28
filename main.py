@@ -739,7 +739,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _hhd_retaken = False
     _steam_releasing = False
     _power_unread = False
-    _power_noted_on = None
     _given_back_source = None
     _gpu_window_written = None
     _hhd_tdp_managed = False
@@ -1255,8 +1254,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_handing_back = False
         self._tdp_given_back = None
         self._power_rails_seen = set()
+        self._own_power_seen = {}
         self._power_left = None
         self._power_back_retry_at = 0.0
+        self._resume_steam_release()
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -4746,11 +4747,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return True
 
     def _note_given_back(self, power) -> None:
-        self._tdp_given_back, self._given_back_source = power, _power_source()
+        self._tdp_given_back, self._given_back_source = power, self._kept_source()
 
     def _note_power_back_refused(self) -> None:
         self._tdp_profiles.note_found_power(
-            left=self._left_with_refused(), refused_at=self._power_in_use(), refused_source=_power_source(),
+            left=self._left_with_refused(), refused_at=self._power_in_use(), refused_source=self._kept_source(),
         )
         self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
 
@@ -4758,7 +4759,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """A refusal on the other power source is still in the chip there."""
         store = self._tdp_profiles
         left, source = store.found_note("left"), store.found_note("refused_source")
-        if source in (None, _power_source()) or not getattr(self._tdp_backend, "power_per_source", False):
+        if source in (None, self._kept_source()):
             return left
         return {**(left or {}), source: store.found_note("refused_at")}
 
@@ -4789,7 +4790,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return any(
             watts not in (None, owed.get(rail), *(reading[1].get(rail) for reading in panels))
             for rail, watts in rails.items()
-        ) and (store.found_note("refused_source") not in (None, _power_source()) or self._steam_lifted_power(None) is False)
+        ) and (store.found_note("refused_source") not in (None, self._kept_source()) or self._steam_lifted_power(None) is False)
 
     def _power_in_use(self) -> list:
         return self._power_reading(self._observe_tdp_sync())
@@ -4802,15 +4803,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if current not in (None, _CUSTOM_MODE, self._tdp_profiles.found_note("panel_profile")):
             # Someone chose this mode since; written again it also lifts a cap Panel left in the chip.
             return not self._tdp_rewrite_after_hold_release or bool(backend.set_profile(current))
-        if firmware_profile not in (None, _CUSTOM_MODE) and backend.set_profile(firmware_profile):
-            return bool(backend.disown())
-        if not rails:
-            return True
-        if (
+        mode_refused = False
+        if firmware_profile not in (None, _CUSTOM_MODE):
+            if backend.set_profile(firmware_profile):
+                return bool(backend.disown())
+            mode_refused = firmware_profile in backend.profile_choices()  # its watts alone are not the mode it had
+        if not rails or (
             not self._tdp_rewrite_after_hold_release
             and self._machine_power_rails(self._observe_tdp_sync()) == tuple(rails)
         ):
-            return True
+            return not mode_refused
         mode = "estable" if len(set(rails)) == 1 else "custom"
         found = dict(zip(("pl1", "pl2", "pl3"), rails))
         levels = {**found, **backend.physical_levels({**found, "mode": mode})}
@@ -4820,16 +4822,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if _power_source() != source:
             return False
         confirmed = result.applied_w is not None or not (backend.readback and backend.tells_power)
-        return bool(result.ok and confirmed and backend.disown())
+        return bool(result.ok and confirmed and not mode_refused and backend.disown())
 
     def _note_source_crossed(self, source) -> None:
         """The charger moved during a write: neither source is known to have it whole."""
         store = self._tdp_profiles
-        if getattr(self._tdp_backend, "power_per_source", False) and store.power_borrowed:
+        if self._keeps_power_per_source() and store.power_borrowed:
             left = store.found_note("left") or {}
             store.note_found_power(left={**dict.fromkeys(left), source: None}, source=source)
-            self._power_left, self._power_noted_on = (source, None), None
-            self._note_own_power()  # before anyone else writes there
+            self._power_left = source, None
+            self._note_own_power(overwritten=True)  # before anyone else writes there
 
     def _power_reading(self, observation) -> list:
         rails = observation.surfaces.get(self._tdp_backend.name, {})
@@ -4837,57 +4839,87 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _track_power_left(self, observation) -> None:
         """Some firmware keeps one power for the charger and another for the battery: Panel's stays in the one left behind."""
-        store, before = self._tdp_profiles, self._power_left
-        if not store.power_borrowed:
-            return
-        source = _power_source()
-        if before and before[0] != source and self._power_noted_on != source:
-            return  # not looked at yet: it may hold the machine's own power
-        reading = self._power_reading(observation)
-        self._power_left = source, reading if any(reading[1].values()) else None  # unread, it is still Panel's
-        left, last = store.found_note("left") or {}, store.found_note("source") or source
-        if getattr(self._tdp_backend, "power_per_source", False):
-            if before and before[0] != source:
-                store.note_found_power(left={**left, before[0]: before[1]})
-            elif not before and last != source:
-                store.note_found_power(left={last: None, **left})  # Panel's too, from a run that never got to stop
+        store, source = self._tdp_profiles, self._kept_source()
+        last = self._power_left[0] if self._power_left else store.found_note("source") or source
+        if not store.power_borrowed or last != source:
+            return  # the other source is not looked at yet: it may hold the machine's own power
+        self._power_left = source, self._told_reading(observation)
         store.note_found_power(source=source)
 
-    def _note_own_power(self) -> bool:
+    def _told_reading(self, observation) -> list | None:
+        reading = self._power_reading(observation)
+        return reading if any(reading[1].values()) else None  # unread, it is still Panel's
+
+    def _keeps_power_per_source(self) -> bool:
+        return bool(getattr(self._tdp_backend, "power_per_source", False))
+
+    def _kept_source(self) -> str:
+        """Where the power now in the chip is kept: one place for both sources in most machines."""
+        return _power_source() if self._keeps_power_per_source() else "charger"
+
+    def _note_own_power(self, needed=False, overwritten=False) -> bool:
         """What the firmware brings by itself with the other power source is the machine's own there.
         False: it could not be read, and writing now would lose it."""
-        store, source = self._tdp_profiles, _power_source()
+        store, source = self._tdp_profiles, self._kept_source()
         before = self._power_left or (store.found_note("source") or source, None)
-        if store.power_borrowed and before[0] != source and getattr(self._tdp_backend, "power_per_source", False):
+        if store.power_borrowed and before[0] != source:
             left, notes = store.found_note("left") or {}, {}
             if self._machine_power_trusted():
                 observation = self._observe_tdp_sync()
                 reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
-                if self._power_unread or _power_source() != source:
+                if self._power_unread or self._kept_source() != source:
                     return False
-                if rails and reading not in (before[1], *left.values()) and left.get(source, reading) is not None:
+                panels = left.get(source, reading) is None or reading in (before[1], *left.values())
+                if source in left:
+                    rails = None if panels else rails
+                elif panels or overwritten:
+                    # Panel's watts are in what it shows: an earlier look knows better.
+                    rails = self._own_power_seen.get(source, None if panels else rails)
+                if rails:
                     notes["own"] = {**(store.found_note("own") or {}), source: list(rails)}
-            store.note_found_power(left={**left, before[0]: before[1]}, source=source, **notes)
+            store.note_found_power(needed, left={**left, before[0]: before[1]}, source=source, **notes)
             self._power_left = source, None
-        self._power_noted_on = source
+        return True
+
+    def _see_own_power(self, observation) -> None:
+        """Kept while Panel is not in charge: once it is, this source may only show Panel's watts."""
+        if time.monotonic() >= self._steam_release_until and self._machine_power_trusted():
+            source, rails = self._kept_source(), self._machine_power_rails(observation)
+            if rails:
+                self._own_power_seen[source] = rails
+
+    def _take_returned_power(self) -> bool:
+        """Panel gave this source its power back and is about to write over it again."""
+        store, source = self._tdp_profiles, self._kept_source()
+        if source in (store.found_note("done") or ()) and self._machine_power_trusted() and time.monotonic() >= self._steam_release_until:
+            observation = self._observe_tdp_sync()
+            rails = self._machine_power_rails(observation)
+            if rails is None or self._kept_source() != source:
+                return False
+            store.note_found_power(True, own={**(store.found_note("own") or {}), source: list(rails)}, source=source, done=None)
+            self._power_left = source, None
         return True
 
     def _power_owed(self) -> tuple | None:
-        self._tdp_profiles.drop_impossible_power(self._tdp_backend.can_hold)
-        own = (self._tdp_profiles.found_note("own") or {}).get(_power_source())
+        own = (self._tdp_profiles.found_note("own") or {}).get(self._kept_source())
         return tuple(own) if own else self._tdp_profiles.found_power() or self._tdp_backend.factory_power()
+
+    def _awaits_charger_limits(self, observation) -> bool:
+        """The firmware raises its limits a while after the charger is plugged in."""
+        limits = observation.surfaces.get(self._tdp_backend.name, {})
+        return _power_source() == "charger" and any(
+            limits[rail].max_w is not None and limits[rail].max_w < watts
+            for rail, watts in zip(("pl1", "pl2", "pl3"), self._power_owed() or ()) if rail in limits
+        )
 
     def _power_given_back(self) -> None:
         """Panel owes nothing more on this power source; what it left on the other one waits for it."""
-        store, before, observation = self._tdp_profiles, _power_source(), self._observe_tdp_sync()
-        if _power_source() != before:
-            self._note_source_crossed(before)
-            return
-        self._track_power_left(observation)
-        source, reading = self._power_left
+        store, source, observation = self._tdp_profiles, self._kept_source(), self._observe_tdp_sync()
+        reading = self._told_reading(observation)
         self._power_left = None
         left = {**(self._left_with_refused() or {}), source: reading}
-        done = sorted({*(store.found_note("done") or ()), source})
+        returned = () if self._awaits_charger_limits(observation) else (source,)
+        done = sorted({*(store.found_note("done") or ()), *returned})
         found = self._power_owed() or ()
         rails = self._machine_power_rails(observation) or found
         if rails and store.found_note("refused_source") not in (None, source):
@@ -4902,7 +4934,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _finish_power_back(self, observation=None) -> None:
         store = self._tdp_profiles
-        left, done, source = store.found_note("left"), store.found_note("done"), _power_source()
+        store.save_pending()
+        left, done, source = store.found_note("left"), store.found_note("done"), self._kept_source()
+        if self._keeps_power_per_source() and (not store.power_borrowed or source in (done or ())):
+            observation = observation or self._observe_tdp_sync()
+            self._see_own_power(observation)
         if time.monotonic() < max(self._steam_release_until, self._power_back_retry_at):
             return
         if done is None:
@@ -4932,12 +4968,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         panels = reading in left.values() or left.get(source, reading) is None
         if not panels and not self._machine_power_trusted():
             return
-        if rails != found and panels:
-            limits = observation.surfaces.get(self._tdp_backend.name, {})
-            if source == "charger" and any(
-                limits[rail].max_w is not None and limits[rail].max_w < watts
-                for rail, watts in zip(("pl1", "pl2", "pl3"), found or ()) if rail in limits
-            ):
+        if panels and rails not in (found, self._own_power_seen.get(source)):
+            if self._awaits_charger_limits(observation):
                 return
             if not self._write_power_back(found, store.found_firmware_profile()):
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
@@ -8954,14 +8986,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Remember, before Panel's first write, the power the machine gets back afterwards.
         False: it could not be read whole, and writing now would lose the rest."""
         store, boot = self._tdp_profiles, _current_boot_id()
-        store.drop_impossible_power(self._tdp_backend.can_hold)
         if not store.needs_power_reading(boot):
             return True
-        rails, trusted, source = None, self._machine_power_trusted(), _power_source()
+        rails, trusted, source = None, self._machine_power_trusted(), self._kept_source()
         known = store.seed_pending and store.power_known
         if not self._low_battery_sidecar_active() and (trusted or not known):
             rails = self._machine_power_rails(self._observe_tdp_sync())
-            if self._power_unread or _power_source() != source:
+            if self._power_unread or self._kept_source() != source:
                 return False
         # What SteamOS leaves in the chip while its limit goes back is not the machine's own power.
         given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
@@ -8971,7 +9002,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             rails = (self._limits().default_w,) * 3  # what the backend puts back over a placeholder
         if store.found_note("unwritten"):
             # Kept when the watts were chosen: another app may have moved the power since.
-            store.note_found_power(unwritten=None, source=source, **({"rails": list(rails)} if rails and (trusted or given_back) else {}))
+            store.note_found_power(True, unwritten=None, source=source, **({"rails": list(rails)} if rails and (trusted or given_back) else {}))
             return True
         if store.seed_pending and rails:
             store.return_power()
@@ -8988,10 +9019,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         try:
             if not self._borrow_machine_power():
                 return False
-            if not self._note_own_power():
+            if not (self._take_returned_power() and self._note_own_power(needed=True)):
                 return False
             self._tdp_profiles.remember_firmware_profile(self._tdp_backend.read_profile())
-            self._tdp_profiles.note_found_power(refused_at=None, refused_source=None, done=None, unseen=None)
+            self._tdp_profiles.note_found_power(True, refused_at=None, refused_source=None, done=None, unseen=None)
             return True
         except OSError as error:
             decky.logger.error("TDP machine power not saved: %s", type(error).__name__)
@@ -9027,7 +9058,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         told = live.keys() or {rail for rail, reading in rails.items() if reading.applied_w is not None}
         missing = {*rails, *backend.level_limits(), *self._power_rails_seen} - told
         self._power_unread = bool(
-            backend.tells_power and not backend.withholds_reading and (missing or not (told or observation.readable))
+            backend.tells_power and not backend.withholds_reading
+            and (missing or backend.partial_read or not (told or observation.readable))
         )
         sustained = applied("pl1") or applied(getattr(backend, "primary_rail", "pl1"))
         if sustained is None or self._power_unread:
@@ -9087,12 +9119,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or not self._tdp_profiles.power_borrowed
             or time.monotonic() < max(self._steam_release_until, self._power_back_retry_at)
             or not self._tdp_mirrors_machine()
-            or not self._tdp_backend.can_give_back()
             or self._low_battery_sidecar_active()
             or self._low_battery_hold_decision(on_ac).active
         ):
             return
         store = self._tdp_profiles
+        if not self._tdp_backend.can_give_back():
+            # What it had cannot go back, and nobody has chosen Panel's watts: whoever chooses next rules.
+            if self._tdp_backend.disown():
+                self._forget_found_power()
+            return
         # A power never read is only a guess of Panel's: the backend has put back what it saw, unless
         # that was a mode Panel chose.
         known = store.power_known or store.found_note("panel_profile")
@@ -10488,6 +10524,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_reconcile_memory = ReconcileMemory()
             return
         now = time.monotonic() if now is None else float(now)
+        if time.monotonic() >= self._steam_release_until:
+            self._tdp_profiles.note_returning(None)
         self._tdp_overshoot_clock = now
         self._mark_fan_power_limits_reset()
         profile_reassert_due = (
@@ -17228,9 +17266,24 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
         if not self._steam_releasing:
-            await self._offload_call(lambda: self._note_power_chosen_since_return(steam_max, steam_watts))
+            await self._offload_call(lambda: self._note_steam_release(steam_max, steam_watts))
         self._steam_releasing = True
         return True
+
+    def _note_steam_release(self, steam_max, steam_watts) -> None:
+        self._note_power_chosen_since_return(steam_max, steam_watts)
+        rails, firmware_profile = self._power_to_leave()
+        if rails:
+            self._tdp_profiles.note_returning([list(rails), firmware_profile, self._kept_source(), _current_boot_id()])
+
+    def _resume_steam_release(self) -> None:
+        """Stopped before SteamOS answered: its maximum may be in the chip, or about to be."""
+        store = self._tdp_profiles
+        rails, firmware_profile, source, boot = store.returning or (None, None, None, None)
+        if rails and boot == _current_boot_id():
+            self._owe_unseen_answer(source, rails, firmware_profile)
+            self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
+        store.note_returning(None)
 
     def _note_power_chosen_since_return(self, steam_max, steam_watts) -> None:
         """Watts picked elsewhere between Panel's return and Steam's are the ones to put back after SteamOS answers."""
@@ -17262,21 +17315,24 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _steam_answer_seen(self, steam_max) -> bool:
-        """What could not be read is looked at again later, on this same power source."""
         lifted = self._steam_lifted_power(steam_max)
         if lifted is None:
-            store, source = self._tdp_profiles, _power_source()
-            rails, firmware_profile = (None, None) if store.power_borrowed else self._power_to_leave()
-            if rails:
-                store.borrow_power(rails, _current_boot_id(), source=source, done=[])
-                store.remember_firmware_profile(firmware_profile)
-            done = store.found_note("done")
-            if done is not None:
-                store.note_found_power(
-                    done=[other for other in done if other != source], left={**(store.found_note("left") or {}), source: None},
-                    unseen=sorted({*(store.found_note("unseen") or ()), source}),
-                )
+            self._owe_unseen_answer(self._kept_source(), *self._power_to_leave())
         return bool(lifted)
+
+    def _owe_unseen_answer(self, source, rails, firmware_profile) -> None:
+        """What could not be read is looked at again later, on this same power source."""
+        store = self._tdp_profiles
+        if rails and not store.power_borrowed:
+            store.borrow_power(
+                rails, _current_boot_id(), needed=False, source=source, done=[], firmware_profile=firmware_profile,
+            )
+        done = store.found_note("done")
+        if done is not None:
+            store.note_found_power(
+                done=[other for other in done if other != source], left={**(store.found_note("left") or {}), source: None},
+                unseen=sorted({*(store.found_note("unseen") or ()), source}),
+            )
 
     def _give_power_back_over_steam(self, steam_max) -> dict:
         store = self._tdp_profiles
@@ -17294,7 +17350,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _power_to_leave(self) -> tuple:
         """What Panel gave back, unless the firmware has since moved to the power of the other source."""
-        if self._given_back_source == _power_source() or not getattr(self._tdp_backend, "power_per_source", False):
+        if self._given_back_source == self._kept_source():
             return self._tdp_given_back or (None, None)
         return (self._power_owed() if self._tdp_profiles.power_borrowed else None), None
 
@@ -17310,8 +17366,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._tdp_profiles.power_borrowed:
             self._tdp_profiles.note_found_power(done=None)
         else:
-            self._tdp_profiles.borrow_power(rails, _current_boot_id(), source=_power_source())
-            self._tdp_profiles.remember_firmware_profile(firmware_profile)
+            self._tdp_profiles.borrow_power(
+                rails, _current_boot_id(), needed=False, source=self._kept_source(), firmware_profile=firmware_profile,
+            )
         self._note_power_back_refused()
         return False
 
@@ -17341,7 +17398,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             ):
                 return {"ok": False, "detail": "inactive"}
             self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
-            if not self._tdp_profiles.power_borrowed and self._tdp_backend.can_give_back():
+            returned = not self._tdp_profiles.power_borrowed or self._tdp_profiles.found_note("done") is not None
+            if returned and self._tdp_backend.can_give_back():
                 power = self._power_to_leave()
                 power = power if power[0] else (self._tdp_profiles.machine_power(),)
                 return await self._offload_call(lambda: self._leave_power(*power))
@@ -17351,7 +17409,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if self._tdp_profiles.power_borrowed:
                 self._tdp_profiles.note_found_power(done=None)
             else:
-                await asyncio.to_thread(lambda: self._tdp_profiles.borrow_power(source=_power_source()))
+                await asyncio.to_thread(lambda: self._tdp_profiles.borrow_power(source=self._kept_source()))
         elif not state["active"]:
             return {"ok": False, "detail": "inactive"}
         self._tdp_reconcile_memory = replace(self._tdp_reconcile_memory, drift_times=())

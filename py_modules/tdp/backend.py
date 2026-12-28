@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
+_PARTIAL_READS_TO_ACCEPT = 5
+
 
 class TDPBackend(ABC):
     supported: bool = True
@@ -12,6 +14,8 @@ class TDPBackend(ABC):
     readback: bool = True
     # Whether this machine can be read at all: a failed reading is then waited for, not guessed.
     tells_power: bool = True
+    partial_read: bool = False  # the last reading left out a limit this machine may well tell
+    _partial_reads: int = 0
     withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
@@ -106,9 +110,10 @@ class TDPBackend(ABC):
         """Return hardware owned by this backend to its pre-control state."""
         return True
 
-    def can_hold(self, rails) -> bool:
-        """Whether this machine could really have had that power: more means a damaged record."""
-        return max(rails) <= 3 * self.get_limits().max_ac_w
+    def _note_partial_read(self, partial) -> None:
+        """A limit left out is a failed read, until it has been missing for a while."""
+        self._partial_reads = self._partial_reads + 1 if partial else 0
+        self.partial_read = 0 < self._partial_reads < _PARTIAL_READS_TO_ACCEPT
 
     def disown(self) -> bool:
         """Leave the hardware as it is and forget the state `release` would put back."""

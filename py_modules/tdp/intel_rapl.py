@@ -529,6 +529,7 @@ class IntelRaplBackend(TDPBackend):
                 surfaces[surface] = rails
             return TdpObservation(readable=True, surfaces=surfaces)
         rails = {}
+        self._note_partial_read(any(self._read_int(self._pl1_path(directory)) is None for directory in self._pl1_dirs))
         for rail, index in (("pl1", 0), ("pl2", 1)):
             value = self.read_applied() if index == 0 else self._read_constraint_w(index)
             if value is not None:
@@ -637,9 +638,6 @@ class IntelRaplBackend(TDPBackend):
         if self._owned_payload is None:
             return not self._ownership_recovery_pending
         return bool(self._restore_payload("ownership")["ok"])
-
-    def can_hold(self, rails):
-        return True  # makers do write thousands of watts here for "unlimited"
 
     def disown(self):
         if self._runtime_lock_payload is not None or not self._baseline_lock.clear() or (

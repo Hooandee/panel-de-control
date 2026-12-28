@@ -932,6 +932,8 @@ class RyzenadjBackend(TDPBackend):
             live = self._read_snapshot()
             if live == rails:
                 break
+        if live is None and self._untold_reads >= _UNTOLD_READS_TO_GIVE_UP:
+            self._has_told = False  # it stopped answering: writing for ever would undo what others choose
         ok = live == rails if live is not None or self.tells_power else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 
@@ -969,8 +971,10 @@ class RyzenadjBackend(TDPBackend):
         exit_ok, out = self._read_info_result() if self.supported else (False, None)
         snapshot = self._note_auto_readback(out, exit_ok) if out is not None else None
         if snapshot is not None:
+            self._note_partial_read(False)
             return self._snapshot_observation(snapshot)
         applied = _parse_stapm(out) if out is not None else None
+        self._note_partial_read(applied is not None)
         # Listed without a value, it is a failed read and not a chip that never tells.
         tells = self.supported and self._auto_readback not in ("unreadable", "unsupported")
         surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None or tells else {}
@@ -1202,7 +1206,7 @@ class RyzenadjBackend(TDPBackend):
             )
         except (OSError, subprocess.SubprocessError) as error:
             self._last_read_error = {"error": type(error).__name__}
-            self._untold_reads += not self._has_told
+            self._untold_reads += 1
             return False, None
         returncode = getattr(res, "returncode", 0)
         stdout = getattr(res, "stdout", "") or ""
@@ -1216,5 +1220,5 @@ class RyzenadjBackend(TDPBackend):
         else:
             self._last_read_error = None
             self._has_told = True
-        self._untold_reads += not self._has_told
+        self._untold_reads = 0 if self._last_read_error is None else self._untold_reads + 1
         return not returncode, stdout
