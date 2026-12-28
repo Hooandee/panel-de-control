@@ -153,7 +153,7 @@ class ProfileStore(ScopedProfileStore):
         doubted = self._power_found.get("doubted_boot")
         return bool(doubted and boot and doubted != boot)
 
-    def borrow_power(self, rails=None, boot=None):
+    def borrow_power(self, rails=None, boot=None, trusted=True):
         with self._lock:
             if self._seed_pending:
                 profile = self.effective(None)
@@ -163,7 +163,7 @@ class ProfileStore(ScopedProfileStore):
                 doubted = not self._power_tracked or self._power_found is not None
                 if doubted and rails and rails[0] == self.effective(None)["pl1"]:
                     rails = None  # Panel's own watts, written again at boot by whoever showed them
-                sure = bool(rails) and self._power_tracked
+                sure = bool(rails) and trusted and self._power_tracked
             self._power_found = {
                 "rails": list(rails) if rails else None, "doubted_boot": None if sure else boot,
             }

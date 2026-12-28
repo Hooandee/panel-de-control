@@ -9,7 +9,7 @@ import pytest
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import ReconcileMemory
-from tdp.types import TdpLimits, TdpObservation
+from tdp.types import TdpLimits, TdpObservation, TdpResult
 from test_tdp_firmware_attr import _mk_attr, _mk_profile
 from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
 
@@ -471,6 +471,24 @@ def test_a_refused_give_back_is_reported_and_tried_again(make_plugin):
     assert backend.rails == _flat(30)
 
 
+def test_a_give_back_refused_as_the_control_goes_off_is_tried_again_by_itself(make_plugin, monkeypatch):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(15, "global"))
+    _refuse(plugin, backend, plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _flat(15)
+    accept, tried = backend.set_levels, []
+    backend.set_levels = lambda pl1, *_: tried.append(pl1) or TdpResult(pl1, None, False, "refused")
+    for now in (1000.0, 1002.0, 1004.0):
+        _tick(plugin, monkeypatch, now)
+    assert tried == [30], "not at every tick"
+    backend.set_levels = accept
+    _tick(plugin, monkeypatch, 1040.0)
+    assert backend.rails == _thirty()
+    backend.rails.update(_flat(9))  # chosen elsewhere
+    _tick(plugin, monkeypatch, 1080.0)
+    assert backend.rails == _flat(9)
+
+
 def test_a_refused_give_back_still_hands_the_power_to_handheld_daemon(make_plugin):
     from tdp.types import TdpResult
 
@@ -771,6 +789,42 @@ def test_letting_go_after_two_panel_modes_brings_the_found_power_back(lenovo, fo
     else:
         asyncio.run(plugin.set_tdp_control_enabled(False))
     assert backend.state() == before
+
+
+def _low_battery(plugin, percent=15):
+    plugin._battery = types.SimpleNamespace(read=lambda: {"present": True, "percent": percent, "status": "Discharging"})
+
+
+def test_the_power_found_on_low_battery_comes_back_after_a_panel_mode(lenovo):
+    plugin, backend = lenovo("custom", custom=(25, 25, 25))
+    asyncio.run(plugin.set_tdp_watts(14, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    _low_battery(plugin)
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.set_tdp_firmware_mode("low-power"))
+    _low_battery(plugin, 80)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.state() == ("custom", (25, 25, 25))
+
+
+def test_the_power_found_on_low_battery_comes_back_after_choosing_watts(make_plugin):
+    plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
+    asyncio.run(plugin.set_tdp_watts(12, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    _low_battery(plugin)
+    asyncio.run(plugin.set_tdp_control_enabled(True))
+    asyncio.run(plugin.set_tdp_watts(14, "global"))
+    _low_battery(plugin, 80)
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert backend.rails == _thirty()
+
+
+def test_custom_leaves_a_panel_mode_when_the_power_was_first_seen_on_low_battery(lenovo):
+    plugin, backend = lenovo("custom", custom=(25, 25, 25))
+    _low_battery(plugin)
+    asyncio.run(plugin.set_tdp_firmware_mode("low-power"))
+    asyncio.run(plugin.set_tdp_firmware_mode("custom"))
+    assert backend.state() == ("custom", (25, 25, 25))
 
 
 def _refuse(plugin, backend, let_go):

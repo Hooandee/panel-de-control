@@ -4809,7 +4809,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _finish_power_back(self, observation=None) -> None:
         store = self._tdp_profiles
         left, done, source = store.found_note("left"), store.found_note("done"), _power_source()
-        if done is None or time.monotonic() < max(self._steam_release_until, self._power_back_retry_at):
+        if time.monotonic() < max(self._steam_release_until, self._power_back_retry_at):
+            return
+        if done is None:
+            if (
+                store.power_borrowed
+                and not (self._tdp_control_on() or self._tdp_yielded)
+                and not self._low_battery_hold_decision().active
+            ):
+                # Refused when the control was switched off.
+                self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
+                self._restore_power_handoff()
             return
         observation = observation or self._observe_tdp_sync()
         reading, rails = self._power_reading(observation), self._machine_power_rails(observation)
@@ -8812,7 +8822,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not store.needs_power_reading(boot):
             return
         rails, trusted = None, self._machine_power_trusted()
-        if not self._low_battery_sidecar_active() and (trusted or (store.seed_pending and not store.power_known)):
+        known = store.seed_pending and store.power_known
+        if not self._low_battery_sidecar_active() and (trusted or not known):
             rails = self._machine_power_rails(self._observe_tdp_sync())
         # What SteamOS leaves in the chip while its limit goes back is not the machine's own power.
         given_back = self._tdp_given_back if time.monotonic() < self._steam_release_until else None
@@ -8821,7 +8832,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if store.seed_pending and rails:
             store.return_power()
             store.mirror_machine_power(*self._within_limits(rails), trusted=trusted, read=rails)
-        store.borrow_power(rails, boot)
+        store.borrow_power(rails, boot, trusted=trusted or bool(given_back))
         if given_back:
             store.remember_firmware_profile(given_back[1])
 
@@ -8911,12 +8922,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._low_battery_hold_decision(on_ac).active
         ):
             return
+        store = self._tdp_profiles
+        # A power never read is only a guess of Panel's: the backend has put back what it saw, unless
+        # that was a mode Panel chose.
+        known = store.power_known or store.found_note("panel_profile")
         if (
             self._release_tdp_hardware() is True
             and self._write_power_back(
-                # A power never read is only a guess of Panel's: the backend has put back what it saw.
-                self._power_owed() if self._tdp_profiles.power_known else None,
-                self._tdp_profiles.found_firmware_profile(),
+                self._power_owed() if known else None,
+                store.found_firmware_profile(),
             )
             and self._tdp_backend.disown()
         ):
