@@ -1239,6 +1239,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_rival_plugins = []
         self._tdp_rival_refresh_at = None
         self._steam_release_until = 0.0
+        self._tdp_handing_back = False
         self._tdp_given_back = None
         self._power_left = None
         self._power_back_retry_at = 0.0
@@ -2382,6 +2383,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and (targets := getattr(self, "_tdp_targets", None)) is not None
             else {}
         )
+        if module_id == "power":
+            self._tdp_handing_back = disabled
         self._save()
         if (
             module_id == "power"
@@ -4860,6 +4863,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._power_given_back()
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:
+        try:
+            return self._hand_power_back(preserve_ownership)
+        finally:
+            self._tdp_handing_back = False
+
+    def _hand_power_back(self, preserve_ownership) -> bool | None:
         if self._capped_ryzenadj_max() is not None:
             backend = self._tdp_backend
             if not getattr(backend, "has_capped_transaction", False):
@@ -5649,6 +5658,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 )
                 if not recovered:
                     return False
+        self._tdp_handing_back = not enabled
         self._settings["tdp_control_enabled"] = enabled
         self._save()
         if not enabled:
@@ -16894,6 +16904,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             release = not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
         else:
             release = self._steam_owns_game_power()
+        # Steam answers by writing its limit again, which has to land after what Panel gives back.
+        release = release and not getattr(self, "_tdp_handing_back", False)
         state = {
             "active": active, "appid": appid, "watts": None, "max": None, "release": release,
             "steams_profile": self._tdp_profiles.steams_game_profile(appid),

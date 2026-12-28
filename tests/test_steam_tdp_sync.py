@@ -337,3 +337,16 @@ def test_auto_tdp_left_on_with_its_module_off_still_shows_panels_watts(make_plug
     assert asyncio.run(plugin.get_steam_tdp_sync())["watts"] is None
     plugin._settings["disabled_modules"] = ["autoTdp"]
     assert asyncio.run(plugin.get_steam_tdp_sync())["watts"] == 17
+
+
+@pytest.mark.parametrize("off", ("control", "module"))
+def test_steam_puts_its_limit_back_only_after_panel_has_given_the_power_back(plugin, monkeypatch, off):
+    during, give_back = [], plugin._give_power_back
+
+    def spy(*args):
+        during.append(plugin._steam_tdp_sync_state()["release"])
+        return give_back(*args)
+    monkeypatch.setattr(plugin, "_give_power_back", spy)
+    run(plugin.set_tdp_control_enabled(False) if off == "control" else plugin.set_ui_module("power", True))
+    assert during[0] is False
+    assert run(plugin.get_steam_tdp_sync())["release"]
