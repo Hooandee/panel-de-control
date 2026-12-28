@@ -15,11 +15,12 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import contextmanager
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
 from ambient.adapters.known_paths import download_folders
 from json_store import atomic_json_save
+from shared_reading import SharedReading
 
 from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, external_mods, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
@@ -299,6 +300,7 @@ class UpscalerService:
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
+        self.overview = SharedReading(self._read_overview)
         self.mark_delay = MARK_DELAY_S
         self._pending_marks: dict[str, threading.Timer] = {}
         self._engine_checks = {}
@@ -426,7 +428,8 @@ class UpscalerService:
         recipe = recipes.recipe_for(str(appid)) if install.get("mod") else None
         return recipe.mod_frame_generation if recipe and install.get("mod") else None
 
-    def overview(self) -> dict:
+    def _read_overview(self) -> dict:
+        lines = cache(lambda: games.command_lines(self.proc))
         recovery = {}
         if self.state["games"]:
             recovery = self._reconcile_automatic()
@@ -438,10 +441,10 @@ class UpscalerService:
             if isinstance(install, dict):
                 installed = self._find(appid) if not restore and (install.get("game_build") or install.get("engine") == "dll") else None
                 status = self._status(install, entry, check_dll=False)
-                if installed and self._managed_dll_changed(appid, install, installed):
+                if installed and self._managed_dll_changed(appid, install, installed, lines):
                     status = "broken"
                 attempt = _repair_view(entry, install)
-                repair_build = self._auto_repair_build(appid, entry, installed) if status == "broken" and not restore else None
+                repair_build = self._auto_repair_build(appid, entry, installed, lines) if status == "broken" and not restore else None
                 correction = _correction_view(entry, install)
                 installs[appid] = {
                     "build": install.get("build"),
@@ -474,7 +477,7 @@ class UpscalerService:
             "catalog_error": catalog.ERROR,
         }
 
-    def _auto_repair_build(self, appid: str, entry: dict, installed: games.Installed | None = None) -> str | None:
+    def _auto_repair_build(self, appid: str, entry: dict, installed: games.Installed | None = None, lines=lambda: None) -> str | None:
         job = self.job() or {}
         if job.get("state") == "running":
             return None
@@ -496,9 +499,9 @@ class UpscalerService:
                 or not isinstance(previous_build, str) or not previous_build.isdecimal() or not previous_build.lstrip("0")
                 or buildid.lstrip("0") == previous_build.lstrip("0") or buildid in entry.get("auto_repair_buildids", ())):
             return None
-        return None if games.running_under(installed.root, self.proc) else buildid
+        return None if games.running_under(installed.root, self.proc, lines()) else buildid
 
-    def _managed_dll_changed(self, appid: str, install: dict, installed: games.Installed) -> bool:
+    def _managed_dll_changed(self, appid: str, install: dict, installed: games.Installed, lines=lambda: None) -> bool:
         buildid = installed.build_id
         previous_build = install.get("game_build")
         direct_dll = install.get("engine") == "dll"
@@ -540,7 +543,7 @@ class UpscalerService:
         previous = self._steam_file_checks.get(appid)
         if previous is not None and previous[0] == key:
             return previous[1]
-        if games.running_under(installed.root, self.proc):
+        if games.running_under(installed.root, self.proc, lines()):
             return False
         try:
             changed = any(sha256(path) != digest for path, digest in candidates)
