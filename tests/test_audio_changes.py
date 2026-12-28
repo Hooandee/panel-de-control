@@ -90,3 +90,18 @@ def test_a_change_announced_while_it_looks_is_not_lost(monkeypatch):
         patch.setattr(changes._changed, "is_set", announced_meanwhile)
         first = changes.pending()
     assert first or changes.pending()
+
+
+def test_closing_while_the_listener_starts_leaves_nothing_running(server):
+    changes, spawned = server
+    spawn = changes._spawn
+
+    def closed_meanwhile(argv):
+        proc = spawn(argv)
+        changes.stop()
+        return proc
+
+    changes._spawn = closed_meanwhile
+    changes.pending()
+    assert spawned[0].wait(5) is not None
+    assert changes._proc is None

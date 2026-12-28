@@ -1,5 +1,6 @@
 """Whether the sound server announced a change, so a steady output needs no polling."""
 
+import contextlib
 import subprocess
 import threading
 
@@ -11,6 +12,8 @@ class AudioChanges:
     def __init__(self, spawn):
         self._spawn = spawn
         self._proc = None
+        self._stops = 0
+        self._lock = threading.Lock()
         self._changed = threading.Event()
 
     def pending(self) -> bool:
@@ -24,21 +27,29 @@ class AudioChanges:
         return True
 
     def stop(self) -> None:
-        proc, self._proc = self._proc, None
-        if proc is not None:
-            try:
-                proc.terminate()
-            except OSError:
-                pass
+        with self._lock:
+            self._stops += 1
+            proc, self._proc = self._proc, None
+        self._end(proc)
 
     def _listen(self) -> None:
         self._changed.clear()
-        try:
-            self._proc = self._spawn(["pactl", "subscribe"])
-        except (OSError, subprocess.SubprocessError):
-            self._proc = None
-        if self._proc is not None:
-            threading.Thread(target=self._read, args=(self._proc,), name="audio-changes", daemon=True).start()
+        stops, proc = self._stops, None
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            proc = self._spawn(["pactl", "subscribe"])
+        with self._lock:
+            stopped = stops != self._stops
+            self._proc = None if stopped else proc
+        if stopped:
+            self._end(proc)
+        elif proc is not None:
+            threading.Thread(target=self._read, args=(proc,), name="audio-changes", daemon=True).start()
+
+    @staticmethod
+    def _end(proc) -> None:
+        if proc is not None:
+            with contextlib.suppress(OSError):
+                proc.terminate()
 
     def _read(self, proc) -> None:
         for line in proc.stdout:
