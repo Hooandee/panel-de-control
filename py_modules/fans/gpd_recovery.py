@@ -23,18 +23,19 @@ def _read(path: str) -> str:
         return ""
 
 
-def reads_garbage(directory: str) -> bool:
-    """`gpd_fan` loaded for another board reads the wrong EC registers, such as 65535 rpm."""
+def reads_garbage(directory: str, forced_board: bool = False) -> bool:
+    """`gpd_fan` loaded for another board reads the wrong EC registers, such as 65535 rpm.
+    On a board the driver doesn't list, no number at all proves just as little."""
     if _read(os.path.join(directory, "name")) != _CHIP_NAME:
         return False
     rpm = _read(os.path.join(directory, "fan1_input"))
-    return rpm.isdecimal() and int(rpm) > _MAX_PLAUSIBLE_RPM
+    return int(rpm) > _MAX_PLAUSIBLE_RPM if rpm.isdecimal() else forced_board
 
 
-def gpdfan_abi_complete(root: str = "/") -> bool:
+def gpdfan_abi_complete(root: str = "/", forced_board: bool = False) -> bool:
     pattern = os.path.join(root, _HWMON, "hwmon*")
     for directory in sorted(glob.glob(pattern)):
-        if _read(os.path.join(directory, "name")) != _CHIP_NAME or reads_garbage(directory):
+        if _read(os.path.join(directory, "name")) != _CHIP_NAME or reads_garbage(directory, forced_board):
             continue
         if all(os.path.exists(os.path.join(directory, node)) for node in _REQUIRED_NODES):
             return True
@@ -89,24 +90,28 @@ def ensure_gpd_fan(
     if not outcome["eligible"]:
         return outcome
 
-    outcome["abi_before"] = gpdfan_abi_complete(root)
+    def usable() -> bool:
+        return gpdfan_abi_complete(root, forced_board=board is not None)
+
+    outcome["abi_before"] = usable()
     if outcome["abi_before"]:
         outcome["abi_after"] = True
         return outcome
 
+    # modprobe also succeeds, ignoring the board, when the module is already there.
+    already_loaded = os.path.isdir(os.path.join(root, "sys/module/gpd_fan"))
     outcome["attempted"] = True
     try:
         result = run(["modprobe", "gpd_fan", *([f"gpd_fan_board={board}"] if board else [])])
         outcome["exit"] = int(getattr(result, "returncode", 0) or 0)
-        if (
-            outcome["exit"] == 0
-            and not wait_for_abi(lambda: gpdfan_abi_complete(root))
-            and board
-        ):
-            outcome["error"] = "unusable_board"
-            run(["modprobe", "-r", "gpd_fan"])
+        if outcome["exit"] == 0 and not wait_for_abi(usable):
+            if already_loaded:
+                outcome["error"] = "already_loaded"
+            elif board:
+                outcome["error"] = "unusable_board"
+                run(["modprobe", "-r", "gpd_fan"])
     except Exception as exc:  # noqa: BLE001 — recovery must never break plugin load
         outcome["error"] = type(exc).__name__
 
-    outcome["abi_after"] = gpdfan_abi_complete(root)
+    outcome["abi_after"] = usable()
     return outcome
