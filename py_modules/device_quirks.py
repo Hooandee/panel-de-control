@@ -24,8 +24,11 @@ def gpd_fan_board(device, root: str = "/") -> str | None:
         return None
     if key == "gpd_win_max_3":
         return "duo"
-    # The driver only knows the 7840U+ board as "Ver. 1.0" / "Ver.1.0".
-    if key == "gpd_win_4" and _read_dmi(root, "product_version").casefold() == "version 1.0":
+    if (
+        key == "gpd_win_4"
+        and _read_dmi(root, "product_version") == "Version 1.0"
+        and _read_dmi(root, "board_version") not in {"Default string", "Ver. 1.0", "Ver.1.0"}  # the driver's own
+    ):
         return "wm2"
     return None
 

@@ -111,6 +111,9 @@ def _make_plugin(tmp_path, monkeypatch, gpu=None):
         supports_levels = False
         name = "fake"
 
+        def factory_power(self):
+            return None
+
         def machine_power_known(self):
             return True
 

@@ -118,6 +118,11 @@ class ProfileStore(ScopedProfileStore):
         """The profile holds a power really read from the machine, not the model's default."""
         return self._power_known
 
+    @property
+    def _power_doubtful(self):
+        """The watts in the chip may be Panel's own."""
+        return not self._power_tracked or self._power_found is not None
+
     def mirrors_machine(self, appid):
         return self._seed_pending and self.is_following_global(appid)
 
@@ -153,15 +158,16 @@ class ProfileStore(ScopedProfileStore):
         doubted = self._power_found.get("doubted_boot")
         return bool(doubted and boot and doubted != boot)
 
-    def borrow_power(self, rails=None, boot=None, trusted=True):
+    def borrow_power(self, rails=None, boot=None, trusted=True, outlives_boots=False):
         with self._lock:
             if self._seed_pending:
                 profile = self.effective(None)
                 rails = rails or self._power_read or [int(profile[rail]) for rail in ("pl1", "pl2", "pl3")]
                 sure = self._power_known
             else:
-                doubted = not self._power_tracked or self._power_found is not None
-                if doubted and rails and rails[0] == self.effective(None)["pl1"]:
+                if self._power_doubtful and rails and (
+                    outlives_boots or rails[0] == self.effective(None)["pl1"]
+                ):
                     rails = None  # Panel's own watts, written again at boot by whoever showed them
                 sure = bool(rails) and trusted and self._power_tracked
             self._power_found = {

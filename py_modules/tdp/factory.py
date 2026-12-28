@@ -157,7 +157,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 "firmware-msi-wmi-platform.lock",
             ),
             write_max_ac=charger_write_max(device),
-            keeps_watts_across_boots=True,
+            keeps_watts_across_boots=is_msi_claw_8_ai_plus_a2vm(device, root),
         )
         if not is_msi_claw_8_ai_plus_a2vm(device, root) or not manual.supported:
             return manual

@@ -14,6 +14,7 @@ class FakeBackend:
     supports_levels = True
     name = "fake"
     machine_power_known = staticmethod(lambda *_: True)
+    factory_power = staticmethod(lambda *_: None)
 
     def __init__(self):
         self._applied = None

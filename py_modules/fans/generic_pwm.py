@@ -16,6 +16,7 @@ import os
 import re
 
 from fans.control import _interp, _read, _read_int, _write, _SAFE_MAX_TEMP_FLOOR
+from fans.gpd_recovery import reads_garbage
 from fans.software_loop import _HWMON, SoftwareLoopBackend
 
 _THERMAL = "sys/class/thermal"
@@ -74,7 +75,7 @@ class GenericPwmFanBackend(SoftwareLoopBackend):
     def _find_chip(self):
         for d in sorted(glob.glob(os.path.join(self._root, _HWMON, "hwmon*"))):
             chip = _read(os.path.join(d, "name"))
-            if chip in GPU_DRIVER_CHIPS:
+            if chip in GPU_DRIVER_CHIPS or reads_garbage(d):
                 continue
             fans = []
             for enable_path in sorted(glob.glob(os.path.join(d, "pwm[0-9]*_enable"))):

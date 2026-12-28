@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from device_profiles import DEVICE_TABLE, GENERIC
+from fans.generic_pwm import GenericPwmFanBackend
 from fans.gpd_recovery import ensure_gpd_fan, gpdfan_abi_complete
 
 
@@ -178,22 +179,31 @@ def test_models_the_driver_does_not_list_load_it_with_their_board(tmp_path, key,
     assert outcome["abi_after"] is True
 
 
-def test_other_win_4_revisions_are_left_to_the_kernel(tmp_path):
-    device, root = _forced_board(tmp_path, "gpd_win_4", "G1618-04", "Default string")
+def test_win_4_revisions_the_driver_knows_are_left_for_it_to_choose(tmp_path):
+    device, root = _forced_board(tmp_path, "gpd_win_4", "G1618-04", "Version 1.0")
+    _write(os.path.join(root, "sys/class/dmi/id/board_version"), "Default string\n")
     runner = _Runner(returncode=0)
-    assert ensure_gpd_fan(device, root=root, run=runner)["eligible"] is False
-    assert runner.calls == []
+    ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=_WaitThatCreatesAbi(root))
+    assert runner.calls == [["modprobe", "gpd_fan"]]
 
 
-def test_a_forced_board_reading_garbage_is_unloaded(tmp_path):
+@pytest.mark.parametrize("unload_fails", (False, True))
+def test_a_forced_board_reading_garbage_never_drives_the_fan(tmp_path, unload_fails):
     device, root = _forced_board(tmp_path, "gpd_win_max_3", "G1638-01", "Standard")
+    calls = []
+
+    def run(command):
+        calls.append(command)
+        if "-r" in command and unload_fails:
+            raise TimeoutError
+        return SimpleNamespace(returncode=0)
 
     def wait(check):
         _make_gpdfan(root, complete=True)
         _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), "65535\n")
         return check()
 
-    runner = _Runner(returncode=0)
-    outcome = ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=wait)
-    assert runner.calls[-1] == ["modprobe", "-r", "gpd_fan"]
+    outcome = ensure_gpd_fan(device, root=root, run=run, wait_for_abi=wait)
+    assert calls[-1] == ["modprobe", "-r", "gpd_fan"]
     assert outcome["abi_after"] is False
+    assert GenericPwmFanBackend(root=root).supported is False

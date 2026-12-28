@@ -8863,7 +8863,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if store.seed_pending and rails:
             store.return_power()
             store.mirror_machine_power(*self._within_limits(rails), trusted=trusted, read=rails)
-        store.borrow_power(rails, boot, trusted=trusted or bool(given_back))
+        store.borrow_power(
+            rails, boot, trusted=trusted or bool(given_back),
+            outlives_boots=self._tdp_backend.factory_power() is not None,
+        )
         if given_back:
             store.remember_firmware_profile(given_back[1])
 

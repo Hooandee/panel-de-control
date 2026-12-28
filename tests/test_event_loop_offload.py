@@ -162,6 +162,9 @@ def _make_plugin(tmp_path, monkeypatch):
         supports_levels = True
         name = "fake"
 
+        def factory_power(self):
+            return None
+
         def machine_power_known(self):
             return True
 
@@ -917,6 +920,9 @@ class _SlowBackend:
         time.sleep(0.05)
         self._applied = pl1
         return TdpResult(pl1, pl1, True, "")
+
+    def factory_power(self):
+        return None
 
     def machine_power_known(self):
         return True
