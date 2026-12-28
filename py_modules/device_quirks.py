@@ -17,6 +17,19 @@ def is_gpd_win_mini_2025(device, root: str = "/") -> bool:
     )
 
 
+def gpd_fan_board(device, root: str = "/") -> str | None:
+    """The `gpd_fan_board` whose EC registers match a model the driver has no DMI entry for."""
+    key = getattr(device, "key", None)
+    if _read_dmi(root, "sys_vendor").casefold() != "gpd":
+        return None
+    if key == "gpd_win_max_3":
+        return "duo"
+    # The driver only knows the 7840U+ board as "Ver. 1.0" / "Ver.1.0".
+    if key == "gpd_win_4" and _read_dmi(root, "product_version").casefold() == "version 1.0":
+        return "wm2"
+    return None
+
+
 def is_gpd_win_mini_2025_tdp_recovery(device, root: str = "/") -> bool:
     return (
         getattr(device, "key", None) == "gpd_win_mini_2025"

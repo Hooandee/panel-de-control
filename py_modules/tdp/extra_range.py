@@ -9,7 +9,7 @@ STRIX_HALO_EXTRA_MAX_W = 120
 
 
 def is_strix_halo(device) -> bool:
-    return "Ryzen AI Max" in getattr(device, "chip", "")
+    return "ryzen ai max" in getattr(device, "chip", "").casefold()
 
 
 def extra_tdp_max_ac(device) -> int | None:

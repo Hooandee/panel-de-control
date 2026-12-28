@@ -151,7 +151,7 @@ class Analytics:
     def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None,
                  running_version: str | None = None, first_start: bool = False):
         global _first_identity
-        from device_profiles import ARM_DEVICE_TABLE, DEVICE_TABLE
+        from device_profiles import ARM_DEVICE_TABLE, DESKTOP_PC, DEVICE_TABLE, GENERIC, GENERIC_ARM
 
         contract = analytics_contract()
         self._keys = contract["events"]
@@ -164,7 +164,8 @@ class Analytics:
             self._clean_start = first_start and identity == _first_identity
             _first_identity = None
         self.support_ref = _support_ref(identity)
-        profile = next((p for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE) if p.key == device), None)
+        profiles = (*DEVICE_TABLE, *ARM_DEVICE_TABLE, DESKTOP_PC, GENERIC, GENERIC_ARM)
+        profile = next((p for p in profiles if p.key == device), None)
         self._name = f"{profile.display_name if profile else 'Linux'} · {self.support_ref[4:12]}"
         self._themes = themes
         self._theme_properties = {}

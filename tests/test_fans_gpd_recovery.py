@@ -2,6 +2,8 @@ import json
 import os
 from types import SimpleNamespace
 
+import pytest
+
 from device_profiles import DEVICE_TABLE, GENERIC
 from fans.gpd_recovery import ensure_gpd_fan, gpdfan_abi_complete
 
@@ -146,9 +148,52 @@ def test_outcome_schema_is_fixed_for_ineligible_device(tmp_path):
     outcome = ensure_gpd_fan(GENERIC, root=str(tmp_path), run=_Runner(returncode=0))
     assert set(outcome) == {
         "eligible",
+        "board",
         "abi_before",
         "attempted",
         "exit",
         "error",
         "abi_after",
     }
+
+
+def _forced_board(tmp_path, key, product, version):
+    root = str(tmp_path)
+    base = os.path.join(root, "sys/class/dmi/id")
+    _write(os.path.join(base, "sys_vendor"), "GPD\n")
+    _write(os.path.join(base, "product_name"), f"{product}\n")
+    _write(os.path.join(base, "product_version"), f"{version}\n")
+    return next(p for p in DEVICE_TABLE if p.key == key), root
+
+
+@pytest.mark.parametrize(("key", "product", "version", "board"), (
+    ("gpd_win_max_3", "G1638-01", "Standard", "duo"),
+    ("gpd_win_4", "G1618-04", "Version 1.0", "wm2"),
+))
+def test_models_the_driver_does_not_list_load_it_with_their_board(tmp_path, key, product, version, board):
+    device, root = _forced_board(tmp_path, key, product, version)
+    runner = _Runner(returncode=0)
+    outcome = ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=_WaitThatCreatesAbi(root))
+    assert runner.calls == [["modprobe", "gpd_fan", f"gpd_fan_board={board}"]]
+    assert outcome["abi_after"] is True
+
+
+def test_other_win_4_revisions_are_left_to_the_kernel(tmp_path):
+    device, root = _forced_board(tmp_path, "gpd_win_4", "G1618-04", "Default string")
+    runner = _Runner(returncode=0)
+    assert ensure_gpd_fan(device, root=root, run=runner)["eligible"] is False
+    assert runner.calls == []
+
+
+def test_a_forced_board_reading_garbage_is_unloaded(tmp_path):
+    device, root = _forced_board(tmp_path, "gpd_win_max_3", "G1638-01", "Standard")
+
+    def wait(check):
+        _make_gpdfan(root, complete=True)
+        _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), "65535\n")
+        return check()
+
+    runner = _Runner(returncode=0)
+    outcome = ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=wait)
+    assert runner.calls[-1] == ["modprobe", "-r", "gpd_fan"]
+    assert outcome["abi_after"] is False

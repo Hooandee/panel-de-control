@@ -773,6 +773,61 @@
       "vendor": "amd"
     },
     {
+      "chip": "AMD Ryzen AI Max+ 388",
+      "display_name": "GPD Win Max 3",
+      "dmi_matches": [
+        {
+          "board_names": [],
+          "product_name": "G1638-01",
+          "sys_vendor": "GPD"
+        }
+      ],
+      "experimental": true,
+      "key": "gpd_win_max_3",
+      "limits": {
+        "charger_only_extra": true,
+        "cooler_max": 110,
+        "experimental_tdp_max_ac": null,
+        "tdp_default": 25,
+        "tdp_max": 45,
+        "tdp_max_charger": 55,
+        "tdp_min": 5,
+        "tdp_presets": [
+          15,
+          25,
+          45,
+          55
+        ]
+      },
+      "match_names": [],
+      "vendor": "amd"
+    },
+    {
+      "chip": "AMD Ryzen 7 8840U",
+      "display_name": "GPD Win 4",
+      "dmi_matches": [
+        {
+          "board_names": [],
+          "product_name": "G1618-04",
+          "sys_vendor": "GPD"
+        }
+      ],
+      "experimental": true,
+      "key": "gpd_win_4",
+      "limits": {
+        "charger_only_extra": false,
+        "cooler_max": null,
+        "experimental_tdp_max_ac": null,
+        "tdp_default": 15,
+        "tdp_max": 30,
+        "tdp_max_charger": 30,
+        "tdp_min": 5,
+        "tdp_presets": []
+      },
+      "match_names": [],
+      "vendor": "amd"
+    },
+    {
       "chip": "AMD Ryzen 7 8840U",
       "display_name": "GPD Win Max 2",
       "dmi_matches": [],
