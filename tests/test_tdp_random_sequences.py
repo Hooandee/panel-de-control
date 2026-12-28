@@ -148,14 +148,14 @@ class Story:
         if meanwhile is None:
             self.clock += age
             result = await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
-            if "scope" in result:  # kept even if the chip refuses it for now
-                self.chosen[self.game if result["scope"] == "game" else None] = watts
-                if own and not panels:
-                    self.from_steam.add(self.game)
-                elif self.game in self.from_steam:
-                    # Switched off in Steam: the game goes back to the global power.
-                    self.from_steam.discard(self.game)
-                    self.chosen.pop(self.game)
+            scope = result.get("scope") or ("game" if own else "global")  # kept even if the chip refuses it for now
+            self.chosen[self.game if scope == "game" else None] = watts
+            if own and not panels:
+                self.from_steam.add(self.game)
+            elif self.game in self.from_steam:
+                # Switched off in Steam: the game goes back to the global power.
+                self.from_steam.discard(self.game)
+                self.chosen.pop(self.game)
             return
         # Another order arrives and ends while this one waits for a thread.
         real, waits, late = asyncio.to_thread, itertools.count(), self.pick.randrange(4)

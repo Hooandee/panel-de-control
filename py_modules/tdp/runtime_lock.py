@@ -53,6 +53,14 @@ class RuntimeSafetyLock:
             return {"state": "damaged", "detail": "damaged"}
         return payload
 
+    def load_copy(self) -> dict | None:
+        """The power a backend found. Damaged it counts for nothing: Panel remembers that power too."""
+        payload = self.load_payload()
+        if payload is None or payload["state"] != "damaged":
+            return payload
+        self.clear()
+        return None
+
     def persist_payload(self, payload: dict) -> bool:
         try:
             encoded = json.dumps({**payload, "check": record_check(payload)}, sort_keys=True, separators=(",", ":"))

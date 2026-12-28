@@ -11,6 +11,7 @@ import pytest
 import tdp_profiles
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.intel_rapl import IntelRaplBackend
+from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.ryzenadj import RyzenadjBackend
 from tdp.types import TdpLimits, TdpResult
 from test_steam_tdp_sync import GoS
@@ -154,6 +155,30 @@ def test_a_return_nobody_could_read_is_still_owed(chip):
 def test_ryzenadj_never_gives_back_more_than_the_machine_takes(chip):
     assert chip.plugin._tdp_backend.give_back_targets({"pl1": 98, "pl2": 150, "pl3": 53}, True).ok
     assert [*chip.watts.values()] == [70, 70, 53]
+
+
+def test_ryzenadj_gives_back_once_it_answers_again(chip, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    asyncio.run(chip.plugin.set_tdp_watts(10, "global"))
+    silent = types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    with monkeypatch.context() as patch:
+        patch.setattr(chip.plugin._tdp_backend, "_runner", lambda *_args, **_kwargs: silent)
+        asyncio.run(chip.plugin.set_tdp_control_enabled(False))
+        for _ in range(40):
+            now += 2
+            chip.plugin._tdp_guard_tick(now)
+    for _ in range(40):
+        now += 2
+        chip.plugin._tdp_guard_tick(now)
+    assert chip.watts == {"stapm": 18, "slow": 22, "fast": 28}
+
+
+def test_a_list_without_the_main_limit_is_a_failed_reading(chip, monkeypatch):
+    monkeypatch.setattr(chip, "LABELS", {"PPT LIMIT FAST": "fast", "PPT LIMIT SLOW": "slow"})
+    chip.plugin._seed_tdp_from_hardware()
+    asyncio.run(chip.plugin.set_tdp_watts(10, "global"))
+    assert chip.watts["stapm"] == 18
 
 
 def test_a_chip_that_stops_answering_for_good_is_let_go(chip, monkeypatch):
@@ -497,3 +522,54 @@ def test_steams_slider_waits_until_the_power_to_give_back_is_noted(make_plugin):
     assert asyncio.run(built.get_steam_tdp_sync())["watts"] == 8
     asyncio.run(built.set_ui_module("power", True))
     assert backend.rails["pl1"] == 13
+
+
+def test_a_damaged_copy_of_the_power_limits_is_not_written(tmp_path):
+    root, path = str(tmp_path / "root"), tmp_path / "baseline"
+    zone = _mk_rapl(root, _MMIO, pl1_uw=22_000_000)
+    _mk_rapl(root, _LEGACY)
+    backend = IntelRaplBackend(_FALLBACK, root=root, sync_surfaces=True, baseline_path=str(path))
+    assert backend.set_tdp(12, True).ok
+    copy = json.loads(path.read_text())
+    copy["pl1_uw"] = dict.fromkeys(copy["pl1_uw"], 62_000_000)
+    path.write_text(json.dumps(copy))
+    backend.release()
+    assert _read_uw(zone, 0) != 62_000_000
+
+
+def test_a_damaged_copy_does_not_lock_the_backend(tmp_path):
+    lock = RuntimeSafetyLock(str(tmp_path / "owner"))
+    assert lock.persist_payload({"state": "owned", "snapshot": {"pl1": 20}})
+    assert lock.load_copy() == {"state": "owned", "snapshot": {"pl1": 20}}
+    path = tmp_path / "owner"
+    path.write_text(path.read_text().replace("20", "60"))
+    assert lock.load_copy() is None and not path.exists()
+
+
+def test_steams_late_answer_is_undone_without_steam_asking(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, backend = make_plugin(FOUND, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    asyncio.run(plugin.set_tdp_control_enabled(False))
+    asyncio.run(plugin.prepare_steam_tdp_release(30, 10))
+    for delay in (1, 2.5):
+        now += delay
+        asyncio.run(plugin.restore_tdp_after_steam_sync(False, 30))
+    now += 0.5
+    backend.rails.update(_flat(30))
+    plugin._tdp_guard_tick(now)
+    assert backend.rails == FOUND
+
+
+def test_a_choice_in_panel_outlives_a_restart_against_an_older_edit_in_steam(make_plugin, monkeypatch):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, backend = make_plugin(FOUND, backend_cls=GoS)
+    asyncio.run(plugin.set_tdp_watts(19, "global"))
+    plugin, backend = make_plugin(backend.rails, backend_cls=GoS)
+    now += 5
+    asyncio.run(plugin.adopt_steam_tdp(14, None, False, 5.2))
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 19
+    asyncio.run(plugin.adopt_steam_tdp(14, None, False, 1.0))
+    assert plugin._tdp_profiles.effective(None)["pl1"] == 14

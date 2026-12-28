@@ -976,7 +976,7 @@ class RyzenadjBackend(TDPBackend):
         applied = _parse_stapm(out) if out is not None else None
         self._note_partial_read(applied is not None)
         # Listed without a value, it is a failed read and not a chip that never tells.
-        tells = self.supported and self._auto_readback not in ("unreadable", "unsupported")
+        tells = self.supported and self.tells_power
         surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None or tells else {}
         return TdpObservation(readable=self.readback, surfaces=surfaces)
 

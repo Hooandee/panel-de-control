@@ -4804,12 +4804,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         profile, rails = self._power_in_use()
         if profile not in (None, refused[0], store.found_firmware_profile()):
             return True
-        panels = [refused, *filter(None, (store.found_note("left") or {}).values())]
+        return not self._may_be_panels(rails, [refused, *(store.found_note("left") or {}).values()]) and (store.found_note("refused_source") not in (None, self._kept_source()) or self._steam_lifted_power(None) is False)
+
+    def _may_be_panels(self, rails, panels) -> bool:
+        """Halfway through a return, each limit is still Panel's or already the machine's own."""
         owed = dict(zip(("pl1", "pl2", "pl3"), self._power_owed() or ()))
-        return any(
-            watts not in (None, owed.get(rail), *(reading[1].get(rail) for reading in panels))
+        return all(
+            watts in (None, owed.get(rail), *(reading[1].get(rail) for reading in panels if reading))
             for rail, watts in rails.items()
-        ) and (store.found_note("refused_source") not in (None, self._kept_source()) or self._steam_lifted_power(None) is False)
+        )
 
     def _power_in_use(self) -> list:
         return self._power_reading(self._observe_tdp_sync())
@@ -4981,7 +4984,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._power_given_back()
             return
         found = self._power_owed()
-        panels = reading in left.values() or left.get(source, reading) is None
+        panels = left.get(source, reading) is None or (
+            reading[0] in [other[0] for other in left.values() if other] and self._may_be_panels(reading[1], left.values())
+        )
         if not panels and not self._machine_power_trusted():
             return
         if panels and rails not in (found, self._own_power_seen.get(source)):

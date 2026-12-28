@@ -1118,6 +1118,56 @@ describe("a choice made in Steam at a bad moment", () => {
     expect(steam[VALUE]).toBe(14);
   });
 
+  it("takes an edit Steam closed on, without its plugins being unloaded", async () => {
+    await settle();
+    set(VALUE, 12);
+    await vi.advanceTimersByTimeAsync(100);
+    const [kept, slider] = [{ ...storage }, { ...steam }];
+    stop();
+    storage = kept; Object.assign(steam, slider);
+    mocks.adopt.mockClear();
+    stop = startSteamTdpSync();
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, null, false, expect.any(Number), false);
+  });
+
+  it("takes an edit whose answer never came because the plugin was unloaded", async () => {
+    await settle();
+    let lose = () => {};
+    mocks.adopt.mockReturnValueOnce(new Promise((_, reject) => { lose = () => reject(new Error("unloaded")); }));
+    set(VALUE, 12);
+    await vi.advanceTimersByTimeAsync(700);
+    stop();
+    lose();
+    stop = startSteamTdpSync();
+    await settle();
+    expect(panel.watts).toBe(12);
+  });
+
+  it("takes an edit made in a game that closed right before a restart", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 }); mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42" };
+    await settle();
+    set(VALUE, 11);
+    mocks.game.mockReturnValue(null); panel = { ...panel, appid: null };
+    steam[VALUE] = 17; changed();
+    await vi.advanceTimersByTimeAsync(100);
+    stop();
+    stop = startSteamTdpSync();
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(11, "42", true, expect.any(Number), true);
+  });
+
+  it("ignores a record below what Steam offers", async () => {
+    stop();
+    steam = { [VALUE]: 25, [ENABLED]: true };
+    panel = { ...panel, active: false, watts: null, release: true };
+    storage["pdc-steam-tdp-loans"] = JSON.stringify({ global: { before: { enabled: true, value: 1 }, shown: { enabled: true, value: 25 } } });
+    stop = startSteamTdpSync();
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(steam[VALUE]).toBe(25);
+  });
+
   it("does not bring back an edit once the slider shows something else", async () => {
     await settle();
     set(VALUE, 14);

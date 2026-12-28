@@ -56,7 +56,7 @@ class AsusNbWmiBackend(TDPBackend):
         self.supports_levels = len(self._rails) > 1
         self.auto_tdp_safe = self._auto_tdp_rails_ready()
         self._ownership_lock = RuntimeSafetyLock(ownership_lock_path)
-        payload = self._ownership_lock.load_payload()
+        payload = self._ownership_lock.load_copy()
         saved = payload.get("snapshot") if isinstance(payload, dict) else None
         self._owned_snapshot = (
             {rail: int(value) for rail, value in saved.items()}

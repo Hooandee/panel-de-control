@@ -175,7 +175,7 @@ class FirmwareAttrBackend(TDPBackend):
             else None
         )
         self._owned_payload = (
-            self._ownership_lock.load_payload()
+            self._ownership_lock.load_copy()
             if self._restore_on_release
             else None
         )

@@ -104,7 +104,7 @@ class IntelRaplBackend(TDPBackend):
         self._baseline_path = baseline_path
         self._baseline_lock = RuntimeSafetyLock(baseline_path)
         self._runtime_lock_payload = self._safety_lock.load_payload()
-        self._owned_payload = self._ownership_lock.load_payload()
+        self._owned_payload = self._ownership_lock.load_copy()
         self._owns_state = False
         self._ownership_recovery_pending = self._owned_payload is not None
         self._on_ac = None

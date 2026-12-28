@@ -1,10 +1,12 @@
 """asus-armoury keeps one power for the charger and another for the battery: each gets back its own."""
 import asyncio
+import json
 import os
 import types
 
 import pytest
 
+import tdp_profiles
 from device_profiles import DEVICE_TABLE
 from tdp import steamdeck_hwmon
 from tdp.firmware_attr import FirmwareAttrBackend
@@ -12,6 +14,7 @@ from tdp.msi_claw_a8 import MsiClawA8FirmwareBackend
 from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
 from tdp.types import TdpLimits, TdpResult
 from test_tdp_firmware_attr import _mk_attr
+from test_tdp_leaves_machine_alone import _flat, _settle
 from test_tdp_msi_claw_intel import _MMIO, _MSR, _claw_profile, _make_claw_dmi, _make_firmware, _make_rapl, _select
 from test_tdp_seed import make_plugin  # noqa: F401
 
@@ -859,3 +862,158 @@ def test_steams_slider_counts_while_panel_still_writes(ally, holding):
     assert ally.plugin._tdp_profiles.seed_pending
     ally.tick(6)
     assert ally.rails()[0] == 12
+
+
+def test_a_power_chosen_on_battery_leaves_the_chargers_alone(ally):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.write((13, 13, 13))
+    ally.tick(10)
+    ally.charger(True, ticks=40)
+    assert ally.rails() == TOPS[True]
+
+
+def test_a_battery_that_does_not_tell_its_charge_is_not_a_low_one(ally):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.battery.update(percent=None)
+    ally.charger(False, ticks=0)
+    ally.write((16, 20, 23))
+    ally.tick(8)
+    ally.battery.update(percent=80)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    ally.tick(40)
+    assert ally.rails() == (16, 20, 23)
+
+
+def test_a_full_disk_after_unplugging_leaves_the_battery_power_alone(ally, monkeypatch):
+    write, save, full = ally.backend._write, tdp_profiles.atomic_json_save, []
+
+    def unplugs(path, watts):
+        written = write(path, watts)
+        if not full:
+            full.append(True)
+            ally.charger(False, ticks=0)
+        return written
+
+    def save_until_full(path, data):
+        if full:
+            raise OSError("No space left on device")
+        save(path, data)
+
+    monkeypatch.setattr(ally.backend, "_write", unplugs)
+    monkeypatch.setattr(tdp_profiles, "atomic_json_save", save_until_full)
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.tick(10)
+    assert ally.rails() == TOPS[False]
+
+
+def test_steam_is_not_told_to_write_before_this_sources_power_is_noted(ally, monkeypatch):
+    ally.charger(False)
+    ally.charger(True)
+    asyncio.run(ally.plugin.set_tdp_watts(17, "global"))
+    assert asyncio.run(ally.plugin.get_steam_tdp_sync())["active"]
+    ally.charger(False, ticks=0)
+    read, missing = ally.backend._read_int, ally.backend._attr(ATTRIBUTES[2])
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "_read_int", lambda path: None if path == missing else read(path))
+        asyncio.run(ally.plugin.set_tdp_watts(12, "global"))
+        assert not asyncio.run(ally.plugin.get_steam_tdp_sync())["active"]
+    ally.tick()
+    assert asyncio.run(ally.plugin.get_steam_tdp_sync())["active"]
+
+
+def test_a_deck_returned_with_a_full_disk_keeps_what_is_chosen_next(deck, monkeypatch, make_plugin):  # noqa: F811
+    plugin, chip = deck
+    save = plugin._save
+
+    def full():
+        if plugin._settings["steamdeck_ppt_previous"] is None:
+            raise OSError("No space left on device")
+        save()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plugin, "_save", full)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [15, 15]
+    chip(8)
+    restarted, _ = make_plugin(_flat(15), on_ac=True)
+    restarted._tdp_backend, restarted._device = plugin._tdp_backend, plugin._device
+    restarted._restore_steamdeck_startup_ppt()
+    _settle(restarted)
+    assert chip() == [8, 8]
+
+
+def test_a_damaged_copy_of_the_decks_power_is_not_written(deck, monkeypatch, tmp_path, make_plugin):  # noqa: F811
+    plugin, chip = deck
+    path = tmp_path / "state.json"
+    settings = json.loads(path.read_text())
+    settings["steamdeck_ppt_previous"]["slow"] = 11
+    path.write_text(json.dumps(settings))
+    restarted, _ = make_plugin(_flat(15), on_ac=True)
+    restarted._tdp_backend, restarted._device = plugin._tdp_backend, plugin._device
+    restarted._restore_steamdeck_startup_ppt()
+    assert chip() == [15, 15]
+
+
+def test_a_return_the_disk_could_not_note_keeps_what_is_chosen_next(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    firmware = _make_firmware(root, 22, 26)
+    _make_rapl(root, _MMIO, 22, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    nodes = [os.path.join(firmware, name, "current_value") for name in ATTRIBUTES[:2]]
+
+    def boot():
+        plugin, _ = make_plugin(_flat(30), on_ac=True)
+        plugin._tdp_backend, plugin._device = _select(root), _claw_profile()
+        plugin._recover_tdp_runtime_transaction()
+        plugin._seed_tdp_from_hardware()
+        return plugin
+
+    def rails():
+        return [int(open(node).read()) for node in nodes]
+
+    plugin = boot()
+    asyncio.run(plugin.set_tdp_watts(10, "global"))
+    save = tdp_profiles.atomic_json_save
+
+    def full(path, data):
+        if data.get("power_found") is None:
+            raise OSError("No space left on device")
+        save(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tdp_profiles, "atomic_json_save", full)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert rails() == [22, 26]
+    for node in nodes:
+        with open(node, "w") as chosen:
+            chosen.write("13")
+    plugin = boot()
+    for now in range(1000, 1120, 2):
+        monkeypatch.setattr("time.monotonic", lambda now=now: float(now))
+        plugin._tdp_guard_tick(float(now))
+    assert rails() == [13, 13]
+
+
+def test_a_return_cut_halfway_on_the_other_source_is_finished_after_a_restart(ally, monkeypatch):
+    asyncio.run(ally.plugin.set_tdp_watts(10, "global"))
+    ally.charger(False)
+    asyncio.run(ally.plugin.set_tdp_control_enabled(False))
+    write, done = ally.backend._write, []
+
+    def cut(path, watts):
+        if done:
+            raise KeyboardInterrupt
+        done.append(watts)
+        return write(path, watts)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "_write", cut)
+        with pytest.raises(KeyboardInterrupt):
+            ally.charger(True)
+    assert ally.rails() not in ((10, 10, 10), TOPS[True])
+    ally.plugin._own_power_seen = {}
+    ally.tick(40)
+    assert ally.rails() == TOPS[True]
