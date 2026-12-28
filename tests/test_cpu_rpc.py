@@ -566,6 +566,58 @@ def test_putting_boost_back_off_leaves_the_cores_alone(tmp_path, monkeypatch):
     assert boost.enabled() is False and not writes
 
 
+def test_putting_boost_back_off_keeps_the_chosen_frequency(tmp_path, monkeypatch):
+    boost, frequency = _FakeToggle(on=True), _FakeFrequency()
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost, frequency=frequency)
+    asyncio.run(p.set_cpu_boost(False))
+    asyncio.run(p.set_cpu_frequency(800_000, 2_000_000))
+    boost.set(True)
+    frequency.calls.clear()
+    asyncio.run(_restore_undone(p, 100.0))
+    assert boost.enabled() is False and frequency.calls == [("manual", 800_000, 2_000_000)]
+
+
+@pytest.mark.parametrize("meanwhile", ["another change", "a resume"])
+def test_boost_is_not_put_back_over_something_newer(tmp_path, monkeypatch, meanwhile):
+    boost, slept = _FakeToggle(on=True), [0.0]
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
+    asyncio.run(p.set_cpu_boost(False))
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: slept[0])
+    asyncio.run(_restore_undone(p, 100.0))
+    boost.set(True)
+    write = p._switch_boost_back_off
+
+    def later(*args):
+        if meanwhile == "a resume":
+            slept[0] = 3600.0
+        else:
+            p._next_cpu_generation()
+        write(*args)
+
+    monkeypatch.setattr(p, "_switch_boost_back_off", later)
+    asyncio.run(_restore_undone(p, 102.0))
+    assert boost.enabled() is True
+
+
+@pytest.mark.parametrize("left_alone", ["module off", "change under way"])
+def test_boost_is_not_put_back_while_the_cpu_is_not_panels_to_write(tmp_path, monkeypatch, left_alone):
+    boost = _FakeToggle(on=True)
+    p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)
+    asyncio.run(p.set_cpu_boost(False))
+    boost.set(True)
+
+    async def tick():
+        if left_alone == "module off":
+            p._settings["disabled_modules"] = ["system"]
+            await _restore_undone(p, 100.0)
+        else:
+            async with p._cpu_mutation_lock:
+                await _restore_undone(p, 100.0)
+
+    asyncio.run(tick())
+    assert boost.enabled() is True
+
+
 def test_boost_does_not_fight_a_tool_that_insists(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, smt=_FakeToggle(), boost=boost)

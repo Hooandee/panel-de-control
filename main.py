@@ -12035,8 +12035,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             window is not None and self._gpu_window_released(window),
         ))
         if boost_on and self._boost_must_stay_off() and self._may_restore_undone("boost", now):
-            generation, current = self._cpu_generation, self._resume_work_current()
-            await self._offload_call(lambda: self._switch_boost_back_off(generation, current))
+            if (self._cpu_intent().get("frequency") or {}).get("manual"):
+                self._apply_cpu("boost_restored")  # switching boost makes the kernel forget the chosen window
+            else:
+                generation, current = self._cpu_generation, self._resume_work_current()
+                await self._offload_call(lambda: self._switch_boost_back_off(generation, current))
         if (
             gpu_released
             and self._gpu_window_to_keep() == window
