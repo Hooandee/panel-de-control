@@ -301,6 +301,19 @@ def test_a_deck_retry_that_fails_too_is_not_someone_choosing_a_power(deck, monke
     assert chip() == [15, 15]
 
 
+def test_a_deck_retry_does_not_take_its_own_copy_for_a_power_someone_chose(deck, monkeypatch):
+    plugin, chip = deck
+    plugin._settings["steamdeck_ppt_previous"] = {"slow": 12, "fast": 12}  # copied at another time
+    with monkeypatch.context() as refusing:
+        refusing.setattr(steamdeck_hwmon, "write_str", lambda *_args: False)
+        asyncio.run(plugin.set_tdp_control_enabled(False))
+    assert chip() == [10, 10]
+    for now in (1000.0, 1040.0):
+        monkeypatch.setattr("time.monotonic", lambda now=now: now)
+        plugin._tdp_guard_tick(now)
+    assert chip() == [15, 15]
+
+
 def test_a_charger_plugged_in_after_a_refusal_gets_its_own_power_back(ally, monkeypatch):
     asyncio.run(ally.plugin.set_tdp_watts(20, "global"))
     ally.tick()

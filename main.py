@@ -4700,7 +4700,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else self._restore_steamdeck_ppt()
         )
 
-    def _give_power_back(self) -> bool:
+    def _give_power_back(self, chosen=False) -> bool:
         """Not every backend restores the power it found, so it is written here when still missing."""
         if getattr(self, "_tdp_backend", None) is None:
             return True
@@ -4712,8 +4712,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return True
         self._note_own_power()
         found = self._power_owed(), store.found_firmware_profile()
-        if self._chosen_since_refusal():
-            found = None, None  # refused before, and someone has chosen another power since
+        if chosen:
+            found = None, None
         if not self._write_power_back(*found):
             store.note_found_power(refused_at=self._power_in_use())
             return False
@@ -4873,7 +4873,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._monitor_only_power_fans():
             return True
         store = self._tdp_profiles
-        if store.power_borrowed and self._chosen_since_refusal():
+        # Asked before the release, which moves the power by itself.
+        chosen = store.power_borrowed and self._chosen_since_refusal()
+        if chosen:
             # Refused before, and someone has chosen another power since.
             self._tdp_backend.disown()
             self._drop_steamdeck_ppt()
@@ -4892,7 +4894,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if preserve_ownership:
             return self._restore_hhd_tdp(preserve_ownership=True)
         to_hhd = self._settings.get("hhd_tdp_prev") is True
-        given_back = self._give_power_back()
+        given_back = self._give_power_back(chosen)
         if not self._restore_hhd_tdp():
             return False
         if to_hhd and not given_back:
