@@ -87,6 +87,17 @@ def test_files_panel_installed_are_never_listed(steam, fake_catalog, proc, modde
         service.remove_external_mod(APPID, "luma")
 
 
+def test_nothing_moves_while_another_job_is_changing_games(steam, fake_catalog, proc, modded):
+    service = _service(steam, fake_catalog, proc)
+    service.remove_external_mod(APPID, "luma")
+    copy, before = service.game(APPID)["external_mods"]["saved"][0]["copy"], _tree(modded)
+    service._eclipse_busy = True
+    for change in (lambda: service.remove_external_mod(APPID, "reshade"), lambda: service.restore_external_mod(APPID, copy)):
+        with pytest.raises(UpscalerError, match="busy"):
+            change()
+    assert _tree(modded) == before
+
+
 @pytest.mark.parametrize("engine,locked", [("dll", False), ("optiscaler", True), (None, True)])
 def test_only_panels_own_injector_locks_removal(steam, fake_catalog, proc, modded, engine, locked):
     service = _service(steam, fake_catalog, proc)

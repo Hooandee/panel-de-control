@@ -653,7 +653,7 @@ export const ptBR: Record<string, string> = {
   "up.external.unknown": "Não identificado. Pode fazer parte do jogo.",
   "up.external.linked": "A pasta do jogo é um link. Remova o mod manualmente.",
   "up.external.helixsr": "É removido com o próprio instalador.",
-  "up.external.locked": "Para removê-los, remova antes o upscaler do Panel de Control.",
+  "up.external.locked": "Para alterá-los, remova antes o upscaler do Panel de Control.",
   "up.external.confirm.title": "Remover {name}?",
   "up.external.confirm.body": "Ele será removido deste jogo e uma cópia ficará guardada para você recolocar quando quiser. Os arquivos que o jogo também possa usar continuam na pasta dele.",
   "up.error.external_locked": "Remova antes o upscaler do Panel de Control",

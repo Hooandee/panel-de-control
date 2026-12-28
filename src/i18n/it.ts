@@ -653,7 +653,7 @@ export const it: Record<string, string> = {
   "up.external.unknown": "Non identificato. Potrebbe far parte del gioco.",
   "up.external.linked": "La cartella del gioco è un collegamento. Rimuovi la mod a mano.",
   "up.external.helixsr": "Si rimuove con il suo programma di installazione.",
-  "up.external.locked": "Per rimuoverle, togli prima l'upscaler di Panel de Control.",
+  "up.external.locked": "Per modificarle, togli prima l'upscaler di Panel de Control.",
   "up.external.confirm.title": "Rimuovere {name}?",
   "up.external.confirm.body": "Verrà rimossa da questo gioco e ne resterà una copia, così potrai rimetterla quando vuoi. I file che anche il gioco potrebbe usare restano nella sua cartella.",
   "up.error.external_locked": "Togli prima l'upscaler di Panel de Control",

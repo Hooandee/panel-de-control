@@ -653,7 +653,7 @@ export const de: Record<string, string> = {
   "up.external.unknown": "Nicht erkannt. Könnte zum Spiel gehören.",
   "up.external.linked": "Der Spielordner ist eine Verknüpfung. Entferne die Mod von Hand.",
   "up.external.helixsr": "Wird mit dem eigenen Installer entfernt.",
-  "up.external.locked": "Entferne zuerst den Upscaler von Panel de Control, um sie zu entfernen.",
+  "up.external.locked": "Entferne zuerst den Upscaler von Panel de Control, um sie zu ändern.",
   "up.external.confirm.title": "{name} entfernen?",
   "up.external.confirm.body": "Die Mod wird aus diesem Spiel entfernt. Eine Kopie bleibt erhalten, damit du sie jederzeit wiederherstellen kannst. Dateien, die auch das Spiel nutzen könnte, bleiben in seinem Ordner.",
   "up.error.external_locked": "Entferne zuerst den Upscaler von Panel de Control",

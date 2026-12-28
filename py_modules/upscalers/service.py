@@ -3834,6 +3834,7 @@ class UpscalerService:
     def remove_external_mod(self, appid: str, mod_id: str) -> dict:
         """Set aside a mod Panel didn't install. The copy is kept until it is put back."""
         with self._manual_scaler_change(appid):
+            self._idle()
             installed, _analysis, target = self._guard(appid, True)
             if self._external_mods_locked(appid):
                 raise UpscalerError("external_locked")
@@ -3864,6 +3865,7 @@ class UpscalerService:
 
     def restore_external_mod(self, appid: str, copy: str) -> dict:
         with self._manual_scaler_change(appid):
+            self._idle()
             installed, _analysis, target = self._guard(appid, True)
             if self._external_mods_locked(appid):
                 raise UpscalerError("external_locked")
