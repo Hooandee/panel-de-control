@@ -331,6 +331,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
 # How often the audio EQ watcher checks the active output route (headphones vs speakers)
 # to re-apply the per-route curve with the QAM closed.
 _AUDIO_POLL_S = 4
+_AUDIO_RECHECK_S = 60
 _OVERSHOOT_BACKENDS = frozenset(
     ("firmware-attr:asus-armoury", "firmware-attr:lenovo-wmi-other")
 )
@@ -1304,6 +1305,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._offload_futures = set()
         self._audio_apply_failures = 0
         self._audio_watch_resume_at = 0.0
+        self._audio_settled_until = 0.0
         self._audio_last_apply = None
         self._test_sample = None
         self._ui_active = False
@@ -17858,8 +17860,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
 
-    def _audio_check(self) -> dict:
-        """Off-loop probe for the watcher: active route + confirmed EQ ownership."""
+    def _audio_check(self) -> dict | None:
+        """Off-loop probe for the watcher: active route + confirmed EQ ownership. None while nothing has changed."""
+        changed = getattr(self._audio, "changed", None)
+        if callable(changed) and not changed() and _monotonic() < self._audio_settled_until:
+            return None
         probe = getattr(self._audio, "probe", None)
         with probe() if callable(probe) else contextlib.nullcontext():
             return self._audio_check_reads()
@@ -17886,8 +17891,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """While the EQ is enabled, keep it live with the QAM closed: re-apply when the
         output route changes (headphones ↔ speakers, each keeps its own curve) OR when our
         sink is no longer the default (WirePlumber re-picked the physical device on
-        resume/hotplug → the effect silently dropped). Cheap: one off-loop probe every few
-        seconds; _reapply_audio is diff-gated so a stable state does no audible work."""
+        resume/hotplug → the effect silently dropped). The full probe spawns several tools, so
+        a settled output is only probed again when the sound server announces a change."""
         while True:
             try:
                 await asyncio.sleep(_AUDIO_POLL_S)
@@ -17898,6 +17903,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         self._audio_cleanup_pending = True
                     self._audio_runtime_expected = False
                     self._audio_route_last = None
+                    self._audio_settled_until = 0.0
                     if self._audio_cleanup_pending:
                         await self._offload_call(self._restore_audio_safe)
                     continue
@@ -17907,7 +17913,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if failures and now < self._audio_watch_resume_at:
                     continue
                 probe = await self._offload_call(self._audio_check)
+                if probe is None:
+                    continue
                 self._journal_audio_volume(probe.get("volume"))
+                self._audio_settled_until = 0.0
                 if not probe["active"] or probe["route"] != self._audio_route_last:
                     self._log_audio_transition(
                         "watch", route=probe["route"], previous=self._audio_route_last,
@@ -17915,6 +17924,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     )
                     self._audio_route_last = probe["route"]
                     self._reapply_audio()
+                elif not failures:
+                    self._audio_settled_until = now + _AUDIO_RECHECK_S
                 self._audio_watch_resume_at = now + min(
                     _AUDIO_RETRY_MAX_S, _AUDIO_POLL_S * 2 ** min(failures, 5)
                 )

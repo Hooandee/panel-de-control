@@ -18,6 +18,7 @@ import time
 
 import journal
 
+from audio.changes import AudioChanges
 from audio.const import balance_channels
 from audio.filter_chain import build_chain_config
 from audio.route import route_of_sink
@@ -300,6 +301,7 @@ class PipeWireEq:
         self._route_lock = threading.RLock()
         self._closing = False
         self._activating = False
+        self._changes = AudioChanges(self._listen_cmd)
         self._sleep = time.sleep
         self._monotonic = time.monotonic
         self._retry_request = None
@@ -356,6 +358,17 @@ class PipeWireEq:
             return out.stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return ""
+
+    def _listen_cmd(self, argv):
+        cmd, env, identity = self._session_cmd(argv)
+        if cmd is None:
+            return None
+        return subprocess.Popen(  # noqa: S603
+            cmd, env={**env, "LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **identity,
+        )
+
+    def changed(self) -> bool:
+        return not self._closing and self._changes.pending()
 
     def start_test(self, path):
         self.stop_test()
@@ -1477,6 +1490,7 @@ class PipeWireEq:
     def close(self):
         """Stop a running activation at its next wait, so teardown can take over within the unload budget."""
         self._closing = True
+        self._changes.stop()
 
     def sync_state(self):
         with self._route_lock:
@@ -2152,6 +2166,7 @@ class PipeWireEq:
 
     def _teardown(self):
         self.stop_test()
+        self._changes.stop()
         path = self._conf_path()
         had_conf = bool(path and self._entry_exists(path))
         current_default = self._runner(["pactl", "get-default-sink"])

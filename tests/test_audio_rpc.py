@@ -240,6 +240,32 @@ def test_audio_watcher_syncs_active_ownership_state(tmp_path, monkeypatch):
     assert asyncio.run(scenario()) == 1
 
 
+def test_a_settled_output_is_only_probed_again_after_a_change_or_a_minute(tmp_path, monkeypatch):
+    async def scenario():
+        p, fake = _make_plugin(tmp_path, monkeypatch)
+        await p.get_audio_state()
+        p._settings["audio_eq_enabled"] = True
+        p._audio_route_last = "speaker"
+        now = [1000.0]
+        monkeypatch.setattr("main._monotonic", lambda: now[0])
+        changes = iter([True, False, False, True, False, False])
+        fake.changed = lambda: next(changes)
+        probed = []
+
+        async def step(_delay):
+            probed.append(fake.synced)
+            now[0] += 61 if len(probed) == 6 else 4
+            if len(probed) == 7:
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(asyncio, "sleep", step)
+        await p._audio_loop()
+        return probed
+
+    # start, change, quiet, quiet, change, quiet, a minute later
+    assert asyncio.run(scenario()) == [0, 1, 1, 1, 2, 2, 3]
+
+
 def test_audio_watcher_cleans_runtime_when_required_tools_disappear(tmp_path, monkeypatch):
     async def scenario():
         p, fake = _make_plugin(
