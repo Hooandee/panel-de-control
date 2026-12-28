@@ -1,0 +1,265 @@
+"""Whatever the order of events: the last power someone chose is the one in the chip, and Panel leaves the machine's own."""
+import asyncio
+import dataclasses
+import itertools
+import random
+
+import pytest
+
+from tdp.types import TdpLimits, TdpResult
+from test_tdp_seed import ReadableBackend, make_plugin  # noqa: F401
+
+RAILS = ("pl1", "pl2", "pl3")
+GAMES = (None, "42", "43")
+
+
+class Machine(ReadableBackend):
+    """Keeps one power for each source when `power_per_source`, and can refuse writes or stop answering reads."""
+
+    tops = {True: 40, False: 33}
+    refuses = blind = False
+
+    def __init__(self, rails, *, per_source, on_ac):
+        super().__init__(rails)
+        self.power_per_source, self.on_ac = per_source, on_ac
+        self.other = dict(rails)
+
+    def get_limits(self):
+        return TdpLimits(min_w=5, default_w=15, max_w=self.tops[False], max_ac_w=self.tops[True])
+
+    def level_limits(self):
+        return {rail: {"min": 5, "max": 40} for rail in RAILS}
+
+    def observe(self):
+        seen = super().observe()
+        return dataclasses.replace(seen, readable=False, surfaces={self.name: {}}) if self.blind else seen
+
+    def set_levels(self, pl1, pl2, pl3, ac):
+        if self.refuses:
+            return TdpResult(pl1, None, False, "refused")
+        self.rails.update(pl1=pl1, pl2=pl2, pl3=pl3)
+        return super().set_levels(pl1, pl2, pl3, ac)
+
+    def plug(self, connected):
+        if self.power_per_source and connected != self.on_ac:
+            self.rails, self.other = self.other, self.rails
+        self.on_ac = connected
+
+    @property
+    def power(self):
+        return tuple(self.rails[rail] for rail in RAILS)
+
+
+class Story:
+    def __init__(self, build, monkeypatch, seed):
+        self.pick, self.monkeypatch, self.steps = random.Random(seed), monkeypatch, []
+        self.clock = 5000.0
+        monkeypatch.setattr("time.monotonic", lambda: self.clock)
+        found = {rail: watts for rail, watts in zip(RAILS, self.pick.choice([(18, 22, 28), (20, 20, 20), (25, 30, 33)]))}
+        self.machine = Machine(found, per_source=self.pick.random() < 0.5, on_ac=self.pick.random() < 0.5)
+        self.build = build
+        self.own = {True: {tuple(found.values())}, False: {tuple(found.values())}}
+        self.chosen, self.from_steam, self.control, self.game = {}, set(), True, None
+        self.start()
+
+    def start(self):
+        self.plugin = self.build(self.machine)
+        self.plugin._reapply_all = lambda *_args, **_kwargs: None
+        self.plugin._set_current_appid(self.game)
+        self.plugin._seed_tdp_from_hardware()
+        self.wait(4)
+
+    def run(self, call):
+        return asyncio.run(call)
+
+    def wait(self, seconds):
+        for _ in range(int(seconds // 2) or 1):
+            self.clock += 2
+            self.plugin._tdp_guard_tick(self.clock)
+
+    def power_chosen(self):
+        return self.chosen.get(self.game, self.chosen.get(None))
+
+    def watts(self):
+        return self.pick.choice([w for w in range(8, 32) if w not in (18, 20, 25)])
+
+    # What can happen.
+
+    def choose_in_panel(self):
+        self.run(self.panel_choice())
+
+    async def panel_choice(self):
+        if not self.control:
+            return
+        game = self.game if self.game and self.pick.random() < 0.5 else None
+        watts = self.watts()
+        self.steps.append(("panel", game, watts))
+        await self.plugin.set_tdp_watts(watts, "game" if game else "global", game)
+        self.chosen[game] = watts
+
+    def choose_in_steam(self):
+        self.run(self.steam_choice())
+
+    async def steam_choice(self, meanwhile=None):
+        if not self.control or None not in self.chosen or (self.game and meanwhile):
+            return
+        watts, age = self.watts(), 0.6
+        # Steam shows either the game's own settings or the global ones.
+        own = bool(self.game) and self.pick.random() < 0.5
+        self.steps.append(("steam", self.game if own else None, watts))
+        if meanwhile is None:
+            self.clock += age
+            result = await self.plugin.adopt_steam_tdp(watts, self.game, own if self.game else False, age)
+            if "scope" in result:  # kept even if the chip refuses it for now
+                self.chosen[self.game if result["scope"] == "game" else None] = watts
+                if own:
+                    self.from_steam.add(self.game)
+                elif self.game in self.from_steam:
+                    # Switched off in Steam: the game goes back to the global power.
+                    self.from_steam.discard(self.game)
+                    self.chosen.pop(self.game)
+            return
+        # Another order arrives and ends while this one waits for a thread.
+        real, waits, late = asyncio.to_thread, itertools.count(), self.pick.randrange(4)
+
+        async def slow(*args, **kwargs):
+            result = await real(*args, **kwargs)
+            if asyncio.current_task() is edit and next(waits) == late:
+                waiting.set()
+                await resume.wait()
+            return result
+
+        waiting, resume = asyncio.Event(), asyncio.Event()
+        with self.monkeypatch.context() as patch:
+            patch.setattr(asyncio, "to_thread", slow)
+            edit = asyncio.create_task(self.plugin.adopt_steam_tdp(watts, None, False, 0.0))
+            waited = asyncio.create_task(waiting.wait())
+            await asyncio.wait({edit, waited}, return_when=asyncio.FIRST_COMPLETED)
+            waited.cancel()
+            if self.plugin._tdp_profiles.effective(None)["pl1"] == watts:
+                self.chosen[None] = watts
+            self.clock += 0.1
+            await meanwhile()
+            resume.set()
+            await edit
+
+    def choose_in_both_at_once(self):
+        self.steps.append("at once:")
+        self.run(self.steam_choice(self.pick.choice([self.panel_choice, self.let_go])))
+
+    async def let_go(self):
+        if not self.control:
+            return
+        self.steps.append("control off")
+        self.control = False
+        await self.plugin.set_tdp_control_enabled(False)
+
+    def control_off(self):
+        """Steam's limit goes back to off after it: SteamOS answers with its maximum, sooner or later."""
+        if not self.control:
+            return
+        # Panel only moves Steam's slider to show watts someone chose.
+        moved = self.power_chosen() is not None and self.pick.random() < 0.7
+        late = self.pick.random() < 0.3
+        self.run(self.let_go())
+        if moved and not self.machine.refuses:
+            self.steam_lets_go(late)
+
+    def steam_lets_go(self, late):
+        self.steps.append(("steam released", "late" if late else "in time"))
+        self.run(self.plugin.prepare_steam_tdp_release(40, None))
+        if not late:
+            self.machine.rails.update(dict.fromkeys(RAILS, 40))
+        self.clock += 1
+        self.run(self.plugin.restore_tdp_after_steam_sync(False, 40))
+        if late:
+            self.machine.rails.update(dict.fromkeys(RAILS, 40))
+        elif self.pick.random() < 0.5:
+            self.pick.choice([self.choose_elsewhere, self.plug])()
+        self.clock += 2.5
+        self.run(self.plugin.restore_tdp_after_steam_sync(False, 40))
+
+    def control_on(self):
+        if self.control:
+            return
+        self.steps.append("control on")
+        self.control = True
+        self.run(self.plugin.set_tdp_control_enabled(True))
+
+    def choose_elsewhere(self):
+        if self.machine.refuses or (self.control and self.power_chosen() is not None):
+            return
+        watts = self.pick.choice([self.machine.tops[self.machine.on_ac], self.watts()])
+        self.steps.append(("elsewhere", watts))
+        self.machine.rails.update(dict.fromkeys(RAILS, watts))
+        # Unread, Panel cannot know about it and may still leave what it saw before.
+        self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if self.machine.blind else set())
+        # Panel may still owe the other source its power, and then leaves the latest one there.
+        self.own[not self.machine.on_ac] |= {(watts,) * 3}
+        if not self.machine.power_per_source:
+            self.own[not self.machine.on_ac] = {(watts,) * 3}
+
+    def plug(self):
+        self.steps.append(("charger", not self.machine.on_ac))
+        self.machine.plug(not self.machine.on_ac)
+
+    def change_game(self):
+        chosen = self.power_chosen()
+        self.game = self.pick.choice([game for game in GAMES if game != self.game])
+        self.steps.append(("game", self.game))
+        self.plugin._set_current_appid(self.game)
+        self.run(self.plugin._apply_tdp_now("lifecycle"))
+        if self.control and chosen is not None and self.power_chosen() is None and not self.machine.refuses:
+            self.steam_lets_go(late=self.pick.random() < 0.3)
+
+    def stop_answering(self):
+        for flaw in self.pick.choice([("refuses",), ("blind",), ("refuses", "blind")]):
+            self.steps.append(flaw)
+            setattr(self.machine, flaw, True)
+
+    def restart(self):
+        self.steps.append("restart")
+        self.start()
+
+    # What has to hold once things calm down.
+
+    def check(self):
+        self.machine.refuses = self.machine.blind = False
+        self.steps.append("calm")
+        self.wait(80)
+        choice = self.power_chosen() if self.control else None
+        if choice is not None:
+            assert self.machine.rails["pl1"] == choice, self.told(choice)
+        else:
+            assert self.machine.power in self.own[self.machine.on_ac], self.told(self.own[self.machine.on_ac])
+
+    def told(self, expected):
+        return f"{self.machine.power} instead of {expected}: {self.steps}"
+
+    def play(self, length):
+        events = [
+            self.choose_in_panel, self.choose_in_panel, self.choose_in_steam, self.choose_in_both_at_once, self.control_off,
+            self.control_on, self.choose_elsewhere, self.plug, self.change_game, self.stop_answering, self.restart,
+        ]
+        for _ in range(length):
+            self.pick.choice(events)()
+            if self.pick.random() < 0.5:
+                self.wait(self.pick.choice([2, 6, 30]))
+            if self.pick.random() < 0.4:
+                self.check()
+        self.check()
+
+
+@pytest.fixture
+def tell(make_plugin, monkeypatch):  # noqa: F811
+    def build(machine):
+        plugin, _ = make_plugin({}, backend_cls=lambda _rails: machine)
+        monkeypatch.setattr("main.read_on_ac", lambda root="/": machine.on_ac)
+        return plugin
+
+    return lambda seed, length=10: Story(build, monkeypatch, seed).play(length)
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_no_order_of_events_leaves_the_wrong_power(tell, seed):
+    tell(seed)

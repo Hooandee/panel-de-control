@@ -97,7 +97,7 @@ class RunawayDetector:
         self._restarts += 1
         self._last_restart = now
         return {"span_s": round(now - first[0], 1), "rss_from_mb": first[1], "rss_to_mb": rss, "cpu_pct": cpu, "game_window": window,
-                "top_cpu": (sample.get("process_cpu") or {}).get("top_cpu")}
+                "process": subject[1], "top_cpu": (sample.get("process_cpu") or {}).get("top_cpu")}
 
 
 def _main_process(root: str) -> tuple[int, str] | None:
@@ -132,11 +132,13 @@ def _pidfd(pid: int) -> int | None:
         return None
 
 
-def restart_interface(root: str = "/", *, sleep=time.sleep) -> str:
-    found = _main_process(root)
-    if found is None:
+def restart_interface(process: tuple[int, str] | None, root: str = "/", *, sleep=time.sleep) -> str:
+    """`process`: the one seen running away. The one Steam has started since is left alone."""
+    if process is None:
         return "not_found"
-    pid, born = found
+    if _main_process(root) != process:
+        return "replaced"
+    pid, born = process
     entry = os.path.join(root, "proc", str(pid))
 
     def alive() -> bool:

@@ -189,6 +189,7 @@ def _choose(plugin, backend, watts):
     backend.writes.clear()
 
 
+@pytest.mark.report(1964)
 def test_stops_rewriting_when_another_tdp_plugin_keeps_changing_it(make_plugin, monkeypatch):
     plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
     _choose(plugin, backend, 17)
@@ -311,6 +312,7 @@ def test_yields_to_handheld_daemon_too_and_leaves_its_power_when_unloaded(make_p
 
 
 @pytest.mark.parametrize("yielded", [False, True])
+@pytest.mark.report(1142)
 def test_cpu_is_left_alone_once_tdp_is_not_panels_and_nothing_is_configured(make_plugin, yielded):
     plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
     applied = []
@@ -677,6 +679,7 @@ def test_a_refused_give_back_is_finished_after_steams_slider_moves(make_plugin):
     accept, backend.set_levels = backend.set_levels, lambda pl1, *_: TdpResult(pl1, None, False, "refused")
     asyncio.run(plugin.set_tdp_control_enabled(False))
     backend.set_levels = accept
+    asyncio.run(plugin.prepare_steam_tdp_release(35, 20))
     backend.rails.update(_flat(35))  # SteamOS with no limit
     assert asyncio.run(plugin.restore_tdp_after_steam_sync(False)) == {"ok": True}
     assert backend.rails == _flat(15)

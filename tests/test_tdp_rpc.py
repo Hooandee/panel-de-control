@@ -71,25 +71,15 @@ class FakeBackend:
         return self._applied
 
     def observe(self):
-        if self._applied is None:
-            return TdpObservation(
-                readable=True,
-                surfaces={
-                    self.name: {
-                        "pl1": RailReading(None, 5, self.live_max),
-                        "pl2": RailReading(None, 5, 40),
-                        "pl3": RailReading(None, 5, 50),
-                    },
-                },
-            )
-        pl2 = self._levels[1] if self._levels else self._applied
-        pl3 = self._levels[2] if self._levels else self._applied
+        applied = self._applied or 15  # what the chip runs at before Panel writes
+        pl2 = self._levels[1] if self._levels else applied
+        pl3 = self._levels[2] if self._levels else applied
         return TdpObservation(
             readable=True,
             surfaces={
                 self.name: {
                     "pl1": RailReading(
-                        self._applied,
+                        applied,
                         5,
                         self.live_max,
                     ),

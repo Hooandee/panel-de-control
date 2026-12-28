@@ -916,14 +916,15 @@ class RyzenadjBackend(TDPBackend):
         rails = {"stapm": targets["pl1"], "slow": targets["pl2"], "fast": targets["pl3"]}
         if self._hard_write_max_mw is not None or not self.supported:
             return super().give_back_targets(targets, ac)
-        exit_code, live = 1, None
+        exit_code, live, contradicted = 1, None, False
         for _ in range(2):  # as in set_tdp, the first write may not hold
             with contextlib.suppress(OSError, subprocess.SubprocessError):
                 exit_code = self._apply_limits(rails["stapm"], rails["fast"], rails["slow"], include_temp=False)
             live = self._read_snapshot()
             if live == rails:
                 break
-        ok = live == rails if live or self._require_readback else exit_code == 0
+            contradicted = contradicted or live is not None
+        ok = live == rails if contradicted or self._require_readback else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 
     def read_applied(self) -> int | None:
@@ -944,11 +945,13 @@ class RyzenadjBackend(TDPBackend):
             snapshot = self._read_snapshot(require_zero_exit=True, milliwatts=True)
             if snapshot is None:
                 return TdpObservation(readable=False)
-            return self._snapshot_observation({
+            writable = {
                 rail: value // 1000
                 if value % 1000 == 0 and value <= self._hard_write_max_mw else None
                 for rail, value in snapshot.items()
-            })
+            }
+            self.withholds_reading = None in writable.values()
+            return self._snapshot_observation(writable)
         snapshot = self._read_snapshot(require_zero_exit=True)
         if snapshot is None:
             return TdpObservation(readable=False)
@@ -956,13 +959,13 @@ class RyzenadjBackend(TDPBackend):
 
     def _observe_normal(self) -> TdpObservation:
         exit_ok, out = self._read_info_result() if self.supported else (False, None)
-        if out is None:
-            return TdpObservation(readable=self.readback)
-        snapshot = self._note_auto_readback(out, exit_ok)
+        snapshot = self._note_auto_readback(out, exit_ok) if out is not None else None
         if snapshot is not None:
             return self._snapshot_observation(snapshot)
-        applied = _parse_stapm(out)
-        surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None else {}
+        applied = _parse_stapm(out) if out is not None else None
+        # Listed without a value, it is a failed read and not a chip that never tells.
+        tells = self.supported and self._auto_readback not in ("unreadable", "unsupported")
+        surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None or tells else {}
         return TdpObservation(readable=self.readback, surfaces=surfaces)
 
     def _snapshot_observation(self, snapshot) -> TdpObservation:

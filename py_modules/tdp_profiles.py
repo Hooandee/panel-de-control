@@ -23,6 +23,7 @@ _MAX_AUTO_TARGET_FPS = 240
 AUTO_RANGE_UNSET = object()
 # Some desktop firmware publishes 4096 W for "unlimited": only a damaged record holds more.
 _MAX_RAIL_W = 5000
+_POWER_SOURCES = ("charger", "battery")
 
 
 def _derive(pl1):
@@ -66,15 +67,18 @@ def _valid_reading(reading):
     return isinstance(reading, list) and len(reading) == 2 and isinstance(reading[1], dict)
 
 
-def _valid_found_power(found):
-    if not isinstance(found, dict):
+def _valid_found_power(found, machine):
+    """A record made on another machine says nothing about this one's power."""
+    if not isinstance(found, dict) or found.get("machine") != machine:
         return False
     own, left = found.get("own") or {}, found.get("left") or {}
     done, refused = found.get("done"), found.get("refused_at")
     return (
         (found.get("rails") is None or _valid_rails(found["rails"]))
         and isinstance(own, dict) and all(map(_valid_rails, own.values()))
-        and isinstance(left, dict) and all(reading is None or _valid_reading(reading) for reading in left.values())
+        and all(found.get(key) in (None, *_POWER_SOURCES) for key in ("source", "refused_source"))
+        and all(isinstance(found.get(key), (str, type(None))) for key in ("firmware_profile", "panel_profile", "doubted_boot"))
+        and isinstance(left, dict) and {*own, *left} <= set(_POWER_SOURCES) and all(reading is None or _valid_reading(reading) for reading in left.values())
         and (done is None or isinstance(done, list) and all(source in list(left) for source in done))
         and (refused is None or _valid_reading(refused))
     )
@@ -106,7 +110,9 @@ class ProfileStore(ScopedProfileStore):
     off2/off3-shape profiles; the old silent derived-boost default migrates to ESTABLE so
     a stale install stops over-drawing on the next apply."""
 
-    def __init__(self, path, default_watts, *, legacy_auto_key=None):
+    def __init__(self, path, default_watts, *, legacy_auto_key=None, machine=""):
+        self._machine = machine
+        self._saving_together = False
         self._legacy_auto_key = legacy_auto_key
         self._default = int(default_watts)
         self._sanitize_pending = False
@@ -124,7 +130,7 @@ class ProfileStore(ScopedProfileStore):
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or "power_found" in stored
         found = stored.get("power_found")
-        self._power_found = found if _valid_found_power(found) else None
+        self._power_found = found if _valid_found_power(found, machine) else None
         if found is not None and self._power_found is None:
             self._power_tracked = False
         games = stored.get("steam_games")
@@ -207,7 +213,7 @@ class ProfileStore(ScopedProfileStore):
 
     def needs_power_reading(self, boot):
         """A doubtful reading is replaced once the machine has started again by itself."""
-        if self._power_found is None:
+        if self._power_found is None or self._power_found.get("unwritten"):
             return True
         doubted = self._power_found.get("doubted_boot")
         return bool(doubted and boot and doubted != boot)
@@ -229,7 +235,8 @@ class ProfileStore(ScopedProfileStore):
                     rails = None  # Panel's own watts, written again at boot by whoever showed them
                 sure = bool(rails) and trusted and self._power_tracked
             self._power_found = {
-                "rails": list(rails) if rails else None, "doubted_boot": None if sure else boot,
+                "machine": self._machine, "rails": list(rails) if rails else None,
+                "doubted_boot": None if sure else boot,
             }
             self._power_tracked = True
             self._save()
@@ -246,13 +253,27 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             if self._seed_pending and self._power_known and self._power_found is None:
                 self.borrow_power()
+                self._power_found["unwritten"] = True
             if self._seed_pending and watts:
                 # The mirrored boost was the firmware's: chosen watts are what it draws.
                 self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
             self._seed_pending = False
 
+    @contextlib.contextmanager
+    def saved_together(self):
+        """Changes that mean nothing apart reach the file in one write."""
+        with self._lock:
+            self._saving_together = True
+            try:
+                yield
+            finally:
+                self._saving_together = False
+            self._save()
+
     def _save(self):
         with self._lock:
+            if self._saving_together:
+                return
             flags = {}
             if self._seed_pending:
                 flags["seed_pending"] = True
@@ -370,6 +391,13 @@ class ProfileStore(ScopedProfileStore):
             base["auto_target_fps"] = _DEFAULT_AUTO_TARGET_FPS
             base["auto_initial_tdp"] = base["pl1"]
         return base
+
+    def _clean_game(self, raw, glob):
+        profile = super()._clean_game(raw, glob)
+        if not _holds_watts(raw):
+            # Nobody chose watts for this game: the model's default must not pass for a choice.
+            profile.update({key: glob[key] for key in ("pl1", "mode", "off2", "off3")}, follow_global=True)
+        return profile
 
     def _clean_values(self, raw):
         if not isinstance(raw, dict):

@@ -4,7 +4,8 @@ import types
 import pytest
 
 import steam_ui_runaway
-from steam_ui_runaway import RunawayDetector, restart_interface
+from steam_ui_runaway import RunawayDetector, _main_process, restart_interface
+from test_tdp_seed import make_plugin  # noqa: F401
 
 # (seconds, steamwebhelper MB, CPU %) as the reports recorded them up to the forced power-off.
 APEX_STELLAR_BLADE = [(0, 1326, 1.8), (10, 1577, 126.1), (20, 1996, 366), (30, 2405, 352.8), (40, 2756, 356.6), (50, 3112, 357)]
@@ -27,6 +28,7 @@ def _fires(rows, detector=None, **kwargs):
 @pytest.mark.parametrize("rows, at", [
     (APEX_STELLAR_BLADE, 40), (APEX_PAPER_MARIO, 40), (APEX_SEKIRO, 51), (LEGION_WAYDROID, 71),
 ])
+@pytest.mark.report(1391, 1956)
 def test_every_reported_runaway_is_caught_before_the_power_was_cut(rows, at):
     assert _fires(rows) == [at]
 
@@ -103,14 +105,14 @@ def test_only_the_interface_process_is_signalled(tmp_path, monkeypatch):
     _process(tmp_path, 11, "steamwebhelper", [b"steamwebhelper", b"--type=zygote"])
     main = _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper", b"-lang=es_ES"])
     sent = _signals(monkeypatch, lambda *_: (main / "stat").unlink())
-    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "ended"
+    assert restart_interface(_main_process(str(tmp_path)), str(tmp_path), sleep=lambda _s: None) == "ended"
     assert sent == [(12, signal.SIGTERM)]
 
 
 def test_an_interface_that_ignores_the_request_is_killed(tmp_path, monkeypatch):
     _process(tmp_path, 12, "steamwebhelper", [b"./steamwebhelper"])
     sent = _signals(monkeypatch)
-    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "killed"
+    assert restart_interface(_main_process(str(tmp_path)), str(tmp_path), sleep=lambda _s: None) == "killed"
     assert sent == [(12, signal.SIGTERM), (12, signal.SIGKILL)]
 
 
@@ -124,7 +126,7 @@ def test_a_process_that_takes_over_the_number_is_never_signalled(tmp_path, monke
         if len(waits) == wait:
             _reuse(main)
 
-    assert restart_interface(str(tmp_path), sleep=sleep) == "ended"
+    assert restart_interface(_main_process(str(tmp_path)), str(tmp_path), sleep=sleep) == "ended"
     assert sent == [(12, signal.SIGTERM)]
 
 
@@ -134,13 +136,13 @@ def test_signals_go_through_a_pidfd_opened_on_the_same_process(tmp_path, monkeyp
     monkeypatch.setattr(steam_ui_runaway, "_pidfd", lambda pid: 1000 + pid)
     monkeypatch.setattr(steam_ui_runaway.signal, "pidfd_send_signal", lambda *args: sent.append(args), raising=False)
     monkeypatch.setattr(steam_ui_runaway.os, "close", closed.append)
-    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "killed"
+    assert restart_interface(_main_process(str(tmp_path)), str(tmp_path), sleep=lambda _s: None) == "killed"
     assert sent == [(1012, signal.SIGTERM), (1012, signal.SIGKILL)]
     assert closed == [1012] and by_number == []
 
     sent.clear()
     monkeypatch.setattr(steam_ui_runaway, "_pidfd", lambda pid: _reuse(main) or 1000 + pid)
-    assert restart_interface(str(tmp_path), sleep=lambda _s: None) == "ended"
+    assert restart_interface(_main_process(str(tmp_path)), str(tmp_path), sleep=lambda _s: None) == "ended"
     assert sent == []
 
 
@@ -167,3 +169,29 @@ def test_the_games_window_is_read_from_gamescope(monkeypatch, answer, expected):
     monkeypatch.setattr(steam_ui_runaway, "session_command", lambda _session, args: (args, {}, {}))
     monkeypatch.setattr(steam_ui_runaway.subprocess, "run", lambda *_a, **_k: types.SimpleNamespace(stdout=answer))
     assert steam_ui_runaway.game_has_window() is expected
+
+
+def test_an_interface_that_already_restarted_by_itself_is_left_alone(make_plugin, tmp_path, monkeypatch):  # noqa: F811
+    plugin, _ = make_plugin({})
+    _process(tmp_path, 12, "steamwebhelper", [b"steamwebhelper"])
+    sent = _signals(monkeypatch)
+    find, restart = steam_ui_runaway._main_process, steam_ui_runaway.restart_interface
+    monkeypatch.setattr(steam_ui_runaway, "_main_process", lambda *_: find(str(tmp_path)))
+    monkeypatch.setattr(steam_ui_runaway, "game_has_window", lambda: True)
+    monkeypatch.setattr(
+        steam_ui_runaway, "restart_interface", lambda *process: restart(*process, str(tmp_path), sleep=lambda _: None),
+    )
+    noted = []
+
+    class Diary:
+        def write(self, _level, _topic, event, **_detail):
+            noted.append(event)
+            if event == "runaway":
+                (tmp_path / "proc/12/comm").write_text("gone")
+                _process(tmp_path, 13, "steamwebhelper", [b"steamwebhelper"], born="101")
+
+    observe = plugin._watch_steam_interface(Diary())
+    for at, memory in ((0, 500), (10, 850), (20, 1200)):
+        observe(_sample(at, memory, 225))
+    assert noted == ["runaway", "restarted"]
+    assert sent == []

@@ -460,7 +460,7 @@ def test_steams_limit_moved_in_a_game_it_powers_is_not_panels_until_it_is_known_
 
 
 def test_steams_limit_moved_in_a_game_it_powers_is_not_a_choice_in_panel(given_to_steam, monkeypatch):
-    monkeypatch.setattr(given_to_steam, "_tdp_mirrors_machine", lambda: True)
+    monkeypatch.setattr(given_to_steam, "_tdp_mirrors_machine", lambda *_: True)
     before = given_to_steam._tdp_profiles.effective(None)["pl1"]
     assert asyncio.run(given_to_steam.adopt_steam_tdp(8, "42", False)) == {"ok": False, "detail": "inactive"}
     assert given_to_steam._tdp_profiles.effective(None)["pl1"] == before

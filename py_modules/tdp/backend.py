@@ -10,6 +10,7 @@ class TDPBackend(ABC):
     blocking: bool = False
     name: str = "base"
     readback: bool = True
+    withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
     heartbeat_s: float | None = None
