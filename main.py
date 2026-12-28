@@ -4773,7 +4773,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return any(
             watts not in (None, owed.get(rail), *(reading[1].get(rail) for reading in panels))
             for rail, watts in rails.items()
-        ) and not self._steam_lifted_power(None)
+        ) and (store.found_note("refused_source") not in (None, _power_source()) or not self._steam_lifted_power(None))
 
     def _power_in_use(self) -> list:
         return self._power_reading(self._observe_tdp_sync())
@@ -5562,18 +5562,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return False
 
     async def _take_tdp_if_hhd_manages(self) -> bool:
+        """Whether it was tried, not whether it worked."""
         if not self._tdp_control_on() or not self._hhd_present():
             return False
         try:
             managing = await self._offload_call(self._hhd_tdp_client.current_tdp_enable)
             if managing is not True:
                 return False
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("HHD TDP state unavailable: %s", type(error).__name__)
+            return False
+        try:
             result = await self.take_tdp_control()
+            decky.logger.info("HHD TDP takeover ok=%s", result.get("ok"))
         except Exception as error:  # noqa: BLE001
             decky.logger.warning("HHD TDP takeover failed: %s", type(error).__name__)
-            return False
-        decky.logger.info("HHD TDP takeover ok=%s", result.get("ok"))
-        return bool(result.get("ok"))
+        return True
 
     def _restore_hhd_tdp_status(self, preserve_ownership=False) -> dict:
         """Return HHD to its previous tdp_enable if we took it. Idempotent. Clears the
@@ -17137,22 +17141,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._apply_tdp_now("steam-sync")
         return True
 
-    async def prepare_steam_tdp_release(self, steam_max=None) -> bool:
+    async def prepare_steam_tdp_release(self, steam_max=None, steam_watts=None) -> bool:
         """SteamOS rewrites the rails when its limit goes back: that is not the machine's own power."""
         self._init()
         self._steam_release_until = time.monotonic() + _STEAM_RELEASE_S
         if not self._steam_releasing:
-            await self._offload_call(lambda: self._note_power_chosen_since_return(steam_max))
+            await self._offload_call(lambda: self._note_power_chosen_since_return(steam_max, steam_watts))
         self._steam_releasing = True
         return True
 
-    def _note_power_chosen_since_return(self, steam_max) -> None:
+    def _note_power_chosen_since_return(self, steam_max, steam_watts) -> None:
         """Watts picked elsewhere between Panel's return and Steam's are the ones to put back after SteamOS answers."""
         if not self._tdp_given_back or not self._tdp_given_back[0]:
             return
         rails = self._machine_power_rails(self._observe_tdp_sync())
         if (
-            rails not in (None, tuple(self._tdp_given_back[0]))
+            rails not in (None, tuple(self._tdp_given_back[0]), (steam_watts,) * 3)  # SteamOS may write its slider late
             and self._tdp_backend.read_profile() in (None, _CUSTOM_MODE)
             and not self._steam_lifted_power(steam_max)
         ):

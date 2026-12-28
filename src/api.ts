@@ -533,7 +533,7 @@ export interface SteamTdpSync {
 export const leaveSteamGameProfile = callable<[appid: string, keep: boolean], boolean>("leave_steam_game_profile");
 export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");
 export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null, gameOnly: boolean | null, age_s: number, left_behind: boolean], { ok: boolean; detail?: string; scope?: TdpScope }>("adopt_steam_tdp");
-export const prepareSteamTdpRelease = callable<[steam_max?: number], boolean>("prepare_steam_tdp_release");
+export const prepareSteamTdpRelease = callable<[steam_max?: number, steam_watts?: number], boolean>("prepare_steam_tdp_release");
 export const restoreTdpAfterSteamSync = callable<[steam_limited?: boolean, steam_max?: number], { ok: boolean }>("restore_tdp_after_steam_sync");
 const requestGamePowerOwner = callable<[appid: string, owner: GamePowerOwner, expected_revision: number, steam_settings?: Record<string, number | boolean>], GamePowerOwnerResult>("set_game_power_owner");
 const requestGameSteamSetting = callable<[appid: string, expected_revision: number, id: string, value: number | boolean], GamePowerOwnerResult>("update_game_steam_setting");

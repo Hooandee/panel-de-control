@@ -287,6 +287,18 @@ describe("Steam's TDP slider and Panel's", () => {
       expect(Math.max(...mocks.restore.mock.invocationCallOrder)).toBeGreaterThan(mocks.prepare.mock.invocationCallOrder[0]);
     });
 
+    it("keeps moving the slider however often control changes hands", async () => {
+      const managed = { ...panel };
+      for (let i = 0; i < 5; i += 1) {
+        panel = { ...managed };
+        mocks.listeners.get("pdc_tdp_choice")?.();
+        await settle();
+        expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+        await release();
+        expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+      }
+    });
+
     it("does so too after Steam restarted with Panel's value in its slider", async () => {
       await settle();
       const kept = { ...storage };

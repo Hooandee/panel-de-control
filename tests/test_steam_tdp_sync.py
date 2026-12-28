@@ -395,6 +395,23 @@ def test_a_power_chosen_just_before_steams_limit_goes_back_is_put_back(make_plug
     assert backend.rails == {"pl1": 12, "pl2": 12, "pl3": 12}
 
 
+@pytest.mark.parametrize("mirrored", (True, False))
+def test_steam_writing_panels_watts_late_is_not_a_choice(make_plugin, mirrored):
+    plugin, backend = make_plugin({"pl1": 17, "pl2": 17, "pl3": 20}, backend_cls=GoS)
+    plugin._seed_tdp_from_hardware()
+    run(plugin.set_tdp_watts(25, "game", "42"))
+    if mirrored:
+        plugin._set_current_appid(None)
+        run(plugin._apply_tdp_now("lifecycle"))
+    else:
+        run(plugin.set_tdp_control_enabled(False))
+    backend.rails.update(pl1=25, pl2=25, pl3=25)
+    run(plugin.prepare_steam_tdp_release(40, 25))
+    backend.rails.update(pl1=40, pl2=40, pl3=40)
+    assert run(plugin.restore_tdp_after_steam_sync(False, 40))["ok"]
+    assert backend.rails == {"pl1": 17, "pl2": 17, "pl3": 20}
+
+
 def test_steams_own_maximum_is_not_taken_for_a_choice(plugin):
     backend = plugin.backend_double
     run(plugin.set_tdp_control_enabled(False))
@@ -576,12 +593,13 @@ def test_a_refused_correction_also_brings_back_the_firmware_mode(make_plugin, mo
     assert (backend.profile, backend.rails) == ("balanced", {"pl1": 17, "pl2": 17, "pl3": 20})
 
 
+@pytest.mark.parametrize("own", ((13, 13, 15), (33, 33, 33)))
 @pytest.mark.parametrize("on_battery", ("nothing", "control off", "steam's limit off"))
 @pytest.mark.parametrize("mirrored", (True, False))
-def test_a_refused_correction_waits_for_the_charger_it_belongs_to(make_plugin, monkeypatch, mirrored, on_battery):
+def test_a_refused_correction_waits_for_the_charger_it_belongs_to(make_plugin, monkeypatch, mirrored, on_battery, own):
     monkeypatch.setattr(Refusing, "power_per_source", True, raising=False)
     plugin, backend, wait = _lifted_and_refused(make_plugin, monkeypatch, mirrored=mirrored, on_ac=True)
-    own = {"pl1": 13, "pl2": 13, "pl3": 15}
+    own = dict(zip(("pl1", "pl2", "pl3"), own))
     monkeypatch.setattr("main.read_on_ac", lambda root="/": False)
     backend.rails.update(own)
     wait()

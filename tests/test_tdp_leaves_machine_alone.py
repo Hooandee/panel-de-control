@@ -1267,8 +1267,8 @@ def test_a_limit_left_out_of_one_reading_is_not_made_up(make_plugin):
     assert backend.rails == {"pl1": 15, "pl2": 25, "pl3": 30}
 
 
-@pytest.mark.parametrize("chosen", (True, False))
-def test_a_late_handheld_daemon_gives_way_only_if_the_user_chose_panel(make_plugin, monkeypatch, chosen):
+@pytest.mark.parametrize("chosen,works", ((True, True), (True, False), (False, True)))
+def test_a_late_handheld_daemon_gives_way_only_if_the_user_chose_panel(make_plugin, monkeypatch, chosen, works):
     plugin, backend = make_plugin(_thirty(), backend_cls=Asus)
     _choose(plugin, backend, 17)
     _rivals(plugin)
@@ -1278,7 +1278,7 @@ def test_a_late_handheld_daemon_gives_way_only_if_the_user_chose_panel(make_plug
 
     async def take():
         taken.append(True)
-        return {"ok": True}
+        return {"ok": works}
 
     plugin.take_tdp_control = take
     monkeypatch.setattr(plugin, "_tdp_guard_tick", lambda *_: setattr(plugin, "_tdp_yielded", True))

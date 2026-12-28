@@ -271,6 +271,7 @@ export function startSteamTdpSync(): () => void {
       const before = takeLoan(owner, seen) ?? (managed && enabled ? seen : null);
       managed = false;
       if (!before) return;
+      pushes.count = 0;
       // Steam shows another profile's slider now: this one is put back when it returns.
       const interrupted = (shown: Slider) => {
         if (alive && !edit && settingsOwner() === shownOwner) return false;
@@ -279,7 +280,7 @@ export function startSteamTdpSync(): () => void {
         schedule(STEAM_SETTLE_MS);
         return true;
       };
-      await prepareSteamTdpRelease(max);
+      await prepareSteamTdpRelease(max, value);
       if (interrupted({ enabled, value })) return;
       await asPanelWrite(() => setValue(before.value));
       if (interrupted({ enabled, value: before.value })) return;
