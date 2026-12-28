@@ -843,6 +843,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             legacy_auto_key="flip_ds_auto_tdp" if self._capped_ryzenadj_max() is not None else None,
             machine=_machine_id(),
         )
+        self._tdp_chosen_at = self._tdp_profiles.chosen_at(_current_boot_id())
         self._power_ownership = PowerOwnershipStore(
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "power_ownership.json")
         )
@@ -4963,6 +4964,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if (
                 store.power_borrowed
                 and not (self._tdp_control_on() or self._tdp_yielded or self._desktop_power_active())
+                # Written again unseen, it could undo what someone else chooses.
+                and (store.found_note("refused_at") is None or self._power_can_be_seen())
             ):
                 # Refused when the control was switched off.
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
@@ -4988,6 +4991,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._power_back_retry_at = time.monotonic() + _POWER_BACK_RETRY_S
                 return
         self._power_given_back()
+
+    def _power_can_be_seen(self) -> bool:
+        return self._machine_power_rails(self._observe_tdp_sync()) is not None or not self._power_unread
 
     def _restore_power_handoff(self, preserve_ownership=False) -> bool | None:
         try:
@@ -17197,6 +17203,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         profile = str(appid) if scope == "game" and appid is not None else scope
         now = now or time.monotonic()
         self._tdp_chosen_at = {**self._tdp_chosen_at, profile: now}
+        self._tdp_profiles.note_chosen_at(_current_boot_id(), self._tdp_chosen_at)
         if profile not in (None, "global") and self._tdp_profiles.is_following_global(profile):
             self._tdp_own_since = {**self._tdp_own_since, profile: now}
 

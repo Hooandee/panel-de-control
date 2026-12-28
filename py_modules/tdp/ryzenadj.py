@@ -917,7 +917,7 @@ class RyzenadjBackend(TDPBackend):
 
     @property
     def tells_power(self) -> bool:
-        if self._readback_state == "write_only" or self._auto_readback in ("unreadable", "unsupported"):
+        if self._readback_state == "write_only":
             return False
         return self._has_told or self._untold_reads < _UNTOLD_READS_TO_GIVE_UP
 
@@ -934,8 +934,6 @@ class RyzenadjBackend(TDPBackend):
             live = self._read_snapshot()
             if live == rails:
                 break
-        if live is None and self._untold_reads >= _UNTOLD_READS_TO_GIVE_UP:
-            self._has_told = False  # it stopped answering: writing for ever would undo what others choose
         ok = live == rails if live is not None or self.tells_power else exit_code == 0
         return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
 

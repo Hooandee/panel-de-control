@@ -133,6 +133,7 @@ class ProfileStore(ScopedProfileStore):
             self._power_found, self._power_tracked = None, False
         self._power_returning = returning
         self._unsaved = False
+        self._chosen_at = stored.get("chosen_at")
         games = stored.get("steam_games")
         self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
 
@@ -214,6 +215,17 @@ class ProfileStore(ScopedProfileStore):
             if power != self._power_returning:
                 self._power_returning, self._unsaved = power, True
                 self.save_pending()
+
+    def note_chosen_at(self, boot, moments):
+        """Saved with the choice itself: an edit made in Steam before it may arrive after a restart."""
+        self._chosen_at = [boot, [[profile, at] for profile, at in moments.items()]]
+
+    def chosen_at(self, boot):
+        try:
+            noted, moments = self._chosen_at
+            return {profile: float(at) for profile, at in moments} if noted == boot else {}
+        except (TypeError, ValueError):
+            return {}
 
     def found_note(self, key):
         return (self._power_found or {}).get(key)
@@ -305,6 +317,8 @@ class ProfileStore(ScopedProfileStore):
                 )
             if self._seed_pending and self._power_known:
                 flags["power_known"] = True
+            if self._chosen_at:
+                flags["chosen_at"] = self._chosen_at
             if self._steam_games:
                 flags["steam_games"] = sorted(self._steam_games)
             atomic_json_save(self._path, {**self._data, **flags})
