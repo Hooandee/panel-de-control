@@ -117,7 +117,7 @@ class PadChord:
         if self.layout:
             if self.layout is _DECK and (len(data) != 64 or data[:4] != b"\x01\x00\x09\x40"):
                 return
-            if self.layout is _GO and (len(data) != 60 or data[0] != 4 or data[2] != 0x74):
+            if self.layout is _GO and (len(data) < 60 or data[0] != 4 or data[2] != 0x74):
                 return
             if self.layout is _GO_S and len(data) != 32:
                 return
