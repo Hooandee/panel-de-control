@@ -17013,7 +17013,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         `release`: Panel manages no power now, so Steam's slider goes back to how Panel found it.
         `steams_profile`: the game's own profile, when it came from Steam."""
         appid = self._current_appid
-        active = self._shares_tdp_with_steam() and self._tdp_write_authorized()
+        # SteamOS writes what its slider shows: before Panel notes the machine's power, that would replace it.
+        active = self._shares_tdp_with_steam() and self._tdp_write_authorized() and self._tdp_profiles.holds_power()
         if self._game_power_write_allowed():
             release = not self._tdp_control_on() or self._tdp_yielded or self._tdp_mirrors_machine()
         else:

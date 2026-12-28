@@ -161,3 +161,18 @@ def test_watts_from_steam_stay_within_what_is_safe_without_the_cooler(make_plugi
     monkeypatch.setattr(plugin, "_safe_limits", lambda: safe)
     asyncio.run(plugin.adopt_steam_tdp(30, None, False))
     assert backend.rails["pl1"] == 20
+
+
+def test_steams_slider_waits_until_the_power_to_give_back_is_noted(make_plugin):  # noqa: F811
+    built, backend = make_plugin({"pl1": 13, "pl2": 13, "pl3": 13}, backend_cls=GoS)
+    asyncio.run(built.set_tdp_watts(8, "global"))
+    asyncio.run(built.set_ui_module("power", True))
+    backend.rails.update(pl1=13, pl2=13, pl3=13)
+    built._settings[built._MODULE_SETTING["power"]] = True
+    built._tdp_given_back = None
+    # The interface asks before Panel's first write: SteamOS would write 8 W through the slider.
+    assert not asyncio.run(built.get_steam_tdp_sync())["active"]
+    asyncio.run(built.set_tdp_watts(8, "global"))
+    assert asyncio.run(built.get_steam_tdp_sync())["watts"] == 8
+    asyncio.run(built.set_ui_module("power", True))
+    assert backend.rails["pl1"] == 13

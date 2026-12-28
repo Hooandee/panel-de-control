@@ -204,6 +204,10 @@ class ProfileStore(ScopedProfileStore):
     def found_note(self, key):
         return (self._power_found or {}).get(key)
 
+    def holds_power(self):
+        """The power to give back is noted and none of it has gone back yet."""
+        return self._power_found is not None and not self.found_note("unwritten") and self.found_note("done") is None
+
     def note_found_power(self, **notes):
         """Facts about the hand-back that have to outlive a restart, dropped with it."""
         with self._lock:
