@@ -31,6 +31,8 @@ _DIGITAL_HINTS = ("hdmi", "displayport", "iec958", "spdif")
 _SINK = "pdc_eq"
 _SERVICE = "filter-chain.service"
 _CONFIRM_DELAYS = (0, 0.05, 0.1, 0.2, 0.4)
+# A restarted filter-chain on a busy, power-limited machine takes seconds to link.
+_LINK_DELAYS = (*_CONFIRM_DELAYS, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4)
 _DEFAULT_SET_DELAYS = (0, 0.1, 0.2)
 _DEFAULT_CONFIRM_TIMEOUT_S = 8.0
 _DEFAULT_CONFIRM_HARD_CAP_S = 20.0
@@ -317,11 +319,22 @@ class PipeWireEq:
     def probe(self):
         """Answer repeated reads of the audio graph from one spawn each: the watcher runs every few
         seconds during games. Any write ends the reuse, so what follows it is read live."""
+        if getattr(self._probe_reads, "cache", None) is not None:
+            yield
+            return
         self._probe_reads.cache = {}
         try:
             yield
         finally:
             self._probe_reads.cache = None
+
+    def _forget_reads(self):
+        if getattr(self._probe_reads, "cache", None) is not None:
+            self._probe_reads.cache = {}
+
+    def _pause(self, delay):
+        self._forget_reads()
+        self._sleep(delay)
 
     def _runner(self, argv, *args, **options):
         cache = getattr(self._probe_reads, "cache", None)
@@ -332,7 +345,10 @@ class PipeWireEq:
             return self._exec(argv, *args, **options)
         key = tuple(argv)
         if key not in cache:
-            cache[key] = self._exec(argv, *args, **options)
+            value = self._exec(argv, *args, **options)
+            if not value:
+                return value
+            cache[key] = value
         return cache[key]
 
     def _session_cmd(self, argv):
@@ -891,13 +907,29 @@ class PipeWireEq:
     def _set_sink_volume_confirmed(self, sink, *values):
         before = self._sink_volume_pcts(sink) if journal.active else None
         self._runner(["pactl", "set-sink-volume", sink, *values])
-        readback = self._sink_volume_pcts(sink)
+
+        def matches(levels):
+            if not levels:
+                return False
+            if len(values) == 1:
+                return all(value == values[0] for value in levels)
+            return levels == tuple(values)
+
+        readback = self._settled_read(lambda: self._sink_volume_pcts(sink), matches)
         _journal_sink_write("volume", sink, before, values, readback, sys._getframe(1).f_code.co_name)
-        if not readback:
-            return False
-        if len(values) == 1:
-            return all(value == values[0] for value in readback)
-        return readback == tuple(values)
+        return matches(readback)
+
+    def _settled_read(self, read, matches):
+        """The sound server acknowledges a write before its readback shows it."""
+        for delay in (0,) if self._closing else _CONFIRM_DELAYS:
+            if delay:
+                if self._interrupted():
+                    break
+                self._pause(delay)
+            value = read()
+            if matches(value):
+                break
+        return value
 
     def _sink_muted(self, sink):
         value = self._runner(["pactl", "get-sink-mute", sink])
@@ -911,7 +943,7 @@ class PipeWireEq:
         value = "1" if muted else "0"
         before = self._sink_muted(sink) if journal.active else None
         self._runner(["pactl", "set-sink-mute", sink, value])
-        readback = self._sink_muted(sink)
+        readback = self._settled_read(lambda: self._sink_muted(sink), lambda value: value == bool(muted))
         _journal_sink_write("mute", sink, before, bool(muted), readback, sys._getframe(1).f_code.co_name)
         return readback == bool(muted)
 
@@ -1030,7 +1062,7 @@ class PipeWireEq:
                 if not within_deadline():
                     return False
                 if delay:
-                    self._sleep(delay)
+                    self._pause(delay)
                 if not within_deadline():
                     return False
                 observed = run(["pactl", "get-default-sink"])
@@ -1057,7 +1089,7 @@ class PipeWireEq:
             if not within_deadline():
                 break
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             if not within_deadline():
                 break
             run(["pactl", "set-default-sink", sink])
@@ -1096,12 +1128,12 @@ class PipeWireEq:
         return False
 
     def _target_link_confirmed(self, downstream, *, retry=False, timeout=8):
-        delays = _CONFIRM_DELAYS if retry else (0,)
+        delays = _LINK_DELAYS if retry else (0,)
         for delay in delays:
             if self._interrupted():
                 return False
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             links = self._runner(["pw-link", "-l"], timeout=timeout)
             self._mono_bluetooth_link = bool(re.search(
                 rf"^effect_output\.{_SINK}:output_MONO\n[ \t]+\|-> bluez_output\.[^\n]+:playback_MONO$",
@@ -1124,7 +1156,7 @@ class PipeWireEq:
     def _sink_absent_confirmed(self, sink):
         for delay in _CONFIRM_DELAYS:
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             raw = self._runner(["pactl", "list", "short", "sinks"])
             if not raw:
                 continue
@@ -1549,7 +1581,8 @@ class PipeWireEq:
                 return False
             self._activating = True
             try:
-                return self._ensure_sink(gains, bass, loudness, balance)
+                with self.probe():
+                    return self._ensure_sink(gains, bass, loudness, balance)
             finally:
                 self._activating = False
 
@@ -1695,6 +1728,7 @@ class PipeWireEq:
                 )
         if not unchanged:
             if not configured_same:
+                self._forget_reads()
                 current_default = self._runner(["pactl", "get-default-sink"])
                 if current_default not in (self._label, downstream):
                     if first and first_ever:

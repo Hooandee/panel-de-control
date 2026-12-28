@@ -17801,6 +17801,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
 
     def _reapply_audio_sync(self) -> None:
+        with self._audio_probe():
+            self._reapply_audio_reads()
+
+    def _reapply_audio_reads(self) -> None:
         try:
             if not self._settings.get("audio_eq_enabled"):
                 return
@@ -17868,9 +17872,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         changed = getattr(self._audio, "changed", None)
         if callable(changed) and not changed() and _monotonic() < self._audio_settled_until:
             return None
-        probe = getattr(self._audio, "probe", None)
-        with probe() if callable(probe) else contextlib.nullcontext():
+        with self._audio_probe():
             return self._audio_check_reads()
+
+    def _audio_probe(self):
+        probe = getattr(self._audio, "probe", None)
+        return probe() if callable(probe) else contextlib.nullcontext()
 
     def _audio_check_reads(self) -> dict:
         active = self._audio.is_active()
@@ -17957,6 +17964,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             }
 
     def _audio_state(self) -> dict:
+        with self._audio_probe():
+            return self._audio_state_reads()
+
+    def _audio_state_reads(self) -> dict:
         route = self._current_route()
         eff = self._effective_audio(route)
         apply_diagnostics = getattr(self._audio, "apply_diagnostics", None)
