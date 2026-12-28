@@ -1,4 +1,4 @@
-import type { GameArtMode } from "./types";
+import type { AmbientSettings, GameArtMode } from "./types";
 
 export type NativeArt = "show" | "blend" | "hide";
 
@@ -8,6 +8,16 @@ export interface BackgroundChoice {
 }
 
 export const BLEND_GAME_ART_OPACITY = 0.45;
+
+/**
+ * On Home, blending with the library's rotation would leave a random game's picture behind while the player
+ * moves through others, so the selected game's own art is shown. A picture fixed by hand stays.
+ */
+export function homeArtMode(background: Pick<AmbientSettings["background"], "gameArt" | "pinned" | "selectedRefs">, rotationRef: string | null): GameArtMode {
+  const { gameArt, pinned, selectedRefs } = background;
+  if (gameArt !== "blend" || !rotationRef?.startsWith("steam:")) return gameArt;
+  return rotationRef === pinned || selectedRefs?.includes(rotationRef) ? "blend" : "game";
+}
 
 /** Per-game background wins, then the selected mode decides how Steam's game art shows over it. */
 export function chooseBackground(

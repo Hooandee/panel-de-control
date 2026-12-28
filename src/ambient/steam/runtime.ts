@@ -4,7 +4,7 @@ import type { GameSessionPort } from "../../platform/gameSessions";
 import { readFlag, writeFlag } from "../../platform/preferences";
 import type { PowerPort, PowerSnapshot } from "../../platform/power";
 import { arbitrate, conflictKey, type ArbiterDecision, type ThemeClaim, type ThirdPartySignal } from "../core/arbiter";
-import { chooseBackground } from "../core/gameArtBlend";
+import { chooseBackground, homeArtMode } from "../core/gameArtBlend";
 import { pickGameAudio } from "../core/gameAudio";
 import { motionFor, type MotionState } from "../core/powerPolicy";
 import { needsCopy, videoTarget } from "../core/videoQuality";
@@ -927,8 +927,10 @@ export class AmbientRuntime {
     }
     this.syncGameTheme(audio, settings, false);
     // Until the trailer is ready the selected game shows its own background, or Steam's art for it.
-    const artMode = wantsTrailers && this.gameMedia.pending() ? "game" : settings.background.gameArt;
-    const choice = chooseBackground(artMode, this.snapshot.current?.ref ?? null, selectedAppId, settings.background.perGame);
+    const rotationRef = this.snapshot.current?.ref ?? null;
+    const configuredMode = surface === "home" ? homeArtMode(settings.background, rotationRef) : settings.background.gameArt;
+    const artMode = wantsTrailers && this.gameMedia.pending() ? "game" : configuredMode;
+    const choice = chooseBackground(artMode, rotationRef, selectedAppId, settings.background.perGame);
     const hostClaim = this.channel.activeClaim();
     const hosted = hostClaim?.mode === "host" && surface !== "other" && hostClaim.surfaces.includes(surface);
     // A host replaces Steam's Home, so its native game art must travel through the media channel.
