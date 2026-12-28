@@ -171,6 +171,9 @@ it("returns to the last manual value when Manual is chosen again", async () => {
 it("saves the slider value as the manual one with the rest of the Lossless profile", async () => {
   withLsfg(lsfgProfile({ flow_scale: 0.65, flow_manual: true }));
   const slider = await screen.findByRole("slider", { name: "up.lsfg.flowScale" });
+  // Blocked while the engine's version is being checked.
+  await waitFor(() => expect(api.refreshFrameGenEngine).toHaveBeenCalled());
+  await waitFor(() => expect((slider as HTMLInputElement).disabled).toBe(false));
   vi.useFakeTimers();
   try {
     fireEvent.change(slider, { target: { value: "55" } });
