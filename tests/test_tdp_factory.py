@@ -2541,6 +2541,7 @@ def _ignore_rails_until_custom_rearm(backend, root):
     backend._write = firmware_write
 
 
+@pytest.mark.report(755)
 def test_go_s_83l3_selected_backend_recovers_firmware_that_ignores_custom_writes(tmp_path):
     root = str(tmp_path)
     _mk_legion_firmware(root, "83L3", "custom", current=(30, 15, 20))
