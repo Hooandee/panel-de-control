@@ -170,11 +170,16 @@ def move(source: Path, source_root: Path, destination: Path, destination_root: P
             safe_move.move_entry(source / relative, source_root, destination / relative, destination_root, shared_target=True)
             moved.append(relative)
     except (OSError, safe_move.UnsafePath) as error:
-        for relative in moved:
-            with contextlib.suppress(OSError, safe_move.UnsafePath):
-                safe_move.move_entry(destination / relative, destination_root, source / relative, source_root, shared_target=True)
+        stranded = False
+        for moved_file in moved:
+            try:
+                safe_move.move_entry(destination / moved_file, destination_root, source / moved_file, source_root, shared_target=True)
+            except (OSError, safe_move.UnsafePath):
+                stranded = True
         for item in items:
             safe_move.prune(destination / item, destination_root)
+        if stranded:
+            raise ModsError("half_moved") from error
         if isinstance(error, FileExistsError):
             return [relative.as_posix()]
         raise

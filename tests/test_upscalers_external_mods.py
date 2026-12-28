@@ -461,3 +461,24 @@ def test_a_saved_mod_waits_while_the_game_folder_is_a_link(steam, fake_catalog, 
     assert not game.exists()
     game.symlink_to(tmp_path / "moved")
     assert [saved["restorable"] for saved in service.game(APPID)["external_mods"]["saved"]] == [False]
+
+
+def test_a_mod_left_between_two_folders_is_reported(tmp_path, monkeypatch):
+    state, game = tmp_path / "state", tmp_path / "game"
+    copy = state / external_mods.COPIES / APPID / "reshade-1"
+    names = ["ReShade.ini", "ReShadePreset.ini"]
+    game.mkdir()
+    for name in names:
+        _write(copy / name, b"old")
+    move_entry = external_mods.safe_move.move_entry
+
+    def interrupted(source, *args, **kwargs):
+        if source.name == names[1]:
+            (game / source.name).write_bytes(b"new")
+        if source.parent == game:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        move_entry(source, *args, **kwargs)
+
+    monkeypatch.setattr(external_mods.safe_move, "move_entry", interrupted)
+    with pytest.raises(external_mods.ModsError, match="half_moved"):
+        external_mods.put_back(copy, state, game, game, names)
