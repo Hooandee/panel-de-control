@@ -12,7 +12,8 @@ internal sealed class PresentationTrace : IAsyncDisposable
     private const ulong PresentKeyword = 2;
     private readonly TraceEventSession session = new("PanelDeControl.Hud.DXGI");
     private readonly Task pump;
-    private bool stopped;
+
+    internal bool Stopped { get; private set; }
 
     internal PresentationTrace(int pid, HudSampler sampler)
     {
@@ -44,7 +45,7 @@ internal sealed class PresentationTrace : IAsyncDisposable
 
     internal async ValueTask FlushAsync()
     {
-        if (stopped)
+        if (Stopped)
         {
             return;
         }
@@ -65,11 +66,11 @@ internal sealed class PresentationTrace : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (stopped)
+        if (Stopped)
         {
             return;
         }
-        stopped = true;
+        Stopped = true;
         try
         {
             session.Stop(noThrow: true);

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using PanelDeControl.Hardware;
 using PanelDeControl.Hardware.Capabilities;
 using PanelDeControl.Service.Hud;
@@ -63,7 +64,6 @@ public static class Program
             ServicePipeSecurity.Create,
             inventoryProvider: inventory);
         var broker = new PackagedTdpClientValidator(TrustedBrokerStore.NextToService());
-        var hudServer = new HudPipeServer(sensors, broker);
         var tdpServer = new TdpServicePipeServer(
             TdpServicePipeSecurity.PipeName,
             tdpControl,
@@ -79,7 +79,8 @@ public static class Program
                 services.AddHostedService(
                     _ => new TdpServiceWorker(tdpServer));
                 services.AddHostedService(_ => new CompanionLaunchWorker());
-                services.AddSingleton<IHostedService>(_ => new SnapshotServiceWorker(hudServer));
+                services.AddSingleton<IHostedService>(provider => new SnapshotServiceWorker(
+                    new HudPipeServer(sensors, broker, provider.GetRequiredService<ILogger<HudPipeServer>>())));
             })
             .Build()
             .Run();
