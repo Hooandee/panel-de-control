@@ -1,5 +1,4 @@
 using PanelDeControl.Core.Cleaner;
-using PanelDeControl.Core.FileSystem;
 using PanelDeControl.Core.Steam;
 
 namespace PanelDeControl.Hardware.Cleaner;
@@ -12,7 +11,7 @@ public sealed class CacheCleanerService(
     string localAppData,
     string localLowAppData,
     Func<IReadOnlyList<string>> steamLibraries,
-    IReadOnlyFileSystem fileSystem,
+    Func<string, SteamApp?> findGame,
     Func<bool> gameRunning)
 {
     private readonly object gate = new();
@@ -130,9 +129,8 @@ public sealed class CacheCleanerService(
             Path.Combine(localLowAppData, "Intel", "ShaderCache"));
         yield return Fixed("directx", CacheKind.DirectX, string.Empty, Path.Combine(localAppData, "D3DSCache"));
 
-        var libraries = steamLibraries();
         var games = new Dictionary<string, List<string>>();
-        foreach (var library in libraries)
+        foreach (var library in steamLibraries())
         {
             var root = new DirectoryInfo(Path.Combine(library, "steamapps", "shadercache"));
             foreach (var folder in Folders(root).Where(folder => folder.Name.All(char.IsAsciiDigit)))
@@ -141,14 +139,21 @@ public sealed class CacheCleanerService(
             }
         }
 
+        var unknown = new List<string>();
         foreach (var (appId, folders) in games)
         {
-            var app = SteamLibrary.FindInstalled(fileSystem, libraries, appId);
-            if (app?.UpdateState != SteamUpdateState.Running)
+            if (findGame(appId) is not { } app)
             {
-                yield return new Cache(new CacheItem { Id = "steam." + appId, Kind = CacheKind.Steam, Name = app?.Name ?? string.Empty }, folders);
+                unknown.AddRange(folders);
+            }
+            else if (app.UpdateState != SteamUpdateState.Running)
+            {
+                yield return Fixed("steam." + appId, CacheKind.Steam, app.Name, folders.ToArray());
             }
         }
+
+        // Games that were removed, or added by hand and no longer listed: without a name they only make sense together.
+        yield return Fixed("steam.unknown", CacheKind.Steam, string.Empty, unknown.ToArray());
     }
 
     private static Cache Fixed(string id, CacheKind kind, string name, params string[] folders) =>

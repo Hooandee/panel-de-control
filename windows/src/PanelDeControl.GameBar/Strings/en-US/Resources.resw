@@ -342,7 +342,7 @@
   <data name="NavLaunch" xml:space="preserve"><value>Parameters</value></data>
   <data name="NavLaunchDesc" xml:space="preserve"><value>Game startup and compatibility.</value></data>
   <data name="NavCleaner" xml:space="preserve"><value>Cleanup</value></data>
-  <data name="NavCleanerDesc" xml:space="preserve"><value>Review and free up space used by Steam.</value></data>
+  <data name="NavCleanerDesc" xml:space="preserve"><value>Free the space games use for their caches.</value></data>
   <data name="NavThemes" xml:space="preserve"><value>Themes</value></data>
   <data name="NavThemesDesc" xml:space="preserve"><value>Control Center appearance.</value></data>
   <data name="NavSettings" xml:space="preserve"><value>Settings</value></data>
@@ -767,7 +767,7 @@
   <data name="CleanerScanning" xml:space="preserve"><value>Calculating…</value></data>
   <data name="CleanerDriver" xml:space="preserve"><value>{0} driver, every game</value></data>
   <data name="CleanerDirectX" xml:space="preserve"><value>DirectX, every game</value></data>
-  <data name="CleanerUnknownGame" xml:space="preserve"><value>Game that is no longer installed</value></data>
+  <data name="CleanerUnknownGame" xml:space="preserve"><value>Other games</value></data>
   <data name="CleanerEmpty" xml:space="preserve"><value>There is nothing to clean.</value></data>
   <data name="CleanerFreed" xml:space="preserve"><value>{0} freed.</value></data>
   <data name="CleanerKept" xml:space="preserve"><value>{0} freed. Part of it is still in use by another app.</value></data>

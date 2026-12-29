@@ -302,7 +302,7 @@
   <data name="NavLaunch" xml:space="preserve"><value>Opções de inicialização</value></data>
   <data name="NavLaunchDesc" xml:space="preserve"><value>Inicialização e compatibilidade dos jogos.</value></data>
   <data name="NavCleaner" xml:space="preserve"><value>Limpeza</value></data>
-  <data name="NavCleanerDesc" xml:space="preserve"><value>Revise e libere o espaço usado pelo Steam.</value></data>
+  <data name="NavCleanerDesc" xml:space="preserve"><value>Libere o espaço que os jogos usam para seus caches.</value></data>
   <data name="NavThemes" xml:space="preserve"><value>Temas</value></data>
   <data name="NavThemesDesc" xml:space="preserve"><value>Aparência do Painel de Controle.</value></data>
   <data name="NavSettings" xml:space="preserve"><value>Configurações</value></data>
@@ -727,7 +727,7 @@
   <data name="CleanerScanning" xml:space="preserve"><value>Calculando…</value></data>
   <data name="CleanerDriver" xml:space="preserve"><value>Driver {0}, todos os jogos</value></data>
   <data name="CleanerDirectX" xml:space="preserve"><value>DirectX, todos os jogos</value></data>
-  <data name="CleanerUnknownGame" xml:space="preserve"><value>Jogo que não está mais instalado</value></data>
+  <data name="CleanerUnknownGame" xml:space="preserve"><value>Outros jogos</value></data>
   <data name="CleanerEmpty" xml:space="preserve"><value>Não há nada para limpar.</value></data>
   <data name="CleanerFreed" xml:space="preserve"><value>{0} liberados.</value></data>
   <data name="CleanerKept" xml:space="preserve"><value>{0} liberados. Uma parte ainda está em uso por outro app.</value></data>

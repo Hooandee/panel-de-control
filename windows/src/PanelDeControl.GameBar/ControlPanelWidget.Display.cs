@@ -99,12 +99,14 @@ public sealed partial class ControlPanelWidget
 
         (_, colorBody) = DisplayCard("display.color", "BlockColorTitle", "DisplayColorScope");
         colorControls = new StackPanel { Spacing = 10 };
-        colorControls.Children.Add(ButtonRow(
+        var looks = new StackPanel { Spacing = 4 };
+        looks.Children.Add(ButtonRow(
             LookChip("DisplayNative", _ => new ColorSettings()),
             LookChip("DisplayLookCine", ColorLooks.Cine)));
-        colorControls.Children.Add(ButtonRow(
+        looks.Children.Add(ButtonRow(
             LookChip("DisplayLookVivo", ColorLooks.Vivid),
             LookChip("DisplayLookComodo", ColorLooks.Comfort)));
+        colorControls.Children.Add(new Border { Child = looks, Style = Components.Style("PdcInsetStyle") });
         colorControls.Children.Add(ColorSlider("DisplaySaturation", 0, 200, color => color.Saturation, (color, value) => color.Saturation = value));
         var advanced = new StackPanel { Spacing = 10, Visibility = Visibility.Collapsed };
         advanced.Children.Add(ColorSlider("DisplayContrast", -60, 60, color => color.Contrast, (color, value) => color.Contrast = value));
@@ -568,7 +570,7 @@ public sealed partial class ControlPanelWidget
             : Localized(state.NightActive ? "NightOnNow" : "NightOffNow"));
     }
 
-    private static void SetEnabled(Panel panel, bool enabled)
+    private void SetEnabled(Panel panel, bool enabled)
     {
         foreach (var child in panel.Children)
         {
@@ -579,6 +581,9 @@ public sealed partial class ControlPanelWidget
                     break;
                 case Panel inner:
                     SetEnabled(inner, enabled);
+                    break;
+                case Border { Child: Panel framed } border when border != previewTray:
+                    SetEnabled(framed, enabled);
                     break;
             }
         }

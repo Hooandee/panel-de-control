@@ -1,5 +1,4 @@
 using PanelDeControl.Core.FileSystem;
-using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Cleaner;
 using PanelDeControl.Hardware.Display;
@@ -84,15 +83,6 @@ public static class Program
             using var themeChannel = new OfficialThemeCatalogSource();
             using var classTable = new ClassTableSource(ThemeLibrary.DefaultRoot);
             var steam = new SteamInstallation();
-            var cleanerServer = new CleanerPipeServer(
-                CleanerPipeServer.PackagedPipeName,
-                new CacheCleanerService(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
-                    () => SteamLibrary.LibraryPaths(PhysicalFileSystem.Instance, OperatingSystem.IsWindows() && steam.SteamPath is { } path ? [path] : []),
-                    PhysicalFileSystem.Instance,
-                    () => OperatingSystem.IsWindows() && steam.GameRunning),
-                PackageNamedPipeServerFactory.CreateControl);
             var gameMixer = new CoreAudioGameMixer();
             // Made here, under the Windows check: the analyzer does not carry it into the supervised lambdas.
             Func<IReadOnlyDictionary<int, ProcessEntry>> gameProcesses = gameMixer.Processes;
@@ -122,6 +112,15 @@ public static class Program
             var xboxInventory = new XboxGameInventory(PhysicalFileSystem.Instance);
             _ = xboxInventory.WarmUp();
             var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All, steamRoots.ActiveProfile);
+            var cleanerServer = new CleanerPipeServer(
+                CleanerPipeServer.PackagedPipeName,
+                new CacheCleanerService(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
+                    upscalerGames.Libraries,
+                    upscalerGames.Find,
+                    () => OperatingSystem.IsWindows() && steam.GameRunning),
+                PackageNamedPipeServerFactory.CreateControl);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
                 upscalerData,

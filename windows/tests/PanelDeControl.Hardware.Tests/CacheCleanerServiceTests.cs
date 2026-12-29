@@ -1,5 +1,5 @@
 using PanelDeControl.Core.Cleaner;
-using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
 using PanelDeControl.Hardware.Cleaner;
 using Xunit;
 
@@ -33,6 +33,15 @@ public sealed class CacheCleanerServiceTests : IDisposable
     }
 
     [Fact]
+    public void GamesSteamNoLongerNamesAreShownTogether()
+    {
+        Write("steam/steamapps/shadercache/70/a.foz", 5);
+        Write("steam/steamapps/shadercache/4000000000/b.foz", 6);
+        var item = Assert.Single(Send(Create(), CleanerCommand.Scan).Items);
+        Assert.Equal(("steam.unknown", string.Empty, 11L), (item.Id, item.Name, item.Bytes));
+    }
+
+    [Fact]
     public void NothingIsRemovedWhileAGameIsRunning()
     {
         var file = Write("local/D3DSCache/b.val", 20);
@@ -58,7 +67,7 @@ public sealed class CacheCleanerServiceTests : IDisposable
         Assert.Equal(CleanerStatus.Rejected, Send(Create(), CleanerCommand.Clean, id).Status);
 
     private CacheCleanerService Create() => new(
-        Path.Combine(root, "local"), Path.Combine(root, "low"), () => [Path.Combine(root, "steam")], PhysicalFileSystem.Instance, () => playing);
+        Path.Combine(root, "local"), Path.Combine(root, "low"), () => [Path.Combine(root, "steam")], id => id == "620" ? new SteamApp(id, "Portal 2", root, 4, null) : null, () => playing);
 
     private static CleanerResponse Send(CacheCleanerService service, CleanerCommand command, params string[] ids) =>
         service.Handle(new CleanerRequest { Command = command, Ids = ids }, CancellationToken.None);
