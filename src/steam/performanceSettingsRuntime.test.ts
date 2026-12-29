@@ -91,7 +91,8 @@ describe("performance settings capability hydration", () => {
   it("does not hydrate ambiguous service exports", async () => {
     const { deps, modules, client } = fixture();
     modules.game.other = { GetState: source(vi.fn(), 'SendMsg("Gamescope.GetState#1")') };
-    expect(deps.gamescope()).toBeNull(); await flush(); expect(client.fetchQuery).not.toHaveBeenCalled();
+    expect(deps.gamescope()).toBeNull(); await flush();
+    expect(client.fetchQuery.mock.calls.filter(([{ queryKey }]) => queryKey[0] === "GamescopeService")).toEqual([]);
   });
   it("does not choose an ambiguous query client", async () => {
     const { deps, modules, client } = fixture();

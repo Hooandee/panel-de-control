@@ -40,8 +40,10 @@ export interface PowerTabsState {
   fps: { chosen: boolean; limit: number | null };
 }
 
-/** By Steam setting: what it was before Panel changed it, and what Panel put there. */
-export type SteamFpsBefore = Record<string, { before: number | boolean; written: number | boolean }>;
+export type SteamFps = Record<string, number | boolean>;
+/** By screen, the whole limiter as Steam had it (`before`) and as Panel puts it (`written`). `from`: how it was when
+ *  that change was asked for, until Steam shows it. */
+export type SteamFpsBefore = Record<string, { before: SteamFps; written: SteamFps; from?: SteamFps }>;
 
 const call = <A extends unknown[], R>(route: string) => observeCommand(route, deckyCallable<A, R>(route));
 

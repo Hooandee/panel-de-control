@@ -6,11 +6,28 @@ import { type FpsLimiter, matchesContext, readFpsLimiter } from "../steam/perfor
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
 import { readRunningGame } from "../tdp/runningGame";
 import { getPowerTarget, watchPowerTarget } from "./powerTarget";
-import { getSteamFpsBefore, keepSteamFpsBefore, type SteamFpsBefore } from "./tabsApi";
+import {
+  getSteamFpsBefore, keepSteamFpsBefore, type PowerTabId, setFpsLimit, type SteamFps, type SteamFpsBefore,
+} from "./tabsApi";
 
 const POLL_MS = 2000;
 const MAX_TRIES = 3;
 const deps = createPerformanceSettingsDeps();
+
+let choices = 0;
+
+/** Picking a limit writes it again, also the same one after it was moved in Steam. */
+export async function chooseFps(tab: PowerTabId, fps: number, appid: string | null) {
+  const state = await setFpsLimit(tab, fps, appid ? "game" : "global", appid);
+  if (state?.ruling === tab) choices += 1;
+  return state;
+}
+
+const same = (one: SteamFps, other: SteamFps) => Object.keys(one).every((name) => one[name] === other[name]);
+
+/** Whether Steam still has what Panel put there: also halfway through a change, or when that change never landed. */
+const isPanels = (held: SteamFps, kept: SteamFpsBefore[string]) =>
+  Object.keys(held).every((name) => held[name] === kept.written[name] || (!!kept.from && held[name] === kept.from[name]));
 
 /** The closest limit Steam offers that does not go above the one asked for. */
 export function offeredLimit(fps: number, options: number[]): number {
@@ -50,30 +67,30 @@ export function startFpsLimit(): () => void {
   const apply = async () => {
     const { state } = getPowerTarget();
     if (!alive || !state) return;
-    kept ??= await getSteamFpsBefore() ?? {};
+    kept ??= Object.fromEntries(Object.entries(await getSteamFpsBefore() ?? {}).filter(([, entry]) => entry?.before && entry.written));
     const giveBack = !state.fps.chosen;
     if (giveBack && !Object.keys(kept).length) { done = ""; return; }
     const context = writable(state.appid);
     const limiter = readFpsLimiter(deps);
     if (!alive || context === null || !limiter) return;
     const { held } = limiter;
-    let wanted: Record<string, number | boolean>;
+    // A screen that is not there waits for its own limit until it comes back.
+    const screen = Object.keys(held).sort().join();
+    const known = kept[screen];
+    const mine = !!known && isPanels(held, known);
     const goal = giveBack || state.fps.limit === null ? null : offeredLimit(state.fps.limit, limiter.options);
-    if (goal === null) {
-      // Only what still is as Panel left it: anything else was chosen in Steam since.
-      wanted = Object.fromEntries(Object.entries(kept)
-        .filter(([name, { written }]) => name in held && held[name] === written).map(([name, { before }]) => [name, before]));
-    } else {
-      wanted = limiter.settingsFor(goal);
-    }
+    // What was chosen in Steam since is not Panel's to undo.
+    const wanted: SteamFps = goal !== null ? { ...held, ...limiter.settingsFor(goal) } : mine ? known.before : held;
     const pending = Object.entries(wanted).filter(([name, value]) => held[name] !== value);
-    const key = JSON.stringify([context, giveBack, goal, Object.keys(held)]);
+    const key = JSON.stringify([context, giveBack, goal, screen, choices]);
     if (key !== done) { done = key; tries = 0; }
     if (!pending.length) {
       tries = MAX_TRIES;
-      // A setting this screen does not show waits for the screen it was changed on.
-      if (giveBack && Object.keys(kept).some((name) => name in held)) {
-        await keep(Object.fromEntries(Object.entries(kept).filter(([name]) => !(name in held))));
+      if (giveBack && known) {
+        const { [screen]: _returned, ...others } = kept;
+        await keep(others);
+      } else if (mine && known.from) {
+        await keep({ ...kept, [screen]: { before: known.before, written: known.written } });
       }
       return;
     }
@@ -82,14 +99,9 @@ export function startFpsLimit(): () => void {
       const now = getPowerTarget().state;
       return alive && now?.fps.limit === state.fps.limit && now.fps.chosen === state.fps.chosen && writable(state.appid) === context;
     };
-    if (goal !== null) {
-      const next = { ...kept };
-      for (const [name, value] of pending) {
-        const known = kept[name];
-        next[name] = { before: known && known.written === held[name] ? known.before : held[name], written: value };
-      }
+    if (goal !== null && !(mine && known.from && same(wanted, known.written))) {
       // Without the previous one safe on the disk there would be nothing to give back.
-      if (!await keep(next)) return;
+      if (!await keep({ ...kept, [screen]: { before: mine ? known.before : held, written: wanted, from: held } })) return;
     }
     tries += 1;
     await asPanelWrite(() => limiter.write(Object.fromEntries(pending), still));

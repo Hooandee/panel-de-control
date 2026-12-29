@@ -422,6 +422,10 @@ class LifecycleManager:
                 self._record_poll_failure("check", exc)
             await asyncio.sleep(self._interval)
 
+    def settled_on(self, on_ac):
+        """Whether that charger state is known here and nothing is waiting to be applied for it."""
+        return self._last_ac == on_ac and self._ac_stable_at is None and self._resume_apply_at is None
+
     def start(self):
         if self._task is None:
             self._task = asyncio.ensure_future(self.run())

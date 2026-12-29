@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from "react";
+import type { PowerKind } from "./tabsApi";
 
 const DELAY_MS = 200;
+
+const waiting = new Map<PowerKind, Set<() => void>>();
+
+/** Tells when a block goes back to someone else's values: an edit to it still waiting must not undo that. */
+export function onPowerReset(kind: PowerKind, drop: () => void): () => void {
+  const drops = waiting.get(kind) ?? new Set();
+  waiting.set(kind, drops.add(drop));
+  return () => { drops.delete(drop); };
+}
+export function resetPowerBlock(kind: PowerKind): void {
+  for (const drop of [...waiting.get(kind) ?? []]) drop();
+}
 
 /** Writes that wait for a drag to settle, one per control. */
 export function delayedWrites() {
@@ -34,7 +47,7 @@ export function delayedWrites() {
 }
 
 /** Another game drops what waits; another tab or profile of the same game sends it first. */
-export function useDelayedWrites(appid: string | null | undefined, target: string) {
+export function useDelayedWrites(appid: string | null | undefined, target: string, kind?: PowerKind) {
   const [writes] = useState(delayedWrites);
   const last = useRef({ appid, target });
   useEffect(() => {
@@ -42,6 +55,7 @@ export function useDelayedWrites(appid: string | null | undefined, target: strin
     else if (last.current.target !== target) writes.send();
     last.current = { appid, target };
   }, [writes, appid, target]);
+  useEffect(() => kind && onPowerReset(kind, writes.cancel), [writes, kind]);
   // Closing the menu right after a change does not undo it.
   useEffect(() => writes.send, [writes]);
   return writes;

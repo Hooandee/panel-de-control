@@ -157,9 +157,6 @@ class ScenarioProfileStore(ScopedProfileStore):
     others live under ``scenarios`` with the same shape. A file without them starts with the charger equal to the
     battery. The low battery scenario only holds what it changes: the rest is the battery's."""
 
-    # Whether editing a game that paused its own profile starts from that profile instead of everyone's.
-    _edits_paused = False
-
     def __init__(self, path, *args, ruling=None, **kwargs):
         self._ruling = ruling or RulingScenario()
         super().__init__(path, *args, **kwargs)
@@ -246,7 +243,7 @@ class ScenarioProfileStore(ScopedProfileStore):
         """What an edit in this scope starts from."""
         if scope == "global":
             return copy.deepcopy(self._general())
-        if self.is_following_global(appid) and not (self._edits_paused and self.has_game(appid)):
+        if self.is_following_global(appid):
             return self._seed_game(appid)
         return self.game_profile(appid)
 
@@ -301,9 +298,7 @@ class ScenarioProfileStore(ScopedProfileStore):
         layer = self._layer()
         if scope == "global" and layer["global"] is None:
             layer["global"] = copy.deepcopy(self._data["global"])
-        elif scope == "game" and appid is not None and self.is_following_global(appid) and not (
-            self._edits_paused and self.has_game(appid)
-        ):
+        elif scope == "game" and appid is not None and self.is_following_global(appid):
             # Values the user stopped using come back only when asked for, never with an edit.
             layer["games"][str(appid)] = self._seed_game(appid)
         return super()._target(scope, appid)

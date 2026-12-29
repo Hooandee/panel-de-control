@@ -585,6 +585,7 @@ def _accessories_journal(level: str, event: str, **fields) -> None:
 
 
 DEFAULTS = {
+    "steam_fps_before": None,
     # Unit of the saved power values: "W" on PC, "level" on ARM.
     "tdp_unit": "W",
     "kiosk_enabled": False,
@@ -14016,12 +14017,13 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
 
     async def _set_gpd_topology(self, field, value, scope, appid):
         intent = self._cpu_profile_candidate(scope, appid)
-        previous_data = copy.deepcopy(self._cpu_profiles._data)
+        previous_data, tab = copy.deepcopy(self._cpu_profiles._data), self._ruling_scenario.current
 
         def persist():
             setter = self._cpu_profiles.set_cores if field == "cores" else self._cpu_profiles.set_smt
             try:
-                setter(scope, value, appid=appid)
+                with viewing(tab):
+                    setter(scope, value, appid=appid)
             except Exception:
                 self._cpu_profiles._data = previous_data
                 raise
@@ -14096,7 +14098,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            tab = self._ruling_scenario.current
+            ruled = self._ruling_scenario.current, self._ruling_scenario.changes
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14108,19 +14110,12 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             intent["frequency"] = frequency
             self._exit_eco_for_cpu()
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency")
-            if result.ok and result.generation == self._cpu_generation:
-                try:
-                    with viewing(tab):
-                        self._cpu_profiles.set_frequency(
-                            scope, frequency["min_khz"], frequency["max_khz"], appid=appid
-                        )
-                except Exception as error:  # noqa: BLE001
-                    await self._rollback_cpu_store_failure(
-                        previous_intent,
-                        previous_data,
-                        error,
-                        "set_frequency_store",
-                    )
+            await self._keep_cpu_frequency(
+                ruled, result, previous_intent, previous_data, "set_frequency_store",
+                lambda: self._cpu_profiles.set_frequency(
+                    scope, frequency["min_khz"], frequency["max_khz"], appid=appid
+                ),
+            )
         return self._cpu_state()
 
     async def set_cpu_frequency_auto(
@@ -14133,7 +14128,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            tab = self._ruling_scenario.current
+            ruled = self._ruling_scenario.current, self._ruling_scenario.changes
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14143,18 +14138,30 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
                 "max_khz": None,
             }
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency_auto")
-            if result.ok and result.generation == self._cpu_generation:
-                try:
-                    with viewing(tab):
-                        self._cpu_profiles.set_frequency_auto(scope, appid=appid)
-                except Exception as error:  # noqa: BLE001
-                    await self._rollback_cpu_store_failure(
-                        previous_intent,
-                        previous_data,
-                        error,
-                        "set_frequency_auto_store",
-                    )
+            await self._keep_cpu_frequency(
+                ruled, result, previous_intent, previous_data, "set_frequency_auto_store",
+                lambda: self._cpu_profiles.set_frequency_auto(scope, appid=appid),
+            )
         return self._cpu_state()
+
+    async def _keep_cpu_frequency(self, ruled, result, previous_intent, previous_data, trigger, keep) -> None:
+        """Kept once the processor takes it, or when the charger or the battery changed the tab meanwhile."""
+        tab, changes = ruled
+        stale = result.generation != self._cpu_generation
+        overtaken = stale and self._ruling_scenario.changes != changes
+        if not result.ok and result.error_code != "stale_generation" or stale and not overtaken:
+            return
+        try:
+            with viewing(tab):
+                keep()
+        except Exception as error:  # noqa: BLE001
+            if overtaken:
+                self._cpu_profiles._data = previous_data
+                decky.logger.error("CPU frequency not saved: %s", type(error).__name__)
+            else:
+                await self._rollback_cpu_store_failure(previous_intent, previous_data, error, trigger)
+        if overtaken:
+            self._apply_cpu()
 
     def _gpu_scope_label(self, appid=None) -> str:
         current = self._current_appid if appid is None else appid
@@ -17053,11 +17060,12 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         self._keep_tdp_watts(watts, scope, appid)
         return self._apply_result(await self._apply_tdp_now("manual-watts"))
 
-    def _keep_tdp_watts(self, watts, scope, appid, *, on_charger=False) -> None:
-        """Kept even while the chip can't take it. `on_charger`: kept as the charger's, whatever powers it now."""
+    def _keep_tdp_watts(self, watts, scope, appid, *, on_charger=False, tab=None) -> None:
+        """Kept even while the chip can't take it. `on_charger`: kept as the charger's, whatever powers it now.
+        `tab`: the one the watts were picked in."""
         if self._game_power_write_allowed():
             self._exit_firmware_mode()  # moving the slider means "I want custom"
-        active = self._active_max(self._limits(), on_charger or read_on_ac())
+        active = self._active_max(self._limits(), on_charger or self._edits_charger_power(tab))
         self._tdp_profiles.set_pl1(scope, self._clamp_tdp_request(watts, active), appid=appid)
 
     def _manages_tdp_in_watts(self, *, later=False) -> bool:
@@ -17128,11 +17136,11 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         self._init()
         if game_only is False and self._tdp_own_since.get(str(context_appid), 0.0) > time.monotonic() - age_s:
             # The game still followed the global power when this was moved.
-            return await self._keep_steam_tdp_left_behind(watts, None, False, age_s)
+            return await self._keep_steam_tdp_left_behind(watts, None, False, time.monotonic() - age_s)
         appid, moved_at = self._current_appid, time.monotonic() - age_s
         if context_appid != appid:
             if left_behind:
-                return await self._keep_steam_tdp_left_behind(watts, context_appid, game_only, age_s)
+                return await self._keep_steam_tdp_left_behind(watts, context_appid, game_only, moved_at)
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
@@ -17150,11 +17158,14 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             return {"ok": False, "detail": "superseded"}
         # Edited in the global profile: the one the game got from Steam no longer counts.
         applies = None if game_only is False and store.steams_game_profile(appid) is not None else appid
-        managed, holding, unchosen = await asyncio.to_thread(lambda: (
-            self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None, self._tdp_mirrors_machine(applies),
-        ))
+
+        def standing():
+            managed, holding = self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None
+            with viewing(tab):
+                return managed, holding, self._tdp_mirrors_machine(applies)
+        managed, holding, unchosen = await asyncio.to_thread(standing)
         if self._current_appid != appid:
-            return await self._keep_steam_tdp_left_behind(watts, appid, game_only, time.monotonic() - moved_at)
+            return await self._keep_steam_tdp_left_behind(watts, appid, game_only, moved_at)
         if self._game_power_owner_state()["owner"] != owner:
             return {"ok": False, "detail": "stale-context"}
         if self._tdp_chosen_since(moved_at, target):
@@ -17169,6 +17180,8 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         if rejected is not None:
             return rejected
         if unchosen and not game_only:
+            if tab != self._ruling_scenario.current:
+                return {"ok": False, "detail": "superseded"}  # that power source is gone, and its power with it
             self._leave_steams_game_profile(appid, moved_at)
             return await self._take_machine_power_from_steam(watts, holding)
         if later or self._game_power_write_allowed():
@@ -17181,7 +17194,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             self._note_tdp_choice("global" if target is None else "game", target, moved_at)
             scope = self._end_auto_tdp_for(target)
             # Without a limit there is none on either power source.
-            self._keep_tdp_watts(watts, scope, target, on_charger=unlimited)
+            self._keep_tdp_watts(watts, scope, target, on_charger=unlimited, tab=tab)
         if scope == "global" and not later:
             await self._offload_call(lambda: self._leave_named_mode_for_steam(watts))
         return {**self._apply_result(await self._apply_tdp_now("manual-watts")), "scope": scope}
@@ -17224,23 +17237,25 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             self._reset_auto_session("disabled")
         return scope
 
-    async def _keep_steam_tdp_left_behind(self, watts, appid, game_only, age_s) -> dict:
-        """For the profile it was moved in, never for the one that applies now."""
-        store, moved_at = self._tdp_profiles, time.monotonic() - age_s
+    async def _keep_steam_tdp_left_behind(self, watts, appid, game_only, moved_at) -> dict:
+        """For the profile and the tab it was moved in, never for the ones that apply now."""
+        store, tab = self._tdp_profiles, self._ruling_scenario.at(moved_at)
         watts = self._steam_tdp_watts(watts)
         managed = await asyncio.to_thread(self._manages_tdp_in_watts, later=True)
         steams = self._steam_powers_game(appid, game_only)
-        target = self._steam_edit_target(appid, game_only, steams)
+        with viewing(tab):
+            target = self._steam_edit_target(appid, game_only, steams)
+            mirrors = target is None and store.mirrors_machine(None)
         if self._tdp_chosen_since(moved_at, target):
             return {"ok": False, "detail": "superseded"}
         if (
             self._reject_over_capped_tdp(watts) is not None
             or (steams and game_only is not False)
-            or (target is None and store.mirrors_machine(None))
+            or mirrors
             or not (managed and self._tdp_control_on() and not self._tdp_yielded)
         ):
             return {"ok": False, "detail": "inactive"}
-        with store.saved_together():
+        with viewing(tab), store.saved_together():
             if game_only and appid is not None:
                 store.enter_steams_game_profile(appid)
             elif game_only is False:
@@ -17455,7 +17470,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             self._exit_firmware_mode()
         clamped = None
         if level is not None:
-            active = self._active_max(self._limits(), read_on_ac())
+            active = self._active_max(self._limits(), self._edits_charger_power())
             clamped = self._clamp_tdp_request(level, active)
         self._tdp_profiles.set_gpu_level(resolved, clamped, appid=appid)
         decky.logger.info(
@@ -17659,7 +17674,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         if self._game_power_write_allowed():
             self._exit_firmware_mode()
         limits = self._automatic_limits()
-        active = self._active_max(limits, read_on_ac())
+        active = self._active_max(limits, self._edits_charger_power())
         requested = self._clamp_tdp_request(watts, active)
         self._note_tdp_choice(resolved, appid)
         self._tdp_profiles.apply_preset(resolved, requested, boost, appid=appid)

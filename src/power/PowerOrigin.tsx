@@ -5,6 +5,7 @@ import { QamAction } from "../components/QamAction";
 import { useI18n } from "../i18n";
 import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
+import { resetPowerBlock } from "./delayedWrites";
 import { changePowerTabs, usePowerTarget } from "./powerTarget";
 import { eventOf, tabColor, tabIcon, tabName } from "./tabLook";
 import { followPowerTab, type PowerKind } from "./tabsApi";
@@ -21,6 +22,7 @@ export const PowerOrigin: FC<{ kind: PowerKind; owner?: GamePowerOwnerState | nu
   const generalInherited = low && state.tabs[tab].everyone[kind].inherited;
   const follow = (keep: boolean) => () => {
     refocusWhenRemoved(line.current);
+    resetPowerBlock(kind);
     return changePowerTabs(() => followPowerTab(tab, kind, scope ?? "global", game?.appid ?? null, keep));
   };
   let text = "";

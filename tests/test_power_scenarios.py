@@ -4,7 +4,7 @@ import pytest
 
 from fan_curves import FanCurveStore
 from fps_profiles import FpsProfileStore, PowerEventStore
-from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, ScenarioTracker, clean_event, viewing
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, ScenarioTracker, clean_event, editing, viewing
 from tdp_profiles import ProfileStore
 
 AT_50 = {"enabled": True, "threshold": 50}
@@ -270,3 +270,67 @@ def test_leaving_steams_profile_keeps_the_one_the_user_made_for_the_charger(tmp_
     again = power(tmp_path)
     assert again.leave_steams_game_profile("9") is True
     assert watts(again, "9") == (18, 22, 18)
+
+
+def test_choosing_for_the_charger_leaves_the_battery_to_the_machine(tmp_path):
+    store = power(tmp_path)
+    with editing(CHARGER), viewing(CHARGER):
+        store.set_pl1("global", 25)
+    for reopened in (store, power(tmp_path)):
+        with viewing(BATTERY):
+            assert reopened.mirrors_machine(None)
+            assert reopened.mirror_machine_power(13, 13, 13)
+        with viewing(CHARGER):
+            assert not reopened.mirrors_machine(None)
+            assert not reopened.mirror_machine_power(9, 9, 9)
+        assert watts(reopened)[:2] == (13, 25)
+        reopened.mirror_machine_power(12, 12, 12)
+    put(store, BATTERY, 11)
+    assert watts(power(tmp_path))[:2] == (11, 25)
+
+
+def test_a_steam_profile_does_not_replace_what_the_other_source_has_paused(tmp_path):
+    store = power(tmp_path, OLD)
+    with viewing(CHARGER):
+        store.enter_steams_game_profile("8")
+        store.set_pl1("game", 24, appid="8")
+    assert watts(store, "8")[:2] == (18, 24)
+    store.set_follow_global("8", False)
+    assert store.effective("8")["pl1"] == 11
+
+
+def test_each_level_of_low_battery_stays_under_its_own_of_the_battery(tmp_path):
+    store = power(tmp_path)
+    with viewing(BATTERY):
+        store.set_pl1("global", 8)
+        store.set_gpu_level("global", 3)
+    with viewing(LOW_BATTERY):
+        store.set_pl1("global", 6)
+        store.set_gpu_level("global", 7)
+        assert store.gpu_level(None) == 3
+        store.set_gpu_level("global", None)
+        assert store.gpu_level(None) == 3
+        store.set_pl1("global", 2)
+        assert store.gpu_level(None) is None
+
+
+def test_a_fan_edit_starts_from_what_is_on_screen_and_keeps_the_drawn_curves(tmp_path):
+    drawn, silent = [[40, 90]] * 8, [[40, 20]] * 8
+    store = FanCurveStore(str(tmp_path / "fan.json"))
+    store.set_custom("game", drawn, appid="7")
+    store.set_split("game", True, appid="7")
+    store.set_follow_global("7", True)
+    store.set_preset("game", "silent", silent, appid="7")
+    assert not store.is_split("7")
+    profile = store.effective("7")
+    assert (profile["points"], profile["custom_points"]) == (silent, drawn)
+    assert profile["custom_points_by_channel"] == {"cpu": drawn, "gpu": drawn}
+
+
+def test_which_tab_ruled_is_known_past_the_last_change(monkeypatch):
+    clock, ruling = [100.0], RulingScenario()
+    monkeypatch.setattr("power_scenarios.time.monotonic", lambda: clock[0])
+    for moment, charger in ((100.0, True), (110.0, False), (120.0, True)):
+        clock[0] = moment
+        ruling.update("all", {"enabled": False, "threshold": 50}, 80, charger)
+    assert [ruling.at(moment) for moment in (90, 105, 115, 125)] == [CHARGER, CHARGER, BATTERY, CHARGER]

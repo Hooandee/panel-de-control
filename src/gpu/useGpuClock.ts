@@ -85,7 +85,7 @@ export function useGpuClock(): GpuClockControl {
     }
   }, [accept, read]);
   const scope: TdpScope = chosen ?? scopeFor(state?.appid === appid ? appid : null, state?.follows_global);
-  const writes = useDelayedWrites(appid, `${tab}:${scope}`);
+  const writes = useDelayedWrites(appid, `${tab}:${scope}`, "gpu");
   const shown = state && scope === "global" && state.global_manual !== undefined
     ? { ...state, manual: state.global_manual, min: state.global_min ?? null, max: state.global_max ?? null }
     : state;

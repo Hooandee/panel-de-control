@@ -87,7 +87,7 @@ export function useFanCurve(): FanCurveControl {
 
   // Declared before the reads below, so an edit still waiting goes out first.
   const scope: FanScope = chosen ?? scopeFor(appid, state?.follows_global);
-  const writes = useDelayedWrites(appid, `${tab}:${scope}`);
+  const writes = useDelayedWrites(appid, `${tab}:${scope}`, "fan");
   useEffect(() => {
     refresh();
   }, [appid, refresh]);

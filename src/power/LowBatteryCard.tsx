@@ -65,7 +65,7 @@ export const LowBatteryCard: FC<{ target: PowerTarget }> = ({ target }) => {
       {own && (
         <div ref={ownLine} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs, marginTop: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
           <span>{t("power.origin.game", { game: game?.name ?? "" })}</span>
-          <QamAction onPress={() => { refocusWhenRemoved(ownLine.current); return changePowerTabs(() => followPowerEvent(appid)); }} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary }}>
+          <QamAction onPress={() => { refocusWhenRemoved(ownLine.current); writes.cancel(); setPending(null); return changePowerTabs(() => followPowerEvent(appid)); }} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary }}>
             {t("power.origin.useAll")}
           </QamAction>
         </div>

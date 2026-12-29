@@ -3,6 +3,8 @@
 A scenario is what the user edits as a tab: on battery, on the charger, or below a battery level of their choice.
 """
 import contextlib
+import functools
+import math
 import time
 from contextvars import ContextVar
 
@@ -62,6 +64,18 @@ def edited_tab():
     return _edited.get()
 
 
+def stays_in_tab(setter):
+    """An edit made in a tab is stored there, also when another one rules by the time it gets to the store."""
+    @functools.wraps(setter)
+    def store(self, *args, **kwargs):
+        tab = _edited.get()
+        if tab is None or tab == self.view():
+            return setter(self, *args, **kwargs)
+        with viewing(tab):
+            return setter(self, *args, **kwargs)
+    return store
+
+
 class TabMovedError(Exception):
     """The tab being edited stopped ruling before the edit got its turn on the hardware."""
 
@@ -105,21 +119,25 @@ class RulingScenario:
 
     def __init__(self):
         self.current = BATTERY
-        self._previous = BATTERY
-        self._since = 0.0
+        self.changes = 0
+        self._history = []
         self._tracker = ScenarioTracker()
 
     def update(self, key, event, percent, on_charger, has_battery=True):
         """Returns whether another scenario rules now. A machine without a battery only has the first one."""
         before = self.current
         self.current = self._tracker.update(key, event, percent, on_charger) if has_battery else BATTERY
-        if self.current != before:
-            self._previous, self._since = before, time.monotonic()
+        if not self._history:
+            self._history = [(-math.inf, self.current)]
+        elif self.current != before:
+            self.changes += 1
+            self._history = [*self._history[-15:], (time.monotonic(), self.current)]
         return self.current != before
 
     def at(self, moment):
-        """The one that ruled then, for something done just before the last change."""
-        return self._previous if moment < self._since else self.current
+        """The one that ruled then, for something done just before a change."""
+        return next((ruled for since, ruled in reversed(self._history) if moment >= since),
+                    self._history[0][1] if self._history else self.current)
 
     def viewed(self):
         return _viewed.get() or self.current

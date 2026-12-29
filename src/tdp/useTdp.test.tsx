@@ -82,6 +82,7 @@ vi.mock("../learning/statusInvalidation", () => ({
 }));
 
 import { resetPowerTarget } from "../power/powerTarget";
+import { resetPowerBlock } from "../power/delayedWrites";
 import { useTdp } from "./useTdp";
 
 async function settle(): Promise<void> {
@@ -258,6 +259,24 @@ describe("useTdp game context", () => {
     await settle();
     expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([15, 17]);
     expect(mocks.getTdpState).not.toHaveBeenCalled();
+  });
+
+  it("keeps an edit made right before closing", async () => {
+    const { result, unmount } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(19));
+    unmount();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([19]);
+  });
+
+  it("drops an edit that still waits when the block goes back to everyone's", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(19));
+    act(() => resetPowerBlock("tdp"));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(mocks.setTdpWatts).not.toHaveBeenCalled();
   });
 
   it("sends an edit queued behind a slow write as soon as the game changes", async () => {

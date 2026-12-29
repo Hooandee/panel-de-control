@@ -41,7 +41,7 @@ export function useCpu(): CpuController {
   const scope: TdpScope = chosen ?? scopeFor(appid, state?.follows_global);
   const read = useCallback(() => readInTab(tab, "cpu", chosen ?? "game", getCpuState), [tab, chosen]);
 
-  const writes = useDelayedWrites(appid, `${tab}:${scope}`);
+  const writes = useDelayedWrites(appid, `${tab}:${scope}`, "cpu");
 
   useEffect(() => {
     let alive = true;

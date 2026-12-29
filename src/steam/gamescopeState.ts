@@ -21,6 +21,9 @@ interface Reply { BSuccess: () => boolean; Body: () => { state: GamescopeState |
 
 const REFRESH_MS = 15_000;
 const RETRY_MS = 60_000;
+const ANSWER_MS = 10_000;
+/** A screen nobody could ask about for this long is unknown again. */
+const STALE_MS = 150_000;
 
 function eachField(reader: Reader, read: (field: number) => boolean): void {
   while (reader.nextField() && !reader.isEndGroup()) if (!read(reader.getFieldNumber())) reader.skipField();
@@ -79,23 +82,31 @@ async function ask(): Promise<GamescopeState | null> {
   return reply.BSuccess() === true ? reply.Body().state : null;
 }
 
-let last: GamescopeState | null = null;
+let last: { state: GamescopeState; at: number } | null = null;
 let nextAsk = 0;
-let asking = false;
+let current = 0;
+let shownOn = "";
 
 /**
  * What the screen can do, for current Steam clients: they only keep it while their own performance page is open.
- * Read only. Null until the first answer; later calls refresh it in the background.
+ * Read only. Null until the first answer; later calls refresh it in the background. `screen` tells one screen from
+ * another: what one can do says nothing of the next.
  */
-export function gamescopeState(): GamescopeState | null {
-  if (!asking && Date.now() >= nextAsk) {
-    asking = true;
-    nextAsk = Date.now() + RETRY_MS;
-    void ask().then((state) => {
-      if (!state) return;
-      last = state;
-      nextAsk = Date.now() + REFRESH_MS;
-    }).catch(() => {}).finally(() => { asking = false; });
+export function gamescopeState(screen = ""): GamescopeState | null {
+  if (screen !== shownOn) {
+    shownOn = screen;
+    last = null;
+    nextAsk = 0;
   }
-  return last;
+  if (Date.now() >= nextAsk) {
+    const request = ++current;
+    nextAsk = Date.now() + RETRY_MS;
+    const asked = Date.now();
+    void ask().then((state) => {
+      if (!state || request !== current || Date.now() - asked > ANSWER_MS) return;
+      last = { state, at: Date.now() };
+      nextAsk = Date.now() + REFRESH_MS;
+    }).catch(() => {});
+  }
+  return last && Date.now() - last.at < STALE_MS ? last.state : null;
 }

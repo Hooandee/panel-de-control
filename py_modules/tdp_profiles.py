@@ -5,7 +5,7 @@ import threading
 import time
 
 from json_store import SpareCopy, atomic_json_save, record_check
-from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, SCENARIOS, edited_tab, viewing
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, SCENARIOS, edited_tab, stays_in_tab, viewing
 from scoped_store import ScenarioProfileStore
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
@@ -137,10 +137,15 @@ class ProfileStore(ScenarioProfileStore):
             self._stored, fresh_install, self._unread = {}, True, True
         super().__init__(self._path, ruling=self._ruling_scenario)
         stored = self._stored
-        self._seed_pending = fresh_install or stored.get("seed_pending") is True
+        waiting = stored.get("seed_pending_on")
+        # The power sources for which nobody has chosen the global power yet.
+        self._seed_pending = {
+            source for source in (BATTERY, CHARGER)
+            if fresh_install or (source in waiting if isinstance(waiting, list) else stored.get("seed_pending") is True)
+        }
         record, whole = stored.get("power"), "power" in stored and stored.get("power_check") == record_check(stored["power"])
         # A version that kept no record may have left its own watts in the chip.
-        self._power_tracked = self._seed_pending or whole
+        self._power_tracked = bool(self._seed_pending) or whole
         self._loans, self._seen = {}, {}
         if whole and _same_machine(record["machine"], self._machine):
             self._loans, self._seen = record["loans"], record["seen"]
@@ -174,12 +179,15 @@ class ProfileStore(ScenarioProfileStore):
     @property
     def seed_pending(self):
         """Until someone chooses the global power, its profile only mirrors the machine's."""
-        return self._seed_pending
+        return self._source() in self._seed_pending
+
+    def _source(self):
+        return CHARGER if self.view() == CHARGER else BATTERY
 
     @property
     def power_known(self):
         """The profile holds a power really read from the machine, not the model's default."""
-        return self._seed_pending and bool(self._seen)
+        return self.seed_pending and bool(self._seen)
 
     @property
     def power_tracked(self):
@@ -188,9 +196,7 @@ class ProfileStore(ScenarioProfileStore):
 
     def mirrors_machine(self, appid):
         profile = self._effective_prof(appid)
-        return self._seed_pending and not profile.get("turbo") and any(
-            profile is self._layer(scenario)["global"] for scenario in (BATTERY, CHARGER)
-        )
+        return not profile.get("turbo") and any(profile is self._layer(source)["global"] for source in self._seed_pending)
 
     def loan(self, source):
         """What Panel took from a power source, or None:
@@ -290,13 +296,14 @@ class ProfileStore(ScenarioProfileStore):
         if scope != "global" or self.view() == LOW_BATTERY:
             return
         with self._lock:
-            if self._seed_pending:
-                if watts:
-                    # The mirrored boost was the firmware's: chosen watts are what it draws.
-                    self._layer()["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
+            if self.seed_pending and watts:
+                # The mirrored boost was the firmware's: chosen watts are what it draws.
+                self._layer()["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
+            if edited_tab() or len(self._seed_pending) < 2:
                 # Picked inside a tab, it is that tab's alone.
-                self._start_equal_from = None if edited_tab() else self.view()
-            self._seed_pending = False
+                self._seed_pending.discard(self.view())
+            else:
+                self._start_equal_from, self._seed_pending = self.view(), set()
 
     def _spread_first_choice(self):
         """The first power anyone picks counts on battery and on the charger; from then on each goes its own way."""
@@ -304,12 +311,10 @@ class ProfileStore(ScenarioProfileStore):
         if source is not None:
             chosen = {key: value for key, value in self._layer(source)["global"].items() if key != "turbo"}
             self._layer(CHARGER if source == BATTERY else BATTERY)["global"] = chosen
-        if not self._seed_pending:
-            return
         # With nothing chosen for every game, the other source would give this one the machine's own power.
         battery, charger = self._layer(BATTERY)["games"], self._layer(CHARGER)["games"]
-        for own, other in ((battery, charger), (charger, battery)):
-            for appid, profile in own.items():
+        for own, other, source in ((battery, charger, CHARGER), (charger, battery, BATTERY)):
+            for appid, profile in own.items() if source in self._seed_pending else ():
                 if appid not in other and edited_tab():
                     self._apart.add(appid)
                 if appid not in self._apart and not profile.get("follow_global"):
@@ -338,7 +343,8 @@ class ProfileStore(ScenarioProfileStore):
             self._spread_first_choice()
             flags = {}
             if self._seed_pending:
-                flags["seed_pending"] = True
+                flags["seed_pending"] = len(self._seed_pending) == 2
+                flags["seed_pending_on"] = sorted(self._seed_pending)
             if self._power_tracked or loans is not None:
                 flags["power"] = self._record(self._loans if loans is None else loans)
                 flags["power_check"] = record_check(flags["power"])
@@ -373,9 +379,11 @@ class ProfileStore(ScenarioProfileStore):
             if self._steam_following(appid):
                 # Steam keeps a single profile per game, whatever powers the machine.
                 made = set(self._steam_games.get(str(appid), []))
+                edited = self._source()
                 for scenario in (BATTERY, CHARGER):
                     with viewing(scenario):
-                        if self.is_following_global(appid):
+                        # Values paused for the other source wait there: nobody asked to replace them.
+                        if self.is_following_global(appid) and (scenario == edited or not self.has_game(appid)):
                             self._target("game", appid)
                             made.add(scenario)
                 self._steam_games[str(appid)] = [source for source in (BATTERY, CHARGER) if source in made]
@@ -425,15 +433,15 @@ class ProfileStore(ScenarioProfileStore):
             "off2": off2, "off3": off3,
         }
         with self._lock:
-            if not self.readable() or not self._seed_pending:
+            if not self.readable() or not self.seed_pending:
                 return False
-            profile = self._data["global"]
+            profile = self._layer(self._source())["global"]
             if all(profile.get(key) == value for key, value in rails.items()):
                 return False
             if profile.get("auto_initial_tdp") == profile.get("pl1"):
                 rails["auto_initial_tdp"] = pl1
-            profile.update(rails)
-            self._layer(CHARGER)["global"].update(rails)
+            for source in self._seed_pending:
+                self._layer(source)["global"].update(rails)
             self._save()
         return True
 
@@ -581,6 +589,7 @@ class ProfileStore(ScenarioProfileStore):
     def turbo(self, appid):
         return self._turbo_of(self._effective_prof(appid)) is not None
 
+    @stays_in_tab
     def set_turbo(self, scope, enabled, appid=None):
         """The slider and Auto-TDP keep what they had for when it is switched off."""
         self._choose_power(scope, watts=True)
@@ -618,12 +627,14 @@ class ProfileStore(ScenarioProfileStore):
             "max_tdp": maximum,
         }
 
+    @stays_in_tab
     def set_auto_tdp(self, scope, enabled, appid=None):
         prof = self._target(scope, appid)
         prof["auto_tdp"] = bool(enabled)
         prof.pop("turbo", None)
         self._save()
 
+    @stays_in_tab
     def set_auto_config(
         self, scope, target_fps, initial_tdp, appid=None,
         min_tdp=AUTO_RANGE_UNSET, max_tdp=AUTO_RANGE_UNSET,
@@ -644,9 +655,17 @@ class ProfileStore(ScenarioProfileStore):
         """ARM GPU level set apart from the CPU level; None while the two are linked."""
         prof = self._effective_prof(appid)
         level = None if self._turbo_of(prof) else _gpu_level(prof.get("gpu_level"))
-        ceiling = self._battery_ceiling(appid) if level is not None else None
-        return level if ceiling is None else min(level, ceiling["pl1"])
+        ceiling = self._battery_ceiling(appid)
+        if ceiling is None:
+            return level
+        with viewing(BATTERY):
+            allowed = self.gpu_level(appid)
+        if level is None:
+            linked = self.effective(appid)["pl1"]
+            return None if allowed is None or linked <= allowed else allowed
+        return min(level, ceiling["pl1"] if allowed is None else allowed)
 
+    @stays_in_tab
     def set_gpu_level(self, scope, level, appid=None):
         self._choose_power(scope)
         prof = self._target(scope, appid)
@@ -722,6 +741,7 @@ class ProfileStore(ScenarioProfileStore):
             prof["auto_tdp"] = False  # it only waited behind the maximum, and the user picked watts instead
         return prof
 
+    @stays_in_tab
     def set_pl1(self, scope, pl1, appid=None):
         """Set sustained watts, keeping the boost mode + margins intact.
 
@@ -735,6 +755,7 @@ class ProfileStore(ScenarioProfileStore):
             self._take_watts(self._target(scope, appid), pl1)
         self._save()
 
+    @stays_in_tab
     def set_boost_mode(self, scope, mode, appid=None):
         """Set the boost mode (estable/auto/custom). Unknown modes fall back to estable.
         Keeps pl1. When entering custom from auto with no stored margins, seed the
@@ -761,6 +782,7 @@ class ProfileStore(ScenarioProfileStore):
             self._save()
         return changed
 
+    @stays_in_tab
     def set_offsets(self, scope, off2, off3, appid=None):
         """Switch to custom mode with explicit boost margins."""
         self._choose_power(scope)
@@ -770,6 +792,7 @@ class ProfileStore(ScenarioProfileStore):
         prof["off3"] = max(0, int(off3))
         self._save()
 
+    @stays_in_tab
     def apply_preset(self, scope, pl1, boost, appid=None):
         """Apply a power preset: sustained pl1 plus optional boost, in a SINGLE save so a
         crash between writes can't strand a half-applied preset (pl1 saved, boost not).

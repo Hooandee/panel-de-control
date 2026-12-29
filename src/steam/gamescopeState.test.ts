@@ -36,6 +36,29 @@ it("asks Steam for the screen's frame rates without sending the borrowed request
   expect(SendMsg.mock.calls[0].slice(0, 2)).toEqual(["Gamescope.GetState#1", request]);
 });
 
+it("forgets a screen it can no longer ask about, and one that is not there any more", async () => {
+  vi.useFakeTimers();
+  let answer: () => Promise<unknown> = async () => ({ BSuccess: () => true, Body: () => ({ state: { seen: true } }) });
+  const SendMsg = vi.fn(() => answer());
+  steam.exports = [{ SendMsg, MakeReady: () => {} }, service];
+  const { gamescopeState } = await import("./gamescopeState");
+  gamescopeState("one"); await vi.advanceTimersByTimeAsync(0);
+  expect(gamescopeState("one")).toEqual({ seen: true });
+  answer = () => new Promise(() => {});
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(gamescopeState("one")).toEqual({ seen: true });
+  await vi.advanceTimersByTimeAsync(70_000);
+  gamescopeState("one");
+  await vi.advanceTimersByTimeAsync(70_000);
+  expect(gamescopeState("one")).toBeNull();
+  expect(SendMsg.mock.calls.length).toBeGreaterThan(2);
+  answer = async () => ({ BSuccess: () => true, Body: () => ({ state: { seen: true } }) });
+  gamescopeState("two"); await vi.advanceTimersByTimeAsync(0);
+  expect(gamescopeState("two")).toEqual({ seen: true });
+  expect(gamescopeState("one")).toBeNull();
+  vi.useRealTimers();
+});
+
 it("stays unknown on a client without that channel", async () => {
   const { gamescopeState } = await import("./gamescopeState");
   gamescopeState();

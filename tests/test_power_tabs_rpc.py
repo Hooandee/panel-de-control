@@ -1,5 +1,7 @@
 """The tabs from the call the panel makes to the watts the machine ends up with."""
 import asyncio
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -271,3 +273,98 @@ def test_steams_slider_moved_right_before_unplugging_is_the_chargers(tabs):
         assert tabs.plugin._tdp_profiles.effective(None)["pl1"] == 12
     with viewing("charger"):
         assert tabs.plugin._tdp_profiles.effective(None)["pl1"] == 18
+
+
+def kept(tabs):
+    seen = []
+    for tab in ("battery", "charger"):
+        with viewing(tab):
+            seen.append(tabs.plugin._tdp_profiles.effective(None)["pl1"])
+    return tuple(seen)
+
+
+def test_steams_own_limit_survives_a_restart(tabs):
+    kept_limit = {"fps_limit": {"before": {"fps_limit": 60}, "written": {"fps_limit": 30}}}
+    assert run(tabs.plugin.keep_steam_fps_before(kept_limit))
+    assert tabs.plugin._store.load(sys.modules["main"].DEFAULTS)["steam_fps_before"] == kept_limit
+
+
+def test_leaving_download_mode_while_plugging_in_keeps_the_edit_in_its_tab(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 25, "global")
+    tabs.plug(False)
+    tabs.plugin._settings["eco_enabled"] = True
+    reapply = tabs.plugin._reapply_all
+
+    def plugged_in(*args, **kwargs):
+        tabs.plugin._refresh_scenario(True)
+        return reapply(True)
+    tabs.plugin._reapply_all = plugged_in
+    tabs.edit("battery", "set_tdp_watts", 18, "global")
+    assert kept(tabs) == (18, 25)
+
+
+def test_steams_watts_keep_the_range_of_the_tab_they_were_picked_in(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.tick(1)
+    tabs.plug(False)
+    tabs.tick(1)
+    assert run(tabs.plugin.adopt_steam_tdp(28, None, False, 3.0))["ok"]
+    assert kept(tabs) == (12, 28)
+
+
+def test_steams_watts_of_a_closed_game_stay_in_their_tab(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.tick(1)
+    tabs.plug(False)
+    tabs.tick(1)
+    result = run(tabs.plugin.adopt_steam_tdp(18, "7", False, 3.0, True))
+    assert result["ok"], result
+    assert kept(tabs) == (12, 18)
+
+
+def test_a_cpu_window_overtaken_by_the_charger_is_kept_in_its_tab(tabs, monkeypatch):
+    plugin = tabs.plugin
+    tabs.plug(False)
+
+    async def overtaken(intent, trigger="rpc"):
+        result = SimpleNamespace(ok=True, error_code=None, generation=plugin._next_cpu_generation())
+        plugin._refresh_scenario(True)
+        plugin._next_cpu_generation()
+        return result
+    monkeypatch.setattr(plugin, "_apply_cpu_awaited", overtaken)
+    applied = []
+    monkeypatch.setattr(plugin, "_apply_cpu", lambda *args: applied.append(True))
+    run(plugin.set_cpu_frequency(400000, 2000000))
+    frequencies = []
+    for tab in ("battery", "charger"):
+        with viewing(tab):
+            frequencies.append(plugin._cpu_profiles.effective(None)["frequency"]["manual"])
+    assert (frequencies, applied) == ([True, False], [True])
+
+
+def test_a_weak_usb_charger_is_noticed_without_a_mains_supply(tabs, monkeypatch):
+    monkeypatch.setattr("power_tabs.read_mains_state", lambda root="/": None)
+    tabs.battery.update(percent=90, status="Discharging")
+    run(tabs.plugin._follow_scenario())
+    assert tabs.plugin._ruling_scenario.current == "charger"
+    tabs.tick(20)
+    run(tabs.plugin._follow_scenario())
+    assert tabs.plugin._ruling_scenario.current == "battery"
+
+
+def test_a_charger_plugged_in_while_starting_is_applied(tabs, monkeypatch):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 25, "global")
+    tabs.plug(False)
+    monkeypatch.setattr("power_tabs.read_on_ac", lambda root="/": True)
+    applied = []
+    monkeypatch.setattr(tabs.plugin, "_reapply_all", lambda on_ac: applied.append(on_ac))
+    tabs.plugin._lifecycle._last_ac = False
+    run(tabs.plugin._follow_scenario())
+    assert applied == []
+    tabs.plugin._lifecycle._last_ac = True
+    run(tabs.plugin._follow_scenario())
+    assert applied == [True]

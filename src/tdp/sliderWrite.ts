@@ -1,14 +1,11 @@
-import type { TdpScope } from "../api";
-
 type Rail = "watts" | "levels";
 type Edit = {
-  scope: TdpScope;
+  /** The tab, game and profile it was made in: only a later edit to the same one replaces it. */
+  to: string;
   rail: Rail;
   timer?: ReturnType<typeof setTimeout>;
   write: () => Promise<unknown>;
   refresh?: () => void;
-  /** Meant for what was being edited before: later edits do not replace it. */
-  sent?: boolean;
 };
 
 // Longer than any firmware write: past it the answer is lost and the queue must move on.
@@ -38,8 +35,8 @@ export function sliderWrite() {
     }
   }
 
-  function cancel(scope?: TdpScope, rail?: Rail) {
-    const matches = (edit: Edit) => !edit.sent && (!scope || scope === edit.scope) && (!rail || rail === edit.rail);
+  function cancel(to: string, rail?: Rail) {
+    const matches = (edit: Edit) => to === edit.to && (!rail || rail === edit.rail);
     if (running && matches(running)) running.refresh = undefined;
     pending = pending.filter(edit => {
       if (!matches(edit)) return true;
@@ -49,9 +46,9 @@ export function sliderWrite() {
   }
 
   return {
-    schedule(scope: TdpScope, rail: Rail, write: Edit["write"], refresh: () => void) {
-      const edit: Edit = { scope, rail, write, refresh };
-      cancel(scope, rail);
+    schedule(to: string, rail: Rail, write: Edit["write"], refresh: () => void) {
+      const edit: Edit = { to, rail, write, refresh };
+      cancel(to, rail);
       pending.push(edit);
       edit.timer = setTimeout(() => {
         edit.timer = undefined;
@@ -63,7 +60,7 @@ export function sliderWrite() {
     send() {
       for (const edit of running ? [running, ...pending] : pending) {
         clearTimeout(edit.timer);
-        Object.assign(edit, { timer: undefined, refresh: undefined, sent: true });
+        Object.assign(edit, { timer: undefined, refresh: undefined });
       }
       void drain();
     },
@@ -75,15 +72,6 @@ export function sliderWrite() {
         if (edit.timer !== undefined) clearTimeout(edit.timer);
         else void edit.write().catch(() => {}).then(edit.refresh);
       }
-    },
-    detach() {
-      // Already debounced intents still carry the backend's game-context guard.
-      if (running) running.refresh = undefined;
-      for (const edit of pending) {
-        edit.refresh = undefined;
-        clearTimeout(edit.timer);
-      }
-      pending = pending.filter(edit => edit.timer === undefined);
     },
     get busy() { return !!running?.refresh || pending.length > 0; },
   };

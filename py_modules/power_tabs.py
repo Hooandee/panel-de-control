@@ -11,12 +11,13 @@ import time
 import decky
 
 from fps_profiles import FpsProfileStore, PowerEventStore
-from lifecycle import read_on_ac, read_usb_pd_power
+from lifecycle import read_mains_state, read_on_ac, read_usb_pd_power
 from power_scenarios import (
     CHARGER,
     SCENARIOS,
     TabMovedError,
     clean_event,
+    edited_tab,
     editing,
     viewing,
     viewing_everyone,
@@ -63,7 +64,7 @@ class PowerTabsRpc:
         battery = self._battery.read() or {}
         self._has_battery = self._has_battery or battery.get("present") is True
         self._battery_percent = battery.get("percent")
-        if read_on_ac() or not read_usb_pd_power():
+        if read_mains_state() is True or not (read_on_ac() or read_usb_pd_power()):
             self._usb_charger, self._usb_weak, self._usb_draining_since = False, False, None
             return
         draining, now = battery.get("status") == "Discharging", time.monotonic()
@@ -76,7 +77,8 @@ class PowerTabsRpc:
         if getattr(self, "_power_events", None) is None:
             return
         appid, ac = self._current_appid, read_on_ac() if on_ac is None else bool(on_ac)
-        charger = ac or (self._usb_charger and read_usb_pd_power())
+        weak = self._usb_weak and read_mains_state() is not True
+        charger = not weak and (ac or (self._usb_charger and read_usb_pd_power()))
         self._ruling_scenario.update(
             "everyone" if self._power_events.is_following_global(appid) else str(appid),
             self._power_events.event(appid), self._battery_percent, charger, has_battery=self._has_battery,
@@ -100,8 +102,14 @@ class PowerTabsRpc:
             return on_ac
         on_ac = await asyncio.to_thread(read)
         ruling, applied = self._ruling_scenario.current, self._scenario_applied
-        if ruling == applied or self._scenario_ac not in (None, on_ac):
-            return  # the firmware noticed the charger: that is the lifecycle's, which waits for a failing one to settle
+        if self._scenario_ac not in (None, on_ac):
+            # The firmware noticed the charger: that is the lifecycle's, which waits for a failing one to settle. One
+            # plugged in while it was starting is not a change for it.
+            if self._lifecycle.settled_on(on_ac):
+                self._reapply_all(on_ac)
+            return
+        if ruling == applied:
+            return
         with viewing(applied):
             before = self._power_in_use()
         self._scenario_applied = ruling
@@ -178,7 +186,14 @@ class PowerTabsRpc:
 
     def _charger_power(self, tab) -> bool:
         """Whether that tab has the charger's range, which the firmware does not give while it denies the charger."""
-        return tab == CHARGER and (self._ruling_scenario.current != CHARGER or read_on_ac())
+        return tab == CHARGER and (
+            self._ruling_scenario.current != CHARGER or bool(self._scenario_ac) or read_on_ac()
+        )
+
+    def _edits_charger_power(self, tab=None) -> bool:
+        """The range for watts picked now, or in `tab`, which may no longer be the one that rules."""
+        tab = tab or edited_tab()
+        return read_on_ac() if tab is None or not self._has_battery else self._charger_power(tab)
 
     # ---- edits --------------------------------------------------------------
 

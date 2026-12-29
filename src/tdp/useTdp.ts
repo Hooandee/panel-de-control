@@ -15,7 +15,8 @@ import { notifyLearningStatusChanged } from "../learning/statusInvalidation";
 import { effectiveAutoRange } from "./autoView";
 import { sliderWrite } from "./sliderWrite";
 import { holdPowerTab, subscribePowerTabsChanged, usePowerTarget } from "../power/powerTarget";
-import { inTab, readInTab } from "../power/tabsApi";
+import { onPowerReset } from "../power/delayedWrites";
+import { inTab, type PowerTabId, readInTab } from "../power/tabsApi";
 
 import { useGamePowerChangeGuard } from "./confirmGamePowerChange";
 
@@ -37,6 +38,8 @@ function confirmedAutoDrafts(drafts: AutoDrafts): AutoDrafts {
     game: drafts.game?.confirmed ? drafts.game : undefined,
   };
 }
+
+const editKey = (tab: PowerTabId | null, context: string | null, scope: TdpScope) => `${tab}:${context}:${scope}`;
 
 export interface TdpControl {
   tdp: TdpState | null;
@@ -128,7 +131,9 @@ export function useTdp(): TdpControl {
       : updated;
   }, []);
 
+  const closed = useRef(false);
   const refresh = useCallback(() => {
+    if (closed.current) return;
     const intent = editEpoch.current;
     const confirmed = confirmedAutoDrafts(autoDrafts.current);
     const epoch = followEpoch.current;
@@ -245,10 +250,8 @@ export function useTdp(): TdpControl {
     slider.flush();
     refresh();
   }, [appid, refresh]);
-  const lastTab = useRef(tab);
-  useEffect(() => {
-    if (lastTab.current === tab) return;
-    lastTab.current = tab;
+  /** Whatever still waits goes out now, to where it was meant. */
+  const sendWaiting = useCallback(() => {
     slider.send();
     if (commitTimerGpu.current) {
       clearTimeout(commitTimerGpu.current);
@@ -261,10 +264,27 @@ export function useTdp(): TdpControl {
     }
     autoDrafts.current = {};
     followEpoch.current += 1;
+  }, [slider]);
+  const lastTab = useRef(tab);
+  useEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    sendWaiting();
     refresh();
-  }, [tab, slider, refresh]);
+  }, [tab, sendWaiting, refresh]);
+  useEffect(() => onPowerReset("tdp", () => {
+    for (const sc of ["global", "game"] as const) slider.cancel(editKey(tab, appid ?? null, sc));
+    if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
+    commitTimerGpu.current = null;
+    for (const draft of Object.values(autoDrafts.current)) if (draft.timer) clearTimeout(draft.timer);
+    autoDrafts.current = {};
+  }), [slider, tab, appid]);
+  // Before the clean-up of the game below: closing the menu right after a change does not undo it.
+  useEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; sendWaiting(); };
+  }, [sendWaiting]);
   useEffect(() => subscribePowerTabsChanged(refresh), [refresh]);
-  useEffect(() => slider.detach, [slider]);
   useEffect(() => subscribeSteamTdpAdopted(refresh), [refresh]);
   useEffect(() => () => {
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
@@ -325,7 +345,7 @@ export function useTdp(): TdpControl {
           requested_levels: levelsAtWatts(levels, w, cur.boost_mode),
         };
       });
-      slider.schedule(sc, "watts", () => inTab(tab, "set_tdp_watts", setTdpWatts)(w, sc, target, context), refresh);
+      slider.schedule(editKey(tab, context, sc), "watts", () => inTab(tab, "set_tdp_watts", setTdpWatts)(w, sc, target, context), refresh);
     },
     [resolveTarget, refresh, tab],
   );
@@ -362,14 +382,14 @@ export function useTdp(): TdpControl {
           ? { ...cur, global_requested_levels: nl, global_boost_mode: "custom" }
           : { ...cur, requested_levels: nl, boost_mode: "custom" };
       });
-      slider.schedule(sc, "levels", () => inTab(tab, "set_tdp_levels", setTdpLevels)(off2, off3, sc, target, context), refresh);
+      slider.schedule(editKey(tab, context, sc), "levels", () => inTab(tab, "set_tdp_levels", setTdpLevels)(off2, off3, sc, target, context), refresh);
     },
     [resolveTarget, refresh, tab],
   );
 
   const onSetMode = useCallback((mode: BoostMode) => {
     const { target, sc, context } = resolveTarget();
-    if (mode !== "custom") slider.cancel(sc, "levels");
+    if (mode !== "custom") slider.cancel(editKey(tab, context, sc), "levels");
     inTab(tab, "set_tdp_boost_mode", setTdpBoostMode)(mode, sc, target, context).then(acceptSnapshot()).catch(() => {});
   }, [resolveTarget, tab]);
 
@@ -494,10 +514,10 @@ export function useTdp(): TdpControl {
   );
 
   const onFirmwareMode = useCallback((mode: string) => {
-    slider.cancel();
+    for (const sc of ["global", "game"] as const) slider.cancel(editKey(tab, appid ?? null, sc));
     editEpoch.current += 1;
     setTdpFirmwareMode(mode).then(acceptSnapshot()).catch(() => {});
-  }, []);
+  }, [slider, tab, appid, acceptSnapshot]);
 
   const onLowBatteryHold = useCallback((enabled: boolean) => {
     editEpoch.current += 1;
@@ -510,8 +530,8 @@ export function useTdp(): TdpControl {
   const onApplyPreset = useCallback(
     (item: PresetItem) => {
       const { target, sc, context } = resolveTarget();
-      slider.cancel(sc, "watts");
-      if (item.boost) slider.cancel(sc, "levels");
+      slider.cancel(editKey(tab, context, sc), "watts");
+      if (item.boost) slider.cancel(editKey(tab, context, sc), "levels");
       inTab(tab, "apply_power_preset", applyPowerPreset)(item.watts, sc, target, item.boost, context).then(() => refresh()).catch(() => {});
     },
     [resolveTarget, refresh, tab],
@@ -521,7 +541,7 @@ export function useTdp(): TdpControl {
   const onApplySuggestion = useCallback(
     (w: number) => {
       const { target, sc, context } = resolveTarget();
-      slider.cancel(sc, "watts");
+      slider.cancel(editKey(tab, context, sc), "watts");
       inTab(tab, "set_auto_tdp", setAutoTdp)(false, sc, target, context)
         .then(() => inTab(tab, "set_tdp_watts", setTdpWatts)(w, sc, target, context))
         .then(() => refresh())

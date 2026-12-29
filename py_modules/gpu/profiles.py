@@ -1,3 +1,4 @@
+from power_scenarios import stays_in_tab
 from scoped_store import ScenarioProfileStore
 
 
@@ -21,6 +22,7 @@ class GpuProfileStore(ScenarioProfileStore):
     def clock(self, appid):
         return dict(self._effective_prof(appid))
 
+    @stays_in_tab
     def set_clock(self, scope, manual, minimum, maximum, appid=None):
         profile = (
             _clean_clock({"manual": True, "min": minimum, "max": maximum})

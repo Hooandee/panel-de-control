@@ -8,11 +8,11 @@ import { useI18n } from "../i18n";
 import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
 import { useDelayedWrites } from "./delayedWrites";
-import { offeredLimit, useFpsLimiter } from "./fpsLimit";
+import { chooseFps, offeredLimit, useFpsLimiter } from "./fpsLimit";
 import { PowerOrigin } from "./PowerOrigin";
 import { changePowerTabs, holdPowerTab, usePowerTarget } from "./powerTarget";
 import { usePowerPresence } from "./presence";
-import { returnFpsToSteam, setFpsLimit } from "./tabsApi";
+import { returnFpsToSteam } from "./tabsApi";
 
 const SETTLE_MS = 5000;
 
@@ -23,7 +23,7 @@ export const FpsLimitCard: FC = () => {
   const giveBack = useRef<HTMLDivElement>(null);
   const appid = scope === "game" ? game?.appid ?? null : null;
   const [dragged, setDragged] = useState<number | null>(null);
-  const writes = useDelayedWrites(game?.appid, `${tab}:${appid}`);
+  const writes = useDelayedWrites(game?.appid, `${tab}:${appid}`, "fps");
   const present = !!limiter && !!state && !!tab && !!values;
   usePowerPresence("fps", present);
   const saved = values?.fps.limit ?? null;
@@ -62,7 +62,7 @@ export const FpsLimitCard: FC = () => {
             if (fps === undefined) return;
             holdPowerTab();
             setDragged(fps);
-            writes.schedule("fps", () => void changePowerTabs(() => setFpsLimit(tab, fps, appid ? "game" : "global", appid)));
+            writes.schedule("fps", () => void changePowerTabs(() => chooseFps(tab, fps, appid)));
           }}
         />
         {(chosen === null || ownProfile || moved) && (
@@ -74,7 +74,7 @@ export const FpsLimitCard: FC = () => {
         <PowerOrigin kind="fps" />
         {state.fps.chosen && appid === null && (
           <div ref={giveBack}><QamAction
-            onPress={() => { refocusWhenRemoved(giveBack.current); return changePowerTabs(returnFpsToSteam); }}
+            onPress={() => { refocusWhenRemoved(giveBack.current); writes.cancel(); setDragged(null); return changePowerTabs(returnFpsToSteam); }}
             style={{ marginTop: theme.space.sm, padding: `6px ${theme.space.md}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, textAlign: "center", fontSize: theme.font.caption, color: theme.color.textPrimary }}
           >
             {t("power.fps.return")}

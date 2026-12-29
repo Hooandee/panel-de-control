@@ -1,5 +1,6 @@
 import copy
 
+from power_scenarios import stays_in_tab
 from scoped_store import ScenarioProfileStore
 
 # Curve modes. `auto` = firmware control (no points). `adaptive` = the learned
@@ -58,9 +59,6 @@ class FanCurveStore(ScenarioProfileStore):
     remembers the last manual per-channel pair outside custom.
     """
 
-    # Every edit picks a whole curve, and the game's hand-drawn one has to survive it.
-    _edits_paused = True
-
     def _auto(self):
         return {"preset": "auto", "points": None}
 
@@ -103,8 +101,17 @@ class FanCurveStore(ScenarioProfileStore):
                 profile["custom_points_by_channel"] = remembered
         return profile
 
-    def _new_game_from_global(self):
-        return copy.deepcopy(super()._new_game_from_global())
+    def _seed_game(self, appid):
+        """The game's hand-drawn curves survive an edit that starts from everyone's."""
+        profile, own = super()._seed_game(appid), self.game_profile(appid) or {}
+        for custom, points, preset in (
+            ("custom_points", "points", "preset"),
+            ("custom_points_by_channel", "points_by_channel", "split_preset"),
+        ):
+            drawn = own.get(points) if own.get(preset) == "custom" else own.get(custom)
+            if drawn:
+                profile[custom] = copy.deepcopy(drawn)
+        return profile
 
     def effective(self, appid):
         return dict(self._effective_prof(appid))
@@ -126,7 +133,7 @@ class FanCurveStore(ScenarioProfileStore):
 
     def _set_mode(self, scope, profile, appid=None):
         previous = self._target(scope, appid)
-        remembered = previous.get("points") if previous.get("preset") == "custom" else previous.get("custom_points")
+        remembered = previous.get("custom_points") or (previous.get("points") if previous.get("preset") == "custom" else None)
         custom_points = _clean_points(remembered)
         if profile["preset"] != "custom" and custom_points:
             profile["custom_points"] = custom_points
@@ -140,23 +147,28 @@ class FanCurveStore(ScenarioProfileStore):
             if key in previous:
                 profile[key] = copy.deepcopy(previous[key])
 
+    @stays_in_tab
     def set_preset(self, scope, preset_id, points, appid=None):
         self._set_mode(scope, {"preset": preset_id, "points": [list(p) for p in points]}, appid)
 
+    @stays_in_tab
     def set_custom(self, scope, points, appid=None):
         previous = self._target(scope, appid)
         profile = {"preset": "custom", "points": [list(p) for p in points]}
         self._carry_split(previous, profile)
         self._set_profile(scope, appid, profile)
 
+    @stays_in_tab
     def set_adaptive(self, scope, appid=None):
         """Select the adaptive (learned) mode for a scope (bias reset to neutral)."""
         self._set_mode(scope, self._adaptive(), appid)
 
+    @stays_in_tab
     def set_adaptive_bias(self, scope, bias, appid=None):
         """Select adaptive and set its silence↔cool bias (-100..100)."""
         self._set_mode(scope, self._adaptive(bias), appid)
 
+    @stays_in_tab
     def set_auto(self, scope, appid=None):
         self._set_mode(scope, self._auto(), appid)
 
@@ -177,6 +189,7 @@ class FanCurveStore(ScenarioProfileStore):
             return self.is_split(appid)
         return bool(self._general().get("split"))
 
+    @stays_in_tab
     def set_split(self, scope, split, seed_points=None, appid=None):
         """Turn per-channel mode on/off. On: both channels are seeded with the current curve
         (`seed_points`, else the profile's own points). Off: the joined curve is untouched."""
@@ -210,6 +223,7 @@ class FanCurveStore(ScenarioProfileStore):
         if target.get("split_preset") == "custom" and target.get("points_by_channel"):
             target["custom_points_by_channel"] = copy.deepcopy(target["points_by_channel"])
 
+    @stays_in_tab
     def set_split_preset(self, scope, preset_id, points, appid=None):
         """A preset applies to BOTH channels; each can then be edited by hand."""
         target = self._target(scope, appid)
@@ -220,6 +234,7 @@ class FanCurveStore(ScenarioProfileStore):
         target["points_by_channel"] = {channel: [list(p) for p in points] for channel in CHANNELS}
         self._save()
 
+    @stays_in_tab
     def set_split_auto(self, scope, appid=None):
         target = self._target(scope, appid)
         if not target.get("split"):
@@ -229,6 +244,7 @@ class FanCurveStore(ScenarioProfileStore):
         target.pop("points_by_channel", None)
         self._save()
 
+    @stays_in_tab
     def set_split_custom(self, scope, channel, points, appid=None):
         """Hand-edit ONE channel; the other keeps its current curve (or the remembered
         manual pair, else the joined curve)."""
@@ -247,6 +263,7 @@ class FanCurveStore(ScenarioProfileStore):
         target["points_by_channel"][channel] = [list(p) for p in points]
         self._save()
 
+    @stays_in_tab
     def set_split_custom_both(self, scope, points, appid=None):
         for channel in CHANNELS:
             self.set_split_custom(scope, channel, points, appid)
