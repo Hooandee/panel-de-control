@@ -27,7 +27,7 @@ internal sealed class HudFrameGen(
         string? model = null;
         try
         {
-            var app = installedRoots().FirstOrDefault(game => HudGameReader.IsGameImage(image, game.Value)).Key;
+            var app = installedRoots().FirstOrDefault(game => GameGuards.IsRunningUnder(game.Value, [image])).Key;
             if (app is not null && store.Install(app) is { } stored &&
                 stored.Install.Options.FrameGen &&
                 reader.Read(stored, null, now, processStart(pid)) is { Active: true, Generating: true } facts)

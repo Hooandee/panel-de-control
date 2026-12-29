@@ -261,7 +261,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
                 }
                 subscribed = view;
                 process = game?.Pid;
-                session.Observe(game?.AppId ?? -game?.Pid, Now);
+                session.Observe((long?)game?.AppId ?? -game?.Pid, Now);
                 if (view is not null)
                 {
                     rate = store.Current.Rate;
