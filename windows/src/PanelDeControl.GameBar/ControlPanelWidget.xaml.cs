@@ -359,7 +359,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private async void RefreshButton_Click(object sender, RoutedEventArgs args)
     {
         Motion.Spin(RefreshIcon);
-        await RefreshAsync();
+        nextDisplayRefresh = DateTimeOffset.MinValue;
+        await Task.WhenAll(RefreshAsync(), RefreshDisplayAsync());
         if (DiagnosticsList.Visibility == Visibility.Visible)
         {
             await LoadInventoryAsync();

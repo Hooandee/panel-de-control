@@ -180,6 +180,7 @@ public sealed class TdpControlServiceTests
 
         Assert.Equal("firmware_partially_applied", response.ErrorCode);
         Assert.DoesNotContain(transport.Writes, write => write.Watts == 35);
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
     }
 
     [Fact]

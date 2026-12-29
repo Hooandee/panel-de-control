@@ -26,8 +26,13 @@ public sealed class DisplayService(
     private Stored? stored;
     private ColorSettings? preview;
     private DateTime previewEnd;
-    private float[]? written;
-    private float[]? foreign;
+
+    /// <summary>The colours put on the screen since the last one Windows confirmed, that one included.</summary>
+    private readonly List<float[]> sent = [];
+
+    /// <summary>The filter of another program that ours replaced.</summary>
+    private float[]? covered;
+    private bool coveredByPreview;
 
     public async Task<DisplayResponse> HandleAsync(DisplayRequest request, CancellationToken cancellationToken)
     {
@@ -84,6 +89,11 @@ public sealed class DisplayService(
         {
             ExpirePreview();
             var settings = Load();
+            if (stored is null && request.Command != DisplayCommand.Get)
+            {
+                return Describe(DisplayStatus.Rejected, "display_not_saved");
+            }
+
             switch (request.Command)
             {
                 case DisplayCommand.PreviewColor:
@@ -91,17 +101,18 @@ public sealed class DisplayService(
                     previewEnd = now() + PreviewTime;
                     break;
                 case DisplayCommand.SaveColor:
-                    if (preview is null)
+                    if ((request.Color?.Clamped() ?? preview) is not { } chosen)
                     {
                         return Describe(DisplayStatus.Rejected, "color_preview_expired");
                     }
 
-                    if (!Save(new Stored { Color = preview, Night = settings.Night }))
+                    if (!Save(new Stored { Color = chosen, Night = settings.Night }))
                     {
                         return Describe(DisplayStatus.Rejected, "display_not_saved");
                     }
 
                     preview = null;
+                    coveredByPreview = false;
                     break;
                 case DisplayCommand.DiscardColor:
                     preview = null;
@@ -114,10 +125,11 @@ public sealed class DisplayService(
 
                     break;
                 default:
+                    Apply();
                     return Describe(DisplayStatus.Available);
             }
 
-            var applied = Apply(chosenNow: request.Command is DisplayCommand.PreviewColor or DisplayCommand.SetNight);
+            var applied = Apply(chosenNow: request.Command is not DisplayCommand.DiscardColor);
             if (wake.CurrentCount == 0)
             {
                 wake.Release();
@@ -139,43 +151,51 @@ public sealed class DisplayService(
     private bool Apply(bool chosenNow = false)
     {
         var matrix = Wanted();
-
-        if (effect.Read() is not { } current)
+        if (stored is null || effect.Read() is not { } current)
         {
             return false;
         }
 
-        var ours = written is not null && Same(current, written);
-        if (!ours && !Same(current, Neutral))
+        if (!Same(current, Neutral) && !sent.Any(own => Same(current, own)))
         {
-            // Someone else's filter: it stays until the person asks for a colour here, and comes back when they stop.
+            // Someone else's filter: it stays until the person asks for a colour here.
+            sent.Clear();
+            covered = null;
             if (!chosenNow || Same(matrix, Neutral))
             {
                 return Same(matrix, Neutral);
             }
 
-            foreign = current;
+            covered = current;
+            coveredByPreview = preview is not null;
         }
 
-        var target = Same(matrix, Neutral) ? foreign ?? Neutral : matrix;
+        // It comes back when there is no colour of ours left, or when the one that covered it was not kept.
+        var givesBack = covered is not null && (Same(matrix, Neutral) || (coveredByPreview && preview is null));
+        var target = givesBack ? covered! : matrix;
         if (!Same(current, target))
         {
+            if (!givesBack && !Same(target, Neutral))
+            {
+                sent.Add(target);
+            }
+
             effect.Write(target);
             if (effect.Read() is not { } after || !Same(after, target))
             {
-                // What is on the screen is still ours, so the next turn tries again.
+                // Everything sent is remembered until one is seen, so the next turn still knows it as ours.
                 return false;
             }
         }
 
-        if (Same(matrix, Neutral))
+        sent.Clear();
+        if (givesBack)
         {
-            foreign = null;
-            written = null;
+            covered = null;
         }
-        else
+        else if (!Same(target, Neutral))
         {
-            written = matrix;
+            sent.Add(target);
         }
 
         return true;
@@ -201,18 +221,21 @@ public sealed class DisplayService(
         {
             var settings = Load();
             var current = effect.Read();
+            var wanted = Wanted();
+            var shown = current is not null && Same(current, wanted);
             return new DisplayResponse
             {
                 Status = status,
                 ErrorCode = errorCode,
+                ScreensKnown = screens is not null,
                 Screens = screens?.ToArray() ?? [],
                 OledPanel = oledPanel,
-                ColorAvailable = current is not null,
+                ColorAvailable = current is not null && stored is not null,
                 Color = preview ?? settings.Color,
                 PreviewSeconds = preview is null ? null : Math.Max(1, (int)Math.Ceiling((previewEnd - now()).TotalSeconds)),
                 Night = settings.Night,
-                NightActive = NightActive(settings.Night),
-                ColorHeld = current is not null && Wanted() is var wanted && !Same(wanted, Neutral) && !Same(current, wanted),
+                NightActive = shown && NightActive(settings.Night) && !Same(wanted, (preview ?? settings.Color).ToLook().ToMatrix()),
+                ColorHeld = current is not null && !shown && !Same(wanted, Neutral) && !Same(current, Neutral) && !sent.Any(own => Same(current, own)),
             };
         }
     }
@@ -248,12 +271,6 @@ public sealed class DisplayService(
 
     private bool Save(Stored settings)
     {
-        if (stored is null)
-        {
-            // The saved choices could not be read; writing now would replace them with the default ones.
-            return false;
-        }
-
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(storePath)!);

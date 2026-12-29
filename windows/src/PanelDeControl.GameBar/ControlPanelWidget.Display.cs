@@ -8,6 +8,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 
 namespace PanelDeControl.GameBar;
 
@@ -23,10 +24,12 @@ public sealed partial class ControlPanelWidget
     private readonly DispatcherTimer previewTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<ColorField> colorFields = new();
     private readonly List<(Button Chip, Func<bool, ColorSettings> Look)> lookChips = new();
-    private readonly Dictionary<string, ToggleSwitch> hdrToggles = new();
-    private DisplayResponse displayState = new() { Status = DisplayStatus.Unavailable };
+    private readonly Dictionary<string, HdrRow> hdrRows = new();
+    private DisplayResponse displayState = new() { Status = DisplayStatus.Unavailable, OledPanel = true };
     private DateTimeOffset nextDisplayRefresh;
     private DateTimeOffset previewEnds;
+    private DisplayCommand lastDisplayCommand;
+    private int displayVisit;
     private bool applyingDisplay;
 
     private Border oledCard = null!;
@@ -39,7 +42,6 @@ public sealed partial class ControlPanelWidget
     private Border previewTray = null!;
     private TextBlock previewText = null!;
     private Button previewSave = null!;
-    private Button nativeButton = null!;
     private StackPanel nightBody = null!;
     private ToggleSwitch nightToggle = null!;
     private ToggleSwitch nightScheduleToggle = null!;
@@ -49,6 +51,22 @@ public sealed partial class ControlPanelWidget
     private TextBlock nightStart = null!;
     private TextBlock nightEnd = null!;
     private TextBlock nightStatus = null!;
+
+    private sealed class HdrRow
+    {
+        public HdrRow(StackPanel panel, ToggleSwitch toggle, TextBlock status)
+        {
+            Panel = panel;
+            Toggle = toggle;
+            Status = status;
+        }
+
+        public StackPanel Panel { get; }
+
+        public ToggleSwitch Toggle { get; }
+
+        public TextBlock Status { get; }
+    }
 
     private sealed class ColorField
     {
@@ -77,13 +95,14 @@ public sealed partial class ControlPanelWidget
         (oledCard, oledBody) = DisplayCard("display.oled", "BlockOledTitle", "BlockOledDesc");
         oledBody.Children.Add(ButtonRow(
             DisplayButton("DisplayApply", "PdcPrimaryButtonStyle", () => PreviewColorAsync(ColorLooks.Oled, oledBody)),
-            nativeButton = DisplayButton("DisplayNative", "PdcChipButtonStyle", ResetColorAsync)));
+            DisplayButton("DisplayNative", "PdcChipButtonStyle", ResetColorAsync)));
 
         (_, colorBody) = DisplayCard("display.color", "BlockColorTitle", "DisplayColorScope");
         colorControls = new StackPanel { Spacing = 10 };
         colorControls.Children.Add(ButtonRow(
             LookChip("DisplayNative", _ => new ColorSettings()),
-            LookChip("DisplayLookCine", ColorLooks.Cine),
+            LookChip("DisplayLookCine", ColorLooks.Cine)));
+        colorControls.Children.Add(ButtonRow(
             LookChip("DisplayLookVivo", ColorLooks.Vivid),
             LookChip("DisplayLookComodo", ColorLooks.Comfort)));
         colorControls.Children.Add(ColorSlider("DisplaySaturation", 0, 200, color => color.Saturation, (color, value) => color.Saturation = value));
@@ -102,6 +121,9 @@ public sealed partial class ControlPanelWidget
         colorBody.Children.Add(colorControls);
         colorBody.Children.Add(colorStatus = StatusLine());
 
+        // A preview from before the widget was reopened is still running and needs its buttons.
+        colorBody.Children.Add(previewTray);
+
         (_, hdrBody) = DisplayCard("display.hdr", "BlockHdrTitle", "BlockHdrDesc");
         hdrBody.Children.Add(hdrStatus = StatusLine());
 
@@ -118,6 +140,7 @@ public sealed partial class ControlPanelWidget
         nightWarmthValue = new TextBlock { Style = Components.Style("PdcValueSmallStyle") };
         nightWarmth = new Slider { Minimum = 0, Maximum = 100, StepFrequency = 5, SmallChange = 5, IsTabStop = true, Style = Components.Style("PdcSliderStyle") };
         AutomationProperties.SetName(nightWarmth, Localized("NightWarmth"));
+        nightWarmth.PreviewKeyDown += Slider_PreviewKeyDown;
         nightWarmth.ValueChanged += NightWarmth_ValueChanged;
         nightBody.Children.Add(LabeledSlider("NightWarmth", nightWarmthValue, nightWarmth));
 
@@ -134,13 +157,12 @@ public sealed partial class ControlPanelWidget
     private void BuildPreviewTray()
     {
         previewText = new TextBlock { Style = Components.Style("PdcMutedStyle"), TextWrapping = TextWrapping.WrapWholeWords };
-        previewSave = DisplayButton("DisplaySave", "PdcPrimaryButtonStyle", () => SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.SaveColor }));
+        previewSave = DisplayButton("DisplaySave", "PdcPrimaryButtonStyle", SaveShownColorAsync);
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(new TextBlock { Text = Localized("DisplayUnsavedTitle"), Style = Components.Style("PdcBodyStrongStyle") });
         body.Children.Add(previewText);
-        body.Children.Add(ButtonRow(
-            previewSave,
-            DisplayButton("DisplayDiscard", "PdcChipButtonStyle", () => SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.DiscardColor }))));
+        body.Children.Add(previewSave);
+        body.Children.Add(DisplayButton("DisplayDiscard", "PdcChipButtonStyle", DiscardColorAsync));
         previewTray = new Border { Child = body, Visibility = Visibility.Collapsed, Style = Components.Style("PdcInsetPanelStyle") };
     }
 
@@ -225,6 +247,7 @@ public sealed partial class ControlPanelWidget
         var value = new TextBlock { Style = Components.Style("PdcValueSmallStyle") };
         var slider = new Slider { Minimum = minimum, Maximum = maximum, StepFrequency = 1, SmallChange = 5, IsTabStop = true, Style = Components.Style("PdcSliderStyle") };
         AutomationProperties.SetName(slider, Localized(label));
+        slider.PreviewKeyDown += Slider_PreviewKeyDown;
         slider.ValueChanged += ColorSlider_ValueChanged;
         colorFields.Add(new ColorField(slider, value, read, write));
         return LabeledSlider(label, value, slider);
@@ -257,12 +280,10 @@ public sealed partial class ControlPanelWidget
             return;
         }
 
-        var color = new ColorSettings();
+        var color = ShownColor();
         foreach (var field in colorFields)
         {
-            var value = (int)Math.Round(field.Slider.Value);
-            field.Write(color, value);
-            field.Value.Text = value.ToString();
+            field.Value.Text = field.Read(color).ToString();
         }
 
         if (await colorDebounce.SettleAsync(DisplayDebounceDelay))
@@ -300,6 +321,17 @@ public sealed partial class ControlPanelWidget
         await SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.SetNight, Night = displayState.Night });
     }
 
+    private ColorSettings ShownColor()
+    {
+        var color = new ColorSettings();
+        foreach (var field in colorFields)
+        {
+            field.Write(color, (int)Math.Round(field.Slider.Value));
+        }
+
+        return color;
+    }
+
     private Task PreviewColorAsync(ColorSettings color, StackPanel host)
     {
         colorDebounce.Cancel();
@@ -312,11 +344,20 @@ public sealed partial class ControlPanelWidget
         return SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.PreviewColor, Color = color });
     }
 
-    private async Task ResetColorAsync()
+    private Task ResetColorAsync() => SaveColorAsync(new ColorSettings());
+
+    private Task SaveShownColorAsync() => SaveColorAsync(ShownColor());
+
+    private Task SaveColorAsync(ColorSettings color)
     {
         colorDebounce.Cancel();
-        await SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.PreviewColor, Color = new ColorSettings() }, show: false);
-        await SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.SaveColor });
+        return SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.SaveColor, Color = color });
+    }
+
+    private Task DiscardColorAsync()
+    {
+        colorDebounce.Cancel();
+        return SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.DiscardColor });
     }
 
     private Task RefreshDisplayAsync()
@@ -335,10 +376,12 @@ public sealed partial class ControlPanelWidget
         warmthDebounce.Flush();
         previewTimer.Stop();
         nextDisplayRefresh = DateTimeOffset.MinValue;
+        displayVisit++;
     }
 
-    private async Task SendDisplayAsync(DisplayRequest request, bool show = true)
+    private async Task SendDisplayAsync(DisplayRequest request)
     {
+        var visit = displayVisit;
         DisplayResponse response;
         await displayGate.WaitAsync();
         try
@@ -356,12 +399,18 @@ public sealed partial class ControlPanelWidget
         }
 
         // A newer change is already on its way: showing this answer would move the slider under the person's finger.
-        if (disposed || !show || displayGate.CurrentCount == 0 || colorDebounce.IsWaiting || warmthDebounce.IsWaiting)
+        if (disposed || visit != displayVisit || displayGate.CurrentCount == 0 || colorDebounce.IsWaiting || warmthDebounce.IsWaiting)
         {
             return;
         }
 
+        if (response.Status == DisplayStatus.Unavailable)
+        {
+            response.OledPanel = displayState.OledPanel;
+        }
+
         nextDisplayRefresh = DateTimeOffset.UtcNow + DisplayRefreshInterval;
+        lastDisplayCommand = request.Command;
         displayState = response;
         if (response.PreviewSeconds is int seconds)
         {
@@ -411,7 +460,6 @@ public sealed partial class ControlPanelWidget
         oledCard.Visibility = state.OledPanel ? Visibility.Collapsed : Visibility.Visible;
         SetEnabled(oledBody, enabled);
         SetEnabled(colorBody, enabled);
-        nativeButton.IsEnabled = enabled && !ColorLooks.Same(state.Color, new ColorSettings());
         foreach (var field in colorFields)
         {
             var value = field.Read(state.Color);
@@ -425,7 +473,8 @@ public sealed partial class ControlPanelWidget
         }
 
         var previewing = enabled && state.PreviewSeconds is not null;
-        if (!previewing && previewTray.Visibility == Visibility.Visible)
+        if (!previewing && previewTray.Visibility == Visibility.Visible &&
+            FocusManager.GetFocusedElement() is DependencyObject focused && IsInside(focused, previewTray))
         {
             // Hiding a focused button leaves the gamepad with nothing selected.
             lookChips[0].Chip.Focus(FocusState.Programmatic);
@@ -439,41 +488,53 @@ public sealed partial class ControlPanelWidget
 
         ShowLine(colorStatus, !enabled ? Localized("DisplayUnavailable")
             : state.ColorHeld ? Localized("DisplayColorHeld")
-            : state.ErrorCode is "color_not_confirmed" or "display_not_saved" ? Localized("DisplayNotApplied")
+            : lastDisplayCommand != DisplayCommand.SetNight && state.ErrorCode is "color_not_confirmed" or "display_not_saved" ? Localized("DisplayNotApplied")
             : null);
     }
 
     private void ShowHdr(DisplayResponse state, bool enabled)
     {
-        foreach (var gone in new List<string>(hdrToggles.Keys))
+        foreach (var gone in new List<string>(hdrRows.Keys))
         {
-            if (!Array.Exists(state.Screens, screen => screen.Id == gone))
+            if (enabled && state.ScreensKnown && !Array.Exists(state.Screens, screen => screen.Id == gone))
             {
-                hdrBody.Children.Remove((UIElement)hdrToggles[gone].Parent);
-                hdrToggles.Remove(gone);
+                hdrBody.Children.Remove(hdrRows[gone].Panel);
+                hdrRows.Remove(gone);
             }
+        }
+
+        foreach (var row in hdrRows.Values)
+        {
+            row.Toggle.IsEnabled = enabled && state.ScreensKnown;
         }
 
         foreach (var screen in state.Screens)
         {
-            if (!hdrToggles.TryGetValue(screen.Id, out var toggle))
+            if (!hdrRows.TryGetValue(screen.Id, out var row))
             {
-                var id = screen.Id;
-                var row = SwitchRow(screen.Name.Length > 0 ? screen.Name : Localized("HdrUnnamed"), out toggle);
-                toggle.Toggled += (sender, _) => ChangeHdr(id, ((ToggleSwitch)sender).IsOn);
-                hdrToggles[id] = toggle;
-                hdrBody.Children.Insert(hdrBody.Children.IndexOf(hdrStatus), row);
+                hdrRows[screen.Id] = row = AddHdrRow(screen);
             }
 
-            toggle.IsOn = screen.Enabled;
-            toggle.IsEnabled = enabled;
+            row.Toggle.IsOn = screen.Enabled;
+            ShowLine(row.Status, screen.Enabled && !screen.Active ? Localized("HdrHeldBack") : null);
         }
 
-        ShowLine(hdrStatus, !enabled ? Localized("DisplayUnavailable")
+        ShowLine(hdrStatus, !enabled || !state.ScreensKnown ? Localized("DisplayUnavailable")
             : state.Screens.Length == 0 ? Localized("HdrNone")
-            : Array.Exists(state.Screens, screen => screen.Enabled && !screen.Active) ? Localized("HdrHeldBack")
-            : state.ErrorCode is "hdr_rejected" or "hdr_not_confirmed" ? Localized("DisplayNotApplied")
+            : state.ErrorCode == "hdr_rejected" ? Localized("DisplayNotApplied")
             : null);
+    }
+
+    private HdrRow AddHdrRow(HdrScreen screen)
+    {
+        var id = screen.Id;
+        var panel = new StackPanel { Spacing = 4 };
+        var status = StatusLine();
+        panel.Children.Add(SwitchRow(screen.Name.Length > 0 ? screen.Name : Localized("HdrUnnamed"), out var toggle));
+        panel.Children.Add(status);
+        toggle.Toggled += (sender, _) => ChangeHdr(id, ((ToggleSwitch)sender).IsOn);
+        hdrBody.Children.Insert(hdrBody.Children.IndexOf(hdrStatus), panel);
+        return new HdrRow(panel, toggle, status);
     }
 
     private async void ChangeHdr(string screen, bool enabled)
@@ -483,12 +544,8 @@ public sealed partial class ControlPanelWidget
             return;
         }
 
-        foreach (var toggle in hdrToggles.Values)
-        {
-            toggle.IsEnabled = false;
-        }
-
-        ShowLine(hdrStatus, Localized("StatusApplying"));
+        // The switch stays enabled: turning it off would take the focus away from the gamepad.
+        ShowLine(hdrRows[screen].Status, Localized("StatusApplying"));
         await SendDisplayAsync(new DisplayRequest { Command = DisplayCommand.SetHdr, Screen = screen, Enabled = enabled });
     }
 
@@ -506,6 +563,8 @@ public sealed partial class ControlPanelWidget
         ShowLine(nightStatus, !enabled ? Localized("DisplayUnavailable")
             : !night.Enabled ? null
             : state.ColorHeld ? Localized("DisplayColorHeld")
+            : lastDisplayCommand == DisplayCommand.SetNight && state.ErrorCode is not null ? Localized("DisplayNotApplied")
+            : night.Warmth == 0 ? null
             : Localized(state.NightActive ? "NightOnNow" : "NightOffNow"));
     }
 

@@ -286,7 +286,8 @@ public sealed class ActiveSchemeProcessorPowerSettings : IProcessorPowerSettings
             return PowerSettingsWrite.AccessDenied;
         }
 
-        var applied = results.All(result => result == ErrorSuccess) && PowerSetActiveScheme(IntPtr.Zero, ref scheme) == ErrorSuccess;
+        var applied = results.All(result => result == ErrorSuccess) &&
+            TryGetActiveScheme(out var still) && still == scheme && PowerSetActiveScheme(IntPtr.Zero, ref scheme) == ErrorSuccess;
         return applied ? PowerSettingsWrite.Applied : PowerSettingsWrite.Failed;
     }
 

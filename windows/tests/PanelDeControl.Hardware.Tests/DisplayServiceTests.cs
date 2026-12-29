@@ -90,6 +90,51 @@ public sealed class DisplayServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DiscardingGivesBackTheFilterThePreviewCoveredEvenWithASavedColor()
+    {
+        var gray = new ColorSettings { Saturation = 0 }.ToLook().ToMatrix();
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.SaveColor, Color = new() { Saturation = 140 } });
+        effect.Matrix = gray;
+        await RunOnce(service);
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 120 } });
+        await Send(service, new() { Command = DisplayCommand.DiscardColor });
+        Assert.Equal(gray, effect.Matrix);
+        await RunOnce(service);
+        Assert.Equal(gray, effect.Matrix);
+    }
+
+    [Fact]
+    public async Task APreviewWindowsDidNotConfirmIsStillKnownAsOurs()
+    {
+        var service = Create();
+        effect.FailAfterWrite = true;
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 0 } });
+        effect.FailAfterWrite = false;
+        now += DisplayService.PreviewTime;
+        await RunOnce(service);
+        Assert.Equal(new ColorLook().ToMatrix(), effect.Matrix);
+    }
+
+    [Fact]
+    public async Task SavingKeepsTheColorShownEvenWhenThePreviewJustEnded()
+    {
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 120 } });
+        now += DisplayService.PreviewTime;
+        var saved = await Send(service, new() { Command = DisplayCommand.SaveColor, Color = new() { Saturation = 130 } });
+        Assert.Equal((DisplayStatus.Applied, 130, null), (saved.Status, saved.Color.Saturation, saved.PreviewSeconds));
+        Assert.Equal(new ColorSettings { Saturation = 130 }.ToLook().ToMatrix(), effect.Matrix);
+    }
+
+    [Fact]
+    public async Task ANightWithoutWarmthIsNotCalledActive()
+    {
+        var night = await Send(Create(), new() { Command = DisplayCommand.SetNight, Night = new() { Enabled = true, Warmth = 0 } });
+        Assert.False(night.NightActive);
+    }
+
+    [Fact]
     public async Task TheNightSaysWhenAnotherFilterIsOnTheScreen()
     {
         var service = Create();
@@ -170,11 +215,21 @@ public sealed class DisplayServiceTests : IDisposable
 
         public int Writes { get; private set; }
 
-        public float[]? Read() => Matrix;
+        public bool FailAfterWrite { get; set; }
+
+        private bool unreadable;
+
+        public float[]? Read()
+        {
+            var answer = unreadable ? null : Matrix;
+            unreadable = false;
+            return answer;
+        }
 
         public bool Write(float[] matrix)
         {
             Writes++;
+            unreadable = FailAfterWrite;
             Matrix = Refuses ? Matrix : matrix;
             return !Refuses;
         }

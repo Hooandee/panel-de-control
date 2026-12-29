@@ -168,14 +168,19 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 profile,
                 requestedWatts,
                 power == AcPowerState.External);
-            writtenWatts = null;
+            var previous = writtenWatts;
             var before = ReadLimits();
+
+            // Until the limits are seen as they were, they may be half changed and every later reading has to say so.
+            writtenWatts = target.TargetWatts;
             for (var index = 0; index < Registers.Length; index++)
             {
                 var result = transport.Write(Registers[index], target.TargetWatts);
                 if (result == AsusTdpWriteResult.Rejected)
                 {
-                    return index == 0 || RestoreLimits(before, index, target)
+                    var restored = index == 0 || RestoreLimits(before, index, target);
+                    writtenWatts = restored ? previous : writtenWatts;
+                    return restored
                         ? AttemptRejected(profile, target, "firmware_rejected")
                         : AttemptUnverifiable(
                             profile,
@@ -185,7 +190,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
                 if (result == AsusTdpWriteResult.Fault)
                 {
-                    RestoreLimits(before, index + 1, target);
+                    writtenWatts = RestoreLimits(before, index + 1, target) ? previous : writtenWatts;
                     return AttemptUnverifiable(
                         profile,
                         target,
@@ -193,7 +198,6 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 }
             }
 
-            writtenWatts = target.TargetWatts;
             var readbacks = Registers
                 .Select(transport.Read)
                 .ToArray();
@@ -310,19 +314,21 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
     private bool RestoreLimits(int[]? before, int count, TdpTarget target)
     {
-        // The charger may have been unplugged meanwhile: what was right before can now be too much.
-        var power = powerSource.Read();
         if (before is null ||
-            before.Any(limit => limit < target.MinimumWatts || limit > target.MaximumWatts) ||
-            power == AcPowerState.Unknown ||
-            (power == AcPowerState.External) != target.ExternalPower ||
-            armouryCrate.IsRunning())
+            before.Any(limit => limit < target.MinimumWatts || limit > target.MaximumWatts))
         {
             return false;
         }
 
+        var expected = target.ExternalPower ? AcPowerState.External : AcPowerState.Battery;
         for (var index = 0; index < count; index++)
         {
+            // The charger can be unplugged at any moment: what was right before is then too much.
+            if (powerSource.Read() != expected || armouryCrate.IsRunning())
+            {
+                return false;
+            }
+
             transport.Write(Registers[index], before[index]);
         }
 

@@ -161,6 +161,9 @@ public sealed class DisplayResponse
 
     [DataMember(Name = "error", EmitDefaultValue = false)] public string? ErrorCode { get; set; }
 
+    /// <summary>False when Windows did not say which screens there are.</summary>
+    [DataMember(Name = "screens_known")] public bool ScreensKnown { get; set; }
+
     [DataMember(Name = "screens")] public HdrScreen[] Screens { get; set; } = Array.Empty<HdrScreen>();
 
     /// <summary>The device's own screen is OLED, so there is no OLED look to offer and the looks are gentler.</summary>
@@ -179,6 +182,14 @@ public sealed class DisplayResponse
     [DataMember(Name = "night")] public NightSettings Night { get; set; } = new();
 
     [DataMember(Name = "night_active")] public bool NightActive { get; set; }
+
+    [OnDeserialized]
+    private void FillMissing(StreamingContext context)
+    {
+        Screens ??= Array.Empty<HdrScreen>();
+        Color ??= new ColorSettings();
+        Night ??= new NightSettings();
+    }
 
     public static DisplayResponse Failed(DisplayStatus status, string errorCode) => new() { Status = status, ErrorCode = errorCode };
 }
