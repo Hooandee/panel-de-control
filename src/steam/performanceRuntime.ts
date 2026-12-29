@@ -391,6 +391,30 @@ export function readSteamPerformanceProfile(runningGameId: number | null): Steam
   }
 }
 
+/** Steam knows this game is in front, but still points at the profile of a different one. */
+export function steamProfileIsFromAnotherGame(runningGameId: number): boolean {
+  try {
+    const store = resolveSteamPerformanceStore();
+    const current = validProfileId(store?.nCurrentGameID);
+    const active = validProfileId(store?.nActiveProfileGameID);
+    if (current === null || active === null) return false;
+    const stale = current !== STEAM_GLOBAL_PROFILE_GAME_ID
+      && active !== STEAM_GLOBAL_PROFILE_GAME_ID
+      && active !== current
+      && appIdFromSteamGameId(current) === String(runningGameId);
+    if (stale) {
+      recordSteamPerformanceDiagnostic("profile", {
+        status: "active_profile_from_another_game",
+        current_game_id: current,
+        active_profile_game_id: active,
+      });
+    }
+    return stale;
+  } catch {
+    return false;
+  }
+}
+
 export function syncSteamPerformanceProfile(
   scope: "global" | "game",
   runningGameId: number | null,

@@ -67,6 +67,7 @@ import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents
 import { startProductAnalytics, trackProductEvent } from "./system/productAnalytics";
 import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
+import { startSteamTdpSync } from "./steam/tdpSync";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
@@ -94,7 +95,7 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
-import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { detectBundler, getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
 import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
@@ -132,7 +133,7 @@ const PluginTitle: FC = () => {
     // A theme switched later repaints the menu: the bar follows it.
     return keepTitleBarSolid(title.current, staticClasses?.Title);
   }, []);
-  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+  return <div ref={title} data-pdc-title="" className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
 
 const ControlCenterContent: FC = () => (
@@ -189,7 +190,7 @@ export default definePlugin(() => {
     acknowledge: acknowledgeThemeInstallRollback,
   });
   const releaseClassMapReloadHost = configureClassMapReloadHost({
-    pending: getThemeClassMapReload,
+    pending: () => getThemeClassMapReload(detectBundler(globalThis)),
     acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
@@ -305,6 +306,7 @@ export default definePlugin(() => {
   setWindowsProbe(windowsState);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
+  const stopSteamTdpSync = startSteamTdpSync();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
   const stopQamDocumentActivity = startQamDocumentActivity();
   const stopEcoAmbient = startEcoAmbient();
@@ -443,6 +445,7 @@ export default definePlugin(() => {
       stopSteamOverlayActivity();
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
+      stopSteamTdpSync();
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();

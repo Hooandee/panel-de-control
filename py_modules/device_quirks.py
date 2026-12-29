@@ -17,6 +17,22 @@ def is_gpd_win_mini_2025(device, root: str = "/") -> bool:
     )
 
 
+def gpd_fan_board(device, root: str = "/") -> str | None:
+    """The `gpd_fan_board` whose EC registers match a model the driver has no DMI entry for."""
+    key = getattr(device, "key", None)
+    if _read_dmi(root, "sys_vendor").casefold() != "gpd":
+        return None
+    if key == "gpd_win_max_3":
+        return "duo"
+    if (
+        key == "gpd_win_4"
+        and _read_dmi(root, "product_version") == "Version 1.0"
+        and _read_dmi(root, "board_version") not in {"Default string", "Ver. 1.0", "Ver.1.0"}  # the driver's own
+    ):
+        return "wm2"
+    return None
+
+
 def is_gpd_win_mini_2025_tdp_recovery(device, root: str = "/") -> bool:
     return (
         getattr(device, "key", None) == "gpd_win_mini_2025"
@@ -84,10 +100,15 @@ def legion_go_2_83n0_firmware_attr_quirks(device, root: str = "/") -> dict:
     }
 
 
+# Second SKU of the same board and chip: 83Q2 is an 83L3 (Z2 Go), 83Q3 an 83N6 (Z1 Extreme).
+_LEGION_GO_S_83L3 = frozenset({"83l3", "83q2"})
+_LEGION_GO_S_83N6 = frozenset({"83n6", "83q3"})
+
+
 def lenovo_legion_firmware_attr_quirks(device, root: str = "/") -> dict:
     product_by_key = {
         "legion_go": {"83e1"},
-        "legion_go_s": {"83l3", "83n6"},
+        "legion_go_s": _LEGION_GO_S_83L3 | _LEGION_GO_S_83N6,
         "legion_go_2": {"83n0", "83n1"},
     }
     products = product_by_key.get(getattr(device, "key", None), set())
@@ -103,7 +124,7 @@ def is_legion_go_s_83n6(device, root: str = "/") -> bool:
     return (
         getattr(device, "key", None) == "legion_go_s"
         and _read_dmi(root, "sys_vendor").casefold() == "lenovo"
-        and _read_dmi(root, "product_name").casefold() == "83n6"
+        and _read_dmi(root, "product_name").casefold() in _LEGION_GO_S_83N6
     )
 
 
@@ -111,7 +132,7 @@ def legion_go_s_83l3_firmware_attr_quirks(device, root: str = "/") -> dict:
     if (
         getattr(device, "key", None) != "legion_go_s"
         or _read_dmi(root, "sys_vendor").casefold() != "lenovo"
-        or _read_dmi(root, "product_name").casefold() != "83l3"
+        or _read_dmi(root, "product_name").casefold() not in _LEGION_GO_S_83L3
     ):
         return {}
     return {
@@ -129,15 +150,25 @@ def legion_go_s_83n6_rail_floors(device, root: str = "/") -> dict[str, int]:
     return {}
 
 
-# 83N6 BIOS versions whose firmware holds boost rails below 15/20 W. Any other BIOS
-# keeps those floors in games too.
-_LEGION_GO_S_83N6_LOW_BOOST_BIOS = frozenset({"s0cn27ww"})
+# 83N6 BIOS versions that take boost rails below 15/20 W in games. Any other BIOS keeps
+# those floors there too.
+_LEGION_GO_S_83N6_LOW_BOOST_BIOS = frozenset({"s0cn26ww", "s0cn27ww"})
+# Publishes a 5 W minimum on every rail, but only S0CN27WW was measured holding it.
+_LEGION_GO_S_83N6_UNPROVEN_LOW_BOOST_BIOS = frozenset({"s0cn26ww"})
 
 
 def legion_go_s_83n6_boost_floors_menu_only(device, root: str = "/") -> bool:
     return (
         is_legion_go_s_83n6(device, root)
         and _read_dmi(root, "bios_version").casefold() in _LEGION_GO_S_83N6_LOW_BOOST_BIOS
+    )
+
+
+def legion_go_s_83n6_low_boost_unproven(device, root: str = "/") -> bool:
+    return (
+        is_legion_go_s_83n6(device, root)
+        and _read_dmi(root, "bios_version").casefold()
+        in _LEGION_GO_S_83N6_UNPROVEN_LOW_BOOST_BIOS
     )
 
 

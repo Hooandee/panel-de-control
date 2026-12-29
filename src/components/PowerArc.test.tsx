@@ -35,6 +35,12 @@ describe("PowerArc Steam Deck PPT scale", () => {
     expect(container.querySelector('[data-testid="auto-tdp-halo"]')).not.toBeNull();
   });
 
+  it("shows no number when the power in use is unknown", () => {
+    render(<PowerArc watts={null} limits={{ min: 5, default: 15, max: 35, max_ac: 35 }} onAc actualWatts={12} />);
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.queryByText(/tdp\.zone|boostHw/)).toBeNull();
+  });
+
   it("keeps a non-zero gauge and matching halo at the minimum setpoint", () => {
     const { container } = render(
       <PowerArc

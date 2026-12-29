@@ -13,7 +13,7 @@ import glob
 import os
 import re
 
-from sysfs import read_int, read_str, write_str
+from sysfs import can_write, read_int, read_str, write_str
 
 _DRM = "sys/class/drm"
 
@@ -47,6 +47,10 @@ def _window(value):
 
 class _GpuDiagnostics:
     backend = "unknown"
+
+    def is_automatic(self):
+        window = self.get()
+        return window is not None and window == self.get_range()
 
     def _record(self, action, requested, ok, reason=""):
         try:
@@ -123,8 +127,8 @@ class AmdGpuClock(_GpuDiagnostics):
                 parse_od_range(contents) is not None
                 and parse_od_sclk(contents) is not None
                 and read_str(level) is not None
-                and os.access(od, os.W_OK)
-                and os.access(level, os.W_OK)
+                and can_write(od)
+                and can_write(level)
             ):
                 self._od = od
                 self._level = level
@@ -136,6 +140,9 @@ class AmdGpuClock(_GpuDiagnostics):
 
     def get(self):
         return parse_od_sclk(read_str(self._od)) if self.supported else None
+
+    def is_automatic(self):
+        return self.supported and read_str(self._level) == "auto"
 
     def capture_state(self):
         if not self.supported:
@@ -219,8 +226,14 @@ class AmdGpuClock(_GpuDiagnostics):
             return False
         try:
             target = self.get_range()
-            reset = write_str(self._od, "r")
-            released = write_str(self._level, "auto")
+            if target is not None and self.is_automatic() and self.get() == target:
+                self._record("auto", target, True)
+                return True
+            # The driver refuses the reset while the level is already automatic.
+            reset = write_str(self._od, "r") or (
+                write_str(self._level, "manual") and write_str(self._od, "r")
+            )
+            released = write_str(self._level, "auto") or write_str(self._level, "auto")
             applied = self.get()
             ok = (
                 target is not None
@@ -260,7 +273,7 @@ class _FreqPairClock(_GpuDiagnostics):
             for path in (self._min, self._max, self._rpn, self._rp0)
         )
         writable = all(
-            path is not None and os.access(path, os.W_OK)
+            path is not None and can_write(path)
             for path in (self._min, self._max)
         )
         return readable and writable
@@ -413,7 +426,7 @@ class DevfreqGpuClock(_GpuDiagnostics):
         if self._dir is None or not self._table_at(self._dir):
             return False
         return all(
-            read_int(self._node(name)) is not None and os.access(self._node(name), os.W_OK)
+            read_int(self._node(name)) is not None and can_write(self._node(name))
             for name in ("min_freq", "max_freq")
         )
 
@@ -464,6 +477,9 @@ class DevfreqGpuClock(_GpuDiagnostics):
             "current_mhz": current // 1_000_000 if current else None,
             "governor": self._governor() if self._dir is not None else None,
         }
+
+    def is_automatic(self):
+        return super().is_automatic() and self._governor() not in self._PINNED_GOVERNORS
 
     def _governor(self):
         return read_str(self._node("governor"))

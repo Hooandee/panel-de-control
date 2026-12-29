@@ -213,6 +213,7 @@ def plugin(tmp_path, monkeypatch):
     instance = main.Plugin()
     instance._init()
     instance._test_logs = logs
+    instance._tdp_profiles.set_pl1("global", instance._device.tdp_default)
     return instance
 
 
@@ -806,6 +807,7 @@ def test_low_battery_hold_off_does_not_read_battery_or_add_writes(plugin, monkey
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("battery read while disabled")),
     )
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = False
     plugin._tdp_reconcile_memory = ReconcileMemory(last_write_at=100.0)
@@ -1302,6 +1304,7 @@ def test_string_false_does_not_enable_low_battery_hold(plugin, monkeypatch):
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("invalid bool read battery")),
     )
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = "false"
     plugin._tdp_backend.set_levels_calls = 0
@@ -2937,6 +2940,7 @@ def test_platform_profile_change_rewrites_asus_rails_twice(
 
 
 @pytest.mark.parametrize("appid", ["3240220", None])
+@pytest.mark.report(514)
 def test_returning_fans_to_auto_rewrites_asus_rails(plugin, appid):
     backend = HiddenLimitBackend()
     start_game(plugin, backend)

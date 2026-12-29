@@ -21,6 +21,7 @@ type ShortcutProps = {
   onOptionsActionDescription?: ReactNode;
 };
 
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, onSecondaryButton, onOptionsButton, onSecondaryActionDescription, onOptionsActionDescription }: ShortcutProps) => (
     <div data-testid="shortcuts">

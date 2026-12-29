@@ -1,4 +1,5 @@
 """PipeWire filter-chain lifecycle for the system EQ."""
+import contextlib
 import glob
 import hashlib
 import json
@@ -17,6 +18,7 @@ import time
 
 import journal
 
+from audio.changes import AudioChanges
 from audio.const import balance_channels
 from audio.filter_chain import build_chain_config
 from audio.route import route_of_sink
@@ -29,6 +31,8 @@ _DIGITAL_HINTS = ("hdmi", "displayport", "iec958", "spdif")
 _SINK = "pdc_eq"
 _SERVICE = "filter-chain.service"
 _CONFIRM_DELAYS = (0, 0.05, 0.1, 0.2, 0.4)
+# A restarted filter-chain on a busy, power-limited machine takes seconds to link.
+_LINK_DELAYS = (*_CONFIRM_DELAYS, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4)
 _DEFAULT_SET_DELAYS = (0, 0.1, 0.2)
 _DEFAULT_CONFIRM_TIMEOUT_S = 8.0
 _DEFAULT_CONFIRM_HARD_CAP_S = 20.0
@@ -256,9 +260,18 @@ def _runs_emulated() -> bool:
         return False
 
 
+def _is_read(argv) -> bool:
+    return (
+        argv[:2] == ["pactl", "list"]
+        or (argv[0] == "pactl" and argv[1].startswith("get-"))
+        or list(argv) in (["pw-link", "-l"], ["pw-metadata", "-n", "default"])
+    )
+
+
 class PipeWireEq:
     def __init__(self, runner=None, name="Panel de Control"):
-        self._runner = runner or self._run
+        self._exec = runner or self._run
+        self._probe_reads = threading.local()
         self._emulated = _runs_emulated()
         self._spawn_cost = 0.0
         self._session = _find_session()
@@ -277,6 +290,8 @@ class PipeWireEq:
         self._cleanup_pending = False
         self._unsaved_bypass = None
         self._last_applied = None
+        self._settled_request = None
+        self._confirmed_levels = {}
         self._last_apply = None
         self._mono_bluetooth_link = False
         self._active = False
@@ -290,6 +305,7 @@ class PipeWireEq:
         self._route_lock = threading.RLock()
         self._closing = False
         self._activating = False
+        self._changes = AudioChanges(self._listen_cmd)
         self._sleep = time.sleep
         self._monotonic = time.monotonic
         self._retry_request = None
@@ -300,6 +316,42 @@ class PipeWireEq:
         self._retry_recovery = None
         self._name = name or "Panel de Control"
         self._label = f"{self._name} EQ"
+
+    @contextlib.contextmanager
+    def probe(self):
+        """Answer repeated reads of the audio graph from one spawn each: the watcher runs every few
+        seconds during games. Any write ends the reuse, so what follows it is read live."""
+        if getattr(self._probe_reads, "cache", None) is not None:
+            yield
+            return
+        self._probe_reads.cache = {}
+        try:
+            yield
+        finally:
+            self._probe_reads.cache = None
+
+    def _forget_reads(self):
+        if getattr(self._probe_reads, "cache", None) is not None:
+            self._probe_reads.cache = {}
+
+    def _pause(self, delay):
+        self._forget_reads()
+        self._sleep(delay)
+
+    def _runner(self, argv, *args, **options):
+        cache = getattr(self._probe_reads, "cache", None)
+        if cache is None:
+            return self._exec(argv, *args, **options)
+        if not _is_read(argv):
+            self._probe_reads.cache = None
+            return self._exec(argv, *args, **options)
+        key = tuple(argv)
+        if key not in cache:
+            value = self._exec(argv, *args, **options)
+            if not value:
+                return value
+            cache[key] = value
+        return cache[key]
 
     def _session_cmd(self, argv):
         return session_command(self._session, argv)
@@ -324,6 +376,17 @@ class PipeWireEq:
             return out.stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return ""
+
+    def _listen_cmd(self, argv):
+        cmd, env, identity = self._session_cmd(argv)
+        if cmd is None:
+            return None
+        return subprocess.Popen(  # noqa: S603
+            cmd, env={**env, "LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **identity,
+        )
+
+    def changed(self) -> bool:
+        return not self._closing and self._changes.pending()
 
     def start_test(self, path):
         self.stop_test()
@@ -846,13 +909,31 @@ class PipeWireEq:
     def _set_sink_volume_confirmed(self, sink, *values):
         before = self._sink_volume_pcts(sink) if journal.active else None
         self._runner(["pactl", "set-sink-volume", sink, *values])
-        readback = self._sink_volume_pcts(sink)
+
+        def matches(levels):
+            if not levels:
+                return False
+            if len(values) == 1:
+                return all(value == values[0] for value in levels)
+            return levels == tuple(values)
+
+        readback = self._settled_read(lambda: self._sink_volume_pcts(sink), matches)
         _journal_sink_write("volume", sink, before, values, readback, sys._getframe(1).f_code.co_name)
-        if not readback:
-            return False
-        if len(values) == 1:
-            return all(value == values[0] for value in readback)
-        return readback == tuple(values)
+        confirmed = matches(readback)
+        self._confirmed_levels[sink] = readback if confirmed else None
+        return confirmed
+
+    def _settled_read(self, read, matches):
+        """The sound server acknowledges a write before its readback shows it."""
+        for delay in (0,) if self._closing else _CONFIRM_DELAYS:
+            if delay:
+                if self._interrupted():
+                    break
+                self._pause(delay)
+            value = read()
+            if matches(value):
+                break
+        return value
 
     def _sink_muted(self, sink):
         value = self._runner(["pactl", "get-sink-mute", sink])
@@ -866,7 +947,7 @@ class PipeWireEq:
         value = "1" if muted else "0"
         before = self._sink_muted(sink) if journal.active else None
         self._runner(["pactl", "set-sink-mute", sink, value])
-        readback = self._sink_muted(sink)
+        readback = self._settled_read(lambda: self._sink_muted(sink), lambda value: value == bool(muted))
         _journal_sink_write("mute", sink, before, bool(muted), readback, sys._getframe(1).f_code.co_name)
         return readback == bool(muted)
 
@@ -985,7 +1066,7 @@ class PipeWireEq:
                 if not within_deadline():
                     return False
                 if delay:
-                    self._sleep(delay)
+                    self._pause(delay)
                 if not within_deadline():
                     return False
                 observed = run(["pactl", "get-default-sink"])
@@ -1012,7 +1093,7 @@ class PipeWireEq:
             if not within_deadline():
                 break
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             if not within_deadline():
                 break
             run(["pactl", "set-default-sink", sink])
@@ -1051,12 +1132,12 @@ class PipeWireEq:
         return False
 
     def _target_link_confirmed(self, downstream, *, retry=False, timeout=8):
-        delays = _CONFIRM_DELAYS if retry else (0,)
+        delays = _LINK_DELAYS if retry else (0,)
         for delay in delays:
             if self._interrupted():
                 return False
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             links = self._runner(["pw-link", "-l"], timeout=timeout)
             self._mono_bluetooth_link = bool(re.search(
                 rf"^effect_output\.{_SINK}:output_MONO\n[ \t]+\|-> bluez_output\.[^\n]+:playback_MONO$",
@@ -1079,7 +1160,7 @@ class PipeWireEq:
     def _sink_absent_confirmed(self, sink):
         for delay in _CONFIRM_DELAYS:
             if delay:
-                self._sleep(delay)
+                self._pause(delay)
             raw = self._runner(["pactl", "list", "short", "sinks"])
             if not raw:
                 continue
@@ -1288,6 +1369,16 @@ class PipeWireEq:
             return False
         return True
 
+    def _still_applied(self, downstream):
+        """Every game change and reapply asks for the same EQ again; reading it back spares writing it all again."""
+        levels = self._confirmed_levels.get(downstream)
+        return (
+            bool(levels)
+            and self._sink_volume_pcts(downstream) == levels
+            and self._sink_muted(downstream) is False
+            and self._sync_state()
+        )
+
     def _restore_snapshot(self, downstream, values, muted):
         # A reconnected profile owns both its levels and its mute setting.
         if not values or len(self._current_layout(downstream, values)) == len(values):
@@ -1445,6 +1536,7 @@ class PipeWireEq:
     def close(self):
         """Stop a running activation at its next wait, so teardown can take over within the unload budget."""
         self._closing = True
+        self._changes.stop()
 
     def sync_state(self):
         with self._route_lock:
@@ -1503,7 +1595,8 @@ class PipeWireEq:
                 return False
             self._activating = True
             try:
-                return self._ensure_sink(gains, bass, loudness, balance)
+                with self.probe():
+                    return self._ensure_sink(gains, bass, loudness, balance)
             finally:
                 self._activating = False
 
@@ -1515,6 +1608,11 @@ class PipeWireEq:
         if not downstream:
             self._record_apply(False, "downstream_missing")
             return False
+        settled = (tuple(gains), bass, bool(loudness), balance, downstream)
+        if self._active and self._settled_request == settled and self._still_applied(downstream):
+            self._record_apply(True, downstream=downstream, unchanged=True)
+            return True
+        self._settled_request = None
         current_default = self._runner(["pactl", "get-default-sink"])
         state = self._route_state()
         if state is not None:
@@ -1649,6 +1747,7 @@ class PipeWireEq:
                 )
         if not unchanged:
             if not configured_same:
+                self._forget_reads()
                 current_default = self._runner(["pactl", "get-default-sink"])
                 if current_default not in (self._label, downstream):
                     if first and first_ever:
@@ -2013,6 +2112,7 @@ class PipeWireEq:
                 downstream,
             )
         self._last_applied = applied
+        self._settled_request = settled
         self._active_downstream = downstream
         if self._requested_downstream == downstream:
             self._requested_downstream = None
@@ -2120,6 +2220,7 @@ class PipeWireEq:
 
     def _teardown(self):
         self.stop_test()
+        self._changes.stop()
         path = self._conf_path()
         had_conf = bool(path and self._entry_exists(path))
         current_default = self._runner(["pactl", "get-default-sink"])

@@ -432,6 +432,8 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
         for profile in profiles:
             try:
                 entries = _shortcut_index(profile / "config/shortcuts.vdf").get(appid, [])
+            except FileNotFoundError:
+                continue
             except (OSError, ValueError, UnicodeError) as error:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
@@ -499,7 +501,8 @@ def _depots(state: dict) -> tuple[str, ...]:
 def linux_build(root: Path, build_id: str | None = None, depots: tuple[str, ...] = ()) -> bool:
     """Steam installed the game's own Linux build: a Linux binary near the top and not one .exe anywhere.
 
-    The shallow look for the binary comes first, so Windows games never pay for the walk that rules out every .exe;
+    The shallow look for the binary comes first, so Windows games never pay for the walk that rules out every .exe,
+    and it stops at the first .exe instead of opening every file beside it;
     the answer is remembered per folder until Steam changes it. Going from the Linux to the Windows build keeps the
     build id and can leave the top folder untouched; the depots are what differs."""
     try:
@@ -514,6 +517,8 @@ def linux_build(root: Path, build_id: str | None = None, depots: tuple[str, ...]
     for current, dirs, files in os.walk(root):
         if len(Path(current).parts) - depth >= 2:
             dirs[:] = []
+        if any(name.lower().endswith(".exe") for name in files):
+            break
         if any(_is_elf(Path(current) / name) for name in files):
             binary = True
             break
@@ -996,27 +1001,32 @@ def install_root(target: Path) -> Path:
     return target
 
 
-def running_under(root: Path, proc: str = "/proc") -> bool:
-    """Whether any process command line points inside the game folder."""
-    unix = root.as_posix().lower()
-    wine = ("z:" + unix).replace("/", "\\")
-    # "common/Portal" is also how "common/Portal 2" starts.
-    inside = re.compile(f"(?:{re.escape(unix)}|{re.escape(wine)})(?=[/\\\\\"'\0]|$)")
+def command_lines(proc: str = "/proc") -> list[str]:
     try:
         entries = os.listdir(proc)
     except OSError:
-        return False
+        return []
+    lines = []
     for pid in entries:
         if not pid.isdecimal():
             continue
         try:
-            with open(os.path.join(proc, pid, "cmdline"), "rb") as handle:
-                cmdline = handle.read(8192).decode("utf-8", "replace").lower()
+            with open(os.path.join(proc, pid, "cmdline"), "rb", buffering=0) as handle:
+                line = handle.read(8192)
         except OSError:
             continue
-        if inside.search(cmdline):
-            return True
-    return False
+        if line:
+            lines.append(line.decode("utf-8", "replace").lower())
+    return lines
+
+
+def running_under(root: Path, proc: str = "/proc", lines: list[str] | None = None) -> bool:
+    """Whether any process command line points inside the game folder. `lines` shares one reading between games."""
+    unix = root.as_posix().lower()
+    wine = ("z:" + unix).replace("/", "\\")
+    # "common/Portal" is also how "common/Portal 2" starts.
+    inside = re.compile(f"(?:{re.escape(unix)}|{re.escape(wine)})(?=[/\\\\\"'\0]|$)")
+    return any(inside.search(line) for line in (command_lines(proc) if lines is None else lines))
 
 
 # Upscalers compiled into the game's own executable leave their entry points as strings.

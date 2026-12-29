@@ -26,6 +26,8 @@ export const IN_GAME_MODES: InGameMode[] = ["off", "start", "always"];
 const IN_GAME_KEY = "pdc:upscalers:inGame";
 const COVERS_KEY = "pdc:upscalers:covers";
 const START_MS = 6000;
+/** Launchers and shader builds come first; a game that has shown no upscaler by then is not going to. */
+const START_SEARCH_MS = 600000;
 const OVERVIEW_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
 const STYLE_ID = "pdc-up-cover-style";
 const HOST_ID = "pdc-up-ingame";
@@ -653,7 +655,10 @@ export const InGameBadge: FC = () => {
     return () => { active = false; };
   }, [running?.liveAppid]);
   const liveAppid = running ? String(running.liveAppid) : null;
-  const live_ = useOverlayLive(liveAppid, !!badge || !!(liveAppid && standaloneName(liveAppid)));
+  const [startOver, setStartOver] = useState(false);
+  const sectionShown = inSection && !!surface?.visible;
+  const reading = sectionShown || (gameInFront && (mode === "always" || (mode === "start" && !startOver)));
+  const live_ = useOverlayLive(liveAppid, !!badge || !!(liveAppid && standaloneName(liveAppid)), reading);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
   const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";
@@ -719,16 +724,17 @@ export const InGameBadge: FC = () => {
   useEffect(() => {
     startedFor.current = null;
     setStartWindow(false);
-    return () => { if (startTimer.current) clearTimeout(startTimer.current); };
+    setStartOver(false);
+    const search = setTimeout(() => setStartOver(true), START_SEARCH_MS);
+    return () => { clearTimeout(search); if (startTimer.current) clearTimeout(startTimer.current); };
   }, [running?.liveAppid]);
   useEffect(() => {
     if (!hasContent || !running || startedFor.current === running.liveAppid) return;
     startedFor.current = running.liveAppid;
     setStartWindow(true);
-    startTimer.current = setTimeout(() => setStartWindow(false), START_MS);
+    startTimer.current = setTimeout(() => { setStartWindow(false); setStartOver(true); }, START_MS);
   }, [running?.liveAppid, hasContent]);
 
-  const sectionShown = inSection && !!surface?.visible;
   const visible = hasContent && (sectionShown || (gameInFront && (mode === "always" || (mode === "start" && startWindow))));
   const scalerShown = !!observedProvider || (!!badge && (installedDll || !!live || !visible));
   if (!host) return null;

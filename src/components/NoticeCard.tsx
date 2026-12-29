@@ -1,4 +1,4 @@
-import { FC, ReactNode } from "react";
+import { CSSProperties, FC, ReactNode } from "react";
 import { Focusable } from "@decky/ui";
 
 import { theme } from "../theme";
@@ -12,25 +12,47 @@ interface Props {
   onDismiss: () => void;
 }
 
-export const NoticeDismissButton: FC<{ label: string; onActivate: () => void }> = ({ label, onActivate }) => (
+interface NoticeButtonProps {
+  label: string;
+  onActivate: () => void;
+}
+
+const NoticeButton: FC<NoticeButtonProps & { look: CSSProperties }> = ({ label, onActivate, look }) => (
   <Focusable
     onActivate={onActivate}
     onClick={onActivate}
     noFocusRing
     style={{
-      marginTop: theme.space.sm,
+      width: "100%",
+      boxSizing: "border-box",
       padding: `${theme.space.sm}px ${theme.space.md}px`,
       borderRadius: theme.shape.container,
-      background: theme.color.surface,
-      boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
-      color: theme.color.textPrimary,
       fontSize: theme.font.body,
       fontWeight: 650,
+      lineHeight: 1.25,
       textAlign: "center",
+      whiteSpace: "normal",
+      ...look,
     }}
   >
     {label}
   </Focusable>
+);
+
+export const NoticeDismissButton: FC<NoticeButtonProps> = (props) => (
+  <NoticeButton
+    {...props}
+    look={{
+      marginTop: theme.space.sm,
+      background: theme.color.surface,
+      boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
+      color: theme.color.textPrimary,
+    }}
+  />
+);
+
+export const NoticeActionButton: FC<NoticeButtonProps> = (props) => (
+  <NoticeButton {...props} look={{ background: theme.color.accent, color: theme.color.onAccent }} />
 );
 
 export const NoticeCard: FC<Props> = ({ icon, tone, title, description, dismissLabel, onDismiss }) => (

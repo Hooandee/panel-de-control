@@ -4208,3 +4208,141 @@ def test_unload_retries_a_teardown_that_was_waiting(tmp_path):
     assert eq.teardown() is True
     assert fake._default == "alsa_speaker"
     assert not Path(eq._conf_path()).exists()
+
+
+def _enabled_eq(tmp_path):
+    fake = _FakeRunner(downstream_vol="40%")
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    fake.calls.clear()
+    return fake, eq
+
+
+def test_watcher_probe_spawns_each_read_once(tmp_path):
+    fake, eq = _enabled_eq(tmp_path)
+    with eq.probe():
+        assert eq.is_active() is True
+        assert eq.sync_state() is True
+        eq.eq_volume()
+        assert eq.current_route() == "speaker"
+    commands = [tuple(argv) for argv in fake.calls]
+    assert len(commands) == len(set(commands))
+
+    fake._default = "alsa_speaker"
+    with eq.probe():
+        assert eq.is_active() is False
+
+
+def test_probe_reads_live_again_after_a_write(tmp_path):
+    fake, eq = _enabled_eq(tmp_path)
+    with eq.probe():
+        assert eq.is_default() is True
+        eq._runner(["pactl", "set-default-sink", "alsa_speaker"])
+        assert eq.is_default() is False
+        fake._default = "X EQ"
+        assert eq.is_default() is True
+
+
+def _late(run, fake, read, reads, stale):
+    """A sound server on a busy machine: the first `reads` answers to `read` after a restart or write are old."""
+    left = {"reads": 0}
+
+    def runner(argv, *args, **kwargs):
+        if argv == read[0]:
+            left["reads"] = reads
+        elif argv == read[1] and left["reads"]:
+            left["reads"] -= 1
+            fake.calls.append(argv)
+            return stale
+        return run(argv, *args, **kwargs)
+
+    return runner
+
+
+def test_a_mute_readback_that_lags_does_not_tear_the_eq_down(tmp_path):
+    fake = _FakeRunner()
+    fake._mutes["alsa_speaker"] = True
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    eq._exec = _late(fake, fake, (
+        ["pactl", "set-sink-mute", "alsa_speaker", "0"], ["pactl", "get-sink-mute", "alsa_speaker"],
+    ), 2, "Mute: yes")
+
+    assert eq.ensure_sink([0] * 10) is True, eq.apply_diagnostics()
+    assert fake._service_generation == 2
+
+
+def test_a_volume_readback_that_lags_does_not_tear_the_eq_down(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    eq._exec = _late(fake, fake, (
+        ["pactl", "set-sink-volume", "alsa_speaker", "100%"], ["pactl", "get-sink-volume", "alsa_speaker"],
+    ), 2, "Volume: front-left: 26214 / 40% / ...")
+
+    assert eq.ensure_sink([0] * 10) is True, eq.apply_diagnostics()
+
+
+def test_a_filter_that_takes_two_seconds_to_link_is_not_a_failure(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    now = {"t": 0.0, "linked": None}
+    eq._sleep = lambda delay: now.__setitem__("t", now["t"] + delay)
+
+    def runner(argv, *args, **kwargs):
+        if argv[:3] == ["systemctl", "--user", "restart"]:
+            now["linked"] = now["t"] + 2
+        if argv == ["pw-link", "-l"] and (now["linked"] is None or now["t"] < now["linked"]):
+            return ""
+        return fake(argv, *args, **kwargs)
+
+    eq._exec = runner
+
+    assert eq.ensure_sink([0] * 10) is True, eq.apply_diagnostics()
+
+
+def test_waiting_out_a_backoff_reads_the_audio_graph_once(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    eq._record_apply(False, "target_link_not_confirmed")
+    eq._defer_retry((tuple([0] * 10), 0, False, "alsa_speaker"), "link")
+    fake.calls.clear()
+
+    assert eq.ensure_sink([0] * 10) is False
+    assert eq.apply_diagnostics()["reason"] == "service_restart_backoff"
+    assert len(fake.calls) == len({tuple(call) for call in fake.calls})
+
+
+def test_asking_again_for_the_eq_already_applied_only_reads(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    fake.calls.clear()
+
+    assert eq.ensure_sink([0] * 10) is True
+    assert eq.apply_diagnostics() == {"ok": True, "downstream": "alsa_speaker", "unchanged": True}
+    assert all(pipewire._is_read(call) for call in fake.calls)
+    assert len(fake.calls) == len({tuple(call) for call in fake.calls})
+
+
+@pytest.mark.parametrize("disturb, restored", [
+    (lambda fake: fake._volumes.update(alsa_speaker="30%") or fake._volume_channels.pop("alsa_speaker"),
+     lambda fake: fake._volumes["alsa_speaker"] == "100%"),
+    (lambda fake: fake._mutes.update(alsa_speaker=True), lambda fake: fake._mutes["alsa_speaker"] is False),
+    (lambda fake: setattr(fake, "_default", "alsa_speaker"), lambda fake: fake._default == "X EQ"),
+])
+def test_asking_again_repairs_what_something_else_changed(tmp_path, disturb, restored):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    disturb(fake)
+
+    assert eq.ensure_sink([0] * 10) is True
+    assert restored(fake)
+
+
+def test_a_new_balance_is_written_with_the_same_curve(tmp_path):
+    fake = _FakeRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    assert eq.ensure_sink([0] * 10, balance=50) is True
+    assert fake._volume_channels["alsa_speaker"] != ("100%",)

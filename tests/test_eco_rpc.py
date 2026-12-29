@@ -34,9 +34,21 @@ def _make_plugin(tmp_path, monkeypatch, boost=None):
     from tdp.types import TdpLimits, TdpResult
 
     class _FakeBackend:
+        tells_power, withholds_reading, partial_read = True, False, False
+        told_rails = {}
+        can_hold = staticmethod(lambda rails: True)
         supported = True
         supports_levels = True
         name = "fake"
+
+        def factory_power(self):
+            return None
+
+        def machine_power_known(self):
+            return True
+
+        def read_profile(self):
+            return None
 
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=20)
@@ -77,6 +89,13 @@ def test_get_eco_state_shape(tmp_path, monkeypatch):
     assert st["enabled"] is False
     assert st["tdp_min_w"] == 5
     assert st["affects_boost"] is True
+
+
+def test_download_mode_does_not_promise_power_it_cannot_change(tmp_path, monkeypatch):
+    p = _make_plugin(tmp_path, monkeypatch)
+    assert asyncio.run(p.get_eco_state())["affects_tdp"] is True
+    p._tdp_backend.supported = False
+    assert asyncio.run(p.get_eco_state())["affects_tdp"] is False
 
 
 def test_eco_on_forces_min_tdp_and_boost_off(tmp_path, monkeypatch):
@@ -121,12 +140,11 @@ def test_eco_off_restores(tmp_path, monkeypatch):
     boost = _FakeToggle(on=True)
     p = _make_plugin(tmp_path, monkeypatch, boost=boost)
     p._init()
-    before = p._effective_levels(None)[0]["pl1"]  # normal setpoint before eco
     asyncio.run(p.set_eco(True, 55))
     assert p._effective_levels(None)[0]["pl1"] == 5  # forced to min while on
     st = asyncio.run(p.set_eco(False, 0))
     assert st["enabled"] is False
-    assert p._effective_levels(None)[0]["pl1"] == before  # restored, not stuck at min
+    assert p._effective_levels(None)[0]["pl1"] == 15  # what the machine had, not stuck at min
     assert boost.enabled() is True  # boost restored to saved setting
 
 

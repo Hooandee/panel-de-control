@@ -60,6 +60,7 @@ import { EclipseMod } from "./EclipseMod";
 import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
 import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
+import { ExternalMods } from "./ExternalMods";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -1281,6 +1282,11 @@ export const GameView: FC<{
             </>
           )}
         />
+      )}
+
+      {detail?.external_mods && (
+        <ExternalMods appid={appid} mods={detail.external_mods} disabled={running || foreignBusy || gameRunning || !!detail.updating}
+          errorText={(code) => errorText(t, code)} onChanged={async () => { await load(); onChanged(); }} />
       )}
 
       {running && job && <JobProgress job={job} />}

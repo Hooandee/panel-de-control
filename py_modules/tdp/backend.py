@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
+_PARTIAL_READS_TO_ACCEPT = 5
+
 
 class TDPBackend(ABC):
     supported: bool = True
@@ -10,9 +12,20 @@ class TDPBackend(ABC):
     blocking: bool = False
     name: str = "base"
     readback: bool = True
+    # Whether this machine can be read at all: a failed reading is then waited for, not guessed.
+    tells_power: bool = True
+    partial_read: bool = False  # the last reading left out a limit this machine may well tell
+    _missed_reads: dict = {}
+    told_rails: dict = {}  # limits the last reading showed, also those the guard does not watch
+    withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
     guard_interval_s: float = 2.0
     heartbeat_s: float | None = None
+    # The firmware keeps one power for the charger and another for the battery.
+    power_per_source: bool = False
+    read_power_source = None  # set by who writes, to notice the charger moving halfway through
+    writing_to = None  # the power source the next write is for, set with it
+    note_rails_in_custom = None  # told what the firmware's custom mode held, on entering it from a named one. False: not kept
     authoritative_reassert_s: float | None = None
     low_battery_hold_strategy: str | None = None
     read_tolerance_w: int = 0
@@ -21,8 +34,6 @@ class TDPBackend(ABC):
     measured_not_honored: bool = False
     probe_trace: tuple[dict, ...] = ()
     primary_rail: str = "pl1"
-    # A fresh install adopts this route's readback as its starting profile.
-    seeds_from_readback: bool = False
     # Highest charger PL1 this backend will write; the manual extra range never exceeds it.
     manual_write_max_ac: int | None = None
 
@@ -85,6 +96,10 @@ class TDPBackend(ABC):
     def apply_auto_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
         return self.apply_targets(targets, ac)
 
+    def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
+        """Write the power the machine had, which can be above what Panel offers."""
+        return self.apply_targets(targets, ac)
+
     def profile_choices(self) -> list:
         return []
 
@@ -97,6 +112,23 @@ class TDPBackend(ABC):
     def release(self) -> bool:
         """Return hardware owned by this backend to its pre-control state."""
         return True
+
+    def _note_partial_read(self, missing) -> None:
+        """A limit left out is a failed read, until it has been missing for a while."""
+        self._missed_reads = {rail: self._missed_reads.get(rail, 0) + 1 for rail in missing}
+        self.partial_read = any(times < _PARTIAL_READS_TO_ACCEPT for times in self._missed_reads.values())
+
+    def disown(self) -> bool:
+        """Leave the hardware as it is and forget the state `release` would put back."""
+        return True
+
+    def machine_power_known(self) -> bool:
+        """Whether the current reading is the machine's own power and not a driver placeholder."""
+        return True
+
+    def factory_power(self) -> tuple[int, int, int] | None:
+        """What to give back when Panel's own watts outlive a reboot and hide the machine's."""
+        return None
 
 
 class NullBackend(TDPBackend):

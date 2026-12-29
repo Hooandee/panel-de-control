@@ -9,12 +9,13 @@ import { FocusRoot } from "./FocusRoot";
 
 interface Props {
   onTakeAll: () => void;
+  onLeave: () => void;
   closeModal?: () => void;
 }
 
-// Take-over modal: one gesture disables every rival. "Not now" closes; the
-// persistent card carries on while the conflict lasts.
-const TdpConflictBody: FC<Props> = ({ onTakeAll, closeModal }) => {
+// One manager only: Panel (disabling every rival) or the others (Panel lets go).
+// Closing it decides nothing; the persistent card carries on while the conflict lasts.
+const TdpConflictBody: FC<Props> = ({ onTakeAll, onLeave, closeModal }) => {
   const { t } = useI18n();
   return (
     <div
@@ -54,9 +55,16 @@ const TdpConflictBody: FC<Props> = ({ onTakeAll, closeModal }) => {
             closeModal?.();
           }}
         >
-          {t("tdp.conflict.take.confirm")}
+          {t("tdp.control.panel")}
         </DialogButton>
-        <DialogButton onClick={() => closeModal?.()}>{t("tdp.conflict.take.later")}</DialogButton>
+        <DialogButton
+          onClick={() => {
+            onLeave();
+            closeModal?.();
+          }}
+        >
+          {t("tdp.conflict.leave")}
+        </DialogButton>
       </Focusable>
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>
         {t("tdp.conflict.take.fine")}
@@ -65,14 +73,14 @@ const TdpConflictBody: FC<Props> = ({ onTakeAll, closeModal }) => {
   );
 };
 
-const TdpConflictModal: FC<Props> = ({ onTakeAll, closeModal }) => (
+const TdpConflictModal: FC<Props> = ({ onTakeAll, onLeave, closeModal }) => (
   <ModalRoot closeModal={closeModal} bAllowFullSize>
     <FocusRoot>
-      <TdpConflictBody onTakeAll={onTakeAll} closeModal={closeModal} />
+      <TdpConflictBody onTakeAll={onTakeAll} onLeave={onLeave} closeModal={closeModal} />
     </FocusRoot>
   </ModalRoot>
 );
 
-export function openTdpConflictModal(onTakeAll: () => void): void {
-  showModal(<TdpConflictModal onTakeAll={onTakeAll} />, window);
+export function openTdpConflictModal(onTakeAll: () => void, onLeave: () => void): void {
+  showModal(<TdpConflictModal onTakeAll={onTakeAll} onLeave={onLeave} />, window);
 }

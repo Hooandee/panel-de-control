@@ -208,3 +208,28 @@ def test_launcher_scan_is_skipped_when_the_report_budget_is_spent(tmp_path):
     home.mkdir()
     service = UpscalerService(str(home), str(tmp_path / "state"), "rdna2")
     assert service.report(None, budget_s=-1)["mako_launchers"] == {"status": "skipped_budget"}
+
+
+def test_report_shows_the_lossless_files_another_tool_left(plugin, monkeypatch, tmp_path):
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    home = _steam_home(tmp_path)
+    service = UpscalerService(str(home), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    config = service.lsfg.config_path
+    config.parent.mkdir(parents=True)
+    config.write_text('# decky-lsfg-vk\ndll = "/home/private-user/Lossless.dll"\n')
+    service.lsfg.adopt_foreign()
+    config.write_text('# decky-lsfg-vk again\ndll = "/home/private-user/Lossless.dll"\n')
+    asyncio.run(plugin.restore_foreign_lsfg())
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    state = bundle["state"]["upscalers"]
+    item = ".config/lsfg-vk/conf.toml"
+    assert state["lsfg"]["foreign_files"]["present"][item]["writer"] == "decky-lsfg-vk"
+    assert state["lsfg"]["foreign_files"]["backups"] == [{"items": [item], "clashing": [item]}]
+    assert state["global_actions"][-1]["lsfg_exchange"] == {
+        "action": "restore", "state": "done", "returned": [item], "set_aside": [item]}
+    assert "private-user" not in json.dumps(bundle)

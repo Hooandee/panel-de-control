@@ -15,6 +15,8 @@ _CLASS_ATTR = re.compile(
     re.DOTALL,
 )
 _MIN_SUBSTRING = 8
+_VITE_CLASS = re.compile(r"_?[A-Za-z0-9_-]{11}-")
+_CLASSIC_CLASS = re.compile(r"_?[A-Za-z0-9_-]{18,22}")
 
 _cache: dict[str, Any] = {}
 
@@ -66,6 +68,34 @@ def describe(path: Path | None = None) -> dict[str, Any]:
         "beta_clstamp": loaded["beta"].get("clstamp"),
         "fingerprint": (loaded["fingerprint"] or "")[:16] or None,
     }
+
+
+def classic_names(css_loader_table: Path | None = None, path: Path | None = None) -> dict[str, str]:
+    """Every known spelling of a class to the name webpack builds of Steam use for it.
+
+    CSS Loader's own table fills in the classes the shipped map lacks: each entry lists a class from oldest to newest.
+    """
+    names: dict[str, str] = {}
+    try:
+        published = json.loads(css_loader_table.read_text(encoding="utf-8")) if css_loader_table else {}
+    except (OSError, ValueError):
+        published = {}
+    for spellings in published.values() if isinstance(published, dict) else ():
+        if not isinstance(spellings, list) or not all(isinstance(name, str) for name in spellings):
+            continue
+        classic = [name for name in spellings if not _VITE_CLASS.fullmatch(name)]
+        if classic and _CLASSIC_CLASS.fullmatch(classic[-1]):
+            names.update(dict.fromkeys(classic, classic[-1]))
+    loaded = load_map(path)
+    by_beta: dict[str, str] = {}
+    for stable, beta in loaded["keys"].items():
+        by_beta.setdefault(beta, stable)
+    for name, beta in loaded["table"].items():
+        if name in loaded["keys"]:
+            names[name] = name
+        elif beta in by_beta:
+            names[name] = by_beta[beta]
+    return names
 
 
 def css_escape_ident(value: str) -> str:
@@ -144,20 +174,37 @@ def _attribute_beta(operator: str, value: str, loaded: dict[str, Any]) -> str | 
     return memo[value]
 
 
-def _translate_attribute(text: str, loaded: dict[str, Any]) -> str:
+# CSS Loader renames every class it knows to its newest spelling, which webpack builds of Steam do not have. It only
+# reads `.name` and double-quoted attributes, so the classic names travel in single-quoted ones.
+def _classic_selector(token: str, beta: str | None, classic: dict[str, str]) -> str | None:
+    name = classic.get(token)
+    if name is None:
+        return None
+    options = [f"[class~='{option}']" for option in dict.fromkeys((name, token))]
+    if beta is not None and beta != token:
+        options.append(f".{css_escape_ident(beta)}")
+    return f":is({','.join(options)})"
+
+
+def _translate_attribute(text: str, loaded: dict[str, Any], classic: dict[str, str] | None = None) -> str:
     match = _CLASS_ATTR.match(text[1:-1]) if text.endswith("]") else None
     if not match:
         return text
     operator = match.group(1)
     value = next(group for group in match.groups()[1:] if group is not None)
     beta = _attribute_beta(operator, value, loaded)
+    if classic and value in classic:
+        options = [f"[class{operator}'{option}']" for option in dict.fromkeys((classic[value], value))]
+        if beta is not None and beta != value:
+            options.append(f'[class*="{beta}"]')
+        return f":is({','.join(options)})"
     if beta is None or beta == value:
         return text
     escaped = beta.replace("\\", "\\\\").replace('"', '\\"')
     return f':is({text},[class*="{escaped}"])'
 
 
-def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
+def _translate_prelude(prelude: str, loaded: dict[str, Any], classic: dict[str, str] | None = None) -> str:
     table = loaded["table"]
     at_rule = _AT_RULE.match(prelude)
     if at_rule and at_rule.group(1).lower() not in _TRANSLATED_AT_RULES:
@@ -188,7 +235,7 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
                 else:
                     end += 1
             end = min(end + 1, size)
-            out.append(_translate_attribute(prelude[index:end], loaded))
+            out.append(_translate_attribute(prelude[index:end], loaded, classic))
             index = end
         elif char == "." and index + 1 < size:
             end = index + 1
@@ -198,7 +245,10 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
                 end += 2 if prelude[end] == "\\" else 1
             token = prelude[index + 1:end]
             beta = table.get(token)
-            if beta is not None and beta != token:
+            classic_selector = _classic_selector(token, beta, classic) if classic else None
+            if classic_selector is not None:
+                out.append(classic_selector)
+            elif beta is not None and beta != token:
                 # :is() keeps the stable name so one sheet matches both Steam builds, and keeps specificity of a single class.
                 out.append(f":is(.{token},.{css_escape_ident(beta)})")
             else:
@@ -210,7 +260,8 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
     return "".join(out)
 
 
-def translate_css(text: str, path: Path | None = None) -> str:
+def translate_css(text: str, path: Path | None = None, classic: dict[str, str] | None = None) -> str:
+    """`classic` (see `classic_names`) writes the stylesheet for webpack builds of Steam."""
     loaded = load_map(path)
     if not loaded["table"] or not text:
         return text
@@ -230,7 +281,7 @@ def translate_css(text: str, path: Path | None = None) -> str:
             index = _skip_url(text, index)
         elif char in "{;}":
             segment = text[start:index]
-            out.append(_translate_prelude(segment, loaded) if char == "{" else segment)
+            out.append(_translate_prelude(segment, loaded, classic) if char == "{" else segment)
             out.append(char)
             index += 1
             start = index
@@ -241,6 +292,8 @@ def translate_css(text: str, path: Path | None = None) -> str:
 
 
 def looks_translated(text: str, path: Path | None = None) -> bool:
+    if ":is([class~='" in text:
+        return True
     table = load_map(path)["table"]
     for match in re.finditer(r":is\(\.([A-Za-z0-9_-]+),\.", text):
         if match.group(1) in table:

@@ -791,3 +791,35 @@ def test_idle_headroom_never_blocks_undoing_a_failed_probe():
     undone = control.step(fps=35, signal_reason="ok", gpu_busy=20, draw_w=5)
 
     assert (undone.reason, undone.setpoint) == ("probe_regressed", 15)
+
+
+@pytest.mark.report(1594)
+def test_watts_that_just_missed_the_target_are_not_retried_right_away():
+    control = controller(
+        initial=20, minimum=20, maximum=30, target=60,
+        warmup_s=4, stable_s=8, settle_s=6, cooldown_s=12, low_load_qualification_s=12,
+    )
+
+    def replay(trace):
+        decisions = []
+        for fps, samples in trace:
+            for _ in range(samples):
+                decisions.append(step(control, fps=fps, gpu=70, after=4.25))
+        return decisions
+
+    before = replay((
+        (63.051701, 1), (62.48698, 1), (64.350067, 2), (69.188194, 1),
+        (62.60434, 2), (57.361378, 1),
+    ))
+    assert (before[-1].setpoint, before[-1].reason) == (22, "fps_below_target")
+
+    after = replay((
+        (63.424946, 1), (66.342323, 2), (64.212326, 2), (64.669113, 1),
+        (66.859818, 1), (62.998741, 3), (63.304493, 1), (66.239784, 2),
+        (60.435131, 1), (62.03474, 2),
+    ))
+    assert min(decision.setpoint for decision in after) == 21
+    assert after[-1].setpoint == 21
+
+    later = replay(((63.0, 30),))
+    assert later[-1].setpoint == 20

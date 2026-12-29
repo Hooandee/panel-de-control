@@ -1,9 +1,9 @@
 import { FC } from "react";
-import { Focusable } from "@decky/ui";
 import { LuTriangleAlert } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
-import { NoticeDismissButton } from "./NoticeCard";
+import { NoticeActionButton, NoticeDismissButton } from "./NoticeCard";
+import { steamOnlyConflict } from "../tdp/conflict";
 import { theme } from "../theme";
 
 interface RivalRowProps {
@@ -33,33 +33,13 @@ const RivalRow: FC<RivalRowProps> = ({ name, desc, action, onAction }) => (
       </div>
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{desc}</div>
     </div>
-    <Focusable
-      onActivate={onAction}
-      onClick={onAction}
-      noFocusRing
-      style={{
-        flex: "0 0 auto",
-        width: "100%",
-        boxSizing: "border-box",
-        padding: `${theme.space.sm}px ${theme.space.md}px`,
-        borderRadius: theme.shape.container,
-        background: theme.color.accent,
-        color: theme.color.onAccent,
-        fontSize: theme.font.body,
-        fontWeight: 650,
-        lineHeight: 1.25,
-        textAlign: "center",
-        whiteSpace: "normal",
-      }}
-    >
-      {action}
-    </Focusable>
+    <NoticeActionButton label={action} onActivate={onAction} />
   </div>
 );
 
 interface Props {
-  rivals: { sdtdp: boolean; hhd: boolean; powerstation: boolean; steamOsManager?: boolean };
-  onDisableSdtdp: () => void;
+  rivals: { plugins: string[]; hhd: boolean; powerstation: boolean; steamOsManager?: boolean };
+  onDisableRival: (name: string) => void;
   onTakeHhd: () => void;
   onDisablePdcTdp: () => void;
   onHide?: () => void;
@@ -67,12 +47,13 @@ interface Props {
 
 export const TdpConflictCard: FC<Props> = ({
   rivals,
-  onDisableSdtdp,
+  onDisableRival,
   onTakeHhd,
   onDisablePdcTdp,
   onHide,
 }) => {
   const { t } = useI18n();
+  const steam = steamOnlyConflict(rivals);
   return (
     <div
       style={{
@@ -94,7 +75,7 @@ export const TdpConflictCard: FC<Props> = ({
           color: theme.color.warn,
         }}
       >
-        <LuTriangleAlert size={16} color={theme.color.warn} /> {t(rivals.steamOsManager ? "tdp.conflict.steamos.title" : "tdp.conflict.card.title")}
+        <LuTriangleAlert size={16} color={theme.color.warn} /> {t(steam ? "tdp.conflict.take.title" : "tdp.conflict.card.title")}
       </div>
       <div
         style={{
@@ -105,30 +86,31 @@ export const TdpConflictCard: FC<Props> = ({
         }}
       >
         {t(
-          rivals.steamOsManager
+          steam
             ? "tdp.conflict.steamos.desc"
             : rivals.powerstation
             ? "tdp.conflict.card.desc.powerstation"
             : "tdp.conflict.card.desc",
         )}
       </div>
-      {rivals.sdtdp && (
+      {rivals.plugins.map((name) => (
         <RivalRow
-          name={t("tdp.conflict.sdtdp")}
-          desc={t("tdp.conflict.sdtdp.desc")}
-          action={t("tdp.conflict.disable")}
-          onAction={onDisableSdtdp}
+          key={name}
+          name={name}
+          desc={t("tdp.conflict.plugin.desc")}
+          action={t("tdp.conflict.disable", { name })}
+          onAction={() => onDisableRival(name)}
         />
-      )}
+      ))}
       {rivals.hhd && (
         <RivalRow
           name={t("tdp.conflict.hhd")}
           desc={t("tdp.conflict.hhd.desc")}
-          action={t("tdp.conflict.cede")}
+          action={t("tdp.control.panel")}
           onAction={onTakeHhd}
         />
       )}
-      {rivals.steamOsManager && (
+      {steam && (
         <RivalRow
           name="SteamOS Manager"
           desc={t("tdp.conflict.steamos.detected")}
@@ -144,7 +126,10 @@ export const TdpConflictCard: FC<Props> = ({
           onAction={onDisablePdcTdp}
         />
       )}
-      {onHide && <NoticeDismissButton label={t("tdp.conflict.hide")} onActivate={onHide} />}
+      {(rivals.plugins.length > 0 || rivals.hhd) && !rivals.powerstation && !steam && (
+        <NoticeDismissButton label={t("tdp.conflict.leave")} onActivate={onDisablePdcTdp} />
+      )}
+      {onHide && <NoticeDismissButton label={t("tdp.control.panel")} onActivate={onHide} />}
     </div>
   );
 };

@@ -54,12 +54,17 @@ def normalize_appid(value: object) -> int | None:
     return number if 0 < number <= MAX_APPID else None
 
 
-def read_process(proc_root: Path, pid: int) -> Process | None:
-    base = proc_root / str(pid)
+def _read(path: str) -> bytes:
+    with open(path, "rb", buffering=0) as handle:
+        return handle.read()
+
+
+def read_process(proc_root: str | os.PathLike[str], pid: int) -> Process | None:
+    base = f"{os.fspath(proc_root)}/{pid}"
     try:
-        stat = (base / "stat").read_text(errors="replace")
-        uid = _status_uid(base / "status")
-        argv = (base / "cmdline").read_bytes()[: 64 * 1024]
+        stat = _read(f"{base}/stat").decode("utf-8", "replace")
+        uid = _status_uid(f"{base}/status")
+        argv = _read(f"{base}/cmdline")[: 64 * 1024]
     except OSError:
         return None
     # comm sits between the first "(" and the last ")"; it may itself contain spaces or parentheses.
@@ -83,26 +88,25 @@ def read_process(proc_root: Path, pid: int) -> Process | None:
     )
 
 
-def _status_uid(path: Path) -> int:
-    for line in path.read_text(errors="replace").splitlines():
-        if line.startswith("Uid:"):
-            try:
-                return int(line.split()[1])
-            except (IndexError, ValueError):
-                break
+def _status_uid(path: str) -> int:
+    _, found, rest = (b"\n" + _read(path)).partition(b"\nUid:")
+    try:
+        if found:
+            return int(rest.split(None, 1)[0])
+    except (IndexError, ValueError):
+        pass
     raise OSError("no uid")
 
 
 def process_table(proc_root: str | os.PathLike[str] = "/proc") -> dict[int, Process]:
-    root = Path(proc_root)
     table: dict[int, Process] = {}
     try:
-        entries = list(root.iterdir())
+        entries = os.listdir(proc_root)
     except OSError:
         return table
     for entry in entries:
-        if entry.name.isdecimal():
-            process = read_process(root, int(entry.name))
+        if entry.isdecimal():
+            process = read_process(proc_root, int(entry))
             if process is not None:
                 table[process.pid] = process
     return table

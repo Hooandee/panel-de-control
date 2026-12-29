@@ -45,7 +45,7 @@ def _normalise(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def plugin_inventory(plugins_dir: str, loader_settings: str) -> list[dict]:
+def plugin_inventory(plugins_dir: str, loader_settings: str, limit: int | None = None) -> list[dict]:
     try:
         with open(loader_settings, encoding="utf-8") as handle:
             disabled = set(json.load(handle).get("disabled_plugins") or [])
@@ -56,7 +56,7 @@ def plugin_inventory(plugins_dir: str, loader_settings: str) -> list[dict]:
         entries = sorted(os.scandir(plugins_dir), key=lambda entry: entry.name)
     except OSError:
         return plugins
-    for entry in entries[:_MAX_PLUGINS]:
+    for entry in entries[:limit]:
         try:
             if not entry.is_dir(follow_symlinks=False):
                 continue
@@ -104,8 +104,20 @@ def rivals(plugins: list[dict], services: list[str]) -> list[dict]:
     return found
 
 
+# These only show Handheld Daemon, which Panel already detects and asks to stop by itself.
+_DAEMON_FRONTENDS = {"hhddecky", "handhelddaemon"}
+
+
+def tdp_plugins(rivals: list[dict]) -> list[str]:
+    return [
+        rival["name"] for rival in rivals
+        if rival["kind"] == "plugin" and rival["writes"] == "tdp"
+        and _normalise(rival["name"]) not in _DAEMON_FRONTENDS
+    ]
+
+
 def context_snapshot(plugins_dir: str, loader_settings: str, run: Callable[[list[str]], str | None]) -> dict:
-    plugins = plugin_inventory(plugins_dir, loader_settings)
+    plugins = plugin_inventory(plugins_dir, loader_settings, _MAX_PLUGINS)
     services = active_services(run)
     return {"plugins": plugins, "services": services, "rivals": rivals(plugins, services)}
 

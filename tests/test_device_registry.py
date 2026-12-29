@@ -105,6 +105,7 @@ def test_new_experimental_profiles_require_exact_dmi(tmp_path):
         assert _detect_dmi(root, product, vendor, board).key == key
 
 
+@pytest.mark.report(2011, 2019)
 def test_verified_family_variants_do_not_depend_on_unstable_dmi_fields(tmp_path):
     fixtures = (
         ("Default string", "ZOTAC", "G0A1W", "zotac_gaming_zone"),
@@ -113,6 +114,8 @@ def test_verified_family_variants_do_not_depend_on_unstable_dmi_fields(tmp_path)
         ("ONEXPLAYER F1 EVA-02", "ONE-NETBOOK", "Default string", "onexplayer_f1"),
         ("ONEXPLAYER F1 OLED", "ONE-NETBOOK", "Default string", "onexplayer_f1"),
         ("G1617-02-L", "GPD", "Default string", "gpd_win_mini_2025"),
+        ("G1638-01", "GPD", "G1638-01", "gpd_win_max_3"),
+        ("G1618-04", "GPD", "G1618-04", "gpd_win_4"),
     )
     for index, (product, vendor, board, key) in enumerate(fixtures):
         root = tmp_path / f"variant-{index}"
@@ -127,6 +130,7 @@ def test_new_profiles_reject_wrong_vendor_board_and_nearby_products(tmp_path):
         ("AYANEO 3 Pro", "AYANEO", "AYANEO 3"),
         ("Fremont", "OTHER", "Fremont"),
         ("G1617-02-L", "OTHER", "G1617-02-L"),
+        ("G1638-01", "OTHER", "G1638-01"),
     )
     for index, (product, vendor, board) in enumerate(fixtures):
         root = tmp_path / str(index)

@@ -87,7 +87,7 @@ export const acknowledgeThemeInstallRollback = callable<[transaction: string], u
   "acknowledge_theme_install_rollback",
 );
 export const getSteamClassMap = callable<[], unknown>("get_steam_class_map");
-export const getThemeClassMapReload = callable<[], unknown>("get_theme_class_map_reload");
+export const getThemeClassMapReload = callable<[bundler: string], unknown>("get_theme_class_map_reload");
 export const acknowledgeThemeClassMapReload = callable<[], unknown>("acknowledge_theme_class_map_reload");
 export const recordSteamClassBridge = callable<[report: Record<string, unknown>], boolean>(
   "record_steam_class_bridge",
@@ -519,6 +519,25 @@ export interface GamePowerOwnerResult extends GamePowerOwnerState {
   detail?: string | null;
 }
 export const getGamePowerOwner = callable<[], GamePowerOwnerState>("get_game_power_owner");
+export interface SteamTdpSync {
+  active: boolean;
+  appid: string | null;
+  /** Null while Panel picks the power by itself. */
+  watts: number | null;
+  max: number | null;
+  /** Panel manages no power now: Steam's slider goes back to how Panel found it. */
+  release: boolean;
+  /** The game's own profile in Panel, when it came from an edit in Steam's. */
+  steams_profile: Record<string, unknown> | null;
+}
+export const leaveSteamGameProfile = callable<[appid: string, keep: boolean, seen: unknown], boolean>("leave_steam_game_profile");
+export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");
+export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null, gameOnly: boolean | null, age_s: number, left_behind: boolean], { ok: boolean; detail?: string; scope?: TdpScope }>("adopt_steam_tdp");
+/** How Steam's TDP slider was before Panel moved it, for each set of Steam settings. */
+export const getSteamSliderLoans = callable<[], Record<string, unknown>>("get_steam_slider_loans");
+export const keepSteamSliderLoans = callable<[loans: object], boolean>("keep_steam_slider_loans");
+export const prepareSteamTdpRelease = callable<[steam_max?: number, steam_watts?: number], boolean>("prepare_steam_tdp_release");
+export const restoreTdpAfterSteamSync = callable<[steam_limited?: boolean, steam_max?: number], { ok: boolean }>("restore_tdp_after_steam_sync");
 const requestGamePowerOwner = callable<[appid: string, owner: GamePowerOwner, expected_revision: number, steam_settings?: Record<string, number | boolean>], GamePowerOwnerResult>("set_game_power_owner");
 const requestGameSteamSetting = callable<[appid: string, expected_revision: number, id: string, value: number | boolean], GamePowerOwnerResult>("update_game_steam_setting");
 export async function setGamePowerOwner(...args: Parameters<typeof requestGamePowerOwner>): Promise<GamePowerOwnerResult> {
@@ -614,14 +633,14 @@ export const setAutoTdpConfig = callable<[
 export const setUiActive = callable<[enabled: boolean], boolean>("set_ui_active");
 
 // ---- TDP control / conflict take-over -------------------------------------
-// System-daemon conflicts live in the backend; SDTDP is detected on the frontend
-// via Decky's plugin list (see tdp/deckyPlugins.ts).
+// The backend finds both the system daemons and the plugins that manage the TDP.
 export const getTdpConflict =
   callable<[], {
     hhd_present: boolean;
     hhd_managing: boolean;
     powerstation_active: boolean;
     steamos_manager_active?: boolean | null;
+    plugins?: string[];
   }>("get_tdp_conflict");
 // Hand HHD's TDP module over to us (reversible; saves its previous value).
 export const takeTdpControl =
@@ -1632,6 +1651,8 @@ export const confirmLsfgClear = callable<[appid: string], boolean>("confirm_lsfg
 export const adoptForeignLsfg = callable<[], LsfgStatus>("adopt_foreign_lsfg");
 export const restoreForeignLsfg = callable<[], LsfgStatus>("restore_foreign_lsfg");
 export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] }>("adopt_foreign_upscaler");
+export const removeExternalUpscalerMod = callable<[appid: string, modId: string], { id: string; removed: string[] }>("remove_external_upscaler_mod");
+export const restoreExternalUpscalerMod = callable<[appid: string, copy: string], { id: string }>("restore_external_upscaler_mod");
 export const restoreForeignUpscaler = callable<[appid: string], { restored: string[] }>("restore_foreign_upscaler");
 export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
 export const installLsfg = callable<[], LsfgStatus>("install_lsfg");

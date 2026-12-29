@@ -50,7 +50,7 @@ export const CpuCard: FC<Props> = ({
   const cores = state.cores;
   const tpc = threadsPerCore(state.cores, state.threads);
   const turbo = turboFraction(state.base_khz, state.max_khz);
-  const peak = boostOn ? state.max_khz : state.base_khz;
+  const peak = boostOn ? state.max_khz : (state.base_khz ?? state.max_khz);
   // How many physical cores are active (for both the pip viz and the slider).
   const activeCores = state.active_cores ?? cores ?? 0;
   const coreThreads = state.core_threads === undefined

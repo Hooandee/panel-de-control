@@ -5,6 +5,7 @@ import pytest
 
 from device_registry import detect
 from device_profiles import DEVICE_TABLE
+from tdp.factory import select_backend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation
@@ -1642,3 +1643,70 @@ def test_gos_83l3_restart_recovery_releases_firmware_defaults(
     assert backend.recover_runtime_transaction()["ok"] is True
     assert backend.ready() is True
     assert not os.path.exists(safety_lock_path)
+
+
+def test_flow_z13_rollback_below_the_drivers_minimum_leaves_the_chip_where_it_was(tmp_path):
+    armoury = tmp_path / "sys/class/firmware-attributes/asus-armoury/attributes"
+    legacy = tmp_path / "sys/devices/platform/asus-nb-wmi"
+    legacy.mkdir(parents=True)
+    nodes = {"ppt_pl1_spl": "ppt_pl1_spl", "ppt_pl2_sppt": "ppt_pl2_sppt", "ppt_pl3_fppt": "ppt_fppt"}
+    rail_of = {}
+    for attribute, node in nodes.items():
+        (armoury / attribute).mkdir(parents=True)
+        for name, value in (("current_value", 45), ("min_value", 28), ("max_value", 80)):
+            (armoury / attribute / name).write_text(str(value))
+        (legacy / node).write_text("45")
+        rail_of[str(armoury / attribute / "current_value")] = rail_of[str(legacy / node)] = node
+    backend = FirmwareAttrBackend(
+        "asus-armoury", TdpLimits(15, 45, 80, 80), root=str(tmp_path), trust_live_bounds=True,
+        low_rails_via_legacy=True, safety_lock_path=str(tmp_path / "lock"),
+    )
+    chip, write, refused = {}, backend._write, []
+
+    def last_write_wins(path, value):
+        if refused and path == refused[0] and int(value) == 40:
+            return False
+        if path in rail_of:
+            chip[rail_of[path]] = int(value)
+        return write(path, value)
+
+    backend._write = last_write_wins
+    assert backend.set_levels(15, 15, 15, True).ok
+    refused.append(str(legacy / "ppt_pl1_spl"))
+    assert not backend.set_levels(40, 40, 40, True).ok
+    assert set(chip.values()) == {15} and backend.read_applied() == 15
+
+
+def test_rollback_never_ends_on_the_legacy_placeholder(tmp_path):
+    armoury = tmp_path / "sys/class/firmware-attributes/asus-armoury/attributes"
+    legacy = tmp_path / "sys/devices/platform/asus-nb-wmi"
+    legacy.mkdir(parents=True)
+    rail_of, found = {}, {"ppt_pl1_spl": 17, "ppt_pl2_sppt": 20, "ppt_fppt": 25}
+    for attribute, node, low, high in (
+        ("ppt_pl1_spl", "ppt_pl1_spl", 7, 25),
+        ("ppt_pl2_sppt", "ppt_pl2_sppt", 15, 30),
+        ("ppt_pl3_fppt", "ppt_fppt", 15, 35),
+    ):
+        (armoury / attribute).mkdir(parents=True)
+        for name, value in (("current_value", found[node]), ("min_value", low), ("max_value", high)):
+            (armoury / attribute / name).write_text(str(value))
+        (legacy / node).write_text("5")
+        rail_of[str(armoury / attribute / "current_value")] = rail_of[str(legacy / node)] = node
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "rog_ally_x")
+    backend = select_backend(device, root=str(tmp_path), ryzenadj_resolve=lambda: None, os_id="steamos")
+    assert backend.name == "firmware-attr:asus-armoury"
+    chip, write, refused = dict(found), backend._write, [str(legacy / "ppt_pl1_spl")]
+
+    def last_write_wins(path, value):
+        if path in refused:
+            refused.remove(path)
+            return False
+        if path in rail_of:
+            chip[rail_of[path]] = int(value)
+        return write(path, value)
+
+    backend._write = last_write_wins
+    assert not backend.set_levels(15, 15, 15, False).ok
+    assert chip == found
+    assert backend.set_levels(15, 15, 15, False).ok
+    assert chip == {rail: 15 for rail in found}

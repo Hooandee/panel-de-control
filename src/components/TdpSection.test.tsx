@@ -152,7 +152,6 @@ describe("TdpSection Steam Deck PPT arc", () => {
         onApplySuggestion={vi.fn()}
         onFirmwareMode={vi.fn()}
         onLowBatteryHold={vi.fn()}
-        monitorOnly
         presets={null}
         refreshPresets={vi.fn()}
         onApplyPreset={vi.fn()}
@@ -369,7 +368,45 @@ describe("TdpSection Steam Deck PPT arc", () => {
       },
     );
 
-    expect(captured.arc).toMatchObject({ auto: false, appliedWatts: 18 });
+    expect(captured.arc).toMatchObject({ watts: 18 });
+    expect(captured.arc).not.toHaveProperty("auto");
+  });
+
+  it("follows the live reading on the Deck instead of the one taken with the state", () => {
+    renderTdpSection(deckState, { monitorOnly: true, power: { applied: 8 } as PowerDraw });
+    expect(captured.arc).toMatchObject({ watts: 8 });
+  });
+
+  it.each([
+    ["yielded_to_plugin", 8, true], ["yielded_to_plugin", null, true], ["awaiting_first_choice", null, false],
+    ["external_owner", 8, false], ["steam_download_mode", 8, false], ["game_power_owner", 8, false],
+  ])("shows the power in use, not Panel's target, when the reason is %s and it reads %s", (reason, applied, auto) => {
+    renderTdpSection(
+      { ...elevatedFloorState, applied_w: null, ownership: { ...elevatedFloorState.ownership, reason } } as unknown as TdpState,
+      { power: { auto_tdp: auto, setpoint: 25, applied } as PowerDraw },
+    );
+    expect(captured.arc).toMatchObject({ watts: applied, setpoint: null, auto: false });
+  });
+
+  it.each([["awaiting_first_choice", false], ["in_sync", true]])(
+    "says Panel sets the watts on a machine with firmware modes only when it does (%s)", (reason, says) => {
+      renderTdpSection({
+        ...elevatedFloorState, firmware_modes: ["balanced", "performance"], firmware_mode: "custom",
+        ownership: { ...elevatedFloorState.ownership, reason },
+      } as unknown as TdpState);
+      expect(screen.queryByText("tdp.fwmode.custom") !== null).toBe(says);
+    },
+  );
+
+  it("never shows Panel's stored watts as the ones in use while it lets go", () => {
+    renderTdpSection({ ...elevatedFloorState, applied_w: null }, { monitorOnly: true });
+    expect(captured.arc).toMatchObject({ watts: null });
+  });
+
+  it("says Panel gave way to another plugin in the extra range too", () => {
+    const yielded = { ...elevatedFloorState.ownership, status: "external_conflict", reason: "yielded_to_plugin", conflict_persistent: true };
+    renderTdpSection({ ...elevatedFloorState, request_min: 3, watts: 5, global_watts: 5, ownership: yielded } as unknown as TdpState);
+    expect(screen.getByTestId("ownership-status")).toBeTruthy();
   });
 
   it("keeps the physical minimum on the automatic TDP scale", () => {

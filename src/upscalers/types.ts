@@ -231,6 +231,7 @@ export interface GameDetail {
   history: HistoryEntry[];
   recipe: boolean;
   foreign_backup?: { at: number } | null;
+  external_mods?: ExternalMods | null;
   recipe_info?: RecipeInfo | null;
   fg_note?: "reflexOff" | null;
   launcher?: "heroic" | "lutris" | "portproton" | null;
@@ -242,6 +243,14 @@ export interface GameDetail {
   mod_download?: string | null;
   eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
   mhgu_recomp?: MhguRecompState | null;
+}
+
+export interface ExternalMods {
+  found: { id: string; name: string; removable: boolean }[];
+  /** Set aside earlier, newest first; their files can be put back. */
+  saved: { id: string; copy: string; name: string; at: number; restorable: boolean }[];
+  /** Panel's own injector is installed and may be loading them. */
+  locked: boolean;
 }
 
 export type MhguRecompState =

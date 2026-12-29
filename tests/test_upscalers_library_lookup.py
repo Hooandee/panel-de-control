@@ -594,3 +594,14 @@ def test_a_game_moved_to_its_windows_build_stops_being_a_linux_one(steam_install
     (root / "bin" / "game.exe").write_bytes(b"MZ" + bytes(64))
     os.utime(root, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
     assert state("4243") is False
+
+
+def test_a_windows_game_is_recognised_without_opening_the_files_beside_its_exe(tmp_path, monkeypatch):
+    for number in range(20):
+        (tmp_path / f"data{number}.pak").write_bytes(b"x")
+    (tmp_path / "game.exe").write_bytes(b"MZ")
+    opened = []
+    monkeypatch.setattr(games, "_is_elf", lambda path: opened.append(path) or False)
+
+    assert games.linux_build(tmp_path) is False
+    assert opened == []

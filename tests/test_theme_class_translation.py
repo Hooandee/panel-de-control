@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -138,7 +139,7 @@ def test_swallowed_translation_errors_are_logged_with_the_theme_name(tmp_path, m
 
     monkeypatch.setattr(translation, "translate_tree", fail)
     with caplog.at_level("WARNING"):
-        theme_packages._translate_staged_classes(tmp_path / "extracted", tmp_path / "receipts", "token", "Some Theme")
+        theme_packages._translate_staged_classes(tmp_path / "extracted", tmp_path, tmp_path / "receipts", "token", "Some Theme")
     assert "Some Theme" in caplog.text and "disk full" in caplog.text
 
     caplog.clear()
@@ -213,3 +214,65 @@ def test_failed_theme_keeps_the_previous_fingerprint_for_a_retry(tmp_path, maps,
     assert translation._read_marker(translation.marker_path(receipts))["fingerprint"] == before
     monkeypatch.undo()
     assert translation.retranslate_installed(themes, receipts) == [THEME_NAME]
+
+
+def _css_loader(css: str, published: dict[str, list[str]]) -> str:
+    """The renaming CSS Loader 2.1 applies to every stylesheet it loads (css_inject.Inject.load)."""
+    newest = {name: names[-1] for names in published.values() for name in names[:-1]}
+    parts = re.split(r"(\.[_a-zA-Z]+[_a-zA-Z0-9-]*)", css)
+    css = "".join("." + newest[part[1:]] if part.startswith(".") and part[1:] in newest else part for part in parts)
+    parts = re.split(r'(\[class[*^|~]="[_a-zA-Z0-9-]*"\])', css)
+    return "".join(
+        part[:9] + newest[part[9:-2]] + part[-2:] if part.startswith("[class") and part[9:-2] in newest else part
+        for part in parts
+    )
+
+
+# #1951: AYN Odin 3 on Steam 1792618285 (webpack) with the class table deckthemes published by then.
+QAM_MENU = "_1gJzx0OgstpPqW34DFUKC6"
+SLIDER = "_11PBfip2UlKlY3vWSz8PA4"
+PUBLISHED = {
+    "2zh9IsDz_Menu": ["_2zh9IsDz_Menu", "quickaccessmenu_Menu_1gJzx", "quickaccessmenu_Menu", QAM_MENU, "kJMfcnIo664-"],
+    "slider": ["SliderHandle", SLIDER, "XBfip2UlKlY-"],
+}
+
+
+def test_a_webpack_steam_keeps_the_classes_css_loader_renames_to_the_vite_build(tmp_path, monkeypatch):
+    steam_class_map._cache.clear()
+    themes = tmp_path / "themes"
+    theme = themes / THEME_NAME
+    theme.mkdir(parents=True)
+    _mark_owned(theme)
+    (themes / "css_translations.json").write_text(json.dumps(PUBLISHED), encoding="utf-8")
+    (theme / "qam.css").write_text(
+        f'#QuickAccess-Menu .quickaccessmenu_Menu_1gJzx, [class*="{QAM_MENU}"], .SliderHandle {{ gap: 0 }}\n',
+        encoding="utf-8",
+    )
+    receipts = _receipts(themes)
+    translation.retranslate_installed(themes, receipts)
+    vite = (theme / "qam.css").read_text()
+    assert QAM_MENU not in _css_loader(vite, PUBLISHED)
+
+    assert translation.retranslate_installed(themes, receipts, "webpack") == [THEME_NAME]
+    assert translation.pending_reload(receipts) == [THEME_NAME]
+    menu, attribute, slider = _css_loader((theme / "qam.css").read_text(), PUBLISHED).split("{")[0].split(", ")
+    assert f"[class~='{QAM_MENU}']" in menu and ".kJMfcnIo664-" in menu
+    assert f"[class*='{QAM_MENU}']" in attribute
+    assert f"[class~='{SLIDER}']" in slider and "[class~='SliderHandle']" in slider
+
+    assert translation.retranslate_installed(themes, receipts, "webpack") == []
+    assert translation.retranslate_installed(themes, receipts, "unknown") == []
+    assert translation.classic_names(themes, receipts)["quickaccessmenu_Menu_1gJzx"] == QAM_MENU
+    assert translation.retranslate_installed(themes, receipts, "vite") == [THEME_NAME]
+    assert (theme / "qam.css").read_text() == vite
+    assert translation.classic_names(themes, receipts) is None
+    steam_class_map._cache.clear()
+
+
+def test_a_theme_installed_on_a_webpack_steam_is_written_for_it(tmp_path, maps):
+    themes = tmp_path / "themes"
+    themes.mkdir()
+    translation.retranslate_installed(themes, _receipts(themes), "webpack")
+    archive, descriptor = _package(tmp_path, b".AAA { a: b }\n")
+    _commit_theme_install(_prepare_theme_archive(archive, descriptor, themes)["transaction"], themes)
+    assert (themes / THEME_NAME / "tokens.css").read_text() == ":is([class~='AAA'],.bbbbbbbbbbb-) { a: b }\n"

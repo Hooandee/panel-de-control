@@ -232,3 +232,17 @@ it("labels frame generation Lossless Scaling 4 only while Mako really runs LSFG 
   await act(async () => vi.advanceTimersByTimeAsync(1500));
   expect(result.current.makoFgName).toBeUndefined();
 });
+
+it("asks nothing while the pill has nothing left to show, and keeps what it read", async () => {
+  const { result, rerender } = renderHook(({ reading }) => useOverlayLive("1", true, reading), { initialProps: { reading: true } });
+  await act(async () => {});
+  rerender({ reading: false });
+  await act(async () => {});
+  for (const call of [read, vi.mocked(getLsfgStatus), vi.mocked(getMakoRuntime)]) call.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  for (const call of [read, getLsfgStatus, getMakoRuntime]) expect(call).not.toHaveBeenCalled();
+  expect(result.current.live?.result).toBe("active");
+  rerender({ reading: true });
+  await act(async () => {});
+  expect(read).toHaveBeenCalledOnce();
+});

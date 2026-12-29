@@ -145,3 +145,11 @@ def test_device_tree_without_midr_or_dmi_is_arm(tmp_path):
     dt.mkdir(parents=True)
     (dt / "compatible").write_bytes(b"ayn,thor\0qcom,sm8550\0")
     assert detect(root=str(tmp_path)).key == "ayn_thor"
+
+
+def test_reference_board_name_is_not_shown_as_the_device(tmp_path):
+    prof = detect(root=_arm_root(
+        tmp_path, compatible=("qcom,sunp-hdk", "qcom,sunp", "qcom,hdk"),
+        model="Qualcomm Technologies, Inc. SunP QRD HDK", soc_family="Snapdragon", soc_machine="CQ8725S",
+    ))
+    assert (prof.key, prof.display_name, prof.chip) == ("generic_arm", "Dispositivo ARM", "Snapdragon 8 Elite")
