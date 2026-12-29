@@ -586,9 +586,11 @@ def test_power_chosen_only_on_the_charger_leaves_the_battery_unchosen_for_an_old
 def test_the_first_watts_of_low_battery_do_not_take_the_machines_boost(tmp_path, scope, appid):
     store = ProfileStore(str(tmp_path / "tdp_profiles.json"), default_watts=15, ruling=RulingScenario())
     store.mirror_machine_power(15, 25, 35)
+    for tab in (BATTERY, LOW_BATTERY) if appid else (LOW_BATTERY,):
+        with editing(tab):
+            store.set_auto_tdp(scope, True, appid)
+            store.set_auto_tdp(scope, False, appid)
     with editing(LOW_BATTERY):
-        store.set_auto_tdp(scope, True, appid)
-        store.set_auto_tdp(scope, False, appid)
         store.set_pl1(scope, 8, appid)
     with viewing(LOW_BATTERY):
         assert [store.effective(appid)[rail] for rail in ("pl1", "pl2", "pl3")] == [8, 8, 8]

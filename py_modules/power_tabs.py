@@ -74,14 +74,15 @@ class PowerTabsRpc:
         """What the charger's tab would ask for over the one that rules."""
         if getattr(self._tdp_backend, "unit", "W") != "W":
             return STRONG_SOURCE_W
-        appid = self._current_appid
+        appid, on_ac = self._current_appid, read_on_ac()
+        ceiling = self._active_max(self._limits(), on_ac)
 
         def asked(tab):
             """The least and the most it can ask for; the same unless Auto moves it."""
             with viewing(tab):
                 if self._tdp_profiles.auto_config(appid)["enabled"]:
-                    return self._auto_effective_range(appid, self._charger_power(tab))
-                watts = int(self._tdp_profiles.effective(appid)["pl1"])
+                    return self._auto_effective_range(appid, on_ac)
+                watts = min(ceiling, int(self._tdp_profiles.effective(appid)["pl1"]))
                 return watts, watts
         return max(0, asked(CHARGER)[1] - asked(self._ruling_scenario.current)[0])
 

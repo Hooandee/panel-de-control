@@ -292,19 +292,6 @@ class ProfileStore(ScenarioProfileStore):
         profile = self.effective(None)
         return self.seen(source) or tuple(int(profile[rail]) for rail in ("pl1", "pl2", "pl3"))
 
-    def _target(self, scope, appid):
-        """Low battery starts from the battery's, without the boost while that is still the firmware's own."""
-        layer = self._layer()
-        if self.view() != LOW_BATTERY or layer["global"] is not None or BATTERY not in self._seed_pending:
-            return super()._target(scope, appid)
-        with viewing(BATTERY):
-            mirrored = scope == "global" or self.is_following_global(appid)
-        starts = scope == "global" or self.is_following_global(appid)
-        profile = super()._target(scope, appid)
-        if starts and mirrored:
-            profile.update(mode=_DEFAULT_MODE, off2=0, off3=0)
-        return profile
-
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
             return
@@ -759,8 +746,11 @@ class ProfileStore(ScenarioProfileStore):
     def effective_at(self, appid, pl1):
         return self._effective_from_profile(self._effective_prof(appid), pl1)
 
-    @staticmethod
-    def _take_watts(prof, pl1):
+    def _take_watts(self, prof, pl1):
+        machine = self._layer(self._source())["global"]
+        if self.seed_pending and all(prof.get(key) == machine.get(key) for key in ("mode", "off2", "off3")):
+            # Copied while nobody had chosen any power: that boost is the firmware's.
+            prof.update(mode=_DEFAULT_MODE, off2=0, off3=0)
         prof["pl1"] = int(pl1)
         if prof.pop("turbo", None):
             prof["auto_tdp"] = False  # it only waited behind the maximum, and the user picked watts instead
