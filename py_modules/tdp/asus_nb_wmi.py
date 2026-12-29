@@ -156,7 +156,7 @@ class AsusNbWmiBackend(TDPBackend):
                     rail: RailReading(
                         self._read_rail(path),
                         self._fallback.min_w,
-                        self._rail_max(rail),
+                        self._observed_max(rail),
                     )
                     for rail, path in self._paths.items()
                 }
@@ -218,6 +218,9 @@ class AsusNbWmiBackend(TDPBackend):
 
     def _rail_min(self, rail: str) -> int:
         return max(self._fallback.min_w, self._rail_floors.get(rail, 0))
+
+    def _observed_max(self, rail: str) -> int:
+        return self._rail_max(rail)
 
     def _rail_max(self, rail: str) -> int:
         if rail == "pl2":

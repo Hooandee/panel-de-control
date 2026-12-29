@@ -27,6 +27,9 @@ class AmdgpuPptBackend(AsusNbWmiBackend):
         self.kernel_power_limits_missing = False
         self.manual_write_max_ac = min(self.manual_write_max_ac, *self._caps.values())
 
+    def _observed_max(self, rail: str) -> int:
+        return self._caps[rail]  # the driver's own, past what the maker offers
+
     def _rail_max(self, rail: str) -> int:
         return min(super()._rail_max(rail), self._caps.get(rail, _FALLBACK_CAPS["pl1"]))
 

@@ -4890,7 +4890,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         backend, in_chip = self._tdp_backend, self._machine_power_rails(self._observe_tdp_sync())
         if self._kept_source() != source:
             return False
-        if not rails or (not self._tdp_rewrite_after_hold_release and in_chip == tuple(rails)):
+        in_place = in_chip == tuple(rails or ()) and backend.read_profile() in (None, _CUSTOM_MODE)
+        if not rails or (not self._tdp_rewrite_after_hold_release and in_place):
             return True
         mode = "estable" if len(set(rails)) == 1 else "custom"
         found = dict(zip(("pl1", "pl2", "pl3"), rails))
@@ -9004,7 +9005,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if rails:
                 store.mirror_machine_power(*self._within_limits(rails))
         elif rails and (owed or not store.power_tracked) and (
-            (self._tdp_backend.factory_power() is not None and (owed or not self._found_without_control)) or rails[0] == store.effective(None)["pl1"]
+            (self._tdp_backend.factory_power() is not None and (owed or not self._found_without_control)) or self._panel_would_leave(rails)
         ):
             rails = None  # Panel's own watts, written again at boot by whoever showed them
         profile = next((other["mode"] for other in (*others, returned) if other and other.get("mode")), None)
@@ -9036,6 +9037,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not getattr(backend, "readback", True) or not backend.machine_power_known():
             return None
         rails = observation.surfaces.get(backend.name, {})
+        # Some kernels leave the boost limits in the older interface.
+        elsewhere = {rail: reading for surface in observation.surfaces.values() for rail, reading in surface.items()}
+        rails = {**{rail: elsewhere[rail] for rail in backend.level_limits() if rail in elsewhere}, **rails}
 
         def applied(rail):
             reading = rails.get(rail)
@@ -9054,6 +9058,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return None
         pl2 = applied("pl2") or sustained
         return sustained, pl2, applied("pl3") or pl2
+
+    def _panel_would_leave(self, rails) -> bool:
+        """Whether these are the watts an earlier version of Panel writes for the global profile."""
+        levels = self._effective_levels(None)[0]
+        chosen = self._tdp_profiles.effective(None)["pl1"]
+        return rails[0] == chosen and all(watts in (levels[rail], chosen) for rail, watts in zip(("pl2", "pl3"), rails[1:]))
 
     def _within_limits(self, rails) -> tuple[int, int, int]:
         """The machine's own power as a profile of Panel's can hold it."""
@@ -17327,7 +17337,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         state = await asyncio.to_thread(self._steam_tdp_sync_state)
         mirrors = self._game_power_write_allowed() and self._tdp_mirrors_machine() and not self._tdp_yielded
         if state["release"] and (mirrors or not self._tdp_control_on()):
-            if steam_limited or time.monotonic() >= self._steam_release_until:
+            if steam_limited:
+                self._forget_returned()  # its limit stays on, so there is no maximum to undo
+                return {"ok": False, "detail": "inactive"}
+            if time.monotonic() >= self._steam_release_until:
                 return {"ok": False, "detail": "inactive"}
             return await self._offload_call(lambda: self._undo_steams_answer(steam_max))
         elif not state["active"]:
