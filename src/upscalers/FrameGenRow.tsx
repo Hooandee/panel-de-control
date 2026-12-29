@@ -274,7 +274,7 @@ export const FrameGenRow: FC<{
   }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice, anrOffered]);
   useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
-  const saveLsfg = (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => withLosslessLaunch(async () => {
+  const saveLsfg = (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => withLosslessLaunch(appid, async () => {
     const result = await setLsfgGame(appid, next);
     let pending = false;
     try {

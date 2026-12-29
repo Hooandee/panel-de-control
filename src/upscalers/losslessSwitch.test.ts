@@ -269,7 +269,8 @@ it("never writes an old answer over a change the user makes meanwhile", async ()
   launch.applyManagedLaunch.mockImplementation(async () => { order.push("refresh"); return { ok: true, preserved: { env: [], wrappers: [] } }; });
   const refreshed = refreshLosslessLaunch(new AbortController().signal);
   await vi.advanceTimersByTimeAsync(0);
-  const manual = withLosslessLaunch(async () => { order.push("user"); });
+  const manual = withLosslessLaunch("1", async () => { order.push("user"); });
+  await expect(withLosslessLaunch("2", async () => "other game")).resolves.toBe("other game");
   await vi.advanceTimersByTimeAsync(0);
   answer(lsfg({ outdated_launch: { "1": old } }));
   await Promise.all([refreshed, manual]);

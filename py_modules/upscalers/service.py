@@ -3764,7 +3764,9 @@ class UpscalerService:
         # Recorded before anything moves and after every item, so an interrupted move stays restorable.
         record = {"dir": str(backup), "target": str(target), "items": [], "swaps": [], "at": time.time()}
         previous = entry.get("foreign_backup")
-        if isinstance(previous, dict) and (previous.get("items") or previous.get("swaps")):
+        if isinstance(previous, dict) and not (previous.get("items") or previous.get("swaps")):
+            previous = previous.get("previous")  # nothing was moved that time
+        if previous:
             record["previous"] = previous
         entry["foreign_backup"] = record
         self._save()
@@ -4103,6 +4105,7 @@ class UpscalerService:
         # Digimon's own ReShade seed otherwise survives once the addon rewrites it.
         if "digimon-dlss" in (install.get("recipe_dependencies") or ()):
             final = True
+        self._removal_failures = []
         kept = self._drop(install, installed.root if installed else Path(install["target"]), final,
                           preserve_skyrim=appid == skyrim.APPID and (installed is None or skyrim.applies_to(installed)),
                           keep_foreign_ini=True)
@@ -4117,8 +4120,8 @@ class UpscalerService:
             result = {"kept": kept, "overrides": _owned_overrides(install), "args": install.get("added_args", [])}
         if install.get("engine") == "proton":
             result["env"] = _owned_env(install)
-        if failed := self._failed_removal(Path(install["target"]), kept):
-            result["failed"] = failed
+        if self._removal_failures:
+            result["failed"] = self._removal_failures
         # A later install must not overwrite the observation made before the UI clears the Steam options.
         removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
         previous = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
@@ -4139,16 +4142,6 @@ class UpscalerService:
         entry["install"] = None
         self._save()
         return result
-
-    @staticmethod
-    def _failed_removal(target: Path, kept: list[str]) -> list[str]:
-        """Files left behind by a disk error, not because something else changed them."""
-        meta = target / games.MANIFEST_DIR
-        try:
-            failed = json.loads((meta / "manifest.json").read_text()).get("failed") or []
-        except (OSError, ValueError):
-            failed = []
-        return [name for name in kept if name in failed or not (target / name).exists() and (meta / "backup" / name).exists()]
 
     def _forget_mark(self, entry: dict, install: dict) -> None:
         with self._state_lock:
@@ -4199,10 +4192,12 @@ class UpscalerService:
             manifest = {}
         names = [*manifest.get("files", {}), *manifest.get("backups", []),
                  *(_generated(manifest.get("files", {})) if manifest.get("engine") != "dll" else ())]
+        failures: list[str] = []
         try:
             with self.scaler_transitions.mutation(target, names) as automatic:
                 kept = self._remove_files(target, self._managed_configuration(target), final, preserve_updated_owned=automatic,
-                                          preserve_proxies=preserve_proxies, keep_foreign_ini=keep_foreign_ini)
+                                          preserve_proxies=preserve_proxies, keep_foreign_ini=keep_foreign_ini, failures=failures)
+            self._removal_failures = failures
             carries = getattr(self, "state", {}).setdefault("carry", {})
             carry = {} if final or kept or not manifest else _carry_of(target, manifest)
             if carry:
@@ -4219,7 +4214,7 @@ class UpscalerService:
 
     @staticmethod
     def _remove_files(target: Path, configuration=None, final: bool = False, *, preserve_updated_owned: bool = False,
-                      preserve_proxies: bool = False, keep_foreign_ini: bool = False) -> list[str]:
+                      preserve_proxies: bool = False, keep_foreign_ini: bool = False, failures: list[str] | None = None) -> list[str]:
         meta = target / games.MANIFEST_DIR
         try:
             manifest = json.loads((meta / "manifest.json").read_text())
@@ -4227,7 +4222,7 @@ class UpscalerService:
             return []
         configuration = manifest.get("configuration", configuration or {})
         kept = []
-        failed: list[str] = []
+        failed: list[str] = [] if failures is None else failures  # files a disk error left behind
         backups = set(manifest.get("backups", []))
         owned = set(manifest.get("owned", []))
         foreign_scaler = keep_foreign_ini and manifest.get("engine") != "dll" and _foreign_scaler(target, manifest.get("files", {}))
@@ -4237,8 +4232,7 @@ class UpscalerService:
                 if not path.is_file():
                     continue
                 if relative == "OptiScaler.ini" and foreign_scaler:
-                    kept.append(relative)  # may hold the settings of the OptiScaler another tool put there
-                    continue
+                    continue  # goes with the OptiScaler another tool put there: it may hold its settings
                 if digest is None and relative in backups and not (meta / "backup" / relative).exists():
                     continue
                 protected_proxy = (preserve_proxies and manifest.get("engine") != "dll"

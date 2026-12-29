@@ -60,14 +60,14 @@ def _failing_unlink(name: str):
 def test_settings_go_back_even_when_a_file_was_kept(tmp_path):
     install = {"target": str(tmp_path), "game_config": [{"state": "set"}]}
     with mock.patch.object(game_config, "restore") as restore:
-        assert _owner(lambda target: ["x.dll"])._drop(install, tmp_path) == ["x.dll"]
+        assert _owner(lambda *_, **__: ["x.dll"])._drop(install, tmp_path) == ["x.dll"]
     restore.assert_called_once_with(install["game_config"])
 
 
 def test_a_refused_removal_leaves_the_settings_changed(tmp_path):
     install = {"target": str(tmp_path), "game_config": [{"state": "set"}]}
 
-    def refuse(target):
+    def refuse(*_, **__):
         raise UpscalerError("recipe_files_invalid")
 
     with mock.patch.object(game_config, "restore") as restore, pytest.raises(UpscalerError):
@@ -156,7 +156,7 @@ def test_a_stale_carry_never_deletes_a_reshade_ini_the_user_made(tmp_path, carry
 
 
 def test_dropping_another_engine_forgets_the_carry(tmp_path):
-    owner = _owner(lambda target: [])
+    owner = _owner(lambda *_, **__: [])
     owner.state = {"carry": {str(tmp_path): {"files": ["ReShade.ini"]}}}
     owner._drop({"target": str(tmp_path), "engine": "proton"}, tmp_path)
     assert owner.state["carry"] == {}

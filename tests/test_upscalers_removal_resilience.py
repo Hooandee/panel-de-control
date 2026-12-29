@@ -186,7 +186,7 @@ def _owner(removal):
 def test_settings_go_back_once_the_files_are_out(tmp_path):
     install = {"target": str(tmp_path), "game_config": [{"state": "set"}]}
     with mock.patch.object(game_config, "restore") as restore:
-        _owner(lambda target: [])._drop(install, tmp_path)
+        _owner(lambda *_, **__: [])._drop(install, tmp_path)
     restore.assert_called_once_with(install["game_config"])
 
 

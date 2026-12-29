@@ -59,16 +59,16 @@ export const mako4Profile = (profile: MakoProfile): MakoProfile => ({ ...profile
 /** lsfg-vk's launch options. A `DXVK_HDR` the user wrote gives way while Panel's applies and comes back after it. */
 export const losslessLaunch = (env: Record<string, string>) => ({ env, replaceEnv: ["DXVK_HDR"] });
 
-let losslessQueue: Promise<unknown> = Promise.resolve();
-/** One writer at a time: a profile and its launch options go together, so nobody writes from an answer read before. */
-export function withLosslessLaunch<T>(write: () => Promise<T>): Promise<T> {
-  const turn = losslessQueue.then(write);
-  losslessQueue = turn.catch(() => undefined);
+const losslessQueues = new Map<string, Promise<unknown>>();
+/** One writer per game: a profile and its launch options go together, so nobody writes from an answer read before. */
+export function withLosslessLaunch<T>(appid: string, write: () => Promise<T>): Promise<T> {
+  const turn = (losslessQueues.get(appid) ?? Promise.resolve()).then(write);
+  losslessQueues.set(appid, turn.catch(() => undefined));
   return turn;
 }
 
 /** Writes or clears a game's lsfg-vk profile and its launch options, undoing the profile if Steam keeps the old ones. */
-const saveLossless = (appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) => withLosslessLaunch(async () => {
+const saveLossless = (appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) => withLosslessLaunch(appid, async () => {
   const result = await setLsfgGame(appid, next);
   let pending = false;
   try {
@@ -242,7 +242,7 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
       for (const appid of Object.keys(status?.outdated_launch ?? {})) {
         if (done.has(appid)) continue;
         // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
-        const result = await withLosslessLaunch(async () => {
+        const result = await withLosslessLaunch(appid, async () => {
           const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
           return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: true });

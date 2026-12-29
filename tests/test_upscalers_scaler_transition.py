@@ -455,7 +455,9 @@ def test_another_tools_optiscaler_is_set_aside_with_its_settings(steam, fake_cat
     for name, content in theirs.items():
         _write(target / name, content)
     token = service.begin_scaler_transition(APPID)['token']
-    service.uninstall(APPID)
+    kept = service.uninstall(APPID)['kept']
+    # Either way the page knows there is something to set aside.
+    assert kept or service.game(APPID)['analysis']['foreign']
     assert set(service.adopt_foreign(APPID)['moved']) >= set(theirs)
     service.finish_scaler_transition(APPID, token, False)
     assert not any((target / name).exists() for name in theirs)
@@ -496,3 +498,52 @@ def test_a_removal_that_could_not_put_the_games_file_back_says_so(steam, dll_cat
         result = service.uninstall(APPID)
     assert result['failed'] and set(result['failed']) <= set(result['kept'])
     assert not (target / result['failed'][0]).exists()
+
+
+def test_a_read_only_disk_is_reported_even_when_nothing_can_be_noted_there(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import service as module
+
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    unlink, save = Path.unlink, module.atomic_json_save
+
+    def read_only(path, *args, **kwargs):
+        if path == target / 'dxgi.dll':
+            raise OSError('read-only')
+        unlink(path, *args, **kwargs)
+
+    def cannot_save(path, *args, **kwargs):
+        if str(target) in str(path):
+            raise OSError('read-only')
+        return save(path, *args, **kwargs)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Path, 'unlink', read_only)
+        broken.setattr(module, 'atomic_json_save', cannot_save)
+        assert service.uninstall(APPID)['failed'] == ['dxgi.dll']
+
+
+def test_an_adoption_that_moved_nothing_keeps_the_earlier_copy(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import service as module
+
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    service.uninstall(APPID)
+    _write(target / 'dxgi.dll', b'MZ OptiScaler first')
+    service.adopt_foreign(APPID)
+    _write(target / 'dxgi.dll', b'MZ OptiScaler second')
+
+    def refuse(*args):
+        raise OSError('busy')
+
+    with monkeypatch.context() as broken:
+        broken.setattr(module.shutil, 'move', refuse)
+        with pytest.raises(OSError):
+            service.adopt_foreign(APPID)
+    service.adopt_foreign(APPID)
+    service.restore_foreign(APPID)
+    (target / 'dxgi.dll').unlink()
+    service.restore_foreign(APPID)
+    assert (target / 'dxgi.dll').read_bytes() == b'MZ OptiScaler first'
