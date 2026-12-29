@@ -134,9 +134,9 @@ def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
         try:
             if not folder.is_dir() or folder.is_symlink():
                 continue
-            for cache in folder.rglob("*.cso"):
-                if cache.is_file() and not cache.is_symlink() and cache.relative_to(target).as_posix() not in placed:
-                    cache.unlink()
+            for shader in folder.rglob("*.cso"):
+                if shader.is_file() and not shader.is_symlink() and shader.relative_to(target).as_posix() not in placed:
+                    shader.unlink()
             for child in sorted((path for path in folder.rglob("*") if path.is_dir() and not path.is_symlink()),
                                 key=lambda path: len(path.parts), reverse=True):
                 if not any(child.iterdir()):
