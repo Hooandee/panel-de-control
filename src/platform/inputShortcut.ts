@@ -10,7 +10,7 @@ function modifiers(event: KeyboardEvent) {
   return [event.ctrlKey && "Ctrl", (event.altKey || event.getModifierState?.("AltGraph")) && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean);
 }
 
-const BUTTON = /^(?:[ABCXYZ]|[LR][1-5]|Up|Down|Left|Right|View|Menu|Steam|Legion|Guide|QAM|LeftPad|RightPad|[MY][1-3]|Extra(?:[1-9]|[1-3]\d|40))$/;
+const BUTTON = /^(?:[ABCXYZ]|[LR][1-5]|Up|Down|Left|Right|View|Menu|Steam|Legion|Guide|QAM|LeftPad|RightPad|[MY][1-3]|M1\/M2|Extra(?:[1-9]|[1-3]\d|40))$/;
 
 export type PadAction = "start" | "stop" | "keyboard";
 

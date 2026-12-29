@@ -14,7 +14,7 @@ namespace PanelDeControl.Hardware.Hud;
 internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen,
     Func<bool> gameBarOpen)
 {
-    private readonly HudInput input = new();
+    private readonly AllyMacroButtons macroButtons = new();
     private readonly HudSession session = new();
     private readonly object gate = new();
     private readonly PackagedWidgetClientValidator client = new();
@@ -149,6 +149,13 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     internal async Task RunAsync(CancellationToken token)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        macroButtons.Start(down =>
+        {
+            if (surface is { Editor: true } editor)
+            {
+                editor.Send(new { type = "macroButtons", down });
+            }
+        });
         try
         {
             var monitor = MonitorAsync(lifetime.Token);
@@ -169,6 +176,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
 
     private async Task ShortcutsAsync(CancellationToken token)
     {
+        var input = new HudInput(() => macroButtons.Down);
         while (!token.IsCancellationRequested)
         {
             var settings = store.Current;

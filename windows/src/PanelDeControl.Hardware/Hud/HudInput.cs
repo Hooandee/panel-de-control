@@ -2,12 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace PanelDeControl.Hardware.Hud;
 
-internal sealed class HudInput
+internal sealed class HudInput(Func<bool> macroDown)
 {
     private bool down;
     private string? last;
     private string[] keys = [];
     private bool pad;
+    private bool macro;
 
     internal bool Pressed(string? shortcut)
     {
@@ -17,8 +18,11 @@ internal sealed class HudInput
             last = shortcut;
             pad = shortcut?.StartsWith("Pad:", StringComparison.Ordinal) == true;
             keys = shortcut?[(pad ? 4 : 0)..].Split('+') ?? [];
+            macro = keys.Contains(AllyMacroButtons.Name);
+            keys = [.. keys.Where(key => key != AllyMacroButtons.Name)];
         }
-        var pressed = keys.Length > 0 && (pad ? PadDown() : KeyboardDown());
+        var pressed = (macro || keys.Length > 0) && (!macro || macroDown()) &&
+            (keys.Length == 0 || (pad ? PadDown() : KeyboardDown()));
         var edge = pressed && !down && !changed;
         down = pressed;
         return edge;

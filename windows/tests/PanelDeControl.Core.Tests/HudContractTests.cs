@@ -134,6 +134,8 @@ public sealed class HudContractTests
     [InlineData("Shift+Ctrl+F24", false)]
     [InlineData("Numpad0", true)]
     [InlineData("F25", false)]
+    [InlineData("Pad:M1/M2", true)]
+    [InlineData("Pad:X+M1/M2", true)]
     [InlineData("Pad:RightPad+Steam+Extra40", true)]
     [InlineData("Pad:Extra41", false)]
     public void RecognizesSharedShortcutSyntax(string shortcut, bool valid)

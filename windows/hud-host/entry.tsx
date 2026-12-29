@@ -22,7 +22,7 @@ import { useHudView } from "../../src/hud/ui/useHudRuntime";
 import type { RunningGame } from "../../src/tdp/runningGame";
 import { LuPower, LuX } from "react-icons/lu";
 import { acceptBackgroundResponse, installBackgroundSource, type BackgroundRequest, type BackgroundResponse } from "./backgrounds";
-import { shortcutPad, startInput } from "./input";
+import { setMacroButtons, shortcutPad, startInput } from "./input";
 import { installStyle } from "./style";
 
 type SharedSettings = { settings: HudSettings; capabilities?: Capabilities };
@@ -31,6 +31,7 @@ type HostMessage =
   | ({ type: "settings"; locale?: string; requestId?: number } & SharedSettings)
   | { type: "saveError"; requestId: number }
   | { type: "snapshot"; snapshot: HudSnapshot; capabilities?: Capabilities }
+  | { type: "macroButtons"; down: boolean }
   | { type: "dismiss" }
   | BackgroundResponse;
 type WebMessage = { type: "ready" | "painted" | "close" } | { type: "save"; requestId: number; settings: HudSettings } | BackgroundRequest;
@@ -228,6 +229,8 @@ webview?.addEventListener("message", ({ data }) => {
       adopt(data.settings, data.capabilities);
       if (mode === "editor") renderEditor();
     }
+  } else if (data.type === "macroButtons") {
+    setMacroButtons(data.down);
   } else if (data.type === "saveError" && mode === "editor") {
     finishSave(data.requestId);
   } else if (data.type === "snapshot" && mode) {

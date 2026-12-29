@@ -88,6 +88,10 @@ let previewRecording: ((value: string) => void) | null = null;
 let bestChord = "";
 let heldCount = 0;
 let startFrame = 0;
+let macroDown = false;
+
+// M1 and M2 of the ROG Ally are not part of the standard gamepad; the host reads them.
+export function setMacroButtons(down: boolean) { macroDown = down; }
 
 export const shortcutPad: PadInput = {
   onPadPreview(listener) {
@@ -112,7 +116,7 @@ export const shortcutPad: PadInput = {
       let cancelAt = 0;
       const poll = (now: number) => {
         const chords = pads().map((pad) => padNames.filter((_, index) => pad?.buttons[index]?.pressed));
-        const pressed = chords.sort((left, right) => right.length - left.length)[0] ?? [];
+        const pressed = [...(chords.sort((left, right) => right.length - left.length)[0] ?? []), ...(macroDown ? ["M1/M2"] : [])];
         if (!pressed.length && bestChord) {
           finishRecording = null;
           resolve(bestChord);
