@@ -330,13 +330,13 @@
   <data name="BlockRgbTitle" xml:space="preserve"><value>Éclairage RGB</value></data>
   <data name="BlockRgbDesc" xml:space="preserve"><value>Couleur et effets lumineux des manettes.</value></data>
   <data name="BlockOledTitle" xml:space="preserve"><value>Rendu OLED</value></data>
-  <data name="BlockOledDesc" xml:space="preserve"><value>Noirs plus profonds et couleurs plus vives.</value></data>
+  <data name="BlockOledDesc" xml:space="preserve"><value>Rapproche les couleurs de votre écran de celles d'un OLED (plus vives et plus profondes). L'écran ne change pas, seul le rendu des couleurs est ajusté.</value></data>
   <data name="BlockColorTitle" xml:space="preserve"><value>Couleur</value></data>
   <data name="BlockColorDesc" xml:space="preserve"><value>Calibrage et ambiances de couleur.</value></data>
   <data name="BlockHdrTitle" xml:space="preserve"><value>HDR</value></data>
-  <data name="BlockHdrDesc" xml:space="preserve"><value>Active et ajuste le HDR.</value></data>
+  <data name="BlockHdrDesc" xml:space="preserve"><value>Plus de luminosité et de couleurs dans les jeux et vidéos compatibles. Ce mode s'applique à tout l'écran.</value></data>
   <data name="BlockNightTitle" xml:space="preserve"><value>Mode nuit</value></data>
-  <data name="BlockNightDesc" xml:space="preserve"><value>Lumière plus chaude pour reposer les yeux.</value></data>
+  <data name="BlockNightDesc" xml:space="preserve"><value>Réchauffe l'écran pour reposer vos yeux le soir. S'ajoute à vos couleurs sans les modifier.</value></data>
   <data name="BlockFanRpmTitle" xml:space="preserve"><value>Ventilateurs</value></data>
   <data name="BlockFanRpmDesc" xml:space="preserve"><value>Vitesse de chaque ventilateur.</value></data>
   <data name="BlockTempsTitle" xml:space="preserve"><value>Températures</value></data>
@@ -688,4 +688,36 @@
   <data name="AnalyticsDisable" xml:space="preserve"><value>Désactiver les statistiques et enregistrer</value></data>
   <data name="AnalyticsError" xml:space="preserve"><value>Impossible d’enregistrer la modification. Réessayez.</value></data>
   <data name="AnalyticsReadError" xml:space="preserve"><value>Impossible de lire la préférence. Rouvrez les paramètres.</value></data>
+  <data name="DisplayApply" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="DisplayNative" xml:space="preserve"><value>Natif</value></data>
+  <data name="DisplaySaturation" xml:space="preserve"><value>Saturation</value></data>
+  <data name="DisplayLookCine" xml:space="preserve"><value>Cinéma</value></data>
+  <data name="DisplayLookVivo" xml:space="preserve"><value>Vif</value></data>
+  <data name="DisplayLookComodo" xml:space="preserve"><value>Confort</value></data>
+  <data name="DisplayAdvanced" xml:space="preserve"><value>Avancé</value></data>
+  <data name="DisplayTemperature" xml:space="preserve"><value>Température</value></data>
+  <data name="DisplayContrast" xml:space="preserve"><value>Contraste</value></data>
+  <data name="DisplayHue" xml:space="preserve"><value>Teinte</value></data>
+  <data name="DisplayBlack" xml:space="preserve"><value>Niveau de noir</value></data>
+  <data name="DisplayRed" xml:space="preserve"><value>Rouge</value></data>
+  <data name="DisplayGreen" xml:space="preserve"><value>Vert</value></data>
+  <data name="DisplayBlue" xml:space="preserve"><value>Bleu</value></data>
+  <data name="DisplayUnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
+  <data name="DisplayUnsavedDesc" xml:space="preserve"><value>Elles seront annulées dans {0}s si vous ne les enregistrez pas.</value></data>
+  <data name="DisplaySave" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="DisplayDiscard" xml:space="preserve"><value>Annuler les modifications</value></data>
+  <data name="NightWarmth" xml:space="preserve"><value>Intensité</value></data>
+  <data name="NightSchedule" xml:space="preserve"><value>Programmer</value></data>
+  <data name="NightStart" xml:space="preserve"><value>Début</value></data>
+  <data name="NightEnd" xml:space="preserve"><value>Fin</value></data>
+  <data name="NightOnNow" xml:space="preserve"><value>Actif en ce moment</value></data>
+  <data name="NightOffNow" xml:space="preserve"><value>En attente (hors plage horaire)</value></data>
+  <data name="HdrNone" xml:space="preserve"><value>Aucun écran connecté ne prend en charge le HDR.</value></data>
+  <data name="HdrHeldBack" xml:space="preserve"><value>Le HDR est activé, mais Windows ne l'affiche pas sur cet écran.</value></data>
+  <data name="HdrUnnamed" xml:space="preserve"><value>Écran</value></data>
+  <data name="DisplayUnavailable" xml:space="preserve"><value>Impossible de lire l'écran pour le moment.</value></data>
+  <data name="DisplayColorScope" xml:space="preserve"><value>S'applique à tous les écrans.</value></data>
+  <data name="DisplayNotApplied" xml:space="preserve"><value>Windows n'a pas appliqué la modification.</value></data>
+  <data name="NightEarlier" xml:space="preserve"><value>{0} : plus tôt</value></data>
+  <data name="NightLater" xml:space="preserve"><value>{0} : plus tard</value></data>
 </root>

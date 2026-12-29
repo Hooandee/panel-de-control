@@ -300,7 +300,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync(), RefreshDisplayAsync());
         }
     }
 
@@ -320,7 +320,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             _ = RefreshUpdatesAsync();
         }
 
-        await RefreshAsync();
+        await Task.WhenAll(RefreshAsync(), RefreshDisplayAsync());
     }
 
     private async void OnWidgetVisibilityChanged(XboxGameBarWidget sender, object args)
@@ -343,7 +343,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync(), RefreshDisplayAsync());
         }
         else
         {
@@ -1826,6 +1826,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportSendButton.Content = Localized("ReportSend");
         UpdateReportForm();
         LocalizeUpdates();
+        BuildDisplayBlocks();
         var library = BlockLibrary.Children
             .OfType<FrameworkElement>()
             .Where(element => element.Tag is string)
@@ -3000,6 +3001,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         cpuWritePending = false;
         cpuGeneration++;
         cpuDebounce.Flush();
+        FlushDisplay();
         CancelPendingVolumeWrite();
         CancelPendingMuteWrite();
         CancelPendingBrightnessWrite();

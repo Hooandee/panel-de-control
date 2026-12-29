@@ -16,6 +16,7 @@
       "tdp_presets": []
     },
     "match_names": [],
+    "panel": "lcd",
     "vendor": "amd"
   },
   "profiles": [
@@ -44,6 +45,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -69,6 +71,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -90,6 +93,7 @@
       "match_names": [
         "Jupiter"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -111,6 +115,7 @@
       "match_names": [
         "Galileo"
       ],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -137,6 +142,7 @@
       "match_names": [
         "ROG Xbox Ally X"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -163,6 +169,7 @@
       "match_names": [
         "RC73YA"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -189,6 +196,7 @@
       "match_names": [
         "ROG Ally X"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -211,6 +219,7 @@
         "ROG Ally RC71",
         "ROG Ally"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -234,6 +243,7 @@
         "83N1",
         "Legion Go 2"
       ],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -259,6 +269,7 @@
         "83Q3",
         "Legion Go S"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -281,6 +292,7 @@
         "83E1",
         "Legion Go"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -308,6 +320,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "intel"
     },
     {
@@ -335,6 +348,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "intel"
     },
     {
@@ -362,6 +376,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "intel"
     },
     {
@@ -384,6 +399,7 @@
         "Claw 8 AI+",
         "Claw 8"
       ],
+      "panel": "lcd",
       "vendor": "intel"
     },
     {
@@ -405,6 +421,7 @@
       "match_names": [
         "ONEXPLAYER APEX"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -432,6 +449,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -459,6 +477,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -486,6 +505,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "oled",
       "vendor": "intel"
     },
     {
@@ -514,6 +534,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -541,6 +562,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -581,6 +603,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -606,6 +629,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -631,6 +655,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -657,6 +682,7 @@
       "match_names": [
         "AOKZOE A1X"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -692,6 +718,7 @@
         ]
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -718,6 +745,7 @@
       "match_names": [
         "Claw A8"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -744,6 +772,7 @@
       "match_names": [
         "ONEXPLAYER F1Pro"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -770,6 +799,7 @@
       "match_names": [
         "G1618-05"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -800,6 +830,7 @@
         ]
       },
       "match_names": [],
+      "panel": "oled",
       "vendor": "amd"
     },
     {
@@ -825,6 +856,7 @@
         "tdp_presets": []
       },
       "match_names": [],
+      "panel": "lcd",
       "vendor": "amd"
     },
     {
@@ -851,6 +883,7 @@
       "match_names": [
         "G1619-05"
       ],
+      "panel": "lcd",
       "vendor": "amd"
     }
   ],

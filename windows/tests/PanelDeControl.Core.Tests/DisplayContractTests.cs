@@ -65,4 +65,11 @@ public sealed class DisplayContractTests
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", file)));
         return document.RootElement.GetProperty("cases").Clone().EnumerateArray().ToArray();
     }
+
+    [Fact]
+    public void NightTimesGoRoundAtMidnight()
+    {
+        Assert.Equal("23:45", NightSchedule.Clock(NightSchedule.Step(0, -15)));
+        Assert.Equal("00:00", NightSchedule.Clock(NightSchedule.Step(23 * 60 + 45, 15)));
+    }
 }

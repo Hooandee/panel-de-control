@@ -59,6 +59,22 @@ public sealed class WindowsHdrScreens : IHdrScreens
             return false;
         }
 
+        if (Write(target, state, enabled))
+        {
+            return true;
+        }
+
+        // Windows can refuse the change and still keep it as the choice for later, for example with the screen locked.
+        if (enabled != state.Enabled)
+        {
+            Write(target, state, state.Enabled);
+        }
+
+        return false;
+    }
+
+    private static bool Write(Target target, ScreenState state, bool enabled)
+    {
         var packet = Packet(state.SeparatesHdr ? SetHdrState : SetAdvancedColor, 24, target);
         packet[20] = enabled ? (byte)1 : (byte)0;
         return DisplayConfigSetDeviceInfo(packet) == 0;

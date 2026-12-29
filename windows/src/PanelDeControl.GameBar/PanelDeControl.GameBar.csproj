@@ -57,6 +57,10 @@
     <Compile Include="CompanionPipe.cs" />
     <Compile Include="ReportClient.cs" />
     <Compile Include="UpdatesClient.cs" />
+    <Compile Include="ControlPanelWidget.Display.cs">
+      <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="DisplayClient.cs" />
     <Compile Include="ControlPanelWidget.Updates.cs">
       <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
     </Compile>

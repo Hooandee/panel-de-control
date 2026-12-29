@@ -72,7 +72,7 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var screenColor = new MagnificationColorEffect();
-            var displayService = new DisplayService(new WindowsHdrScreens(), screenColor, Path.Combine(PanelData.Folder("display"), "settings.json"), () => DateTime.Now);
+            var displayService = new DisplayService(new WindowsHdrScreens(), screenColor, Path.Combine(PanelData.Folder("display"), "settings.json"), () => DateTime.Now, oledPanel: new DeviceIdentityReader(DeviceCatalogResource.TryLoad()).Read().Profile?.HasOledPanel == true);
             var displayServer = new DisplayPipeServer(
                 DisplayPipeServer.PackagedPipeName,
                 displayService,

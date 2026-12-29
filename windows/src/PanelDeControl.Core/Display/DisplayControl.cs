@@ -163,6 +163,9 @@ public sealed class DisplayResponse
 
     [DataMember(Name = "screens")] public HdrScreen[] Screens { get; set; } = Array.Empty<HdrScreen>();
 
+    /// <summary>The device's own screen is OLED, so there is no OLED look to offer and the looks are gentler.</summary>
+    [DataMember(Name = "oled_panel")] public bool OledPanel { get; set; }
+
     [DataMember(Name = "color_available")] public bool ColorAvailable { get; set; }
 
     [DataMember(Name = "color")] public ColorSettings Color { get; set; } = new();

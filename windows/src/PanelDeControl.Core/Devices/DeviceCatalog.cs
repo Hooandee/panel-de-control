@@ -104,6 +104,11 @@ public sealed class DeviceProfile
     [DataMember(Name = "experimental", IsRequired = true)]
     public bool Experimental { get; private set; }
 
+    [DataMember(Name = "panel")]
+    public string? Panel { get; private set; }
+
+    public bool HasOledPanel => string.Equals(Panel, "oled", StringComparison.Ordinal);
+
     [DataMember(Name = "limits", IsRequired = true)]
     public DeviceLimits Limits { get; private set; } = null!;
 

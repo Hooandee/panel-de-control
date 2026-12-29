@@ -9,7 +9,8 @@ public sealed class DisplayService(
     IScreenColorEffect effect,
     string storePath,
     Func<DateTime> now,
-    Func<TimeSpan, CancellationToken, Task>? wait = null)
+    Func<TimeSpan, CancellationToken, Task>? wait = null,
+    bool oledPanel = false)
 {
     public static readonly TimeSpan PreviewTime = TimeSpan.FromSeconds(15);
 
@@ -190,6 +191,7 @@ public sealed class DisplayService(
                 Status = status,
                 ErrorCode = errorCode,
                 Screens = screens?.ToArray() ?? [],
+                OledPanel = oledPanel,
                 ColorAvailable = effect.Read() is not null,
                 Color = preview ?? settings.Color,
                 PreviewSeconds = preview is null ? null : Math.Max(1, (int)Math.Ceiling((previewEnd - now()).TotalSeconds)),

@@ -10,8 +10,9 @@ namespace PanelDeControl.Core.Presentation;
 /// </summary>
 public static class WindowsPreview
 {
+    // Screen settings go back by themselves or from the same card, and Windows drops the colour if the app ends.
     // Upscalers only write to game folders the user owns and only after its own experimental switch.
-    private static readonly HashSet<string> InteractiveSections = new() { "themes", "upscalers" };
+    private static readonly HashSet<string> InteractiveSections = new() { "themes", "upscalers", "display" };
 
     private static readonly HashSet<string> MachineNeutralBlocks = new() { "settings.diagnostics", "settings.reports", "settings.updates", "settings.analytics" };
 
