@@ -7,6 +7,8 @@ type Edit = {
   timer?: ReturnType<typeof setTimeout>;
   write: () => Promise<unknown>;
   refresh?: () => void;
+  /** Meant for what was being edited before: later edits do not replace it. */
+  sent?: boolean;
 };
 
 // Longer than any firmware write: past it the answer is lost and the queue must move on.
@@ -37,7 +39,7 @@ export function sliderWrite() {
   }
 
   function cancel(scope?: TdpScope, rail?: Rail) {
-    const matches = (edit: Edit) => (!scope || scope === edit.scope) && (!rail || rail === edit.rail);
+    const matches = (edit: Edit) => !edit.sent && (!scope || scope === edit.scope) && (!rail || rail === edit.rail);
     if (running && matches(running)) running.refresh = undefined;
     pending = pending.filter(edit => {
       if (!matches(edit)) return true;
@@ -59,9 +61,9 @@ export function sliderWrite() {
     cancel,
     /** What is being edited changed: whatever still waits goes out now, to where it was meant. */
     send() {
-      for (const edit of pending) {
+      for (const edit of running ? [running, ...pending] : pending) {
         clearTimeout(edit.timer);
-        edit.timer = undefined;
+        Object.assign(edit, { timer: undefined, refresh: undefined, sent: true });
       }
       void drain();
     },

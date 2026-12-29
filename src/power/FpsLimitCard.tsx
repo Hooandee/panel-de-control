@@ -1,10 +1,11 @@
-import { type FC, useEffect, useState } from "react";
+import { type FC, useEffect, useRef, useState } from "react";
 import { PanelSectionRow } from "@decky/ui";
 import { LuTimer } from "react-icons/lu";
 
 import { ContainedSlider } from "../components/ContainedSlider";
 import { QamAction } from "../components/QamAction";
 import { useI18n } from "../i18n";
+import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
 import { useDelayedWrites } from "./delayedWrites";
 import { offeredLimit, useFpsLimiter } from "./fpsLimit";
@@ -13,10 +14,13 @@ import { changePowerTabs, holdPowerTab, usePowerTarget } from "./powerTarget";
 import { usePowerPresence } from "./presence";
 import { returnFpsToSteam, setFpsLimit } from "./tabsApi";
 
+const SETTLE_MS = 5000;
+
 export const FpsLimitCard: FC = () => {
   const { t } = useI18n();
   const { limiter, ownProfile } = useFpsLimiter();
-  const { state, tab, scope, game, values } = usePowerTarget();
+  const { state, tab, scope, game, values, inUse } = usePowerTarget();
+  const giveBack = useRef<HTMLDivElement>(null);
   const appid = scope === "game" ? game?.appid ?? null : null;
   const [dragged, setDragged] = useState<number | null>(null);
   const writes = useDelayedWrites(game?.appid, `${tab}:${appid}`);
@@ -24,6 +28,17 @@ export const FpsLimitCard: FC = () => {
   usePowerPresence("fps", present);
   const saved = values?.fps.limit ?? null;
   useEffect(() => setDragged(null), [tab, appid, saved]);
+  // Steam takes a moment to follow; past it, what it has instead was chosen there.
+  const applied = state?.fps.limit ?? null;
+  const differs = inUse && !ownProfile && !!limiter && dragged === null && applied !== null
+    && limiter.value !== offeredLimit(applied, limiter.options);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    setMoved(false);
+    if (!differs) return undefined;
+    const timer = setTimeout(() => setMoved(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [differs, applied, tab, appid]);
   if (!present) return null;
 
   // No limit goes last: further right is always more frames.
@@ -50,19 +65,20 @@ export const FpsLimitCard: FC = () => {
             writes.schedule("fps", () => void changePowerTabs(() => setFpsLimit(tab, fps, appid ? "game" : "global", appid)));
           }}
         />
-        {(chosen === null || ownProfile) && (
-          <div style={{ fontSize: theme.font.caption, lineHeight: 1.35, color: ownProfile ? theme.color.warn : theme.color.textMuted }}>
-            {t(ownProfile ? "power.fps.ownProfile" : "power.fps.steam")}
+        {(chosen === null || ownProfile || moved) && (
+          <div style={{ fontSize: theme.font.caption, lineHeight: 1.35, color: ownProfile || moved ? theme.color.warn : theme.color.textMuted }}>
+            {ownProfile ? t("power.fps.ownProfile") : moved
+              ? t("power.fps.moved", { fps: limiter.value === 0 ? t("power.fps.free") : `${limiter.value} FPS` }) : t("power.fps.steam")}
           </div>
         )}
         <PowerOrigin kind="fps" />
-        {state.fps.chosen && (
-          <QamAction
-            onPress={() => changePowerTabs(returnFpsToSteam)}
+        {state.fps.chosen && appid === null && (
+          <div ref={giveBack}><QamAction
+            onPress={() => { refocusWhenRemoved(giveBack.current); return changePowerTabs(returnFpsToSteam); }}
             style={{ marginTop: theme.space.sm, padding: `6px ${theme.space.md}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, textAlign: "center", fontSize: theme.font.caption, color: theme.color.textPrimary }}
           >
             {t("power.fps.return")}
-          </QamAction>
+          </QamAction></div>
         )}
       </div>
     </PanelSectionRow>

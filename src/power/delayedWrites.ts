@@ -19,6 +19,10 @@ export function delayedWrites() {
       waiting.set(control, { timer, write });
     },
     cancel,
+    drop(control: string) {
+      clearTimeout(waiting.get(control)?.timer);
+      waiting.delete(control);
+    },
     /** What is being edited changed: whatever still waits goes out now, to where it was meant. */
     send() {
       const writes = [...waiting.values()];
@@ -38,6 +42,7 @@ export function useDelayedWrites(appid: string | null | undefined, target: strin
     else if (last.current.target !== target) writes.send();
     last.current = { appid, target };
   }, [writes, appid, target]);
-  useEffect(() => writes.cancel, [writes]);
+  // Closing the menu right after a change does not undo it.
+  useEffect(() => writes.send, [writes]);
   return writes;
 }

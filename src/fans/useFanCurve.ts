@@ -66,10 +66,12 @@ export function useFanCurve(): FanCurveControl {
   const { tab, scope: chosen } = usePowerTarget();
   // An answer that arrives after switching tabs belongs to the one before.
   const view = useRef("");
-  view.current = `${tab}:${chosen}`;
+  const appid = game?.appid;
+  const shown = `${appid}:${tab}:${chosen}`;
+  view.current = shown;
   const setStateSafe = useCallback((s: FanCurveState) => {
-    if (alive.current && view.current === `${tab}:${chosen}`) setState(s);
-  }, [alive, tab, chosen]);
+    if (alive.current && view.current === shown) setState(s);
+  }, [alive, shown]);
 
   const refresh = useCallback(() => {
     readInTab(tab, "fan", chosen ?? "game", getFanCurveState).then(setStateSafe).catch(() => {});
@@ -83,7 +85,6 @@ export function useFanCurve(): FanCurveControl {
     savedTimer.current = setTimeout(() => setSaved(false), 1500);
   }, []);
 
-  const appid = game?.appid;
   // Declared before the reads below, so an edit still waiting goes out first.
   const scope: FanScope = chosen ?? scopeFor(appid, state?.follows_global);
   const writes = useDelayedWrites(appid, `${tab}:${scope}`);

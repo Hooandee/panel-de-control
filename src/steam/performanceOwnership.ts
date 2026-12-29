@@ -2,7 +2,7 @@ import { getGamePowerOwner } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
 import { readPerformanceSettings, writePerformanceSetting } from "./performanceSettings";
-import { readSteamPerformanceProfile, resolveSteamPerformanceStore } from "./performanceRuntime";
+import { readSteamPerformanceProfile } from "./performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
 let transaction: Promise<unknown> = Promise.resolve();
@@ -124,14 +124,8 @@ export function startSteamPerformanceOwnership(): () => void {
       if (state.explicit_owner !== "pdc"
         || state.supported !== true) return;
       const profile = readSteamPerformanceProfile(game.liveAppid);
-      if (profile === "unknown") return;
-      if (profile === "global") {
-        const store = resolveSteamPerformanceStore();
-        if (typeof store?.SetGameSpecificProfileEnabled !== "function") return;
-        store.SetGameSpecificProfileEnabled(true);
-        recordSteamPerformanceDiagnostic("control", { status: "profile_reapply_requested" });
-        return;
-      }
+      // Only the user turns a game's Steam profile on or off.
+      if (profile !== "game") return;
       for (const control of readPerformanceSettings(deps)) {
         if (!sameContext()) return;
         if (control.kind === "action") continue;

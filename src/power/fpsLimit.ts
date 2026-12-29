@@ -4,6 +4,7 @@ import { recordSteamPerformanceDiagnostic } from "../steam/performanceDiagnostic
 import { readSteamPerformanceProfile, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 import { type FpsLimiter, matchesContext, readFpsLimiter } from "../steam/performanceSettings";
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
+import { readRunningGame } from "../tdp/runningGame";
 import { getPowerTarget, watchPowerTarget } from "./powerTarget";
 import { getSteamFpsBefore, keepSteamFpsBefore, type SteamFpsBefore } from "./tabsApi";
 
@@ -17,9 +18,13 @@ export function offeredLimit(fps: number, options: number[]): number {
   return [...options].reverse().find((option) => option <= fps) ?? options[0] ?? 0;
 }
 
-/** Panel only writes in the profile Steam shares between games; a game's own profile is never touched. */
-const writable = () => {
+/**
+ * Panel only writes in the profile Steam shares between games; a game's own profile is never touched. Null too while
+ * the limit is still the one of the game that just closed.
+ */
+const writable = (appid: string | null) => {
   const running = deps.runningGameId();
+  if ((readRunningGame()?.appid ?? null) !== appid) return null;
   return matchesContext(deps, { scope: "global", runningGameId: running }) ? `${running ?? ""}` : null;
 };
 
@@ -29,44 +34,66 @@ const writable = () => {
  */
 export function startFpsLimit(): () => void {
   let alive = true;
-  let before: SteamFpsBefore | null | undefined;
+  let kept: SteamFpsBefore | undefined;
   let done = "";
   let tries = 0;
-  const idle = () => before === null && getPowerTarget().state?.fps.chosen === false;
+  const idle = () => kept !== undefined && !Object.keys(kept).length && getPowerTarget().state?.fps.chosen === false;
   const reconcile = () => {
     if (idle()) done = "";
     else void runSteamPerformanceTransaction(apply).catch(() => { recordSteamPerformanceDiagnostic("control", { status: "fps_failed", control_id: "powerFps" }); });
   };
+  const keep = async (next: SteamFpsBefore) => {
+    if (!await keepSteamFpsBefore(Object.keys(next).length ? next : null)) return false;
+    kept = next;
+    return true;
+  };
   const apply = async () => {
     const { state } = getPowerTarget();
     if (!alive || !state) return;
-    if (before === undefined) before = await getSteamFpsBefore() ?? null;
-    if (!state.fps.chosen && !before) { done = ""; return; }
-    const context = writable();
+    kept ??= await getSteamFpsBefore() ?? {};
+    const giveBack = !state.fps.chosen;
+    if (giveBack && !Object.keys(kept).length) { done = ""; return; }
+    const context = writable(state.appid);
     const limiter = readFpsLimiter(deps);
     if (!alive || context === null || !limiter) return;
-    if (!before) {
-      const kept = limiter.held;
-      // Without the previous one safe on the disk there would be nothing to give back.
-      if (!await keepSteamFpsBefore(kept)) return;
-      before = kept;
+    const { held } = limiter;
+    let wanted: Record<string, number | boolean>;
+    const goal = giveBack || state.fps.limit === null ? null : offeredLimit(state.fps.limit, limiter.options);
+    if (goal === null) {
+      // Only what still is as Panel left it: anything else was chosen in Steam since.
+      wanted = Object.fromEntries(Object.entries(kept)
+        .filter(([name, { written }]) => name in held && held[name] === written).map(([name, { before }]) => [name, before]));
+    } else {
+      wanted = limiter.settingsFor(goal);
     }
-    const wanted = state.fps.chosen ? state.fps.limit : null;
-    const goal = wanted === null ? null : offeredLimit(wanted, limiter.options);
-    const key = JSON.stringify([context, goal, Object.keys(limiter.held)]);
-    const reached = goal === null
-      ? Object.entries(limiter.held).every(([name, value]) => !(name in before!) || before![name] === value)
-      : limiter.value === goal;
+    const pending = Object.entries(wanted).filter(([name, value]) => held[name] !== value);
+    const key = JSON.stringify([context, giveBack, goal, Object.keys(held)]);
     if (key !== done) { done = key; tries = 0; }
-    if (reached || tries >= MAX_TRIES) {
-      if (reached) tries = MAX_TRIES;
-      if (reached && !state.fps.chosen && await keepSteamFpsBefore(null)) before = null;
+    if (!pending.length) {
+      tries = MAX_TRIES;
+      // A setting this screen does not show waits for the screen it was changed on.
+      if (giveBack && Object.keys(kept).some((name) => name in held)) {
+        await keep(Object.fromEntries(Object.entries(kept).filter(([name]) => !(name in held))));
+      }
       return;
     }
-    if (writable() !== context) return;
+    if (tries >= MAX_TRIES) return;
+    const still = () => {
+      const now = getPowerTarget().state;
+      return alive && now?.fps.limit === state.fps.limit && now.fps.chosen === state.fps.chosen && writable(state.appid) === context;
+    };
+    if (goal !== null) {
+      const next = { ...kept };
+      for (const [name, value] of pending) {
+        const known = kept[name];
+        next[name] = { before: known && known.written === held[name] ? known.before : held[name], written: value };
+      }
+      // Without the previous one safe on the disk there would be nothing to give back.
+      if (!await keep(next)) return;
+    }
     tries += 1;
-    await asPanelWrite(() => goal === null ? limiter.restore(before!) : limiter.write(goal));
-    recordSteamPerformanceDiagnostic("control", { status: goal === null ? "fps_returned" : "fps_requested", control_id: "powerFps" });
+    await asPanelWrite(() => limiter.write(Object.fromEntries(pending), still));
+    recordSteamPerformanceDiagnostic("control", { status: giveBack ? "fps_returned" : "fps_requested", control_id: "powerFps" });
   };
   const unsubscribe = [watchPowerTarget(reconcile), subscribeSteamPerformanceState(reconcile)];
   const timer = setInterval(reconcile, POLL_MS);

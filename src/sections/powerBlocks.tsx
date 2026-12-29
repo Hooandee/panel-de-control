@@ -95,7 +95,9 @@ const AutoTdpBlock: FC = () => {
     autoTdpEnabled,
     monitorOnly,
   } = usePotencia();
-  if (monitorOnly || !autoTdpEnabled || !tdp) return null;
+  const present = !monitorOnly && autoTdpEnabled && !!tdp;
+  usePowerPresence("auto", present);
+  if (!present) return null;
   const view = resolveAutoView(tdp, power, scope, Boolean(game));
   return (
     <AutoTdpCard

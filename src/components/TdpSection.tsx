@@ -21,6 +21,7 @@ import { TdpSuggestionCard } from "./TdpSuggestionCard";
 import { TdpMonitorNotice } from "./TdpMonitorNotice";
 import { TdpOwnershipStatus } from "./TdpOwnershipStatus";
 import { ExperimentalLabel } from "./ExperimentalBadge";
+import { usePowerTarget } from "../power/powerTarget";
 import { ownershipMessage, ownershipView, powerIsNotPanels } from "../tdp/ownership";
 
 export interface TdpSectionProps {
@@ -57,6 +58,7 @@ const DISABLED_OPACITY = 0.45;
 
 export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, onGpuLevel, onSetLevels, onSetMode, onApplySuggestion, onFirmwareMode, onLowBatteryHold, monitorOnly, onReactivate, presets, refreshPresets, onApplyPreset, consoleManaged, steamControlled, onReleaseControl }) => {
   const { t } = useI18n();
+  const { inUse } = usePowerTarget();
   const [target, setTarget] = useState<PowerTarget>("cpu");
   const targetContext = `${scope}:${tdp?.appid ?? ""}`;
   useEffect(() => setTarget("cpu"), [targetContext]);
@@ -142,7 +144,8 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
   // power+fan, so the arc/slider show its applied watts; the slider drops to custom.
   const fwModes = tdp.firmware_modes ?? [];
   const hasFwModes = fwModes.length > 0;
-  const inFwMode = hasFwModes && tdp.firmware_mode !== "custom";
+  // The firmware mode is the whole machine's: a tab that is not in use only shows its own watts.
+  const inFwMode = hasFwModes && inUse && tdp.firmware_mode !== "custom";
   const shownWatts = inFwMode ? (tdp.applied_w ?? view.watts) : view.watts;
   const zone = isAutoOn || inFwMode ? null : extraZone(shownWatts, tdp.limits.min, activeMax);
   const extraMessage = zone === "low"
@@ -293,7 +296,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
               </div>
             </PanelSectionRow>
           )}
-          {!inFwMode && tdp.low_battery_hold?.available && (
+          {!inFwMode && inUse && tdp.low_battery_hold?.available && (
             <PanelSectionRow>
               <ToggleField
                 label={(
@@ -339,7 +342,13 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
               </div>
             </PanelSectionRow>
           )}
-          {hasFwModes ? (
+          {hasFwModes && !inUse ? (tdp.firmware_mode !== "custom" && (
+            <PanelSectionRow>
+              <div style={{ fontSize: "var(--pdc-power-caption, 11px)", color: theme.color.textMuted, marginTop: 8 }}>
+                {t("tdp.fwmode.elsewhere")}
+              </div>
+            </PanelSectionRow>
+          )) : hasFwModes ? (
             <>
               <PanelSectionRow>
                 <FirmwareModes

@@ -3,6 +3,7 @@
 A scenario is what the user edits as a tab: on battery, on the charger, or below a battery level of their choice.
 """
 import contextlib
+import time
 from contextvars import ContextVar
 
 BATTERY = "battery"
@@ -17,6 +18,7 @@ DEFAULT_THRESHOLD = 50
 
 _viewed = ContextVar("power_scenario_viewed", default=None)
 _everyone = ContextVar("profile_everyone_viewed", default=False)
+_edited = ContextVar("power_tab_edited", default=None)
 
 
 @contextlib.contextmanager
@@ -44,6 +46,24 @@ def viewing_everyone(active=True):
 
 def everyone_viewed():
     return _everyone.get()
+
+
+@contextlib.contextmanager
+def editing(scenario):
+    """The user is changing this tab and no other. Unlike the ones above it may last through an await."""
+    token = _edited.set(scenario)
+    try:
+        yield
+    finally:
+        _edited.reset(token)
+
+
+def edited_tab():
+    return _edited.get()
+
+
+class TabMovedError(Exception):
+    """The tab being edited stopped ruling before the edit got its turn on the hardware."""
 
 
 def clean_event(raw):
@@ -85,13 +105,21 @@ class RulingScenario:
 
     def __init__(self):
         self.current = BATTERY
+        self._previous = BATTERY
+        self._since = 0.0
         self._tracker = ScenarioTracker()
 
     def update(self, key, event, percent, on_charger, has_battery=True):
         """Returns whether another scenario rules now. A machine without a battery only has the first one."""
         before = self.current
         self.current = self._tracker.update(key, event, percent, on_charger) if has_battery else BATTERY
+        if self.current != before:
+            self._previous, self._since = before, time.monotonic()
         return self.current != before
+
+    def at(self, moment):
+        """The one that ruled then, for something done just before the last change."""
+        return self._previous if moment < self._since else self.current
 
     def viewed(self):
         return _viewed.get() or self.current

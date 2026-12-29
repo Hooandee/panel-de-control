@@ -4,12 +4,11 @@ import { Block, BLOCK_GAP } from "../customize/blocks";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { LowBatteryCard } from "./LowBatteryCard";
-import { PowerPresence } from "./presence";
+import { PowerPresence, type PowerPresent } from "./presence";
 import { PowerSideCard } from "./PowerSideCard";
 import { PowerScopeStrip, PowerTabsBar } from "./PowerTabsBar";
 import { type PowerTarget, usePowerTarget } from "./powerTarget";
 import { EVENT_MARGIN, eventOf, rgbOf, tabColor, tabName } from "./tabLook";
-import type { PowerKind } from "./tabsApi";
 
 /** Blocks whose values change with the charger and the battery. */
 const POWER_AWARE = new Set(["tdp", "tdpWatts", "autoTdp", "fpsLimit", "cpu", "gpu", "curve"]);
@@ -75,13 +74,13 @@ const Frame: FC<{ target: PowerTarget; first: boolean; framed: boolean; children
 const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
   const target = usePowerTarget();
   const { state, tab, tabs, game, scope, event } = target;
-  const [present, setPresent] = useState<Partial<Record<PowerKind, boolean>>>({});
+  const [present, setPresent] = useState<PowerPresent>({});
   const shown = !!state && Object.values(present).some(Boolean);
   // With low battery turned off there is nothing to set, so its blocks go; what they said about themselves still holds.
   const off = shown && tabs.length > 0 && tab === "low_battery" && !event?.enabled;
   const offNow = useRef(off);
   offNow.current = off;
-  const report = useCallback((kind: PowerKind, there: boolean) => {
+  const report = useCallback((kind: keyof PowerPresent, there: boolean) => {
     if (!there && offNow.current) return;
     setPresent((current) => (!!current[kind] === there ? current : { ...current, [kind]: there }));
   }, []);
@@ -96,7 +95,7 @@ const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
         {runs.map((run, index) => run.aware ? (
           // No box of its own, so the bar stays on top for as long as the list goes on.
           <div key={index} style={{ display: "contents" }}>
-            {index === firstAware && shown && (strip || framed) ? <PowerTabsBar target={target} showPower={!!present.tdp} /> : null}
+            {index === firstAware && shown && (strip || framed) ? <PowerTabsBar target={target} showPower={!!(present.tdp || present.auto)} /> : null}
             <Frame target={target} first={index === firstAware} framed={framed}>
               {off ? null : <Blocks ids={run.ids} />}
             </Frame>

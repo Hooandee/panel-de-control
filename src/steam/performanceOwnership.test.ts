@@ -42,10 +42,10 @@ describe("persistent Steam performance ownership", () => {
     expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ steamOs: mocks.capabilities }, { scope: "game", runningGameId: 42 }, "sharpness", 4);
     expect(mocks.diagnostic).toHaveBeenCalledWith("control", { status: "reconcile_request_sent", control_id: "sharpness" });
   });
-  it("requests game profile only and waits for readback before settings", async () => {
+  it("leaves a game's Steam profile off when the user turned it off", async () => {
     mocks.profile.mockReturnValue("global");
     stop = startSteamPerformanceOwnership(); await flush();
-    expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(true); expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.enable).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
     mocks.profile.mockReturnValue("game");
     await vi.advanceTimersByTimeAsync(2000);
     expect(mocks.write).toHaveBeenCalledTimes(2);
@@ -217,7 +217,7 @@ describe("Steam power reapplication during an authorized reset", () => {
     mocks.owner.mockResolvedValue({ ...owned, owner, reset_pending: false });
     await vi.advanceTimersByTimeAsync(2000);
     if (owner === "steam") expect(writes).toHaveLength(4);
-    else expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.enable).not.toHaveBeenCalled();
   });
 });
 

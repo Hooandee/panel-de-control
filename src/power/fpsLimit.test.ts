@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   target: { state: null as any }, notify: () => {}, before: null as any, kept: [] as unknown[], keepWorks: true, profile: true,
-  value: 0, writes: [] as unknown[], obeys: true,
+  value: 0, writes: [] as unknown[], obeys: true, screen: "fps_limit", game: "7", halfway: () => {},
 }));
 vi.mock("./powerTarget", () => ({
   getPowerTarget: () => mocks.target,
@@ -15,28 +15,36 @@ vi.mock("./tabsApi", () => ({
 vi.mock("../steam/performanceOwnership", () => ({
   asPanelWrite: (write: () => unknown) => write(), runSteamPerformanceTransaction: (run: () => Promise<unknown>) => run(),
 }));
+vi.mock("../tdp/runningGame", () => ({ readRunningGame: () => ({ appid: mocks.game }) }));
 vi.mock("../steam/performanceDiagnostics", () => ({ recordSteamPerformanceDiagnostic: () => {} }));
 vi.mock("../steam/performanceRuntime", () => ({ subscribeSteamPerformanceState: () => () => {}, readSteamPerformanceProfile: () => "global" }));
 vi.mock("../steam/performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ runningGameId: () => 7 }) }));
 vi.mock("../steam/performanceSettings", () => ({
   matchesContext: () => mocks.profile,
   readFpsLimiter: () => ({
-    value: mocks.value, options: [30, 40, 60], held: { fps_limit: mocks.value },
-    write: async (fps: number) => { mocks.writes.push(fps); if (mocks.obeys) mocks.value = fps; },
-    restore: async (held: { fps_limit: number }) => { mocks.writes.push(["restore", held.fps_limit]); mocks.value = held.fps_limit; },
+    value: mocks.value, options: [30, 40, 60], held: { [mocks.screen]: mocks.value },
+    settingsFor: (fps: number) => ({ [mocks.screen]: fps }),
+    write: async (settings: Record<string, number>, still: () => boolean) => {
+      mocks.halfway();
+      if (!still()) return false;
+      const fps = settings[mocks.screen];
+      mocks.writes.push(fps);
+      if (mocks.obeys) mocks.value = fps;
+      return true;
+    },
   }),
 }));
 
 import { offeredLimit, startFpsLimit } from "./fpsLimit";
 
-const choose = (limit: number | null, chosen = true) => { mocks.target.state = { fps: { chosen, limit } }; mocks.notify(); };
+const choose = (limit: number | null, chosen = true) => { mocks.target.state = { appid: "7", fps: { chosen, limit } }; mocks.notify(); };
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 describe("fps limit", () => {
   let stop = () => {};
   beforeEach(() => {
     vi.useFakeTimers();
-    Object.assign(mocks, { before: null, kept: [], keepWorks: true, profile: true, value: 60, writes: [], obeys: true, target: { state: null } });
+    Object.assign(mocks, { before: null, kept: [], keepWorks: true, profile: true, value: 60, writes: [], obeys: true, screen: "fps_limit", game: "7", halfway: () => {}, target: { state: null } });
     stop = startFpsLimit();
   });
   afterEach(() => { stop(); vi.useRealTimers(); });
@@ -54,11 +62,11 @@ describe("fps limit", () => {
 
   it("keeps Steam's own limit first, writes once and gives it back", async () => {
     choose(30); await settle();
-    expect(mocks.kept).toEqual([{ fps_limit: 60 }]);
+    expect(mocks.kept).toEqual([{ fps_limit: { before: 60, written: 30 } }]);
     expect(mocks.writes).toEqual([30]);
     choose(null, false); await settle();
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(mocks.writes).toEqual([30, ["restore", 60]]);
+    expect(mocks.writes).toEqual([30, 60]);
     expect(mocks.kept[mocks.kept.length - 1]).toBeNull();
   });
 
@@ -76,6 +84,43 @@ describe("fps limit", () => {
     expect(mocks.writes).toEqual([30]);
     choose(40); await settle();
     expect(mocks.writes).toEqual([30, 40]);
+  });
+
+  it("gives back only what Steam still has as Panel left it", async () => {
+    choose(30); await settle();
+    mocks.value = 40;
+    choose(null, false); await settle();
+    expect(mocks.writes).toEqual([30]);
+    expect(mocks.kept[mocks.kept.length - 1]).toBeNull();
+  });
+
+  it("gives each screen its own limit back when that screen is there", async () => {
+    choose(30); await settle();
+    Object.assign(mocks, { screen: "fps_limit_external", value: 40 });
+    choose(30); await settle();
+    choose(null, false); await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mocks.value).toBe(40);
+    expect(mocks.kept[mocks.kept.length - 1]).toEqual({ fps_limit: { before: 60, written: 30 } });
+    const saves = mocks.kept.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mocks.kept).toHaveLength(saves);
+    Object.assign(mocks, { screen: "fps_limit", value: 30 });
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(mocks.value).toBe(60);
+    expect(mocks.kept[mocks.kept.length - 1]).toBeNull();
+  });
+
+  it("never gives a game the limit of the one before", async () => {
+    mocks.game = "8";
+    choose(30); await settle();
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it("stops when the game's own Steam profile comes on halfway", async () => {
+    mocks.halfway = () => { mocks.profile = false; };
+    choose(30); await settle();
+    expect(mocks.writes).toEqual([]);
   });
 
   it("gives up after a few tries and never writes in a game's own profile", async () => {

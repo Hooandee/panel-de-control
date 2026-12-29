@@ -161,3 +161,110 @@ def test_what_was_chosen_survives_a_restart(tabs):
         assert fresh.effective(None)["pl1"] == 12
     with viewing("low_battery"):
         assert fresh.effective(None)["pl1"] == 8
+
+
+def test_the_first_power_ever_picked_stays_in_its_tab(tabs):
+    tabs.plug(False)
+    before = tabs.rails()
+    tabs.edit("charger", "set_tdp_watts", 23, "global")
+    assert tabs.rails() == before
+    tabs.plug(True)
+    assert tabs.rails()[0] == 23
+
+
+def test_the_first_power_of_a_game_stays_in_its_tab(tabs):
+    tabs.plug(False)
+    tabs.play(None)
+    tabs.plugin._current_appid = "1"
+    before = tabs.rails()
+    tabs.edit("charger", "set_tdp_watts", 23, "game", "1", "1")
+    tabs.edit("charger", "set_smt", False, "game", "1", "1")
+    assert tabs.rails() == before
+    with viewing("battery"):
+        assert not tabs.plugin._tdp_profiles.has_game("1")
+
+
+def test_an_edit_overtaken_by_the_charger_stays_in_its_tab(tabs):
+    plugin = tabs.plugin
+    tabs.plug(False)
+
+    async def overtaken():
+        async with plugin._cpu_mutation_lock:
+            edit = asyncio.create_task(plugin.edit_power_tab("battery", "set_smt", [False, "global"]))
+            await asyncio.sleep(0)
+            plugin._refresh_scenario(True)
+        await edit
+    run(overtaken())
+    smt = {}
+    for tab in ("battery", "charger"):
+        with viewing(tab):
+            smt[tab] = plugin._cpu_profiles.effective(None)["smt"]
+    assert smt == {"battery": False, "charger": True}
+
+
+def test_low_battery_stays_under_an_automatic_battery(tabs):
+    power = tabs.plugin._tdp_profiles
+    with viewing("battery"):
+        power.set_pl1("global", 15)
+        power.set_auto_config("global", 60, 9, min_tdp=7, max_tdp=10)
+        power.set_auto_tdp("global", True)
+    with viewing("low_battery"):
+        power.set_pl1("global", 20)
+        power.set_auto_tdp("global", False)
+        assert power.effective(None)["pl1"] == 10
+        power.set_auto_config("global", 40, 19, min_tdp=18, max_tdp=20)
+        power.set_auto_tdp("global", True)
+        config = power.auto_config(None)
+    assert (config["min_tdp"], config["initial_tdp"], config["max_tdp"]) == (10, 10, 10)
+
+
+def test_picking_watts_over_the_maximum_does_not_bring_auto_back(tabs):
+    tabs.edit("charger", "set_auto_tdp", True, "global")
+    run(tabs.plugin.set_charger_maximum(True, "global"))
+    tabs.edit("charger", "set_tdp_watts", 18, "global")
+    assert not tabs.plugin._tdp_profiles.auto_tdp(None)
+    assert tabs.rails()[0] == 18
+
+
+def test_a_usb_charger_the_firmware_denies_still_counts(tabs, monkeypatch):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.plug(False)
+    source = {"online": True}
+    monkeypatch.setattr("power_tabs.read_usb_pd_power", lambda root="/": source["online"])
+    tabs.battery.update(percent=100, status="Not charging")
+    run(tabs.plugin._follow_scenario())
+    assert (tabs.plugin._ruling_scenario.current, tabs.rails()[0]) == ("charger", 22)
+    # Too weak for what is asked: it stops counting, and does not come and go.
+    tabs.battery.update(status="Discharging")
+    for _ in range(3):
+        run(tabs.plugin._follow_scenario())
+    tabs.battery.update(status="Not charging")
+    run(tabs.plugin._follow_scenario())
+    assert (tabs.plugin._ruling_scenario.current, tabs.rails()[0]) == ("battery", 12)
+    source["online"] = False
+    run(tabs.plugin._follow_scenario())
+    source["online"] = True
+    run(tabs.plugin._follow_scenario())
+    assert tabs.plugin._ruling_scenario.current == "charger"
+
+
+def test_applying_power_never_waits_for_the_battery(tabs):
+    run(tabs.plugin.set_power_event(True, 50, "global"))
+    tabs.plug(False)
+    tabs.plugin._battery.read = lambda: pytest.fail("read where the hardware is written")
+    tabs.plugin._capture_tdp_command("lifecycle")
+
+
+def test_steams_slider_moved_right_before_unplugging_is_the_chargers(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.tick(1)
+    tabs.plug(False)
+    tabs.tick(1)
+    result = run(tabs.plugin.adopt_steam_tdp(18, None, False, 3.0))
+    assert result["ok"], result
+    with viewing("battery"):
+        assert tabs.plugin._tdp_profiles.effective(None)["pl1"] == 12
+    with viewing("charger"):
+        assert tabs.plugin._tdp_profiles.effective(None)["pl1"] == 18

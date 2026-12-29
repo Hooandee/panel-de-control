@@ -210,10 +210,14 @@ export interface FpsLimiter {
   /** Every limit Steam offers on this screen, lowest first, without the "no limit" one. */
   options: number[];
   /** What Steam holds now, by setting, to give it back later. */
-  held: Record<string, number | boolean>;
-  write: (fps: number) => Promise<void>;
-  restore: (held: Record<string, unknown>) => Promise<void>;
+  held: SteamFpsSettings;
+  /** The settings that make a limit. */
+  settingsFor: (fps: number) => SteamFpsSettings;
+  /** Writes one by one while `still` holds; false when it stopped halfway. */
+  write: (settings: SteamFpsSettings, still: () => boolean) => Promise<boolean>;
 }
+
+type SteamFpsSettings = Record<string, number | boolean>;
 
 /** Steam's own frame rate limiter for the profile in use, or null where Steam does not offer one. */
 export function readFpsLimiter(deps: PerformanceSettingsDeps): FpsLimiter | null {
@@ -227,10 +231,14 @@ export function readFpsLimiter(deps: PerformanceSettingsDeps): FpsLimiter | null
       const options = numbers(limits[external ? "fps_limit_options_external" : "fps_limit_options"]).filter((fps) => fps > 0);
       const value = settings[key];
       if (!numeric(value) || !options.length) return null;
-      const write = async (fps: number) => { await store.SetFPSLimit!(external, fps); };
       return {
-        value, options: options.sort((a, b) => a - b), held: { [key]: value }, write,
-        restore: async (held) => { if (numeric(held[key])) await write(held[key]); },
+        value, options: options.sort((a, b) => a - b), held: { [key]: value },
+        settingsFor: (fps) => ({ [key]: fps }),
+        write: async ({ [key]: fps }, still) => {
+          if (!numeric(fps) || !still()) return false;
+          await store.SetFPSLimit!(external, fps);
+          return true;
+        },
       };
     }
     const client = deps.settings, gs = deps.gamescope();
@@ -240,17 +248,19 @@ export function readFpsLimiter(deps: PerformanceSettingsDeps): FpsLimiter | null
     const free = client.get("gamescope_disable_framelimit"), target = client.get("gamescope_app_target_framerate");
     const options = appFrameRates(gs, settings);
     if (typeof free !== "boolean" || !numeric(target) || !options.length) return null;
-    const put = async (disabled: boolean, fps?: number) => {
-      if (fps !== undefined) await client.set("gamescope_app_target_framerate", fps);
-      await client.set("gamescope_disable_framelimit", disabled);
-    };
     return {
       value: free ? 0 : target, options,
       held: { gamescope_disable_framelimit: free, gamescope_app_target_framerate: target },
-      write: (fps) => fps === 0 ? put(true) : put(false, fps),
-      restore: async (held) => {
-        const { gamescope_disable_framelimit: disabled, gamescope_app_target_framerate: fps } = held;
-        if (typeof disabled === "boolean" && numeric(fps)) await put(disabled, fps);
+      settingsFor: (fps): SteamFpsSettings => fps === 0 ? { gamescope_disable_framelimit: true }
+        : { gamescope_app_target_framerate: fps, gamescope_disable_framelimit: false },
+      write: async (settings, still) => {
+        // The rate goes first, so the limiter never turns on with the previous one.
+        for (const name of ["gamescope_app_target_framerate", "gamescope_disable_framelimit"] as const) {
+          if (!(name in settings)) continue;
+          if (!still()) return false;
+          await client.set(name, settings[name]);
+        }
+        return true;
       },
     };
   } catch { return null; }

@@ -260,3 +260,13 @@ def test_a_first_power_for_a_game_counts_on_both_until_there_is_one_for_everyone
     put(store, BATTERY, 15)
     put(store, CHARGER, 25, "8")
     assert watts(store, "8") == (15, 25, 15)
+
+
+def test_leaving_steams_profile_keeps_the_one_the_user_made_for_the_charger(tmp_path):
+    store = power(tmp_path, OLD)
+    put(store, CHARGER, 22, "9")
+    store.enter_steams_game_profile("9")
+    put(store, BATTERY, 12, "9")
+    again = power(tmp_path)
+    assert again.leave_steams_game_profile("9") is True
+    assert watts(again, "9") == (18, 22, 18)

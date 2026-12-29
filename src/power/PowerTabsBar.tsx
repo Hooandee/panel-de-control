@@ -82,14 +82,15 @@ export const PowerScopeStrip: FC<{ gameName: string; scope: "global" | "game"; o
 };
 
 const tabStyle = (color: string, selected: boolean): CSSProperties => ({
-  flex: "1 1 0", minWidth: 0, boxSizing: "border-box", cursor: "pointer",
-  padding: `5px ${theme.space.sm}px`,
+  // As wide as its name, so the longest one still fits.
+  flex: "1 1 auto", minWidth: 0, boxSizing: "border-box", cursor: "pointer",
+  padding: "5px",
   borderStyle: "solid", borderWidth: `2px 2px ${selected ? 0 : 2}px`,
   borderColor: selected ? color : "transparent",
   // The line under the rest is the top of the frame, open under the selected one.
-  ...(selected ? { paddingBottom: 7 } : { borderBottomColor: "transparent" }),
+  ...(selected ? { marginBottom: -2, paddingBottom: 9 } : null),
   borderRadius: `${theme.shape.inset}px ${theme.shape.inset}px 0 0`,
-  background: selected ? "transparent" : theme.color.hairline,
+  background: selected ? "inherit" : theme.color.hairline,
 });
 
 export const PowerTabsBar: FC<{ target: PowerTarget; showPower: boolean }> = ({ target, showPower }) => {
@@ -110,7 +111,7 @@ export const PowerTabsBar: FC<{ target: PowerTarget; showPower: boolean }> = ({ 
     <div ref={bar} data-pdc-part="power-tabs" style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", flexDirection: "column", gap: 6, paddingTop: theme.space.xs }}>
       {game && scope && <PowerScopeStrip gameName={game.name} scope={scope} onScope={target.onScope} />}
       {tabs.length > 0 && (
-        <Focusable flow-children="row" role="tablist" style={{ display: "flex", gap: 5, position: "relative" }}>
+        <Focusable flow-children="row" role="tablist" style={{ display: "flex", gap: 5, background: "inherit", borderBottom: `2px solid ${tab ? tabColor(tab) : "transparent"}` }}>
           {tabs.map((id) => {
             const color = tabColor(id);
             const selected = id === tab;
@@ -124,7 +125,7 @@ export const PowerTabsBar: FC<{ target: PowerTarget; showPower: boolean }> = ({ 
                 onClick={() => pickPowerTab(id)}
                 style={tabStyle(color, selected)}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, fontSize: theme.font.body, fontWeight: 700, color: selected ? theme.color.textPrimary : theme.color.textMuted }}>
+                <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, minWidth: 0, fontSize: theme.font.body, fontWeight: 700, color: selected ? theme.color.textPrimary : theme.color.textMuted }}>
                   <span style={{ display: "inline-flex", flexShrink: 0, color }}>{tabIcon(id, 14)}</span>
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tabName(t, id, event.threshold)}</span>
                 </div>

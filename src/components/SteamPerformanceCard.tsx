@@ -4,7 +4,7 @@ import { LuMonitorCog } from "react-icons/lu";
 import { getGamePowerOwner, setGamePowerOwner, updateGameSteamSetting, type GamePowerOwnerState } from "../api";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
-import { readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
+import { readFpsLimiter, readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
 import { readSteamPerformanceProfile, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "../steam/performanceDiagnostics";
@@ -199,7 +199,7 @@ export const SteamPerformanceCard: FC<{
     finally { mutation.current = false; if (mounted.current) setBusy(false); }
   });
   // That card only acts on the profile Steam shares between games.
-  const fpsElsewhere = profile === "global" && fpsLimitShown;
+  const fpsElsewhere = fpsLimitShown && profile === "global" && readFpsLimiter(deps) !== null;
   const status = failed ? "steam.performance.writeFailed" : own ? "steam.performance.owner.pdc"
     : ownershipLost || profile === "unknown" ? "steam.performance.profile.unknown"
       : profile === "game" ? matching ? "steam.performance.profile.game" : "steam.performance.profile.openGame"

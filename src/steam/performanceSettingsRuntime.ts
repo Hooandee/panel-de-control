@@ -1,6 +1,7 @@
 import { findModuleExport } from "@decky/ui";
 import { currentSteamRuntime, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { readRunningGame } from "../tdp/runningGame";
+import { gamescopeState } from "./gamescopeState";
 import type { PerformanceSettingsDeps } from "./performanceSettings";
 
 interface QueryClientView {
@@ -189,7 +190,7 @@ export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
         supportedRefreshRates: display.supported_refresh_rates,
       };
     },
-    gamescope: () => readQuery(["GamescopeService", "State"]),
+    gamescope: () => readQuery(["GamescopeService", "State"]) ?? gamescopeState(),
     steamOs: () => {
       const state = readQuery<Record<string, unknown>>(["SteamOSService", "State", "Manager"]);
       if (cachedClient) return state;

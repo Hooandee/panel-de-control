@@ -5,7 +5,7 @@ import threading
 import time
 
 from json_store import SpareCopy, atomic_json_save, record_check
-from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, SCENARIOS, viewing
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, SCENARIOS, edited_tab, viewing
 from scoped_store import ScenarioProfileStore
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
@@ -149,7 +149,15 @@ class ProfileStore(ScenarioProfileStore):
         self._unsaved = bool(spare)
         self._chosen_at = stored.get("chosen_at")
         games = stored.get("steam_games")
-        self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
+        made_on = stored.get("steam_games_on")
+        made_on = made_on if isinstance(made_on, dict) else {}
+        # Which power sources got the game's profile from Steam; the others are the user's own.
+        self._steam_games = {
+            str(appid): [source for source in (BATTERY, CHARGER) if source in (made_on.get(str(appid)) or (BATTERY, CHARGER))]
+            for appid in (games if isinstance(games, list) else [])
+        }
+        apart = stored.get("apart")
+        self._apart = {str(appid) for appid in apart} if isinstance(apart, list) else set()
 
     def _read(self):
         return self._stored
@@ -286,7 +294,8 @@ class ProfileStore(ScenarioProfileStore):
                 if watts:
                     # The mirrored boost was the firmware's: chosen watts are what it draws.
                     self._layer()["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
-                self._start_equal_from = self.view()
+                # Picked inside a tab, it is that tab's alone.
+                self._start_equal_from = None if edited_tab() else self.view()
             self._seed_pending = False
 
     def _spread_first_choice(self):
@@ -301,7 +310,9 @@ class ProfileStore(ScenarioProfileStore):
         battery, charger = self._layer(BATTERY)["games"], self._layer(CHARGER)["games"]
         for own, other in ((battery, charger), (charger, battery)):
             for appid, profile in own.items():
-                if not profile.get("follow_global"):
+                if appid not in other and edited_tab():
+                    self._apart.add(appid)
+                if appid not in self._apart and not profile.get("follow_global"):
                     other.setdefault(appid, {key: value for key, value in profile.items() if key != "turbo"})
 
     @contextlib.contextmanager
@@ -335,6 +346,9 @@ class ProfileStore(ScenarioProfileStore):
                 flags["chosen_at"] = self._chosen_at
             if self._steam_games:
                 flags["steam_games"] = sorted(self._steam_games)
+                flags["steam_games_on"] = self._steam_games
+            if self._apart and self._seed_pending:
+                flags["apart"] = sorted(self._apart)
             contents = {**self._data, **flags}
             try:
                 atomic_json_save(self._path, contents)
@@ -348,7 +362,9 @@ class ProfileStore(ScenarioProfileStore):
 
     def set_follow_global(self, appid, follow):
         with self._lock:
-            self._steam_games.discard(str(appid))
+            left = [source for source in self._steam_games.pop(str(appid), []) if source != self.view()]
+            if left:
+                self._steam_games[str(appid)] = left
             super().set_follow_global(appid, follow)
 
     def enter_steams_game_profile(self, appid):
@@ -356,11 +372,13 @@ class ProfileStore(ScenarioProfileStore):
         with self._lock:
             if self._steam_following(appid):
                 # Steam keeps a single profile per game, whatever powers the machine.
+                made = set(self._steam_games.get(str(appid), []))
                 for scenario in (BATTERY, CHARGER):
                     with viewing(scenario):
                         if self.is_following_global(appid):
                             self._target("game", appid)
-                self._steam_games.add(str(appid))
+                            made.add(scenario)
+                self._steam_games[str(appid)] = [source for source in (BATTERY, CHARGER) if source in made]
                 self._save()
 
     def _steam_following(self, appid):
@@ -370,9 +388,10 @@ class ProfileStore(ScenarioProfileStore):
 
     def steams_game_profile(self, appid):
         """What the profile this game got from Steam holds, or None when it is Panel's."""
-        if str(appid) not in self._steam_games:
+        source = BATTERY if self.view() == LOW_BATTERY else self.view()
+        if source not in self._steam_games.get(str(appid), []):
             return None
-        with viewing(BATTERY if self.view() == LOW_BATTERY else self.view()):
+        with viewing(source):
             return self.game_profile(appid)
 
     def leave_steams_game_profile(self, appid, keep=False):
@@ -380,19 +399,20 @@ class ProfileStore(ScenarioProfileStore):
         if str(appid) not in self._steam_games:
             return False
         with self._lock:
-            for scenario in (BATTERY, CHARGER):
+            for scenario in self._steam_games.pop(str(appid)):
                 with viewing(scenario):
                     self.set_follow_global(appid, not keep)
         return not keep
 
     def forget_game(self, appid):
         with self._lock:
-            self._steam_games.discard(str(appid))
+            self._steam_games.pop(str(appid), None)
+            self._apart.discard(str(appid))
             super().forget_game(appid)
 
     def reset(self):
         with self._lock:
-            self._steam_games = set()
+            self._steam_games, self._apart = {}, set()
             super().reset()
 
     def mirror_machine_power(self, pl1, pl2, pl3):
@@ -572,25 +592,29 @@ class ProfileStore(ScenarioProfileStore):
         self._save()
 
     def _battery_ceiling(self, appid):
-        """Low battery never gives more than the battery scenario does; None when that one has no fixed power."""
+        """Low battery never gives more than the battery scenario does; None when that one has no limit of its own."""
         if self.view() != LOW_BATTERY or self._own_low(appid) is None:
             return None
         with viewing(BATTERY):
-            return None if self.auto_tdp(appid) else self.effective(appid)
+            config = self.auto_config(appid)
+            if not config["enabled"]:
+                return self.effective(appid)
+            maximum = config["max_tdp"]
+            return dict.fromkeys(("pl1", "pl2", "pl3", "watts"), maximum) if maximum is not None else None
 
     def auto_config(self, appid):
         prof, ceiling = self._effective_prof(appid), self._battery_ceiling(appid)
-        maximum = prof.get("auto_max_tdp")
+        initial = _auto_initial_tdp(prof.get("auto_initial_tdp"), prof["pl1"])
+        minimum, maximum = prof.get("auto_min_tdp"), prof.get("auto_max_tdp")
         if ceiling is not None:
             maximum = min(maximum or ceiling["pl1"], ceiling["pl1"])
+            minimum = minimum and min(minimum, maximum)
+            initial = min(initial, maximum)
         return {
             "enabled": self._auto_on(prof),
             "target_fps": _auto_target_fps(prof.get("auto_target_fps")),
-            "initial_tdp": _auto_initial_tdp(
-                prof.get("auto_initial_tdp"),
-                prof["pl1"],
-            ),
-            "min_tdp": prof.get("auto_min_tdp"),
+            "initial_tdp": initial,
+            "min_tdp": minimum,
             "max_tdp": maximum,
         }
 
@@ -691,6 +715,13 @@ class ProfileStore(ScenarioProfileStore):
     def effective_at(self, appid, pl1):
         return self._effective_from_profile(self._effective_prof(appid), pl1)
 
+    @staticmethod
+    def _take_watts(prof, pl1):
+        prof["pl1"] = int(pl1)
+        if prof.pop("turbo", None):
+            prof["auto_tdp"] = False  # it only waited behind the maximum, and the user picked watts instead
+        return prof
+
     def set_pl1(self, scope, pl1, appid=None):
         """Set sustained watts, keeping the boost mode + margins intact.
 
@@ -701,9 +732,7 @@ class ProfileStore(ScenarioProfileStore):
         if scope == "game" and appid is not None and self.is_following_global(appid):
             self._layer()["games"][str(appid)] = self._fresh_game(pl1)
         else:
-            prof = self._target(scope, appid)
-            prof["pl1"] = int(pl1)
-            prof.pop("turbo", None)
+            self._take_watts(self._target(scope, appid), pl1)
         self._save()
 
     def set_boost_mode(self, scope, mode, appid=None):
@@ -752,9 +781,7 @@ class ProfileStore(ScenarioProfileStore):
         if scope == "game" and appid is not None and self.is_following_global(appid):
             prof = self._layer()["games"][str(appid)] = self._fresh_game(int(pl1))
         else:
-            prof = self._target(scope, appid)
-            prof["pl1"] = int(pl1)
-            prof.pop("turbo", None)
+            prof = self._take_watts(self._target(scope, appid), pl1)
         if isinstance(boost, dict) and boost.get("mode") in _MODES:
             prof["mode"] = boost["mode"]
             if boost["mode"] == "custom":

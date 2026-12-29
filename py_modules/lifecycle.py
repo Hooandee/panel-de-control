@@ -33,6 +33,25 @@ def read_on_ac(root="/"):
     return port_online and not has_mains
 
 
+def read_usb_pd_power(root="/"):
+    """True while a USB-C port takes power under a Power Delivery contract. Some firmware (ROG Ally X with its battery
+    full) reports its mains supply offline all the while."""
+    for path in glob.glob(os.path.join(root, "sys/class/power_supply", "*")):
+        try:
+            with open(os.path.join(path, "type"), encoding="utf-8") as handle:
+                if handle.read().strip() != "USB":
+                    continue
+            with open(os.path.join(path, "online"), encoding="utf-8") as handle:
+                if handle.read().strip() != "1":
+                    continue
+            with open(os.path.join(path, "usb_type"), encoding="utf-8") as handle:
+                if "[PD" in handle.read():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def read_mains_state(root="/", *, usb_fallback=False) -> bool | None:
     """Return confirmed mains status, optionally falling back to USB on battery-only handhelds."""
     states = []

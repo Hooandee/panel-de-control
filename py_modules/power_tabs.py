@@ -10,12 +10,22 @@ import os
 import decky
 
 from fps_profiles import FpsProfileStore, PowerEventStore
-from lifecycle import read_on_ac
-from power_scenarios import CHARGER, SCENARIOS, clean_event, viewing, viewing_everyone
+from lifecycle import read_on_ac, read_usb_pd_power
+from power_scenarios import (
+    CHARGER,
+    SCENARIOS,
+    TabMovedError,
+    clean_event,
+    editing,
+    viewing,
+    viewing_everyone,
+)
 from tdp_profiles import AUTO_RANGE_UNSET
 
 POWER_TABS_EVENT = "pdc_power_tabs"
 SCENARIO_CHECK_S = 10.0
+# Readings in a row losing charge before a USB-C source stops counting as a charger.
+WEAK_SOURCE_READS = 3
 KINDS = ("tdp", "cpu", "gpu", "fan", "fps")
 
 # Where each call carries its scope; the appid comes right after.
@@ -38,43 +48,59 @@ class PowerTabsRpc:
         self._power_events = PowerEventStore(os.path.join(folder, "power_event.json"))
         self._scenario_applied = self._ruling_scenario.current
         self._scenario_task = None
+        self._scenario_ac = None
         self._has_battery = False
+        self._battery_percent = None
+        self._usb_charger = False
+        self._usb_draining = 0
 
     # ---- which tab rules ----------------------------------------------------
 
-    def _power_battery(self) -> dict:
+    def _read_power_source(self) -> None:
+        """Reads what the hot path must not wait for: the battery, and a charger the firmware does not own up to."""
         battery = self._battery.read() or {}
         self._has_battery = self._has_battery or battery.get("present") is True
-        return battery
+        self._battery_percent = battery.get("percent")
+        if read_on_ac() or not read_usb_pd_power():
+            self._usb_charger, self._usb_draining = False, 0
+        elif battery.get("status") != "Discharging":
+            # Once too weak, it stays out until unplugged, or the watts would go up and down with it.
+            self._usb_charger = self._usb_draining < WEAK_SOURCE_READS
+            self._usb_draining = 0 if self._usb_charger else self._usb_draining
+        else:
+            self._usb_draining += 1
+            self._usb_charger = self._usb_charger and self._usb_draining < WEAK_SOURCE_READS
 
     def _refresh_scenario(self, on_ac=None) -> None:
         if getattr(self, "_power_events", None) is None:
             return
         appid, ac = self._current_appid, read_on_ac() if on_ac is None else bool(on_ac)
-        event = self._power_events.event(appid)
-        # The hot path: the battery is read only when its level decides something.
-        percent = self._power_battery().get("percent") if event["enabled"] and self._has_battery and not ac else None
+        charger = ac or (self._usb_charger and read_usb_pd_power())
         self._ruling_scenario.update(
             "everyone" if self._power_events.is_following_global(appid) else str(appid),
-            event, percent, ac, has_battery=self._has_battery,
+            self._power_events.event(appid), self._battery_percent, charger, has_battery=self._has_battery,
         )
 
-    def _scenario_was_applied(self) -> None:
+    def _scenario_was_applied(self, on_ac=None) -> None:
         """Called where everything is written again anyway."""
         if getattr(self, "_power_events", None) is None:
             return
+        self._scenario_ac = read_on_ac() if on_ac is None else bool(on_ac)
         changed = self._scenario_applied != self._ruling_scenario.current
         self._scenario_applied = self._ruling_scenario.current
         if changed:
             self._announce_power_tabs()
 
     async def _follow_scenario(self) -> None:
-        if not self._has_battery:
-            await asyncio.to_thread(self._power_battery)
-        await asyncio.to_thread(self._refresh_scenario)
+        def read():
+            self._read_power_source()
+            on_ac = read_on_ac()
+            self._refresh_scenario(on_ac)
+            return on_ac
+        on_ac = await asyncio.to_thread(read)
         ruling, applied = self._ruling_scenario.current, self._scenario_applied
-        if ruling == applied or CHARGER in (ruling, applied):
-            return  # plugging and unplugging is the lifecycle's, which waits for a failing charger to settle
+        if ruling == applied or self._scenario_ac not in (None, on_ac):
+            return  # the firmware noticed the charger: that is the lifecycle's, which waits for a failing one to settle
         with viewing(applied):
             before = self._power_in_use()
         self._scenario_applied = ruling
@@ -92,7 +118,7 @@ class PowerTabsRpc:
 
     def _know_battery(self) -> None:
         """Before the first write of the session, so it already is the one of the ruling tab."""
-        self._power_battery()
+        self._read_power_source()
 
     def _start_scenario_loop(self) -> None:
         if self._scenario_task is None and not self._tdp_shutdown:
@@ -147,7 +173,11 @@ class PowerTabsRpc:
         """The highest power the maker allows on the charger; None where Panel does not set watts."""
         if not getattr(self._tdp_backend, "supported", False):
             return None
-        return int(self._active_max(self._safe_limits(), True))
+        return int(self._active_max(self._safe_limits(), self._charger_power(CHARGER)))
+
+    def _charger_power(self, tab) -> bool:
+        """Whether that tab has the charger's range, which the firmware does not give while it denies the charger."""
+        return tab == CHARGER and (self._ruling_scenario.current != CHARGER or read_on_ac())
 
     # ---- edits --------------------------------------------------------------
 
@@ -224,11 +254,16 @@ class PowerTabsRpc:
         if not self._power_edit_allowed(kind, scope):
             return {"ok": False}
         ruling = tab == self._ruling_scenario.current and (appid is None or str(appid) == self._current_appid)
-        if ruling and (kind != "cpu" or self._cpu_profiles.rules(scope, self._current_appid)):
-            result = await getattr(self, method)(*args)
-        else:
-            await self._change_power(tab, lambda: self._keep_edit(tab, method, args))
-            result = await self.get_power_tab_state(tab, kind, "global" if appid is None else scope)
+        with editing(tab):
+            result = None
+            if ruling and (kind != "cpu" or self._cpu_profiles.rules(scope, self._current_appid)):
+                try:
+                    result = await getattr(self, method)(*args)
+                except TabMovedError:
+                    ruling = False
+            if result is None:
+                await self._change_power(tab, lambda: self._keep_edit(tab, method, args))
+                result = await self.get_power_tab_state(tab, kind, "global" if appid is None else scope)
         self._announce_power_tabs()
         return result
 
@@ -280,8 +315,9 @@ class PowerTabsRpc:
         scope = "global" if appid is None else scope
         if self._power_edit_allowed("tdp", scope) and self._charger_maximum() is not None:
             self._picks_power_now(CHARGER, scope, appid)
-            await self._change_power(
-                CHARGER, lambda: self._tdp_profiles.set_turbo(scope, bool(enabled), appid=appid))
+            with editing(CHARGER):
+                await self._change_power(
+                    CHARGER, lambda: self._tdp_profiles.set_turbo(scope, bool(enabled), appid=appid))
             self._announce_power_tabs()
         return await self.get_power_tabs()
 
@@ -337,7 +373,7 @@ class PowerTabsRpc:
         return {
             "tdp": with_origin(
                 power,
-                watts=self._clamp_tdp_request(watts, self._active_max(self._limits(), tab == CHARGER)),
+                watts=self._clamp_tdp_request(watts, self._active_max(self._limits(), self._charger_power(tab))),
                 auto=config["enabled"] and self._auto_tdp_supported(), target_fps=config["target_fps"],
                 maximum=power.turbo(appid),
             ),
@@ -348,7 +384,7 @@ class PowerTabsRpc:
         }
 
     def _power_tabs_state(self) -> dict:
-        battery = self._power_battery()
+        self._read_power_source()
         self._refresh_scenario()
         appid, ruling = self._current_appid, self._ruling_scenario.current
         tabs = {}
@@ -362,7 +398,7 @@ class PowerTabsRpc:
         game_event = events.game_profile(appid) if appid is not None and not events.is_following_global(appid) else None
         return {
             "has_battery": self._has_battery,
-            "percent": battery.get("percent"),
+            "percent": self._battery_percent,
             "appid": appid,
             "name": self._current_game_name,
             "ruling": ruling,
@@ -395,7 +431,7 @@ class PowerTabsRpc:
         def read():
             with viewing(tab), viewing_everyone(everyone):
                 if kind == "tdp":
-                    return self._tdp_state(observation, None if rules_now else tab == CHARGER)
+                    return self._tdp_state(observation, None if rules_now else self._charger_power(tab))
                 if kind == "fan":
                     return self._fan_curve_state()
                 if kind == "gpu":

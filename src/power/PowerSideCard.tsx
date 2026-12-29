@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { useQamSideHost } from "../platform/useQamSideHost";
 import { theme } from "../theme";
 import type { PowerTarget } from "./powerTarget";
+import type { PowerPresent } from "./presence";
 import { eventOf, fpsText, powerText, rgbOf, tabColor, tabName } from "./tabLook";
 import type { PowerKind, PowerTabId, PowerTabValues } from "./tabsApi";
 
@@ -13,7 +14,7 @@ const WIDTH_PX = 290;
 const dot = <span aria-hidden="true" style={{ display: "inline-block", width: 6, height: 6, marginLeft: 4, borderRadius: "50%", background: theme.color.textPrimary, verticalAlign: "middle" }} />;
 
 /** Everything each tab uses for what is being played, beside the menu. Only to look at. */
-export const PowerSideCard: FC<{ target: PowerTarget; present: Partial<Record<PowerKind, boolean>> }> = ({ target, present }) => {
+export const PowerSideCard: FC<{ target: PowerTarget; present: PowerPresent }> = ({ target, present }) => {
   const { t } = useI18n();
   const { host, right } = useQamSideHost("pdc-power-side-card", WIDTH_PX);
   const { state, game, tabs } = target;

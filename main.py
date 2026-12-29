@@ -108,7 +108,7 @@ from tdp.types import (
 from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
-from power_scenarios import RulingScenario
+from power_scenarios import RulingScenario, TabMovedError, edited_tab, viewing
 from power_tabs import PowerTabsRpc
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
 from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
@@ -11103,7 +11103,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         self._reapply_generation = int(getattr(self, "_reapply_generation", 0)) + 1
         self._last_reapply_trigger = "lifecycle_or_context"
         self._refresh_scenario(on_ac)
-        self._scenario_was_applied()
+        self._scenario_was_applied(on_ac)
         if self._current_appid is not None and self._auto_control_active():
             self._ensure_auto_session(
                 on_ac,
@@ -13872,6 +13872,8 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         }
 
     def _scope_context_is_current(self, scope, appid, context_appid) -> bool:
+        if edited_tab() not in (None, self._ruling_scenario.viewed()):
+            raise TabMovedError
         if context_appid is not _RPC_CONTEXT_UNSET:
             context = str(context_appid) if context_appid is not None else None
             if context != self._current_appid:
@@ -14094,6 +14096,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
+            tab = self._ruling_scenario.current
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14107,9 +14110,10 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency")
             if result.ok and result.generation == self._cpu_generation:
                 try:
-                    self._cpu_profiles.set_frequency(
-                        scope, frequency["min_khz"], frequency["max_khz"], appid=appid
-                    )
+                    with viewing(tab):
+                        self._cpu_profiles.set_frequency(
+                            scope, frequency["min_khz"], frequency["max_khz"], appid=appid
+                        )
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_cpu_store_failure(
                         previous_intent,
@@ -14129,6 +14133,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
+            tab = self._ruling_scenario.current
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14140,7 +14145,8 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency_auto")
             if result.ok and result.generation == self._cpu_generation:
                 try:
-                    self._cpu_profiles.set_frequency_auto(scope, appid=appid)
+                    with viewing(tab):
+                        self._cpu_profiles.set_frequency_auto(scope, appid=appid)
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_cpu_store_failure(
                         previous_intent,
@@ -15034,6 +15040,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         previous_hardware = self._capture_gpu_hardware_state()
         previous_marker = bool(self._settings.get("gpu_handoff_pending"))
         previous_owned = bool(getattr(self, "_gpu_owned", False))
+        tab = self._ruling_scenario.current
         requested = {"mode": "manual", "min_mhz": int(min_mhz), "max_mhz": int(max_mhz)}
         self._gpu_requested = requested
         generation = self._next_gpu_generation()
@@ -15048,9 +15055,10 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             )
             if result["ok"] and result["generation"] == self._gpu_generation:
                 try:
-                    self._gpu_profiles.set_clock(
-                        scope, True, int(min_mhz), int(max_mhz), appid=appid
-                    )
+                    with viewing(tab):
+                        self._gpu_profiles.set_clock(
+                            scope, True, int(min_mhz), int(max_mhz), appid=appid
+                        )
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_gpu_store_failure(
                         requested,
@@ -15103,6 +15111,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         previous_hardware = self._capture_gpu_hardware_state()
         previous_marker = bool(self._settings.get("gpu_handoff_pending"))
         previous_owned = bool(getattr(self, "_gpu_owned", False))
+        tab = self._ruling_scenario.current
         requested = {"mode": "auto", "min_mhz": None, "max_mhz": None}
         self._gpu_requested = requested
         generation = self._next_gpu_generation()
@@ -15119,7 +15128,8 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             )
             if result["ok"] and result["generation"] == self._gpu_generation:
                 try:
-                    self._gpu_profiles.set_clock(scope, False, 0, 0, appid=appid)
+                    with viewing(tab):
+                        self._gpu_profiles.set_clock(scope, False, 0, 0, appid=appid)
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_gpu_store_failure(
                         requested,
@@ -17132,7 +17142,10 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         later = (owner == "steam" and game_only is False) or (owner == "unresolved" and not game_only)
         # The global slider, moved in a game given to Steam: Panel's once the game closes.
         past_the_game = later and owner == ownership["explicit_owner"]
-        target = self._steam_edit_target(appid, game_only, past_the_game)
+        # Moved just before the charger or the battery changed the tab, it is still for the one it was moved in.
+        tab = self._ruling_scenario.at(moved_at)
+        with viewing(tab):
+            target = self._steam_edit_target(appid, game_only, past_the_game)
         if self._tdp_chosen_since(moved_at, target):
             return {"ok": False, "detail": "superseded"}
         # Edited in the global profile: the one the game got from Steam no longer counts.
@@ -17160,7 +17173,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             return await self._take_machine_power_from_steam(watts, holding)
         if later or self._game_power_write_allowed():
             self._clear_eco()
-        with store.saved_together():
+        with viewing(tab), store.saved_together():
             if game_only:
                 store.enter_steams_game_profile(appid)
             elif game_only is False:

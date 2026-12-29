@@ -26,6 +26,7 @@ import { theme, themed } from "../theme";
 import { DesktopFanCurves } from "../components/DesktopFanCurves";
 import { FanInfo } from "../api";
 import { desktopFanVisible } from "../fans/presentation";
+import { usePowerTarget } from "../power/powerTarget";
 import { usePowerPresence } from "../power/presence";
 
 const card = themed(() => ({ ...theme.card, padding: theme.space.md } as const));
@@ -152,6 +153,9 @@ const CurveBlock: FC = () => {
 
   const liveTemp = state && state.temps.length ? Math.max(...state.temps.map((x) => x.celsius)) : null;
   const curveState = curve.state;
+  // What acts on the whole machine at once has no place in a tab that is not in use.
+  const { inUse } = usePowerTarget();
+  const deviceWide = canControl && inUse;
 
   usePowerPresence("fan", !!curveState?.supported && !curveState.independent && canControl);
 
@@ -159,13 +163,13 @@ const CurveBlock: FC = () => {
 
   return (
     <>
-      {curveState?.board_fans?.supported && canControl && (
+      {curveState?.board_fans?.supported && deviceWide && (
         <BoardFanCard state={curveState.board_fans} onChange={curve.refresh} />
       )}
-      {curveState?.target_temp?.supported && canControl && (
+      {curveState?.target_temp?.supported && deviceWide && (
         <FanTargetCard state={curveState.target_temp} onChange={curve.refresh} />
       )}
-      {curveState?.experimental_available && canControl && (
+      {curveState?.experimental_available && deviceWide && (
         <ExperimentalFanCard enabled={curveState.experimental_enabled} onToggle={curve.onExperimental} />
       )}
       {curveState?.supported && canControl && (
@@ -188,7 +192,7 @@ const CurveBlock: FC = () => {
 
             <FanCurveEditor control={curve} liveTemp={liveTemp} suggestion={canLearn ? suggestion : null} />
 
-            {curveState.resettable && <FanResetButton onReset={curve.onReset} />}
+            {curveState.resettable && deviceWide && <FanResetButton onReset={curve.onReset} />}
           </div>
         </PanelSectionRow>
       )}

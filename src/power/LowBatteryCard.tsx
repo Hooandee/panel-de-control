@@ -1,9 +1,10 @@
-import { type FC, type ReactNode, useEffect, useState } from "react";
+import { type FC, type ReactNode, useEffect, useRef, useState } from "react";
 import { Focusable, ToggleField } from "@decky/ui";
 import { LuMinus, LuPlus } from "react-icons/lu";
 
 import { QamAction } from "../components/QamAction";
 import { useI18n } from "../i18n";
+import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
 import { useDelayedWrites } from "./delayedWrites";
 import { changePowerTabs, type PowerTarget } from "./powerTarget";
@@ -19,6 +20,7 @@ export const LowBatteryCard: FC<{ target: PowerTarget }> = ({ target }) => {
   const { t } = useI18n();
   const { state, scope, game, event } = target;
   const appid = scope === "game" ? game?.appid ?? null : null;
+  const ownLine = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<number | null>(null);
   const writes = useDelayedWrites(game?.appid, appid ?? "");
   useEffect(() => setPending(null), [event?.threshold, appid]);
@@ -47,7 +49,10 @@ export const LowBatteryCard: FC<{ target: PowerTarget }> = ({ target }) => {
         label={t("power.event.title", { n: threshold })}
         description={event.enabled ? t("power.event.ends", { n: threshold + EVENT_MARGIN }) : t("power.event.desc")}
         checked={event.enabled}
-        onChange={(enabled) => void save(enabled, threshold)}
+        onChange={(enabled) => {
+          writes.drop("threshold");
+          void save(enabled, threshold);
+        }}
         bottomSeparator="none"
       />
       {event.enabled && (
@@ -58,9 +63,9 @@ export const LowBatteryCard: FC<{ target: PowerTarget }> = ({ target }) => {
         </Focusable>
       )}
       {own && (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs, marginTop: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
+        <div ref={ownLine} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs, marginTop: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
           <span>{t("power.origin.game", { game: game?.name ?? "" })}</span>
-          <QamAction onPress={() => changePowerTabs(() => followPowerEvent(appid))} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary }}>
+          <QamAction onPress={() => { refocusWhenRemoved(ownLine.current); return changePowerTabs(() => followPowerEvent(appid)); }} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary }}>
             {t("power.origin.useAll")}
           </QamAction>
         </div>
