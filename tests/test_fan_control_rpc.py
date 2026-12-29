@@ -267,6 +267,12 @@ class TestFanCurveRpcNull:
         assert st["preset"] == "auto"
         assert {p["id"] for p in st["presets"]} == {"silent", "balanced", "performance"}
 
+    def test_state_reports_a_fan_table_locked_by_secure_boot(self, Plugin, monkeypatch):
+        main = importlib.import_module("main")
+        assert asyncio.run(Plugin().get_fan_curve_state())["kernel_locked"] is False
+        monkeypatch.setattr(main.legion_ec, "fan_table_locked", lambda: True)
+        assert asyncio.run(Plugin().get_fan_curve_state())["kernel_locked"] is True
+
     def test_set_preset_degrades_without_raising(self, Plugin):
         st = asyncio.run(Plugin().set_fan_preset("balanced", "global", None))
         assert st["supported"] is False
@@ -574,6 +580,28 @@ def test_disabling_experimental_keeps_control_when_release_fails(tmp_path, monke
     assert replacements == []
     assert p._fan_ctrl is backend
     assert st["experimental_enabled"] is True
+
+
+def test_deck_reset_requires_spin_when_the_curve_requests_it(tmp_path, monkeypatch):
+    from fans.software_loop import SteamDeckFanBackend
+    from unittest.mock import AsyncMock
+
+    chip = tmp_path / "sys/class/hwmon/hwmon0"
+    chip.mkdir(parents=True)
+    _w(chip, "name", "steamdeck_hwmon")
+    _w(chip, "fan1_target", "0")
+    _w(chip, "fan1_input", "0")
+    backend = SteamDeckFanBackend(root=str(tmp_path), temp_fn=lambda: 54.1, jupiter_ctl=lambda _: True)
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch, fan_ctrl_override=backend)()
+    asyncio.run(plugin.set_fan_preset("performance", "global", None))
+    monkeypatch.setattr(backend, "start", lambda: None)
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    state = asyncio.run(plugin.reset_fan_control())
+    assert not state["reset_ok"]
+    assert state["backend_diagnostics"]["target"] > 3000
+    assert state["backend_diagnostics"]["rpm"] == 0
+    _w(chip, "fan1_input", "3400")
+    assert asyncio.run(plugin.reset_fan_control())["reset_ok"]
 
 
 def test_reset_fan_control_reports_release_success(tmp_path, monkeypatch):

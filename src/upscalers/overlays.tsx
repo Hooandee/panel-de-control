@@ -12,11 +12,12 @@ import { readString, writeString } from "../system/pdcStorage";
 import { useRunningGame } from "../tdp/useRunningGame";
 import { theme } from "../theme";
 import { useGameInFront } from "./gameInFront";
+import { standaloneName } from "./eclipseLaunch";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
 import { makoName } from "./makoName";
-import { badgeLabel, fallbackLine } from "./model";
+import { MHGU_FSR4, badgeLabel, fallbackLine } from "./model";
 import type { ScalerFallback, UpscalersOverview } from "./types";
 
 export type InGameMode = "off" | "start" | "always";
@@ -25,13 +26,15 @@ export const IN_GAME_MODES: InGameMode[] = ["off", "start", "always"];
 const IN_GAME_KEY = "pdc:upscalers:inGame";
 const COVERS_KEY = "pdc:upscalers:covers";
 const START_MS = 6000;
+/** Launchers and shader builds come first; a game that has shown no upscaler by then is not going to. */
+const START_SEARCH_MS = 600000;
 const OVERVIEW_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
 const STYLE_ID = "pdc-up-cover-style";
 const HOST_ID = "pdc-up-ingame";
 const COVER_IMAGE = /\/(?:assets|customimages|apps)\/(\d+)(?:\/|p\.|\.)/;
 
-type ProviderFamily = "fsr" | "xess" | "dlss";
-const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS" };
+type ProviderFamily = "fsr" | "xess" | "dlss" | "dittosr";
+const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS", dittosr: "DittoSR" };
 
 const badgePill = {
   background: theme.inGameBadge.surface,
@@ -97,6 +100,9 @@ function applyOverview(overview: UpscalersOverview): void {
       ? label.full.slice(PROVIDER_NAMES.fsr.length).trimStart() : undefined;
     next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, fsrProfile, fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
   }
+  for (const appid of overview.mhgu_recomp ?? []) {
+    next[appid] ??= { label: MHGU_FSR4, short: MHGU_FSR4, state: "active", build: "mhgu-fsr4", engine: "mhgu", fg: false, fgRoute: null, modFg: null, fallback: null };
+  }
   installs = next;
   makoLabels = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) =>
     engines.mako ? [[appid, makoName(engines.mako.engine === 5 ? 5 : 4, engines.mako.version)]] : []));
@@ -104,9 +110,11 @@ function applyOverview(overview: UpscalersOverview): void {
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
     const mako = makoLabels[appid] ?? "Mako";
-    const label = engines.mako?.spatial ? mako
+    const lossless = engines.lossless ? `Lossless${engines.lossless.generation === 4 ? " 4" : ""}${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+    // Mako's spatial scaler and Lossless Scaling 4 can run together: the cover names both.
+    const label = engines.mako?.spatial ? [mako, lossless].filter(Boolean).join(" - ")
       : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
-      : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+      : lossless;
     if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, fg: false, fgRoute: null, modFg: null, fallback: null };
   }
   engineCovers = covers;
@@ -646,7 +654,11 @@ export const InGameBadge: FC = () => {
     refreshOverview(() => active).catch(() => {});
     return () => { active = false; };
   }, [running?.liveAppid]);
-  const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
+  const liveAppid = running ? String(running.liveAppid) : null;
+  const [startOver, setStartOver] = useState(false);
+  const sectionShown = inSection && !!surface?.visible;
+  const reading = sectionShown || (gameInFront && (mode === "always" || (mode === "start" && !startOver)));
+  const live_ = useOverlayLive(liveAppid, !!badge || !!(liveAppid && standaloneName(liveAppid)), reading);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
   const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";
@@ -656,7 +668,10 @@ export const InGameBadge: FC = () => {
   const observedFamily = live?.provider_family ?? null;
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
   const observedVersion = live?.provider_confidence === "log_provider" ? live.provider_version : null;
-  const observedProvider = badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log" && observedName
+  const sparking = live?.provider_source === "dbsz_log";
+  const observedScaler = sparking || live?.provider_source === "dlss_iv_log" || live?.provider_source === "dittosr_log" || live?.provider_source === "mhgu_log"
+    || (badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log");
+  const observedProvider = observedScaler && observedName
     ? [observedName, observedVersion, observedVersion && live.provider_model].filter(Boolean).join(" ")
     : null;
   const fallback = live ? live.fallback ?? null : badge?.fallback ?? null;
@@ -665,7 +680,8 @@ export const InGameBadge: FC = () => {
   const scalerLabel = fallback ? fallbackLine(fallback, t)
     : observedProvider ?? (badge?.engine === "optiscaler" && live ? "OptiScaler" : badge?.label);
   const fgLabel = lossless
-    ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
+    ? `Lossless Scaling${lossless.model === "lsfg-4.0" ? " 4" : ""} ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
+    : sparking && live.fg ? "FSR FG"
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
   // OptiScaler's own FG reading says nothing about the frame generation a mod runs.
   const fgState = badge?.fg && badge.fgRoute === "helixsr-fg" && !lossless
@@ -708,18 +724,19 @@ export const InGameBadge: FC = () => {
   useEffect(() => {
     startedFor.current = null;
     setStartWindow(false);
-    return () => { if (startTimer.current) clearTimeout(startTimer.current); };
+    setStartOver(false);
+    const search = setTimeout(() => setStartOver(true), START_SEARCH_MS);
+    return () => { clearTimeout(search); if (startTimer.current) clearTimeout(startTimer.current); };
   }, [running?.liveAppid]);
   useEffect(() => {
     if (!hasContent || !running || startedFor.current === running.liveAppid) return;
     startedFor.current = running.liveAppid;
     setStartWindow(true);
-    startTimer.current = setTimeout(() => setStartWindow(false), START_MS);
+    startTimer.current = setTimeout(() => { setStartWindow(false); setStartOver(true); }, START_MS);
   }, [running?.liveAppid, hasContent]);
 
-  const sectionShown = inSection && !!surface?.visible;
   const visible = hasContent && (sectionShown || (gameInFront && (mode === "always" || (mode === "start" && startWindow))));
-  const scalerShown = !!badge && (installedDll || !!live || !visible);
+  const scalerShown = !!observedProvider || (!!badge && (installedDll || !!live || !visible));
   if (!host) return null;
   const ghostShown = !!ghostShot && !!running;
   return (
@@ -745,7 +762,7 @@ export const InGameBadge: FC = () => {
         </>,
         host,
       )}
-      {(badge || fgLabel || makoResolutionWarning || makoMultiplier !== null || makoSpatial) && createPortal(
+      {(scalerShown || fgLabel || makoResolutionWarning || makoMultiplier !== null || makoSpatial) && createPortal(
         <div
           style={{
             // Top centre: Steam's performance overlay owns the top-left corner and the Quick Access Menu the right.
@@ -770,7 +787,7 @@ export const InGameBadge: FC = () => {
             {t("up.overlay.makoResolution")}
           </div>}
           {makoMultiplier !== null && <div style={badgePill}>
-            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
+            <span>{`${live_.makoFgName ?? makoLabel}${makoMultiplier === "adaptive" ? "" : ` ×${makoMultiplier}`}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
           </div>}
           {fgLabel && <div style={badgePill}>
             <span>{fgLabel}</span><span style={badgeDetail}>{fgState}</span>

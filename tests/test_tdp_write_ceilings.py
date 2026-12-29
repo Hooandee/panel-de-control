@@ -17,7 +17,7 @@ def test_cooler_without_charger_restriction_raises_both_ceilings():
 
 
 def test_warned_unlock_is_a_charger_ceiling():
-    assert charger_write_max(_profile("onexplayer_3")) == 45
+    assert charger_write_max(_profile("onexplayer_3")) == 40
 
 
 def test_profiles_without_opt_ins_have_no_extra_ceiling():

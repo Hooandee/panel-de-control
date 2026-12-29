@@ -1,12 +1,17 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getUpscalerUserFileCandidates: vi.fn(), addUpscalerUserFile: vi.fn() }));
+const api = vi.hoisted(() => ({ getUpscalerUserFileCandidates: vi.fn(), addUpscalerUserFile: vi.fn(),
+  getUpscalerModCandidates: vi.fn(), setEclipseMod: vi.fn() }));
 const ui = vi.hoisted(() => ({ Navigation: { NavigateToExternalWeb: vi.fn() } }));
 const journal = vi.hoisted(() => ({ recordUiEvent: vi.fn() }));
 vi.mock("../system/uiEvents", () => journal);
 vi.mock("../api", () => api);
 vi.mock("@decky/ui", () => ui);
-import { cancelUserFileWatch, downloadUserFile, onUserFileWatch, takePendingReinstall, watchingFor } from "./userFileWatch";
+import {
+  cancelUserFileWatch, canRetryEclipse, downloadEclipse, downloadUserFile, forgetWatchFailure, onUserFileWatch,
+  takePendingReinstall, watchFailure, watchingFor,
+} from "./userFileWatch";
 
 const file = { id: "puredark-upscaler-base", page_url: "https://www.nexusmods.com/site/mods/502",
   download_url: "https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293" };
@@ -33,6 +38,41 @@ it("opens the exact file page and adopts only the archive that arrives afterward
   expect(watchingFor("2050650", file.id)).toBe(false);
   expect(takePendingReinstall("2050650")).toBe(true);
   expect(takePendingReinstall("2050650")).toBe(false);
+});
+
+it("does not open the browser if the wait was cancelled during the first scan", async () => {
+  api.getUpscalerUserFileCandidates.mockResolvedValueOnce({ folder: "/d", candidates: [] });
+  const opening = downloadUserFile("2050650", file);
+  cancelUserFileWatch();
+  await opening;
+  expect(ui.Navigation.NavigateToExternalWeb).not.toHaveBeenCalled();
+  expect(watchingFor("2050650", file.id)).toBe(false);
+});
+
+it("refreshes without activating when the import completes after cancellation", async () => {
+  api.getUpscalerUserFileCandidates.mockResolvedValueOnce({ candidates: [] }).mockResolvedValue({ candidates: [fresh] });
+  api.addUpscalerUserFile.mockImplementationOnce(async () => {
+    cancelUserFileWatch();
+    return { appid: "2050650", install: {} };
+  });
+  const ready = vi.fn();
+  const events: string[] = [];
+  const unsubscribe = onUserFileWatch(event => events.push(event.type));
+  await downloadUserFile("2050650", file, ready);
+  await vi.advanceTimersByTimeAsync(3000);
+  unsubscribe();
+  expect(events).toEqual(["watching", "stopped", "refresh"]);
+  expect(ready).not.toHaveBeenCalled();
+  expect(takePendingReinstall("2050650")).toBe(false);
+});
+
+it("does not adopt an old archive when the initial scan fails", async () => {
+  api.getUpscalerUserFileCandidates.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ folder: "/d", candidates: [old] });
+  await downloadUserFile("2050650", file);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(api.addUpscalerUserFile).not.toHaveBeenCalled();
+  expect(watchingFor("2050650", file.id)).toBe(false);
 });
 
 it("gives up after a while and can be cancelled", async () => {
@@ -85,4 +125,21 @@ it("keeps watching while an install is running and adopts once it ends", async (
   await vi.advanceTimersByTimeAsync(3000);
   expect(events).toEqual(["adopted"]);
   expect(watchingFor("2050650", file.id)).toBe(false);
+});
+
+it("keeps the download that waited for the game retryable while another one is watched for", async () => {
+  const url = "https://example.org/Dawnwalker.rar";
+  const archive = { path: "/d/Dawnwalker.rar", filename: "Dawnwalker.rar", size: 9, modified: "1", identity: "i" };
+  api.getUpscalerModCandidates.mockResolvedValue({ folder: "/d", candidates: [] });
+  api.setEclipseMod.mockRejectedValueOnce(new Error("game_running"));
+  await downloadEclipse("3751260", url);
+  api.getUpscalerModCandidates.mockResolvedValue({ folder: "/d", candidates: [archive] });
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(watchFailure("3751260", "eclipse")).toBe("game_running");
+  await downloadEclipse("3751260", url);
+  expect(watchFailure("3751260", "eclipse")).toBeNull();
+  await vi.advanceTimersByTimeAsync(15 * 60 * 1000 + 6000);
+  expect(watchFailure("3751260", "eclipse")).toBe("watch_expired");
+  expect(canRetryEclipse("3751260")).toBe(true);
+  forgetWatchFailure("3751260", "eclipse");
 });

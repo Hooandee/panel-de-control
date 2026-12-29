@@ -12,6 +12,136 @@ public sealed partial class UpscalerServiceTests
 
     private string Desktop => Path.Combine(root, "profile", "Desktop");
 
+    [Theory]
+    [InlineData("-DX11")]
+    [InlineData("%command% \"-vulkan\"")]
+    [InlineData("-novid -d3d11")]
+    public void SparkingRejectsIncompatibleApis(string options)
+    {
+        Assert.Null(LaunchOptionsComposer.ToggleFlag(options, "-dx12", true));
+    }
+
+    [Fact]
+    public async Task SparkingRejectsUnverifiedModInsteadOfQueuingItForOptiScaler()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var result = await Send(Service(), UpscalersRequest.AddMod("1790600", ModZip(Downloads), null, true));
+        Assert.Equal("mod_layout", result.ErrorCode);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Empty(ModFolders());
+    }
+
+    private string SparkingGame()
+    {
+        var game = AddGame("1790600", "Sparking");
+        Write(game, "SparkingZERO/Binaries/Win64/SparkingZERO-Win64-Shipping.exe", "game");
+        var manifest = Path.Combine(library, "steamapps", "appmanifest_1790600.acf");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"1\"", "\"26908194\""));
+        return game;
+    }
+
+    private (string Game, string Target, string Before) InstalledSparking()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var target = Path.Combine(game, "SparkingZERO", "Binaries", "Win64");
+        const string ini = "Upscaler/Upscaler.ini";
+        Write(Downloads, "seed", "original");
+        using var recipe = System.Text.Json.JsonDocument.Parse(typeof(UpscalerService).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Upscalers.eclipse.json")!);
+        var names = recipe.RootElement.GetProperty("1790600").GetProperty("files").EnumerateArray().Select(file => file.GetString()!);
+        GameFiles.Apply(target, names.Prepend(ini).Select(name =>
+            new KeyValuePair<string, string>(name, Path.Combine(Downloads, "seed"))).ToList(), null, owned: new[] { ini });
+        return (game, target, before);
+    }
+
+    [Theory]
+    [InlineData("-novid -DX12", "-novid -DX12")]
+    [InlineData("%command% -dx12", "%command% -dx12")]
+    [InlineData("  -novid  \"two words\"", "  -novid  \"two words\" -dx12")]
+    [InlineData("%command%", "%command% -dx12")]
+    [InlineData("", "-dx12")]
+    public async Task SparkingUninstallKeepsOriginalOptions(string original, string expected)
+    {
+        InstalledSparking();
+        var steam = new FakeLaunchOptions(original);
+        var service = Service(launchOptions: steam);
+        var game = (await Send(service, UpscalersRequest.Game("1790600"))).Game!;
+        Assert.Null(game.LaunchPending);
+        Assert.Equal(expected, steam.Value);
+        var result = await Send(Service(launchOptions: steam), UpscalersRequest.Uninstall("1790600", true));
+        Assert.Null(result.ErrorCode);
+        Assert.Equal(original, steam.Value);
+    }
+
+    [Fact]
+    public async Task SparkingDoesNotUndoALaterGraphicsChoice()
+    {
+        InstalledSparking();
+        var steam = new FakeLaunchOptions("");
+        await Send(Service(launchOptions: steam), UpscalersRequest.Game("1790600"));
+        Assert.Equal("-dx12", steam.Value);
+        steam = new FakeLaunchOptions("-dx11");
+        var service = Service(launchOptions: steam);
+        await Send(service, UpscalersRequest.Game("1790600"));
+        Assert.Equal("-dx11", steam.Value);
+        await Send(service, UpscalersRequest.RemoveMod("1790600", true));
+        Assert.Equal("-dx11", steam.Value);
+    }
+
+    [Fact]
+    public async Task SparkingRetriesUnavailableSteamAndUnconfirmedWritesAcrossRestarts()
+    {
+        InstalledSparking();
+        var steam = new FakeLaunchOptions("-novid") { Available = false };
+        async Task<UpscalerGameDetail> Open() => (await Send(Service(launchOptions: steam), UpscalersRequest.Game("1790600"))).Game!;
+        Assert.True((await Open()).LaunchPending);
+        Assert.Equal("-novid", steam.Value);
+        steam.Available = true;
+        steam.Unconfirmed = true;
+        Assert.True((await Open()).LaunchPending);
+        Assert.Equal("-novid -dx12", steam.Value);
+        steam.Unconfirmed = false;
+        Assert.Null((await Open()).LaunchPending);
+        steam.Available = false;
+        var removal = await Send(Service(launchOptions: steam), UpscalersRequest.RemoveMod("1790600", true));
+        Assert.True(removal.Game!.LaunchPending);
+        Assert.Null(removal.Game.Mod);
+        steam.Available = true;
+        Assert.Null((await Open()).LaunchPending);
+        Assert.Equal("-novid", steam.Value);
+        Assert.Null(new UpscalerStateStore(StatePath).SparkingLaunch);
+    }
+
+    [Fact]
+    public async Task SparkingRemovalProtectsChangedLibrariesAndKeepsSettings()
+    {
+        var (game, target, before) = InstalledSparking();
+        const string ini = "Upscaler/Upscaler.ini";
+        var steam = new FakeLaunchOptions("-novid");
+        var service = Service(launchOptions: steam);
+        Assert.True(UpscalerModNeed.Sparking((await Send(service, UpscalersRequest.Game("1790600"))).Game));
+        Assert.Equal("-novid -dx12", steam.Value);
+        steam = new FakeLaunchOptions(steam.Value + " -later");
+        service = Service(launchOptions: steam);
+        Write(target, ini, "EnableFrameGen=1");
+        Assert.True((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
+        Write(target, "Upscaler/Upscaler.log", "log");
+        Write(target, "dxgi.dll", "external");
+        Assert.False((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
+        var changed = Snapshot(game);
+        Assert.Equal("dll_conflict", (await Send(service, UpscalersRequest.RemoveMod("1790600", true))).ErrorCode);
+        Assert.Equal(changed, Snapshot(game));
+        Assert.Equal("-novid -dx12 -later", steam.Value);
+        Write(target, "dxgi.dll", "original");
+        var removed = await Send(service, UpscalersRequest.RemoveMod("1790600", true));
+        Assert.Null(removed.ErrorCode);
+        Assert.Null(removed.Game!.Mod);
+        Assert.Equal("-novid -later", steam.Value);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Equal("EnableFrameGen=1", File.ReadAllText(Path.Combine(root, "state", "dbsz-settings.ini")));
+    }
+
     private static string Zip(string folder, string name, params (string Entry, string Content)[] files)
     {
         Directory.CreateDirectory(folder);
@@ -277,12 +407,30 @@ public sealed partial class UpscalerServiceTests
     }
 
     [Fact]
+    public async Task ResidentEvil4RefusesAnIncompleteUpscalerBeforeCreatingAJob()
+    {
+        AddGame("2050650", "RE4");
+        var service = Service();
+        var response = await Send(service, UpscalersRequest.Install("2050650", "fsr-3.1", null, null, true));
+        Assert.Equal("user_file_required", response.ErrorCode);
+        Assert.Null(service.Job);
+        var added = await Send(service, UpscalersRequest.AddUserFile("2050650", "puredark-upscaler-base",
+            Zip(Downloads, "UpscalerBasePlugin-502-1-1-2-1700000000.zip", ("PDPerfPlugin.dll", "test plugin")), true));
+        Assert.Equal(UpscalersResponseStatus.Ok, added.Status);
+        Assert.False(UpscalerModNeed.NeedsUpscalerBase(added.Game!.Recipe!.Dependencies));
+        var activation = UpscalerModNeed.Activation(added.Game, "fsr-3.1", null, null, null, true, false);
+        Assert.NotNull(activation);
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, activation)).Status);
+    }
+
+    [Fact]
     public async Task ResidentEvil4AsksForItsUserFileAndNeverForAMod()
     {
         AddGame("2050650", "RE4");
         var detail = (await Send(Service(), UpscalersRequest.Game("2050650"))).Game!;
 
         Assert.DoesNotContain("mod", detail.Recipe!.Needs ?? Array.Empty<string>());
+        Assert.DoesNotContain("reframework", detail.Recipe.Needs ?? Array.Empty<string>());
         Assert.Contains(detail.Recipe.Dependencies!, dependency => dependency.Id == "puredark-upscaler-base" && dependency.State == "user_file");
         Assert.False(UpscalerModNeed.Missing(detail));
         Assert.Null(UpscalerModNeed.Download(detail));

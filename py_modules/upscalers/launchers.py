@@ -286,7 +286,7 @@ def set_overrides(game: LauncherGame, dlls: list[str], remove: bool = False) -> 
 
 
 UNIFIDECK_MAP = ".local/share/unifideck/games.map"
-_UNIFIDECK_ID = re.compile(r"\b(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch):[a-zA-Z0-9][a-zA-Z0-9._-]*")
+_UNIFIDECK_ID = re.compile(r"\b(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch|ea):[a-zA-Z0-9][a-zA-Z0-9._-]*")
 _EXE_PATH = re.compile(r'"([^"\n]+?\.exe)"|\'([^\'\n]+?\.exe)\'|((?:~|\$HOME|\$\{HOME\}|/)(?:\\ |[^\s"\'])*?\.exe)(?=[\s"\']|$)', re.I)
 _SCRIPT_PATH = re.compile(r'"([^"\n]+?\.sh)"|\'([^\'\n]+?\.sh)\'|((?:~|\$HOME|\$\{HOME\}|/)(?:\\ |[^\s"\'])*?\.sh)(?=[\s"\']|$)')
 _SCRIPT_LIMIT = 64 * 1024

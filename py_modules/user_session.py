@@ -2,6 +2,7 @@
 
 import os
 import pwd
+import re
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -13,6 +14,16 @@ class UserSession(NamedTuple):
     uid: int
     runtime: str
     user: str
+
+
+def x11_displays() -> list[str]:
+    """Local X servers in numeric order, bounded for Gamescope probes."""
+    try:
+        sockets = os.listdir("/tmp/.X11-unix")
+    except OSError:
+        return []
+    numbers = sorted(int(name[1:]) for name in sockets if re.fullmatch(r"X[0-9]{1,3}", name))
+    return [f":{number}" for number in numbers[:4]]
 
 
 def session_for_uid(uid: int) -> UserSession | None:

@@ -30,22 +30,45 @@ def grid_rects() -> dict[str, Rect]:
     }
 
 
-# How the portrait panel is mounted, as Armada's ARMADA_PANEL_ORIENTATION names it:
+# How a portrait panel is mounted, as Armada's ARMADA_PANEL_ORIENTATION names it:
 # "right" is a quarter turn clockwise (Thor), "left" a quarter turn counter-clockwise (Pocket DS).
-RIGHT, LEFT = "right", "left"
+# Armada declares it for the main screen: a bottom panel that is already landscape
+# (Retroid Pocket Duo) is not turned, whatever the main one needs.
+RIGHT, LEFT, NORMAL = "right", "left", "normal"
 
 
-def panel_orientation(value: str | None) -> str:
+def panel_orientation(value: str | None, panel_w: int, panel_h: int) -> str:
+    if panel_w > panel_h:
+        return NORMAL
     return LEFT if value == LEFT else RIGHT
 
 
+def canvas_size(panel_w: int, panel_h: int, orientation: str) -> tuple[int, int]:
+    """Upright size of the deck in panel pixels."""
+    if orientation != NORMAL:
+        return panel_h, panel_w
+    scale = min(panel_w / WIDTH, panel_h / HEIGHT)
+    return round(WIDTH * scale), round(HEIGHT * scale)
+
+
+def _centred(panel_w: int, panel_h: int) -> tuple[int, int, int, int]:
+    width, height = canvas_size(panel_w, panel_h, NORMAL)
+    return width, height, (panel_w - width) // 2, (panel_h - height) // 2
+
+
 def logical_point(panel_x: float, panel_y: float, panel_w: int, panel_h: int, orientation: str = RIGHT) -> tuple[float, float]:
+    if orientation == NORMAL:
+        width, height, left, top = _centred(panel_w, panel_h)
+        return (panel_x - left) * WIDTH / width, (panel_y - top) * HEIGHT / height
     if orientation == LEFT:
         return (panel_h - panel_y) * WIDTH / panel_h, panel_x * HEIGHT / panel_w
     return panel_y * WIDTH / panel_h, (panel_w - panel_x) * HEIGHT / panel_w
 
 
 def rotation(panel_w: int, panel_h: int, orientation: str = RIGHT) -> tuple[float, float, float, float, float, float]:
+    if orientation == NORMAL:
+        width, height, left, top = _centred(panel_w, panel_h)
+        return (width / WIDTH, 0.0, 0.0, height / HEIGHT, float(left), float(top))
     if orientation == LEFT:
         return (0.0, -panel_h / WIDTH, panel_w / HEIGHT, 0.0, 0.0, float(panel_h))
     return (0.0, panel_h / WIDTH, -panel_w / HEIGHT, 0.0, float(panel_w), 0.0)

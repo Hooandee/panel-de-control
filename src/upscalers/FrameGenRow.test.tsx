@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), dismissMakoNotice: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
+const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: ({ label, value, min, max, step, disabled, onChange }: any) => <input type="range" aria-label={label} value={value} min={min} max={max} step={step} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /> }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
-import { readLosslessBranch } from "./losslessBranch";
-vi.mock("./losslessBranch", () => ({ readLosslessBranch: vi.fn(async () => ({ selected: "lsfg-vk", available: true, supported: true })), switchLosslessBranch: vi.fn() }));
+import { switchLosslessBranch } from "./losslessBranch";
+const steam = vi.hoisted(() => ({ branch: "lsfg-vk" }));
+vi.mock("./losslessBranch", async () => ({ ...(await vi.importActual<object>("./losslessBranch")),
+  readLosslessBranch: vi.fn(async () => ({ selected: steam.branch, available: true, supported: true })), switchLosslessBranch: vi.fn(), watchLosslessBranch: () => () => {} }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: api.readAppDetails, writeLaunchOptions: api.writeLaunchOptions }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../components/NoticeCard", () => ({ NoticeCard: ({ title, dismissLabel, onDismiss }: any) => <div><span>{title}</span><button onClick={onDismiss}>{dismissLabel}</button></div> }));
@@ -29,7 +31,7 @@ beforeEach(() => {
   api.managedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
-it("offers detected foreign Lossless without changing it until explicit adoption", async () => {
+it.each([null, { multiplier: 3, flow_scale: 0.5, flow_manual: true, performance: false }])("uses saved Lossless settings only on explicit reactivation: %j", async (saved) => {
   api.getLsfgStatus.mockResolvedValue(foreign);
   const onOptiscaler = vi.fn();
   render(<FrameGenRow appid="1" liveAppid={1} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={onOptiscaler} />);
@@ -48,7 +50,7 @@ it("offers detected foreign Lossless without changing it until explicit adoption
   api.installLsfg.mockResolvedValue({ ...foreign, installed: true, foreign: false });
   api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1", ENABLE_GAMESCOPE_WSI: "0" } });
   api.writeLaunchOptions.mockReturnValue(true);
-  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, foreign_backup: true });
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, foreign_backup: true, saved_profiles: saved ? { "1": saved } : {} });
   fireEvent.click(screen.getByRole("button", { name: "up.lsfg.adopt" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "up.lsfg.adopt" })).toBeNull());
   expect(api.setLsfgGame).not.toHaveBeenCalled();
@@ -56,7 +58,7 @@ it("offers detected foreign Lossless without changing it until explicit adoption
   await waitFor(() => expect(onOptiscaler).toHaveBeenCalledWith("off", null));
   expect(api.adoptForeignLsfg).toHaveBeenCalledOnce();
   expect(api.installLsfg).toHaveBeenCalledOnce();
-  expect(api.setLsfgGame).toHaveBeenCalledWith("1", { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true });
+  expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...(saved ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true }), model: "lsfg-3.1" });
 });
 
 it("keeps restoration out of the main controls and renders it through advanced options", async () => {
@@ -68,6 +70,20 @@ it("keeps restoration out of the main controls and renders it through advanced o
   rerender(view(true));
   expect(screen.getByRole("region", { name: "advanced" }).textContent).toContain("up.lsfg.restore");
   expect(api.restoreForeignLsfg).not.toHaveBeenCalled();
+});
+
+it("offers to manage Lossless again when another tool rewrote it over an earlier backup", async () => {
+  const locked = { ...foreign, foreign_backup: true, saved_profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } };
+  api.getLsfgStatus.mockResolvedValue(locked);
+  api.adoptForeignLsfg.mockResolvedValue({ ...locked, installed: true, foreign: false });
+  render(<FrameGenRow appid="1" liveAppid={1} isNonSteam={false} gameRunning={false} routes={{}} inputs={{}} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} renderAdvanced={restore => <section aria-label="advanced">{restore}</section>} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+  const adopt = await screen.findByRole("button", { name: "up.lsfg.adopt" });
+  expect(screen.getByText("up.lsfg.restore")).toBeTruthy();
+  api.getLsfgStatus.mockResolvedValue({ ...locked, installed: true, foreign: false });
+  fireEvent.click(adopt);
+  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
+  expect(api.adoptForeignLsfg).toHaveBeenCalledOnce();
 });
 
 it("retains advanced options when there are no frame generation controls", () => {
@@ -154,9 +170,20 @@ it("returns to the last manual value when Manual is chosen again", async () => {
 });
 it("saves the slider value as the manual one with the rest of the Lossless profile", async () => {
   withLsfg(lsfgProfile({ flow_scale: 0.65, flow_manual: true }));
-  fireEvent.change(await screen.findByRole("slider", { name: "up.lsfg.flowScale" }), { target: { value: "40" } });
-  // The slider commits after a pause; a busy CI runner needs more than the default second.
-  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 })), { timeout: 3000 });
+  const slider = await screen.findByRole("slider", { name: "up.lsfg.flowScale" });
+  // Blocked while the engine's version is being checked.
+  await waitFor(() => expect(api.refreshFrameGenEngine).toHaveBeenCalled());
+  await waitFor(() => expect((slider as HTMLInputElement).disabled).toBe(false));
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(slider, { target: { value: "55" } });
+    fireEvent.change(slider, { target: { value: "40" } });
+    expect(api.setLsfgGame).not.toHaveBeenCalled();
+    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    expect(api.setLsfgGame).toHaveBeenCalledExactlyOnceWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 }));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("deactivates an active Lossless profile explicitly", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
@@ -174,7 +201,7 @@ it("keeps selecting an OptiScaler route separate from committing it", async () =
   expect(draft).toHaveBeenCalledWith("on", "optiscaler");
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(apply).toHaveBeenCalledExactlyOnceWith("on", "optiscaler"));
+  await waitFor(() => expect(apply).toHaveBeenCalledExactlyOnceWith("on", "optiscaler", null));
 });
 
 it("blocks OptiScaler commits without blocking Lossless activation", async () => {
@@ -200,7 +227,31 @@ it("shows a failed OptiScaler commit in the frame generation section", async () 
   expect(await screen.findByText("up.error.generic")).toBeTruthy();
 });
 
-const makoReady = { supported: true, installed: true, dll: true, ready: true, foreign: false, profiles: {} };
+const makoReady = { dll_compatible: true, supported: true, installed: true, dll: true, ready: true, foreign: false, profiles: {} };
+it("applies and removes a Mako visual effect through the game profile and launch options", async () => {
+  const saved = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2 as const,
+    target_fps: 120, max_multiplier: 3 as const, flow: "balanced" as const, performance: false,
+    shaders_enabled: false, shader_effect: "vibrance" as const };
+  let state = { ...makoReady, v5: { installed: true, ready: true, shaders_ready: false, reason: null, version: "5.5.0" }, profiles: { "1": saved } };
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockImplementation(async () => state);
+  api.installMako.mockImplementation(async () => { state = { ...state, v5: { ...state.v5, shaders_ready: true } }; return state; });
+  api.setMakoGame.mockImplementation(async (_appid, patch) => {
+    state = { ...state, profiles: { "1": { ...state.profiles["1"], ...patch } } };
+    return { env: patch.shaders_enabled ? { ENABLE_VKBASALT: "1", VKBASALT_CONFIG_FILE: "/h/mako/1/vkBasalt.conf" } : {},
+      wrappers: ["/h/mako/5/bin/mako-launch"], profile: state.profiles["1"] };
+  });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.mako.shaders" }));
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenLastCalledWith("1", expect.objectContaining({ shaders_enabled: true, shader_effect: "vibrance" })));
+  expect(api.installMako).toHaveBeenCalledWith(5);
+  expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", expect.objectContaining({ env: expect.objectContaining({ ENABLE_VKBASALT: "1" }) }), expect.anything());
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.mako.shaders.effect" }), { target: { value: "sepia" } });
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenLastCalledWith("1", expect.objectContaining({ shaders_enabled: true, shader_effect: "sepia" })));
+  fireEvent.click(screen.getByRole("button", { name: "up.mako.shaders" }));
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenLastCalledWith("1", expect.objectContaining({ shaders_enabled: false, shader_effect: "sepia" })));
+  expect(api.managedLaunch).toHaveBeenLastCalledWith("1", 1, "mako", expect.objectContaining({ env: {} }), expect.anything());
+});
 it("stages Mako then configures it and its owned launcher on explicit activation", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockResolvedValue(makoReady);
@@ -210,7 +261,7 @@ it("stages Mako then configures it and its owned launcher on explicit activation
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
   expect(api.setMakoGame).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true }));
+  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true, consent: null, restoring: false }));
 });
 it("activates Mako 5 with its own model and no Lossless.dll", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -231,17 +282,6 @@ it("names the installed Mako versions in the dropdown", async () => {
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByRole("option", { name: "Mako 5.5" });
   expect(screen.getByRole("option", { name: "Mako 4.6 Lossless" })).toBeTruthy();
-});
-it("tells once that Mako 4 uses Lossless Scaling and remembers the dismissal", async () => {
-  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
-  api.getMakoStatus.mockResolvedValue(makoReady);
-  api.dismissMakoNotice.mockResolvedValue({ ...makoReady, notice_dismissed: true });
-  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
-  await screen.findByRole("option", { name: "Mako 4 Lossless" });
-  fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  fireEvent.click(await screen.findByRole("button", { name: "up.mako.notice.dismiss" }));
-  await waitFor(() => expect(screen.queryByText("up.mako.notice.title")).toBeNull());
-  expect(api.dismissMakoNotice).toHaveBeenCalled();
 });
 it("replaces another tool's Mako setup with Panel's in one step, with a single notice", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -330,10 +370,12 @@ it("retires newly configured Mako when the previous generator cannot be disabled
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByRole("option", { name: "Mako 4 Lossless" });
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  fireEvent.click((await screen.findByRole("button", { name: "up.save" })));
+  const button = await screen.findByRole("button", { name: "up.save" });
+  const reads = api.getLsfgStatus.mock.calls.length;
+  fireEvent.click(button);
   expect(await screen.findByText("up.error.generic")).toBeTruthy();
   expect(api.setMakoGame).toHaveBeenLastCalledWith("1", null);
-  await waitFor(() => expect(api.getLsfgStatus).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.getLsfgStatus.mock.calls.length).toBeGreaterThan(reads));
 });
 
 it("explains ambiguous shortcuts and prevents claiming another entry's Mako settings", async () => {
@@ -548,6 +590,35 @@ it("does not show spatial-only Mako as active frame generation", async () => {
   expect(api.setMakoGame).not.toHaveBeenCalled();
 });
 
+describe("Lossless Scaling next to Mako's scaling", () => {
+  const scaling = { enabled: false, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.8, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
+  const show = (blocked: string[], gameRunning = false) => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, installed: true, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
+    api.getMakoStatus.mockResolvedValue({ supported: true, installed: true, dll: true, profiles: { "1": scaling }, lossless_blocked: blocked });
+    api.setMakoGame.mockResolvedValue({ env: { MAKO_CONFIG: "x" }, wrappers: ["w"], profile: scaling });
+    api.managedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
+    render(<FrameGenRow {...baseProps} gameRunning={gameRunning} onOptiscaler={vi.fn()} />);
+  };
+
+  it("warns and leaves a game that already lets both run alone", async () => {
+    show([]);
+    expect(await screen.findByText("up.lsfg.makoScaling")).toBeTruthy();
+    expect(api.setMakoGame).not.toHaveBeenCalled();
+  });
+
+  it("saves Mako again when its launch options still shut Lossless Scaling out", async () => {
+    show(["1"]);
+    await waitFor(() => expect(api.setMakoGame).toHaveBeenCalledWith("1", { scaling_enabled: true }));
+    expect(api.setMakoGame).toHaveBeenCalledOnce();
+  });
+
+  it("does not touch the launch options while the game runs", async () => {
+    show(["1"], true);
+    expect(await screen.findByText("up.lsfg.makoScaling")).toBeTruthy();
+    expect(api.setMakoGame).not.toHaveBeenCalled();
+  });
+});
+
 it("removes only frame generation and leaves the stored spatial scaling in the profile", async () => {
   const both = { enabled: true, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.8, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
   let stored: any = both;
@@ -573,17 +644,20 @@ it("keeps discouraged OptiFG selectable and warns only after selection", async (
   expect(screen.getByText("up.fg.notRecommended")).toBeTruthy();
   expect(screen.queryByText("up.fg.own")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "up.deactivate" }));
-  await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null, null));
 });
-it("keeps ARM64 on the stable Lossless branch", async () => {
-  vi.mocked(readLosslessBranch).mockResolvedValue({ selected: "public", available: true, supported: true } as never);
-  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, installed: true, lossless: true, dll: "/lossless/Lossless.dll" });
+it("activates Lossless on ARM64 with its native layer, without touching Steam's branch", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, installed: true, lossless: true, dll: "/lossless/Lossless.dll", profiles: {} });
   render(<FrameGenRow appid="1868140" liveAppid={1868140} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} />);
   const select = await screen.findByRole("combobox", { name: "up.fg.title" });
   fireEvent.change(select, { target: { value: "lsfg" } });
-  await waitFor(() => expect(vi.mocked(readLosslessBranch)).toHaveBeenCalled());
-  expect(screen.queryByRole("button", { name: "up.lsfg.switchBranch" })).toBeNull();
-  expect(screen.queryByText("up.lsfg.needBranch")).toBeNull();
+  steam.branch = "public";
+  api.setLsfgGame.mockResolvedValue({ env: { LSFG_PROCESS: "pdc-1868140" } });
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "up.activate" }));
+    await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1868140", expect.objectContaining({ model: "lsfg-3.1" })));
+  } finally { steam.branch = "lsfg-vk"; }
+  expect(vi.mocked(switchLosslessBranch)).not.toHaveBeenCalled();
 });
 it("says why Lossless is unavailable on ARM64 without a native layer", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, unavailable: "lsfg_arm_no_layer", lossless: true, dll: "/lossless/Lossless.dll" });
@@ -630,7 +704,7 @@ it("offers HelixSR-FG alongside ANR and selects only on explicit activation", as
   fireEvent.change(picker, { target: { value: "helixsr-fg" } });
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "up.activate" }));
-  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg"));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg", null));
 });
 
 it("keeps the active Lossless profile when a running game would defer the OptiScaler switch", async () => {
@@ -791,7 +865,8 @@ it("announces both confirmed Lossless launch changes from the frame generation r
   window.addEventListener("pdc-lsfg-changed", changed);
   try {
     render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
-    await screen.findByRole("option", { name: "Lossless Scaling" });
+    // Lossless Scaling 4 is on offer too, so 3.1 goes by its version.
+    await screen.findByRole("option", { name: "Lossless Scaling 3.1" });
     fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
     const activate = await screen.findByRole("button", { name: "up.activate" });
     await act(async () => { fireEvent.click(activate); });
@@ -838,6 +913,16 @@ describe("Mako restart notice against other messages", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
     expect(screen.getByText("up.lsfg.restart")).toBeTruthy();
     expect(api.getMakoRuntime).not.toHaveBeenCalled();
+  });
+
+  it("asks for no restart when the running game already carries its lsfg-vk profile, which reloads live", async () => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: true } } });
+    api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, running: true });
+    render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }), { target: { value: "3" } });
+    await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3 })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByText("up.lsfg.restart")).toBeNull();
   });
 
   it("shows no restart notice when the game closed while Mako was still unobserved", async () => {

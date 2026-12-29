@@ -12,7 +12,7 @@ import { theme } from "../theme";
 import { BulkPanel } from "../upscalers/BulkPanel";
 import { GameView } from "../upscalers/GameView";
 import { IN_GAME_MODES, publishOverview, readCoverBadges, readInGameMode, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
-import { badgeLabel, fallbackLine } from "../upscalers/model";
+import { badgeLabel, fallbackLine, MHGU_FSR4 } from "../upscalers/model";
 import { Fold, Label, MOTION_CSS, Note, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
 import { publishSelectorContext, publishSelectorFailure } from "../upscalers/selectorContext";
 import { steamLibraryFolders } from "../upscalers/steamLibraries";
@@ -20,6 +20,7 @@ import { showGame, takeHeldPage, type PageDraft } from "../upscalers/pageMemory"
 import type { UpscalerChoice, UpscalersOverview } from "../upscalers/types";
 import { makoName } from "../upscalers/makoName";
 import { useGameCompatibility } from "../upscalers/useGameCompatibility";
+import { analyticsConsent } from "../system/productAnalytics";
 
 // Unifideck lists every store game it knows, installed or not: those carry nothing to show.
 const LIBRARY_ONLY_REASONS = new Set(["unifideck_not_installed"]);
@@ -32,6 +33,7 @@ export const EscaladoresSection: FC = () => {
   const [inventory, setInventory] = useState<SelectorInventory | null>(null);
   const [failed, setFailed] = useState(false);
   const [held] = useState(takeHeldPage);
+  const [selectorConsent] = useState(analyticsConsent);
   const [selectedAppid, setSelectedAppid] = useState<number | null>(() => held?.appid ?? null);
   const overviewRequest = useRef(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -123,9 +125,10 @@ export const EscaladoresSection: FC = () => {
   }, [listShown]);
   const listed = useMemo(() => rows.filter((game) => !compat[String(game.liveAppid)]?.unavailable), [rows, compat]);
 
+
   useEffect(() => {
     if (!overview) {
-      if (failed) publishSelectorFailure();
+      if (failed) publishSelectorFailure(selectorConsent);
     } else if (!selected) {
       const reasons: Record<string, number> = {};
       for (const game of games) {
@@ -134,7 +137,7 @@ export const EscaladoresSection: FC = () => {
       }
       const hidden = games.filter((game) => !rows.includes(game));
       const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
-      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries);
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries, selectorConsent);
     }
   }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory, waited]);
 
@@ -196,9 +199,10 @@ export const EscaladoresSection: FC = () => {
             const engines = overview.engines?.[String(game.liveAppid)];
             const makoLabel = makoName(engines?.mako?.engine === 5 ? 5 : 4, engines?.mako?.version);
             const frameGen = engines?.mako?.fg ? `${makoLabel}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
-              : engines?.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
+              : engines?.lossless ? `Lossless${engines.lossless.generation === 4 ? " 4" : ""}${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
             const fallback = install?.fallback ?? null;
-            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
+            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel
+              : overview.mhgu_recomp?.includes(String(game.liveAppid)) ? MHGU_FSR4 : null;
             const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
               <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.instanceKey} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>

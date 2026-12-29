@@ -36,17 +36,17 @@ describe("TdpConflictCard conflict explanation", () => {
   it.each([
     {
       rival: "SimpleDeckyTDP",
-      rivals: { sdtdp: true, hhd: false, powerstation: false },
+      rivals: { plugins: ["SimpleDeckyTDP"], hhd: false, powerstation: false },
     },
     {
       rival: "HHD",
-      rivals: { sdtdp: false, hhd: true, powerstation: false },
+      rivals: { plugins: [], hhd: true, powerstation: false },
     },
   ])("preserves the existing takeover explanation for $rival", ({ rivals }) => {
     render(
       <TdpConflictCard
         rivals={rivals}
-        onDisableSdtdp={noop}
+        onDisableRival={noop}
         onTakeHhd={noop}
         onDisablePdcTdp={noop}
       />,
@@ -59,8 +59,8 @@ describe("TdpConflictCard conflict explanation", () => {
   it("uses the neutral explanation when PowerStation is active", () => {
     render(
       <TdpConflictCard
-        rivals={{ sdtdp: false, hhd: false, powerstation: true }}
-        onDisableSdtdp={noop}
+        rivals={{ plugins: [], hhd: false, powerstation: true }}
+        onDisableRival={noop}
         onTakeHhd={noop}
         onDisablePdcTdp={noop}
       />,
@@ -76,8 +76,8 @@ describe("TdpConflictCard conflict explanation", () => {
   it("keeps the neutral explanation when PowerStation coexists with another rival", () => {
     render(
       <TdpConflictCard
-        rivals={{ sdtdp: true, hhd: true, powerstation: true }}
-        onDisableSdtdp={noop}
+        rivals={{ plugins: ["SimpleDeckyTDP"], hhd: true, powerstation: true }}
+        onDisableRival={noop}
         onTakeHhd={noop}
         onDisablePdcTdp={noop}
       />,
@@ -90,7 +90,7 @@ describe("TdpConflictCard conflict explanation", () => {
   it("releases Panel de Control through the existing action without taking over SteamOS Manager", () => {
     const release = vi.fn();
     const takeover = vi.fn();
-    render(<TdpConflictCard rivals={{ sdtdp: false, hhd: false, powerstation: false, steamOsManager: true }} onDisableSdtdp={takeover} onTakeHhd={takeover} onDisablePdcTdp={release} />);
+    render(<TdpConflictCard rivals={{ plugins: [], hhd: false, powerstation: false, steamOsManager: true }} onDisableRival={takeover} onTakeHhd={takeover} onDisablePdcTdp={release} />);
     expect(screen.getByText("copy:tdp.conflict.steamos.desc")).toBeTruthy();
     expect(screen.queryByText(legacyDescription)).toBeNull();
     fireEvent.click(screen.getByText("copy:tdp.conflict.steamos.release"));
@@ -100,25 +100,25 @@ describe("TdpConflictCard conflict explanation", () => {
 
   it("offers to hide the SteamOS Manager card for good only when asked to", () => {
     const hide = vi.fn();
-    const rivals = { sdtdp: false, hhd: false, powerstation: false, steamOsManager: true };
-    const { rerender } = render(<TdpConflictCard rivals={rivals} onDisableSdtdp={noop} onTakeHhd={noop} onDisablePdcTdp={noop} />);
-    expect(screen.queryByText("copy:tdp.conflict.hide")).toBeNull();
-    rerender(<TdpConflictCard rivals={rivals} onDisableSdtdp={noop} onTakeHhd={noop} onDisablePdcTdp={noop} onHide={hide} />);
-    fireEvent.click(screen.getByText("copy:tdp.conflict.hide"));
+    const rivals = { plugins: [], hhd: false, powerstation: false, steamOsManager: true };
+    const { rerender } = render(<TdpConflictCard rivals={rivals} onDisableRival={noop} onTakeHhd={noop} onDisablePdcTdp={noop} />);
+    expect(screen.queryByText("copy:tdp.control.panel")).toBeNull();
+    rerender(<TdpConflictCard rivals={rivals} onDisableRival={noop} onTakeHhd={noop} onDisablePdcTdp={noop} onHide={hide} />);
+    fireEvent.click(screen.getByText("copy:tdp.control.panel"));
     expect(hide).toHaveBeenCalledTimes(1);
   });
 
   it("stacks the takeover action below its copy and lets long labels wrap", () => {
     render(
       <TdpConflictCard
-        rivals={{ sdtdp: false, hhd: true, powerstation: false }}
-        onDisableSdtdp={noop}
+        rivals={{ plugins: [], hhd: true, powerstation: false }}
+        onDisableRival={noop}
         onTakeHhd={noop}
         onDisablePdcTdp={noop}
       />,
     );
 
-    const action = screen.getByText("copy:tdp.conflict.cede");
+    const action = screen.getByText("copy:tdp.control.panel");
     const row = action.parentElement!;
 
     expect(row.style.flexDirection).toBe("column");

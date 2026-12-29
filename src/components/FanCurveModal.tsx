@@ -44,5 +44,5 @@ const FanCurveModal: FC<{ liveTemp: number | null; closeModal?: () => void }> = 
 /** Open the big-screen curve editor. `onClosed` re-syncs the inline card; the
  *  live-temp marker is seeded from the section's current reading. */
 export function openFanCurveModal(liveTemp: number | null, onClosed: () => void): void {
-  showModal(<FanCurveModal liveTemp={liveTemp} />, window, { fnOnClose: onClosed });
+  showModal(<FanCurveModal liveTemp={liveTemp} />, window, { fnOnClose: onClosed }, "fan_curve");
 }

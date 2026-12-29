@@ -1,6 +1,7 @@
-import { findModuleExport } from "@decky/ui";
+import { findModuleExport, findVar } from "@decky/ui";
 
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent, type Consent } from "../system/productAnalytics";
 
 export type SteamOverlayResolver = "global" | "module" | "unavailable";
 export type SteamOverlayActivationOutcome =
@@ -227,6 +228,15 @@ const resolveCurrentRuntimeSteamPerfStore = (): SteamPerfStore | null => {
   return null;
 };
 
+// Steam's Vite client does not export the class, and publishes the global only once its own performance menu opens.
+const resolveScopedSteamPerfStore = (): SteamPerfStore | null => {
+  try {
+    return getStoreSingleton(findVar?.(isSteamPerfStoreClass));
+  } catch {
+    return null;
+  }
+};
+
 const resolveSteamPerfStore: StoreResolver = () => {
   try {
     const globalStore = getStoreSingleton(
@@ -240,6 +250,9 @@ const resolveSteamPerfStore: StoreResolver = () => {
     if (isUsableStore(currentRuntimeStore)) {
       return { store: currentRuntimeStore, resolver: "module" };
     }
+
+    const scopedStore = resolveScopedSteamPerfStore();
+    if (hasSetter(scopedStore)) return { store: scopedStore, resolver: "module" };
 
     const storeClass = findModuleExport(isSteamPerfStoreClass);
     const moduleStore = getStoreSingleton(storeClass);
@@ -429,6 +442,7 @@ export class SteamOverlayController {
   }
 
   private finishActivation(
+    consent: Consent,
     outcome: SteamOverlayActivationOutcome,
     beforeLevel: number | null,
     requestedLevel: number | null,
@@ -440,19 +454,20 @@ export class SteamOverlayController {
       requested_level: requestedLevel,
       observed_level: observedLevel,
     };
-    recordUiEvent("hud", "steam_overlay_level", { ...this.lastActivation }, outcome === "confirmed" || outcome === "already_visible");
+    recordUiEvent("hud", "steam_overlay_level", { ...this.lastActivation }, outcome === "confirmed" || outcome === "already_visible", consent);
     return this.diagnostics();
   }
 
   private async activateFullHud(generation: number): Promise<SteamOverlayDiagnostics> {
+    const consent = analyticsConsent();
     const before = this.diagnostics().raw_level ?? await this.readHydratedLevel();
     if (generation !== this.activationGeneration) return this.diagnostics();
     if (before === null) {
-      return this.finishActivation("unavailable", null, null, null);
+      return this.finishActivation(consent, "unavailable", null, null, null);
     }
     if (before !== HIDDEN_LEVEL && this.pendingWrite() !== HIDDEN_LEVEL) {
       this.levelBeforeHide = null;
-      return this.finishActivation("already_visible", before, null, before);
+      return this.finishActivation(consent, "already_visible", before, null, before);
     }
 
     const target = this.levelBeforeHide ?? FULL_HUD_LEVEL;
@@ -460,13 +475,14 @@ export class SteamOverlayController {
     const store = resolved?.store;
     const setter = store?.SetPerfOverlayLevel;
     if (!store || typeof setter !== "function") {
-      return this.finishActivation("unavailable", before, target, before);
+      return this.finishActivation(consent, "unavailable", before, target, before);
     }
 
     try {
       this.writeLevel(store, setter, target);
     } catch {
       return this.finishActivation(
+        consent,
         "exception",
         before,
         target,
@@ -480,7 +496,7 @@ export class SteamOverlayController {
       : observed === before
         ? "readback_timeout"
         : "readback_mismatch";
-    return this.finishActivation(outcome, before, target, observed);
+    return this.finishActivation(consent, outcome, before, target, observed);
   }
 }
 

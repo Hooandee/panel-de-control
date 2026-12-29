@@ -198,7 +198,7 @@ class App:
     def __init__(self, url: str, assets: str):
         import dialog
         from deck import FPS_HISTORY, Deck
-        from geometry import HEIGHT, WIDTH, Rect, logical_point, panel_orientation, rotation
+        from geometry import HEIGHT, WIDTH, Rect, canvas_size, logical_point, panel_orientation, rotation
         from drm import LeasedPanel
         from paint import Icons
         from rpc import PanelRpc
@@ -207,7 +207,6 @@ class App:
 
         self.cairo = cairo
         self.dialog = dialog
-        self.orientation = panel_orientation(ORIENTATION)
         self.logical_point = logical_point
         with open(os.path.join(assets, "strings.json")) as handle:
             strings = json.load(handle)
@@ -217,15 +216,17 @@ class App:
         self.fps_history = FPS_HISTORY
         self.rpc = PanelRpc(url)
         self.panel = LeasedPanel()
+        self.orientation = panel_orientation(ORIENTATION, self.panel.width, self.panel.height)
         self.matrix = cairo.Matrix(*rotation(self.panel.width, self.panel.height, self.orientation))
         self.surfaces = [
             cairo.ImageSurface.create_for_data(buffer.memory, cairo.FORMAT_RGB24, self.panel.width, self.panel.height, buffer.pitch)
             for buffer in self.panel.buffers
         ]
-        self.scale_x, self.scale_y = self.panel.height / WIDTH, self.panel.width / HEIGHT
-        self.scene = cairo.ImageSurface(cairo.FORMAT_RGB24, self.panel.height, self.panel.width)
-        self.background = cairo.ImageSurface(cairo.FORMAT_RGB24, self.panel.height, self.panel.width)
-        self.screen = cairo.ImageSurface(cairo.FORMAT_RGB24, self.panel.height, self.panel.width)
+        canvas = canvas_size(self.panel.width, self.panel.height, self.orientation)
+        self.scale_x, self.scale_y = canvas[0] / WIDTH, canvas[1] / HEIGHT
+        self.scene = cairo.ImageSurface(cairo.FORMAT_RGB24, *canvas)
+        self.background = cairo.ImageSurface(cairo.FORMAT_RGB24, *canvas)
+        self.screen = cairo.ImageSurface(cairo.FORMAT_RGB24, *canvas)
         self.backdrop = None
         self.overlay_key: tuple | None = None
         self.full = Rect(0, 0, WIDTH, HEIGHT)

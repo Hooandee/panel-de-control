@@ -179,6 +179,7 @@ _ROUND_RADIUS = 8
 _DEFAULT_COLORS = {
     "text": "ffffff",
     "fps": "ffffff",
+    "fpsLabel": "ffffff",
     "gpu": "6ee7b7",
     "cpu": "7dd3fc",
     "vram": "c4b5fd",
@@ -349,6 +350,9 @@ def _coerce_colors(raw):
             hexval = _clean_hex(value)
             if hexval:
                 out[key] = hexval
+        # Older profiles used the number colour for both parts of the FPS line.
+        if not _clean_hex(raw.get("fpsLabel")):
+            out["fpsLabel"] = out["fps"]
     return out
 
 
@@ -507,10 +511,7 @@ def _color_lines(model):
     if fps:
         lines.append(f"fps_color={fps},{fps},{fps}")
         lines.append("fps_color_change=1")
-        # The fps LINE label ("FPS") is drawn with the engine colour, not fps_color,
-        # so without this the number takes the chosen colour but the label stays the
-        # default red. Tint the engine colour to match so both agree.
-        lines.append(f"engine_color={fps}")
+        lines.append(f"engine_color={colors['fpsLabel']}")
     return lines
 
 

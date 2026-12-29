@@ -80,8 +80,7 @@ def test_system_sample_reads_memory_pressure_gpu_and_steam_memory(tmp_path):
     (proc / "uptime").write_text("321.5 100.0\n")
     for pid, name in ((10, "steamwebhelper"), (11, "steamwebhelper"), (12, "bash")):
         (proc / str(pid)).mkdir()
-        (proc / str(pid) / "comm").write_text(f"{name}\n")
-        (proc / str(pid) / "statm").write_text("100000 25600 0 0 0 0 0\n")
+        (proc / str(pid) / "stat").write_text(f"{pid} ({name}) S " + "0 " * 20 + "25600 0\n")
     gpu = tmp_path / "sys/class/drm/card1/device"
     gpu.mkdir(parents=True)
     (gpu / "gpu_busy_percent").write_text("97\n")
@@ -93,7 +92,7 @@ def test_system_sample_reads_memory_pressure_gpu_and_steam_memory(tmp_path):
     assert sample["avail_mb"] == 2000 and sample["total_mb"] == 15625 and sample["psi_mem"] == 12.5
     assert sample["load1"] == 3.1 and sample["up"] == 321.5
     assert sample["gpu"] == {"busy": 97, "level": None, "vram_mb": 512, "vram_total_mb": 12288, "gtt_mb": None}
-    assert sample["proc"]["steamwebhelper"]["n"] == 2 and "bash" not in sample["proc"]
+    assert sample["proc"] == {"steamwebhelper": {"n": 2, "rss_mb": 2 * 25600 * os.sysconf("SC_PAGE_SIZE") // 1048576}}
 
 
 def test_journal_keeps_the_latest_records_before_they_reach_disk(tmp_path):
@@ -320,6 +319,16 @@ def test_default_pulse_includes_process_cpu_and_performance(tmp_path):
     saved = json.loads((tmp_path / 'pulse.json').read_text())['samples'][-1]
     assert saved['process_cpu']['interval_s'] is None
     assert 'boost' in saved['performance']
+
+
+def test_a_sample_reads_each_process_once(tmp_path, monkeypatch):
+    _cpu_process(tmp_path, 42, 100, name="steam")
+    opened = []
+    read = pulse._read
+    monkeypatch.setattr(pulse, "_read", lambda path: opened.append(path) or read(path))
+    sample = pulse._full_sample(pulse.ProcessSampler(str(tmp_path)))
+    assert sample["proc"]["steam"]["n"] == 1 and sample["process_cpu"]["observed"] == 1
+    assert [path for path in opened if "/proc/42/" in path] == [str(tmp_path / "proc/42/stat")]
 
 
 def test_twelve_typical_samples_with_diagnostics_fit_existing_budget(tmp_path):

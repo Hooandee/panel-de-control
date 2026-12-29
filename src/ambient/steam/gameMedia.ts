@@ -11,23 +11,24 @@ export interface GameTheme {
 }
 
 export interface GameMedia {
+  retry?: boolean;
+  refreshAfterMs?: number;
   trailer: GameTrailer | null;
   theme: GameTheme | null;
 }
 
-/** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
+// A longer setTimeout overflows and fires at once.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const RETRY_MS = 60_000;
 
-/**
- * Follows the game selected on Home and, once the selection settles, looks up its official media.
- * Only the settled game's media is ever reported, so a late answer for a game already left is dropped.
- */
 export class GameMediaDirector {
   private selected: string | null = null;
-  private resolved: string | null = null;
+  private waiting = false;
   private settled: { appid: string; media: GameMedia } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly cache = new Map<string, GameMedia>();
+  private generation = 0;
+  private readonly cache = new Map<string, { media: GameMedia; expires: number }>();
 
   private readonly prefetching = new Set<string>();
 
@@ -41,58 +42,76 @@ export class GameMediaDirector {
   select(appid: string | null): void {
     if (appid === this.selected) return;
     this.selected = appid;
+    this.waiting = appid !== null;
+    this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (this.settled) {
       this.settled = null;
       this.onChange();
     }
-    if (!appid) return;
+    if (appid) this.schedule(appid, SETTLE_MS);
+  }
+
+  private schedule(appid: string, delay: number): void {
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.resolve(appid);
-    }, SETTLE_MS);
+      void this.resolve(appid, this.generation);
+    }, Math.min(delay, MAX_TIMER_MS));
   }
 
   current(): { appid: string; media: GameMedia } | null {
     return this.settled;
   }
 
-  /** A game is selected and its media is not known yet: the settle wait or the lookup is running. */
   pending(): boolean {
-    return this.selected !== null && this.resolved !== this.selected;
+    return this.waiting;
   }
 
   dispose(): void {
+    this.generation++;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.selected = null;
-    this.resolved = null;
+    this.waiting = false;
     this.settled = null;
   }
 
-  private async resolve(appid: string): Promise<void> {
-    const cached = this.cache.get(appid);
-    if (!cached) {
-      try { this.onRequest(appid); } catch {}
-    }
-    const media = cached ?? await this.lookup(appid).catch(() => ({ trailer: null, theme: null }));
-    this.cache.set(appid, media);
-    if (appid !== this.selected) return;
-    this.resolved = appid;
-    if (media.trailer || media.theme) this.settled = { appid, media };
-    this.onChange();
-    void this.prefetch(appid);
+  private fresh(appid: string): boolean {
+    return (this.cache.get(appid)?.expires ?? 0) > Date.now();
   }
 
-  /** Once a game has settled, its neighbours' links are looked up one at a time; no media is loaded. */
-  private async prefetch(from: string): Promise<void> {
+  private async load(appid: string, generation: number): Promise<void> {
+    const media = await this.lookup(appid);
+    if (generation !== this.generation) return;
+    const fallback = media.trailer && media.theme ? 7 * 24 * 60 : 30;
+    const ttl = media.retry ? RETRY_MS : media.refreshAfterMs ?? fallback * 60_000;
+    this.cache.set(appid, { media, expires: Date.now() + ttl });
+  }
+
+  private async resolve(appid: string, generation: number): Promise<void> {
+    if (!this.fresh(appid)) {
+      try { this.onRequest(appid); } catch {}
+      await this.load(appid, generation).catch(() => undefined);
+    }
+    if (generation !== this.generation) return;
+    const cached = this.cache.get(appid);
+    const media = cached?.media;
+    const remaining = (cached?.expires ?? 0) - Date.now();
+    this.schedule(appid, remaining > 0 ? remaining : RETRY_MS);
+    this.waiting = false;
+    this.settled = media && (media.trailer || media.theme) ? { appid, media } : null;
+    this.onChange();
+    void this.prefetch(generation);
+  }
+
+  private async prefetch(generation: number): Promise<void> {
     for (const appid of this.neighbors()) {
-      if (this.selected !== from) return;
-      if (this.cache.has(appid) || this.prefetching.has(appid)) continue;
+      if (generation !== this.generation) return;
+      if (this.fresh(appid) || this.prefetching.has(appid)) continue;
       this.prefetching.add(appid);
       try {
-        this.cache.set(appid, await this.lookup(appid));
+        await this.load(appid, generation);
       } catch {
         /* a failed lookup is retried when the game is selected */
       } finally {
@@ -107,7 +126,7 @@ export class ThemeAudio {
   private audio: HTMLAudioElement | null = null;
   private readonly fades = new Map<HTMLAudioElement, ReturnType<typeof setInterval>>();
 
-  constructor(private readonly create: () => HTMLAudioElement | null) {}
+  constructor(private readonly create: () => HTMLAudioElement | null, private readonly failed = (_url: string) => {}) {}
 
   get url(): string | null {
     return this.audio?.getAttribute("src") ?? null;
@@ -116,13 +135,21 @@ export class ThemeAudio {
   play(url: string, volume: number): void {
     if (this.url === url) return;
     if (this.audio) this.silence(this.audio);
+    this.audio = null;
     const audio = this.create();
-    if (!audio) return;
+    if (!audio) { queueMicrotask(() => this.failed(url)); return; }
     audio.src = url;
     audio.loop = true;
     audio.volume = 0;
     this.audio = audio;
-    void audio.play().catch(() => undefined);
+    const fail = () => {
+      if (this.audio !== audio) return;
+      this.audio = null;
+      this.silence(audio);
+      this.failed(url);
+    };
+    audio.onerror = fail;
+    try { void audio.play().catch(fail); } catch { fail(); return; }
     this.ramp(audio, Math.max(0, Math.min(1, volume)));
   }
 
@@ -133,6 +160,7 @@ export class ThemeAudio {
   }
 
   private silence(audio: HTMLAudioElement): void {
+    audio.onerror = null;
     const fade = this.fades.get(audio);
     if (fade !== undefined) clearInterval(fade);
     this.fades.delete(audio);

@@ -18,6 +18,43 @@ if "decky" not in sys.modules:
 import main
 
 
+def test_legion_boot_recovery_reloads_remap_and_reports_result(monkeypatch):
+    p = main.Plugin()
+    p._device = types.SimpleNamespace(key="legion_go_2")
+    p._os_id = "steamos"
+    p._current_appid = None
+    p._shutting_down = False
+    p._module_enabled = lambda key: key == "mandos"
+    p._support_clock = lambda: 31
+    p._controller_backend = main.controller_factory.IpBackend(None, None, device_key=p._device.key)
+    p._controller_backend.get_config = lambda: {"manager": "inputplumber"}
+    p._last_controller_overrides = {"LeftPaddle1": "saved"}
+    p._controller_backend.effective_overrides = lambda appid: {"LeftPaddle1": "saved"}
+    applied = []
+    p._controller_backend.apply_effective = lambda appid: applied.append(appid) or True
+    p._offload = lambda fn: fn()
+
+    async def recover(allowed):
+        assert allowed()
+        p._current_appid = "123"
+        assert not allowed()
+        p._current_appid = None
+        return "composite_returned"
+
+    async def scenario():
+        p._support_clock = lambda: 100
+        p._start_legion_controller_recovery()
+        assert not getattr(p, "_controller_boot_task", None)
+        p._support_clock = lambda: 31
+        p._start_legion_controller_recovery()
+        await p._controller_boot_task
+
+    monkeypatch.setattr(main.legion_boot, "recover", recover)
+    asyncio.run(scenario())
+    assert applied == [None]
+    assert p._safe_controller_config()["boot_recovery"] == "composite_returned"
+
+
 class ActionBackend:
     def __init__(self):
         self.calls = []

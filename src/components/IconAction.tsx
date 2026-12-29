@@ -5,7 +5,7 @@ import { QamAction } from "./QamAction";
 
 export const iconBtn: React.CSSProperties = themed(() => ({
   display: "flex", alignItems: "center", justifyContent: "center",
-  padding: 6, borderRadius: theme.radius.sm, cursor: "pointer",
+  padding: 6, borderRadius: theme.shape.control, cursor: "pointer",
 }));
 
 export const IconAction: FC<{ label: string; color: string; disabled?: boolean; onTap: () => void; children: ReactNode }> =

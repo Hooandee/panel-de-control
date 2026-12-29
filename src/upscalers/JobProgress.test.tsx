@@ -48,3 +48,8 @@ it("brings itself into view when a job starts below the fold", () => {
     HTMLElement.prototype.scrollIntoView = original;
   }
 });
+
+it("never shows an extraction without its numbers", () => {
+  render(<JobProgress job={job("extract")} />);
+  expect(screen.getByText("[up.phase.prepare]")).toBeTruthy();
+});

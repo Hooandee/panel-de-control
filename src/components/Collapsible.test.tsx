@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, onClick, style }: any) => <button type="button" onClick={onClick} style={style}>{children}</button>,
+  Focusable: ({ children, onClick, style }: any) => onClick
+    ? <button type="button" onClick={onClick} style={style}>{children}</button>
+    : <div style={style}>{children}</div>,
   PanelSectionRow: ({ children }: any) => <section>{children}</section>,
 }));
 
@@ -19,9 +21,16 @@ describe("Collapsible narrow title", () => {
     cleanup();
     delete (HTMLElement.prototype as any).animate;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("keeps the GPU title on one marquee line when its value consumes header width", () => {
+    let resize: ResizeObserverCallback;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    });
     const animate = vi.fn(() => ({ cancel: vi.fn() }));
     Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(140);
@@ -44,9 +53,12 @@ describe("Collapsible narrow title", () => {
     expect(title.style.whiteSpace).toBe("nowrap");
     expect(title.parentElement?.style.minWidth).toBe("0");
     expect(title.parentElement?.style.overflow).toBe("hidden");
+    expect(animate).not.toHaveBeenCalled();
+    resize!([], {} as ResizeObserver);
     expect(animate).toHaveBeenCalledTimes(1);
 
     fireEvent.click(title.closest("button")!);
+    resize!([], {} as ResizeObserver);
     expect(animate).toHaveBeenCalledTimes(2);
   });
 });

@@ -2,7 +2,7 @@ import glob
 import os
 import time
 
-from sysfs import read_int, read_str, write_str
+from sysfs import can_write, read_int, read_str, write_str
 from tdp.backend import TDPBackend
 from tdp.types import TdpLimits, TdpResult
 
@@ -119,7 +119,7 @@ class ArmPerformanceLevels(TDPBackend):
     @property
     def supported(self):
         return any(domain.cpu for domain in self._domains) and all(
-            os.access(domain.max_node, os.W_OK) and os.access(domain.min_node, os.W_OK)
+            can_write(domain.max_node) and can_write(domain.min_node)
             for domain in self._domains
         )
 

@@ -34,7 +34,7 @@ export const MediaPreview: FC<{ item: LibraryItem; runtime: AmbientRuntime }> = 
       .finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, [runtime, item.ref]);
-  return <><div style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 8, overflow: "hidden", background: "#101216", display: "grid", placeItems: "center" }}>
+  return <><div style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: theme.shape.inset, overflow: "hidden", background: "#101216", display: "grid", placeItems: "center" }}>
     {item.kind === "audio" ? <LuMusic size={32} /> : item.kind === "video" ? <LuVideo size={32} /> : url
       ? <img src={url} alt={item.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
       : <div style={{ padding: 8, fontSize: theme.font.caption }}>{t(pending ? "ambient.lib.loading" : "ambient.lib.loadFailed")}</div>}
@@ -358,8 +358,8 @@ const MediaTile: FC<{ item: LibraryItem; label: string; runtime: AmbientRuntime;
     <Focusable data-library-tile="" onActivate={onActivate} onClick={onActivate}
       onSecondaryActionDescription={onSecondary ? secondaryLabel : undefined}
       onSecondaryButton={onSecondary ? (event) => { event.preventDefault(); event.stopPropagation(); if (!event.detail.is_repeat) onSecondary(); } : undefined}
-      style={{ position: "relative", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, cursor: "pointer", borderRadius: theme.radius.sm }}>
-      <div style={{ position: "relative", width: "100%", height: TILE_ROW_HEIGHT - 32, borderRadius: theme.radius.sm, overflow: "hidden", background: "#101216", display: "grid", placeItems: "center",
+      style={{ position: "relative", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, cursor: "pointer", borderRadius: theme.shape.container }}>
+      <div style={{ position: "relative", width: "100%", height: TILE_ROW_HEIGHT - 32, borderRadius: theme.shape.inset, overflow: "hidden", background: "#101216", display: "grid", placeItems: "center",
         boxShadow: selected ? `0 0 0 2px ${theme.color.accent}` : `inset 0 0 0 1px ${theme.color.hairline}` }}>
         {item.kind === "video" ? <LuVideo size={24} style={{ color: theme.color.textMuted }} /> : src
           ? <img src={src} alt="" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} />

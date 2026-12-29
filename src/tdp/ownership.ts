@@ -86,6 +86,13 @@ export function ownershipView(ownership: TdpOwnership, physicalMin?: number): Ow
   };
 }
 
+/** Someone else sets the power for now: Panel's stored watts are not the ones in use. */
+export function powerIsNotPanels(ownership: TdpOwnership): boolean {
+  return [
+    "yielded_to_plugin", "awaiting_first_choice", "external_owner", "steam_download_mode", "game_power_owner",
+  ].includes(ownership.reason);
+}
+
 export interface OwnershipMessage {
   key: string;
   vars: Record<string, number>;
@@ -101,7 +108,27 @@ export function ownershipMessage(
   onAc?: boolean,
 ): OwnershipMessage | null {
   if (["control_disabled", "firmware_mode"].includes(ownership.reason)) return null;
+  if (ownership.reason === "awaiting_first_choice") {
+    return { key: "tdp.ownership.untouched", vars: {}, warn: false };
+  }
+  if (ownership.reason === "yielded_to_plugin") {
+    return { key: "tdp.ownership.yielded", vars: {}, warn: true };
+  }
+  if (powerIsNotPanels(ownership)) return { key: "tdp.ownership.elsewhere", vars: {}, warn: false };
   const view = ownershipView(ownership, physicalMin);
+  if (
+    ownership.low_battery_limited
+    && (ownership.status === "rejected" || (ownership.status === "settling" && ownership.failures > 0))
+    && view.target !== null
+    && view.applied !== null
+  ) {
+    if (view.applied === view.target) return null;
+    return {
+      key: "tdp.ownership.lowBattery",
+      vars: { target: view.target, applied: view.applied },
+      warn: true,
+    };
+  }
   if (ownership.status === "rejected") {
     if (view.target === null) return { key: "tdp.ownership.rejectedUnknown", vars: {}, warn: true };
     return view.applied !== null

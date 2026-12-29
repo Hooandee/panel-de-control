@@ -18,7 +18,7 @@ export const ComingSoonCard: FC<{ image: string; keyPrefix: string }> = ({ image
             gap: 4,
             flexShrink: 0,
             padding: "3px 8px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             fontSize: theme.font.caption,
             fontWeight: 700,
             color: theme.color.accent,

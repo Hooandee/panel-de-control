@@ -38,15 +38,19 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  holdThemeGames,
   getSteamClassMap,
   getThemeClassMapReload,
   getThemeHltb,
   getThemeProtonDb,
   prepareEarlyThemeInstall,
   prepareRemoteThemeInstall,
+  productAnalyticsEnabled,
+  recordProductEvents,
   recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
+  freezeLostCopies,
   rollbackThemeInstall,
   settleThemeActivation,
 } from "./api";
@@ -54,21 +58,24 @@ import { I18nProvider, translate } from "./i18n";
 import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
-import { solidTitleBar } from "./components/solidTitleBar";
-import { subscribeThemeTokens } from "./system/themeTokens";
+import { keepTitleBarSolid } from "./components/solidTitleBar";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
 import { reloadDeckyAfterClosingMenus } from "./system/reloadDecky";
 import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents";
+import { startProductAnalytics, trackProductEvent } from "./system/productAnalytics";
+import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
+import { startSteamTdpSync } from "./steam/tdpSync";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
-import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { resumePendingInstalls, setWindowsProbe, stopPendingInstalls } from "./upscalers/pendingInstall";
+import { windowsState } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
@@ -88,7 +95,7 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
-import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { detectBundler, getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
 import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
@@ -114,6 +121,7 @@ import { getThemesClient } from "./themes/useThemes";
 import { configureThemeExtensionRpcHost } from "./themes/themeExtensionClient";
 import { createThemeStorage } from "./themes/runtime/themeStorage";
 import { createThemeGamesAccess } from "./themes/runtime/gamesAccess";
+import { createThemeUsage } from "./themes/runtime/themeUsage";
 import { themeActionsChannel } from "./themes/runtime/themeActions";
 import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
@@ -122,13 +130,10 @@ import { getQamDocument, onQamDocument } from "./qamDocument";
 const PluginTitle: FC = () => {
   const title = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const paint = () => solidTitleBar(title.current, staticClasses?.Title);
-    let undo = paint();
     // A theme switched later repaints the menu: the bar follows it.
-    const stop = subscribeThemeTokens(() => { undo(); undo = paint(); });
-    return () => { stop(); undo(); };
+    return keepTitleBarSolid(title.current, staticClasses?.Title);
   }, []);
-  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+  return <div ref={title} data-pdc-title="" className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
 
 const ControlCenterContent: FC = () => (
@@ -159,8 +164,10 @@ function recordUntilJournalOpen(area: string, action: string, detail: string, at
 
 // Decky's findSP follows the active navigation context, which Steam Input replaces with its own.
 function themeDocument(): Document | null {
-  const focused = findSP();
-  if (focused && !focused.closed) return focused.document;
+  try {
+    const focused = findSP();
+    if (focused && !focused.closed) return focused.document;
+  } catch { /* The navigation tree can disappear before the Big Picture window. */ }
   const { SteamUIStore } = globalThis as {
     SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
   };
@@ -170,6 +177,7 @@ function themeDocument(): Document | null {
 
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
+  void freezeLostCopies().catch(() => undefined);
   const deckyHost = window;
   const releaseCssLoaderHost = configureDeckyCssLoaderHost(deckyHost);
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
@@ -182,7 +190,7 @@ export default definePlugin(() => {
     acknowledge: acknowledgeThemeInstallRollback,
   });
   const releaseClassMapReloadHost = configureClassMapReloadHost({
-    pending: getThemeClassMapReload,
+    pending: () => getThemeClassMapReload(detectBundler(globalThis)),
     acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
@@ -215,9 +223,10 @@ export default definePlugin(() => {
     ({ operation, code, message }) => recordThemeFailure(operation, code, message),
   );
   const releaseSlowMutationReporter = configureCssLoaderSlowMutationReporter(
-    ({ method, elapsedMs, settled }) => recordUiDiagnostic(
+    ({ method, elapsedMs, settled }, consent) => recordUiDiagnostic(
       "themes",
       `css_loader_${method}_${settled}_${slowMutationBucket(elapsedMs)}`,
+      "", consent,
     ),
   );
   const releaseSectionHandoffStore = configureSectionHandoffStore({
@@ -226,7 +235,7 @@ export default definePlugin(() => {
   });
   const stopThemeInteractionJournal = configureThemeInteractionJournal(() => {
     try {
-      const main = findSP()?.document;
+      const main = themeDocument();
       if (main) return [{ doc: main, surface: "main" }];
     } catch {}
     return [];
@@ -241,8 +250,11 @@ export default definePlugin(() => {
     window.clearTimeout(hydrationRetry);
     hydrationRetry = undefined;
   };
+  // A cached layout composes the QAM from load: waiting for the backend leaves Steam's first
+  // render with only native tabs until something re-renders it. Hydration then refreshes it.
   const startHydratedQam = () => {
-    if (dismounted || qamRuntime || !prefsHydrated()) return;
+    if (dismounted || qamRuntime) return;
+    if (!prefsHydrated() && readString("pdc:qamLayout") === null) return;
     cancelHydrationRetry();
     qamRuntime = startPluginQamRuntime(deckyHost);
   };
@@ -250,7 +262,7 @@ export default definePlugin(() => {
     void hydratePrefs().then(() => {
       if (dismounted) return;
       startHydratedQam();
-      if (qamRuntime) return;
+      if (prefsHydrated()) return;
       const delay = hydrationRetryDelays.shift();
       if (delay === undefined) return;
       hydrationRetry = window.setTimeout(() => {
@@ -268,11 +280,13 @@ export default definePlugin(() => {
       else startHydratedQam();
     });
   });
+  startHydratedQam();
   hydrateQam();
   hydrateModules();
 
   const stopFrontendErrorReporting = startFrontendErrorReporting(window);
   setUiEventSink((area, action, detail, ok) => recordUiEvent(area, action, detail, ok));
+  const stopAnalytics = startProductAnalytics(productAnalyticsEnabled, recordProductEvents);
   setStaleBackendSink((detail) => {
     recordUiDiagnostic("themes", "backend_outdated", detail);
     toaster.toast({
@@ -289,8 +303,10 @@ export default definePlugin(() => {
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
   void resumeGeInstall();
+  setWindowsProbe(windowsState);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
+  const stopSteamTdpSync = startSteamTdpSync();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
   const stopQamDocumentActivity = startQamDocumentActivity();
   const stopEcoAmbient = startEcoAmbient();
@@ -313,7 +329,24 @@ export default definePlugin(() => {
   const releaseArtworkEditor = registerArtworkEditor(openGameArtworkEditor);
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
+  const layout = watchThemeLayout(themeDocument, (code, data) => {
+    queueUiEvent("themes", code, data, code !== "theme_viewport_gap" && code !== "theme_native_page_covered");
+    trackProductEvent("health_signal", code);
+  });
   const stopThemesRuntime = startThemesRuntime({
+    log: code => {
+      if (code === "extension_mount_failed" || code === "extension_load_failed" || code === "extension_evaluation_failed") {
+        queueUiEvent("themes", code, {}, false);
+        trackProductEvent("health_signal", code.replace("extension_", "theme_"));
+      }
+      if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
+      if (code === "duo_window_missing" || code === "duo_window_restored" || code === "duo_loader_unavailable") {
+        trackProductEvent("health_signal", code);
+      }
+      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry"
+        || code === "duo_window_restored";
+      void recordUiEvent("themes", code, "", ok).catch(() => {});
+    },
     loadClassMap: async () => {
       const data = await getSteamClassMap();
       return isClassMapData(data) ? data : null;
@@ -352,9 +385,13 @@ export default definePlugin(() => {
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
-    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
+    usage: createThemeUsage(),
+    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, hold: holdThemeGames, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
-    subscribeRefreshMoments: subscribeThemeRefreshMoments,
+    subscribeRefreshMoments: listener => subscribeThemeRefreshMoments(() => {
+      layout.schedule();
+      listener();
+    }),
     groups: themeGroups,
     actions: themeActionsChannel,
   });
@@ -366,7 +403,10 @@ export default definePlugin(() => {
     void recordSteamClassBridge({ ...report, ...(coverage ? { classesSeen: coverage.seen, classesKnown: coverage.known, coversSteam: coverage.covers } : {}) }).catch(() => undefined);
   };
   reportClassBridge();
-  const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);
+  const classBridgeReportTimer = setTimeout(() => {
+    layout.schedule();
+    reportClassBridge();
+  }, 15_000);
   const stopUpscalerOverlays = startUpscalerOverlays();
   const stopAmbient = startAmbient({
     gameSessions: createGameSessionPort(),
@@ -374,6 +414,10 @@ export default definePlugin(() => {
     notify: (title, body) => toaster.toast({ title, body }),
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
+    backgroundHealth: code => {
+      queueUiEvent("ambient", code, {}, code === "ambient_host_recovered");
+      trackProductEvent("health_signal", code);
+    },
   });
   const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
@@ -391,6 +435,7 @@ export default definePlugin(() => {
     icon: <LuSlidersVertical />,
     onDismount() {
       dismounted = true;
+      stopPendingInstalls();
       stopAdoptingActivePlugin();
       cancelHydrationRetry();
       standardLifecycle.abort();
@@ -400,6 +445,7 @@ export default definePlugin(() => {
       stopSteamOverlayActivity();
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
+      stopSteamTdpSync();
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();
@@ -407,12 +453,14 @@ export default definePlugin(() => {
       stopFrontendErrorReporting();
       setStaleBackendSink(null);
       setUiEventSink(null);
+      stopAnalytics();
       stopEcoAmbient();
       stopValueToast();
       stopContextMenu();
       stopListLocalizer();
       stopKioskSteamBridge();
       stopThemesRuntime();
+      layout.stop();
       themeGroups.stop();
       stopCollectionsHeal();
       stopAmbient();

@@ -20,6 +20,7 @@ import {
 } from "./navigationAccess";
 import type { ThemeStorageProvider } from "./themeStorage";
 import type { ThemeExtensionGamesAccess } from "./gamesAccess";
+import type { ThemeUsageProvider } from "./themeUsage";
 import type { ThemeActionsProvider } from "./themeActions";
 import type { ThemeOptionsWriter } from "./themeOptions";
 
@@ -31,7 +32,7 @@ interface RuntimeManagerLike {
 }
 
 export interface SteamRuntimeBridge {
-  reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): void;
+  reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): boolean;
   refreshDescriptors(): void;
   hasRuntimes(): boolean;
   dispose(): void;
@@ -119,7 +120,7 @@ export function createSteamRuntimeBridge(
         nextDocument = getSteamDocument();
       } catch {
         release();
-        return;
+        return false;
       }
       if (nextDocument !== currentDocument) {
         release();
@@ -143,6 +144,7 @@ export function createSteamRuntimeBridge(
       if (runtimeInstallHold === undefined) manager?.reconcile(snapshot);
       else manager?.reconcile(snapshot, runtimeInstallHold);
       if (inventoryChanged) void manager?.refreshDescriptors?.();
+      return manager !== null;
     },
     refreshDescriptors() {
       void manager?.refreshDescriptors?.();
@@ -176,6 +178,7 @@ interface ThemesRuntimeOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  usage?: ThemeUsageProvider;
   device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
@@ -213,6 +216,7 @@ export function startThemesRuntime({
   ambient,
   storage,
   games,
+  usage,
   device,
   groups,
   actions,
@@ -240,6 +244,7 @@ export function startThemesRuntime({
       ambient,
       storage,
       games,
+      usage,
       device,
       groups,
       actions,
@@ -249,10 +254,52 @@ export function startThemesRuntime({
     }),
     () => { void client.refresh(); },
   );
+  let duoEnabled = false;
+  let windowRetry: ReturnType<typeof setTimeout> | undefined;
+  let windowAttempts = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const clearRetry = () => {
+    clearTimeout(retry);
+    clearTimeout(deadline);
+    retry = deadline = undefined;
+  };
   const reconcile = () => {
     if (!classBridgeReady) return;
     const { snapshot, runtimeInstallHold } = client.getSnapshot();
-    bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
+    // Closing Quick Access triggers a fresh read. A failed read is not a request to unload Duo.
+    if (duoEnabled && !runtimeInstallHold && bridge.hasRuntimes() && snapshot.status === "error"
+      && (snapshot.error?.code === "transport" || snapshot.error?.code === "timeout")) {
+      if (deadline === undefined) {
+        log?.("duo_loader_retry");
+        retry = setTimeout(() => { void client.refresh().catch(() => {}); }, REFRESH_MOMENT_SETTLE_MS);
+        deadline = setTimeout(() => {
+          duoEnabled = false;
+          reconcile();
+        }, 2000);
+      }
+      return;
+    }
+    if (deadline !== undefined) {
+      clearRetry();
+      log?.(snapshot.status === "ready" ? "duo_loader_ready" : "duo_loader_unavailable");
+    }
+    duoEnabled = snapshot.status === "ready" && snapshot.themes.some(t => t.enabled && t.name === "Hooandee Duo");
+    const connected = bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
+    if (connected || !duoEnabled || runtimeInstallHold) {
+      if (connected && duoEnabled && windowAttempts) log?.("duo_window_restored");
+      clearTimeout(windowRetry);
+      windowRetry = undefined;
+      windowAttempts = 0;
+    } else if (windowRetry === undefined) {
+      if (!windowAttempts) log?.("duo_window_missing");
+      const delay = REFRESH_MOMENT_SETTLE_MS * 2 ** Math.min(windowAttempts, 3);
+      windowAttempts++;
+      windowRetry = setTimeout(() => {
+        windowRetry = undefined;
+        reconcile();
+      }, delay);
+    }
   };
   const unsubscribe = client.subscribe(reconcile, 30_000);
   const stopPackageWatch = subscribePackageChanges?.(() => bridge.refreshDescriptors());
@@ -287,6 +334,8 @@ export function startThemesRuntime({
   return () => {
     if (stopped) return;
     stopped = true;
+    clearRetry();
+    clearTimeout(windowRetry);
     unsubscribe();
     stopPackageWatch?.();
     stopMoments?.();

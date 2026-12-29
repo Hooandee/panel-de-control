@@ -74,13 +74,19 @@ describe("ThemeCard", () => {
     expect(screen.getByTestId("theme-preview")).toBeTruthy();
   });
 
-  it("anchors the cover vertically only for a theme that asks for it", () => {
+  it("fits the Cromo carousel by height and preserves the crop anchors of other themes", () => {
     const withCover = (id: string, name: string) => card({
       id,
       release: { ...card().release, catalogId: id, cssLoaderName: name },
     });
     const { rerender } = render(<ThemeCard card={withCover("hooandee-blades", "Hooandee Blades")} operation={null} onOpen={vi.fn()} />);
     expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 7%");
+
+    rerender(<ThemeCard card={withCover("hooandee-cromo", "Hooandee Cromo")} operation={null} onOpen={vi.fn()} />);
+    const carousel = screen.getByTestId("theme-preview-image");
+    expect(carousel.style.height).toBe("100%");
+    expect(carousel.style.width).toBe("auto");
+    expect(carousel.style.maxWidth).toBe("none");
 
     rerender(<ThemeCard card={withCover("hooandee-gallery", "Hooandee Gallery")} operation={null} onOpen={vi.fn()} />);
     expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 50%");

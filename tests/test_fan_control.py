@@ -325,6 +325,40 @@ class TestAsusFanCurveBackendSetAuto:
         assert _r(d, "pwm1_enable") == "2"
         assert _r(d, "pwm2_enable") == "2"
 
+    def test_auto_is_not_rewritten_once_released(self, tmp_path, monkeypatch):
+        import fans.control as control
+
+        _make_asus_chip(str(tmp_path))
+        b = AsusFanCurveBackend(root=str(tmp_path))
+        real, writes = control._write, []
+        monkeypatch.setattr(
+            control, "_write",
+            lambda path, value: writes.append(os.path.basename(path)) or real(path, value),
+        )
+        assert b.set_auto(None)["ok"] is True
+        assert writes == ["pwm1_enable", "pwm2_enable"]
+        assert b.consume_power_limits_reset() is not None
+        writes.clear()
+        assert b.set_auto(None)["ok"] is True
+        assert writes == []
+        assert b.consume_power_limits_reset() is None
+
+    def test_half_written_curve_is_released_even_if_the_driver_reads_auto(self, tmp_path, monkeypatch):
+        import fans.control as control
+
+        _make_asus_chip(str(tmp_path))
+        b = AsusFanCurveBackend(root=str(tmp_path))
+        b.set_auto(None)
+        b.consume_power_limits_reset()
+        real = control._write
+        monkeypatch.setattr(
+            control, "_write",
+            lambda path, value: not path.endswith("point3_pwm") and real(path, value),
+        )
+        assert b.set_curve("cpu", [(i * 10, i * 25) for i in range(8)])["ok"] is False
+        b.set_auto(None)
+        assert b.consume_power_limits_reset() is not None
+
     def test_restore_auto_is_alias_of_set_auto_none(self, tmp_path):
         d = _make_asus_chip(str(tmp_path))
         b = AsusFanCurveBackend(root=str(tmp_path))

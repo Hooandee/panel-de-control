@@ -2,6 +2,7 @@ import os
 import types
 
 from desktop.board_fans import BoardFanDriver, available_modules
+from pdc_report import collector as report_collector
 
 RELEASE = "7.2.3-test"
 
@@ -213,7 +214,7 @@ def test_onexplayer_3_report_loads_ec_read_only_and_unloads_it(monkeypatch):
                         staticmethod(lambda args: calls.append(args) or True))
     monkeypatch.setattr(main.os.path, "exists", lambda path: False)
     monkeypatch.setattr(main.os.path, "isdir", lambda path: False)
-    monkeypatch.setattr(main.report_collector, "sysfs_snapshot",
+    monkeypatch.setattr(report_collector, "sysfs_snapshot",
                         lambda **kwargs: {"ec": {"dump": "00"}})
 
     snapshot = plugin._report_sysfs_snapshot("/home/deck", "host")
@@ -228,7 +229,7 @@ def test_other_devices_never_probe_the_ec_for_reports(monkeypatch):
     calls = []
     monkeypatch.setattr(main.Plugin, "_run_modprobe",
                         staticmethod(lambda args: calls.append(args) or True))
-    monkeypatch.setattr(main.report_collector, "sysfs_snapshot", lambda **kwargs: {"ec": {}})
+    monkeypatch.setattr(report_collector, "sysfs_snapshot", lambda **kwargs: {"ec": {}})
 
     assert "report_probe" not in plugin._report_sysfs_snapshot(None, None)["ec"]
     assert calls == []

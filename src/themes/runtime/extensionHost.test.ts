@@ -605,6 +605,29 @@ describe("ThemeExtensionRuntimeHost", () => {
     expect(games.resume).toHaveBeenCalledTimes(1);
   });
 
+  it("freezes nothing for a theme that is already gone", async () => {
+    const games = { pause: vi.fn(async () => true), resume: vi.fn(async () => {}), hold: vi.fn(async () => ({ frozen: ["730"], memory: null })), howLongToBeat: vi.fn(async () => null), protonDb: vi.fn(async () => null) };
+    let seen: ThemeExtensionMountContext["games"];
+    const host = new ThemeExtensionRuntimeHost({
+      client: client(),
+      doc: document,
+      games,
+      evaluate: () => Object.freeze({
+        abiVersion: 1,
+        mount: (context: ThemeExtensionMountContext) => { seen = context.games; return () => {}; },
+      }) as unknown as ThemeExtensionExport,
+    });
+    host.reconcile(snapshot());
+    await settle();
+    expect(await seen!.hold!([730], 8000)).toEqual({ frozen: ["730"], memory: null });
+    host.dispose();
+    expect(games.hold).toHaveBeenLastCalledWith([], 1);
+    expect(await seen!.hold!([730], 8000)).toBeNull();
+    expect(await seen!.pause(400)).toBe(false);
+    expect(games.hold).toHaveBeenCalledTimes(2);
+    expect(games.pause).not.toHaveBeenCalled();
+  });
+
   it("exposes a frozen navigation channel to ABI-v2 themes", async () => {
     const stopCapture = vi.fn();
     const navigation = {
@@ -795,6 +818,67 @@ describe("ThemeExtensionRuntimeHost", () => {
     host.reconcile(snapshot());
     await settle();
     expect(extensions.load).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("leaves React usable when Duo probes Decky's notification renderer (mount throws: %s)", async fails => {
+    const descriptor = { ...DESCRIPTOR, catalogId: "hooandee-duo", cssLoaderName: "Hooandee Duo", version: "0.9.0" };
+    let armed = false;
+    function Notification() { return { controller: "notification", method: "test" }; }
+    const context = {
+      appliedCurrentValueHook: true,
+      get _currentValue() { if (armed) createElement = () => ({}); return null; },
+    };
+    let createElement: () => unknown = () => "notification";
+    Object.defineProperties(Notification, {
+      _contextType: { value: context },
+      contextType: { get() { armed = true; return context; } },
+      getDerivedStateFromProps: { get() { armed = false; return undefined; } },
+    });
+    vi.stubGlobal("SP_REACTDOM", { version: "19.1.1" });
+    vi.stubGlobal("DFL", { findModuleExport: (match: (value: unknown) => boolean) => match(Notification) ? Notification : undefined });
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]), doc: document, log: vi.fn(),
+      evaluate: () => ({ abiVersion: 1, mount() {
+        Reflect.get(Notification, "contextType");
+        if (fails) throw Error("mount");
+        return () => {};
+      } }),
+    });
+    try {
+      host.reconcile(snapshot([theme({ name: descriptor.cssLoaderName, version: descriptor.version })]));
+      await settle();
+      void context._currentValue;
+      expect(createElement()).toBe("notification");
+    } finally { host.dispose(); vi.unstubAllGlobals(); }
+  });
+
+  it("keeps Duo's Home across live CSS changes but releases it on deactivation", async () => {
+    const descriptor = { ...DESCRIPTOR, catalogId: "hooandee-duo", cssLoaderName: "Hooandee Duo", version: "0.9.0" };
+    const duo = theme({ name: descriptor.cssLoaderName, version: descriptor.version });
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]), doc: document,
+      evaluate: () => ({ abiVersion: 1, mount() {
+        const home = document.createElement("div");
+        home.dataset.pdcHybHome = "true";
+        document.body.append(home);
+        return () => home.remove();
+      } }),
+    });
+    try {
+      for (const value of ["No", "Yes", "No"]) {
+        const previous = document.querySelector("[data-pdc-hyb-home]");
+        host.reconcile(snapshot([{ ...duo, patches: [{
+          name: "Ocultar número de amigos conectados", value, defaultValue: "No",
+          options: ["Yes", "No"], type: "checkbox", rawType: "checkbox",
+        }] }]));
+        await settle();
+        const home = document.querySelector("[data-pdc-hyb-home]");
+        expect(home).not.toBeNull();
+        if (previous) expect(home).toBe(previous);
+      }
+      host.reconcile(snapshot([{ ...duo, enabled: false }]));
+      expect(document.querySelector("[data-pdc-hyb-home]")).toBeNull();
+    } finally { host.dispose(); }
   });
 
   it("deduplicates concurrent loads and reconciles verified patch changes", async () => {
@@ -1038,8 +1122,12 @@ describe("ambient channel", () => {
     seen?.ambient?.select?.(1669420);
     seen?.ambient?.select?.(null);
     expect(selections).toEqual([["example-theme", "1669420"], ["example-theme", null]]);
-    host.reconcile({ status: "ready", themes: [] });
+    seen?.ambient?.releaseSelection?.();
+    seen?.ambient?.releaseSelection?.();
     expect(released).toEqual(["example-theme:null"]);
+    seen?.ambient?.select?.(1669420);
+    host.reconcile({ status: "ready", themes: [] });
+    expect(released).toEqual(["example-theme:null", "example-theme:1669420"]);
     host.dispose();
     let older: ThemeExtensionMountContext | undefined;
     const olderHost = new ThemeExtensionRuntimeHost({ client: client(), doc: document, ambient: p.value, evaluate: capturing((c) => { older = c; }) });

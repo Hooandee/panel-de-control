@@ -68,6 +68,9 @@ CAPABILITY_MAPPED_BUTTONS = {
     "ayn_odin3": frozenset({"LeftPaddle1", "RightPaddle1"}),
 }
 
+# InputPlumber's zone1 map translates KEY_HOME/KEY_END before profile matching.
+ZONE_PADDLE_KEYS = frozenset({"Keyboard:KeyHome", "Keyboard:KeyEnd"})
+
 # Recognised models whose controller has no extra button beyond the standard
 # layout and the system buttons (AYN Thor: Back and AYN keys map to QuickAccess).
 DEVICES_WITHOUT_EXTRA_BUTTONS = frozenset({"ayn_thor"})
@@ -127,7 +130,7 @@ def _capability_names(capabilities) -> set:
     }
 
 
-def buttons_for(device_key, capabilities) -> list:
+def buttons_for(device_key, capabilities, *, version=None) -> list:
     """The remappable physical buttons for this device as [(capability, silkscreen)],
     in display order. The per-device table is the source of truth for which buttons
     and what to call them; it's intersected with the LIVE capability set so we only
@@ -137,6 +140,9 @@ def buttons_for(device_key, capabilities) -> list:
     have = _capability_names(capabilities)
     if have:
         have |= CAPABILITY_MAPPED_BUTTONS.get(key, frozenset())
+    if (key == "zotac_gaming_zone" and version in ("0.78.0", "0.79.0") and "RightPaddle1" in have
+            and ZONE_PADDLE_KEYS.issubset(capabilities)):
+        have.add("LeftPaddle1")
     variants = DEVICE_BUTTON_VARIANTS.get(key)
     entries = DEVICE_BUTTONS.get(key, [])
     if variants:

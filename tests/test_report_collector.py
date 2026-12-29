@@ -5,6 +5,7 @@ import types
 from pathlib import Path
 
 from pdc_report import collector as report_collector
+from decky_diagnostics import MAX_DECKY_PLUGINS
 from pdc_report.collector import (
     build_bundle,
     capabilities_from,
@@ -383,6 +384,31 @@ def test_frontend_crash_diagnostics_does_not_parse_error_from_plugin_name(tmp_pa
     ]
 
 
+def test_steam_react_invalid_child_is_visible_without_a_decky_url(tmp_path):
+    log = tmp_path / "cef_log.txt"
+    log.write_text('[48613:48613:1216/145441.906249:INFO:CONSOLE(46)] "Uncaught Error: '
+                   'Minified React error #31; private", source: https://steamloopback.host/libraries/libraries~00299a408.js (46)\n')
+    assert frontend_crash_diagnostics([str(log)])["signals"] == [
+        {"source": "cef_log.txt", "kind": "react_invalid_child", "cef_time": "12-16 14:54:41"},
+    ]
+
+
+def test_frontend_crash_diagnostics_recognizes_cef_killing_a_tab(tmp_path):
+    log = tmp_path / "cef_log.txt"
+    log.write_text(
+        "[43470:43470:1216/145128.317723:ERROR:bad_message.cc(29)] "
+        "Terminating renderer for bad IPC message, reason 213\n"
+        "[43470:43470:1216/145128.321273:WARNING:sad_tab.cc(255)] Tab Killed: private-url\n"
+        "[43470:43470:1216/145130.321273:INFO:CONSOLE(0)] Tab Killed: example\n"
+    )
+    result = frontend_crash_diagnostics([str(log)])
+    assert result["crash_detected"]
+    assert result["signals"] == [
+        {"source": "cef_log.txt", "kind": "renderer_bad_ipc", "cef_time": "12-16 14:51:28"},
+        {"source": "cef_log.txt", "kind": "tab_killed", "cef_time": "12-16 14:51:28"},
+    ]
+
+
 def test_frontend_crash_diagnostics_ignores_generic_steam_noise(tmp_path):
     current = tmp_path / "cef_log.txt"
     _write(
@@ -736,6 +762,15 @@ def test_build_bundle_marks_feature_without_changing_logs():
     assert feature["logs"] == bug["logs"] == logs
 
 
+def test_build_bundle_keeps_the_measured_window_and_drops_the_rest():
+    bundle = build_bundle(
+        app="panel-de-control", categories=["ui"], text="",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y", "title_padding": 0},
+    )
+    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03, "title_padding": 0}
+
+
 def test_build_bundle_keeps_only_the_known_report_surface():
     bundle = build_bundle(
         app="panel-de-control",
@@ -827,12 +862,45 @@ def _build_fake_sysfs(root):
     _mk(os.path.join(root, "sys/class/platform-profile/platform-profile-0/choices"), "quiet balanced performance custom\n")
 
 
+def test_go_s_backlight_snapshot_keeps_driver_units(tmp_path):
+    panel = tmp_path / "sys/class/backlight/amdgpu_bl0"
+    for name, value in (("brightness", "24247"), ("actual_brightness", "24247"), ("max_brightness", "65535")):
+        _mk(str(panel / name), value)
+    assert sysfs_snapshot(root=str(tmp_path))["backlight"] == [{
+        "name": "amdgpu_bl0", "brightness": "24247", "actual_brightness": "24247", "max_brightness": "65535",
+    }]
+
+
 def test_sysfs_snapshot_hwmon(tmp_path):
     _build_fake_sysfs(str(tmp_path))
     snap = sysfs_snapshot(root=str(tmp_path))
     chips = {c["name"]: c["nodes"] for c in snap["hwmon"]}
     assert set(chips["asus"]) == {"pwm1", "pwm1_enable", "fan1_input", "temp1_label"}
     assert chips["k10temp"] == ["temp1_label"]
+
+
+def test_snapshot_keeps_amd_temperatures_per_card(tmp_path):
+    for idx, values in enumerate(([48000], [53000, 76000, 72000])):
+        chip = tmp_path / "sys/class/hwmon" / f"hwmon{idx}"
+        _mk(str(chip / "name"), "amdgpu\n")
+        for n, value in enumerate(values, 1):
+            _mk(str(chip / f"temp{n}_label"), ("edge", "junction", "mem")[n - 1])
+            _mk(str(chip / f"temp{n}_input"), str(value))
+    chips = sysfs_snapshot(root=str(tmp_path))["hwmon"]
+    assert [c["temperatures_mc"] for c in chips] == [
+        {"edge": 48000}, {"edge": 53000, "junction": 76000, "mem": 72000},
+    ]
+
+
+def test_snapshot_keeps_cpu_and_acpi_temperatures(tmp_path):
+    for idx, (name, values) in enumerate((("acpitz", [49000, 71000]), ("k10temp", [49125]))):
+        chip = tmp_path / "sys/class/hwmon" / f"hwmon{idx}"
+        _mk(str(chip / "name"), f"{name}\n")
+        for n, value in enumerate(values, 1):
+            _mk(str(chip / f"temp{n}_input"), str(value))
+    _mk(str(tmp_path / "sys/class/hwmon/hwmon1/temp1_label"), "Tctl\n")
+    chips = sysfs_snapshot(root=str(tmp_path))["hwmon"]
+    assert [c["temperatures_mc"] for c in chips] == [{"temp1": 49000, "temp2": 71000}, {"Tctl": 49125}]
 
 
 def test_sysfs_snapshot_captures_deck_ppt_values_and_permissions(tmp_path):
@@ -1201,6 +1269,16 @@ def test_decky_plugins_falls_back_to_folder_name_and_unknown_version(tmp_path):
     ]
 
 
+def test_decky_plugins_names_the_folder_of_a_second_copy(tmp_path):
+    _plugin(tmp_path, "Panel de Control", name="Panel de Control", version="0.108.0")
+    _plugin(tmp_path, "panel-de-control", name="Panel de Control", version="0.81.3")
+
+    assert decky_plugins(str(tmp_path))["plugins"] == [
+        {"name": "Panel de Control", "version": "0.108.0"},
+        {"name": "Panel de Control", "version": "0.81.3", "folder": "panel-de-control"},
+    ]
+
+
 def test_decky_plugins_skips_files_and_symlinks(tmp_path):
     real = _plugin(tmp_path / "elsewhere", "Real", name="Real", version="1")
     plugins = tmp_path / "plugins"
@@ -1212,17 +1290,17 @@ def test_decky_plugins_skips_files_and_symlinks(tmp_path):
 
 
 def test_decky_plugins_caps_the_list(tmp_path):
-    for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
+    for index in range(MAX_DECKY_PLUGINS + 3):
         _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
 
     result = decky_plugins(str(tmp_path))
 
-    assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
+    assert len(result["plugins"]) == MAX_DECKY_PLUGINS
     assert result["truncated"] is True
 
 
 def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
-    for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
+    for index in range(MAX_DECKY_PLUGINS + 3):
         _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
     _plugin(tmp_path, "zz-Decky-Framegen", name="Decky-Framegen", version="0.9.1")
     _plugin(tmp_path, "zz-renamed", name="MAKO - Frame Generation", version="1.2.3")
@@ -1230,7 +1308,7 @@ def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
     result = decky_plugins(str(tmp_path))
 
     assert result["related"] == [{"name": "framegen", "version": "0.9.1"}, {"name": "mako", "version": "1.2.3"}]
-    assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
+    assert len(result["plugins"]) == MAX_DECKY_PLUGINS
 
 
 def test_decky_plugins_missing_dir_is_unavailable():
@@ -1488,14 +1566,37 @@ def test_kernel_logs_capture_suspend_cycles_wake_reason_and_inhibitors():
             return "Colores 0 root 1 systemd-inhibit sleep Stop lighting delay"
         if cmd == cmds["pm_wakeup_irq"]:
             return "9"
+        if cmd == cmds["power_button_daemon"]:
+            return "1855 Ss Wed Dec 23 11:50:04 2026 steamos-powerbuttond"
         return None
 
     out = kernel_logs(run)
+    assert "steamos-powerbuttond" in out["power_button_daemon"]
     assert "suspend entry" in out["sleep_kernel"]
     assert "/home/deck" not in out["sleep_kernel"]
     assert "Stop lighting" in out["sleep_inhibitors"]
     assert out["pm_wakeup_irq"] == "9"
     assert out["sleep_logind"] is None
+
+
+def test_kernel_logs_keep_the_suspends_of_older_boots():
+    cmd = {}
+
+    def run(args):
+        if "--since" in args:
+            cmd["args"] = args
+            return "2026-12-20T12:02:50 host kernel: PM: suspend entry (s2idle)"
+        return ""
+
+    out = kernel_logs(run)
+
+    pattern = re.compile(cmd["args"][cmd["args"].index("--grep") + 1])
+    for line in ("Linux version 7.2.15-valve", "PM: suspend entry (s2idle)", "PM: suspend exit",
+                 "Performing sleep operation 'suspend'...", "System returned from sleep operation 'suspend'."):
+        assert pattern.search(line)
+    assert not pattern.search("ACPI: PM: (supports S0 S4 S5)")
+    assert "-b" not in cmd["args"]
+    assert "suspend entry" in out["sleep_history"]
 
 
 def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):
@@ -1648,11 +1749,124 @@ def test_panel_exception_names_the_bundle_line_and_a_fixed_property(tmp_path):
     assert "MyPrivateKey" not in str(signals)
 
 
+def test_launch_diagnostics_cover_all_launchers_without_free_text(tmp_path):
+    themes = ["Cromo", "Duo", "Blades", "Vida", "Loop", "Plaza", "Eclipse", "Atlas"]
+    (tmp_path / "webhelper_js.txt").write_text(
+        "".join(f"[{theme}] launch type=steam from=menu result=window ms=1234\n" for theme in themes)
+        + "[Duo] launch type=shortcut from=game result=private ms=0\n"
+        + "[Vida] launch type=steam from=game result=sent ms=1 /home/deck/private\n",
+        encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["theme"] for line in lines] == themes + ["Vida"]
+    assert "private" not in str(lines)
+
+
+def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
+        "[Cromo] launch type=shortcut from=game result=no-actions ms=497 /home/deck/private\n"
+        "[Cromo] launch type=steam from=game result=focus-requested ms=3010\n"
+        "[Cromo] launch type=shortcut from=game result=private ms=0\n"
+        "[Cromo] title Secret\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-17 12:00:00"
+    assert [(line["theme"], line["detail"]) for line in lines] == [
+        ("Cromo", "type=shortcut from=home result=sent ms=452"),
+        ("Cromo", "type=shortcut from=game result=no-actions ms=497"),
+        ("Cromo", "type=steam from=game result=focus-requested ms=3010"),
+    ]
+
+
+def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] [Cromo] home result=buffer-unavailable\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[Cromo] home result=recovered /home/deck/private\n"
+        "[Cromo] main-menu result=foreground appid=123\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203 private\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203-private\n"
+        "[Cromo] lock-screen state=active scene=hidden private\n"
+        "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] home result=private\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-20 11:43:28"
+    assert [(line["event"], line["detail"]) for line in lines] == [
+        ("home", "result=buffer-unavailable"), ("home", "result=recovered"),
+        ("main-menu", "result=foreground"),
+        ("qam", "viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203"),
+        ("lock-screen", "state=active scene=hidden"),
+        ("lock-screen", "state=inactive scene=visible"),
+    ]
+
+
+def test_loop_runtime_timeline_survives_log_rotation_without_private_text(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] SteamUI: INFO: [Loop] runtime result=mounted\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-20 11:43:29] SteamUI: WARNING: [Loop] home result=zero-size\n"
+        "[2026-12-20 11:43:30] SteamUI: WARNING: [Loop] home result=context-lost\n"
+        "[2026-02-31 11:43:31] SteamUI: INFO: [Loop] runtime result=stopped /home/deck/private\n"
+        "[Loop] runtime result=mounted-private\n"
+        "[Loop] runtime result=failed appid=1790600\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [(line.get("steam_time"), line["detail"]) for line in lines] == [
+        ("2026-12-20 11:43:28", "result=mounted"),
+        ("2026-12-20 11:43:29", "result=zero-size"),
+        ("2026-12-20 11:43:30", "result=context-lost"),
+        (None, "result=stopped"),
+        (None, "result=failed"),
+    ]
+
+
+def test_cromo_main_menu_records_only_the_foreground_decision(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] main-menu result=foreground /home/deck/private\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] main-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert len(lines) == 1
+    assert lines[0]["steam_time"] == "2026-12-21 22:12:02"
+    assert lines[0]["event"] == "main-menu"
+    assert lines[0]["detail"] == "result=foreground"
+
+
+def test_cromo_records_the_startup_movie_and_failed_panel_glyphs(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] startup-movie state=active /home/deck/private\n"
+        "[Cromo] startup-movie state=private\n"
+        "[Cromo] panel-glyph result=failed section=power\n"
+        "[Cromo] panel-glyph result=failed section=/home/deck/private\n"
+        "[Cromo] settings-choice state=moved\n"
+        "[Cromo] settings-choice state=applied movie=private\n"
+        "[Cromo] settings-choice state=private\n"
+        "[Cromo] collection-menu result=removed name=private\n"
+        "[Cromo] collection-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [(line.get("steam_time"), line["event"], line["detail"]) for line in lines] == [
+        ("2026-12-21 22:12:02", "startup-movie", "state=active"),
+        (None, "panel-glyph", "result=failed section=power"),
+        (None, "settings-choice", "state=moved"),
+        (None, "settings-choice", "state=applied"),
+        (None, "collection-menu", "result=removed"),
+    ]
+
+
+def test_loop_menu_records_only_the_result(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "SteamUI: INFO: [Loop] game-menu result=requested appid=1790600\n"
+        "SteamUI: WARNING: [Loop] game-menu result=missing-component\n"
+        "SteamUI: WARNING: [Loop] game-menu result=requested-failed\n"
+        "SteamUI: WARNING: [Loop] game-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == ["result=requested", "result=missing-component"]
+
+
 def test_theme_diagnostic_lines_read_webhelper_js_without_private_text(tmp_path):
     (tmp_path / "webhelper_js.previous.txt").write_text(
         "[2026-11-14 17:00:00] SteamUI: WARNING: [Duo] login waiting for account\n", encoding="utf-8")
     (tmp_path / "webhelper_js.txt").write_text(
-        "[2026-11-14 18:00:00] SteamUI: WARNING: [Duo] home-hidden detached path=/library/home window=1280x800 sheets=3\n"
+        "[2026-11-14 18:00:00] SteamUI: WARNING: [Duo] home-hidden detached path=/library/home window=1280x800 sheets=3 appid=123 /home/deck/private\n"
         "[2026-11-14 18:00:01] SteamUI: WARNING: [Duo] covers-late 4 user@example.com \u00e9t\u00e9\n"
         "[2026-11-14 18:00:02] SteamUI: unrelated line\n",
         encoding="utf-8",
@@ -1830,6 +2044,23 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
     assert "gamescope-wl" in out["session_crashes"]
 
 
+def test_report_keeps_steam_disconnect_and_crash_before_a_forced_restart():
+    def run(argv):
+        if "-1" not in argv or "--grep" not in argv:
+            return None
+        pattern = re.compile(argv[argv.index("--grep") + 1])
+        lines = (["[CSS_Loader] Disconnected from tab: QuickAccess_uid2",
+                  "[main][INFO]: CEF has disconnected..."]
+                 if "plugin_loader" in argv else ["steamwebhelper[5120]: segfault at 0"])
+        return "\n".join(line for line in lines if pattern.search(line))
+
+    logs = kernel_logs(run)
+    assert "QuickAccess_uid2" in (logs["previous_boot_loader"] or "")
+    assert "CEF has disconnected" in logs["previous_boot_loader"]
+    assert "steamwebhelper" in logs["previous_boot_session_crashes"]
+    assert not logs["session_crashes"]
+
+
 def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     session = {"t": 1796792620.0, "l": "I", "s": "upscalers", "m": "game_session", "appid": "1174180",
                "process": [{"at": 20, "reaper": True, "processes": 28,
@@ -1846,3 +2077,12 @@ def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     assert out["state"]["names"] == ["[serial].exe"]
     leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}
     assert "8C2AB9F01D" not in json.dumps(redact_obj(leaked))
+
+
+def test_theme_launch_tells_a_game_still_starting_from_one_running_or_closed_by_the_player(tmp_path):
+    results = ("requested", "sent", "starting", "running", "quit", "private")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "".join(f"[Cromo] launch type=steam from=home result={result} ms=1229\n" for result in results), encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == [
+        f"type=steam from=home result={result} ms=1229" for result in results[:-1]]

@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import re
@@ -11,13 +12,14 @@ from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 # The sustained (STAPM) limit line of `ryzenadj -i`.
-_STAPM_RE = re.compile(r"STAPM LIMIT\s*\|\s*([\d.]+)", re.IGNORECASE)
-_FAST_RE = re.compile(r"PPT LIMIT FAST\s*\|\s*([\d.]+)", re.IGNORECASE)
-_SLOW_RE = re.compile(r"PPT LIMIT SLOW\s*\|\s*([\d.]+)", re.IGNORECASE)
+_STAPM_RE = re.compile(r"STAPM LIMIT\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
+_FAST_RE = re.compile(r"PPT LIMIT FAST\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
+_SLOW_RE = re.compile(r"PPT LIMIT SLOW\s*\|\s*([\d.]+)\s*\|", re.IGNORECASE)
 
 # Readback slack (W): the STAPM readback rounds, so treat a near-match as applied.
 _READBACK_TOLERANCE_W = 2
 _UNREADABLE_READS_TO_HIDE_AUTO = 2
+_UNTOLD_READS_TO_GIVE_UP = 5
 _LIMIT_RAILS = ("stapm", "fast", "slow")
 _MAX_RYZENADJ_MW = (1 << 32) - 1
 
@@ -39,14 +41,20 @@ def _gpd_detail(*, variant, primary_exit, exit_code, readback):
     )
 
 
-def _parse_stapm(out: str) -> int | None:
-    m = _STAPM_RE.search(out)
+def _parse_stapm(out: str, pattern=_STAPM_RE) -> int | None:
+    m = pattern.search(out)
     if not m:
         return None
     try:
         return round(float(m.group(1)))
     except ValueError:
         return None
+
+
+def _parse_told(out: str) -> dict[str, int]:
+    """The limits a table shows, which on some chips are not all three."""
+    told = {rail: _parse_stapm(out, pattern) for rail, pattern in (("pl1", _STAPM_RE), ("pl2", _SLOW_RE), ("pl3", _FAST_RE))}
+    return {rail: watts for rail, watts in told.items() if watts}
 
 
 def _parse_snapshot(out: str, *, milliwatts: bool = False) -> dict[str, int] | None:
@@ -57,8 +65,7 @@ def _parse_snapshot(out: str, *, milliwatts: bool = False) -> dict[str, int] | N
             return None
         token = match.group(1)
         if milliwatts:
-            if (not re.fullmatch(r"[0-9]{1,7}(?:[.][0-9]{1,3})?", token)
-                    or not out[match.end():].lstrip(" \t").startswith("|")):
+            if not re.fullmatch(r"[0-9]{1,7}(?:[.][0-9]{1,3})?", token):
                 return None
             whole, _, fraction = token.partition(".")
             value = int(whole) * 1000 + int(fraction.ljust(3, "0"))
@@ -178,6 +185,11 @@ class RyzenadjBackend(TDPBackend):
         self.low_battery_hold_strategy = "primary" if self._require_readback else None
         self.auto_tdp_safe = self._require_readback or not self._power_only_retry
         self._unreadable_reads = 0
+        self._has_told = False
+        self._untold_reads = 0
+        self._told = {}
+        self._takes_exactly = True
+        self._confirmed_w = None
         self._auto_readback = (
             "required" if self._require_readback
             else "unsupported" if self._power_only_retry
@@ -438,7 +450,7 @@ class RyzenadjBackend(TDPBackend):
 
         # Some AMD firmware needs a second write before the requested limits hold.
         applied = None
-        for _ in range(2):
+        for last in (False, True):
             self._has_written = True
             try:
                 primary_exit = self._apply(
@@ -480,11 +492,17 @@ class RyzenadjBackend(TDPBackend):
                 if strict_snapshot is not None
                 else self._read_applied()
             )
+            told = (strict_snapshot or self._told or {"stapm": applied}).values()
+            exact = all(watts == target for watts in told)
+            if not exact and not last and (self._takes_exactly or applied == self._confirmed_w != target):
+                continue  # the tolerance would take the previous limit for the new one
             if strict_snapshot is not None and _snapshot_matches(strict_snapshot, target):
+                self._takes_exactly = exact
                 return self._confirmed_result(watts, applied, target, "")
             if _unreadable(applied):
                 continue  # re-assert once, then treat as unconfirmed
             if strict_snapshot is None and _matches(applied, target):
+                self._takes_exactly = exact  # some firmware keeps its own: not asked twice every time
                 return self._confirmed_result(watts, applied, target, "")
         if _unreadable(applied):
             if self._require_readback:
@@ -789,6 +807,7 @@ class RyzenadjBackend(TDPBackend):
                 detail = f"{detail}; runtime lock clear failed" if detail else (
                     "runtime lock clear failed"
                 )
+        self._confirmed_w = applied
         return TdpResult(watts, applied, True, detail)
 
     def _handle_strict_failure(
@@ -911,6 +930,28 @@ class RyzenadjBackend(TDPBackend):
         res = self._runner(argv, capture_output=True, text=True, timeout=5, env=_clean_env())
         return int(getattr(res, "returncode", 0) or 0)
 
+    @property
+    def tells_power(self) -> bool:
+        if self._readback_state == "write_only":
+            return False
+        return self._has_told or self._untold_reads < _UNTOLD_READS_TO_GIVE_UP
+
+    def give_back_targets(self, targets: dict[str, int], ac: bool) -> TdpResult:
+        # The machine's own power can pass what Panel offers, but no driver stands between these watts and the chip.
+        top = 2 * self.get_limits().max_ac_w
+        rails = {rail: min(targets[level], top) for rail, level in (("stapm", "pl1"), ("slow", "pl2"), ("fast", "pl3"))}
+        if self._hard_write_max_mw is not None or not self.supported:
+            return super().give_back_targets(targets, ac)
+        exit_code, live = 1, None
+        for _ in range(2):  # as in set_tdp, the first write may not hold
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                exit_code = self._apply_limits(rails["stapm"], rails["fast"], rails["slow"], include_temp=False)
+            live = self._read_snapshot()
+            if live == rails:
+                break
+        ok = live == rails if live is not None or self.tells_power else exit_code == 0
+        return TdpResult(rails["stapm"], live and live["stapm"], ok, "" if ok else "ryzenadj give-back not confirmed")
+
     def read_applied(self) -> int | None:
         return self._read_applied()
 
@@ -929,11 +970,13 @@ class RyzenadjBackend(TDPBackend):
             snapshot = self._read_snapshot(require_zero_exit=True, milliwatts=True)
             if snapshot is None:
                 return TdpObservation(readable=False)
-            return self._snapshot_observation({
+            writable = {
                 rail: value // 1000
                 if value % 1000 == 0 and value <= self._hard_write_max_mw else None
                 for rail, value in snapshot.items()
-            })
+            }
+            self.withholds_reading = None in writable.values()
+            return self._snapshot_observation(writable)
         snapshot = self._read_snapshot(require_zero_exit=True)
         if snapshot is None:
             return TdpObservation(readable=False)
@@ -941,13 +984,15 @@ class RyzenadjBackend(TDPBackend):
 
     def _observe_normal(self) -> TdpObservation:
         exit_ok, out = self._read_info_result() if self.supported else (False, None)
-        if out is None:
-            return TdpObservation(readable=self.readback)
-        snapshot = self._note_auto_readback(out, exit_ok)
+        snapshot = self._note_auto_readback(out, exit_ok) if out is not None else None
+        self.told_rails = _parse_told(out or "")
+        applied = self.told_rails.get("pl1")
+        self._note_partial_read({"pl1", "pl2", "pl3"} - set(self.told_rails) if applied is not None else ())
         if snapshot is not None:
             return self._snapshot_observation(snapshot)
-        applied = _parse_stapm(out)
-        surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None else {}
+        # Listed without a value, it is a failed read and not a chip that never tells.
+        tells = self.supported and self.tells_power
+        surfaces = {self.name: {"pl1": RailReading(applied)}} if applied is not None or tells else {}
         return TdpObservation(readable=self.readback, surfaces=surfaces)
 
     def _snapshot_observation(self, snapshot) -> TdpObservation:
@@ -1088,6 +1133,8 @@ class RyzenadjBackend(TDPBackend):
                 baseline = {rail: value * 1000 for rail, value in legacy.items()}
         if not isinstance(baseline, dict) or self._bin is None:
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
+        if _valid_restore_snapshot(baseline) and not self._plausible(baseline):
+            return self._recovered("dropped: out of range")
         already_restored = False
         if self._hard_write_max_mw is not None:
             if not _valid_restore_snapshot(baseline):
@@ -1131,6 +1178,15 @@ class RyzenadjBackend(TDPBackend):
             self._runtime_lock_payload = payload
             self._safety_lock.persist_payload(payload)
             return {"ok": True, "detail": payload["detail"]}
+        return self._recovered("recovered")
+
+    def _plausible(self, baseline) -> bool:
+        """The Flip DS has a boost of 54.875 W of its own, with 25 W as its maximum."""
+        limits = self.get_limits()
+        tops = {"stapm": 1500 * limits.max_ac_w}
+        return all(1000 * limits.min_w <= value <= tops.get(rail, 3000 * limits.max_ac_w) for rail, value in baseline.items())
+
+    def _recovered(self, outcome) -> dict:
         if not self._safety_lock.clear():
             self._readback_state = "circuit_open_restored"
             self.supported = False
@@ -1141,7 +1197,7 @@ class RyzenadjBackend(TDPBackend):
         self._runtime_lock_payload = None
         self._readback_state = "ready"
         self.supported = True
-        return {"ok": True, "detail": "ryzenadj transaction recovered"}
+        return {"ok": True, "detail": f"ryzenadj transaction {outcome}"}
 
     def _read_applied(self, *, require_zero_exit: bool = False) -> int | None:
         if not self.supported:
@@ -1151,6 +1207,7 @@ class RyzenadjBackend(TDPBackend):
             return None
         if not self._require_readback:
             self._note_auto_readback(out, exit_ok)
+        self._told = _parse_told(out)
         return _parse_stapm(out)
 
     def _read_snapshot(self, *, require_zero_exit: bool = False, milliwatts: bool = False):
@@ -1176,6 +1233,7 @@ class RyzenadjBackend(TDPBackend):
             )
         except (OSError, subprocess.SubprocessError) as error:
             self._last_read_error = {"error": type(error).__name__}
+            self._untold_reads += 1
             return False, None
         returncode = getattr(res, "returncode", 0)
         stdout = getattr(res, "stdout", "") or ""
@@ -1188,4 +1246,6 @@ class RyzenadjBackend(TDPBackend):
             }
         else:
             self._last_read_error = None
+            self._has_told = True
+        self._untold_reads = 0 if self._last_read_error is None else self._untold_reads + 1
         return not returncode, stdout

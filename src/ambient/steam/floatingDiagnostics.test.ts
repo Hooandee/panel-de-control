@@ -6,6 +6,8 @@ import terciopeloFocus from "./fixtures/terciopelo-keyboard-focus.json";
 
 import { floatingDiagnostics } from "./floatingDiagnostics";
 
+vi.mock("@decky/ui", () => ({ quickAccessMenuClasses: { ViewPlaceholder: "vAH3wKorak0-" } }));
+
 const captures = [
   { machine: "Ally", showing: false, windows: null, want: { observed: false, active: false, main: false, windows: null, observed_windows: null, showing_windows: null } },
   { machine: "Ally", showing: true, windows: null, want: { observed: true, active: true, main: true, windows: null, observed_windows: null, showing_windows: null } },
@@ -40,6 +42,27 @@ describe("floatingDiagnostics", () => {
       widget: { mounted: false, visible: false },
       keyboard: want,
     });
+  });
+
+  it.each([0, 279])("measures Jupiter's main window with Steam's current placeholder: %i px", gap => {
+    document.body.innerHTML = '<main class="cromo"></main><div class="vAH3wKorak0- -eJ3d4HHysw-"></div>';
+    vi.spyOn(document.querySelector(".vAH3wKorak0-")!, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 854, window.innerHeight - gap));
+    expect(floatingDiagnostics(document, true).keyboard.qam_bottom_gap_px).toBe(gap);
+    expect(floatingDiagnostics(document, false).keyboard.qam_bottom_gap_px).toBeUndefined();
+  });
+
+  it.each([0, 279])("measures Cromo's bottom clearance with Steam's keyboard active: %i px", gap => {
+    document.body.innerHTML = `<main class="cromo" hidden></main>
+      <div class="quickaccessmenu_ViewPlaceholder_2orc8 OSKActive">private conversation</div>`;
+    const placeholder = document.querySelector(".OSKActive")!;
+    vi.spyOn(placeholder, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 924, window.innerHeight - gap));
+    const report = floatingDiagnostics(document, true);
+    expect(report.keyboard).toMatchObject({ qam_bottom_gap_px: gap });
+    expect(JSON.stringify(report)).not.toContain("private");
+    expect(floatingDiagnostics(document, false).keyboard).not.toHaveProperty("qam_bottom_gap_px");
+    document.querySelector("main")!.remove();
+    expect(floatingDiagnostics(document, true).keyboard).not.toHaveProperty("qam_bottom_gap_px");
   });
 
   it("captures only the recognized Lobo face geometry and nine-slice values from the LCD observation", () => {

@@ -1,4 +1,5 @@
 import bladesCover from "../assets/blades-cover.jpg";
+import cromoCover from "../assets/cromo-cover.jpg";
 import dekoCover from "../assets/deko-cover.jpg";
 import duoCover from "../assets/duo-cover.jpg";
 import eclipseCover from "../assets/eclipse-cover.jpg";
@@ -19,17 +20,40 @@ import { localizePublishedText, type PublishedThemeRelease } from "./remotePubli
 interface ThemePresentation {
   cssLoaderName: string;
   cover: string;
-  // Vertical anchor of the cover (0 top, 100 bottom) when the card is a thin strip; centred when absent.
-  coverFocus?: number;
+  // Anchor a cropped preview vertically (0–100), or keep the entire height of a horizontal strip.
+  previewFraming?: number | "fit-height";
+  wrapTagline?: boolean;
   tagline: Readonly<Record<Lang, string>>;
   description: Readonly<Record<Lang, string>>;
 }
 
 const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
+  "hooandee-cromo": {
+    cssLoaderName: "Hooandee Cromo",
+    cover: cromoCover,
+    previewFraming: "fit-height",
+    wrapTagline: true,
+    tagline: {
+      es: "Tema de estilo cinético pensado en una rápida navegación sin distracciones.",
+      en: "A kinetic theme for fast, distraction-free navigation.",
+      it: "Un tema dallo stile cinetico per navigare in fretta e senza distrazioni.",
+      de: "Ein kinetisches Design für schnelle Navigation ohne Ablenkung.",
+      "pt-BR": "Um tema de estilo cinético para navegar rápido e sem distrações.",
+      fr: "Un thème au style cinétique pour naviguer vite et sans distractions.",
+    },
+    description: {
+      es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
+      en: "Browse game covers on Home. Press A to play or install and X to see achievements, screenshots and game activity.",
+      it: "Sfoglia le copertine nella schermata iniziale. Premi A per giocare o installare e X per vedere achievement, screenshot e attività di gioco.",
+      de: "Blättere auf der Startseite durch deine Spielecover. Drücke A zum Spielen oder Installieren und X für Errungenschaften, Screenshots und Spielaktivitäten.",
+      "pt-BR": "Navegue pelas capas na tela inicial. Pressione A para jogar ou instalar e X para ver conquistas, capturas de tela e atividades do jogo.",
+      fr: "Parcourez les jaquettes sur l’accueil. Appuyez sur A pour jouer ou installer et sur X pour voir les succès, les captures d’écran et l’activité du jeu.",
+    },
+  },
   "hooandee-blades": {
     cssLoaderName: "Hooandee Blades",
     cover: bladesCover,
-    coverFocus: 7,
+    previewFraming: 7,
     tagline: {
       es: "Revive el espíritu de Xbox 360",
       en: "Relive the spirit of the Xbox 360",
@@ -278,12 +302,16 @@ export function themeCoverFor(release: PublishedThemeRelease): string | undefine
   return presentationFor(release)?.cover;
 }
 
-export function themeCoverFocusFor(release: PublishedThemeRelease): number {
-  return presentationFor(release)?.coverFocus ?? 50;
+export function themePreviewFramingFor(release: PublishedThemeRelease): number | "fit-height" {
+  return presentationFor(release)?.previewFraming ?? 50;
 }
 
 export function themeDescriptionFor(release: PublishedThemeRelease, lang: Lang): string {
   return presentationFor(release)?.description[lang] ?? localizePublishedText(release.description, lang);
+}
+
+export function themeTaglineWraps(release: PublishedThemeRelease): boolean {
+  return presentationFor(release)?.wrapTagline === true;
 }
 
 export function themeTaglineFor(release: PublishedThemeRelease, lang: Lang): string {

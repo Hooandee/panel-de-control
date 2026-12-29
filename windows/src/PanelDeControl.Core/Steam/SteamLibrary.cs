@@ -16,13 +16,17 @@ public enum SteamUpdateState
 /// <summary>A game Steam installed, read from its library's appmanifest.</summary>
 public sealed class SteamApp
 {
-    public SteamApp(string appId, string name, string root, long stateFlags, string? buildId)
+    public SteamApp(string appId, string name, string root, long stateFlags, string? buildId, string? shortcutExe = null,
+        bool isXbox = false, bool isProtected = false)
     {
         AppId = appId;
         Name = name;
         Root = root;
         StateFlags = stateFlags;
         BuildId = buildId;
+        ShortcutExe = shortcutExe;
+        IsXbox = isXbox;
+        IsProtected = isProtected;
     }
 
     public string AppId { get; }
@@ -35,6 +39,14 @@ public sealed class SteamApp
     public long StateFlags { get; }
 
     public string? BuildId { get; }
+
+    public string? ShortcutExe { get; }
+
+    public bool IsShortcut => ShortcutExe is not null;
+
+    public bool IsXbox { get; }
+
+    public bool IsProtected { get; }
 
     public SteamUpdateState? UpdateState => SteamLibrary.UpdateState(StateFlags);
 }

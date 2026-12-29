@@ -50,6 +50,12 @@ describe("TdpOwnershipStatus", () => {
     expect(screen.getByText("tdp.ownership.rejected 33 20")).toBeTruthy();
   });
 
+  it("does not speak of watts on a device that works in levels", () => {
+    render(<TdpOwnershipStatus unit="level" ownership={{ ...ownership, status: "rejected", reason: "write_failed", applied: { pl1: 10 }, target: { pl1: 3 } }} />);
+
+    expect(screen.getByText("tdp.ownership.rejectedUnknown")).toBeTruthy();
+  });
+
   it("drops the unknown current value from a refusal instead of printing a dash", () => {
     render(<TdpOwnershipStatus ownership={{ ...ownership, status: "rejected", reason: "write_failed", applied: {}, target: { pl1: 33 } }} />);
 

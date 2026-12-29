@@ -3,7 +3,7 @@ import { toaster } from "@decky/api";
 
 import { bumpLaunchUsage, getLaunchUsage } from "../api";
 import { translate } from "../i18n";
-import { Parsed, parse, serialize } from "./compose";
+import { Parsed, parse } from "./compose";
 import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, updateSelection } from "./catalog";
 import { pendingSave } from "./editorSave";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
@@ -46,6 +46,8 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   const savedFlash = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Flushed on unmount so closing before the debounce fires doesn't drop the change.
   const pending = useRef<string | null>(null);
+  // The catalog `selections` was read with: rebuilding with another one drops the pills it did not know.
+  const derivedWith = useRef(catalog);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +66,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
       const p = parse(d.launch, launchAppid);
       // Seed baseline + selections together (no all-off frame that would strip + autosave).
       setBaseline(p);
-      setSelections(detectSelections(p, catalog));
+      setSelections(detectSelections(p, derivedWith.current));
       setCompat({ name: d.compatName, display: d.compatDisplay });
     });
     return () => {
@@ -72,10 +74,14 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     };
   }, [game.liveAppid, launchAppid]);
 
-  // Custom pills load async → re-derive from the in-memory baseline (no re-read).
+  // Custom pills load async → re-derive from memory (no re-read), edits not saved yet included.
   useEffect(() => {
-    if (baseline) setSelections(detectSelections(baseline, catalog));
-  }, [baseline, catalog]);
+    if (!baseline) return;
+    const previous = derivedWith.current;
+    derivedWith.current = catalog;
+    setSelections((current) =>
+      detectSelections(parse(buildLaunchOptions(baseline, current, previous), launchAppid), catalog));
+  }, [baseline, catalog, launchAppid]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +97,12 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     () => (baseline ? buildLaunchOptions(baseline, selections, catalog) : ""),
     [baseline, selections, catalog],
   );
-  const dirty = baseline ? preview !== serialize(baseline) : false;
+  // Compared with its own rebuild: composing reorders tokens and drops repeats, which is not an edit.
+  const untouched = useMemo(
+    () => (baseline ? buildLaunchOptions(baseline, detectSelections(baseline, catalog), catalog) : ""),
+    [baseline, catalog],
+  );
+  const dirty = preview !== untouched;
 
   const set = useCallback((id: string, value: string | boolean | null) => {
     setSelections((s) => updateSelection(s, id, value, catalog));
@@ -102,7 +113,10 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   useEffect(() => {
     // Recomputed every render so the unmount flush never writes a stale value.
     pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview });
-    if (pending.current === null) return;
+    if (pending.current === null) {
+      setStatus((current) => current === "saving" ? null : current);
+      return;
+    }
     setStatus("saving");
     const target = pending.current;
     const id = setTimeout(() => {

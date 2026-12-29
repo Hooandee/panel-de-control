@@ -26,7 +26,7 @@ export const AmbienteSection: FC = () => {
   }
   if (!snapshot.state) {
     return (
-      <div style={cardStyle}>
+      <div style={{ ...cardStyle }}>
         <div style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("ambient.error.backend")}</div>
         <Button label={t("ambient.retry")} onActivate={() => void runtime.reload()} />
       </div>

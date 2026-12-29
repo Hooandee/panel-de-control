@@ -151,6 +151,11 @@
     "menuName": "NVIDIA DLSS",
     "dependency": "hzd-dlss-unlocker",
     "profiles": {
+      "legion_go_s": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_deck_lcd": {
         "gpu": "rdna2",
         "build": "fsr-4.1.2-beta",
@@ -170,6 +175,11 @@
     "menuName": "AMD FSR 2.0",
     "requiresDx12Config": true,
     "profiles": {
+      "steam_deck_oled": {
+        "gpu": "rdna2",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_machine": {
         "gpu": "rdna3",
         "build": "fsr-4.1.1",
@@ -187,9 +197,15 @@
   },
   "1245620": {
     "name": "Elden Ring",
-    "modRelease": "erss-fg-4.14.1",
     "profiles": {
+      "legion_go_s": {
+        "modRelease": "erss-6.2.0",
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_machine": {
+        "modRelease": "erss-fg-4.14.1",
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
@@ -284,6 +300,11 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
+      },
+      "windows": {
+        "gpu": "rdna35",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
       }
     }
   },
@@ -344,6 +365,11 @@
     "input": "fsr31",
     "menuName": "AMD FSR 3",
     "profiles": {
+      "rog_ally": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_deck_lcd": {
         "gpu": "rdna2",
         "build": "fsr-4.1.2-beta",

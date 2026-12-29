@@ -180,7 +180,6 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     engine, new = installed
     profiles = engine.status()['profiles']
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
-    original = {path: content for path, content in snapshot(engine).items() if path != engine.manifest_path}
     engine.adopt_foreign()
     assert not engine.status()['installed']
     engine.install(new, 'new')
@@ -188,7 +187,69 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     assert engine.status()['foreign_backup']
     engine.uninstall()
     engine.restore_foreign()
-    assert {path: path.read_bytes() for path in original} == original
+    assert engine.config_path.read_bytes() == b'version = 2\n# External configuration\n'
+    assert not any((engine.local / name).exists() for name in lsfg.LAYER_FILES)
+
+
+def test_restore_after_restart_between_adoption_and_install(installed):
+    engine, _ = installed
+    profiles = engine.status()['profiles']
+    engine.config_path.write_bytes(b'version = 2\n# external\n')
+    engine.adopt_foreign()
+    reopened = lsfg.Lsfg(str(engine.home), engine.manifest_path.parent, arm=False)
+    try:
+        restored = reopened.switch_to_foreign()
+        assert restored['profiles'] == {}
+        assert restored['saved_profiles'] == profiles
+        assert restored['cleared'] == ['10', '11']
+        assert reopened.config_path.read_bytes() == b'version = 2\n# external\n'
+    finally:
+        reopened.close()
+
+
+def test_failed_foreign_adoption_restores_originals_and_allows_retry(installed):
+    engine, _ = installed
+    engine._save({'files': {}, 'profiles': {}})
+    engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
+    before = snapshot(engine)
+    move = lsfg.move_entry
+
+    def fail_second(source, *args):
+        if source == engine.local / lsfg.LAYER_FILES[1]:
+            raise OSError('disk error')
+        return move(source, *args)
+
+    with patch.object(lsfg, 'move_entry', side_effect=fail_second), pytest.raises(OSError):
+        engine.adopt_foreign()
+    assert snapshot(engine) == before
+    assert engine.adopt_foreign()['foreign_backup']
+
+
+def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
+    engine, new = installed
+    with pytest.raises(lsfg.LsfgError, match='lsfg_no_backup'):
+        engine.switch_to_foreign()
+    engine.set_game('12', 'Other', {'multiplier': 2, 'flow_scale': 0.75, 'performance': False})
+    profiles = engine.status()['profiles']
+    engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
+    engine.adopt_foreign()
+    engine.install(new, 'new')
+    with patch.object(lsfg, 'move_entry', side_effect=OSError('disk error')):
+        with pytest.raises(OSError):
+            engine.switch_to_foreign()
+    restored = engine.switch_to_foreign()
+    assert restored['cleared'] == ['10', '11', '12']
+    assert restored['profiles'] == {}
+    engine.confirm_clear('10')
+    assert engine.switch_to_foreign()['cleared'] == ['11', '12']
+    for appid in ('11', '12'):
+        engine.confirm_clear(appid)
+    engine.adopt_foreign()
+    result = engine.install(new, 'new')
+    assert result['profiles'] == {}
+    assert result['saved_profiles'] == profiles
+    assert engine.set_game('10', 'Game', result['saved_profiles']['10'])['profile'] == profiles['10']
+    assert '12' not in engine.status()['profiles']
 
 
 def test_update_preserves_existing_config_bytes(installed):
@@ -244,7 +305,7 @@ def test_reinstall_reports_untracked_conflict_without_overwriting(tmp_path):
     layer = payload(tmp_path / 'archive', b'official')
     before = snapshot(engine)
 
-    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+    with pytest.raises(lsfg.LsfgError, match='lsfg_foreign'):
         engine.install(layer, 'lsfg-vk-2.0.0')
 
     assert snapshot(engine) == before

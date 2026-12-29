@@ -18,6 +18,22 @@ public sealed class OptiScalerLogParityTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
+    [Fact]
+    public void DittoSrRequiresAFrameSinceTheLastSwitch()
+    {
+        var log = Path.Combine(_folder, "OptiScaler.log");
+        File.WriteAllText(log, "[01:32:10.707724] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n"
+            + @"[01:32:10.719936] [I] CustomProviders::Load Loaded custom DittoSR from S:\game\OptiScaler\custom\DittoSR\ffx\amd_fidelityfx_dx12.dll" + "\n");
+        var dir = Directory.CreateDirectory(Path.Combine(_folder, "OptiScaler", "custom", "DittoSR", "ffx"));
+        var own = Path.Combine(dir.FullName, "dittosr.log");
+        File.WriteAllText(own, "01:32:10.718 DittoSR 0.7.1 loaded from S:\\game\n");
+        Assert.Equal("loaded", OptiScalerLog.Verdict(OptiScalerLog.Read(_folder)));
+        File.AppendAllText(own, "01:33:12.568 DittoSR ran (frame 1)\n");
+        Assert.Equal("DittoSR", OptiScalerLog.Read(_folder).Upscaler);
+        File.AppendAllText(log, "[01:35:10.123456] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n");
+        Assert.Equal("loaded", OptiScalerLog.Verdict(OptiScalerLog.Read(_folder)));
+    }
+
     public static IEnumerable<object[]> Cases() =>
         Fixture["cases"]!.AsArray().Select(item => new object[] { item!["name"]!.GetValue<string>() });
 

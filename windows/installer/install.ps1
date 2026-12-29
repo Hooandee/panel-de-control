@@ -11,6 +11,17 @@ $ProgressPreference = 'SilentlyContinue'
 $packageName = 'PanelDeControl.Windows'
 $serviceName = 'PanelDeControlService'
 $serviceDir = Join-Path $env:ProgramFiles 'PanelDeControl\Service'
+$receiptKey = 'HKEY_CURRENT_USER\Software\Hooandee\PanelDeControl'
+
+function Get-InstallKind($previous, [version]$current, [bool]$known) {
+    if ($previous) {
+        if ([version]$previous.Version -lt $current) { return 'update' }
+        if ([version]$previous.Version -gt $current) { return 'downgrade' }
+        return 'repair'
+    }
+    if ($known) { return 'reinstall' }
+    return 'fresh'
+}
 
 function Write-Step([string]$text) {
     "[$(Get-Date -Format o)] $text" | Out-File -FilePath $Log -Append -Encoding utf8
@@ -69,11 +80,6 @@ try {
         }
     }
 
-    Get-AppxPackage -Name $packageName | ForEach-Object {
-        Write-Step "removing $($_.PackageFullName)"
-        Remove-AppxPackage -Package $_.PackageFullName
-    }
-
     # The package is signed with Panel's own certificate; Windows installs it once that certificate is
     # among this machine's trusted people, which trusts it for app packages only.
     $certificate = Import-Certificate -FilePath (Join-Path $Payload 'PanelDeControl.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople'
@@ -81,6 +87,13 @@ try {
 
     $msix = Get-ChildItem -Path $Payload -Filter '*.msix' -File | Select-Object -First 1
     if (-not $msix) { throw 'The widget package is missing from the installer.' }
+    try {
+        $previous = Get-AppxPackage -Name $packageName -ErrorAction Stop
+        $known = [bool][Microsoft.Win32.Registry]::GetValue($receiptKey, 'Install', $null) -or
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'PanelDeControl'))
+        $baselineKnown = $true
+    } catch { $baselineKnown = $false }
+    # Update in place: removing the package first deletes LocalSettings, LocalState and LocalCache.
     Add-AppxPackage -Path $msix.FullName -ForceApplicationShutdown
     $installed = Get-AppxPackage -Name $packageName
     if (-not $installed) { throw 'Windows did not register the widget package.' }
@@ -104,11 +117,20 @@ try {
     Write-Step 'companion fingerprint recorded'
     New-Service -Name $serviceName -BinaryPathName ('"' + $binary + '"') -DisplayName 'Panel de Control' -StartupType Automatic | Out-Null
     Start-Service -Name $serviceName
-    Write-Step "service $((Get-Service -Name $serviceName).Status)"
+    $status = (Get-Service -Name $serviceName).Status
+    Write-Step "service $status"
+    if ($status -ne 'Running') { throw 'The service did not start.' }
 
     # Game Bar keeps the widget list it read at start; a restart makes it list the new package.
     Get-Process GameBar, GameBarFTServer, XboxGameBarWidgets -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Write-Step 'done'
+    try {
+        if ($baselineKnown) {
+            $kind = Get-InstallKind $previous $installed.Version $known
+            $month = [DateTime]::UtcNow.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)
+            [Microsoft.Win32.Registry]::SetValue($receiptKey, 'Install', "$($installed.Version)|$month|$kind|$([guid]::NewGuid())")
+        }
+    } catch { Write-Step 'installation receipt unavailable' }
     exit $pawnIoResult
 } catch {
     Write-Step "failed: $($_ | Out-String)"

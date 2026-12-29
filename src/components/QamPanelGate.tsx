@@ -88,12 +88,18 @@ export const QamPanelGate: FC<QamPanelGateProps> = ({
     let retainedDuringScroll = false;
     let visibleHorizontalBounds: HorizontalBounds | null = null;
     let retentionPoll: number | null = null;
+    let retentionFrame: number | null = null;
+    let retentionRead: number | null = null;
     let gated = false;
     let stopped = false;
     const stopRetentionPoll = () => {
-      if (retentionPoll === null) return;
-      doc.defaultView?.clearInterval(retentionPoll);
+      const view = doc.defaultView;
+      if (retentionPoll !== null) view?.clearInterval(retentionPoll);
+      if (retentionFrame !== null) view?.cancelAnimationFrame(retentionFrame);
+      if (retentionRead !== null) view?.clearTimeout(retentionRead);
       retentionPoll = null;
+      retentionFrame = null;
+      retentionRead = null;
     };
     const canRetainAtCurrentPosition = () => {
       const rect = host.getBoundingClientRect();
@@ -136,10 +142,22 @@ export const QamPanelGate: FC<QamPanelGateProps> = ({
       if (!nextRetained) stopRetentionPoll();
       refresh();
     };
+    // Reading geometry mid-update forces a layout while Steam mounts a QAM tab; read after the frame lays out.
+    const readAfterFrame = () => {
+      const view = doc.defaultView;
+      if (!view || retentionFrame !== null || retentionRead !== null) return;
+      retentionFrame = view.requestAnimationFrame(() => {
+        retentionFrame = null;
+        retentionRead = view.setTimeout(() => {
+          retentionRead = null;
+          pollRetainedPosition();
+        }, 0);
+      });
+    };
     const startRetentionPoll = () => {
       const view = doc.defaultView;
       if (retentionPoll !== null || !view) return;
-      retentionPoll = view.setInterval(pollRetainedPosition, RETAINED_TAB_CHECK_MS);
+      retentionPoll = view.setInterval(readAfterFrame, RETAINED_TAB_CHECK_MS);
     };
     const disconnect = () => {
       intersection?.disconnect();

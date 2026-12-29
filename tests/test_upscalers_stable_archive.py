@@ -213,7 +213,7 @@ def test_signed_only_ignores_nightly_and_has_no_unsigned_fallback(steam, tmp_pat
     assert service.game(APPID)["install"]["archive"] == catalog.OPTISCALER_SIGNED
 
 
-@pytest.mark.parametrize(('gpu', 'gpu_support'), [('rdna3', '2'), ('rdna4', None)])
+@pytest.mark.parametrize(('gpu', 'gpu_support'), [('rdna3', '2'), ('rdna4', '2')])
 def test_fsr4_profile_sets_its_own_ini_and_layout_when_switching_back_to_stable(
         steam, tmp_path, proc, monkeypatch, gpu, gpu_support):
     service = _setup(steam, tmp_path, proc, monkeypatch)

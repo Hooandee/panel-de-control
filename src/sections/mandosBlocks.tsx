@@ -32,8 +32,8 @@ const Row: FC<{ label: string; children: ReactNode }> = ({ label, children }) =>
 );
 
 const RemapRow: FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
-  <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, padding: theme.space.xs, marginBottom: theme.space.xs, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
-    <span style={{ flex: "0 0 auto", minWidth: 38, height: 30, padding: `0 ${theme.space.sm}px`, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: theme.radius.sm, background: theme.color.accent, color: theme.color.onAccent, fontWeight: 700, fontSize: theme.font.body, letterSpacing: 0.5, boxShadow: "0 1px 2px rgba(0,0,0,0.4)" }}>
+  <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, padding: theme.space.xs, marginBottom: theme.space.xs, borderRadius: theme.shape.container, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+    <span style={{ flex: "0 0 auto", minWidth: 38, height: 30, padding: `0 ${theme.space.sm}px`, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: theme.shape.inset, background: theme.color.accent, color: theme.color.onAccent, fontWeight: 700, fontSize: theme.font.body, letterSpacing: 0.5, boxShadow: "0 1px 2px rgba(0,0,0,0.4)" }}>
       {label}
     </span>
     <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{children}</div>
@@ -50,11 +50,11 @@ const ManagerBlock: FC = () => {
     <Card title={t("mandos.title")}>
       <div style={{ display: "flex", alignItems: "baseline", gap: theme.space.xs }}>
         <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("mandos.manager.label")}</span>
-        <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>{t(managerLabelKey(manager))}</span>
+        <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>{config.selective ? "Steam Input" : t(managerLabelKey(manager))}</span>
         {version && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>v{version}</span>}
       </div>
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, marginTop: theme.space.xs, lineHeight: 1.4 }}>
-        {t(managerDescKey(manager))}
+        {t(config.selective ? "mandos.desc.selective" : managerDescKey(manager))}
       </div>
     </Card>
   );
@@ -67,7 +67,9 @@ const RemapBlock: FC = () => {
   const buttons = config.buttons ?? [];
   const targetGroups = [
     { data: "", label: t("mandos.remap.default") },
-    { label: t("mandos.targets.buttons"), options: (config.gamepad_targets ?? []).map((g) => ({ data: `gp:${g}`, label: prettyTarget(`gp:${g}`) })) },
+    { label: t("mandos.targets.buttons"), options: (config.gamepad_targets ?? []).map((g) => ({
+      data: `gp:${g}`, label: g === "Screenshot" ? t("kiosk.screenshot") : prettyTarget(`gp:${g}`),
+    })) },
     { label: t("mandos.targets.keys"), options: (config.key_targets ?? []).map((k) => ({ data: `key:${k}`, label: prettyTarget(`key:${k}`) })) },
   ];
   return (
@@ -106,9 +108,9 @@ const RemapBlock: FC = () => {
               />
             </RemapRow>
           ))}
-          {config.unmapped_dropped && (
+          {(config.unmapped_dropped || config.apply_failed) && (
             <div style={{ fontSize: theme.font.caption, color: theme.color.warn, marginTop: theme.space.sm, lineHeight: 1.4 }}>
-              {t("mandos.remap.dropped")}
+              {t(config.apply_failed ? "mandos.remap.failed" : "mandos.remap.dropped")}
             </div>
           )}
           <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, margin: `${theme.space.sm}px 0`, lineHeight: 1.4 }}>

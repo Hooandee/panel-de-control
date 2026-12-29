@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./steamClasses", () => ({ steamClass: (key: string) => ({ BasicHome: "hashedHome", RecentGamesBackground: "hashedHeroArt", RecentGamesBackgroundImages: "hashedHeroBox" })[key] ?? null }));
+vi.mock("./steamClasses", () => ({ steamClass: vi.fn((key: string) => ({ BasicHome: "hashedHome", RecentGamesBackground: "hashedHeroArt", RecentGamesBackgroundImages: "hashedHeroBox" })[key] ?? null) }));
 
+import { steamClass } from "./steamClasses";
 import { BackgroundLayer, filterVars } from "./backgroundLayer";
 
 const options = { transition: "fade" as const, nativeArt: "show" as const, motion: "play" as const, visible: true };
@@ -21,6 +22,22 @@ describe("BackgroundLayer", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("only hides editable Steam heroes inside Home on Vite", async () => {
+    const layer = new BackgroundLayer(() => document);
+    document.getElementById("pdc-ambient-layer-style")?.remove();
+    vi.mocked(steamClass).mockReturnValueOnce("hashedHome").mockReturnValueOnce(null).mockReturnValueOnce(null);
+    const picker = '<input name="fileupload" type="file">';
+    const custom = `${picker}<img src="/customimages/123_hero.png">`;
+    host.innerHTML = `${custom}${picker}<img src="/assets/123/library_hero.jpg">${picker}<img src="/customimages/123p.png">`;
+    document.body.insertAdjacentHTML("beforeend", custom);
+    const images = [...document.querySelectorAll("img")];
+    try {
+      layer.apply({ url: "http://127.0.0.1/a.jpg", kind: "image" }, { ...options, nativeArt: "hide" });
+      await vi.waitFor(() => expect(document.documentElement.dataset.pdcAmbientArt).toBe("hide"));
+      expect(images.map(img => getComputedStyle(img).opacity === "0")).toEqual([true, true, false, false]);
+    } finally { layer.dispose(); }
+  });
 
   it("mounts as the host's first child and isolates the host", async () => {
     const layer = new BackgroundLayer(() => document);

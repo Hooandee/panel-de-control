@@ -20,7 +20,7 @@ export type MetricId =
 // metric VALUE + all custom text + the vertical divider; `fps` is the (solid) fps
 // number; `frametime` the frametime number; `background`/`outline` the box + outline.
 export type ColorKey =
-  | "text" | "fps" | "gpu" | "cpu" | "vram" | "ram" | "battery"
+  | "text" | "fps" | "fpsLabel" | "gpu" | "cpu" | "vram" | "ram" | "battery"
   | "frametime" | "network" | "background" | "outline";
 export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type HudLayout = "vertical" | "horizontal";
@@ -161,8 +161,8 @@ interface MetricMeta {
 
 // Catalog order == default row order == the order the pill catalog shows.
 export const METRICS: MetricMeta[] = [
-  { id: "fps", category: "fps", group: "fps", label: "FPS", value: "60" },
-  { id: "fps_metrics", category: "fps", group: "fps", label: "FPS AVG", value: "58" },
+  { id: "fps", category: "fpsLabel", group: "fps", label: "FPS", value: "60" },
+  { id: "fps_metrics", category: "fpsLabel", group: "fps", label: "FPS AVG", value: "58" },
   { id: "frametime", category: "frametime", group: "fps", label: "FRAME", value: "16.6ms" },
   { id: "frame_timing", category: "frametime", group: "fps", label: "Frametime", value: "" },
   { id: "frame_count", category: "text", group: "fps", label: "FRAMES", value: "12042" },
@@ -267,6 +267,7 @@ export const DEFAULT_MODEL: HudModel = {
   colors: {
     text: "ffffff",
     fps: "ffffff",
+    fpsLabel: "ffffff",
     gpu: "6ee7b7",
     cpu: "7dd3fc",
     vram: "c4b5fd",
@@ -290,7 +291,7 @@ export const DEFAULT_MODEL: HudModel = {
 // The colour controls the "Estilo general" section shows, in display order.
 // (Each corresponds to a MangoHud colour directive — see config.py.)
 export const COLOR_KEYS: ColorKey[] = [
-  "text", "fps", "gpu", "cpu", "vram", "ram", "battery", "frametime", "network", "background", "outline",
+  "text", "fpsLabel", "fps", "gpu", "cpu", "vram", "ram", "battery", "frametime", "network", "background", "outline",
 ];
 
 export const PRESETS: Record<string, MetricId[]> = {

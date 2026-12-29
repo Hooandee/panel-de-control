@@ -17,19 +17,19 @@ const Tile: FC<{ preset: ConsoleLightPreset; active: boolean; onPick: () => void
       onClick={onPick}
       style={{
         display: "flex", flexDirection: "column", alignItems: "center", gap: 6, minWidth: 0,
-        padding: `${theme.space.sm}px ${theme.space.xs}px`, borderRadius: theme.radius.sm, cursor: "pointer",
+        padding: `${theme.space.sm}px ${theme.space.xs}px`, borderRadius: theme.shape.container, cursor: "pointer",
         background: active ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.04)",
         boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
       }}
     >
       <span style={{
-        position: "relative", width: 26, height: 26, borderRadius: "50%", background: swatchBackground(preset.id),
+        position: "relative", width: 26, height: 26, borderRadius: theme.shape.round, background: swatchBackground(preset.id),
         boxShadow: preset.id === "off" ? `inset 0 0 0 2px ${theme.color.textMuted}` : "0 0 10px rgba(255,255,255,0.15)",
       }}>
         {active && (
           <span
             style={{
-              position: "absolute", right: -5, bottom: -5, width: 15, height: 15, borderRadius: "50%",
+              position: "absolute", right: -5, bottom: -5, width: 15, height: 15, borderRadius: theme.shape.round,
               display: "flex", alignItems: "center", justifyContent: "center",
               background: theme.color.ok, color: theme.color.onAccent,
             }}

@@ -561,6 +561,54 @@ describe("registerQuickAccessTab", () => {
     expect(setStandardVisibility).toHaveBeenLastCalledWith(true);
   });
 
+  it("repairs a Decky tab left hidden by back-to-back visibility changes", () => {
+    vi.useFakeTimers();
+    try {
+      const hook = createHook();
+      useInheritedRenderer(hook, function (
+        this: { tabs: FakeTab[] },
+        tabs: RenderedTab[],
+        visible?: boolean,
+      ) {
+        appendRegistryOnCountChange.call(this, tabs);
+        for (const tab of tabs) {
+          (tab.qAMVisibilitySetter as ((next: boolean) => void) | undefined)?.(!!visible);
+        }
+      });
+      // Decky's provider compares against the value of its last render, so a second change
+      // before React re-renders is dropped.
+      let shown = true;
+      let pending = true;
+      const deckyTab: RenderedTab = { decky: true, key: 999, panel: {} };
+      const commit = () => {
+        shown = pending;
+        const rendered = shown;
+        deckyTab.qAMVisibilitySetter = (next: boolean) => {
+          if (next !== rendered) pending = next;
+        };
+      };
+      commit();
+      const renderedTabs = [{ key: "native" }, deckyTab];
+      const result = registerQuickAccessTab(
+        { title: "Panel de Control", content: "panel", icon: "icon" },
+        { __TABS_HOOK_INSTANCE: hook },
+      );
+
+      hook.render(renderedTabs, false);
+      hook.render(renderedTabs, true);
+      commit();
+      expect(shown).toBe(false);
+
+      vi.runOnlyPendingTimers();
+      commit();
+      expect(shown).toBe(true);
+
+      result.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not remount stable tabs across repeated renders", () => {
     const hook = createHook();
     useInheritedRenderer(hook, appendRegistryOnCountChange);

@@ -240,6 +240,32 @@ def test_audio_watcher_syncs_active_ownership_state(tmp_path, monkeypatch):
     assert asyncio.run(scenario()) == 1
 
 
+def test_a_settled_output_is_only_probed_again_after_a_change_or_a_minute(tmp_path, monkeypatch):
+    async def scenario():
+        p, fake = _make_plugin(tmp_path, monkeypatch)
+        await p.get_audio_state()
+        p._settings["audio_eq_enabled"] = True
+        p._audio_route_last = "speaker"
+        now = [1000.0]
+        monkeypatch.setattr("main._monotonic", lambda: now[0])
+        changes = iter([True, False, False, True, False, False])
+        fake.changed = lambda: next(changes)
+        probed = []
+
+        async def step(_delay):
+            probed.append(fake.synced)
+            now[0] += 61 if len(probed) == 6 else 4
+            if len(probed) == 7:
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(asyncio, "sleep", step)
+        await p._audio_loop()
+        return probed
+
+    # start, change, quiet, quiet, change, quiet, a minute later
+    assert asyncio.run(scenario()) == [0, 1, 1, 1, 2, 2, 3]
+
+
 def test_audio_watcher_cleans_runtime_when_required_tools_disappear(tmp_path, monkeypatch):
     async def scenario():
         p, fake = _make_plugin(
@@ -609,12 +635,29 @@ def test_audio_transitions_reach_the_log(tmp_path, monkeypatch):
     assert any('"action":"enabled"' in line for line in transitions)
 
 
+def test_audio_misdirected_mono_link_keeps_existing_signal(tmp_path, monkeypatch):
+    fake = _FakePipeWireEq(apply_ok=False)
+    p, _ = _make_plugin(tmp_path, monkeypatch, audio=fake)
+    signals = []
+    monkeypatch.setattr(p, "_health_signal", signals.append)
+    detail = {"ok": False, "reason": "target_link_not_confirmed", "mono_bluetooth_link": True}
+    monkeypatch.setattr(fake, "apply_diagnostics", lambda: detail, raising=False)
+    asyncio.run(p.set_audio_enabled(True))
+    p._reapply_audio_sync()
+    assert signals == ["audio_eq_link_unconfirmed", "audio_eq_link_bluetooth_mono"]
+
+
 def test_audio_recovery_after_failed_applies_reaches_the_log(tmp_path, monkeypatch):
     fake = _FakePipeWireEq(apply_ok=False)
     p, _ = _make_plugin(tmp_path, monkeypatch, audio=fake)
+    signals = []
+    monkeypatch.setattr(p, "_health_signal", signals.append)
+    monkeypatch.setattr(fake, "apply_diagnostics", lambda: {"ok": False, "reason": "target_link_not_confirmed",
+                                                           "bypass_confirmed": True}, raising=False)
     lines = []
     monkeypatch.setattr(sys.modules["decky"].logger, "info", lambda *args, **kwargs: lines.append(args[0] % args[1:]))
     asyncio.run(p.set_audio_enabled(True))
     fake._apply_ok = True
     p._reapply_audio_sync()
     assert any('"action":"recovered"' in line and '"failures":1' in line for line in lines)
+    assert signals == ["audio_eq_link_unconfirmed", "audio_eq_reapplied"]

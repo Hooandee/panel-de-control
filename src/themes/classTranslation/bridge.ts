@@ -1,4 +1,5 @@
-export const STEAM_CLASS_BRIDGE_KEY = "__pdcSteamClassBridge";
+import { STEAM_CLASS_BRIDGE_KEY } from "../../platform/steamClass";
+export { STEAM_CLASS_BRIDGE_KEY };
 
 export type SteamBundler = "vite" | "webpack" | "unknown";
 

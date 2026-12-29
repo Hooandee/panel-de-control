@@ -1,5 +1,6 @@
 import type { GameEntry, readUpscalersSelection, SelectorSteamMetadata } from "../launch/steamApi";
 import { recordUiEvent } from "../system/uiEvents";
+import { analyticsConsent } from "../system/productAnalytics";
 
 type SelectorSample = SelectorSteamMetadata & { row: "visible" | "unavailable" };
 
@@ -37,16 +38,16 @@ export function readSelectorContext(reportAppids: string[] = []) {
   return { selector: snapshot && omissions.length ? { ...snapshot, omissions } : snapshot, selector_status: status };
 }
 
-export function publishSelectorFailure() {
+export function publishSelectorFailure(consent = analyticsConsent()) {
   status = "failed";
   snapshot = null;
   omitted = undefined;
-  recordUiEvent("upscalers", "selector", { status }, false);
+  recordUiEvent("upscalers", "selector", { status }, false, consent);
 }
 
 export function publishSelectorContext(selection: Selection, listed: GameEntry[], complete: boolean | null,
   compatibility: SelectorSnapshot["compatibility"], filtered: number, unchecked_shortcuts: number, rejected?: Record<string, number>,
-  unavailable?: Record<string, number>, compatMs?: number | null, unavailableLibraries?: number) {
+  unavailable?: Record<string, number>, compatMs?: number | null, unavailableLibraries?: number, consent = analyticsConsent()) {
   const visible = new Set(listed.map((game) => game.liveAppid));
   const disagrees = (app: SelectorSteamMetadata) => !app.collection || app.local !== "true";
   const priority = (app: SelectorSteamMetadata) => Number(disagrees(app) || !visible.has(app.appid));
@@ -68,5 +69,5 @@ export function publishSelectorContext(selection: Selection, listed: GameEntry[]
   status = "observed";
   omitted = selection.omitted;
   snapshot = { ...counts, samples };
-  recordUiEvent("upscalers", "selector", { status, ...counts });
+  recordUiEvent("upscalers", "selector", { status, ...counts }, true, consent);
 }

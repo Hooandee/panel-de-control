@@ -6,6 +6,7 @@ vi.mock("../launch/steamApi", () => api);
 vi.mock("./managedLaunch", () => api);
 import { saveMakoProfile } from "./makoProfile";
 import { planLaunchOverlay } from "./launchOwnership";
+import { setUiEventSink } from "../system/uiEvents";
 const previous = { enabled: true, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.3, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "quality", performance: false };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -16,12 +17,28 @@ beforeEach(() => {
 it("keeps launch ownership when only frame generation is disabled", async () => {
   await saveMakoProfile("1", 1, { enabled: false });
   expect(api.setMakoGame).toHaveBeenCalledWith("1", { enabled: false });
-  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: false });
+  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: false, consent: null, restoring: false });
 });
 it("restores both parts of the profile when the launch change fails", async () => {
   api.applyManagedLaunch.mockResolvedValue({ ok: false, pending: false });
   await expect(saveMakoProfile("1", 1, { scaling_sharpness: 0.9 })).rejects.toThrow("launch_failed");
   expect(api.setMakoGame).toHaveBeenLastCalledWith("1", previous);
+});
+it("reports a missing shortcut before Mako activation without logging the launch command", async () => {
+  const sink = vi.fn();
+  setUiEventSink(sink);
+  api.getMakoStatus.mockResolvedValue({ profiles: {} });
+  api.readAppDetails.mockResolvedValue(null);
+  api.getUpscalerLaunchReceipt.mockResolvedValue(null);
+  try {
+    await expect(saveMakoProfile("2627674104", 2627674104, { enabled: true, engine: 5 }, true)).rejects.toThrow("launch_failed");
+  } finally {
+    setUiEventSink(null);
+  }
+  expect(api.setMakoGame).not.toHaveBeenCalled();
+  expect(sink).toHaveBeenCalledWith("upscalers", "mako_save", JSON.stringify({
+    appid: 2627674104, nonSteam: true, engine: 5, stage: "shortcut", code: "launch_failed",
+  }), false);
 });
 it("protects an external Mako launch configuration on first activation", async () => {
   api.getMakoStatus.mockResolvedValue({ profiles: {} });
@@ -144,7 +161,7 @@ it("puts its options back when they vanished from the launch options while the p
   api.getUpscalerLaunchReceipt.mockResolvedValue(receipt);
   api.readAppDetails.mockResolvedValue({ launch: "" });
   api.setUpscalerLaunchReceipt.mockResolvedValue(true);
-  await saveMakoProfile("1", 1, { enabled: true, engine: 5 }, false, true);
+  await saveMakoProfile("1", 1, { enabled: true, engine: 5 }, false, { reclaim: true });
   expect(api.setUpscalerLaunchReceipt).toHaveBeenCalledWith("1", "mako", { version: 1, env: [], wrappers: { before: [], applied: [], added: [] } });
   expect(api.applyManagedLaunch).toHaveBeenCalled();
 });

@@ -2,7 +2,6 @@ import { FC, useRef } from "react";
 
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { useFloatingTrayClaim } from "./useFloatingTrayClaim";
 import { stickyTrayStyle, useStickyTray } from "./useStickyTray";
 
 interface Props {
@@ -17,7 +16,7 @@ const GLYPH_Y = "#f5c400";
 
 const ButtonGlyph: FC<{ letter: string; color: string }> = ({ letter, color }) => (
   <span aria-hidden style={{
-    flexShrink: 0, width: 16, height: 16, borderRadius: "50%", background: color,
+    flexShrink: 0, width: 16, height: 16, borderRadius: theme.shape.round, background: color,
     color: "#101010", fontSize: 10, fontWeight: 800, lineHeight: "16px", textAlign: "center",
   }}>
     {letter}
@@ -31,7 +30,6 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
   const { t } = useI18n();
   const trayRef = useRef<HTMLDivElement>(null);
   const locked = useRef(false);
-  useFloatingTrayClaim(true);
   useStickyTray(trayRef);
 
   const actionStyle = {
@@ -44,7 +42,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
     minHeight: 38,
     padding: "8px 4px",
     boxSizing: "border-box",
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
     fontSize: theme.font.caption,
     fontWeight: 700,
     textAlign: "center",
@@ -70,7 +68,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
       style={{
         ...stickyTrayStyle,
         padding: theme.space.md,
-        borderRadius: theme.radius.md,
+        borderRadius: theme.shape.container,
         background: theme.color.surfaceRaised,
         boxShadow: `0 10px 32px rgba(0,0,0,0.42), inset 0 0 0 1px ${theme.color.warn}`,
       }}
@@ -86,7 +84,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
           role="button"
           aria-label={saving ? t("display.confirm.saving") : t("display.confirm.save")}
           aria-disabled={saving}
-          style={{ ...actionStyle, flexGrow: 2, background: theme.color.accent, color: "#ffffff" }}
+          style={{ ...actionStyle, flexGrow: 2, background: theme.color.accent, color: theme.color.onAccent }}
           onClick={() => run(onSave)}
         >
           <ButtonGlyph letter="X" color={GLYPH_X} />

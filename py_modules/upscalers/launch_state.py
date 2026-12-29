@@ -10,7 +10,7 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 MAX_BYTES = 64 * 1024
-OWNERS = {"lsfg", "mako", "upscaler"}
+OWNERS = {"lsfg", "mako", "upscaler", "eclipse"}
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 _APPID = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
 
@@ -20,8 +20,15 @@ def _text(value, limit):
 
 
 def validate(receipt):
-    if not isinstance(receipt, dict) or set(receipt) not in ({"version", "env", "wrappers"}, {"version", "env", "wrappers", "pending"}) or type(receipt["version"]) is not int or receipt["version"] != 1:
+    if not isinstance(receipt, dict) or set(receipt) - {"pending", "recipe"} != {"version", "env", "wrappers"} or type(receipt["version"]) is not int or receipt["version"] != 1:
         raise ValueError("launch_receipt_invalid")
+    if "recipe" in receipt:
+        recipe = receipt["recipe"]
+        if (not isinstance(recipe, dict) or set(recipe) != {"args", "overrides", "command"}
+                or type(recipe["command"]) is not bool or recipe["args"] not in ([], ["-dx12"])
+                or not isinstance(recipe["overrides"], list) or len(recipe["overrides"]) > 2
+                or any(item not in ("dxgi=n,b", "dinput8=n,b", "d3d9=n,b") for item in recipe["overrides"])):
+            raise ValueError("launch_receipt_invalid")
     if "pending" in receipt and type(receipt["pending"]) is not bool:
         raise ValueError("launch_receipt_invalid")
     env, wrappers = receipt["env"], receipt["wrappers"]

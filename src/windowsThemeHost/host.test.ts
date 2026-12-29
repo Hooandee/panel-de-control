@@ -93,6 +93,32 @@ describe("Windows theme host", () => {
     expect(host.status().picturesDirectory).toBeNull();
   });
 
+  it("requests the Steam menu only over Big Picture with Cromo mounted", async () => {
+    const scope = scopeWith([{ m_ID: "GamepadUI_Full_Root", doc: document }]);
+    const press = vi.fn();
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    Object.assign(scope, { SteamUIStore: { WindowStore: { GamepadUIMainWindowInstance: {
+      BrowserWindow: window, OnHomeButtonPressed: press,
+    } } } });
+    host = createWindowsThemeHost(scope);
+    const cromo = { ...extension, catalogId: "hooandee-cromo", cssLoaderName: "Hooandee Cromo" };
+    const enabled = snapshot(true);
+    Object.assign(enabled.themes[0], { id: cromo.cssLoaderName, name: cromo.cssLoaderName, displayName: "Cromo" });
+    host.update({ revision: 1, snapshot: enabled, extensions: [cromo] });
+    await settle();
+    expect(host.gameBarShown(false)).toBe("none");
+    expect(host.gameBarShown(true)).toBe("steam_menu");
+    expect(press).not.toHaveBeenCalled();
+    host.steamMenu();
+    expect(press).toHaveBeenCalledOnce();
+    host.update({ revision: 2, snapshot: snapshot(true), extensions: [extension] });
+    await settle();
+    expect(host.gameBarShown(true)).toBe("none");
+    host.steamMenu();
+    expect(press).toHaveBeenCalledOnce();
+    focus.mockRestore();
+  });
+
   it("mounts the enabled theme's runtime and reports it", async () => {
     host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc: document }]));
 

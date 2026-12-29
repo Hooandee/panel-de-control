@@ -42,7 +42,7 @@ vi.mock("./display", () => ({
   displayBrightness: { set: h.setBrightness, subscribe: (cb: (f: number) => void) => ((h.brightness = cb), () => {}) },
 }));
 
-import { setEcoActiveHint, startEcoAmbient } from "./ecoAmbient";
+import { noteManualBrightness, setEcoActiveHint, startEcoAmbient } from "./ecoAmbient";
 
 const state = (extra: Record<string, unknown> = {}) => ({
   enabled: true, wake_brightness: 40, screen_off: true, screen_asleep: false, ...extra,
@@ -141,7 +141,7 @@ describe("download mode screen", () => {
     expect(h.setEco).toHaveBeenCalledExactlyOnceWith(false, 40);
     expect(h.toast).toHaveBeenCalledTimes(1);
     expect(h.recordUiEvent).toHaveBeenCalledWith("system", "eco_auto_exit", { reason: "sustained_activity", source: "wake_input", duration_ms: 10000, input_count: 4, max_gap_ms: 3000 }, true);
-    if (!panel) expect(h.setBrightness).toHaveBeenLastCalledWith(0.4);
+    if (!panel) expect(h.setBrightness).not.toHaveBeenCalled();
     await tick(15000);
     expect(h.setEco).toHaveBeenCalledTimes(1);
   });
@@ -328,6 +328,33 @@ describe("download mode screen", () => {
     h.steam(true);
     await tick(150);
     expect(h.setBrightness).toHaveBeenLastCalledWith(0.01);
+  });
+
+  it.each([52, 8])("keeps a manual change to %i%% after waking from 8% despite late dimming echoes", async (pct) => {
+    h.getEcoState.mockResolvedValue(state({ screen_off: false, wake_brightness: 8 }));
+    setEcoActiveHint(true, 8, false);
+    await goIdle();
+    h.raw();
+    expect(h.setBrightness).toHaveBeenLastCalledWith(0.08);
+    await tick(300);
+    noteManualBrightness(52);
+    noteManualBrightness(pct);
+    h.brightness(0);
+    h.brightness(0.08);
+    h.brightness(0.04);
+    await goIdle();
+    h.raw();
+    expect(h.setBrightness).toHaveBeenLastCalledWith(pct / 100);
+  });
+
+  it("does not overwrite Steam's slider when leaving download mode just after wake", async () => {
+    enable(false);
+    await goIdle();
+    h.raw();
+    h.brightness(0.52);
+    h.setBrightness.mockClear();
+    setEcoActiveHint(false, 40, false);
+    expect(h.setBrightness).not.toHaveBeenCalled();
   });
 
   it("switches to panel power once it becomes available", async () => {

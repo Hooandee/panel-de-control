@@ -12,11 +12,13 @@ using PanelDeControl.Core.Telemetry;
 using PanelDeControl.Core.Themes;
 using Windows.Foundation;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.Resources;
 using Windows.Storage;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -54,6 +56,79 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private readonly ThemesView themesView = new();
     private readonly UpscalersView upscalersView = new();
     private readonly ThemesClient steamHomeClient = new();
+    private static readonly SemaphoreSlim AnalyticsGate = new(1, 1);
+    private static event Action<ControlPanelWidget, ThemesResponse>? AnalyticsChanged;
+    private static volatile ThemesResponse? latestPreference;
+    private bool syncingAnalytics;
+
+    private void AnalyticsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!syncingAnalytics && AnalyticsToggle.IsEnabled)
+            _ = SyncAnalyticsAsync(AnalyticsToggle.IsOn);
+    }
+
+    private void AnalyticsDisable_Click(object sender, RoutedEventArgs e) => _ = SyncAnalyticsAsync(false);
+
+    private void ShowPreference(ThemesResponse response)
+    {
+        AnalyticsToggle.Visibility = Visibility.Visible;
+        AnalyticsToggle.IsEnabled = false;
+        AnalyticsToggle.IsOn = response.UsageAnalytics == true;
+        AnalyticsToggle.IsEnabled = response.UsageAnalytics.HasValue;
+        AnalyticsError.Text = Localized("AnalyticsError");
+        AnalyticsError.Visibility = response.Status == ThemesResponseStatus.Ok ? Visibility.Collapsed : Visibility.Visible;
+        AnalyticsDisable.Visibility = response.PendingUsageAnalytics == false ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnAnalyticsChanged(ControlPanelWidget source, ThemesResponse response)
+    {
+        if (ReferenceEquals(this, source)) return;
+        try
+        {
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (!disposed && !syncingAnalytics && response == latestPreference) ShowPreference(response);
+            });
+        }
+        catch (Exception)
+        {
+            // The other view may have closed while dispatching.
+        }
+    }
+
+    private async Task SyncAnalyticsAsync(bool? change = null)
+    {
+        if (syncingAnalytics || disposed) return;
+        syncingAnalytics = true;
+        AnalyticsToggle.IsEnabled = false;
+        AnalyticsDisable.IsEnabled = false;
+        await AnalyticsGate.WaitAsync();
+        try
+        {
+            var response = change.HasValue
+                ? await steamHomeClient.SetUsageAnalyticsAsync(change.Value)
+                : await steamHomeClient.GetUsageAnalyticsAsync();
+            if (!response.UsageAnalytics.HasValue && (change.HasValue || response.Status != ThemesResponseStatus.Ok))
+                throw new InvalidOperationException();
+            latestPreference = response;
+            AnalyticsChanged?.Invoke(this, response);
+            if (!disposed) ShowPreference(response);
+        }
+        catch (Exception)
+        {
+            if (disposed) return;
+            AnalyticsError.Text = Localized(change.HasValue ? "AnalyticsError" : "AnalyticsReadError");
+            AnalyticsToggle.Visibility = Visibility.Collapsed;
+            AnalyticsError.Visibility = Visibility.Visible;
+            AnalyticsDisable.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            AnalyticsGate.Release();
+            syncingAnalytics = false;
+            if (!disposed) AnalyticsDisable.IsEnabled = true;
+        }
+    }
     private bool steamHomeRefreshInProgress;
     private bool reloadGameOnRefresh;
     private CancellationTokenSource? cpuDebounce;
@@ -194,6 +269,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         disposed = true;
+        AnalyticsChanged -= OnAnalyticsChanged;
         UpdateAmbient(allowed: false);
         refreshTimer.Stop();
         heroTimer.Stop();
@@ -208,21 +284,28 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
+        if (desktopLayout)
+        {
+            // The view's title bar outlives this page, which a skin switch replaces.
+            CoreApplication.GetCurrentView().TitleBar.LayoutMetricsChanged -= OnTitleBarMetricsChanged;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
+        AnalyticsChanged += OnAnalyticsChanged;
         UpdateAmbient();
         if (gameBarWidget is null || gameBarWidget.Visible)
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        AnalyticsChanged -= OnAnalyticsChanged;
         UpdateAmbient(allowed: false);
         refreshTimer.Stop();
         heroTimer.Stop();
@@ -231,6 +314,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void OnRefreshTimerTick(object sender, object args)
     {
+        if (DateTimeOffset.UtcNow >= nextUpdateRefresh)
+        {
+            _ = RefreshUpdatesAsync();
+        }
+
         await RefreshAsync();
     }
 
@@ -254,7 +342,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
         else
         {
@@ -389,7 +477,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         steamHomeRefreshInProgress = true;
         try
         {
-            var response = await steamHomeClient.GetAsync();
+            var response = await steamHomeClient.GetAsync(sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null);
             if (!disposed)
             {
                 var offered = response.Status == ThemesResponseStatus.Ok
@@ -1498,6 +1586,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     }
 
     private const double DesktopTwoColumnWidth = 980;
+    private const double DesktopContentMaxWidth = 1180;
     private const string PinnedSectionId = "settings";
     private readonly List<SectionView> sections = new();
     private int selectedSection;
@@ -1548,7 +1637,46 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         SectionHeaderBlock.Visibility = Visibility.Visible;
         SectionTitle.Style = Components.Style("PdcDisplayTitleStyle");
         SectionDescription.Style = Components.Style("PdcLeadStyle");
-        DesktopScroller.SizeChanged += (_, _) => ReflowDesktopColumns();
+        DesktopScroller.SizeChanged += (_, _) =>
+        {
+            CenterDesktopContent();
+            ReflowDesktopColumns();
+        };
+        ExtendIntoTitleBar();
+    }
+
+    private void ExtendIntoTitleBar()
+    {
+        try
+        {
+            var core = CoreApplication.GetCurrentView().TitleBar;
+            core.ExtendViewIntoTitleBar = true;
+            Components.StyleTitleBar(ApplicationView.GetForCurrentView().TitleBar);
+            DesktopTitleText.Text = Windows.ApplicationModel.Package.Current.DisplayName;
+            core.LayoutMetricsChanged += OnTitleBarMetricsChanged;
+            OnTitleBarMetricsChanged(core, null);
+            Window.Current.SetTitleBar(DesktopTitleBar);
+        }
+        catch (Exception exception)
+        {
+            CrashLog.Write("desktop-titlebar", exception);
+        }
+    }
+
+    private void OnTitleBarMetricsChanged(CoreApplicationViewTitleBar core, object? args)
+    {
+        DesktopTitleBar.Height = core.Height;
+        DesktopScroller.Margin = new Thickness(0, core.Height, 0, 0);
+    }
+
+    // Centred by hand: with MaxWidth the ScrollViewer centred the page in a slot wider than the viewport, so a wide
+    // window pushed the right column off screen.
+    private void CenterDesktopContent()
+    {
+        var available = DesktopScroller.ViewportWidth > 0 ? DesktopScroller.ViewportWidth : DesktopScroller.ActualWidth;
+        var width = Math.Min(DesktopContentMaxWidth, available);
+        DesktopContent.Width = width;
+        DesktopContent.Margin = new Thickness(Math.Max(0, (available - width) / 2), 0, 0, 0);
     }
 
     private void ReflowDesktopColumns()
@@ -1696,6 +1824,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         FanTwoLabel.Text = Localized("FanTwo");
         EarlyBadgeText.Text = Localized("EarlyBadge");
         ReportTitle.Text = Localized("ReportTitle");
+        AnalyticsTitle.Text = Localized("BlockAnalyticsTitle");
+        AnalyticsDescription.Text = Localized("BlockAnalyticsDesc");
+        AnalyticsDisable.Content = Localized("AnalyticsDisable");
         ReportKindLabel.Text = Localized("ReportKindLabel");
         ReportKindBug.Content = Localized("ReportKindBug");
         ReportKindFeature.Content = Localized("ReportKindFeature");
@@ -1706,6 +1837,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportPrivacyPrivate.Text = Localized("ReportPrivacyPrivate");
         ReportSendButton.Content = Localized("ReportSend");
         UpdateReportForm();
+        LocalizeUpdates();
         var library = BlockLibrary.Children
             .OfType<FrameworkElement>()
             .Where(element => element.Tag is string)
@@ -1748,6 +1880,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = desktopLayout ? 12 : 7 };
             content.Children.Add(new FontIcon { Glyph = section.Glyph, Style = Components.Style("PdcIconNavStyle") });
             content.Children.Add(label);
+            if (section.Id == "settings")
+            {
+                AttachUpdateBadge(content);
+            }
             var tab = new Button
             {
                 Style = Components.Style(desktopLayout ? "PdcNavButtonStyle" : "PdcTabButtonStyle"),
@@ -1943,6 +2079,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (previous != next && next == "upscalers")
         {
             _ = upscalersView.RefreshAsync();
+        }
+        else if (next == "settings")
+        {
+            if (previous != next) _ = RefreshUpdatesAsync();
+            if (previous != next || !AnalyticsToggle.IsEnabled) _ = SyncAnalyticsAsync();
         }
 
         var current = sections[index].Definition;

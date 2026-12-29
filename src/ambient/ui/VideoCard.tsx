@@ -3,6 +3,7 @@ import { LuHeart, LuMaximize, LuMinimize, LuMinimize2, LuPause, LuPlay, LuScalin
 
 import type { LibraryControl } from "./libraryDock";
 import { useI18n } from "../../i18n";
+import { theme } from "../../theme";
 import { Progress, RoundButton, TouchOnlyScope } from "./NowPlaying";
 
 export const VIDEO_RADIUS_PX = 18;
@@ -60,7 +61,7 @@ export const VideoCard: FC<{
               <span style={{ ...oneLine, fontSize: 13, fontWeight: 700, textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>{title}</span>
               {subtitle && !inLibrary && <span style={{ ...oneLine, fontSize: 11, color: "rgba(255,255,255,0.78)" }}>{subtitle}</span>}
             </div>
-            <div data-video-control="toggle" style={inLibrary ? { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", borderRadius: "50%", boxShadow: libraryFocus === "toggle" ? "0 0 0 2px #fff" : "none" } : undefined}>
+            <div data-video-control="toggle" style={inLibrary ? { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", borderRadius: theme.shape.round, boxShadow: libraryFocus === "toggle" ? "0 0 0 2px #fff" : "none" } : undefined}>
             <RoundButton glass primary label={busy ? t("ambient.player.pause") : t("ambient.player.play")} onActivate={onToggle} size={42}>
               {busy ? <LuPause size={16} /> : <LuPlay size={16} style={{ marginLeft: 2 }} />}
             </RoundButton>

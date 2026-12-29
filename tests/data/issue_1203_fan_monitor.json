@@ -1,0 +1,27 @@
+{
+  "supported": true,
+  "fans": [
+    {
+      "label": "Fan 1",
+      "rpm": 3779,
+      "percent": null,
+      "max_rpm": null
+    },
+    {
+      "label": "Fan 2",
+      "rpm": 3840,
+      "percent": null,
+      "max_rpm": null
+    }
+  ],
+  "temps": [
+    {
+      "label": "CPU",
+      "celsius": 41.8
+    },
+    {
+      "label": "GPU",
+      "celsius": 38
+    }
+  ]
+}

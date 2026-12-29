@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const decky = vi.hoisted(() => ({
   findModuleByExport: vi.fn(),
   findModuleExport: vi.fn(),
+  findVar: vi.fn(),
 }));
 
 vi.mock("@decky/ui", () => decky);
@@ -14,6 +15,7 @@ import {
   resolveSteamPerformanceStore,
   syncSteamPerformanceProfile,
   readSteamPerformanceProfile,
+  steamProfileIsFromAnotherGame,
   subscribeSteamPerformanceState,
 } from "./performanceRuntime";
 import { steamPerformanceDiagnostics } from "./performanceDiagnostics";
@@ -34,6 +36,7 @@ describe("Steam performance runtime", () => {
     resetSteamPerformanceRuntimeCache();
     decky.findModuleByExport.mockReset();
     decky.findModuleExport.mockReset();
+    decky.findVar.mockReset();
     delete (window as Window & { SystemPerfStore?: unknown }).SystemPerfStore;
     delete (window as Window & { webpackChunksteamui?: unknown }).webpackChunksteamui;
   });
@@ -65,6 +68,20 @@ describe("Steam performance runtime", () => {
     } });
     expect(readSteamPerformanceProfile(live as number | null)).toBe(expected);
     expect(setter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["1895880", "413150", 1895880, true],
+    ["1895880", "769", 1895880, false],
+    ["1895880", "1895880", 1895880, false],
+    ["769", "413150", 1895880, false],
+    ["413150", "413150", 1895880, false],
+    [undefined, "413150", 1895880, false],
+  ])("tells another game's profile apart: current %s, active %s", (current, active, live, expected) => {
+    Object.assign(window, { SystemPerfStore: {
+      msgLimits: {}, nCurrentGameID: current, nActiveProfileGameID: active,
+    } });
+    expect(steamProfileIsFromAnotherGame(live)).toBe(expected);
   });
 
   it("reads a non-Steam GameID64 through its live appid", () => {
@@ -511,7 +528,24 @@ describe("Steam performance runtime", () => {
     expect(setProfile.mock.calls).toEqual([[true], [true]]);
   });
 
-  it("hydrates the store singleton when Steam has not published the global yet", () => {
+  it("waits for live Vite limits instead of using a stale profile for the same game", () => {
+    const state = { nCurrentGameID: "588650", nActiveProfileGameID: "769" };
+    class Perf {
+      static Get() { return state; }
+      ResetCurrentPerfProfileSettings() {}
+    }
+    decky.findVar.mockImplementation(match => match(Perf) ? Perf : undefined);
+    decky.findModuleExport.mockReturnValue(class extends Perf {
+      static Get() { return { ...state, msgLimits: {}, nActiveProfileGameID: "588650" }; }
+    });
+    expect(readSteamPerformanceProfile(588650)).toBe("unknown");
+    Object.assign(state, { msgLimits: {} });
+    expect(readSteamPerformanceProfile(588650)).toBe("global");
+    expect(readSteamPerformanceProfile(42)).toBe("unknown");
+  });
+
+  it.each([false, true])("uses the exported singleton when Vite lookup throws: %s", (throws) => {
+    if (throws) decky.findVar.mockImplementation(() => { throw new Error("module getter unavailable"); });
     const hydrated = { msgLimits: { disable_refresh_rate_management: true } };
     class SteamPerfStore {
       static Get() { return hydrated; }
@@ -784,5 +818,34 @@ describe("Steam performance runtime", () => {
       scope: "game",
       running_game_id: "42",
     });
+  });
+
+  it("confirms Home and a non-Steam game before Steam opens its performance menu", () => {
+    // Report state on a Deck OLED: no webpack table, no published store, no exported class.
+    const appid = 3570110851;
+    const gameId = ((BigInt(appid) << BigInt(32)) | (BigInt(2) << BigInt(24))).toString();
+    const state = { msgLimits: {}, nCurrentGameID: "769", nActiveProfileGameID: "769" };
+    class Perf {
+      static Get() { return state; }
+      ResetCurrentPerfProfileSettings() {}
+    }
+    decky.findModuleExport.mockReturnValue(undefined);
+    decky.findVar.mockImplementation(match => match(Perf) ? Perf : undefined);
+
+    expect(readSteamPerformanceProfile(null)).toBe("global");
+    state.nCurrentGameID = gameId;
+    expect(readSteamPerformanceProfile(appid)).toBe("global");
+    state.nActiveProfileGameID = gameId;
+    expect(readSteamPerformanceProfile(appid)).toBe("game");
+    expect(diagnostic("store")).toEqual({ status: "ready", source: "vite_scope" });
+  });
+
+  it("logs one result per lookup when a Steam scope throws", () => {
+    decky.findModuleExport.mockReturnValue(undefined);
+    decky.findVar.mockImplementation(() => { throw new Error("getter"); });
+
+    for (let poll = 0; poll < 5; poll += 1) expect(readSteamPerformanceProfile(null)).toBe("unknown");
+    expect(diagnosticEvents("store")).toHaveLength(1);
+    expect(diagnostic("store")).toMatchObject({ status: "resolution_failed", source: "vite_scope" });
   });
 });

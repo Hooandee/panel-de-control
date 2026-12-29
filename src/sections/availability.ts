@@ -14,20 +14,18 @@ const ACCESSORIES_TAB = "accessories";
 
 const FULLY_MODULAR = new Set(["system", "display", "fans", "mandos"]);
 
-/** A section the device can't use at all → never list it (shell nor editor).
- *  Controller management isn't offered on the Steam Deck (native gamepad +
- *  Steam Input own it). */
+/** A section the device can't use at all → never list it (shell nor editor). */
 export function sectionHiddenOnDevice(
-  device: Pick<DeviceInfo, "key"> | null,
+  device: Pick<DeviceInfo, "key" | "selective_paddles"> | null,
   id: string,
 ): boolean {
-  if (id === "mandos") return !!device && device.key.startsWith("steam_deck");
+  if (id === "mandos" && device?.key.startsWith("steam_deck")) return !device.selective_paddles;
   if (id === ACCESSORIES_TAB) return device?.key !== "steam_machine";
   return false;
 }
 
 export interface SectionAvailability {
-  device: Pick<DeviceInfo, "key"> | null;
+  device: Pick<DeviceInfo, "key" | "selective_paddles"> | null;
   disabled: Set<string>;
   layout: Pick<Layout, "blocks">;
   desktopMode: boolean;

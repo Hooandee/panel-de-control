@@ -58,7 +58,7 @@ function SectionIcon({ item }: { item: TabsModeItem }) {
       style={{
         width: 28,
         height: 28,
-        borderRadius: 8,
+        borderRadius: theme.shape.inset,
         background: item.accent,
         color: "white",
         display: "inline-flex",

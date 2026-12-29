@@ -15,13 +15,14 @@ export interface SteamGameFacts {
   beta: string | null;
   build_id: number | null;
   compat_tool: string | null;
+  compat_priority?: number;
   // Reduced to its technical parts by the backend before anything is kept.
   launch_options: string | null;
 }
 
 type Details = {
   eAppOwnershipFlags?: number; strOwnerSteamID?: string; bIsFreeApp?: boolean; strSelectedBeta?: string;
-  nBuildID?: number; strCompatToolName?: string; strLaunchOptions?: string;
+  nBuildID?: number; strCompatToolName?: string; nCompatToolPriority?: number; strLaunchOptions?: string;
 };
 
 function readDetails(appid: number): Promise<Details | null> {
@@ -50,6 +51,7 @@ export function steamFacts(details: Details, userId: string | null): SteamGameFa
     beta: typeof details.strSelectedBeta === "string" ? details.strSelectedBeta.slice(0, 64) : null,
     build_id: typeof details.nBuildID === "number" ? details.nBuildID : null,
     compat_tool: typeof details.strCompatToolName === "string" ? details.strCompatToolName.slice(0, 80) : null,
+    compat_priority: details.nCompatToolPriority,
     launch_options: typeof details.strLaunchOptions === "string" ? details.strLaunchOptions.slice(0, 4096) : null,
   };
 }

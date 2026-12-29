@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelSteamCleaner, executeSteamCleaner, getSteamCleanerState, prepareSteamCleaner, scanSteamCleaner } from "../api";
 import { recordUiDiagnostic } from "../system/uiDiagnostics";
+import { analyticsConsent } from "../system/productAnalytics";
 import { cleanerErrorCode } from "./errors";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./types";
 
@@ -27,12 +28,13 @@ export function useSteamCleaner() {
   }, []);
 
   const refresh = useCallback(async () => {
+    const consent = analyticsConsent();
     const revision = epoch.current;
     try {
       const next = await getSteamCleanerState();
       if (mounted.current && revision === epoch.current) { accept(next); setError(null); }
     } catch (failure) {
-      recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "refresh");
+      recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "refresh", consent);
     } finally {
       if (mounted.current && revision === epoch.current) setLoading(false);
     }
@@ -56,6 +58,7 @@ export function useSteamCleaner() {
     if (!serverBusy && pending !== "scan" && pending !== "execute") return;
     let stopped = false;
     let failures = 0;
+    const consent = analyticsConsent();
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       const revision = epoch.current;
@@ -64,7 +67,7 @@ export function useSteamCleaner() {
         if (!stopped && mounted.current && revision === epoch.current) { accept(next); failures = 0; }
       } catch (failure) {
         failures += 1;
-        recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "poll");
+        recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "poll", consent);
       }
       if (!stopped && failures < 3) timer = setTimeout(poll, 800);
     };
@@ -92,13 +95,14 @@ export function useSteamCleaner() {
   };
 
   const scan = async () => {
+    const consent = analyticsConsent();
     if (!start("scan")) return;
     setPlan(null);
     try {
       const next = await scanSteamCleaner();
       if (mounted.current) { epoch.current += 1; accept(next); }
     } catch (failure) {
-      recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "scan");
+      recordUiDiagnostic("cleaner", cleanerErrorCode(failure), "scan", consent);
     } finally { finish(); }
   };
 

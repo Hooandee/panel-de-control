@@ -92,6 +92,13 @@ public sealed class UpscalerStateStore
     private readonly Dictionary<string, List<UpscalerHistoryItem>> _history = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _strandedArgs = new(StringComparer.Ordinal);
     private string? _inGameMode;
+    private string? _sparkingLaunch;
+
+    public string? SparkingLaunch
+    {
+        get { lock (_lock) return _sparkingLaunch; }
+        set { lock (_lock) Mutate(() => _sparkingLaunch = value); }
+    }
     private readonly Dictionary<string, ImageSettingsReceipt> _imageReceipts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _exes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ForeignBackup> _foreignBackups = new(StringComparer.Ordinal);
@@ -422,6 +429,7 @@ public sealed class UpscalerStateStore
         var history = _history.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.Ordinal);
         var stranded = _strandedArgs.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.Ordinal);
         var inGameMode = _inGameMode;
+        var sparkingLaunch = _sparkingLaunch;
         var receipts = new Dictionary<string, ImageSettingsReceipt>(_imageReceipts, StringComparer.Ordinal);
         var exes = new Dictionary<string, string>(_exes, StringComparer.Ordinal);
         var foreign = _foreignBackups.ToDictionary(pair => pair.Key, pair => pair.Value.Copy(), StringComparer.Ordinal);
@@ -433,6 +441,7 @@ public sealed class UpscalerStateStore
         catch
         {
             _inGameMode = inGameMode;
+            _sparkingLaunch = sparkingLaunch;
             _installs.Clear();
             foreach (var pair in installs)
             {
@@ -500,6 +509,10 @@ public sealed class UpscalerStateStore
                 _inGameMode = mode.Value;
             }
 
+            if (document.Get("sparking_launch") is DataString launch && launch.Value is "existing" or "pending" or "owned" or "removing")
+            {
+                _sparkingLaunch = launch.Value;
+            }
             foreach (var game in games.Members)
             {
                 if (game.Value is not DataObject entry)
@@ -559,6 +572,7 @@ public sealed class UpscalerStateStore
             _history.Clear();
             _strandedArgs.Clear();
             _imageReceipts.Clear();
+            _sparkingLaunch = null;
             _exes.Clear();
             _foreignBackups.Clear();
             _unreadable = exception is not DataFormatException || !SetAsideCorrupt();
@@ -620,6 +634,10 @@ public sealed class UpscalerStateStore
         }
 
         var top = new List<KeyValuePair<string, DataValue>> { Member("games", new DataObject(games)) };
+        if (_sparkingLaunch is not null)
+        {
+            top.Add(Member("sparking_launch", new DataString(_sparkingLaunch)));
+        }
         if (_inGameMode is not null)
         {
             top.Add(Member("settings", new DataObject(new[] { Member("ingame", new DataString(_inGameMode)) })));

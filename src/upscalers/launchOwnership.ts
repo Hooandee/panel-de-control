@@ -1,6 +1,7 @@
 export interface LaunchReceipt {
   version: 1;
   pending?: boolean;
+  recipe?: { args: string[]; overrides: string[]; command: boolean };
   env: { name: string; before: string | null; applied: string }[];
   wrappers: { before: string[]; applied: string[]; added: string[] };
 }

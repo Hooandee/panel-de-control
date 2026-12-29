@@ -14,6 +14,12 @@ class RecipeError(Exception):
         self.code = code
 
 
+class MissingRecipeFiles(RecipeError):
+    def __init__(self, members: dict[str, set[str]]):
+        super().__init__("recipe_files_invalid")
+        self.members = members
+
+
 def plan(recipe, installed):
     if recipe is None or not recipe.dependencies:
         return None
@@ -68,6 +74,7 @@ def user_files(selected, store) -> list[dict]:
 
 def sources(selected, paths: dict[str, Path], store=None) -> dict[str, Path]:
     result = {}
+    missing: dict[str, set[str]] = {}
     for dependency in dependencies(selected):
         if dependency.kind == "user_files":
             # Missing until the user picks the file: the rest installs and the row says what is left.
@@ -78,19 +85,29 @@ def sources(selected, paths: dict[str, Path], store=None) -> dict[str, Path]:
             continue
         if dependency.kind != "game_files":
             continue
-        root = paths[dependency.asset].resolve(strict=True)
+        root = paths[dependency.asset]
+        if root.is_symlink() or not root.is_dir():
+            raise RecipeError("recipe_files_invalid")
+        root = root.resolve()
         for destination, member in dependency.files.items():
-            source = root / member
-            try:
-                if (not source.is_file() or source.is_symlink() or
-                        not source.resolve(strict=True).is_relative_to(root) or
-                        any(parent.is_symlink() for parent in source.parents if parent != root and parent.is_relative_to(root))):
-                    raise RecipeError("recipe_files_invalid")
-            except OSError:
-                raise RecipeError("recipe_files_invalid") from None
             if destination in result:
                 raise RecipeError("recipe_files_invalid")
+            source = root / member
+            # zipfile on Linux keeps the backslashes in Windows ZIP member names.
+            if dependency.id == "mhw-fsr" and not source.exists():
+                source = root / member.replace("/", "\\")
+            if source.is_symlink() or any(parent.is_symlink() for parent in source.parents if parent != root and parent.is_relative_to(root)):
+                raise RecipeError("recipe_files_invalid")
+            try:
+                if not source.resolve(strict=True).is_relative_to(root) or not source.is_file():
+                    raise RecipeError("recipe_files_invalid")
+            except FileNotFoundError:
+                missing.setdefault(dependency.asset, set()).add(member)
+            except OSError:
+                raise RecipeError("recipe_files_invalid") from None
             result[destination] = source
+    if missing:
+        raise MissingRecipeFiles(missing)
     return result
 
 
@@ -132,8 +149,8 @@ def configured_sources(selected, target: Path, directory: Path) -> dict[str, Pat
         raise RecipeError("recipe_files_invalid")
     prepared = {}
     for filename, changes in configuration.items():
-        if filename != "ReShade.ini" or not changes or any(
-                recipe_catalog._CONFIGURATION["ReShade.ini"].get(key) != {value} for key, value in changes.items()):
+        if filename not in recipe_catalog._CONFIGURATION or not changes or any(
+                recipe_catalog._CONFIGURATION[filename].get(key) != {value} for key, value in changes.items()):
             raise RecipeError("recipe_unsupported")
         source = target / filename
         if source.is_symlink():
@@ -147,6 +164,8 @@ def configured_sources(selected, target: Path, directory: Path) -> dict[str, Pat
                     text = stream.read(1024 * 1024 + 1)
                 if len(text.encode("utf-8")) > 1024 * 1024:
                     raise RecipeError("recipe_files_invalid")
+            if filename == "graphics_option.ini" and any(ini.read(text.lstrip("\ufeff"), key) is None for key in changes):
+                raise RecipeError("recipe_unsupported")
             prepared[filename] = _configured_text(text, changes)
         except (OSError, UnicodeError):
             raise RecipeError("recipe_files_invalid") from None

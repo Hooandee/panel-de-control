@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 it("disables spatial scaling only and commits after the caller confirms installation", async () => {
   const change = await prepareScalerTransition(game, "installed");
-  expect(saveMakoProfile).toHaveBeenCalledWith("1", 1, { scaling_enabled: false }, false);
+  expect(saveMakoProfile).toHaveBeenCalledWith("1", 1, { scaling_enabled: false }, false, { consent: null });
   expect(scalerSwitching("1")).toBe(true);
   expect(api.finishScalerTransition).not.toHaveBeenCalled();
   await change!.finish(true);
@@ -42,7 +42,7 @@ it("restores files, owned launch changes and the complete Mako profile on failur
   expect(restored).toContain("-dx11");
   expect(restored).not.toContain("-new");
   expect(restored).not.toContain("version=n,b");
-  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false);
+  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false, { consent: null, restoring: true });
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
 });
 it("rolls back a XeSS to FSR switch with a safe Mako no-op when no profile exists", async () => {
@@ -51,7 +51,7 @@ it("rolls back a XeSS to FSR switch with a safe Mako no-op when no profile exist
   api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: [] }).mockResolvedValue(null);
   const change = await prepareScalerTransition(game, "installed", true);
   await change!.finish(false);
-  expect(saveMakoProfile).toHaveBeenCalledWith("1", 1, null, false);
+  expect(saveMakoProfile).toHaveBeenCalledWith("1", 1, null, false, { consent: null, restoring: true });
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
 });
 it("removes a new Mako profile after finalizing the switch fails", async () => {
@@ -66,7 +66,7 @@ it("removes a new Mako profile after finalizing the switch fails", async () => {
   expect(liveProfile).toEqual({ enabled: true });
   await expect(change!.finish(true)).rejects.toThrow("transition_failed");
   expect(liveProfile).toBeNull();
-  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, null, false);
+  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, null, false, { consent: null, restoring: true });
   const options = vi.mocked(applyManagedLaunch).mock.calls[0][4]!;
   const restored = options.transform!("MANGOHUD=1 %command% -user");
   expect(restored).toContain("MANGOHUD=1");
@@ -94,7 +94,7 @@ it("recovers an interrupted transition from the persisted profile before allowin
   api.beginScalerTransition.mockResolvedValue({ token: "snapshot", recovery: true, previous_mako: original });
   await expect(prepareScalerTransition(game, "mako")).rejects.toThrow("transition_recovered");
   expect(api.finishScalerTransition).toHaveBeenNthCalledWith(1, "1", "snapshot", true);
-  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, original, false);
+  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, original, false, { consent: null, restoring: true });
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
   expect(scalerSwitching("1")).toBe(false);
 });
@@ -103,7 +103,7 @@ it("recovers a pending install transition even if spatial Mako is already disabl
   api.getMakoStatus.mockResolvedValue({ profiles: { "1": { ...previous, scaling_enabled: false } }, scaler_transition_pending: true });
   api.beginScalerTransition.mockResolvedValue({ token: "snapshot", recovery: true, previous_mako: previous });
   await expect(prepareScalerTransition(game, "installed")).rejects.toThrow("transition_recovered");
-  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false);
+  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false, { consent: null, restoring: true });
 });
 it("never claims the previous upscaler came back when HelixSR left as the switch began", async () => {
   api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: null, recovery: false, previous_mako: previous, helix_removed: true });

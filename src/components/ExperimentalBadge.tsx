@@ -13,7 +13,7 @@ export const ExperimentalBadge: FC<{ children: ReactNode }> = ({ children }) => 
       fontSize: themeSizeOverride("fontCaption") ?? 9,
       lineHeight: 1.2,
       padding: "2px 5px",
-      borderRadius: 999,
+      borderRadius: theme.shape.chip,
       color: theme.color.warn,
       boxShadow: `inset 0 0 0 1px ${theme.color.warn}`,
       whiteSpace: "nowrap",

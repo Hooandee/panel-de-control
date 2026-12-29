@@ -21,8 +21,14 @@ import re
 import stat
 import time
 import urllib.parse
+from datetime import datetime
 
 import device_tree
+from decky_diagnostics import (
+    capture_command as capture_command,
+    decky_plugins as decky_plugins,
+    head_regular_file as _head_regular_file,
+)
 from battery.reader import deck_battery_temp_c
 from pdc_report import connected_devices
 from sysfs import read_str
@@ -182,7 +188,7 @@ def tail_logs(
 
 
 _PLUGIN_LOAD_ERROR = re.compile(r"Error loading plugin\b", re.I)
-_CEF_CLOCK = re.compile(r"^\[(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
+_CEF_CLOCK = re.compile(r"^\[(?:\d+:\d+:)?(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
 _PLUGIN_LOAD_EXCEPTION = re.compile(
     r"Error loading plugin\s+(?P<name>.+?)\s+\([^)\r\n]{1,80}\)\s+"
     r"(?P<error>TypeError|ReferenceError|SyntaxError|Error)\b",
@@ -224,15 +230,52 @@ _KNOWN_FRONTEND_ORIGINS = {
 _STEAM_BRANCH_SLUGS = (("preview", "preview"), ("beta", "beta"), ("stable", "stable"))
 _STEAM_MANIFEST_VERSION = re.compile(r'"version"\s+"(?P<version>\d{1,12})"')
 _MAX_STEAM_PACKAGE_BYTES = 4096
-_MAX_DECKY_PLUGINS = 64
-_MAX_PLUGIN_MANIFEST_BYTES = 16384
-_MAX_PLUGIN_FIELD = 80
 _MAX_FRONTEND_SIGNALS = 24
 _MAX_FRONTEND_LOG_BYTES = 64 * 1024
 _CEF_LOG_NAMES = frozenset({"cef_log.txt", "cef_log.previous.txt"})
 # Hooandee themes write their own diagnostics as `[Duo] home-hidden reason path=/x` (PDC-VB97). Only the event name
 # and short, plain tokens leave the device; anything else on the line is dropped.
-_THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_THEME_LINE = re.compile(r'\[(?P<theme>Duo|Vida)\] (?!launch(?:\s|$))(?P<event>[a-z][a-z0-9-]{1,40})(?P<rest>[^"\n]*)')
+_LOOP_RUNTIME = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>runtime) "
+    r'(?P<rest>result=(?:mounted|stopped|failed))(?=\s|"|$)'
+)
+_THEME_HOME = re.compile(
+    r"\[(?P<theme>Loop|Cromo)\] (?P<event>home) "
+    r'(?P<rest>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))(?=\s|"|$)'
+)
+_CROMO_MENU = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>main-menu) "
+    r'(?P<rest>result=(?:foreground|gamescope|unknown))(?=\s|"|$)'
+)
+_CROMO_QAM = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>qam) "
+    r"(?P<rest>viewport=[0-9]{1,5}x[0-9]{1,5} sheet=[0-9]{1,5}x[0-9]{1,5} "
+    r'panel=[0-9]{1,5} overflow=[0-9]{1,5} dpr=[0-9]{1,4})(?=\s|"|$)'
+)
+_CROMO_LOCK = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) "
+    r'(?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=\s|"|$)'
+)
+_LOOP_MENU = re.compile(
+    r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
+    r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
+)
+_CROMO_STATE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
+    r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
+)
+_CROMO_CHOICE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>settings-choice|collection-menu) "
+    r'(?P<rest>state=(?:applied|moved|lost)|result=(?:opened|unavailable|removed|failed))(?=\s|"|$)'
+)
+_THEME_LAUNCH = re.compile(
+    r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
+    r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
+    r"result=(?:requested|sent|starting|running|quit|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
+    r"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) "
+    r"ms=\d{1,10})\b"
+)
 _THEME_TOKEN = re.compile(r"^[A-Za-z0-9_.:/#=>+-]{1,60}$")
 _MAX_THEME_LINES = 50
 # Steam writes Big Picture's console (where themes log) to webhelper_js, not cef_log.
@@ -262,20 +305,6 @@ def _tail_regular_file(path: str, n: int) -> tuple[str, int]:
         if newline != -1:
             text = text[newline + 1:]
     return text, len(raw)
-
-
-def _head_regular_file(path: str, n: int) -> str:
-    # O_NONBLOCK keeps a FIFO planted in Steam's package dir from stalling the loop.
-    flags = os.O_RDONLY | os.O_NONBLOCK
-    flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise ValueError("not_regular")
-        raw = os.read(fd, n)
-    finally:
-        os.close(fd)
-    return raw.decode("utf-8", "replace")
 
 
 def _steam_branch_slug(raw: str) -> str:
@@ -339,68 +368,13 @@ def steam_client_diagnostics(steam_root: str | None) -> dict:
     }
 
 
-def _plugin_manifest_field(folder: str, filename: str, key: str) -> str | None:
-    try:
-        raw = _head_regular_file(os.path.join(folder, filename), _MAX_PLUGIN_MANIFEST_BYTES)
-        value = json.loads(raw).get(key)
-    except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(value, str):
-        return None
-    value = "".join(ch for ch in value if ch.isprintable()).strip()
-    return value[:_MAX_PLUGIN_FIELD] or None
-
-
-_RELATED_PLUGINS = (("mako", "mako"), ("lsfg", "lsfg-vk"), ("framegen", "framegen"))
-
-
-def _related_plugin(*names) -> str | None:
-    for name in names:
-        lowered = (name or "").lower()
-        for marker, family in _RELATED_PLUGINS:
-            if marker in lowered:
-                return family
-    return None
-
-
-def decky_plugins(plugins_dir: str | None) -> dict:
-    empty = {"status": "unavailable", "plugins": [], "related": [], "truncated": False}
-    if not isinstance(plugins_dir, str) or not plugins_dir:
-        return empty
-    try:
-        entries = sorted(os.scandir(plugins_dir), key=lambda entry: entry.name)
-    except OSError:
-        return empty
-    plugins = []
-    related = []
-    scanned = 0
-    truncated = False
-    for entry in entries:
-        try:
-            if not entry.is_dir(follow_symlinks=False):
-                continue
-        except OSError:
-            continue
-        listed = len(plugins) < _MAX_DECKY_PLUGINS
-        truncated = truncated or not listed
-        scanned += 1
-        if not listed and scanned > 4 * _MAX_DECKY_PLUGINS:
-            continue
-        family = _related_plugin(entry.name)
-        name = _plugin_manifest_field(entry.path, "plugin.json", "name")
-        family = family or _related_plugin(name)
-        if not listed and family is None:
-            continue
-        version = _plugin_manifest_field(entry.path, "package.json", "version")
-        if family and len(related) < 8:
-            related.append({"name": family, "version": version})
-        if listed:
-            plugins.append({"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version})
-    plugins.sort(key=lambda plugin: plugin["name"].lower())
-    return {"status": "captured", "plugins": plugins, "related": related, "truncated": truncated}
-
-
 def _frontend_signal(line: str) -> tuple[str | None, bool]:
+    if "Minified React error #31;" in line and _STEAM_UI_ORIGIN.search(line):
+        return "react_invalid_child", False
+    if re.match(r"^\[[^]]+:bad_message\.cc\(\d+\)\] Terminating renderer for bad IPC message", line):
+        return "renderer_bad_ipc", True
+    if re.match(r"^\[[^]]+:sad_tab\.cc\(\d+\)\] Tab Killed:", line):
+        return "tab_killed", True
     if _PLUGIN_LOAD_ERROR.search(line):
         return "plugin_load_error", False
     if "SP died after loading plugin" in line:
@@ -508,7 +482,7 @@ def _capture_log_tail(path, name: str, quota: int) -> tuple[dict, str | None]:
 
 
 def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) -> dict:
-    """The last `[Duo]`/`[Vida]` lines from Steam's webhelper_js logs, oldest first.
+    """The last theme diagnostics from Steam's webhelper_js logs, oldest first.
 
     Only the theme, the event name and short plain tokens leave the device (PDC-VB97).
     """
@@ -521,16 +495,34 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = _THEME_LINE.search(raw_line)
+            match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
+                     or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
+                     or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
+                     or _CROMO_STATE.search(raw_line) or _CROMO_CHOICE.search(raw_line)
+                     or _THEME_LINE.search(raw_line))
             if not match:
                 continue
-            tokens = [t for t in match.group("rest").split() if _THEME_TOKEN.match(t)][:8]
-            lines.append({
+            tokens = [
+                t for t in match.group("rest").split()
+                if _THEME_TOKEN.match(t) and not t.lower().startswith("appid=")
+                and ("/" not in t or t == "path=/library/home")
+            ][:8]
+            line = {
                 "source": name,
                 "theme": match.group("theme"),
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
-            })
+            }
+            if match.re is _THEME_LAUNCH or line["theme"] in ("Loop", "Cromo"):
+                stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
+                if stamp:
+                    try:
+                        datetime.fromisoformat(stamp.group(1))
+                    except ValueError:
+                        pass
+                    else:
+                        line["steam_time"] = stamp.group(1)
+            lines.append(line)
     return {"schema": 1, "files": files, "lines": lines[-_MAX_THEME_LINES:]}
 
 
@@ -636,7 +628,9 @@ def frontend_crash_diagnostics(
 # Decky stopping, killing and reloading plugins, and earlyoom kills: a reinstall that hangs
 # Panel's unload ends in SIGKILL, a reload burst and possibly a frozen, force-rebooted device.
 _LOADER_LIFECYCLE_GREP = (
-    "(?i)still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
+    r"(?i)CEF has disconnected|\[CSS_Loader\] Connected to tab: SharedJSContext$|"
+    r"\[CSS_Loader\] Disconnected from tab: (?:SharedJSContext|QuickAccess_uid\d+|MainMenu_uid\d+)$|"
+    "still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
     "Loaded Panel|Failed to (start|unload)|Loop exited|socket_guard|"
     "Setting the executable flag with chcon returned [0-9]+|"
     "Updated loader installation|Restarting loader for update|"
@@ -695,6 +689,12 @@ _SLEEP_KERNEL_GREP = (
     "ACPI: PM:|amd_pmc|Last suspend"
 )
 
+_SESSION_CRASH_ARGS = [
+    "-t", "systemd-coredump", "-t", "kernel",
+    "--grep", r"(?i)\((steam\w*|gamescope\S*)\) of user \d+ dumped core|(steam\w*|gamescope\S*)\[\d+\]:? (segfault|general protection fault)",
+    "-n", "40", "--no-pager",
+]
+
 _KERNEL_CMDS = {
     "dmesg": ["/usr/bin/dmesg", "--ctime", "--level=err,warn"],
     "journal": ["/usr/bin/journalctl", "-b", "-u", "plugin_loader", "-n", "400", "--no-pager"],
@@ -745,6 +745,14 @@ _KERNEL_CMDS = {
         "--grep", _SLEEP_KERNEL_GREP,
         "-n", "80", "--no-pager",
     ],
+    # Every boot's suspends, not only the last two: a boot that ends on an entry with no
+    # exit never came back, and by the time it is reported it is rarely the previous one.
+    "sleep_history": [
+        "/usr/bin/journalctl", "--since", "-10 days", "-o", "short-iso",
+        "-t", "kernel", "-t", "systemd-sleep",
+        "--grep", "^(Linux version |PM: suspend (entry|exit)|(Performing|System returned from) sleep operation)",
+        "-n", "160", "--no-pager",
+    ],
     "loader_lifecycle": [
         "/usr/bin/journalctl", "-b", "-u", "plugin_loader",
         "--grep", _LOADER_LIFECYCLE_GREP,
@@ -756,11 +764,8 @@ _KERNEL_CMDS = {
         "-n", "80", "--no-pager",
     ],
     # A Steam/gamescope crash shows in the plugin log only as "CEF has disconnected".
-    "session_crashes": [
-        "/usr/bin/journalctl", "-b", "-t", "systemd-coredump", "-t", "kernel",
-        "--grep", r"(?i)\((steam\w*|gamescope\S*)\) of user \d+ dumped core|(steam\w*|gamescope\S*)\[\d+\]:? (segfault|general protection fault)",
-        "-n", "40", "--no-pager",
-    ],
+    "session_crashes": ["/usr/bin/journalctl", "-b", *_SESSION_CRASH_ARGS],
+    "previous_boot_session_crashes": ["/usr/bin/journalctl", "-b", "-1", *_SESSION_CRASH_ARGS],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [
         "/usr/bin/journalctl", "-b", "-1", "-t", "earlyoom", "-n", "30", "--no-pager",
@@ -768,6 +773,9 @@ _KERNEL_CMDS = {
     "sleep_userspace": ["/usr/bin/journalctl", "-b", *_SLEEP_USERSPACE_ARGS],
     "previous_boot_sleep_userspace": ["/usr/bin/journalctl", "-b", "-1", *_SLEEP_USERSPACE_ARGS],
     "sleep_inhibitors": ["/usr/bin/systemd-inhibit", "--list", "--no-pager"],
+    # On SteamOS logind ignores the power key and this daemon hands the press to Steam. `ps -C`
+    # matches the kernel's 15-character process name.
+    "power_button_daemon": ["/usr/bin/ps", "-C", "steamos-powerbu", "-o", "pid,stat,lstart,args"],
     "pm_wakeup_irq": ["/usr/bin/cat", "/sys/power/pm_wakeup_irq"],
 }
 
@@ -807,23 +815,6 @@ def controller_daemon_cmds(manager: str | None) -> dict:
             "--grep", _IP_LIFECYCLE_GREP, "-n", str(_IP_LIFECYCLE_LINES), "--no-pager",
         ]
     return commands
-
-
-def capture_command(cmd, *, run=None, env=None) -> str | None:
-    """stdout of a diagnostic command; when it fails with no output, its exit code and
-    stderr, so a report tells "no entries" from "journalctl could not run". Never raises."""
-    try:
-        if run is None:
-            import subprocess
-
-            run = subprocess.run
-        result = run(cmd, capture_output=True, text=True, timeout=5, env=env)  # noqa: S603
-    except Exception:  # noqa: BLE001
-        return None
-    stdout = result.stdout or ""
-    if stdout or result.returncode == 0:
-        return stdout
-    return f"[exit {result.returncode}] {(result.stderr or '').strip()[:500]}"
 
 
 def kernel_logs(
@@ -968,6 +959,19 @@ def _snap_hwmon(root: str) -> list[dict]:
             }
             if entry["name"] == "steamdeck_hwmon":
                 entry["battery_temp_c"] = deck_battery_temp_c(chip)
+            if entry["name"] == "amdgpu":
+                entry["temperatures_mc"] = {
+                    label: _read_int(os.path.join(chip, f"temp{n}_input"))
+                    for n in (1, 2, 3)
+                    if (label := read_str(os.path.join(chip, f"temp{n}_label")))
+                    in ("edge", "junction", "mem")
+                }
+            elif entry["name"] in ("k10temp", "acpitz"):
+                entry["temperatures_mc"] = {
+                    read_str(os.path.join(chip, f"temp{n}_label")) or f"temp{n}": value
+                    for n in (1, 2, 3, 4)
+                    if (value := _read_int(os.path.join(chip, f"temp{n}_input"))) is not None
+                }
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes
@@ -1246,6 +1250,18 @@ def _snap_ps5(root: str) -> dict:
     }
 
 
+def _snap_backlight(root: str) -> list[dict]:
+    result = []
+    for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]:
+        panel = {"name": os.path.basename(device)}
+        for node in ("brightness", "actual_brightness", "max_brightness"):
+            value = read_str(os.path.join(device, node))
+            if value and value.isdecimal():
+                panel[node] = value
+        result.append(panel)
+    return result
+
+
 def _snap_arm(root: str) -> dict:
     if not device_tree.is_arm(root):
         return {"arch": "x86"}
@@ -1253,14 +1269,6 @@ def _snap_arm(root: str) -> dict:
     soc = os.path.join(root, "sys/devices/soc0")
     cpuinfo = read_str(os.path.join(root, "proc/cpuinfo"))
     devfreq = _snap_devfreq(root)
-    backlight = [
-        {
-            "name": os.path.basename(device),
-            "brightness": read_str(os.path.join(device, "brightness")),
-            "max_brightness": read_str(os.path.join(device, "max_brightness")),
-        }
-        for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]
-    ]
     return {
         "arch": "arm",
         "midr_el1": read_str(
@@ -1274,7 +1282,7 @@ def _snap_arm(root: str) -> dict:
         },
         "x86_emulated": bool(re.search(r"GenuineIntel|AuthenticAMD", cpuinfo or "")),
         "devfreq": devfreq,
-        "backlight": backlight,
+        "backlight": _snap_backlight(root),
         "power_supplies": _snap_arm_supplies(root),
         "pwm_fans": _snap_arm_pwm_fans(root),
     }
@@ -1564,6 +1572,10 @@ def sysfs_snapshot(
         pass
     try:
         snap["arm"] = _snap_arm(root)
+        if snap["arm"].get("arch") == "x86":
+            panels = _snap_backlight(root)
+            if panels:
+                snap["backlight"] = panels
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -1631,15 +1643,20 @@ def steam_cleaner_snapshot(diagnostics) -> dict:
         if isinstance(diagnostics.get(key), dict):
             snapshot[key] = bounded(diagnostics[key])
     try:
-        while len(json.dumps(snapshot).encode("utf-8")) > 48_000:
-            candidates = [snapshot["events"]]
-            for key in ("proton", "media"):
-                if isinstance(snapshot.get(key), dict):
-                    candidates.append(snapshot[key]["events"])
-            longest = max(candidates, key=len)
-            if not longest:
+        lists = [snapshot["events"], *(snapshot[key]["events"] for key in ("proton", "media")
+                                       if isinstance(snapshot.get(key), dict))]
+        excess = len(json.dumps(snapshot)) - 48_000
+        dropped = [0] * len(lists)
+        while excess > 0:
+            longest = max(range(len(lists)), key=lambda index: len(lists[index]) - dropped[index])
+            left = len(lists[longest]) - dropped[longest]
+            if not left:
                 return {"error": "diagnostics_unavailable"}
-            longest.pop(0)
+            separator = 2 if left > 1 else 0
+            excess -= len(json.dumps(lists[longest][dropped[longest]])) + separator
+            dropped[longest] += 1
+        for events, count in zip(lists, dropped):
+            del events[:count]
     except (TypeError, ValueError):
         return {"error": "diagnostics_unavailable"}
     return snapshot
@@ -1728,6 +1745,14 @@ def capabilities_from(states: dict) -> dict:
     }
 
 
+def _report_window(report_ui: dict) -> dict:
+    return {
+        key: round(value, 3)
+        for key in ("width", "height", "scale", "panel_width", "title_padding")
+        if type(value := report_ui.get(key)) in (int, float) and 0 <= value < 100_000
+    }
+
+
 def build_bundle(
     *,
     app: str,
@@ -1757,7 +1782,7 @@ def build_bundle(
         "kind": "feature" if kind == "feature" else "bug",
         "categories": list(categories or []),
         "text": (text or "")[:_MAX_TEXT],
-        **({"report_ui": {"surface": report_surface}} if report_surface else {}),
+        **({"report_ui": {"surface": report_surface, **_report_window(report_ui)}} if report_surface else {}),
         "environment": environment or {},
         "capabilities": capabilities or {},
         "state": state or {},

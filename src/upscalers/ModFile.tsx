@@ -1,17 +1,15 @@
-import { openFilePicker } from "@decky/api";
 import { TextField } from "@decky/ui";
 import { useEffect, useState, type FC } from "react";
 
 import { addUpscalerMod, getUpscalerModCandidates, removeUpscalerMod } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { upscalerErrorCode } from "./errorCode";
-import { holdPage } from "./pageMemory";
+import { modErrorKey, upscalerErrorCode } from "./errorCode";
+import { pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, GameMod } from "./types";
 import { cancelUserFileWatch, downloadMod, MOD_WATCH, onUserFileWatch, watchingFor } from "./userFileWatch";
 
-const EXTENSIONS = ["zip", "7z", "rar"];
 const PROGRESS_MS = 2000;
 // The picker and Steam's browser close the QAM and unmount this card: the last error and a password-protected archive
 // have to outlive it, so the download watch's outcome is recorded here even with no card on screen.
@@ -40,15 +38,6 @@ onUserFileWatch((event) => {
   }
 });
 
-const errorKey = (code: string) => code === "busy" ? "up.error.busy"
-  : code === "watch_expired" ? "up.error.watch_expired"
-  : code === "mod_password" ? "up.error.mod_password"
-  : code === "mod_password_wrong" ? "up.error.mod_password_wrong"
-  : code === "mod_conflict" ? "up.error.mod_conflict"
-  : code === "mod_layout" ? "up.error.mod_layout"
-  : code === "mod_unsafe_archive" || code === "mod_too_large" || code === "mod_too_many_files" ? "up.error.mod_unsafe"
-  : "up.error.mod_unreadable";
-
 /** A mod the user brings for this game, installed beside the exe with OptiScaler. Games the wiki says need one get the
  *  card with Download and Choose file; any other game gets a single row to add one. */
 export const ModFile: FC<{
@@ -62,7 +51,8 @@ export const ModFile: FC<{
   onDetail: (detail: GameDetail) => void;
   /** Present while the upscaler is installed without this mod (or with a removed one): puts it in now. */
   onApply?: () => void;
-}> = ({ appid, mod, needed, name, download, disabled = false, onDetail, onApply }) => {
+  ready?: (detail: GameDetail) => void;
+}> = ({ appid, mod, needed, name, download, disabled = false, onDetail, onApply, ready }) => {
   const { t } = useI18n();
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,7 +105,9 @@ export const ModFile: FC<{
     setBusy(true);
     setError(null);
     try {
-      onDetail(await action());
+      const detail = await action();
+      onDetail(detail);
+      if (path) ready?.(detail);
       setLocked(null);
       setPassword("");
     } catch (failure) {
@@ -130,11 +122,10 @@ export const ModFile: FC<{
   const pick = async () => {
     // A download still being watched would replace the archive picked here once it lands.
     if (watchingFor(appid, MOD_WATCH)) cancelUserFileWatch();
-    holdPage();
-    const picked = await openFilePicker(0 as never, folder ?? "/home", true, true, undefined, EXTENSIONS).catch(() => null);
-    if (picked?.realpath) {
+    const path = await pickUserFile(folder, true);
+    if (path) {
       setLocked(null);
-      await adopt(picked.realpath);
+      await adopt(path);
     }
   };
   const off = disabled || busy;
@@ -144,7 +135,7 @@ export const ModFile: FC<{
     return (
       <>
         <ListRow label={t("up.mod.add")} chevron disabled={off} busy={busy} onPress={() => void pick()} />
-        {error && <Note tone="warn">{t(errorKey(error))}</Note>}
+        {error && <Note tone="warn">{t(modErrorKey(error))}</Note>}
       </>
     );
   }
@@ -176,11 +167,11 @@ export const ModFile: FC<{
         {!lockedCard && mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
         {!lockedCard && !present && (waiting
           ? <ListRow label={t("up.userFile.waiting")} caption={received !== null ? t("up.mod.downloading", { size: (received / 1048576).toFixed(1) }) : t("up.mod.waitingCaption")} spinner detail={t("up.cancel")} onPress={cancelUserFileWatch} />
-          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download)} />)}
+          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download, ready)} />)}
         {!lockedCard && <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />}
         {present && <ListRow danger label={t("up.userFile.remove")} disabled={off} onPress={() => void run(() => removeUpscalerMod(appid))} />}
       </ListCard>
-      {error && <Note tone="warn">{t(errorKey(error))}</Note>}
+      {error && <Note tone="warn">{t(modErrorKey(error))}</Note>}
     </>
   );
 };

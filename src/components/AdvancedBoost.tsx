@@ -2,7 +2,7 @@ import { CSSProperties, FC, useState } from "react";
 import { Focusable, SliderField } from "@decky/ui";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
-import { Levels, LevelBound, BoostMode, SteamDeckPptState } from "../api";
+import { Levels, LevelBound, BoostMode, PowerDraw, SteamDeckPptState } from "../api";
 import { useI18n } from "../i18n";
 import { offsetOf } from "../tdp/logic";
 import { MarqueeText } from "./MarqueeText";
@@ -10,6 +10,7 @@ import { segmentGroupStyle, segmentItemStyle } from "./segmented";
 import { theme } from "../theme";
 
 interface AdvancedBoostProps {
+  gamePeak?: PowerDraw["game_peak"];
   levels: Levels;
   mode: BoostMode;
   bounds: { pl2?: LevelBound; pl3?: LevelBound };
@@ -22,6 +23,7 @@ interface AdvancedBoostProps {
 const MODES: BoostMode[] = ["estable", "auto", "custom"];
 
 export const AdvancedBoost: FC<AdvancedBoostProps> = ({
+  gamePeak,
   levels,
   mode,
   bounds,
@@ -35,6 +37,10 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
 
   const off2 = offsetOf(levels.pl2, levels.pl1);
   const off3 = offsetOf(levels.pl3, levels.pl2);
+  // A chip without the slow rail must not leave a hidden floor under the fast one.
+  const fastBase = bounds.pl2 ? levels.pl2 : levels.pl1;
+  const heldPl2 = Math.max(levels.pl2, bounds.pl2?.min ?? 0);
+  const heldPl3 = Math.max(levels.pl3, bounds.pl3?.min ?? 0);
 
   const modeColor =
     mode === "estable" ? theme.color.ok : mode === "auto" ? theme.color.accent : theme.color.warn;
@@ -42,7 +48,7 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
     fontSize: "var(--pdc-boost-caption, 12px)",
     padding: "var(--pdc-boost-badge-padding, 3px 8px)",
     lineHeight: 1.3,
-    borderRadius: 999,
+    borderRadius: theme.shape.chip,
     color: modeColor,
     boxShadow: `inset 0 0 0 1px ${modeColor}`,
   };
@@ -117,6 +123,11 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
         <>
           <div style={{ fontSize: "var(--pdc-boost-caption, 12px)", color: theme.color.textMuted, marginTop: theme.space.sm }}>
             {isDeckPpt ? t("tdp.deckPpt.hint") : t(`tdp.boost.hint.${mode}`)}
+            {!isDeckPpt && gamePeak && (
+              <div style={{ marginTop: theme.space.xs }}>
+                {t("tdp.boost.gamePeak", { watts: gamePeak.watts, pl1: gamePeak.pl1 })}
+              </div>
+            )}
           </div>
 
           <Focusable data-pdc-part="boost-modes" flow-children="row" style={{ ...segmentGroupStyle, gap: theme.space.sm, marginTop: theme.space.sm }}>
@@ -150,8 +161,8 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
             display: "flex", justifyContent: "space-between",
             fontSize: "var(--pdc-boost-caption, 12px)", color: theme.color.textMuted, marginTop: theme.space.md,
           }}>
-            <span>{isDeckPpt ? "SlowPPT" : "SPPT"} {levels.pl2} W</span>
-            <span>{isDeckPpt ? "FastPPT" : "FPPT"} {levels.pl3} W</span>
+            <span>{isDeckPpt ? "SlowPPT" : "SPPT"} {heldPl2} W</span>
+            <span>{isDeckPpt ? "FastPPT" : "FPPT"} {heldPl3} W</span>
           </div>
 
           {isDeckPpt && mode !== "estable" && ppt && (
@@ -171,8 +182,8 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
 
           {mode === "custom" && (
             <>
-              {bounds.pl2 && railRow(isDeckPpt ? "SlowPPT" : t("tdp.level.slow"), levels.pl2, levels.pl1, bounds.pl2, (v) => onSetLevels(Math.max(0, v - levels.pl1), off3))}
-              {bounds.pl3 && railRow(isDeckPpt ? "FastPPT" : t("tdp.level.fast"), levels.pl3, levels.pl2, bounds.pl3, (v) => onSetLevels(off2, Math.max(0, v - levels.pl2)))}
+              {bounds.pl2 && railRow(isDeckPpt ? "SlowPPT" : t("tdp.level.slow"), levels.pl2, Math.max(levels.pl1, bounds.pl2.min), bounds.pl2, (v) => onSetLevels(Math.max(0, v - levels.pl1), off3))}
+              {bounds.pl3 && railRow(isDeckPpt ? "FastPPT" : t("tdp.level.fast"), levels.pl3, Math.max(fastBase, bounds.pl3.min), bounds.pl3, (v) => onSetLevels(bounds.pl2 ? off2 : 0, Math.max(0, v - fastBase)))}
             </>
           )}
         </>

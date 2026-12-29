@@ -9,6 +9,7 @@ on:
       - ".github/workflows/windows-ci.yml"
       - "windows/**"
       - "shared/fixtures/**"
+      - "shared/contracts/analytics/**"
       - "shared/devices/**"
       - "shared/upscalers/**"
       - "py_modules/upscalers/recipes_wiki.json"
@@ -21,6 +22,7 @@ on:
       - ".github/workflows/windows-ci.yml"
       - "windows/**"
       - "shared/fixtures/**"
+      - "shared/contracts/analytics/**"
       - "shared/devices/**"
       - "shared/upscalers/**"
       - "py_modules/upscalers/recipes_wiki.json"
@@ -167,7 +169,11 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
+          PROJECT_TOKEN: ${{ secrets.PDC_POSTHOG_PROJECT_TOKEN }}
         run: |
+          if ($env:PROJECT_TOKEN -cnotmatch '^phc_[a-zA-Z0-9_-]+$') { throw 'Missing project token' }
+          $client = 'windows/src/PanelDeControl.Hardware/ProductAnalytics.cs'
+          (Get-Content -Raw $client).Replace('__PDC_PROJECT_TOKEN__', $env:PROJECT_TOKEN) | Set-Content -NoNewline $client
           if ($env:RELEASE_TAG -notmatch '(\d+)\.(\d+)\.(\d+)$') { throw "Unexpected release tag $env:RELEASE_TAG" }
           $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
           $manifest = 'windows/src/PanelDeControl.GameBar/Package.appxmanifest'

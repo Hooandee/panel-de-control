@@ -46,7 +46,7 @@ const ViewEditorBody: FC<{ viewId: string; closeModal?: () => void }> = ({ viewI
         <Focusable
           style={{
             display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.xs,
-            padding: `${theme.space.xs}px ${theme.space.md}px`, borderRadius: theme.radius.sm,
+            padding: `${theme.space.xs}px ${theme.space.md}px`, borderRadius: theme.shape.control,
             background: theme.color.accent, color: theme.color.onAccent, fontWeight: 700,
             fontSize: theme.font.body, cursor: "pointer", whiteSpace: "nowrap",
           }}

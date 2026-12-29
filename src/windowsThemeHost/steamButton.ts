@@ -38,6 +38,7 @@ interface NavigationContext {
 
 interface SteamWindowInstance {
   OnHomeButtonPressed?(...args: unknown[]): unknown;
+  MenuStore?: { GetOpenSideMenu?(): number };
   m_CompositionStateStore?: { GetCurrentlyFocusedAppidSubscribableValue?(): { Value?: unknown } };
   GetFocusNavContext?(): NavigationContext | undefined;
   MainRunningAppID?: number;
@@ -74,12 +75,12 @@ export const PRESS_HOME_WAIT_MS = 350;
 
 /** Stops the Steam button handling. The companion calls the rest for the Xbox button, which Windows keeps for Game
  * Bar on some handhelds: `pressHome` is Steam's button (the theme's own, or Big Picture's Home over a game),
- * `gameBarShown` is Game Bar opening, and `gameHome` is Big Picture's Home over the running game (Game Bar opened
- * and closed at once, or the widget's button). */
+ * `gameBarShown` is Game Bar opening, and `gameHome` handles the double press or the widget's explicit Home button. */
 export type SteamButtonHome = (() => void) & {
   pressHome(): string;
+  steamMenu(stillMounted: () => boolean): string;
   gameBarShown(foregroundWasSteam: boolean): string;
-  gameHome(): string;
+  gameHome(explicitHome?: boolean): string;
   gameRunning(): boolean;
 };
 
@@ -108,6 +109,7 @@ export function installSteamButtonHome(
   const main = () => steam.SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
   let lastGameRequest = -Infinity;
   let lastPlayerOverlay = -Infinity;
+  let menuRequest: { appId: number; at: number } | undefined;
 
   const activateBigPicture = () => {
     const window = main();
@@ -167,6 +169,12 @@ export function installSteamButtonHome(
       lastGameRequest = Date.now();
     }));
     registrations.push(steam.SteamClient?.Overlay?.RegisterForOverlayActivated?.((_pid, appId, active, user) => {
+      // Opening the menu can itself trigger Steam's activation callback.
+      if (menuRequest?.appId === appId) {
+        const recent = Date.now() - menuRequest.at < STEAM_HAD_BUTTON_MS;
+        menuRequest = undefined;
+        if (active && recent) return;
+      }
       if (user) lastPlayerOverlay = Date.now();
       if (!active || !user || !isActive() || Date.now() - lastGameRequest < GAME_REQUEST_WINDOW_MS) return;
       showBigPictureHome(appId);
@@ -214,7 +222,9 @@ export function installSteamButtonHome(
   // Big Picture taking focus while it shows the running game's page means the player came back to it (Game Bar,
   // Alt+Tab): that page is only Steam's logo, so it goes Home as with the Steam button. Resuming and launching keep
   // Big Picture's focus and never send this event.
+  let pendingMenu: (() => void) | undefined;
   const onBigPictureFocus = () => {
+    pendingMenu?.();
     const window = main();
     if (isActive() && window?.m_history?.location?.pathname?.startsWith("/apprunning")) {
       const appId = window.MainRunningAppID ?? steam.SteamUIStore?.RunningApps?.[0]?.appid;
@@ -277,10 +287,32 @@ export function installSteamButtonHome(
     return "scheduled";
   };
 
-  // Game Bar opening is only Game Bar: over a game, pressing twice goes Home (the companion's gameHome); anywhere else
-  // it does nothing. Treating it as Steam's button opened the running game's page on Windows (themes such as Duo hand
-  // the button to Steam while a game runs), with the game hidden behind it. A hybrid theme's launch screen in front
-  // stands for the game it is loading: the game may already be up behind it.
+  // Game Bar can return focus after its close notification. Only the same Big Picture window may take the press.
+  const steamMenu = (stillMounted: () => boolean): string => {
+    const current = main();
+    const doc = current?.BrowserWindow?.document;
+    if (!current?.OnHomeButtonPressed || !doc || doc.hidden) return "no_window";
+    const path = current.m_history?.location?.pathname;
+    const press = () => {
+      pendingMenu = undefined;
+      if (!stillMounted() || current !== main() || current.m_history?.location?.pathname !== path || !doc.hasFocus()) return;
+      if (Date.now() - lastPlayerOverlay < STEAM_HAD_BUTTON_MS || current.MenuStore?.GetOpenSideMenu?.() === 1) return;
+      try {
+        current.OnHomeButtonPressed?.();
+      } catch {
+        log("steam_button_press_failed");
+      }
+    };
+    if (doc.hasFocus()) {
+      press();
+    } else {
+      pendingMenu = press;
+      timers.setTimeout(() => { if (pendingMenu === press) pendingMenu = undefined; }, 1_000);
+    }
+    return "steam_menu";
+  };
+
+  // A hybrid launch screen stands for the game it is loading, which may already be running behind it.
   const launchScreenUp = () => {
     try {
       const screen = main()?.BrowserWindow?.document?.querySelector?.(HYBRID_LAUNCH_SCREEN);
@@ -290,20 +322,33 @@ export function installSteamButtonHome(
     }
   };
   const gameBarShown = (foregroundWasSteam: boolean): string => {
+    pendingMenu = undefined;
     if (!isActive()) return "inactive";
     return (!foregroundWasSteam || launchScreenUp()) && runningAppId() ? "game" : "none";
   };
 
-  const gameHome = (): string => {
+  const gameHome = (explicitHome = false): string => {
     if (!isActive()) return "inactive";
     if (Date.now() - lastPlayerOverlay < STEAM_HAD_BUTTON_MS) return "steam_had_button";
     const running = runningAppId();
     if (!running) return pressHome();
+    if (!explicitHome) {
+      // Only a theme that opened the game's own overlay may cancel the default Home action.
+      try {
+        const doc = main()?.BrowserWindow?.document;
+        menuRequest = { appId: running, at: Date.now() };
+        if (doc?.dispatchEvent?.(new Event("pdc-game-menu", { cancelable: true })) === false) return "game_menu";
+      } catch {
+        log("steam_game_menu_failed");
+      }
+      menuRequest = undefined;
+    }
     showBigPictureHome(running);
     return "game_home";
   };
 
   const stop = () => {
+    pendingMenu = undefined;
     timers.clearInterval(overlayPoll);
     timers.clearInterval(windowPoll);
     stopHistory?.();
@@ -321,5 +366,5 @@ export function installSteamButtonHome(
     }
     patched.clear();
   };
-  return Object.assign(stop, { pressHome, gameBarShown, gameHome, gameRunning: () => Boolean(runningAppId()) });
+  return Object.assign(stop, { pressHome, steamMenu, gameBarShown, gameHome, gameRunning: () => Boolean(runningAppId()) });
 }

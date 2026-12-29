@@ -25,7 +25,7 @@ vi.mock("./PowerPresetsModal", () => ({ openPowerPresetsModal: vi.fn() }));
 vi.mock("./Presets", () => ({ Presets: () => <div /> }));
 vi.mock("./AdvancedBoost", () => ({ AdvancedBoost: () => <div /> }));
 vi.mock("./TdpSuggestionCard", () => ({ TdpSuggestionCard: () => <div /> }));
-vi.mock("./TdpOwnershipStatus", () => ({ TdpOwnershipStatus: () => <div /> }));
+vi.mock("./TdpOwnershipStatus", () => ({ TdpOwnershipStatus: () => <div data-testid="ownership-status" /> }));
 
 import { TdpSection } from "./TdpSection";
 import { TdpWattsControl } from "./TdpWattsControl";
@@ -78,14 +78,21 @@ afterEach(() => { cleanup(); captured.slider = null; });
 describe("handing the TDP back to Steam from inside the section", () => {
   it("stays reachable in the section after the card is closed", () => {
     const release = vi.fn();
-    section({ onReleaseControl: release });
+    section({ onReleaseControl: release, steamControlled: true });
     fireEvent.click(screen.getByText("tdp.conflict.steamos.release"));
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("is absent when no manager is detected", () => {
+  it("names SteamOS Manager only where it would take over", () => {
+    section({ onReleaseControl: vi.fn() });
+    expect(screen.getByText("tdp.conflict.leave")).toBeTruthy();
+    expect(screen.queryByText("tdp.conflict.steamos.release")).toBeNull();
+  });
+
+  it("is absent when Panel is not in control", () => {
     section();
     expect(screen.queryByText("tdp.conflict.steamos.release")).toBeNull();
+    expect(screen.queryByText("tdp.conflict.leave")).toBeNull();
   });
 });
 
@@ -94,7 +101,7 @@ describe("section without control", () => {
     const reactivate = vi.fn();
     section({ monitorOnly: true, steamControlled: true, onReactivate: reactivate });
     expect(screen.getByText("tdp.steamControl.line")).toBeTruthy();
-    fireEvent.click(screen.getByText("tdp.steamControl.recover"));
+    fireEvent.click(screen.getByText("tdp.control.panel"));
     await waitFor(() => expect(reactivate).toHaveBeenCalledTimes(1));
     expect(captured.slider).toBeNull();
   });
@@ -107,7 +114,7 @@ describe("section without control", () => {
   it("reports a refused re-enable and allows a retry", async () => {
     const reactivate = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     section({ monitorOnly: true, onReactivate: reactivate });
-    const button = screen.getByText("tdp.monitor.reactivate");
+    const button = screen.getByText("tdp.control.panel");
     fireEvent.click(button);
     expect((await screen.findByRole("alert")).textContent).toBe("tdp.monitor.reactivateFailed");
     expect(captured.slider).toBeNull();
@@ -136,11 +143,25 @@ describe("TDP block for custom views", () => {
     expect(screen.queryByTestId("arc")).toBeNull();
   });
 
+  it("shows the whole power in use without control, or none when unknown", () => {
+    const { rerender } = render(<TdpWattsControl {...props} monitorOnly power={{ applied: 22 } as PowerDraw} />);
+    expect(captured.slider).toMatchObject({ value: 22, max: 22 });
+    captured.slider = null;
+    rerender(<TdpWattsControl {...props} monitorOnly tdp={{ ...tdp, applied_w: null }} />);
+    expect(captured.slider).toBeNull();
+  });
+
+  it("says when Panel gave way and keeps the slider to take over again", () => {
+    render(<TdpWattsControl {...props} tdp={{ ...tdp, ownership: { ...tdp.ownership, reason: "yielded_to_plugin" } }} />);
+    expect(screen.getByTestId("ownership-status")).toBeTruthy();
+    expect(captured.slider).toMatchObject({ disabled: false });
+  });
+
   it("is disabled with the Steam line and recover action without control", async () => {
     const onReactivate = vi.fn();
     render(<TdpWattsControl {...props} monitorOnly steamControlled onReactivate={onReactivate} />);
     expect(captured.slider).toMatchObject({ disabled: true });
-    fireEvent.click(screen.getByText("tdp.steamControl.recover"));
+    fireEvent.click(screen.getByText("tdp.control.panel"));
     await waitFor(() => expect(onReactivate).toHaveBeenCalledTimes(1));
   });
 });

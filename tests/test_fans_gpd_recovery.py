@@ -2,7 +2,11 @@ import json
 import os
 from types import SimpleNamespace
 
+import pytest
+
 from device_profiles import DEVICE_TABLE, GENERIC
+from fans.control import select_fan_backend
+from fans.generic_pwm import GenericPwmFanBackend
 from fans.gpd_recovery import ensure_gpd_fan, gpdfan_abi_complete
 
 
@@ -146,9 +150,95 @@ def test_outcome_schema_is_fixed_for_ineligible_device(tmp_path):
     outcome = ensure_gpd_fan(GENERIC, root=str(tmp_path), run=_Runner(returncode=0))
     assert set(outcome) == {
         "eligible",
+        "board",
         "abi_before",
         "attempted",
         "exit",
         "error",
         "abi_after",
     }
+
+
+def _forced_board(tmp_path, key, product, version):
+    root = str(tmp_path)
+    base = os.path.join(root, "sys/class/dmi/id")
+    _write(os.path.join(base, "sys_vendor"), "GPD\n")
+    _write(os.path.join(base, "product_name"), f"{product}\n")
+    _write(os.path.join(base, "product_version"), f"{version}\n")
+    return next(p for p in DEVICE_TABLE if p.key == key), root
+
+
+@pytest.mark.parametrize(("key", "product", "version", "board"), (
+    ("gpd_win_max_3", "G1638-01", "Standard", "duo"),
+    ("gpd_win_4", "G1618-04", "Version 1.0", "wm2"),
+))
+def test_models_the_driver_does_not_list_load_it_with_their_board(tmp_path, key, product, version, board):
+    device, root = _forced_board(tmp_path, key, product, version)
+    runner = _Runner(returncode=0)
+    outcome = ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=_WaitThatCreatesAbi(root))
+    assert runner.calls == [["modprobe", "gpd_fan", f"gpd_fan_board={board}"]]
+    assert outcome["abi_after"] is True
+
+
+def test_win_4_revisions_the_driver_knows_are_left_for_it_to_choose(tmp_path):
+    device, root = _forced_board(tmp_path, "gpd_win_4", "G1618-04", "Version 1.0")
+    _write(os.path.join(root, "sys/class/dmi/id/board_version"), "Default string\n")
+    runner = _Runner(returncode=0)
+    ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=_WaitThatCreatesAbi(root))
+    assert runner.calls == [["modprobe", "gpd_fan"]]
+
+
+@pytest.mark.parametrize("unload_fails", (False, True))
+def test_a_forced_board_reading_garbage_never_drives_the_fan(tmp_path, unload_fails):
+    device, root = _forced_board(tmp_path, "gpd_win_max_3", "G1638-01", "Standard")
+    calls = []
+
+    def run(command):
+        calls.append(command)
+        if "-r" in command and unload_fails:
+            raise TimeoutError
+        return SimpleNamespace(returncode=0)
+
+    def wait(check):
+        _make_gpdfan(root, complete=True)
+        _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), "65535\n")
+        return check()
+
+    outcome = ensure_gpd_fan(device, root=root, run=run, wait_for_abi=wait)
+    assert calls[-1] == ["modprobe", "-r", "gpd_fan"]
+    assert outcome["abi_after"] is False
+    assert GenericPwmFanBackend(root=root).supported is False
+
+
+@pytest.mark.parametrize("rpm", ("65535", ""))
+def test_a_driver_that_was_already_loaded_is_never_unloaded(tmp_path, rpm):
+    device, root = _forced_board(tmp_path, "gpd_win_max_3", "G1638-01", "Standard")
+    os.makedirs(os.path.join(root, "sys/module/gpd_fan"))
+    _make_gpdfan(root, complete=True)
+    _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), rpm)
+    runner = _Runner(returncode=0)
+    outcome = ensure_gpd_fan(device, root=root, run=runner, wait_for_abi=lambda check: check())
+    assert not any("-r" in command for command in runner.calls)
+    assert outcome["error"] == "already_loaded" and outcome["abi_after"] is False
+
+
+@pytest.mark.parametrize(("rpm", "usable"), (("", False), ("-1", False), ("n/a", False), ("0", True), ("2100", True)))
+def test_a_forced_board_needs_a_readable_speed(tmp_path, rpm, usable):
+    device, root = _forced_board(tmp_path, "gpd_win_4", "G1618-04", "Version 1.0")
+
+    def wait(check):
+        _make_gpdfan(root, complete=True)
+        _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), rpm)
+        return check()
+
+    outcome = ensure_gpd_fan(device, root=root, run=_Runner(returncode=0), wait_for_abi=wait)
+    assert outcome["abi_after"] is usable
+    # The driver stays loaded across a reload of the plugin, which goes straight to the backend.
+    assert select_fan_backend(device, root=root).supported is usable
+
+
+def test_an_unreadable_speed_does_not_take_control_from_a_board_the_driver_lists(tmp_path):
+    root = _exact_gpd_root(tmp_path)
+    _make_gpdfan(root, complete=True)
+    _write(os.path.join(root, "sys/class/hwmon/hwmon7/fan1_input"), "")
+    assert gpdfan_abi_complete(root) and select_fan_backend(GPD, root=root).supported

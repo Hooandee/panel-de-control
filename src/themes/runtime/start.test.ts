@@ -7,6 +7,64 @@ import { createThemeNavigationAccess } from "./navigationAccess";
 
 const READY: CssLoaderSnapshot = { status: "ready", themes: [] };
 
+it.each(["reconnected", "offline", "disabled"] as const)(
+  "keeps Duo through a transient loader failure and respects the next state: %s", async outcome => {
+    vi.useFakeTimers();
+    const duo = { id: "Hooandee Duo", name: "Hooandee Duo", displayName: "Duo",
+      version: "0.8.1", author: "Hooandee", enabled: true, patches: [] };
+    const active: CssLoaderSnapshot = { status: "ready", themes: [duo] };
+    const error: CssLoaderSnapshot = { status: "error", themes: [], error: { code: "transport", message: "Disconnected" } };
+    let snapshot = active;
+    let publish!: () => void;
+    const reconcile = vi.fn();
+    const refresh = vi.fn(async () => {
+      if (outcome === "reconnected") snapshot = active;
+      publish();
+    });
+    const stop = startThemesRuntime({
+      client: { getSnapshot: () => ({ snapshot }), refresh, subscribe: fn => { publish = fn; return () => {}; } },
+      getSteamDocument: () => document,
+      createManager: () => ({ reconcile, hasRuntimes: () => true, dispose: vi.fn() }),
+    });
+    try {
+      snapshot = error;
+      publish();
+      publish();
+      expect(reconcile).toHaveBeenLastCalledWith(active);
+      if (outcome === "disabled") {
+        snapshot = READY;
+        publish();
+        expect(reconcile).toHaveBeenLastCalledWith(READY);
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(refresh).toHaveBeenCalledTimes(outcome === "disabled" ? 0 : 1);
+      expect(reconcile).toHaveBeenLastCalledWith(snapshot);
+      if (outcome === "reconnected") expect(reconcile).not.toHaveBeenCalledWith(error);
+    } finally { stop(); vi.useRealTimers(); }
+  },
+);
+
+it("reconnects Duo if Steam's window returns after activation without another CSS update", async () => {
+  vi.useFakeTimers();
+  const active: CssLoaderSnapshot = { status: "ready", themes: [{
+    id: "Hooandee Duo", name: "Hooandee Duo", displayName: "Duo",
+    version: "0.9.0", author: "Hooandee", enabled: true, patches: [],
+  }] };
+  let current: Document | null = null;
+  const reconcile = vi.fn();
+  const stop = startThemesRuntime({
+    client: { getSnapshot: () => ({ snapshot: active }), refresh: async () => {}, subscribe: () => () => {} },
+    getSteamDocument: () => current,
+    createManager: () => ({ reconcile, dispose: vi.fn() }),
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(5000);
+    current = document;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith(active);
+  } finally { stop(); vi.useRealTimers(); }
+});
+
 describe("createSteamRuntimeBridge", () => {
   it("mounts modules in Steam's Big Picture document instead of Decky's shared realm", () => {
     const sharedDocument = { title: "SharedJSContext" } as unknown as Document;

@@ -1,3 +1,4 @@
+import { analyticsConsent, type Consent } from "../system/productAnalytics";
 import type {
   CssLoaderErrorCode,
   CssLoaderErrorInfo,
@@ -29,7 +30,7 @@ export interface CssLoaderSlowMutation {
 export interface CssLoaderAdapterOptions {
   timeoutMs?: number;
   reloadTimeoutMs?: number;
-  onSlowMutation?: (event: CssLoaderSlowMutation) => void;
+  onSlowMutation?: (event: CssLoaderSlowMutation, consent: Consent) => void;
 }
 
 // CSS Loader retries each Steam tab three times and only gives up on a tab after 5 s without an
@@ -128,7 +129,7 @@ function errorInfo(error: unknown): CssLoaderErrorInfo {
 export class CssLoaderAdapter {
   private readonly timeoutMs: number;
   private readonly reloadTimeoutMs: number;
-  private readonly onSlowMutation: ((event: CssLoaderSlowMutation) => void) | undefined;
+  private readonly onSlowMutation: CssLoaderAdapterOptions["onSlowMutation"];
   private uncertainMutation: Promise<void> | null = null;
 
   constructor(
@@ -140,11 +141,11 @@ export class CssLoaderAdapter {
     this.onSlowMutation = options.onSlowMutation;
   }
 
-  private reportSlowMutation(method: string, startedAt: number, settled: CssLoaderSlowMutation["settled"]): void {
+  private reportSlowMutation(method: string, startedAt: number, settled: CssLoaderSlowMutation["settled"], consent: Consent): void {
     const elapsedMs = Date.now() - startedAt;
     if (settled !== "late" && elapsedMs < SLOW_MUTATION_MS) return;
     try {
-      this.onSlowMutation?.({ method, elapsedMs, settled });
+      this.onSlowMutation?.({ method, elapsedMs, settled }, consent);
     } catch {}
   }
 
@@ -193,15 +194,16 @@ export class CssLoaderAdapter {
     let settled = false;
     let timedOut = false;
     const startedAt = Date.now();
+    const consent = analyticsConsent();
     const operation = Promise.resolve().then(() => this.host.call(method, ...args));
     void operation.then(
       () => {
         settled = true;
-        this.reportSlowMutation(method, startedAt, timedOut ? "late" : "ok");
+        this.reportSlowMutation(method, startedAt, timedOut ? "late" : "ok", consent);
       },
       () => {
         settled = true;
-        this.reportSlowMutation(method, startedAt, timedOut ? "late" : "error");
+        this.reportSlowMutation(method, startedAt, timedOut ? "late" : "error", consent);
       },
     );
     try {

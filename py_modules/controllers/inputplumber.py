@@ -24,7 +24,7 @@ def get_config(store, dbus, device_key, appid=None, caps=None) -> dict:
     if caps is None:
         caps = dbus.capabilities()
     _migrate_sources(store, device_key, caps)
-    buttons = ip_profile.buttons_for(device_key, caps)
+    buttons = ip_profile.buttons_for(device_key, caps, version=getattr(dbus, "version", None))
     overrides = store.effective_overrides(appid)
     return {
         **_unmapped_dropped(dbus, device_key, buttons, overrides),
@@ -94,7 +94,7 @@ def set_button(store, dbus, device_key, source: str, targets: list,
     running game's effective profile — applying the scope's set applies live."""
     caps = dbus.capabilities()  # read once — reused for the guard and the returned config
     _migrate_sources(store, device_key, caps)
-    valid = {cap for (cap, _label) in ip_profile.buttons_for(device_key, caps)}
+    valid = dict(ip_profile.buttons_for(device_key, caps, version=getattr(dbus, "version", None)))
     if source not in valid:
         _journal_remap_refused("source_not_remappable", source, targets, None)
         return get_config(store, dbus, device_key, appid, caps)

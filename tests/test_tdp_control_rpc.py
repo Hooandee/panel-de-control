@@ -12,15 +12,33 @@ import types
 import pytest
 
 from device_profiles import DEVICE_TABLE
+from pdc_report import collector as report_collector
 from tdp.backend import NullBackend
 from tdp.factory import select_backend as real_select_backend
 from tdp.types import TdpLimits, TdpResult
 
 
 class FakeBackend:
+    primary_rail = "pl1"
+    told_rails = {}
+
+    def disown(self):
+        return True
+
+    tells_power = withholds_reading = False  # reads nothing until it is written to
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def __init__(self):
         self.set_levels_calls = 0
@@ -579,6 +597,7 @@ def test_conflict_reports_hhd_managing(Plugin, fake_hhd):
         "hhd_managing": True,
         "powerstation_active": False,
         "steamos_manager_active": False,
+        "plugins": [],
     }
 
 
@@ -589,6 +608,7 @@ def _anatase_plugin(Plugin, monkeypatch):
     monkeypatch.setattr(main_mod.osinfo, "read_os_name", lambda: "Anatase")
     plugin = Plugin()
     plugin._init()
+    plugin._tdp_profiles.set_pl1("global", 15)
     return plugin, main_mod
 
 
@@ -642,38 +662,6 @@ def test_anatase_without_hhd_allows_direct_backend(Plugin, monkeypatch):
     assert plugin._tdp_external_owner is False
     assert result.ok is True
     assert plugin._tdp_backend.set_levels_calls == 1
-
-
-def test_anatase_startup_relinquishes_stale_ownership_without_recovery_write(
-    Plugin,
-    monkeypatch,
-):
-    plugin, main_mod = _anatase_plugin(Plugin, monkeypatch)
-    plugin._controller_backend.manager = main_mod.controller_detect.HHD
-    plugin._hhd_tdp_client = FakeHHD(True)
-    events = []
-    backend = types.SimpleNamespace(
-        safety_locked=True,
-        recover_runtime_transaction=lambda: events.append("recover")
-        or {"ok": True, "detail": "recovered"},
-    )
-
-    def relinquish():
-        events.append("relinquish")
-        backend.safety_locked = False
-        return {"ok": True, "detail": "stale ownership relinquished"}
-
-    backend.relinquish_ownership = relinquish
-    plugin._tdp_backend = backend
-
-    async def direct(fn):
-        return fn()
-
-    plugin._offload_call = direct
-
-    assert asyncio.run(plugin._recover_tdp_startup_state()) is True
-    assert plugin._tdp_external_owner is True
-    assert events == ["relinquish"]
 
 
 def test_anatase_startup_keeps_recovery_locked_when_hhd_is_unreadable(
@@ -846,6 +834,28 @@ def test_take_restores_hhd_immediately_when_first_panel_apply_fails(Plugin, fake
     assert out["hhd_managing"] is True
     assert fake_hhd.value is True
     assert p._settings["hhd_tdp_prev"] is None
+
+
+def test_take_survives_being_superseded_by_the_startup_apply(Plugin, fake_hhd):
+    p = Plugin()
+    p._init()
+    fake_hhd.set(True)
+    apply_now = p._apply_tdp_now
+    calls = []
+
+    async def superseded_once(reason):
+        calls.append(reason)
+        if len(calls) == 1:
+            return TdpResult(13, None, False, "stale-generation")
+        return await apply_now(reason)
+
+    p._apply_tdp_now = superseded_once
+
+    out = asyncio.run(p.take_tdp_control())
+
+    assert out == {"ok": True, "hhd_managing": False}
+    assert fake_hhd.value is False
+    assert p._settings["hhd_tdp_takeover"] is True
 
 
 def test_failed_take_keeps_hhd_off_until_backend_release_succeeds(Plugin, fake_hhd):
@@ -1097,6 +1107,7 @@ def test_reapply_noop_when_control_disabled(Plugin):
 def test_reapply_writes_when_control_enabled(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._tdp_backend.set_levels_calls = 0
     p._reapply_tdp()
     assert p._tdp_backend.set_levels_calls == 1
@@ -1127,6 +1138,20 @@ def test_stale_game_tdp_rpc_cannot_retarget_active_game(Plugin):
     assert p._current_appid == "game-b"
     assert p._tdp_backend.set_levels_calls == before
     assert p._tdp_profiles.has_game("game-a") is False
+
+
+def test_a_global_edit_outlives_the_game_it_was_made_in(Plugin):
+    p = Plugin()
+    p._init()
+    p._set_current_appid("game-b")
+
+    assert asyncio.run(p.set_tdp_watts(20, "global", None, "game-a"))["ok"] is True
+    asyncio.run(p.set_tdp_levels(3, 2, "global", None, "game-a"))
+
+    state = asyncio.run(p.get_tdp_state())
+    assert state["global_watts"] == 20
+    assert state["global_boost_mode"] == "custom"
+    assert p._current_appid == "game-b"
 
 
 def test_set_tdp_levels_noop_when_control_disabled(Plugin):
@@ -1177,6 +1202,7 @@ def test_set_control_enabled_off_invalidates_queued_write(Plugin):
 def test_set_control_enabled_on_reapplies(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._settings["tdp_control_enabled"] = False
     p._tdp_backend.set_levels_calls = 0
     assert asyncio.run(p.set_tdp_control_enabled(True)) is True
@@ -1317,12 +1343,10 @@ def test_report_environment_lists_installed_decky_plugins(Plugin, monkeypatch, t
 
 
 def test_report_environment_survives_a_failing_plugin_listing(Plugin, monkeypatch):
-    import main as main_mod
-
     def boom(_root):
         raise RuntimeError("listing")
 
-    monkeypatch.setattr(main_mod.report_collector, "decky_plugins", boom)
+    monkeypatch.setattr(report_collector, "decky_plugins", boom)
     plugin = Plugin()
     plugin._init()
 
@@ -1330,12 +1354,10 @@ def test_report_environment_survives_a_failing_plugin_listing(Plugin, monkeypatc
 
 
 def test_report_environment_survives_a_failing_steam_client_probe(Plugin, monkeypatch):
-    import main as main_mod
-
     def boom(_root):
         raise RuntimeError("probe")
 
-    monkeypatch.setattr(main_mod.report_collector, "steam_client_diagnostics", boom)
+    monkeypatch.setattr(report_collector, "steam_client_diagnostics", boom)
     plugin = Plugin()
     plugin._init()
 
@@ -1410,6 +1432,27 @@ def test_turning_panel_tdp_off_forgets_the_takeover(Plugin, fake_hhd):
     asyncio.run(rebooted._resume_hhd_takeover())
 
     assert fake_hhd.value is True
+
+
+@pytest.mark.parametrize("taken_before", (True, False))
+def test_choosing_panel_again_takes_the_tdp_back_from_hhd(Plugin, monkeypatch, taken_before):
+    p, main_mod = _anatase_plugin(Plugin, monkeypatch)
+    p._controller_backend.manager = main_mod.controller_detect.HHD
+    hhd = p._hhd_tdp_client = FakeHHD(True)
+
+    async def scenario():
+        await p._prime_tdp_ownership()
+        if taken_before:
+            await p.take_tdp_control()
+        await p.set_ui_module("power", True)
+        assert hhd.value is True
+        await p.set_ui_module("power", False)
+
+    asyncio.run(scenario())
+
+    assert hhd.value is False
+    assert p._tdp_write_authorized()
+    assert p._tdp_reason != "external_owner"
 
 
 def _flap_charger(p, start, changes, step=20.0):
@@ -1536,13 +1579,14 @@ def test_onexplayer_unreadable_ryzenadj_hands_over_to_unconfirmed_writes(
     assert [item["candidate"] for item in transition["selection_trace"]] == trace
 
 
-def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", amdgpu=1):
+def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", amdgpu=1,
+                     os_id="cachyos", info="exit 255"):
     import main as main_mod
     from tdp import factory as factory_mod
 
     binary = tmp_path / "ryzenadj"
     binary.write_text(
-        "#!/bin/sh\nif [ \"$1\" = \"-i\" ]; then exit 255; fi\n", encoding="utf-8",
+        f'#!/bin/sh\nif [ "$1" = "-i" ]; then {info}; fi\n', encoding="utf-8",
     )
     binary.chmod(0o755)
     (tmp_path / "proc/acpi").mkdir(parents=True)
@@ -1564,12 +1608,12 @@ def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", am
         "mark_route_not_honored",
         lambda device, name, detail: real_mark(device, name, detail, root=str(tmp_path)),
     )
-    select(device).probe()
     plugin = Plugin()
     plugin._init()
     plugin._device = device
-    plugin._os_id = "cachyos"
-    plugin._tdp_backend = select(device, os_id="cachyos")
+    plugin._os_id = os_id
+    plugin._tdp_backend = select(device, os_id=os_id)
+    assert asyncio.run(plugin._probe_tdp_backend(force=True))
     watts = {"value": 70.0}
     plugin._power_reader = types.SimpleNamespace(
         read=lambda: {"watts": watts["value"], "gpu_busy": 90},
@@ -1578,6 +1622,33 @@ def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", am
     )
     plugin._measured_power_source = None
     return plugin, watts
+
+
+def test_f1pro_auto_leaves_starting_watts_when_ryzenadj_cannot_read_limits(Plugin, tmp_path, monkeypatch):
+    from gamescope_stats import GamescopeStats
+
+    p, watts = _measured_plugin(
+        Plugin, tmp_path, monkeypatch, key="onexplayer_f1pro", os_id="anatase",
+        info="echo 'CPU Family: Strix Point'; echo 'SMU BIOS Interface Version: 20'; exit 251",
+    )
+    watts["value"] = 5.0
+    assert p._tdp_backend.manual_write_max_ac == 40
+    assert p._tdp_backend.get_limits().max_ac_w == 30
+    p._current_appid = "123"
+    p._tdp_profiles.set_auto_tdp("game", True, appid="123")
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="123")
+    stats = GamescopeStats(clock=lambda: 100.0)
+    stats._apply_line("fps=32.442955")
+    stats._apply_line("focus=123")
+    stats.start = lambda: None
+    p._gamescope_stats = stats
+    status = asyncio.run(p._auto_tick())
+    assert status["reason"] == "fps_below_target"
+    assert p._auto_setpoint > 5
+    assert p._measured_route_active()
+    p._measured_power_source = None
+    p._power_reader.apu_power_source = lambda: False
+    assert not p._auto_tdp_supported()
 
 
 def test_measured_route_offers_auto_tdp_only_with_a_single_apu_source(

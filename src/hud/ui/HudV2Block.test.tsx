@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RunningGame } from "../../tdp/runningGame";
 import type { HudSettings, HudState } from "../core/types";
 import { HudRuntime } from "../steam/runtime";
 import { HudStream } from "../steam/stream";
@@ -38,10 +39,10 @@ const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
   version: 1, enabled: true, mode: "v2", active: "gallery:nitido", rateHz: 2, layouts: {}, ...overrides,
 });
 
-function setup(state: HudState) {
+function setup(state: HudState, game: RunningGame | null = null) {
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
-    gameSessions: { current: () => null, subscribe: () => () => undefined },
+    gameSessions: { current: () => game, subscribe: () => () => undefined },
     stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
     rpc: { getState: async () => state, save },
   });
@@ -97,6 +98,18 @@ describe("custom HUD block", () => {
     const saved = save.mock.lastCall![0];
     expect(saved.active).toBe("gallery:letrero");
     expect(saved.layouts["mine-1"]).toEqual(own);
+  });
+
+  it("says the HUD needs a game when it is on and none is running", () => {
+    const state: HudState = { settings: settings(), capabilities: {}, fpsSource: "gamescope" };
+    const show = (next: HudState, game?: RunningGame) => {
+      cleanup();
+      render(<HudV2Block runtime={setup(next, game).runtime} onUseClassic={onUseClassic} />);
+      return screen.queryByText("hud2.noGame");
+    };
+    expect(show(state)).toBeTruthy();
+    expect(show(state, { liveAppid: 620 } as RunningGame)).toBeNull();
+    expect(show({ ...state, settings: settings({ enabled: false }) })).toBeNull();
   });
 
   it("warns and offers the classic HUD when Steam cannot draw over games", async () => {

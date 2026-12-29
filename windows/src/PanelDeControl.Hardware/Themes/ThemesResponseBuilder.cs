@@ -31,6 +31,7 @@ public static class ThemesResponseBuilder
             entries.Add(new ThemeEntry
             {
                 CatalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId,
+                OfficialId = theme?.Marker?.CatalogIdentity,
                 Name = name,
                 DisplayName = release is not null
                     ? Texts(release.DisplayName)
@@ -69,6 +70,7 @@ public static class ThemesResponseBuilder
             Themes = entries.ToArray(),
             RuntimeErrors = engine.Host.Errors.Count == 0 ? null : engine.Host.Errors.ToArray(),
             GameRunning = engine.Host.GameRunning,
+            HostPresent = engine.Host.Present,
             SteamBundler = engine.Build.Bundler,
             SteamClstamp = engine.Build.Clstamp,
             ClassMapStableClstamp = engine.Build.MapStableClstamp,

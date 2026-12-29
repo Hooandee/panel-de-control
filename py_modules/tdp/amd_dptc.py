@@ -16,7 +16,6 @@ class AmdDptcBackend(FirmwareAttrBackend):
         write_max_ac=None,
         rail_max_ac=None,
         safety_lock_path=None,
-        ownership_lock_path=None,
     ):
         self._rail_ceiling = max(fallback.max_ac_w, write_max or 0, rail_max_ac or 0)
         super().__init__(
@@ -27,8 +26,7 @@ class AmdDptcBackend(FirmwareAttrBackend):
             is_generic=True,
             cap_boost_to_active=True,
             safety_lock_path=safety_lock_path,
-            restore_on_release=True,
-            ownership_lock_path=ownership_lock_path,
+            reselection_safe_after_use=True,
             write_max_ac=write_max_ac,
         )
         self.name = "amd-dptc"

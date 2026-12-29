@@ -429,6 +429,7 @@ public sealed partial class UpscalersView
         "mod_conflict" => "UpscalersErrModConflict",
         "mod_moved" => "UpscalersErrModMoved",
         "user_file_wrong" => "UpscalersErrUserFileWrong",
+        "user_file_required" => "UpscalersModRequired",
         "foreign_backup_pending" => "UpscalersErrForeignBackupPending",
         "cancelled" => "UpscalersErrCancelled",
         _ => null,

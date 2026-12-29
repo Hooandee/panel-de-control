@@ -418,6 +418,31 @@ describe("FloatingPlayer fullscreen", () => {
     expect(store.runtime.pauseMusic).not.toHaveBeenCalled();
   });
 
+  it("returns the controller when Steam removes the floating host during background radio", async () => {
+    const store = runtimeStore(false);
+    const current = store.snapshot();
+    const settings = current.state!.settings;
+    store.publish({
+      state: { ...current.state!, settings: { ...settings, music: { ...settings.music, overlay: "off" } } },
+      player: { ...current.player, video: false, track: { ...current.player.track!, kind: "audio", live: true } },
+    });
+    const record = vi.fn();
+    render(<FloatingPlayer recordEvent={record} />);
+    act(() => store.runtime.startOverlayControl());
+    expect(platform.capture).not.toBeNull();
+    await act(async () => {
+      document.getElementById("pdc-ambient-floating")!.remove();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(platform.capture).toBeNull();
+    expect(store.snapshot().overlayControl).toBe(false);
+    expect(record).toHaveBeenCalledWith("floating_control_lost", { fullscreen: false });
+    expect(store.runtime.pauseMusic).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-pdc-ambient-card]")?.isConnected).toBe(true);
+    act(() => store.runtime.startOverlayControl());
+    expect(platform.capture).not.toBeNull();
+  });
+
   it("releases controller capture on unmount and reacquires it for a still-playing fullscreen session", () => {
     const store = runtimeStore(false);
     const first = render(<FloatingPlayer />);

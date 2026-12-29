@@ -8,6 +8,10 @@ This directory is the versioned, public catalog used by Panel de Control. Each g
 - `games/`: one file per game with its name and one block per operating system (`linux`, `windows`). A block holds that system's executable path, engine/architecture conditions, launch arguments, OptiScaler settings and dependency IDs.
 - `schema.json`: document shapes; the loader additionally validates references, dependency cycles, duplicate keys, case-insensitive destinations, source origins and bounded reads.
 
+## Horizon on Proton
+
+On supported AMD GPUs, Horizon Zero Dawn Complete Edition (1151640) uses NVIDIA DLSS as input. The recipe prepares the Visual C++ runtime and installs only `winmm.dll` from the pinned CyberFSR archive. An existing unmanaged `winmm.dll` blocks installation, including mixed-case names. Horizon Forbidden West Complete Edition (2420110) uses the game's AMD FSR 3 input without this loader.
+
 ## One block per operating system
 
 Every game file has both a `linux` and a `windows` block, and each block has a `status`:

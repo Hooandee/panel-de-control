@@ -117,6 +117,10 @@ class HudV2Rpc:
     def _hud_v2_tdp_capable(self) -> bool:
         return False
 
+    def _hud_v2_framegen(self, app: int) -> dict | None:
+        """{"model", "multiplier"} of the frame generator Panel runs in this game, or None."""
+        return None
+
     def _hud_v2_capabilities_probe(self) -> dict:
         wanted = set(METRICS) - LIVE_CAPABILITIES - LOCAL_METRICS
         read = dict(self._hud_v2_sensors(wanted) or {})
@@ -326,7 +330,8 @@ class HudV2Rpc:
 
     async def _hud_v2_loop(self) -> None:
         if self._hud_v2_sampler is None:
-            self._hud_v2_sampler = HudSampler(self._gamescope_perf, self._gamescope_focus_app, self._hud_v2_sensors)
+            self._hud_v2_sampler = HudSampler(self._gamescope_perf, self._gamescope_focus_app, self._hud_v2_sensors,
+                                              read_framegen=self._hud_v2_framegen)
         sampler = self._hud_v2_sampler
         settings = await asyncio.to_thread(self._hud_v2_current)
         while True:
@@ -370,6 +375,7 @@ class HudV2Rpc:
             perf = self._gamescope_perf.diagnostics()
         except Exception:  # noqa: BLE001
             perf = None
+        measured = self._hud_v2_sampler.measured if self._hud_v2_sampler else None
         return {
             "mode": settings.get("mode"),
             "enabled": settings.get("enabled"),
@@ -384,6 +390,11 @@ class HudV2Rpc:
             "stream": self._hud_v2_stream,
             "fpsSource": "gamescope" if self._hud_v2_has_gamescope() else "missing",
             "perf": perf,
+            "lastFps": {
+                "appid": measured["appid"],
+                "fps": round(measured["fps"], 1),
+                "ageS": round(time.monotonic() - measured["at"], 1),
+            } if measured else None,
             "screenshots": self._hud_v2_shots_count,
             "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
         }

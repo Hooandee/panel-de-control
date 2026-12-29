@@ -62,6 +62,36 @@ public static class LaunchOptionsComposer
         return new LaunchOptionsPlan(Serialize(parsed), added);
     }
 
+    public static string? ToggleFlag(string launch, string flag, bool enable)
+    {
+        var parsed = Parse(launch);
+        if (parsed is null || parsed.EnvAfter is not null) return null;
+
+        if (enable)
+        {
+            var flags = parsed.Suffix.Select(token => token.Trim('"').ToLowerInvariant()).ToList();
+            if (flag == "-dx12" && flags.Any(token => token is "-dx11" or "-d3d11" or "-vulkan")) return null;
+            if (flags.Contains(flag, StringComparer.OrdinalIgnoreCase)) return launch;
+            return launch.Length == 0 ? flag : launch + " " + flag;
+        }
+
+        var command = launch.IndexOf(Command, StringComparison.Ordinal);
+        var offset = command < 0 ? 0 : command + Command.Length;
+        foreach (var token in parsed.Suffix)
+        {
+            offset = launch.IndexOf(token, offset, StringComparison.Ordinal);
+            if (token == flag)
+            {
+                var start = offset > 0 && launch[offset - 1] == ' ' ? offset - 1 : offset;
+                var end = offset + flag.Length;
+                if (start == offset && end < launch.Length && launch[end] == ' ') end++;
+                return launch.Remove(start, end - start);
+            }
+            offset += token.Length;
+        }
+        return launch;
+    }
+
     public static string? Revert(string launch, IReadOnlyList<string> added)
     {
         var parsed = Parse(launch);
