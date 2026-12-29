@@ -2,7 +2,7 @@ import { setCurrentGame, SteamPowerProfile } from "../api";
 import { GameReport, isSameGameReport } from "./gameReport";
 import { readRunningGame } from "./runningGame";
 import { syncSteamOverlayForGame } from "../mangohud/hudGameSync";
-import { readSteamPerformanceProfile, resolveSteamPerformanceStore, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
+import { readSteamPerformanceProfile, resolveSteamPerformanceStore, steamProfileIsFromAnotherGame, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 
 /**
  * Persistent "current game" watcher, started once at plugin load (definePlugin)
@@ -50,6 +50,7 @@ export function startGameWatcher(): () => void {
   let inFlight: PendingGameReport | undefined;
   let nextRequestId = 0;
   let idleSince: number | null = null;
+  let foreignProfile: { liveAppid: number; since: number } | null = null;
   const pendingRequestIds = new Set<number>();
 
   const clearActiveRequest = (request: PendingGameReport): boolean => {
@@ -106,6 +107,11 @@ export function startGameWatcher(): () => void {
     let profile = !next && !resolveSteamPerformanceStore() ? "global" : readSteamPerformanceProfile(next?.liveAppid ?? null);
     // Steam can keep pointing at the last game long after it closed. Wait only while a running game may still be hydrating.
     if (profile === "unknown" && idleSince !== null && Date.now() - idleSince >= STALE_PROFILE_MS) profile = "global";
+    // The same can happen with another game already running: that profile is not this game's, so it must not lock it.
+    if (next && profile === "unknown" && steamProfileIsFromAnotherGame(next.liveAppid)) {
+      if (foreignProfile?.liveAppid !== next.liveAppid) foreignProfile = { liveAppid: next.liveAppid, since: Date.now() };
+      if (Date.now() - foreignProfile.since >= STALE_PROFILE_MS) profile = "global";
+    } else foreignProfile = null;
     desired = {
       appid: next ? next.appid : null,
       name: next ? next.name : null,

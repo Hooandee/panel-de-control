@@ -15,6 +15,7 @@ import {
   resolveSteamPerformanceStore,
   syncSteamPerformanceProfile,
   readSteamPerformanceProfile,
+  steamProfileIsFromAnotherGame,
   subscribeSteamPerformanceState,
 } from "./performanceRuntime";
 import { steamPerformanceDiagnostics } from "./performanceDiagnostics";
@@ -67,6 +68,20 @@ describe("Steam performance runtime", () => {
     } });
     expect(readSteamPerformanceProfile(live as number | null)).toBe(expected);
     expect(setter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["1895880", "413150", 1895880, true],
+    ["1895880", "769", 1895880, false],
+    ["1895880", "1895880", 1895880, false],
+    ["769", "413150", 1895880, false],
+    ["413150", "413150", 1895880, false],
+    [undefined, "413150", 1895880, false],
+  ])("tells another game's profile apart: current %s, active %s", (current, active, live, expected) => {
+    Object.assign(window, { SystemPerfStore: {
+      msgLimits: {}, nCurrentGameID: current, nActiveProfileGameID: active,
+    } });
+    expect(steamProfileIsFromAnotherGame(live)).toBe(expected);
   });
 
   it("reads a non-Steam GameID64 through its live appid", () => {

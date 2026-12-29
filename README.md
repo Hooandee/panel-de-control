@@ -44,6 +44,10 @@ que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, 
 el pico medido en la partida y el límite sostenido que había en ese momento.
 En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
 consumo medido cuando Panel identifica una única fuente de potencia de la APU.
+Recién instalado, Panel de Control deja la potencia como está hasta que eliges un valor. Si otro plugin también
+gestiona el TDP, te pregunta quién se encarga: puede desactivar el otro o dejar de tocar la
+potencia. Al final de Potencia tienes siempre el botón para no controlar el TDP con Panel de Control; el resto
+sigue funcionando igual.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.
@@ -103,6 +107,7 @@ Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque 
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
 Si el 7-Zip del sistema no admite RAR5, Panel usa `bsdtar` cuando está disponible para leer los mods locales.
+En Linux, «Mods externos» muestra en la ficha lo que hay en el juego y no instaló Panel de Control, como Luma, ReShade u OptiScaler. **Quitar** guarda una copia y **Volver a poner** la recupera. Los archivos sin identificar solo se muestran. Si el juego usa el OptiScaler de Panel de Control, quítalo antes.
 Si el juego estaba abierto al terminar la descarga de Eclipse, ciérralo y pulsa **Reintentar**. Si el archivo cambió, vuelve a elegirlo.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
@@ -228,7 +233,7 @@ Lo pruebo todo en las máquinas que tengo en casa: **Steam Deck LCD y OLED, ROG 
 ROG Xbox Ally X, Legion Go, Legion Go S, Legion Go 2 y MSI Claw 8 AI+**, y en ARM, **AYN Thor,
 AYN Odin 3, AYN Odin 2 Portal, Retroid Pocket 5, Retroid Pocket Nova y Anbernic RG Cube**.
 
-Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 8 EX AI+,
+Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Max 3, GPD Win 4, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 7 AI+, MSI Claw A1M, MSI Claw 8 EX AI+,
 OneXPlayer X2 Mini Pro y unas cuantas más, incluso PC de sobremesa, la Steam Machine y la PS5 con Linux. Si tu
 equipo no está en la lista, Panel mira qué se puede controlar en él y te enseña eso.
 

@@ -442,3 +442,9 @@ def test_buffered_delivery_is_filtered_and_recovers_after_restart(tmp_path, monk
         resumed.close()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("key", ("generic", "generic_arm", "desktop_pc"))
+def test_unknown_machines_are_counted_by_kind_instead_of_as_other(tmp_path, key):
+    client = analytics.Analytics(tmp_path, None, device=key)
+    assert client._properties["device_profile"] == key

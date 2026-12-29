@@ -14,6 +14,7 @@ import os
 import time
 from typing import Optional
 import journal
+from device_quirks import gpd_fan_board
 
 _HWMON = "sys/class/hwmon"
 _CHIP_NAME = "asus_custom_fan_curve"
@@ -580,7 +581,8 @@ def select_fan_backend(device, root: str = "/", temp_fn=None, ec=None, experimen
                 return backend
     # Last resort for unrecognised hardware: the standard hwmon manual-PWM interface.
     from fans.generic_pwm import GenericPwmFanBackend
-    generic = GenericPwmFanBackend(temp_fn=temp_fn, root=root)
+    generic = GenericPwmFanBackend(temp_fn=temp_fn, root=root,
+                                   forced_gpd_board=gpd_fan_board(device, root) is not None)
     if generic.supported:
         return generic
     return NullFanBackend()

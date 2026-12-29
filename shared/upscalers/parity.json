@@ -141,6 +141,14 @@
       "op": "restore_foreign",
       "note": "the backup record is recovered from its folder when Panel's state was wiped"
     },
+    "remove_external_upscaler_mod": {
+      "windows": "pending",
+      "note": "the game detail has no external_mods on Windows, so the page doesn't list them"
+    },
+    "restore_external_upscaler_mod": {
+      "windows": "pending",
+      "note": "as above"
+    },
     "get_upscaler_mod_candidates": {
       "windows": "done",
       "op": "mod_candidates",

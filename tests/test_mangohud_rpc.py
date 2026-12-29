@@ -132,6 +132,7 @@ def test_hud_report_diagnostics_are_useful_without_custom_content(
     p._hud_reload_pending = (object(),)
     p._hud_reload_attempt = 2
     p._hud_conflict = {"reason": "external_config"}
+    monkeypatch.setattr(p._fan_reader, "cpu_temp_sources", lambda: ["k10temp Tctl"])
     state = {
         "capability": "ready",
         "applyStatus": "conflict",
@@ -184,6 +185,7 @@ def test_hud_report_diagnostics_are_useful_without_custom_content(
         "reload_delivery": "unknown",
         "unobserved_reloads": 0,
         "power_source": None,
+        "cpu_temp_sources": ["k10temp Tctl"],
         "conflict": True,
         "conflict_reason": "external_config",
         "shutdown": False,

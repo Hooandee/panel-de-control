@@ -1,0 +1,14 @@
+{
+  "manifest": {
+    "files": {},
+    "profiles": {},
+    "saved_profiles": {
+      "286690": {"name": "Metro 2033 Redux", "multiplier": 2, "flow": "balanced", "flow_scale": 0.75, "flow_manual": false, "manual_scale": null, "performance": true, "exe": "metro.exe"},
+      "870780": {"name": "Control Ultimate Edition", "multiplier": 2, "flow": "balanced", "flow_scale": 0.75, "flow_manual": false, "manual_scale": null, "performance": true, "model": "lsfg-4.0", "exe": "Control_DX11.exe"},
+      "3321460": {"name": "Crimson Desert Enhanced", "multiplier": 2, "flow": "balanced", "flow_scale": 0.75, "flow_manual": false, "manual_scale": null, "performance": true, "exe": "CrimsonDesert.exe"}
+    },
+    "pending_clear": [],
+    "foreign_backup": {"items": [".config/lsfg-vk/conf.toml"]}
+  },
+  "status": {"installed": false, "foreign": true, "foreign_backup": true, "profiles": {}, "pending_clear": []}
+}

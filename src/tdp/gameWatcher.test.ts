@@ -6,6 +6,7 @@ const performance = vi.hoisted(() => ({
   unsubscribe: vi.fn(),
   read: vi.fn(),
   readable: true,
+  foreign: false,
 }));
 vi.mock("../steam/performanceRuntime", () => ({
   readSteamPerformanceProfile: (appid: number | null) => {
@@ -13,6 +14,7 @@ vi.mock("../steam/performanceRuntime", () => ({
     return performance.profile;
   },
   resolveSteamPerformanceStore: () => performance.readable ? {} : null,
+  steamProfileIsFromAnotherGame: () => performance.foreign,
   subscribeSteamPerformanceState: (notify: () => void) => {
     performance.notify = notify;
     return performance.unsubscribe;
@@ -63,6 +65,7 @@ describe("startGameWatcher", () => {
     gameState.current = null;
     performance.profile = "global";
     performance.readable = true;
+    performance.foreign = false;
     performance.unsubscribe.mockClear();
     performance.read.mockClear();
     setCurrentGame.mockReset();
@@ -151,6 +154,33 @@ describe("startGameWatcher", () => {
     notifyLifetime();
     await flushPromises();
     expect(setCurrentGame.mock.lastCall).toEqual(["413150", "Stardew Valley", "unknown"]);
+    stop();
+  });
+
+  it("stops locking a game when Steam keeps the previous game's profile", async () => {
+    performance.profile = "unknown";
+    performance.foreign = true;
+    gameState.current = game("1895880", "Ratchet");
+    const stop = startGameWatcher();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(setCurrentGame.mock.lastCall).toEqual(["1895880", "Ratchet", "unknown"]);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(setCurrentGame.mock.lastCall).toEqual(["1895880", "Ratchet", "inactive"]);
+
+    performance.profile = "game";
+    performance.foreign = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(setCurrentGame.mock.lastCall).toEqual(["1895880", "Ratchet", "active"]);
+    stop();
+  });
+
+  it("keeps waiting while Steam's profile cannot be read at all", async () => {
+    performance.profile = "unknown";
+    gameState.current = game("1895880", "Ratchet");
+    const stop = startGameWatcher();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(setCurrentGame.mock.lastCall).toEqual(["1895880", "Ratchet", "unknown"]);
     stop();
   });
 

@@ -8,8 +8,9 @@ const gamepadNavigation = createThemeNavigationAccess({ allowInactiveContext: tr
 const RETURN_RETRY_MS = 50;
 const RETURN_WINDOW_MS = 2000;
 
+// A control whose text changes inside its own modal (a theme's state) names itself with a stable key.
 function controlLabel(element: Element): string {
-  return (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent || "").trim();
+  return (element.getAttribute("data-pdc-return-key") || element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent || "").trim();
 }
 
 // Steam closes the QAM under a modal and reopens it afterwards, which remounts the

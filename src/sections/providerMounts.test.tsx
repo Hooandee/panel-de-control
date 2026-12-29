@@ -7,6 +7,7 @@ const onScope = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
 const profileState = vi.hoisted(() => ({ scope: "global", owner: undefined as any, hasGameProfile: false, powerDisabled: false }));
 
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, ...props }: { children: ReactNode }) => <div {...props}>{children}</div>,
   PanelSectionRow: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -26,7 +27,7 @@ vi.mock("../tdp/useTdpConflict", () => ({
     conflict: false,
     monitorOnly: false,
     takeoverAvailable: false,
-    rivals: [],
+    rivals: { plugins: [], hhd: false, powerstation: false },
   }),
 }));
 vi.mock("../customize/modules", () => ({

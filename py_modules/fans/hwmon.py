@@ -244,7 +244,24 @@ class FanReader:
                     and len(row[2]) == 1 and row[2][0][1].lower() == "edge"]
             if len(apus) == 1:
                 layout = [row for row in layout if row[0] != "amdgpu" or row is apus[0]]
+        elif self._device_key == "steam_machine":
+            # Fremont's second ACPI zone follows the graphics card, not the CPU. Steam's own
+            # overlay reads Tctl; the first zone mirrors it and only stands in without k10temp.
+            has_tctl = any(name == "k10temp" and temps for name, _fans, temps in layout)
+            layout = [
+                (name, fans, [] if has_tctl else [t for t in temps if os.path.basename(t[0]) == "temp1_input"])
+                if name == "acpitz" else (name, fans, temps)
+                for name, fans, temps in layout
+            ]
         return layout
+
+    def cpu_temp_sources(self) -> list[str]:
+        return [
+            f"{name} {label}" if not label.startswith(name) else label
+            for name, _fans, temps in self._layout()
+            for _inp, label in temps
+            if _rank_temp({"chip": name, "label": label}, self._desktop, self._device_key)[0] == "CPU"
+        ]
 
     def driving_temps(self) -> tuple[float | None, float | None] | None:
         """(cpu, gpu) reading only the inputs ranked CPU/GPU, for loops that poll every second.

@@ -19,9 +19,26 @@ from tdp.types import TdpLimits, TdpResult
 
 
 class FakeBackend:
+    primary_rail = "pl1"
+    told_rails = {}
+
+    def disown(self):
+        return True
+
+    tells_power = withholds_reading = False  # reads nothing until it is written to
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def __init__(self):
         self.set_levels_calls = 0
@@ -580,6 +597,7 @@ def test_conflict_reports_hhd_managing(Plugin, fake_hhd):
         "hhd_managing": True,
         "powerstation_active": False,
         "steamos_manager_active": False,
+        "plugins": [],
     }
 
 
@@ -590,6 +608,7 @@ def _anatase_plugin(Plugin, monkeypatch):
     monkeypatch.setattr(main_mod.osinfo, "read_os_name", lambda: "Anatase")
     plugin = Plugin()
     plugin._init()
+    plugin._tdp_profiles.set_pl1("global", 15)
     return plugin, main_mod
 
 
@@ -643,38 +662,6 @@ def test_anatase_without_hhd_allows_direct_backend(Plugin, monkeypatch):
     assert plugin._tdp_external_owner is False
     assert result.ok is True
     assert plugin._tdp_backend.set_levels_calls == 1
-
-
-def test_anatase_startup_relinquishes_stale_ownership_without_recovery_write(
-    Plugin,
-    monkeypatch,
-):
-    plugin, main_mod = _anatase_plugin(Plugin, monkeypatch)
-    plugin._controller_backend.manager = main_mod.controller_detect.HHD
-    plugin._hhd_tdp_client = FakeHHD(True)
-    events = []
-    backend = types.SimpleNamespace(
-        safety_locked=True,
-        recover_runtime_transaction=lambda: events.append("recover")
-        or {"ok": True, "detail": "recovered"},
-    )
-
-    def relinquish():
-        events.append("relinquish")
-        backend.safety_locked = False
-        return {"ok": True, "detail": "stale ownership relinquished"}
-
-    backend.relinquish_ownership = relinquish
-    plugin._tdp_backend = backend
-
-    async def direct(fn):
-        return fn()
-
-    plugin._offload_call = direct
-
-    assert asyncio.run(plugin._recover_tdp_startup_state()) is True
-    assert plugin._tdp_external_owner is True
-    assert events == ["relinquish"]
 
 
 def test_anatase_startup_keeps_recovery_locked_when_hhd_is_unreadable(
@@ -1120,6 +1107,7 @@ def test_reapply_noop_when_control_disabled(Plugin):
 def test_reapply_writes_when_control_enabled(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._tdp_backend.set_levels_calls = 0
     p._reapply_tdp()
     assert p._tdp_backend.set_levels_calls == 1
@@ -1214,6 +1202,7 @@ def test_set_control_enabled_off_invalidates_queued_write(Plugin):
 def test_set_control_enabled_on_reapplies(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     p._settings["tdp_control_enabled"] = False
     p._tdp_backend.set_levels_calls = 0
     assert asyncio.run(p.set_tdp_control_enabled(True)) is True
@@ -1443,6 +1432,27 @@ def test_turning_panel_tdp_off_forgets_the_takeover(Plugin, fake_hhd):
     asyncio.run(rebooted._resume_hhd_takeover())
 
     assert fake_hhd.value is True
+
+
+@pytest.mark.parametrize("taken_before", (True, False))
+def test_choosing_panel_again_takes_the_tdp_back_from_hhd(Plugin, monkeypatch, taken_before):
+    p, main_mod = _anatase_plugin(Plugin, monkeypatch)
+    p._controller_backend.manager = main_mod.controller_detect.HHD
+    hhd = p._hhd_tdp_client = FakeHHD(True)
+
+    async def scenario():
+        await p._prime_tdp_ownership()
+        if taken_before:
+            await p.take_tdp_control()
+        await p.set_ui_module("power", True)
+        assert hhd.value is True
+        await p.set_ui_module("power", False)
+
+    asyncio.run(scenario())
+
+    assert hhd.value is False
+    assert p._tdp_write_authorized()
+    assert p._tdp_reason != "external_owner"
 
 
 def _flap_charger(p, start, changes, step=20.0):

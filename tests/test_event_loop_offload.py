@@ -158,9 +158,20 @@ def _make_plugin(tmp_path, monkeypatch):
     from tdp.types import TdpLimits, TdpResult
 
     class _FakeBackend:
+        tells_power = withholds_reading = partial_read = False
+        told_rails = {}
         supported = True
         supports_levels = True
         name = "fake"
+
+        def factory_power(self):
+            return None
+
+        def machine_power_known(self):
+            return True
+
+        def read_profile(self):
+            return None
 
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=20)
@@ -890,6 +901,8 @@ class _SlowBackend:
     """TDP backend whose set_levels lags — so a readback that races an offloaded
     apply is deterministic (reads the stale value if not awaited)."""
 
+    tells_power = withholds_reading = partial_read = False
+    told_rails = {}
     supported = True
     supports_levels = True
     blocking = True  # simulates the ryzenadj subprocess fallback (must run off-loop)
@@ -911,6 +924,15 @@ class _SlowBackend:
         time.sleep(0.05)
         self._applied = pl1
         return TdpResult(pl1, pl1, True, "")
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def read_applied(self):
         return self._applied
@@ -1076,6 +1098,7 @@ def test_set_current_game_state_reflects_the_offloaded_apply(tmp_path, monkeypat
 
 def test_tdp_guard_observes_and_writes_off_the_loop_thread(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._tdp_profiles.set_pl1("global", 20)
     observe_threads = []
     write_threads = []
 

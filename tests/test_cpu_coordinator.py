@@ -519,6 +519,30 @@ def test_amd_auto_under_boost_limit_keeps_baseline_through_restart_and_handoff(
     assert durable["state"] is None
 
 
+@pytest.mark.parametrize("other_limit, restored", [(None, 5_134_889), (2_400_000, 2_400_000)])
+def test_auto_after_a_window_set_with_boost_off_reaches_the_boost_maximum(
+    tmp_path, monkeypatch, other_limit, restored
+):
+    coordinator, frequency, boost, _durable, _persist = _amd_boost_kernel(
+        tmp_path, monkeypatch, 5_134_889, 3_301_000
+    )
+    boost.set(False)
+    if other_limit:
+        for path in tmp_path.glob("sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq"):
+            path.write_text(str(other_limit))
+    intent = _intent(
+        smt=True, boost=False,
+        frequency={"manual": True, "min_khz": 1_100_000, "max_khz": 2_000_000},
+    )
+    assert coordinator.apply(intent, 1).ok is True
+    intent["boost"] = True
+    assert coordinator.apply(intent, 2).ok is True
+    intent["frequency"] = {"manual": False}
+
+    assert coordinator.apply(intent, 3).status == "applied"
+    assert frequency.get_window() == (400_000, restored)
+
+
 def test_amd_frequency_failure_after_boost_restores_previous_manual_window(
     tmp_path, monkeypatch
 ):

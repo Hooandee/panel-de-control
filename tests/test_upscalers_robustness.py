@@ -123,7 +123,7 @@ def test_the_overview_says_when_the_catalog_is_unavailable(monkeypatch):
     service._engine_summaries = lambda: {}
 
     with mock.patch("upscalers.service.panel_resolution", return_value=None):
-        overview = service.overview()
+        overview = service._read_overview()
 
     assert (overview["builds"], overview["catalog_error"]) == ([], "invalid_fields")
 

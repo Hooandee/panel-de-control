@@ -21,7 +21,7 @@ import { TdpSuggestionCard } from "./TdpSuggestionCard";
 import { TdpMonitorNotice } from "./TdpMonitorNotice";
 import { TdpOwnershipStatus } from "./TdpOwnershipStatus";
 import { ExperimentalLabel } from "./ExperimentalBadge";
-import { ownershipMessage, ownershipView } from "../tdp/ownership";
+import { ownershipMessage, ownershipView, powerIsNotPanels } from "../tdp/ownership";
 
 export interface TdpSectionProps {
   tdp: TdpState | null;
@@ -48,7 +48,7 @@ export interface TdpSectionProps {
   consoleManaged?: boolean;
   /** SteamOS Manager is running: with control off, Steam is the one driving the TDP. */
   steamControlled?: boolean;
-  /** Hand the TDP back to Steam; shown at the bottom of the controls. */
+  /** Stop managing the TDP; shown at the bottom of the controls. */
   onReleaseControl?: () => void;
 }
 
@@ -154,12 +154,13 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
   const ownership = ownershipView(tdp.ownership, tdp.limits.min);
   // In the extra range the dial and the note already say the firmware decides.
   const showOwnership = ownershipMessage(tdp.ownership, tdp.limits.min, tdp.on_ac) !== null
-    && !(zone !== null && ["constrained", "rejected", "conflict"].includes(ownership.kind));
+    && !(zone !== null && tdp.ownership.reason !== "yielded_to_plugin" && ["constrained", "rejected", "conflict"].includes(ownership.kind));
+  const notPanels = powerIsNotPanels(tdp.ownership);
   const deckPptActive = Boolean(tdp.ppt?.supported && view.mode !== "estable");
   const arcTarget = deckPptActive ? (tdp.ppt?.requested.slow ?? shownWatts) : shownWatts;
   const arcApplied = deckPptActive
-    ? (tdp.ppt?.applied.slow ?? null)
-    : (power?.applied ?? (monitorOnly ? tdp.applied_w : null));
+    ? (power?.applied ?? tdp.ppt?.applied.slow ?? null)
+    : (power?.applied ?? (monitorOnly || notPanels ? tdp.applied_w : null));
   const basePpt = deckPptActive ? shownWatts : null;
   const slowPpt = deckPptActive ? (tdp.ppt?.requested.slow ?? null) : null;
   const fastPpt = deckPptActive ? (tdp.ppt?.requested.fast ?? null) : null;
@@ -208,7 +209,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
     </PanelSectionRow>
   ) : null;
 
-  // Master switch off: keep the live arc, drop every write control.
+  // Master switch off: the arc shows the machine's own power, never Panel's stored one.
   if (monitorOnly) {
     return (
       <>
@@ -218,17 +219,11 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
         <PanelSectionRow>
           <div style={{ opacity: DISABLED_OPACITY }}>
           <PowerArc
-            watts={arcTarget}
+            watts={arcApplied}
             limits={visualLimits}
             onAc={tdp.on_ac}
             actualWatts={power?.watts ?? null}
-            auto={isAutoOn}
-            setpoint={power?.setpoint ?? null}
-            appliedWatts={arcApplied}
             visualMax={pptVisualMax}
-            baseMarkerWatts={basePpt}
-            slowMarkerWatts={slowPpt}
-            fastMarkerWatts={fastPpt}
             overclocked={tdp.overclock?.detected ?? false}
             unit={tdp.unit}
           />
@@ -244,17 +239,17 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
       {targetTabs}
       <PanelSectionRow>
         <PowerArc
-          watts={editingGpu ? gpuShown : arcTarget}
+          watts={notPanels ? arcApplied : editingGpu ? gpuShown : arcTarget}
           limits={visualLimits}
           onAc={tdp.on_ac}
           actualWatts={power?.watts ?? null}
-          auto={isAutoOn}
-          setpoint={isAutoOn && editingGpu ? gpuShown : (power?.setpoint ?? null)}
+          auto={isAutoOn && !notPanels}
+          setpoint={notPanels ? null : isAutoOn && editingGpu ? gpuShown : (power?.setpoint ?? null)}
           appliedWatts={editingGpu ? null : arcApplied}
           visualMax={pptVisualMax}
-          baseMarkerWatts={basePpt}
-          slowMarkerWatts={slowPpt}
-          fastMarkerWatts={fastPpt}
+          baseMarkerWatts={notPanels ? null : basePpt}
+          slowMarkerWatts={notPanels ? null : slowPpt}
+          fastMarkerWatts={notPanels ? null : fastPpt}
           overclocked={tdp.overclock?.detected ?? false}
           unit={tdp.unit}
           heroLabel={heroLabel}
@@ -270,6 +265,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
             ownership={tdp.ownership}
             onAc={tdp.on_ac}
             physicalMin={tdp.limits.min}
+            unit={tdp.unit}
           />
         </PanelSectionRow>
       )}
@@ -357,11 +353,11 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
                   onPick={onFirmwareMode}
                 />
               </PanelSectionRow>
-              <PanelSectionRow>
+              {(inFwMode || !notPanels) && <PanelSectionRow>
                 <div style={{ fontSize: "var(--pdc-power-caption, 11px)", color: theme.color.textMuted, marginTop: 8 }}>
                   {inFwMode ? t("tdp.fwmode.active") : t("tdp.fwmode.custom")}
                 </div>
-              </PanelSectionRow>
+              </PanelSectionRow>}
             </>
           ) : (
             <>
@@ -451,7 +447,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
             onActivate={onReleaseControl}
             onClick={onReleaseControl}
           >
-            {t("tdp.conflict.steamos.release")}
+            {t(steamControlled ? "tdp.conflict.steamos.release" : "tdp.conflict.leave")}
           </Focusable>
         </PanelSectionRow>
       )}

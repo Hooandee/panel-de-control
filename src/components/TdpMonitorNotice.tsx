@@ -1,9 +1,9 @@
 import { FC, useRef, useState } from "react";
-import { Focusable } from "@decky/ui";
 import { LuActivity } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
+import { NoticeActionButton } from "./NoticeCard";
 
 interface Props {
   // Steam is driving the TDP: say so and offer to recover it.
@@ -43,25 +43,7 @@ export const TdpMonitorNotice: FC<Props> = ({ steam = false, onReactivate }) => 
         {t(steam ? "tdp.steamControl.line" : "tdp.monitor.notice")}
       </div>
       {failed && <div role="alert">{t("tdp.monitor.reactivateFailed")}</div>}
-      {onReactivate && (
-        <Focusable
-          onActivate={reactivate}
-          onClick={reactivate}
-          noFocusRing
-          style={{
-            alignSelf: "flex-start",
-            padding: `${theme.space.sm}px ${theme.space.md}px`,
-            borderRadius: theme.shape.control,
-            background: theme.color.accent,
-            color: theme.color.onAccent,
-            fontSize: theme.font.body,
-            fontWeight: 650,
-            whiteSpace: "nowrap",
-          }}
-        >
-          {t(steam ? "tdp.steamControl.recover" : "tdp.monitor.reactivate")}
-        </Focusable>
-      )}
+      {onReactivate && <NoticeActionButton label={t("tdp.control.panel")} onActivate={reactivate} />}
     </div>
   );
 };
