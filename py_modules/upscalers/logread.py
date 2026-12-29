@@ -521,6 +521,10 @@ def provider_observation(facts: dict) -> dict:
 _OLD_FSR = re.compile(r"FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?")
 
 
+# OptiScaler 0.9 names the scaler it falls back to by its ini id and never logs its version.
+_OLD_FSR_ID = re.compile(r"fsr2(\d)(?:_12)?")
+
+
 def _active_fsr3(facts: dict) -> str | None:
     if facts.get("fsr4_provider") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"):
         return None
@@ -546,7 +550,8 @@ def fallback(install: dict, facts: dict) -> dict | None:
         return {"requested": "FSR 4", "observed": f"FSR {fsr3}", "reason": "fsr3_active"}
     old = _OLD_FSR.fullmatch(str(facts.get("upscaler_ready") or ""))
     texture = bool(facts.get("texture_failure"))
-    fsr2 = old[2] if old else None
+    old_id = _OLD_FSR_ID.fullmatch(token)
+    fsr2 = old[2] if old else old_id[1] if old_id else None
     if not fsr2 and not texture:
         return None
     observed = f"FSR 2.{fsr2}" if fsr2 else None

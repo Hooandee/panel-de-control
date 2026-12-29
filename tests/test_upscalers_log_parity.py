@@ -27,6 +27,13 @@ VOLATILE = ("modified", "started")
 FSR4 = "fsr-4.1.2-beta"
 
 VULKAN_FALLBACK = (LOGS / "vulkan_fsr4_fallback.log").read_text()
+# Enshrouded on OptiScaler 0.9.5 (PDC-MVGC).
+VULKAN_FSR22_ID = (
+    "[02:49:16.556436] [W] OptiScaler v0.9.5-final (90d9568) loaded\n"
+    "[02:49:34.483710] [I] NVSDK_NGX_VULKAN_CreateFeature1 Creating new fsr31_12 upscaler\n"
+    "[02:49:35.513379] [W] IFeature_VkwDx12::ProcessVulkanTextures AutoExposure disabled but ExposureTexture is not exist, it may cause problems!!\n"
+    "[02:49:36.569613] [I] FeatureProvider_Vk::ChangeFeature Creating new fsr22 upscaler\n"
+)
 D3D11_EXPOSURE = (LOGS / "d3d11_exposure_fallback.log").read_text()
 FSR4_PROVIDER = (LOGS / "fsr4_lite_provider_gow_rdna2.log").read_text()
 HORIZON_FSR4 = (LOGS / "horizon_fsr4_index0.txt").read_text()
@@ -144,6 +151,8 @@ CASES = [
     _case("fsr4-ready-fp8", "[I] init successful for FSR 4.1.2 FP8, upscaler changed\n", requested=FSR4),
     _case("fsr4-entry-fsr31-no-fallback", "[I] Creating new fsr31 upscaler\n[I] amdxcffx64.dll loaded\n", requested="fsr-4.1.1"),
     _case("vulkan-fsr4-fallback", VULKAN_FALLBACK, requested=FSR4),
+    _case("vulkan-fallback-named-by-id", VULKAN_FSR22_ID, requested="fsr-4.1.1"),
+    _case("vulkan-fallback-named-by-id-recovers", VULKAN_FSR22_ID + "[I] FeatureProvider_Vk::ChangeFeature Creating new fsr31_12 upscaler\n", requested="fsr-4.1.1"),
     _case("vulkan-fallback-fsr3-install-asks-nothing", VULKAN_FALLBACK, requested="fsr-3.1"),
     _case("vulkan-fallback-xess-install-asks-nothing", VULKAN_FALLBACK, requested="xess"),
     _case("fsr2-without-fsr4-request", "[I] init successful for FSR 2.2.1, upscaler changed\n", requested="fsr-3.1"),
