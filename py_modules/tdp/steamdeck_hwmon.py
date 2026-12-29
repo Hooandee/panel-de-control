@@ -47,6 +47,9 @@ class SteamDeckHwmonBackend(TDPBackend):
         self._fallback = fallback
         self._device_key = device_key
         self._root = root
+        # Some firmware refuses anything above the stock maximum while advertising more.
+        self._accepted = {"slow": fallback.max_ac_w, "fast": fallback.max_ac_w}
+        self._refuses_above_accepted = False
         surface = self._discover()
         self.supported = surface is not None
         self.supports_levels = bool(self.ppt_capability()["supported"])
@@ -135,6 +138,18 @@ class SteamDeckHwmonBackend(TDPBackend):
         return None, "bounds_missing"
 
     def _capability(self):
+        capability, reason = self._advertised_capability()
+        if capability is not None and self._refuses_above_accepted:
+            capability = {
+                **capability,
+                **{
+                    rail: {**capability[rail], "max": min(capability[rail]["max"], accepted)}
+                    for rail, accepted in self._accepted.items()
+                },
+            }
+        return capability, reason
+
+    def _advertised_capability(self):
         surfaces = self._surfaces()
         if not surfaces:
             return None, "surface_missing"
@@ -305,13 +320,20 @@ class SteamDeckHwmonBackend(TDPBackend):
         snapshot = self._read_pair(surface)
         if snapshot is None:
             return PptApplyResult(False, requested, {}, {"attempted": False, "ok": None}, "read_failed")
+        self._note_accepted(snapshot)
         failures = self._write_pair(surface, snapshot, requested)
         applied = self._read_pair(surface) or {}
         failure = f"write_{failures[0]}" if failures else None
         if failure is None and applied != requested:
             failure = "readback_mismatch"
         if failure is not None:
-            rollback_ok = self._rollback(surface, applied or snapshot, snapshot)
+            closest = {rail: min(watts, self._accepted[rail]) for rail, watts in requested.items()}
+            if closest != requested and self._rollback(surface, applied or snapshot, closest):
+                self._refuses_above_accepted = True
+                return PptApplyResult(
+                    False, requested, closest, {"attempted": True, "ok": True}, failure
+                )
+            rollback_ok = self._rollback(surface, self._read_pair(surface) or snapshot, snapshot)
             return PptApplyResult(
                 False,
                 requested,
@@ -319,9 +341,13 @@ class SteamDeckHwmonBackend(TDPBackend):
                 {"attempted": True, "ok": rollback_ok},
                 failure if rollback_ok else "rollback_failed",
             )
+        self._note_accepted(applied)
         return PptApplyResult(
             True, requested, applied, {"attempted": False, "ok": None}, None
         )
+
+    def _note_accepted(self, pair):
+        self._accepted = {rail: max(watts, pair[rail]) for rail, watts in self._accepted.items()}
 
     def restore_ppt(self, snapshot) -> PptApplyResult:
         if not isinstance(snapshot, dict):
