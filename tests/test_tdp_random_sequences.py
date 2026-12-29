@@ -46,7 +46,7 @@ class Machine(ReadableBackend):
         if self.refuses:
             return TdpResult(pl1, None, False, "refused")
         source = self.on_ac
-        for done, (rail, watts) in enumerate(zip(RAILS, (pl1, pl2, pl3))):
+        for done, (rail, watts) in enumerate(reversed([*zip(RAILS, (pl1, pl2, pl3))])):  # as the Ally does
             if self.halfway and self.halfway[1] == done:
                 event, self.halfway = self.halfway[0], None
                 if event == "killed":
@@ -94,7 +94,7 @@ class Story:
         self.wait(4)
 
     def crossed(self):
-        """A limit is about to land on the other power source. What Panel never read there cannot come back."""
+        """Panel cannot read the power source it has moved to before its watts land there. What Panel never read there cannot come back."""
         now = self.machine.on_ac
         store, source = self.plugin._tdp_profiles, "charger" if now else "battery"
         if not store.seen(source) and not (store.loan(source) or {}).get("own"):
@@ -158,6 +158,8 @@ class Story:
         own = bool(self.game) and self.pick.random() < 0.5
         self.steps.append(("steam", self.game if own else None, watts))
         self.choosing = watts
+        if not self.machine.refuses:
+            self.machine.rails.update(dict.fromkeys(RAILS, watts))  # SteamOS has applied it by the time Panel hears
         panels = self.game in self.chosen and self.game not in self.from_steam
         if meanwhile is None:
             self.clock += age
@@ -269,7 +271,7 @@ class Story:
         self.steps.append(("charger", not self.machine.on_ac))
         self.machine.plug(not self.machine.on_ac)
         if self.machine.blind or self.machine.half_blind:
-            self.unread.add(self.machine.on_ac)
+            self.crossed()
 
     def change_game(self):
         shown = self.shown_in_steam()
