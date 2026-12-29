@@ -1071,16 +1071,16 @@ class FirmwareAttrBackend(TDPBackend):
             if rail in self._primary_rails
         ):
             return TdpResult(pl1, self.read_applied(), False, "firmware live bounds invalid")
+        source, self.writing_to = self.writing_to if self.power_per_source and self.writing_to else self._source(), None
         attrs = dict(_RAIL_ATTRS)
         targets = {
             rail: self._clamp_live(requested[rail], attrs[rail], ac=ac)
             for rail in self._rails
         }
         surfaces = self._transaction_surfaces(targets)
-        source = self._source()
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
-        found = [snapshot.get(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
-        self.rails_before_write = (source, found) if all(found) and self._source() == source else None
+        if self._source() != source:
+            return TdpResult(pl1, self.read_applied(), False, f"power source changed from {source}; no writes performed")
         self._firmware_io_error = False
         if missing:
             return TdpResult(
@@ -1118,6 +1118,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._runtime_lock_payload = lock_payload
 
         failed = []
+        rails_touched = False
         refused_rails = set()
         live_max_rejected = False
         if self._pp_dir:
@@ -1134,9 +1135,10 @@ class FirmwareAttrBackend(TDPBackend):
                 elif previous_profile != "custom" and self.note_rails_in_custom:
                     time.sleep(_CUSTOM_LOAD_S)
                     held = [self._read_int(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
-                    if all(held):
-                        self.note_rails_in_custom(held)
+                    if not all(held) or not self.note_rails_in_custom(held):
+                        failed.append("custom rails not kept")
         if not failed:
+            rails_touched = True
             for surface, rail, path in surfaces:
                 if self._source() != source:
                     break
@@ -1225,7 +1227,7 @@ class FirmwareAttrBackend(TDPBackend):
                 surfaces,
                 snapshot,
                 previous_profile,
-                restore_rails=not self._named_profile_owns_transaction_rails(previous_profile),
+                restore_rails=rails_touched and not self._named_profile_owns_transaction_rails(previous_profile),
             )
             if self._source() != source:
                 return self._leave_to_other_source(pl1, source)

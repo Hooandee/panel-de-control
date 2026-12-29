@@ -1474,4 +1474,43 @@ describe("what Steam or Panel tell late", () => {
     await settle();
     expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
   });
+
+  it("moves the slider of every game opened in a row", async () => {
+    await settle();
+    for (const id of [42, 43, 44]) {
+      mocks.game.mockReturnValue({ appid: String(id), liveAppid: id });
+      mocks.profile.mockReturnValue("game");
+      panel = { ...panel, appid: String(id) };
+      Object.assign(steam, { [VALUE]: id - 33, [ENABLED]: true }); changed();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(steam[VALUE]).toBe(17);
+    }
+  });
+
+  it("gives back what the user chose in Steam while the plugin was unloaded in a game", async () => {
+    stop();
+    Object.assign(steam, { [VALUE]: 22, [ENABLED]: true });
+    stop = startSteamTdpSync();
+    await settle();
+    const global = steam;
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42" };
+    steam = { [VALUE]: 9, [ENABLED]: true }; changed();
+    await vi.advanceTimersByTimeAsync(8000);
+    stop();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(steam[VALUE]).toBe(9);
+    mocks.game.mockReturnValue(null);
+    mocks.profile.mockReturnValue("global");
+    panel = { ...panel, appid: null };
+    steam = { ...global, [VALUE]: 13 };
+    stop = startSteamTdpSync();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(steam[VALUE]).toBe(17);
+    panel = { ...panel, active: false, watts: null, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(steam[VALUE]).toBe(13);
+  });
 });

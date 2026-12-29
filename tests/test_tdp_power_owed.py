@@ -1,6 +1,7 @@
 import asyncio
 import itertools
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from device_profiles import DEVICE_TABLE
 from tdp.factory import select_backend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.intel_rapl import IntelRaplBackend
+from tdp.ryzenadj import RyzenadjBackend
 from tdp.types import RailReading, TdpLimits, TdpResult
 from test_steam_tdp_sync import GoS
 from test_tdp_factory import _mk_dmi, _p
@@ -215,7 +217,7 @@ def test_unplugging_while_the_return_is_checked_keeps_each_sources_power(ally, m
     assert (battery, ally.rails()) == (own, TOPS[True])
 
 
-def test_the_power_read_right_before_writing_counts_for_a_source_never_looked_at(ally, monkeypatch):  # noqa: F811
+def test_an_order_for_the_charger_writes_nothing_on_battery(ally, monkeypatch):  # noqa: F811
     plugin = ally.plugin
     ally.charger(False, ticks=0)
     own = (14, 17, 20)
@@ -239,8 +241,8 @@ def test_the_power_read_right_before_writing_counts_for_a_source_never_looked_at
         patch.setattr(ally.backend, "apply_targets", unplug)
         patch.setattr(ally.backend._safety_lock, "persist_payload", saved)
         run(plugin.set_tdp_watts(10, "global"))
-    assert records[0]["source"] == "battery"
-    assert sorted(records[0]["snapshot"].values()) == list(own)
+    assert not records
+    assert ally.rails() == own
     ally.tick(10)
     run(plugin.set_tdp_control_enabled(False))
     ally.tick(40)
@@ -1508,3 +1510,300 @@ def test_a_cut_right_after_entering_custom_keeps_what_it_held(lenovo, monkeypatc
     assert hw.read_profile() == "balanced"
     assert hw.set_profile("custom")
     assert hw.state()[1] == (18, 22, 28)
+
+
+def test_a_damaged_copy_never_asks_ryzenadj_for_less_than_its_minimum(chip, tmp_path):  # noqa: F811
+    path = tmp_path / "ryzenadj.lock"
+    path.write_text(json.dumps({
+        "state": "circuit_open_transaction", "target": 12, "experimental": False,
+        "baseline_mw": {"stapm": 180, "fast": 28000, "slow": 22000},
+    }))
+    chip.watts.update(stapm=12, slow=12, fast=12)
+    sent = []
+
+    def runner(argv, **kwargs):
+        if "--stapm-limit" in argv:
+            sent.append(int(argv[argv.index("--stapm-limit") + 1]))
+        return chip.run(argv, **kwargs)
+
+    hw = chip.plugin._tdp_backend = RyzenadjBackend(
+        chip.plugin._tdp_backend.get_limits(), resolve=lambda: "ryzenadj",
+        runner=runner, require_readback=True, safety_lock_path=str(path),
+    )
+    assert hw.safety_locked
+    run(chip.plugin._recover_tdp_startup_state())
+    assert all(mw >= hw.get_limits().min_w * 1000 for mw in sent), sent
+
+
+def test_custom_mode_is_not_written_over_while_what_it_held_cannot_be_read(lenovo, monkeypatch, advance):  # noqa: F811
+    before = (18, 22, 28)
+    p, hw = lenovo("balanced", custom=before)
+    read = hw._read_int
+    failed = []
+
+    def once(path):
+        if not failed and path == hw._attr(hw.ATTRS[1]) and hw.read_profile() == "custom":
+            failed.append(path)
+            return None
+        return read(path)
+
+    monkeypatch.setattr(hw, "_read_int", once)
+    run(p.set_tdp_watts(10, "global"))
+    advance(p)
+    assert failed and hw.state() == ("custom", (10, 10, 10))
+    run(p.set_ui_module("power", True))
+    advance(p)
+    assert hw.read_profile() == "balanced"
+    assert hw.set_profile("custom")
+    assert hw.state()[1] == before
+
+
+def test_a_limit_refused_once_still_gets_back_into_custom_mode(lenovo, monkeypatch, advance):  # noqa: F811
+    before = (18, 22, 28)
+    p, hw = lenovo("balanced", custom=before)
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    write = hw._write
+    failed = []
+
+    def once(path, value):
+        if not failed and path == hw._attr(hw.ATTRS[1]) and value == 22:
+            failed.append(value)
+            return False
+        return write(path, value)
+
+    monkeypatch.setattr(hw, "_write", once)
+    run(p.set_ui_module("power", True))
+    advance(p)
+    assert failed and hw.read_profile() == "balanced"
+    assert hw.set_profile("custom")
+    assert hw.state()[1] == before
+
+
+def fail_read_once(p, monkeypatch):
+    real, failed = open, []
+
+    def once(path, *args, **kwargs):
+        if str(path) == p._tdp_profiles._path and not failed:
+            failed.append(path)
+            raise OSError(5, "EIO")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", once)
+    return failed
+
+
+def test_steams_answer_is_undone_when_the_first_read_of_the_profiles_fails(make_plugin, monkeypatch, advance):  # noqa: F811
+    p, hw = make_plugin(FOUND, on_ac=True, backend_cls=GoS)
+    assert run(p.set_tdp_watts(12, "global"))["ok"]
+    run(p.set_ui_module("power", True))
+    assert hw.rails == FOUND
+    run(p.prepare_steam_tdp_release(40, 12))
+    hw.rails.update(_flat(40))
+    failed = fail_read_once(p, monkeypatch)
+    again, hw = make_plugin(hw.rails, on_ac=True, backend_cls=GoS)
+    run(again._recover_tdp_startup_state())
+    again._seed_tdp_from_hardware()
+    _settle(again)
+    again._restore_power_handoff()
+    advance(again)
+    assert failed and again._tdp_profiles.readable()
+    assert hw.rails == FOUND
+
+
+def test_an_older_steam_edit_loses_when_the_first_read_of_the_profiles_fails(make_plugin, monkeypatch, advance):  # noqa: F811
+    p, hw = make_plugin(FOUND, on_ac=True, backend_cls=GoS)
+    assert run(p.set_tdp_watts(11, "global"))["ok"]
+    advance(p, 3)
+    hw.rails.update(_flat(13))
+    moved = time.monotonic() - 0.3
+    assert run(p.set_tdp_watts(16, "global"))["ok"]
+    p._begin_tdp_shutdown()
+    p._restore_power_handoff()
+    advance(p, 1)
+    failed = fail_read_once(p, monkeypatch)
+    again, hw = make_plugin(hw.rails, on_ac=True, backend_cls=GoS)
+    run(again._recover_tdp_startup_state())
+    again._seed_tdp_from_hardware()
+    _settle(again)
+    assert failed and hw.rails == _flat(16)
+    run(again.adopt_steam_tdp(13, None, False, time.monotonic() - moved))
+    advance(again)
+    assert hw.rails == _flat(16)
+
+
+def test_unplugging_while_the_chargers_power_goes_back_leaves_the_batterys_alone(ally, monkeypatch):  # noqa: F811
+    p = ally.plugin
+    ally.write((30, 43, 53))
+    ally.tick()
+    ally.charger(False)
+    ally.write((14, 17, 20))
+    ally.tick()
+    ally.charger(True)
+    run(p.set_tdp_watts(10, "global"))
+    ally.charger(False)
+    assert ally.rails() == (10,) * 3
+    ally.charger(True)
+    assert ally.rails() == (10,) * 3
+    write, moved = ally.backend.set_levels, []
+
+    def unplug(*args):
+        if not moved:
+            moved.append(ally.charger(False, ticks=0))
+        return write(*args)
+
+    monkeypatch.setattr(ally.backend, "set_levels", unplug)
+    run(p.set_ui_module("power", True))
+    ally.tick(50)
+    assert moved
+    assert ally.rails() == (14, 17, 20)
+
+
+def restart_ally(ally, make_plugin):
+    old = ally.backend
+    p, _ = make_plugin(_flat(10), on_ac=False)
+    p._tdp_backend = type(old)(
+        "asus-armoury", old.get_limits(), root=old._root, safety_lock_path=old._safety_lock._path,
+    )
+    run(p._recover_tdp_startup_state())
+    p._seed_tdp_from_hardware()
+    _settle(p)
+    return p
+
+
+def test_a_cut_after_unplugging_in_the_middle_of_an_order_keeps_the_batterys_power(ally, make_plugin, monkeypatch, advance):  # noqa: F811
+    p = ally.plugin
+    ally.charger(False)
+    ally.write((14, 17, 20))
+    ally.tick()
+    ally.write((18, 19, 23))
+    ally.charger(True)
+    write = ally.backend.set_levels
+
+    def unplug(*args):
+        ally.charger(False, ticks=0)
+        write(*args)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ally.backend, "set_levels", unplug)
+        with pytest.raises(KeyboardInterrupt):
+            run(p.set_tdp_watts(10, "global"))
+    assert ally.rails() == (18, 19, 23)
+    again = restart_ally(ally, make_plugin)
+    run(again.set_ui_module("power", True))
+    advance(again)
+    assert ally.rails() == (18, 19, 23)
+
+
+def test_ryzenadj_repeats_a_one_watt_change_that_was_ignored(chip, monkeypatch, advance):  # noqa: F811
+    p = chip.plugin
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    native, missed = chip.run, []
+
+    def runner(argv, **kwargs):
+        if "--stapm-limit" in argv and not missed:
+            missed.append(argv)
+            return native(["ryzenadj", "-i"])
+        return native(argv, **kwargs)
+
+    monkeypatch.setattr(p._tdp_backend, "_runner", runner)
+    run(p.set_tdp_watts(11, "global"))
+    advance(p, 100)
+    assert missed and chip.watts["stapm"] == 11
+
+
+def test_rapl_repeats_a_one_watt_change_that_was_refused(make_plugin, tmp_path, monkeypatch, advance):  # noqa: F811
+    mmio, msr = [_mk_rapl(str(tmp_path), d) for d in (_MMIO, _LEGACY)]
+    p, _ = make_plugin(FOUND, on_ac=True)
+    hw = p._tdp_backend = IntelRaplBackend(
+        _FALLBACK, root=str(tmp_path), sync_surfaces=True, baseline_path=str(tmp_path / "baseline"),
+    )
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    write, missed = hw._write, []
+
+    def refuse(path, value):
+        if not missed and path == hw._pl1_path(mmio):
+            missed.append(value)
+            return False
+        return write(path, value)
+
+    monkeypatch.setattr(hw, "_write", refuse)
+    run(p.set_tdp_watts(11, "global"))
+    advance(p, 100)
+    assert missed and _read_uw(msr, 0) == 11_000_000
+    assert _read_uw(mmio, 0) == 11_000_000
+
+
+def test_a_claw_gets_back_the_last_watt_automatic_mode_took(make_plugin, tmp_path, monkeypatch, advance):  # noqa: F811
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    _make_firmware(root, 22, 26)
+    mmio = _make_rapl(root, _MMIO, 18, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    p, _ = make_plugin(FOUND, on_ac=True)
+    p._tdp_backend, p._device = _select(root), _claw_profile()
+    run(p.set_tdp_watts(12, "global"))
+    run(p.set_auto_tdp(True, "global"))
+    assert _read_uw(mmio, 0) == 17_000_000
+    hw = p._tdp_backend._auto_rapl
+    write, missed = hw._write, []
+
+    def ignore(path, value):
+        if not missed and path == hw._pl1_path(mmio) and value == 18_000_000:
+            missed.append(value)
+            return True
+        return write(path, value)
+
+    monkeypatch.setattr(hw, "_write", ignore)
+    run(p.set_ui_module("power", True))
+    advance(p, 100)
+    assert missed
+    assert _read_uw(mmio, 0) == 18_000_000
+
+
+def test_steams_maximum_is_recognised_on_the_other_source_after_a_restart(ally, make_plugin, monkeypatch):  # noqa: F811
+    p = ally.plugin
+    ally.write((18, 22, 28))
+    ally.tick()
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    assert run(p.get_steam_tdp_sync())["active"]
+    run(p.set_ui_module("power", True))
+    assert ally.rails() == (18, 22, 28)
+    run(p.prepare_steam_tdp_release(30, 10))
+    ally.write((30, 30, 30))
+    ally.charger(False, ticks=0)
+    again = restart_ally(ally, make_plugin)
+    again._restore_power_handoff()
+    now = time.monotonic()
+    for i in range(1, 50):
+        if i == 10:
+            ally.charger(True, ticks=0)
+        monkeypatch.setattr("time.monotonic", lambda: now + i * 2)
+        again._tdp_guard_tick(now + i * 2)
+    assert ally.rails() == (18, 22, 28)
+
+
+def test_the_chargers_watts_are_never_sent_on_battery(ally, monkeypatch):  # noqa: F811
+    p, hw = ally.plugin, ally.backend
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    assert p._tdp_profiles.loan("charger")["own"] == list(TOPS[True])
+    surfaces, write, moved, bad = hw._transaction_surfaces, hw._write, [], []
+
+    def unplug(targets):
+        if not moved and targets.get("pl3") == 53:
+            moved.append(ally.charger(False, ticks=0))
+        return surfaces(targets)
+
+    def checked(path, value):
+        if moved and path in [hw._attr(attr) for attr in ATTRIBUTES]:
+            top = int(Path(path).with_name("max_value").read_text())
+            if value > top:
+                bad.append((Path(path).parent.name, value, top))
+                return False
+        return write(path, value)
+
+    monkeypatch.setattr(hw, "_transaction_surfaces", unplug)
+    monkeypatch.setattr(hw, "_write", checked)
+    run(p.set_ui_module("power", True))
+    ally.tick(35)
+    assert moved and not bad, bad

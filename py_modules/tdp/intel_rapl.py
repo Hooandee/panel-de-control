@@ -189,7 +189,7 @@ class IntelRaplBackend(TDPBackend):
             return False, ["RAPL surfaces changed"]
         problems = []
         for label in self._ordered_labels(snapshot):
-            if not self._write(paths[label], int(snapshot[label])):
+            if not self._write_twice(paths[label], int(snapshot[label])):
                 problems.append(f"{label}=write-failed")
                 break
         for label, target in snapshot.items():
@@ -304,6 +304,11 @@ class IntelRaplBackend(TDPBackend):
                 return f.read().strip()
         except OSError:
             return None
+
+    def _write_twice(self, path, value) -> bool:
+        """The readback's tolerance would take a limit 1 W away, left by a write that was missed, for the new one."""
+        written = self._write(path, value)
+        return written if self._read_int(path) == value else self._write(path, value) or written
 
     def _write(self, path, value) -> bool:
         try:
@@ -467,7 +472,7 @@ class IntelRaplBackend(TDPBackend):
         # A BIOS-locked surface refuses the write but still counts: the package
         # obeys the lowest PL1, so with several surfaces success is judged on that
         # effective value. A single surface keeps requiring the write itself.
-        written = [self._write(self._pl1_path(directory), target * 1_000_000)
+        written = [self._write_twice(self._pl1_path(directory), target * 1_000_000)
                    for directory in self._pl1_dirs]
         applied = self.read_applied()
         # RAPL quantizes the limit to the package power-unit granularity, so the

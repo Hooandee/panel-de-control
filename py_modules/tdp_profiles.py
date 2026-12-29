@@ -111,9 +111,10 @@ class ProfileStore(ScopedProfileStore):
     off2/off3-shape profiles; the old silent derived-boost default migrates to ESTABLE so
     a stale install stops over-drawing on the next apply."""
 
-    def __init__(self, path, default_watts, *, legacy_auto_key=None, machine=""):
+    def __init__(self, path, default_watts, *, legacy_auto_key=None, machine="", on_late_read=None):
         self._path = path
         self._machine = machine
+        self._on_late_read = on_late_read
         self._spare = SpareCopy(SPARE_PATH)
         self._saving_together = False
         self._legacy_auto_key = legacy_auto_key
@@ -153,6 +154,8 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             if self._unread:
                 self._open()
+                if not self._unread and self._on_late_read:
+                    self._on_late_read()
             return not self._unread
 
     @property
@@ -179,7 +182,7 @@ class ProfileStore(ScopedProfileStore):
         `in_custom`: with a named mode, the rails its custom one held;
         `panel`: what the chip showed with Panel's watts in it, None while that can still change;
         `giving`: the return has begun, so the chip may hold some limits of each;
-        `back_at`: returned, but SteamOS may still answer its own limit going off;
+        `back_at`: returned, but SteamOS may still answer its own limit going off, with `steam_max`;
         `doubted_boot`: the reading may not be the machine's own, and is replaced after another boot;
         `panel_mode`: the firmware mode Panel put."""
         return self._loans.get(source)
@@ -201,11 +204,11 @@ class ProfileStore(ScopedProfileStore):
         with self._lock:
             self._keep({**self._loans, source: {**self._loans.get(source, {}), **facts}}, needed)
 
-    def give_back(self, source, own, mode, boot):
+    def give_back(self, source, own, mode, boot, steam_max=None):
         """Panel owes it no more, but SteamOS may still answer its own limit going off."""
         with self._lock:
             in_custom = self._loans.get(source, {}).get("in_custom")
-            returned = {"own": list(own), "mode": mode, "back_at": [boot, time.monotonic()]}
+            returned = {"own": list(own), "mode": mode, "back_at": [boot, time.monotonic()], "steam_max": steam_max}
             self._keep({**self._loans, source: {**returned, **({"in_custom": in_custom} if in_custom else {})}})
 
     def settle(self, *sources):

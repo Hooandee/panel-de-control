@@ -847,8 +847,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             default_watts=self._device.tdp_default or 15,
             legacy_auto_key="flip_ds_auto_tdp" if self._capped_ryzenadj_max() is not None else None,
             machine=_machine_id(),
+            on_late_read=self._recall_tdp_moments,
         )
-        self._tdp_chosen_at, self._tdp_own_since = self._tdp_profiles.chosen_at(_current_boot_id())
+        self._tdp_chosen_at, self._tdp_own_since = {}, {}
         self._power_ownership = PowerOwnershipStore(
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "power_ownership.json")
         )
@@ -1261,9 +1262,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._tdp_handing_back = False
         self._power_look = self._tdp_observation, None
         self._power_own_shown = None
-        self._watts_before_start = None if self._settings.get("eco_enabled") else self._tdp_profiles.known_watts()
         self._power_back_retry_at = 0.0
-        self._resume_steam_release()
+        self._recall_tdp_moments()
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
         self._tdp_guard_task = None
@@ -4871,6 +4871,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         named = firmware_profile not in (None, _CUSTOM_MODE)
         in_custom = named and (self._tdp_profiles.loan(source) or {}).get("in_custom")
         written = self._write_rails_back(source, in_custom or rails)
+        if in_custom and not written:
+            self._write_rails_back(source, in_custom)  # the last chance: a named mode takes no rails
         if self._kept_source() != source:
             return False
         if named:
@@ -4893,10 +4895,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
         return bool(result.ok and (result.applied_w is not None or not (backend.readback and backend.tells_power)))
 
-    def _note_rails_in_custom(self, source, rails) -> None:
+    def _note_rails_in_custom(self, source, rails) -> bool:
         store = self._tdp_profiles
-        if store.owes(source) and not store.loan(source).get("in_custom"):
-            store.lend(source, in_custom=rails)
+        try:
+            if store.owes(source) and not store.loan(source).get("in_custom"):
+                store.lend(source, needed=True, in_custom=rails)
+        except OSError:
+            return False
+        return True
 
     def _note_source_crossed(self, source) -> None:
         """The charger moved during a write: Panel's watts may be in both sources, or in part of each."""
@@ -4906,9 +4912,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         _source, reading, rails = self._look_at_power()
         untouched = self._untouched_rails(now, rails)
         if not store.owes(now):
-            before = self._tdp_backend.rails_before_write
-            own = before[1] if before and before[0] == now else untouched
-            self._owe_unseen_source(now, own, rails and reading)
+            self._owe_unseen_source(now, untouched, rails and reading)
         self._panel_left = now, None
 
     def _untouched_rails(self, source, rails) -> list | None:
@@ -9431,7 +9435,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._panel_left and not giving_back and self._panel_left[0] != self._kept_source():
             return TdpResult(target.get("pl1", 0), None, False, "power-source-changed")
         self._tdp_backend_used = True
-        self._tdp_backend.read_power_source, source = _power_source, giving_back or self._kept_source()
+        source = giving_back or self._kept_source()
+        self._tdp_backend.read_power_source, self._tdp_backend.writing_to = _power_source, source
         apply_targets = getattr(
             self._tdp_backend,
             "give_back_targets" if giving_back else "apply_auto_targets" if auto_tdp else "apply_targets",
@@ -17227,7 +17232,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         ):
             own, mode = rails, None
         if own:
-            store.give_back(source, own, mode, _current_boot_id())
+            store.give_back(source, own, mode, _current_boot_id(), steam_max)
+
+    def _recall_tdp_moments(self) -> None:
+        """What the profiles' file tells about before this start, once it can be read."""
+        store = self._tdp_profiles
+        chosen_at, own_since = store.chosen_at(_current_boot_id())
+        self._tdp_chosen_at, self._tdp_own_since = {**chosen_at, **self._tdp_chosen_at}, {**own_since, **self._tdp_own_since}
+        self._watts_before_start = None if self._settings.get("eco_enabled") else store.known_watts()
+        self._resume_steam_release()
 
     def _resume_steam_release(self) -> None:
         """Stopped before SteamOS answered: its maximum may be in the chip, or about to be."""
@@ -17237,7 +17250,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 continue
             boot, at = loan["back_at"]
             if boot == _current_boot_id() and 0 <= now - at < _RESTART_S:
-                self._steam_release_until = now + _STEAM_RELEASE_S
+                self._steam_release_until, self._steam_release_max = now + _STEAM_RELEASE_S, loan.get("steam_max")
             else:
                 store.settle(source)
 

@@ -189,6 +189,7 @@ class RyzenadjBackend(TDPBackend):
         self._untold_reads = 0
         self._told = {}
         self._boost_follows = True
+        self._confirmed_w = None
         self._auto_readback = (
             "required" if self._require_readback
             else "unsupported" if self._power_only_retry
@@ -491,6 +492,8 @@ class RyzenadjBackend(TDPBackend):
                 if strict_snapshot is not None
                 else self._read_applied()
             )
+            if applied == self._confirmed_w and applied != target and not last:
+                continue  # the tolerance would take the previous limit for the new one
             if strict_snapshot is not None and _snapshot_matches(strict_snapshot, target):
                 return self._confirmed_result(watts, applied, target, "")
             if _unreadable(applied):
@@ -804,6 +807,7 @@ class RyzenadjBackend(TDPBackend):
                 detail = f"{detail}; runtime lock clear failed" if detail else (
                     "runtime lock clear failed"
                 )
+        self._confirmed_w = applied
         return TdpResult(watts, applied, True, detail)
 
     def _handle_strict_failure(
@@ -1131,8 +1135,9 @@ class RyzenadjBackend(TDPBackend):
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
         if _valid_restore_snapshot(baseline):
             # A damaged copy can hold anything. The Flip DS has a boost of 54.875 W of its own, with 25 W as its maximum.
-            top = (2000 if self._hard_write_max_mw is None else 3000) * self.get_limits().max_ac_w
-            baseline = {rail: min(value, top) for rail, value in baseline.items()}
+            limits = self.get_limits()
+            top = (2000 if self._hard_write_max_mw is None else 3000) * limits.max_ac_w
+            baseline = {rail: max(1000 * limits.min_w, min(value, top)) for rail, value in baseline.items()}
             payload = self._runtime_lock_payload = {**payload, "baseline_mw": baseline}
         already_restored = False
         if self._hard_write_max_mw is not None:

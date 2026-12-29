@@ -44,8 +44,8 @@ const UNKNOWN = "unknown";
 interface Slider { enabled: boolean; value: number }
 /** What the user moved, in one set of Steam settings. `shown` completes it with what the slider had. */
 interface Edit { appid: string | null; owner: string | null; retries: number; at: number; moved: Partial<Slider>; shown: Slider }
-/** `from`: what the slider still shows if Panel stops halfway through moving it. */
-interface Loan { before: Slider; shown: Slider; from?: Slider }
+/** `from`: what the slider still shows if Panel stops halfway through moving it. `steam`: when that Steam started. */
+interface Loan { before: Slider; shown: Slider; from?: Slider; steam?: number }
 type Loans = Record<string, Loan>;
 interface SettingsClient { SetSetting?: (payload: unknown, ...rest: unknown[]) => unknown }
 interface Limits { is_tdp_limit_available?: boolean; tdp_limit_min?: number; tdp_limit_max?: number }
@@ -94,10 +94,14 @@ function readEdits(): Edit[] {
  *  and those of games with their own. Panel's backend keeps it: Steam writes its own storage seconds later, and loses
  *  it when it restarts before. */
 let loans: Loans = {};
+/** Those kept by an earlier Panel in this same Steam, until their slider is seen: the user may have moved it meanwhile. */
+let unseen = new Set<string>();
 
 async function recallLoans(): Promise<void> {
   const kept = Object.entries((await getSteamSliderLoans()) as Loans);
   loans = Object.fromEntries(kept.filter(([, loan]) => isSlider(loan?.before) && isSlider(loan.shown)));
+  // A Steam that has restarted since may just have lost Panel's last value.
+  unseen = new Set(Object.keys(loans).filter((owner) => loans[owner].steam === performance.timeOrigin));
 }
 
 /** False: it could not be kept. */
@@ -107,17 +111,19 @@ function keepLoans(next: Loans): Promise<boolean> {
 }
 
 function saveLoan(owner: string, before: Slider, shown: Slider, from?: Slider): Promise<boolean> {
-  return keepLoans({ ...loans, [owner]: { before: loans[owner]?.before ?? before, shown, from } });
+  return keepLoans({ ...loans, [owner]: { before: loans[owner]?.before ?? before, shown, from, steam: performance.timeOrigin } });
+}
+
+function leftByPanel({ before, shown, from }: Loan, now: Slider): boolean {
+  const halfReturned = { enabled: before.enabled, value: shown.value };
+  return [shown, from, halfReturned].some((left) => isSlider(left) && same(left, now));
 }
 
 /** What to put back, unless someone moved the slider after Panel. A damaged record never asks for what Steam does not offer. */
 function owedLoan(owner: string, now: Slider, min: number, max: number): Slider | null {
   const loan = loans[owner];
   if (!loan || same(loan.before, now) || (loan.before.enabled && (loan.before.value < min || loan.before.value > max))) return null;
-  const { before, shown, from } = loan;
-  const halfReturned = { enabled: before.enabled, value: shown.value };
-  return [shown, from, halfReturned].some((left) => isSlider(left) && same(left, now))
-    ? { ...before, value: Math.max(min, Math.min(before.value, max)) } : null;
+  return leftByPanel(loan, now) ? { ...loan.before, value: Math.max(min, Math.min(loan.before.value, max)) } : null;
 }
 
 function dropLoan(owner: string): void {
@@ -184,7 +190,7 @@ export function startSteamTdpSync(): () => void {
   let inSteams: { appid: string; profile: string } | null = null;
   let managed = false;
   let seen: (Slider & { owner: string | null }) | null = null;
-  let pushes = { target: -1, count: 0, at: 0 };
+  let pushes = { target: -1, owner: null as string | null, count: 0, at: 0 };
   let retryDelay = RETRY_MS;
   let limitsKnown = false;
   let recalled = false;
@@ -269,6 +275,7 @@ export function startSteamTdpSync(): () => void {
     }
     const owner = shownOwner ?? GLOBAL;
     if (shownOwner) settleUnknownLoan(owner, slider);
+    if (shownOwner && !edits.length && !recovered.length && unseen.delete(owner) && loans[owner] && !leftByPanel(loans[owner], slider)) dropLoan(owner);
     // On the profile on screen, a slider that shows something else has been moved since.
     edits.unshift(...recovered.splice(0).filter((edit) => edit.owner !== shownOwner || edit.appid !== runningAppid() || same(edit.shown, slider)));
     taking = edits.shift();
@@ -414,7 +421,9 @@ export function startSteamTdpSync(): () => void {
     if (panel.watts === null || panel.max === null) return;
     const target = Math.min(max, Math.max(min, panel.watts));
     const matches = enabled ? value === target : target >= Math.min(max, panel.max);
-    if (matches || pushes.target !== target || Date.now() - pushes.at > PUSHES_WINDOW_MS) pushes = { target, count: 0, at: 0 };
+    if (matches || pushes.target !== target || pushes.owner !== shownOwner || Date.now() - pushes.at > PUSHES_WINDOW_MS) {
+      pushes = { target, owner: shownOwner, count: 0, at: 0 };
+    }
     if (matches || pushes.count >= MAX_PUSHES) return;
     const found = { enabled, value };
     const lentTo = shownOwner ?? UNKNOWN;
@@ -432,7 +441,7 @@ export function startSteamTdpSync(): () => void {
       schedule(STEAM_SETTLE_MS);
       return;
     }
-    pushes = { target, count: pushes.count + 1, at: Date.now() };
+    pushes = { ...pushes, count: pushes.count + 1, at: Date.now() };
     if (!enabled) {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));

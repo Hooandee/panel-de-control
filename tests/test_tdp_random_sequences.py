@@ -124,6 +124,9 @@ class Story:
                 self.plugin._tdp_guard_tick(self.clock)
             except Killed:
                 self.restart()
+            now = self.machine.on_ac
+            if self.plugin._tdp_profiles.seen("charger" if now else "battery") in self.own[now]:
+                self.unread.discard(now)
 
     def power_chosen(self):
         return self.chosen.get(self.game, self.chosen.get(None))
@@ -151,7 +154,7 @@ class Story:
         self.run(self.steam_choice())
 
     async def steam_choice(self, meanwhile=None):
-        if not self.control or None not in self.chosen or (self.game and meanwhile):
+        if not self.control or self.power_chosen() is None or (self.game and meanwhile):
             return
         watts, age = self.watts(), 0.6
         # Steam shows either the game's own settings or the global ones.
