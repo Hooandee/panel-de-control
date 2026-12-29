@@ -307,7 +307,7 @@ export function startSteamTdpSync(): () => void {
         return;
       }
       // Changed in Panel since: that is the user's latest choice.
-      await leaveSteamGameProfile(onGlobal, inSteams.profile !== JSON.stringify(profile));
+      await leaveSteamGameProfile(onGlobal, inSteams.profile !== JSON.stringify(profile), profile);
       notifySteamTdpAdopted();
     }
     leaving = null;
@@ -470,7 +470,9 @@ export function startSteamTdpSync(): () => void {
       const [appid, owner] = [runningAppid(), settingsOwner()];
       const last = edits[edits.length - 1];
       const pending = last && sameScope(last, { appid, owner }) ? last : null;
-      const shown = pending?.shown ?? readSlider() ?? seen;
+      const known = pending?.shown ?? readSlider() ?? (seen?.owner === owner ? seen : null);
+      // Unread, a value moved says enough: Steam only shows it with the limit on.
+      const shown = known ?? (change.field === VALUE_FIELD || !change.value ? { enabled: true, value: change.value } : null);
       if (shown) {
         const { enabled, value } = shown;
         const gesture = change.field === VALUE_FIELD ? { value: change.value } : { enabled: change.value !== 0 };

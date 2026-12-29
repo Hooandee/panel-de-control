@@ -1263,6 +1263,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._power_look = self._tdp_observation, None
         self._power_own_shown = None
         self._power_back_retry_at = 0.0
+        self._found_without_control = not self._tdp_control_on()
+        self._power_half_written = bool(getattr(self._tdp_backend, "safety_locked", False))
         self._recall_tdp_moments()
         self._steam_tdp_announced = None
         self._tdp_history = deque(maxlen=32)
@@ -4910,6 +4912,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if now == source or not store.power_borrowed:
             return
         _source, reading, rails = self._look_at_power()
+        self._power_half_written = True
         untouched = self._untouched_rails(now, rails)
         if not store.owes(now):
             self._owe_unseen_source(now, untouched, rails and reading)
@@ -4925,9 +4928,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return None
         # Some firmware takes along what the other source had, as far as each limit goes.
         taken = [{*panels, *written, *(loan["own"][rail] for loan in others if loan.get("own"))} for rail in range(3)]
-        return None if any(
-            ours in (watts, top) and watts >= ours for ours, theirs, top in zip(rails, taken, self._power_tops())
-            for watts in theirs - {None}
+        left_there = any if self._power_half_written else all
+        return None if left_there(
+            any(ours in (watts, top) and watts >= ours for watts in theirs - {None})
+            for ours, theirs, top in zip(rails, taken, self._power_tops())
         ) else list(rails)
 
     def _owe_unseen_source(self, source, own=None, panel=None) -> None:
@@ -8998,7 +9002,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if rails:
                 store.mirror_machine_power(*self._within_limits(rails))
         elif rails and (owed or not store.power_tracked) and (
-            self._tdp_backend.factory_power() is not None or rails[0] == store.effective(None)["pl1"]
+            (self._tdp_backend.factory_power() is not None and (owed or not self._found_without_control)) or rails[0] == store.effective(None)["pl1"]
         ):
             rails = None  # Panel's own watts, written again at boot by whoever showed them
         profile = next((other["mode"] for other in (*others, returned) if other and other.get("mode")), None)
@@ -9467,7 +9471,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._kept_source() != source:
             self._note_source_crossed(source)
         elif getattr(result, "ok", False):
-            self._tdp_rewrite_after_hold_release = False
+            self._tdp_rewrite_after_hold_release = self._power_half_written = False
         return result
 
     @staticmethod
@@ -17199,10 +17203,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "detail": "inactive"}
         return self._apply_result(await self._apply_tdp_now("steam-sync"))
 
-    async def leave_steam_game_profile(self, appid, keep=False) -> bool:
+    async def leave_steam_game_profile(self, appid, keep=False, seen=None) -> bool:
         """The user switched the game's own profile off in Steam: back to the global power, unless Panel's was
-        chosen after that (`keep`)."""
+        chosen after that (`keep`, or no longer the one `seen` when that was decided)."""
         self._init()
+        keep = keep or (seen is not None and seen != self._tdp_profiles.steams_game_profile(appid))
         if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(appid, keep):
             return False
         if await asyncio.to_thread(self._manages_tdp_in_watts):
@@ -17306,7 +17311,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "detail": "inactive"}
         # Until it is confirmed, the machine is owed that power again.
         before = [_CUSTOM_MODE if mode else None, dict(zip(("pl1", "pl2", "pl3"), own))]
-        store.lend(source, own=list(own), mode=mode, back_at=None, giving=True, panel=reading or before)
+        store.lend(source, own=list(own), mode=mode, back_at=None, giving=True, panel=reading if rails else before)
         if lifted is None or not self._give_power_back():
             return {"ok": False, "detail": "inactive"}
         self._forget_returned()

@@ -107,7 +107,7 @@ class Story:
             self.restart()
             # The choice being applied counts from the moment it is in the file.
             for game in (self.game, None):
-                if self.choosing and self.plugin._tdp_profiles.effective(game)["pl1"] == self.choosing and (
+                if self.choosing and self.chosen.get(game) != self.choosing and self.plugin._tdp_profiles.effective(game)["pl1"] == self.choosing and (
                     game is None or not self.plugin._tdp_profiles.is_following_global(game)
                 ):
                     self.chosen[game] = self.choosing
@@ -258,7 +258,7 @@ class Story:
         steams = self.machine.power == (40,) * 3 or self.plugin._tdp_profiles.loans
         if not steams and self.pick.random() < 0.5:
             watts = self.machine.tops[self.machine.on_ac]
-        if self.plugin._tdp_profiles.loans and watts in self.chosen.values():
+        if self.plugin._tdp_profiles.power_borrowed and watts in self.chosen.values():
             return  # while something is still owed, those watts would be Panel's
         self.steps.append(("elsewhere", watts))
         self.machine.rails.update(dict.fromkeys(RAILS, watts))

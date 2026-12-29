@@ -133,7 +133,7 @@ describe("Steam's TDP slider and Panel's", () => {
     set(VALUE, 14); await vi.advanceTimersByTimeAsync(300);
     mocks.profile.mockReturnValue("global"); steam[VALUE] = 23; changed();
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+    expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
   });
 
   it.each([200, 1000, 6000])("gives the slider back when Steam changes profile in the middle for %i ms", async (ms) => {
@@ -367,7 +367,7 @@ describe("Steam's TDP slider and Panel's", () => {
         playing("global");
         await wait();
         unsubscribe();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
         expect(heard).toHaveBeenCalledOnce();
         expect(steam[VALUE]).toBe(17);
       });
@@ -394,13 +394,13 @@ describe("Steam's TDP slider and Panel's", () => {
         panel = own;
         mocks.listeners.get("pdc_tdp_choice")!();
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
       });
 
       it("counts too when it happened before Panel was loaded", async () => {
         playing("global");
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
       });
 
       it.each([["limited", true], ["without a limit", false]])("keeps what was chosen in Panel since, %s", async (_name, enabled) => {
@@ -409,7 +409,7 @@ describe("Steam's TDP slider and Panel's", () => {
         playing("global");
         panel = { ...panel, watts: 13, steams_profile: { pl1: 13 } };
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true, expect.anything());
       });
 
       it("is no choice in Panel when only the battery's ceiling changed", async () => {
@@ -417,7 +417,7 @@ describe("Steam's TDP slider and Panel's", () => {
         playing("global");
         panel = { ...panel, watts: 8, max: 8 };
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
       });
 
       it.each([3000, 15_000])("counts too when Steam takes %i ms to say whose settings apply", async (ms) => {
@@ -426,7 +426,7 @@ describe("Steam's TDP slider and Panel's", () => {
         await vi.advanceTimersByTimeAsync(ms);
         playing("global");
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
         expect(steam[VALUE]).toBe(17);
       });
 
@@ -436,7 +436,7 @@ describe("Steam's TDP slider and Panel's", () => {
         panel = { ...panel, watts: 12, steams_profile: { pl1: 12 } };
         mocks.listeners.get("pdc_tdp_choice")!();
         await wait();
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true, expect.anything());
       });
 
       it("does not keep Panel's value from Steam for ever when Steam never says", async () => {
@@ -469,7 +469,7 @@ describe("Steam's TDP slider and Panel's", () => {
         const own = panel;
         mocks.sync.mockImplementationOnce(async () => ({ ...own, appid: null, steams_profile: null }));
         await vi.advanceTimersByTimeAsync(20_000);
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", false, expect.anything());
       });
 
       it("means nothing for a profile made in Panel", async () => {
@@ -601,7 +601,7 @@ describe("Steam's TDP slider and Panel's", () => {
         await settle();
         mocks.profile.mockReturnValue("global");
         await vi.advanceTimersByTimeAsync(12_000);
-        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true);
+        expect(mocks.leave).toHaveBeenCalledExactlyOnceWith("42", true, expect.anything());
       });
     });
 
@@ -1485,6 +1485,27 @@ describe("what Steam or Panel tell late", () => {
       await vi.advanceTimersByTimeAsync(8000);
       expect(steam[VALUE]).toBe(17);
     }
+  });
+
+  it("takes a value moved in a game even if the slider could not be read then", async () => {
+    panel.watts = 40; panel.max = 40;
+    await settle();
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    panel = { ...panel, appid: "42" };
+    Object.assign(steam, { [VALUE]: 17, [ENABLED]: true }); changed();
+    await vi.advanceTimersByTimeAsync(1200);
+    const { settingsStore } = window as unknown as { settingsStore?: object };
+    vi.stubGlobal("window", {});
+    client.SetSetting(edits[VALUE](12));
+    vi.stubGlobal("window", { settingsStore });
+    await vi.advanceTimersByTimeAsync(500);
+    mocks.game.mockReturnValue(null);
+    mocks.profile.mockReturnValue("global");
+    panel = { ...panel, appid: null };
+    Object.assign(steam, { [VALUE]: 40, [ENABLED]: false }); changed();
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledExactlyOnceWith(12, "42", true, expect.any(Number), true);
   });
 
   it("shows the last watts when they change in Panel while the limit switches on", async () => {

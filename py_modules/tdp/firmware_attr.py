@@ -214,6 +214,8 @@ class FirmwareAttrBackend(TDPBackend):
 
     def _live_bounds(self, attr):
         lo, hi = self._reported_bounds(attr)
+        if hi is None:
+            lo, hi = self._reported_bounds(attr)  # one read can fail, and the other power source allows more
         if (
             self._reaches_low_rails()
             and not self._low_rails_refused
@@ -532,6 +534,12 @@ class FirmwareAttrBackend(TDPBackend):
         if targets and not self._pp_dir and any(self._read_int(path) not in (None, snapshot[path], targets[path]) for path in targets):
             return self._drop_transaction("written over since")
         profile = payload.get("profile")
+        # Refused in this session, it is the firmware that holds others on low battery.
+        cut_short = payload.get("state") == "transaction_pending"
+        if targets and cut_short and self._pp_dir and profile == self.read_profile() == "custom" and all(
+            self._read_int(path) not in (None, snapshot[path], targets[path]) for path in targets
+        ):
+            return self._drop_transaction("written over since")
         if isinstance(profile, str) and not self._pp_dir:
             return self._unrestorable("firmware transaction profile unavailable")
         if self._pp_dir and not isinstance(profile, str):
@@ -944,8 +952,10 @@ class FirmwareAttrBackend(TDPBackend):
         """Available firmware profiles, e.g. ['low-power','balanced','performance',
         'custom']. Static, cached. Empty when unsupported."""
         if self._pp_choices is None:
-            raw = read_str(os.path.join(self._pp_dir, "choices")) if self._pp_dir else None
-            self._pp_choices = raw.split() if raw else []
+            raw = read_str(os.path.join(self._pp_dir, "choices")) if self._pp_dir else ""
+            if raw is None:
+                return []
+            self._pp_choices = raw.split()
         return self._pp_choices
 
     def set_profile(self, mode):

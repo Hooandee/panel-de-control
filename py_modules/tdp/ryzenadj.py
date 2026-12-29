@@ -188,7 +188,7 @@ class RyzenadjBackend(TDPBackend):
         self._has_told = False
         self._untold_reads = 0
         self._told = {}
-        self._boost_follows = True
+        self._takes_exactly = True
         self._confirmed_w = None
         self._auto_readback = (
             "required" if self._require_readback
@@ -492,17 +492,17 @@ class RyzenadjBackend(TDPBackend):
                 if strict_snapshot is not None
                 else self._read_applied()
             )
-            if applied == self._confirmed_w and applied != target and not last:
+            told = (strict_snapshot or self._told or {"stapm": applied}).values()
+            exact = all(watts == target for watts in told)
+            if not exact and not last and (self._takes_exactly or applied == self._confirmed_w != target):
                 continue  # the tolerance would take the previous limit for the new one
             if strict_snapshot is not None and _snapshot_matches(strict_snapshot, target):
+                self._takes_exactly = exact
                 return self._confirmed_result(watts, applied, target, "")
             if _unreadable(applied):
                 continue  # re-assert once, then treat as unconfirmed
             if strict_snapshot is None and _matches(applied, target):
-                held = all(_matches(watts, target) for watts in self._told.values())
-                if self._boost_follows and not held and not last:
-                    continue
-                self._boost_follows = held  # some firmware keeps its own: not asked twice every time
+                self._takes_exactly = exact  # some firmware keeps its own: not asked twice every time
                 return self._confirmed_result(watts, applied, target, "")
         if _unreadable(applied):
             if self._require_readback:
@@ -1133,12 +1133,8 @@ class RyzenadjBackend(TDPBackend):
                 baseline = {rail: value * 1000 for rail, value in legacy.items()}
         if not isinstance(baseline, dict) or self._bin is None:
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
-        if _valid_restore_snapshot(baseline):
-            # A damaged copy can hold anything. The Flip DS has a boost of 54.875 W of its own, with 25 W as its maximum.
-            limits = self.get_limits()
-            top = (2000 if self._hard_write_max_mw is None else 3000) * limits.max_ac_w
-            baseline = {rail: max(1000 * limits.min_w, min(value, top)) for rail, value in baseline.items()}
-            payload = self._runtime_lock_payload = {**payload, "baseline_mw": baseline}
+        if _valid_restore_snapshot(baseline) and not self._plausible(baseline):
+            return self._recovered("dropped: out of range")
         already_restored = False
         if self._hard_write_max_mw is not None:
             if not _valid_restore_snapshot(baseline):
@@ -1182,6 +1178,15 @@ class RyzenadjBackend(TDPBackend):
             self._runtime_lock_payload = payload
             self._safety_lock.persist_payload(payload)
             return {"ok": True, "detail": payload["detail"]}
+        return self._recovered("recovered")
+
+    def _plausible(self, baseline) -> bool:
+        """The Flip DS has a boost of 54.875 W of its own, with 25 W as its maximum."""
+        limits = self.get_limits()
+        tops = {"stapm": 1500 * limits.max_ac_w}
+        return all(1000 * limits.min_w <= value <= tops.get(rail, 3000 * limits.max_ac_w) for rail, value in baseline.items())
+
+    def _recovered(self, outcome) -> dict:
         if not self._safety_lock.clear():
             self._readback_state = "circuit_open_restored"
             self.supported = False
@@ -1192,7 +1197,7 @@ class RyzenadjBackend(TDPBackend):
         self._runtime_lock_payload = None
         self._readback_state = "ready"
         self.supported = True
-        return {"ok": True, "detail": "ryzenadj transaction recovered"}
+        return {"ok": True, "detail": f"ryzenadj transaction {outcome}"}
 
     def _read_applied(self, *, require_zero_exit: bool = False) -> int | None:
         if not self.supported:

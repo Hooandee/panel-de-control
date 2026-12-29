@@ -530,7 +530,7 @@ export interface SteamTdpSync {
   /** The game's own profile in Panel, when it came from an edit in Steam's. */
   steams_profile: Record<string, unknown> | null;
 }
-export const leaveSteamGameProfile = callable<[appid: string, keep: boolean], boolean>("leave_steam_game_profile");
+export const leaveSteamGameProfile = callable<[appid: string, keep: boolean, seen: unknown], boolean>("leave_steam_game_profile");
 export const getSteamTdpSync = callable<[], SteamTdpSync>("get_steam_tdp_sync");
 export const adoptSteamTdp = callable<[watts: number | null, contextAppid: string | null, gameOnly: boolean | null, age_s: number, left_behind: boolean], { ok: boolean; detail?: string; scope?: TdpScope }>("adopt_steam_tdp");
 /** How Steam's TDP slider was before Panel moved it, for each set of Steam settings. */
