@@ -1,5 +1,241 @@
 # Changelog
 
+## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
+
+### Español
+
+* La barra de TDP de Steam y la de Panel de Control ahora son la misma. Cambias los vatios en cualquiera de las dos y la otra se mueve. Antes, lo que elegías en Steam duraba unos segundos.
+* Si un juego tiene sus propios vatios, mover la barra de Steam cambia los de ese juego. Al cerrarlo vuelven los generales.
+* Recién instalado, Panel de Control no toca los vatios hasta que eliges un valor.
+* Si apagas el control de TDP, la consola recupera la potencia que tenía antes, con batería y con cargador.
+* Si tienes otro plugin que también gestiona el TDP, eliges quién se encarga. Antes podían pasarse toda la partida cambiándose los vatios el uno al otro.
+* Al final de Potencia siempre hay un botón para dejar de controlar el TDP con Panel de Control.
+* Con Handheld Daemon, si eliges Panel de Control, tus vatios se aplican al momento.
+* Auto-TDP ya funciona con objetivos por debajo de 60 FPS.
+* Auto-TDP ya no vuelve enseguida a unos vatios con los que el juego acababa de ir mal.
+* Si apagas el boost de la CPU o fijas el reloj de la GPU, tu ajuste se mantiene aunque el sistema lo cambie, también después de suspender.
+* Si la consola se dormía con el boost apagado, al volver a encenderlo la CPU se podía quedar lenta hasta reiniciar. Ya recupera toda su velocidad.
+* Si fijabas la frecuencia de la CPU con el boost apagado, al volver a automático se quedaba limitada aunque encendieras el boost. Ya vuelve a su velocidad máxima.
+* Con el control de TDP apagado y la CPU sin ajustar, Panel de Control ya no cambia nada de la CPU.
+* Panel de Control gasta mucha menos CPU al arrancar y mientras juegas con el ecualizador encendido. Se nota sobre todo con pocos vatios.
+* Si la interfaz de Steam empieza a comerse la memoria con un juego abierto, Panel de Control la reinicia antes de que se congele la consola. El juego sigue abierto.
+* En Steam Deck, ya puedes cambiar los vatios de un juego aunque Steam siga usando el perfil de otro que cerraste.
+* En Steam Deck, si pides más vatios de los que admite la consola, se queda en el máximo posible. Antes podía quedarse con los del último juego.
+* En la Legion Go S, bajar a 5 W dentro de un juego ya baja el consumo de verdad. Antes se quedaba en unos 15 W.
+* En la ROG Flow Z13 ya se puede bajar de 28 W.
+* En la ROG Xbox Ally se corrige que la consola gastara más vatios de los elegidos.
+* La GPD Win Max 3 y la GPD Win 4 ya tienen su propio perfil, con sus vatios y su ventilador. Es experimental.
+* En la GPD Win Max 3 ya puedes pasar de 40 W con el cargador.
+* En la GPD Win 5, Panel de Control ya no enciende núcleos de la CPU que el sistema había dejado apagados. Eso podía congelarla.
+* En la MSI Claw 8 AI+, apagar el control de TDP devuelve los vatios de fábrica.
+* Se reconocen más modelos de Legion Go S, la MSI Claw 7 AI+ y la MSI Claw A1M. En las dos MSI el perfil es experimental.
+* Si otro programa cambió los archivos de Lossless Scaling, Panel de Control ya puede volver a gestionarlos y guarda una copia de lo que había.
+* En Linux, la página de cada juego muestra los mods que no instaló Panel de Control. Luma, ReShade y OptiScaler se pueden quitar y volver a poner.
+* El tema que estás usando sale el primero de la lista.
+* En algunas consolas ARM, activar un tema ya no descoloca la interfaz ni hace desaparecer Decky.
+* En Ambiente, con la biblioteca de fondo y la opción Mezclar, Inicio muestra el arte del juego que tienes seleccionado. Antes se podía quedar fijo el de otro.
+* En la Steam Machine, el HUD muestra la temperatura real de la CPU. Antes podía ser la de la gráfica.
+* En la Legion Go ya se pueden grabar atajos para el HUD con los botones del mando.
+* Los controles de potencia y CPU que el sistema no deja cambiar ya no aparecen.
+* En consolas ARM se muestra la velocidad máxima de la CPU en lugar de un guion.
+* Una versión nueva ya no se publica hasta que su archivo de instalación está listo.
+* Los reportes incluyen más datos para encontrar antes los fallos.
+
+### English
+
+* Steam's TDP slider and the one in Panel de Control are now the same. Change the watts in either one and the other moves too. Before, what you picked in Steam only lasted a few seconds.
+* If a game has its own watts, moving Steam's slider changes that game's value. When you close it, your general limit comes back.
+* On a fresh install, Panel de Control does not touch the watts until you pick a value.
+* If you turn off TDP control, the console goes back to the power it had before, on battery and plugged in.
+* If you have another plugin that also manages TDP, you choose which one is in charge. Before, they could spend the whole game changing each other's watts.
+* At the bottom of Power there is always a button to stop controlling TDP with Panel de Control.
+* With Handheld Daemon, if you choose Panel de Control, your watts are applied right away.
+* Auto-TDP now works with targets below 60 FPS.
+* Auto-TDP no longer goes straight back to watts at which the game was just running badly.
+* If you turn off CPU boost or set a fixed GPU clock, your setting stays even if the system changes it, also after sleep.
+* If the console went to sleep with boost off, the CPU could stay slow after turning boost back on, until you restarted. It now gets its full speed back.
+* If you set the CPU frequency with boost off, going back to automatic left it limited even after turning boost on. It now returns to its maximum speed.
+* With TDP control off and the CPU left alone, Panel de Control no longer changes anything on the CPU.
+* Panel de Control uses much less CPU at startup and while you play with the equalizer on. You will notice it most at low watts.
+* If Steam's interface starts eating up memory with a game open, Panel de Control restarts it before the console freezes. The game stays open.
+* On Steam Deck, you can now change a game's watts even if Steam is still using the profile of another game you closed.
+* On Steam Deck, if you ask for more watts than the console accepts, it stays at the highest it can. Before, it could stay at the last game's watts.
+* On the Legion Go S, going down to 5 W inside a game now really lowers power use. Before, it stayed at around 15 W.
+* On the ROG Flow Z13 you can now go below 28 W.
+* On the ROG Xbox Ally, the console no longer uses more watts than you chose.
+* The GPD Win Max 3 and the GPD Win 4 now have their own profile, with their watts and their fan. It is experimental.
+* On the GPD Win Max 3 you can now go above 40 W with the charger.
+* On the GPD Win 5, Panel de Control no longer turns on CPU cores that the system had left off. That could freeze the console.
+* On the MSI Claw 8 AI+, turning off TDP control brings back the factory watts.
+* More Legion Go S models, the MSI Claw 7 AI+ and the MSI Claw A1M are now recognized. On both MSI models the profile is experimental.
+* If another program changed the Lossless Scaling files, Panel de Control can now manage them again and keeps a copy of what was there.
+* On Linux, each game's page shows the mods that Panel de Control did not install. Luma, ReShade and OptiScaler can be removed and put back.
+* The theme you are using comes first in the list.
+* On some ARM consoles, turning on a theme no longer breaks the layout or makes Decky disappear.
+* In Ambient, with the library as background and the Blend option on, Home shows the art of the game you have selected. Before, it could stay on another game's art.
+* On the Steam Machine, the HUD shows the real CPU temperature. Before, it could be the graphics card's.
+* On the Legion Go you can now record HUD shortcuts with the controller buttons.
+* Power and CPU controls that the system does not let you change no longer appear.
+* On ARM consoles, the maximum CPU speed is shown instead of a dash.
+* A new version is no longer published until its install file is ready.
+* Reports include more data to find problems sooner.
+
+### Italiano
+
+* La barra del TDP di Steam e quella di Panel de Control ora sono la stessa. Cambi i watt in una delle due e si muove anche l'altra. Prima, quello che sceglievi in Steam durava pochi secondi.
+* Se un gioco ha i suoi watt, spostare la barra di Steam cambia quelli di quel gioco. Quando lo chiudi tornano quelli generali.
+* Appena installato, Panel de Control non tocca i watt finché non scegli un valore.
+* Se disattivi il controllo del TDP, la console torna alla potenza che aveva prima, a batteria e con il caricatore.
+* Se hai un altro plugin che gestisce il TDP, scegli tu chi se ne occupa. Prima potevano passare tutta la partita a cambiarsi i watt a vicenda.
+* In fondo a Potenza c'è sempre un pulsante per smettere di controllare il TDP con Panel de Control.
+* Con Handheld Daemon, se scegli Panel de Control, i tuoi watt si applicano subito.
+* Auto-TDP ora funziona con obiettivi sotto i 60 FPS.
+* Auto-TDP non torna più subito a dei watt con cui il gioco stava andando male.
+* Se disattivi il boost della CPU o fissi il clock della GPU, la tua impostazione resta anche se il sistema la cambia, anche dopo la sospensione.
+* Se la console andava in sospensione con il boost disattivato, riattivandolo la CPU poteva restare lenta fino al riavvio. Ora recupera tutta la sua velocità.
+* Se fissavi la frequenza della CPU con il boost disattivato, tornando in automatico restava limitata anche riattivando il boost. Ora torna alla velocità massima.
+* Con il controllo del TDP disattivato e la CPU non regolata, Panel de Control non cambia più nulla della CPU.
+* Panel de Control usa molta meno CPU all'avvio e mentre giochi con l'equalizzatore attivo. Si nota soprattutto con pochi watt.
+* Se l'interfaccia di Steam inizia a consumare tutta la memoria con un gioco aperto, Panel de Control la riavvia prima che la console si blocchi. Il gioco resta aperto.
+* Su Steam Deck ora puoi cambiare i watt di un gioco anche se Steam usa ancora il profilo di un altro che hai chiuso.
+* Su Steam Deck, se chiedi più watt di quelli che la console accetta, resta al massimo possibile. Prima poteva restare con quelli dell'ultimo gioco.
+* Sulla Legion Go S, scendere a 5 W dentro un gioco ora riduce davvero i consumi. Prima restava intorno ai 15 W.
+* Sulla ROG Flow Z13 ora si può scendere sotto i 28 W.
+* Sulla ROG Xbox Ally la console non consuma più watt di quelli scelti.
+* La GPD Win Max 3 e la GPD Win 4 ora hanno il loro profilo, con i loro watt e la loro ventola. È sperimentale.
+* Sulla GPD Win Max 3 ora puoi superare i 40 W con il caricatore.
+* Sulla GPD Win 5, Panel de Control non accende più i core della CPU che il sistema aveva lasciato spenti. Poteva bloccare la console.
+* Sulla MSI Claw 8 AI+, disattivare il controllo del TDP riporta i watt di fabbrica.
+* Vengono riconosciuti altri modelli di Legion Go S, la MSI Claw 7 AI+ e la MSI Claw A1M. Sulle due MSI il profilo è sperimentale.
+* Se un altro programma ha cambiato i file di Lossless Scaling, Panel de Control può gestirli di nuovo e conserva una copia di quello che c'era.
+* Su Linux, la pagina di ogni gioco mostra le mod che Panel de Control non ha installato. Luma, ReShade e OptiScaler si possono togliere e rimettere.
+* Il tema che stai usando è il primo della lista.
+* Su alcune console ARM, attivare un tema non scompone più l'interfaccia e non fa sparire Decky.
+* In Atmosfera, con la libreria come sfondo e l'opzione Fondi, Home mostra l'immagine del gioco selezionato. Prima poteva restare quella di un altro.
+* Sulla Steam Machine, l'HUD mostra la temperatura reale della CPU. Prima poteva essere quella della scheda grafica.
+* Sulla Legion Go ora si possono registrare le scorciatoie dell'HUD con i pulsanti del controller.
+* I controlli di potenza e CPU che il sistema non lascia cambiare non compaiono più.
+* Sulle console ARM si vede la velocità massima della CPU al posto di un trattino.
+* Una nuova versione non viene più pubblicata finché il suo file di installazione non è pronto.
+* Le segnalazioni includono più dati per trovare prima i problemi.
+
+### Deutsch
+
+* Der TDP-Regler von Steam und der von Panel de Control sind jetzt derselbe. Änderst du die Watt an einem, bewegt sich der andere mit. Vorher hielt deine Auswahl in Steam nur ein paar Sekunden.
+* Hat ein Spiel eigene Watt, ändert der Regler von Steam die Watt dieses Spiels. Nach dem Schließen gilt wieder dein allgemeines Limit.
+* Frisch installiert ändert Panel de Control die Watt erst, wenn du einen Wert auswählst.
+* Schaltest du die TDP-Steuerung aus, bekommt die Konsole die Leistung von vorher zurück, im Akkubetrieb und am Netzteil.
+* Wenn ein anderes Plugin ebenfalls das TDP steuert, entscheidest du, welches zuständig ist. Vorher konnten sie sich das ganze Spiel über gegenseitig die Watt ändern.
+* Unten in Leistung gibt es immer eine Schaltfläche, um das TDP nicht mehr mit Panel de Control zu steuern.
+* Wählst du bei Handheld Daemon Panel de Control aus, gelten deine Watt sofort.
+* Auto-TDP funktioniert jetzt auch mit Zielen unter 60 FPS.
+* Auto-TDP kehrt nicht mehr sofort zu Watt zurück, mit denen das Spiel gerade schlecht lief.
+* Schaltest du den CPU-Boost aus oder legst den GPU-Takt fest, bleibt deine Einstellung erhalten, auch wenn das System sie ändert und auch nach dem Standby.
+* Ging die Konsole mit ausgeschaltetem Boost in den Standby, konnte die CPU nach dem Einschalten des Boosts bis zum Neustart langsam bleiben. Jetzt erreicht sie wieder ihre volle Geschwindigkeit.
+* Hattest du die CPU-Frequenz bei ausgeschaltetem Boost festgelegt, blieb sie nach der Rückkehr zu Automatisch begrenzt, auch mit Boost. Jetzt erreicht sie wieder ihr Maximum.
+* Bei ausgeschalteter TDP-Steuerung und unveränderter CPU ändert Panel de Control nichts mehr an der CPU.
+* Panel de Control braucht beim Start und beim Spielen mit Equalizer viel weniger CPU. Das merkst du vor allem bei wenig Watt.
+* Wenn die Oberfläche von Steam bei offenem Spiel immer mehr Speicher belegt, startet Panel de Control sie neu, bevor die Konsole einfriert. Das Spiel bleibt offen.
+* Auf dem Steam Deck kannst du jetzt die Watt eines Spiels ändern, auch wenn Steam noch das Profil eines geschlossenen Spiels verwendet.
+* Verlangst du auf dem Steam Deck mehr Watt, als die Konsole zulässt, bleibt sie beim höchstmöglichen Wert. Vorher konnte sie bei den Watt des letzten Spiels bleiben.
+* Auf dem Legion Go S senken 5 W im Spiel jetzt wirklich den Verbrauch. Vorher blieb er bei etwa 15 W.
+* Auf dem ROG Flow Z13 kannst du jetzt unter 28 W gehen.
+* Auf dem ROG Xbox Ally verbraucht die Konsole nicht mehr Watt als gewählt.
+* Der GPD Win Max 3 und der GPD Win 4 haben jetzt ein eigenes Profil mit ihren Watt und ihrem Lüfter. Es ist experimentell.
+* Auf dem GPD Win Max 3 kannst du am Netzteil jetzt über 40 W gehen.
+* Auf dem GPD Win 5 schaltet Panel de Control keine CPU-Kerne mehr ein, die das System ausgeschaltet hatte. Das konnte die Konsole einfrieren.
+* Auf dem MSI Claw 8 AI+ bringt das Ausschalten der TDP-Steuerung die Werkswerte zurück.
+* Weitere Modelle des Legion Go S, der MSI Claw 7 AI+ und der MSI Claw A1M werden erkannt. Bei beiden MSI ist das Profil experimentell.
+* Hat ein anderes Programm die Dateien von Lossless Scaling geändert, kann Panel de Control sie jetzt wieder verwalten und behält eine Kopie der vorherigen Dateien.
+* Unter Linux zeigt die Seite jedes Spiels die Mods, die nicht von Panel de Control stammen. Luma, ReShade und OptiScaler lassen sich entfernen und wieder einsetzen.
+* Das Theme, das du gerade verwendest, steht in der Liste ganz oben.
+* Auf einigen ARM-Konsolen verschiebt ein aktiviertes Theme nicht mehr die Oberfläche und lässt Decky nicht mehr verschwinden.
+* In Ambiente zeigt die Startseite mit der Bibliothek als Hintergrund und der Option Mischen das Bild des ausgewählten Spiels. Vorher konnte das eines anderen stehen bleiben.
+* Auf der Steam Machine zeigt das HUD die echte Temperatur der CPU. Vorher konnte es die der Grafikkarte sein.
+* Auf dem Legion Go lassen sich HUD-Kürzel jetzt mit den Controller-Tasten aufnehmen.
+* Regler für Leistung und CPU, die das System nicht ändern lässt, werden nicht mehr angezeigt.
+* Auf ARM-Konsolen steht jetzt die maximale CPU-Geschwindigkeit statt eines Strichs.
+* Eine neue Version wird erst veröffentlicht, wenn ihre Installationsdatei fertig ist.
+* Berichte enthalten mehr Daten, um Fehler schneller zu finden.
+
+### Português (Brasil)
+
+* A barra de TDP do Steam e a do Panel de Control agora são a mesma. Você muda os watts em qualquer uma delas e a outra se move. Antes, o que você escolhia no Steam durava poucos segundos.
+* Se um jogo tem seus próprios watts, mover a barra do Steam muda os desse jogo. Ao fechar, voltam os gerais.
+* Recém-instalado, o Panel de Control não mexe nos watts até você escolher um valor.
+* Se você desligar o controle de TDP, o console volta à potência que tinha antes, na bateria e no carregador.
+* Se você tem outro plugin que também gerencia o TDP, escolhe qual deles cuida disso. Antes, eles podiam passar a partida inteira mudando os watts um do outro.
+* No fim de Potência há sempre um botão para deixar de controlar o TDP com o Panel de Control.
+* Com o Handheld Daemon, se você escolher o Panel de Control, seus watts são aplicados na hora.
+* O Auto-TDP agora funciona com metas abaixo de 60 FPS.
+* O Auto-TDP não volta mais logo em seguida para watts com os quais o jogo estava indo mal.
+* Se você desligar o boost da CPU ou fixar o clock da GPU, seu ajuste é mantido mesmo que o sistema o mude, também depois de suspender.
+* Se o console era suspenso com o boost desligado, ao ligá-lo de novo a CPU podia ficar lenta até reiniciar. Agora ela recupera toda a velocidade.
+* Se você fixava a frequência da CPU com o boost desligado, ao voltar para o automático ela ficava limitada mesmo ligando o boost. Agora ela volta à velocidade máxima.
+* Com o controle de TDP desligado e a CPU sem ajustes, o Panel de Control não muda mais nada na CPU.
+* O Panel de Control usa muito menos CPU ao iniciar e enquanto você joga com o equalizador ligado. Dá para notar principalmente com poucos watts.
+* Se a interface do Steam começar a consumir a memória com um jogo aberto, o Panel de Control a reinicia antes que o console trave. O jogo continua aberto.
+* No Steam Deck, agora dá para mudar os watts de um jogo mesmo que o Steam ainda use o perfil de outro que você fechou.
+* No Steam Deck, se você pedir mais watts do que o console aceita, ele fica no máximo possível. Antes, podia ficar com os do último jogo.
+* No Legion Go S, baixar para 5 W dentro de um jogo agora reduz mesmo o consumo. Antes, ficava em uns 15 W.
+* No ROG Flow Z13 agora dá para baixar de 28 W.
+* No ROG Xbox Ally, o console não gasta mais watts do que os escolhidos.
+* O GPD Win Max 3 e o GPD Win 4 agora têm seu próprio perfil, com seus watts e sua ventoinha. É experimental.
+* No GPD Win Max 3 agora dá para passar de 40 W com o carregador.
+* No GPD Win 5, o Panel de Control não liga mais núcleos da CPU que o sistema tinha deixado desligados. Isso podia travar o console.
+* No MSI Claw 8 AI+, desligar o controle de TDP traz de volta os watts de fábrica.
+* Mais modelos do Legion Go S, o MSI Claw 7 AI+ e o MSI Claw A1M são reconhecidos. Nos dois MSI o perfil é experimental.
+* Se outro programa mudou os arquivos do Lossless Scaling, o Panel de Control agora pode voltar a gerenciá-los e guarda uma cópia do que havia.
+* No Linux, a página de cada jogo mostra os mods que o Panel de Control não instalou. Luma, ReShade e OptiScaler podem ser removidos e colocados de volta.
+* O tema que você está usando aparece primeiro na lista.
+* Em alguns consoles ARM, ativar um tema não desarruma mais a interface nem faz o Decky sumir.
+* Em Ambiente, com a biblioteca de fundo e a opção Misturar, o Início mostra a arte do jogo selecionado. Antes, podia ficar parada a de outro.
+* Na Steam Machine, o HUD mostra a temperatura real da CPU. Antes, podia ser a da placa de vídeo.
+* No Legion Go agora dá para gravar atalhos do HUD com os botões do controle.
+* Os controles de potência e CPU que o sistema não deixa mudar não aparecem mais.
+* Em consoles ARM aparece a velocidade máxima da CPU em vez de um traço.
+* Uma nova versão só é publicada quando o arquivo de instalação está pronto.
+* Os relatórios incluem mais dados para encontrar os problemas mais cedo.
+
+### Français
+
+* Le curseur TDP de Steam et celui de Panel de Control ne font plus qu'un. Changez les watts dans l'un et l'autre bouge aussi. Avant, votre choix dans Steam ne durait que quelques secondes.
+* Si un jeu a ses propres watts, le curseur de Steam change ceux de ce jeu. À sa fermeture, votre limite générale revient.
+* Juste après l'installation, Panel de Control ne touche pas aux watts tant que vous n'avez pas choisi de valeur.
+* Si vous désactivez le contrôle du TDP, la console retrouve la puissance qu'elle avait avant, sur batterie comme sur secteur.
+* Si un autre plugin gère aussi le TDP, vous choisissez lequel s'en charge. Avant, ils pouvaient passer toute la partie à changer les watts l'un de l'autre.
+* En bas de Puissance, il y a toujours un bouton pour ne plus contrôler le TDP avec Panel de Control.
+* Avec Handheld Daemon, si vous choisissez Panel de Control, vos watts sont appliqués tout de suite.
+* Auto-TDP fonctionne maintenant avec des objectifs inférieurs à 60 FPS.
+* Auto-TDP ne revient plus aussitôt à des watts avec lesquels le jeu tournait mal.
+* Si vous désactivez le boost du CPU ou fixez la fréquence du GPU, votre réglage est conservé même si le système le change, y compris après une mise en veille.
+* Si la console se mettait en veille avec le boost désactivé, le CPU pouvait rester lent après sa réactivation, jusqu'au redémarrage. Il retrouve maintenant toute sa vitesse.
+* Si vous aviez fixé la fréquence du CPU avec le boost désactivé, il restait limité après le retour en automatique, même avec le boost. Il revient maintenant à sa vitesse maximale.
+* Avec le contrôle du TDP désactivé et le CPU non réglé, Panel de Control ne change plus rien au CPU.
+* Panel de Control utilise beaucoup moins de CPU au démarrage et quand vous jouez avec l'égaliseur activé. Cela se remarque surtout avec peu de watts.
+* Si l'interface de Steam se met à dévorer la mémoire avec un jeu ouvert, Panel de Control la redémarre avant que la console ne se fige. Le jeu reste ouvert.
+* Sur Steam Deck, vous pouvez maintenant changer les watts d'un jeu même si Steam utilise encore le profil d'un autre jeu fermé.
+* Sur Steam Deck, si vous demandez plus de watts que la console n'en accepte, elle reste au maximum possible. Avant, elle pouvait garder ceux du dernier jeu.
+* Sur la Legion Go S, descendre à 5 W dans un jeu réduit maintenant vraiment la consommation. Avant, elle restait à environ 15 W.
+* Sur la ROG Flow Z13, vous pouvez maintenant descendre sous 28 W.
+* Sur la ROG Xbox Ally, la console ne consomme plus davantage de watts que ceux choisis.
+* La GPD Win Max 3 et la GPD Win 4 ont maintenant leur propre profil, avec leurs watts et leur ventilateur. Il est expérimental.
+* Sur la GPD Win Max 3, vous pouvez maintenant dépasser 40 W avec le chargeur.
+* Sur la GPD Win 5, Panel de Control n'allume plus les cœurs du CPU que le système avait laissés éteints. Cela pouvait figer la console.
+* Sur la MSI Claw 8 AI+, désactiver le contrôle du TDP rétablit les watts d'usine.
+* D'autres modèles de Legion Go S, la MSI Claw 7 AI+ et la MSI Claw A1M sont reconnus. Sur les deux MSI, le profil est expérimental.
+* Si un autre programme a modifié les fichiers de Lossless Scaling, Panel de Control peut maintenant les gérer à nouveau et garde une copie de ce qu'il y avait.
+* Sous Linux, la page de chaque jeu affiche les mods que Panel de Control n'a pas installés. Luma, ReShade et OptiScaler peuvent être retirés puis remis.
+* Le thème que vous utilisez apparaît en premier dans la liste.
+* Sur certaines consoles ARM, activer un thème ne dérègle plus l'interface et ne fait plus disparaître Decky.
+* Dans Ambiance, avec la bibliothèque en fond et l'option Mélanger, l'accueil affiche l'image du jeu sélectionné. Avant, celle d'un autre pouvait rester.
+* Sur la Steam Machine, le HUD affiche la vraie température du CPU. Avant, cela pouvait être celle de la carte graphique.
+* Sur la Legion Go, vous pouvez maintenant enregistrer des raccourcis du HUD avec les boutons de la manette.
+* Les réglages de puissance et de CPU que le système ne permet pas de changer n'apparaissent plus.
+* Sur les consoles ARM, la vitesse maximale du CPU s'affiche à la place d'un tiret.
+* Une nouvelle version n'est plus publiée tant que son fichier d'installation n'est pas prêt.
+* Les rapports contiennent plus de données pour trouver les problèmes plus tôt.
+
 ## [0.119.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.0...panel-de-control-v0.119.1) (2026-12-26)
 
 ### Español
