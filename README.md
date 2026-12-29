@@ -44,8 +44,8 @@ que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, 
 el pico medido en la partida y el límite sostenido que había en ese momento.
 En OneXFly F1 Pro, si RyzenAdj no puede leer los límites al arrancar, Auto-TDP usa el
 consumo medido cuando Panel identifica una única fuente de potencia de la APU.
-Recién instalado, Panel deja la potencia como está hasta que eliges un valor. Si otro plugin también
-gestiona el TDP, te pregunta quién se encarga: Panel puede desactivar el otro o dejar de tocar la
+Recién instalado, Panel de Control deja la potencia como está hasta que eliges un valor. Si otro plugin también
+gestiona el TDP, te pregunta quién se encarga: puede desactivar el otro o dejar de tocar la
 potencia. Al final de Potencia tienes siempre el botón para no controlar el TDP con Panel de Control; el resto
 sigue funcionando igual.
 
@@ -107,7 +107,7 @@ Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque 
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
 Si el 7-Zip del sistema no admite RAR5, Panel usa `bsdtar` cuando está disponible para leer los mods locales.
-En Linux, «Mods externos» muestra en la ficha lo que hay en el juego y no instaló Panel, como Luma, ReShade u OptiScaler. **Quitar** guarda una copia y **Volver a poner** la recupera. Los archivos sin identificar solo se muestran. Si el juego usa OptiScaler de Panel, quítalo antes.
+En Linux, «Mods externos» muestra en la ficha lo que hay en el juego y no instaló Panel de Control, como Luma, ReShade u OptiScaler. **Quitar** guarda una copia y **Volver a poner** la recupera. Los archivos sin identificar solo se muestran. Si el juego usa el OptiScaler de Panel de Control, quítalo antes.
 Si el juego estaba abierto al terminar la descarga de Eclipse, ciérralo y pulsa **Reintentar**. Si el archivo cambió, vuelve a elegirlo.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.

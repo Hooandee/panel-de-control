@@ -46,8 +46,8 @@ FPS you want without wasting battery. With manual TDP and a supported APU, open 
 the peak measured this session and the sustained limit at the time.
 On OneXFly F1 Pro, if RyzenAdj cannot read limits at startup, Auto-TDP uses measured
 power when Panel can identify a single APU power source.
-On a new install, Panel leaves the power as it is until you pick a value. If another plugin also
-manages the TDP, Panel asks who should be in charge: it can turn the other one off or stop touching
+On a new install, Panel de Control leaves the power as it is until you pick a value. If another plugin also
+manages the TDP, it asks who should be in charge: it can turn the other one off or stop touching
 the power itself. The button to stop controlling the TDP with Panel de Control is always at the bottom of
 Power, and everything else keeps working.
 
@@ -108,7 +108,7 @@ On SteamOS, the game page shows the Proton version tested with your game build. 
 Close the game and turn on the mod. On Decky, Panel de Control downloads compatible Steam Deck Base and GitHub packages, checks the files and installs the Steam edition. If the site needs your input, select **Download** and save the archive in Downloads without extracting it. Panel de Control detects the file and continues. You can also choose an existing archive. Turning Eclipse off restores the original files while keeping Steam updates.
 On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.
 If the system’s 7-Zip lacks RAR5 support, Panel uses `bsdtar` when available to read local mods.
-On Linux, “External mods” lists what the game folder holds that Panel didn't install, such as Luma, ReShade or OptiScaler. **Remove** keeps a copy and **Put back** restores it. Unidentified files are only listed. If the game uses Panel's OptiScaler, remove that first.
+On Linux, “External mods” lists what the game folder holds that Panel de Control didn't install, such as Luma, ReShade or OptiScaler. **Remove** keeps a copy and **Put back** restores it. Unidentified files are only listed. If the game uses the OptiScaler from Panel de Control, remove that first.
 If the game was running when the Eclipse download finished, close it and select **Try again**. If the file changed, select it again.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
