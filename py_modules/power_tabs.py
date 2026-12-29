@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 
 import decky
 
@@ -24,8 +25,8 @@ from tdp_profiles import AUTO_RANGE_UNSET
 
 POWER_TABS_EVENT = "pdc_power_tabs"
 SCENARIO_CHECK_S = 10.0
-# Readings in a row losing charge before a USB-C source stops counting as a charger.
-WEAK_SOURCE_READS = 3
+# How long the battery has to keep losing charge before a USB-C source stops counting as a charger.
+WEAK_SOURCE_S = 30.0
 KINDS = ("tdp", "cpu", "gpu", "fan", "fps")
 
 # Where each call carries its scope; the appid comes right after.
@@ -52,7 +53,8 @@ class PowerTabsRpc:
         self._has_battery = False
         self._battery_percent = None
         self._usb_charger = False
-        self._usb_draining = 0
+        self._usb_weak = False
+        self._usb_draining_since = None
 
     # ---- which tab rules ----------------------------------------------------
 
@@ -62,14 +64,13 @@ class PowerTabsRpc:
         self._has_battery = self._has_battery or battery.get("present") is True
         self._battery_percent = battery.get("percent")
         if read_on_ac() or not read_usb_pd_power():
-            self._usb_charger, self._usb_draining = False, 0
-        elif battery.get("status") != "Discharging":
-            # Once too weak, it stays out until unplugged, or the watts would go up and down with it.
-            self._usb_charger = self._usb_draining < WEAK_SOURCE_READS
-            self._usb_draining = 0 if self._usb_charger else self._usb_draining
-        else:
-            self._usb_draining += 1
-            self._usb_charger = self._usb_charger and self._usb_draining < WEAK_SOURCE_READS
+            self._usb_charger, self._usb_weak, self._usb_draining_since = False, False, None
+            return
+        draining, now = battery.get("status") == "Discharging", time.monotonic()
+        since = self._usb_draining_since = (self._usb_draining_since or now) if draining else None
+        # Once too weak, it stays out until unplugged, or the watts would go up and down with it.
+        self._usb_weak = self._usb_weak or (since is not None and now - since >= WEAK_SOURCE_S)
+        self._usb_charger = not self._usb_weak and (self._usb_charger or not draining)
 
     def _refresh_scenario(self, on_ac=None) -> None:
         if getattr(self, "_power_events", None) is None:

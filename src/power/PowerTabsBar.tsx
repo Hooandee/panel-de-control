@@ -50,6 +50,9 @@ function useStickyUnderTitle(ref: RefObject<HTMLElement | null>): void {
   }, [ref]);
 }
 
+// The title above fades out over the first pixels under it.
+const TITLE_FADE_PX = 10;
+
 /** Whom the settings are for: the running game or every game. Nothing is written by switching. */
 export const PowerScopeStrip: FC<{ gameName: string; scope: "global" | "game"; onScope: PowerTarget["onScope"] }> = ({ gameName, scope, onScope }) => {
   const { t } = useI18n();
@@ -108,7 +111,7 @@ export const PowerTabsBar: FC<{ target: PowerTarget; showPower: boolean }> = ({ 
     return showPower && state.tdp_supported ? powerText(t, ((own && values.game) || values.everyone).tdp, state.unit) : " ";
   };
   return (
-    <div ref={bar} data-pdc-part="power-tabs" style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", flexDirection: "column", gap: 6, paddingTop: theme.space.xs }}>
+    <div ref={bar} data-pdc-part="power-tabs" style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", flexDirection: "column", gap: 6, paddingTop: TITLE_FADE_PX, marginTop: -6 }}>
       {game && scope && <PowerScopeStrip gameName={game.name} scope={scope} onScope={target.onScope} />}
       {tabs.length > 0 && (
         <Focusable flow-children="row" role="tablist" style={{ display: "flex", gap: 5, background: "inherit", borderBottom: `2px solid ${tab ? tabColor(tab) : "transparent"}` }}>

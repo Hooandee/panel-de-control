@@ -9,7 +9,7 @@ import type { PowerPresent } from "./presence";
 import { eventOf, fpsText, powerText, rgbOf, tabColor, tabName } from "./tabLook";
 import type { PowerKind, PowerTabId, PowerTabValues } from "./tabsApi";
 
-const WIDTH_PX = 290;
+const WIDTH_PX = 310;
 
 const dot = <span aria-hidden="true" style={{ display: "inline-block", width: 6, height: 6, marginLeft: 4, borderRadius: "50%", background: theme.color.textPrimary, verticalAlign: "middle" }} />;
 
@@ -56,7 +56,7 @@ export const PowerSideCard: FC<{ target: PowerTarget; present: PowerPresent }> =
       <div style={{ marginBottom: 8, color: theme.color.textMuted }}>
         {before}<b style={{ color: tabColor(state.ruling) }}>{tabName(t, state.ruling, event.threshold)}</b>{after}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: `minmax(0, 0.9fr) repeat(${columns.length}, minmax(0, 1fr))`, alignItems: "stretch" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `fit-content(96px) repeat(${columns.length}, minmax(0, 1fr))`, alignItems: "stretch" }}>
         <span />
         {columns.map((tab) => <span key={tab} style={{ ...cell(tab, true, false), color: tabColor(tab) }}>{tabName(t, tab, event.threshold)}</span>)}
         {rows.map(({ kind, label, text }, index) => [

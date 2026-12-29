@@ -1529,6 +1529,7 @@ export const it: Record<string, string> = {
   "power.tab.battery": "Batteria",
   "power.tab.charger": "Caricatore",
   "power.tab.low": "Al {n}%",
+  "power.everyTab": "Il resto è uguale in tutte le schede",
   "power.inUse": "In uso",
   "power.event.off": "Disattivato",
   "power.inUse.now": "In uso ora.",

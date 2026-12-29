@@ -1663,6 +1663,7 @@ export const de: Record<string, string> = {
   "power.tab.battery": "Akku",
   "power.tab.charger": "Netzteil",
   "power.tab.low": "Bei {n} %",
+  "power.everyTab": "Der Rest ist in allen Tabs gleich",
   "power.inUse": "Aktiv",
   "power.event.off": "Aus",
   "power.inUse.now": "Jetzt aktiv.",

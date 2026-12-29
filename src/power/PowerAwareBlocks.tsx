@@ -56,8 +56,8 @@ const Frame: FC<{ target: PowerTarget; first: boolean; framed: boolean; children
     <div
       data-power-frame={color ? tab : undefined}
       style={color ? {
-        boxSizing: "border-box", border: `2px solid ${color}`, overflow: "clip",
-        ...(first ? { marginTop: -BLOCK_GAP, borderTopWidth: 0, borderRadius: `0 0 ${radius}px ${radius}px` } : { borderRadius: radius }),
+        boxSizing: "border-box", borderStyle: "solid", borderColor: color, borderWidth: first ? "0 2px 2px" : 2, overflow: "clip",
+        ...(first ? { marginTop: -BLOCK_GAP, borderRadius: `0 0 ${radius}px ${radius}px` } : { borderRadius: radius }),
         // The ring on a focused control takes the tab's colour too.
         ["--pdc-accent-rgb" as string]: rgbOf(color),
       } : undefined}
@@ -72,6 +72,7 @@ const Frame: FC<{ target: PowerTarget; first: boolean; framed: boolean; children
 };
 
 const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
+  const { t } = useI18n();
   const target = usePowerTarget();
   const { state, tab, tabs, game, scope, event } = target;
   const [present, setPresent] = useState<PowerPresent>({});
@@ -100,7 +101,14 @@ const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
               {off ? null : <Blocks ids={run.ids} />}
             </Frame>
           </div>
-        ) : <Blocks key={index} ids={run.ids} />)}
+        ) : (
+          <div key={index} style={column()}>
+            {framed && index === firstAware + 1 ? (
+              <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("power.everyTab")}</div>
+            ) : null}
+            <Blocks ids={run.ids} />
+          </div>
+        ))}
       </div>
       {framed ? <PowerSideCard target={target} present={present} /> : null}
     </PowerPresence.Provider>

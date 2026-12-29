@@ -237,8 +237,11 @@ def test_a_usb_charger_the_firmware_denies_still_counts(tabs, monkeypatch):
     assert (tabs.plugin._ruling_scenario.current, tabs.rails()[0]) == ("charger", 22)
     # Too weak for what is asked: it stops counting, and does not come and go.
     tabs.battery.update(status="Discharging")
-    for _ in range(3):
+    for _ in range(5):
         run(tabs.plugin._follow_scenario())
+    assert tabs.plugin._ruling_scenario.current == "charger"
+    tabs.tick(16)
+    run(tabs.plugin._follow_scenario())
     tabs.battery.update(status="Not charging")
     run(tabs.plugin._follow_scenario())
     assert (tabs.plugin._ruling_scenario.current, tabs.rails()[0]) == ("battery", 12)

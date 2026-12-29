@@ -1663,6 +1663,7 @@ export const fr: Record<string, string> = {
   "power.tab.battery": "Batterie",
   "power.tab.charger": "Chargeur",
   "power.tab.low": "À {n} %",
+  "power.everyTab": "Le reste est identique dans tous les onglets",
   "power.inUse": "Utilisé",
   "power.event.off": "Désactivé",
   "power.inUse.now": "Utilisé maintenant.",

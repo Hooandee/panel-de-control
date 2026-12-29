@@ -1663,6 +1663,7 @@ export const ptBR: Record<string, string> = {
   "power.tab.battery": "Bateria",
   "power.tab.charger": "Carregador",
   "power.tab.low": "Em {n}%",
+  "power.everyTab": "O restante é igual em todas as abas",
   "power.inUse": "Em uso",
   "power.event.off": "Desativado",
   "power.inUse.now": "Em uso agora.",
