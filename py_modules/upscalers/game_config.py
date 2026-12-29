@@ -10,6 +10,9 @@ from . import ini
 from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
+RDR2_SETTINGS = "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"
+SPARKING_SETTINGS = "AppData/Local/SparkingZERO/Saved/Config/Windows/GameUserSettings.ini"
+_SPARKING_SCALE = "ScalabilityGroups.sg.ResolutionQuality"
 PROFILE_RECEIPT = "game_config_profile"
 _write_lock = threading.Lock()
 
@@ -93,6 +96,14 @@ def _write(path: Path, text: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _protect(path: Path) -> bool:
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if not mode & 0o222:
+        return False
+    os.chmod(path, mode & ~0o222)
+    return True
+
+
 def matches(user: Path | None, entries) -> bool:
     if user is None or not entries:
         return False
@@ -103,6 +114,20 @@ def matches(user: Path | None, entries) -> bool:
         if current is None or not _in_place(text, current, entry):
             return False
     return True
+
+
+def current(user: Path | None, entries) -> list[dict]:
+    """What the game's own file says now: games rewrite it, so the install receipt cannot answer that."""
+    found = []
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        path = _setting_path(user, entry.file, entry.element)
+        value = _value(_read(path) if path else None, entry.element, entry.attribute)
+        try:
+            modified = path.stat().st_mtime if value is not None else None
+        except OSError:
+            modified = None
+        found.append({"tag": entry.element, "value": value[:40] if value is not None else None, "modified": modified})
+    return found
 
 
 def apply(user: Path | None, entries) -> list[dict]:
@@ -116,15 +141,31 @@ def apply(user: Path | None, entries) -> list[dict]:
         path = _setting_path(user, relative, tag)
         text = _read(path) if path else None
         before = _value(text, tag, attribute)
-        if before is None:
+        if before is None and (text is None or not entry.persist):
             continue
-        record.update(before=before, path=str(path))
+        record["path"] = str(path)
+        if before is None:
+            try:
+                _write(path, ini.apply(text, {tag: value}))
+                record["state"] = "set"
+                record["protected"] = _protect(path)
+            except OSError:
+                record["state"] = "failed"
+            continue
+        record["before"] = before
         if _in_place(text, before, entry):
             record["state"] = "already"
+            continue
+        # RDR2 crashes with OptiScaler's FSR 2 input on Vulkan. Check the actual
+        # file, not a DX12 receipt that may predate a rebuilt Proton prefix.
+        if relative == RDR2_SETTINGS and tag == "fsr2Index" and _value(text, "API") != "kSettingAPI_DX12":
+            record["state"] = "failed"
             continue
         try:
             _write(path, _change(text, tag, value, attribute))
             record["state"] = "set"
+            if entry.persist:
+                record["protected"] = _protect(path)
         except OSError:
             record["state"] = "failed"
     return records
@@ -138,7 +179,8 @@ def carry(previous, records: list[dict]) -> list[dict]:
     for record in records:
         before = earlier.get(_record_key(record))
         if record["state"] == "already" and before and before.get("path") == record.get("path"):
-            record = {**record, "state": "set", "before": before.get("before", "")}
+            record.pop("before", None)
+            record = {**record, "state": "set", **{key: before[key] for key in ("before", "protected") if key in before}}
         carried.append(record)
     return carried
 
@@ -148,14 +190,50 @@ def _record_key(record: dict) -> tuple | None:
     return key if all(value is None or isinstance(value, str) for value in key) else None
 
 
+def _rdr2_receipts(user: Path | None, records: list) -> list:
+    """Forget edits lost with the prefix; respect an explicit switch back to Vulkan."""
+    owned = [r for r in records if isinstance(r, dict) and r.get("file") == RDR2_SETTINGS and r.get("state") == "set"]
+    if not owned or not isinstance(owned[0].get("path"), str):
+        return records
+    path = Path(owned[0]["path"])
+    if not path.is_absolute() or not str(path).endswith("/" + RDR2_SETTINGS):
+        return records
+    if user is not None and path != user / RDR2_SETTINGS:
+        return records
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return [dict(r, state="missing") if r in owned else r for r in records]
+    except OSError:
+        return records
+    if user is None or _value(_read(path), "API") != "kSettingAPI_Vulkan":
+        return records
+    restore([r for r in owned if r.get("tag") == "fsr2Index" and r.get("attribute") == "value"
+             and r.get("value") == "1" and r.get("before") == "0" and r.get("path") == str(path)])
+    return [dict(r, state="already") if r in owned else r for r in records]
+
+
 def refresh(user: Path | None, records: list, entries) -> list:
     known = {_record_key(record): index for index, record in enumerate(records) if isinstance(record, dict)}
-    updated = list(records)
+    updated = list(_rdr2_receipts(user, records))
     for entry in (ConfigEntry(*raw) for raw in entries):
         index = known.get((entry.file, entry.element, entry.attribute))
         if index is None:
             updated.extend(apply(user, [entry]))
-        elif entry.off is not None and records[index].get("state") in ("set", "missing", "failed"):
+        elif entry.file == RDR2_SETTINGS and entry.element == "API" and updated[index].get("state") == "missing":
+            # First launch created system.xml after installation. Once observed,
+            # leave any subsequent manual API changes alone.
+            updated[index], = apply(user, [entry])
+        elif entry.persist and not matches(user, [entry]):
+            record, = apply(user, [entry])
+            if record["state"] == "set":
+                earlier = updated[index]
+                if earlier.get("state") == "set":
+                    record.pop("before", None)
+                    record.update({key: earlier[key] for key in ("before",) if key in earlier})
+                    record["protected"] = bool(record.get("protected") or earlier.get("protected"))
+                updated[index] = record
+        elif entry.off is not None and updated[index].get("state") in ("set", "missing", "failed"):
             record, = apply(user, [entry])
             if record["state"] == "set":
                 updated[index] = record
@@ -173,10 +251,12 @@ def restore(records) -> None:
         text = _read(path)
         attribute = record.get("attribute")
         current = _value(text, key, attribute)
-        if current is None or current != record.get("value"):
-            continue
         try:
-            _write(path, _change(text, key, str(record.get("before", "")), attribute))
+            if current is not None and current == record.get("value"):
+                added = "protected" in record and "before" not in record
+                _write(path, ini.remove(text, key) if added else _change(text, key, str(record.get("before", "")), attribute))
+            if record.get("protected") is True and text is not None:
+                os.chmod(path, stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
         except OSError:
             pass
 
@@ -215,7 +295,30 @@ def _profile_path(user, entries, saved=None):
 
 def _profile_values(text, keys):
     return {key: value for key in keys if "." in key
-            and (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
+            and (value := ini.read(text, key)) is not None and (CONFIG_TOKEN.fullmatch(value)
+            or (key == _SPARKING_SCALE and re.fullmatch(r"\d{1,3}\.\d{1,8}", value)))}
+
+
+def prepare_sparking(user, journal, pending=None):
+    scale = _SPARKING_SCALE
+    aa = ("ScalabilityGroups.sg.AntiAliasingQuality", "/Script/SS.SSGameUserSettings.Option_AntiAliasingQuality",
+          "/Script/SS.SSGameUserSettings.Option_AntiAliasingQualityVs")
+    path = _setting_path(user, SPARKING_SETTINGS, scale)
+    if path is None or (text := _read(path)) is None:
+        return False
+    current = _profile_values(text, [scale, *aa])
+    if pending:
+        if pending["path"] != str(path):
+            return False
+        changes = {key: value for key, value in pending["managed"].items()
+                   if current.get(key) == pending["before"].get(key)}
+        _write_profile(path, text, current, changes)
+        return True
+    changes = {key: "2" for key in aa if current.get(key) in ("0", "1")}
+    if re.fullmatch(r"100(?:\.0+)?", current.get(scale, "")):
+        changes[scale] = "75"
+    _write_profile(path, text, current, changes, journal)
+    return bool(current)
 
 
 def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:
@@ -258,6 +361,8 @@ def restore_profile(user, entries, profile: ConfigProfile | None, receipt, journ
     recipe_values = {entry.element: entry.value for entry in entries} | managed
     current = _profile_values(text, recipe_values)
     changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
+    if _SPARKING_SCALE in before and managed.get(_SPARKING_SCALE) == "75" and re.fullmatch(r"75\.0+", current.get(_SPARKING_SCALE, "")):
+        changes[_SPARKING_SCALE] = before[_SPARKING_SCALE]
     key = receipt.get("invalid_key") or (profile.invalid_key if profile else None)
     unsafe_value = receipt.get("invalid_value") or (profile.invalid_value if profile else None)
     if key in recipe_values and unsafe_value is not None and current.get(key) == unsafe_value:

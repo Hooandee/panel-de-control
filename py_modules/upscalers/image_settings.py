@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from . import ini
+from .safe_files import open_parent
 
 LIMIT = 256 * 1024
 SHARPNESS_KEYS = ("CAS.Enabled", "Sharpness.OverrideSharpness", "Sharpness.Sharpness")
@@ -21,19 +22,7 @@ class SettingsError(Exception):
 
 def _parent(path: Path, root: Path) -> int:
     try:
-        relative = path.relative_to(root)
-        if not relative.parts or ".." in relative.parts:
-            raise SettingsError("unsafe_path")
-        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            for part in relative.parts[:-1]:
-                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-                os.close(fd)
-                fd = next_fd
-            return fd
-        except Exception:
-            os.close(fd)
-            raise
+        return open_parent(root, path.relative_to(root))
     except (ValueError, OSError):
         raise SettingsError("unsafe_path") from None
 

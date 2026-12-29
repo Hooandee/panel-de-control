@@ -30,6 +30,7 @@ function write(path: string, contents = `${basename(path)}\n`): void {
 function fixture({ symlink = false }: { symlink?: boolean } = {}): string {
   const root = workspace();
   write(resolve(root, "dist/index.js"), "plugin bundle\n");
+  write(resolve(root, "dist/windows/steam-theme-host.js"));
   write(resolve(root, "dist/index.js.map"), "/Users/private/source.ts\n");
   write(resolve(root, "assets/private.css"), "body {}\n");
   write(resolve(root, "assets/private.woff2"), "private font\n");
@@ -51,6 +52,7 @@ function fixture({ symlink = false }: { symlink?: boolean } = {}): string {
     "py_modules/module.py",
     "game-recipes/1462040.json",
     "shared/upscalers/catalog.json",
+    "shared/contracts/analytics/v1.json",
     "data/steam-classes/map.json",
     "shared/fixtures/auto_tdp.json",
     "assets/icon.png",
@@ -98,6 +100,7 @@ describe("plugin release payload", () => {
     expect(files(output).some((path) => /(?:^|\/)__pycache__(?:\/|$)|\.(?:pyc|pyo|map)$/.test(path)))
       .toBe(false);
     expect(files(output)).toContain("dist/kiosk/inter.ttf");
+    expect(existsSync(resolve(output, "dist/windows"))).toBe(false);
     expect(files(output).some((path) =>
       /(?:^|\/)(?:themes|theme-packages|\.theme-private)(?:\/|$)/.test(path)
       || (/\.(?:css|otf|ttf|woff2?|zip)$/.test(path) && path !== "dist/kiosk/inter.ttf")
@@ -128,7 +131,7 @@ describe("plugin release payload", () => {
     const result = spawnSync(process.execPath, [copier, source, output], { encoding: "utf8" });
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
-    expect(files(output, "shared")).toEqual(["shared/upscalers/catalog.json"]);
+    expect(files(output, "shared")).toEqual(["shared/contracts/analytics/v1.json", "shared/upscalers/catalog.json"]);
   });
 
   it("ships the Steam class map without hidden files", () => {

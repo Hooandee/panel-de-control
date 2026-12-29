@@ -17,6 +17,7 @@ public static class UpscalerLabel
         {
             "xess" => "XeSS",
             "helixsr" => "HLX",
+            "dittosr" => "DittoSR",
             _ => "FSR",
         };
         var lite = models.Contains("lite") && model != "full" ? " Lite" : string.Empty;

@@ -78,7 +78,7 @@ const GameRow: FC<{ row: GameProfileRow; onReset: (appid: string) => void }> = (
       <Focusable
         style={{
           display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.xs,
-          marginTop: theme.space.sm, padding: "6px 12px", borderRadius: theme.radius.sm,
+          marginTop: theme.space.sm, padding: "6px 12px", borderRadius: theme.shape.control,
           background: confirm ? theme.color.danger : theme.color.surfaceRaised,
           boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
           color: confirm ? "#ffffff" : theme.color.textPrimary, fontSize: `var(--pdc-modal-body, ${theme.font.body}px)`, cursor: "pointer",
@@ -138,5 +138,5 @@ const GameProfilesModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => (
 
 /** Open the full-screen per-game profile overview (Ajustes). */
 export function openGameProfilesModal(): void {
-  showModal(<GameProfilesModal />, window);
+  showModal(<GameProfilesModal />, window, undefined, "game_profiles");
 }

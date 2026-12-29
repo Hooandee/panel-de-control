@@ -235,6 +235,98 @@ def test_flow_uses_asus_armoury_and_publishes_live_narrowed_limits(tmp_path):
     assert backend.get_limits().max_ac_w == 42
 
 
+def _flow_with_model_minimums(root):
+    base = os.path.join(root, "sys/class/firmware-attributes/asus-armoury/attributes")
+    for node, watts, high in (
+        ("ppt_pl1_spl", 28, 80), ("ppt_pl2_sppt", 32, 92), ("ppt_pl3_fppt", 45, 93),
+    ):
+        os.makedirs(os.path.join(base, node), exist_ok=True)
+        for leaf, value in (("current_value", watts), ("min_value", watts), ("max_value", high)):
+            with open(os.path.join(base, node, leaf), "w") as handle:
+                handle.write(str(value))
+    legacy = os.path.join(root, "sys/devices/platform/asus-nb-wmi")
+    os.makedirs(legacy, exist_ok=True)
+    for node, watts in (("ppt_pl1_spl", 28), ("ppt_pl2_sppt", 32), ("ppt_fppt", 45)):
+        with open(os.path.join(legacy, node), "w") as handle:
+            handle.write(str(watts))
+    return base, legacy
+
+
+def _flow_backend(root):
+    return select_backend(_p("rog_flow_z13"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+
+
+def _watts(*path):
+    with open(os.path.join(*path)) as handle:
+        return int(handle.read())
+
+
+@pytest.mark.report(1405)
+def test_flow_goes_below_the_minimums_of_its_driver_table(tmp_path):
+    root = str(tmp_path)
+    armoury, legacy = _flow_with_model_minimums(root)
+    backend = _flow_backend(root)
+
+    assert backend.get_limits().min_w == 5
+    result = backend.set_levels(10, 10, 10, ac=False)
+
+    assert (result.ok, result.applied_w) == (True, 10)
+    assert [_watts(legacy, node) for node in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")] == [
+        10, 10, 10,
+    ]
+    for node in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+        assert _watts(armoury, node, "current_value") >= _watts(armoury, node, "min_value")
+    targets = build_targets(
+        {"pl1": 10, "pl2": 10, "pl3": 10}, backend.level_limits(), backend.observe(),
+    )
+    assert targets.target == {"pl1": 10, "pl2": 10, "pl3": 10}
+    assert {
+        reading.applied_w
+        for rails in backend.observe().surfaces.values() for reading in rails.values()
+    } == {10}
+
+    # Another writer moving asus-armoury, even to its own minimum, is seen.
+    with open(os.path.join(armoury, "ppt_pl1_spl", "current_value"), "w") as handle:
+        handle.write("28")
+    assert backend.read_applied() == 28
+
+    assert backend.set_levels(40, 40, 45, ac=False).ok
+    assert _watts(armoury, "ppt_pl1_spl", "current_value") == 40
+    assert _watts(legacy, "ppt_pl1_spl") == 40
+
+
+def test_flow_returns_to_the_driver_minimums_when_low_watts_are_refused(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    armoury, legacy = _flow_with_model_minimums(root)
+    backend = _flow_backend(root)
+    write = backend._write
+    monkeypatch.setattr(
+        backend, "_write",
+        lambda path, value: False if path.startswith(legacy) and int(value) < 28
+        else write(path, value),
+    )
+
+    assert backend.set_levels(10, 10, 10, ac=False).ok is False
+    assert _watts(armoury, "ppt_pl1_spl", "current_value") == 28
+    assert backend.get_limits().min_w == 28
+
+    retry = backend.set_levels(10, 10, 10, ac=False)
+    assert (retry.ok, retry.applied_w) == (True, 28)
+    assert backend.diagnostics()["low_rails"] == "refused"
+
+
+def test_flow_keeps_the_driver_minimums_without_the_legacy_interface(tmp_path):
+    root = str(tmp_path)
+    _armoury, legacy = _flow_with_model_minimums(root)
+    for node in os.listdir(legacy):
+        os.remove(os.path.join(legacy, node))
+
+    backend = _flow_backend(root)
+
+    assert backend.get_limits().min_w == 28
+    assert backend.set_levels(10, 10, 10, ac=False).applied_w == 28
+
+
 def test_flow_keeps_recoverable_firmware_backend_but_reports_invalid_bounds_unready(tmp_path):
     root = str(tmp_path)
     _mk_fw(root, "asus-armoury", pl1_max=0)
@@ -942,6 +1034,96 @@ def test_unverified_83n6_bios_keeps_the_boost_rail_floors_everywhere(tmp_path):
     assert backend.menu_rail_floors == {}
 
 
+_BOOST_RAILS = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+
+
+def _go_s_83n6_s0cn26ww(root):
+    """#1931 (PL1 5 W in a game, 15 W drawn): rails and ranges as the report read them."""
+    _mk_fw(root, "lenovo-wmi-other-0")
+    base = os.path.join(root, "sys/class/firmware-attributes/lenovo-wmi-other-0/attributes")
+    for attr, current, maximum in zip(_BOOST_RAILS, (5, 15, 20), (33, 33, 35)):
+        for leaf, value in (("current_value", current), ("max_value", maximum)):
+            with open(os.path.join(base, attr, leaf), "w") as handle:
+                handle.write(str(value))
+    _mk_dmi(root, "LENOVO", "83N6")
+    _mk_bios(root, "S0CN26WW")
+
+    def rails():
+        out = []
+        for attr in _BOOST_RAILS:
+            with open(os.path.join(base, attr, "current_value")) as handle:
+                out.append(int(handle.read()))
+        return tuple(out)
+
+    backend = select_backend(_p("legion_go_s"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    return backend, rails
+
+
+@pytest.mark.report(1931)
+def test_s0cn26ww_applies_the_low_boost_rails_the_user_picked(tmp_path):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+
+    result = backend.set_levels(5, 5, 5, ac=False)
+
+    assert result.ok is True
+    assert rails() == (5, 5, 5)
+    assert backend.menu_rail_floors == {"pl2": 15, "pl3": 20}
+
+
+@pytest.mark.parametrize("accepts_write", [True, False], ids=["ignored", "rejected"])
+def test_s0cn26ww_goes_back_to_the_floors_when_the_firmware_refuses(
+    tmp_path, monkeypatch, accepts_write,
+):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    backend._readback_settle_delays = ()
+    original_write = backend._write
+
+    def refuse_low_boost(path, value):
+        if "ppt_pl2_sppt" in path and str(value).isdigit() and int(value) < 15:
+            return accepts_write
+        return original_write(path, value)
+
+    monkeypatch.setattr(backend, "_write", refuse_low_boost)
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    retry = backend.set_levels(7, 7, 7, ac=False)
+
+    assert retry.ok is True
+    assert rails() == (7, 15, 20)
+    assert backend.level_limits()["pl2"]["min"] == 15
+
+
+@pytest.mark.report(1931)
+def test_s0cn26ww_keeps_low_boost_when_steamos_writes_at_the_same_time(tmp_path, monkeypatch):
+    backend, rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    backend._readback_settle_delays = ()
+    original_write, original_observe = backend._write, backend.observe
+
+    def steamos_flattens_then_observe():
+        for rail in ("pl1", "pl2", "pl3"):
+            original_write(backend._attr(_BOOST_RAILS[int(rail[-1]) - 1]), 9)
+        return original_observe()
+
+    monkeypatch.setattr(backend, "observe", steamos_flattens_then_observe)
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    monkeypatch.setattr(backend, "observe", original_observe)
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is True
+    assert rails() == (7, 7, 7)
+
+
+def test_s0cn26ww_keeps_low_boost_after_an_unrelated_write_failure(tmp_path, monkeypatch):
+    backend, _rails = _go_s_83n6_s0cn26ww(str(tmp_path))
+    original_write = backend._write
+    monkeypatch.setattr(
+        backend, "_write",
+        lambda path, value: "ppt_pl1_spl" not in path and original_write(path, value),
+    )
+
+    assert backend.set_levels(7, 7, 7, ac=False).ok is False
+    assert backend.menu_rail_floors == {"pl2": 15, "pl3": 20}
+
+
 def test_83n6_without_a_readable_bios_keeps_the_boost_rail_floors(tmp_path):
     root = str(tmp_path)
     _mk_fw(root, "lenovo-wmi-other-0")
@@ -1369,8 +1551,6 @@ def test_exact_legion_go_s_83n6_diagnostics_keep_reported_sentinel_max(tmp_path)
     assert backend.diagnostics() == {
         "boost_capped_to_active": True,
         "ignored_live_maxes": {},
-        "ownership_recovery_pending": False,
-        "owns_state": False,
         "probe_live_max_on_ac": True,
         "readback_settle_ms": 750,
         "reported_live_bounds": {
@@ -2359,6 +2539,7 @@ def _ignore_rails_until_custom_rearm(backend, root):
     backend._write = firmware_write
 
 
+@pytest.mark.report(755)
 def test_go_s_83l3_selected_backend_recovers_firmware_that_ignores_custom_writes(tmp_path):
     root = str(tmp_path)
     _mk_legion_firmware(root, "83L3", "custom", current=(30, 15, 20))
@@ -2737,3 +2918,23 @@ def test_exact_legion_go_2_83n1_low_battery_pin_does_not_lock_tdp(tmp_path, monk
     assert result.failure_kind == "target_not_applied"
     assert backend.ready() is True
     assert not os.path.exists(lock_path)
+
+
+def test_flow_puts_the_chip_back_below_its_driver_minimums_after_a_refusal(tmp_path, monkeypatch):
+    _armoury, legacy = _flow_with_model_minimums(str(tmp_path))
+    backend = _flow_backend(str(tmp_path))
+    nodes = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")
+    chip, write = {}, backend._write
+
+    def last_write_wins(path, value):
+        if path == os.path.join(legacy, "ppt_pl1_spl") and int(value) == 12:
+            return False
+        node = "ppt_fppt" if "ppt_pl3_fppt" in path else next((name for name in nodes if name in path), None)
+        chip[node] = int(value)
+        return write(path, value)
+
+    monkeypatch.setattr(backend, "_write", last_write_wins)
+    assert backend.set_levels(15, 15, 15, ac=True).ok
+    assert not backend.set_levels(12, 12, 12, ac=True).ok
+    assert [chip[node] for node in nodes] == [15, 15, 15]
+    assert backend.read_applied() == 15

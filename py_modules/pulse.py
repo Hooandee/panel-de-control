@@ -10,6 +10,7 @@ record of an unclean end.
 from __future__ import annotations
 
 import collections
+import functools
 import glob
 import json
 import os
@@ -119,19 +120,25 @@ def _screens(root: str) -> dict | None:
     return screens or None
 
 
-def _processes(root: str) -> dict:
+def _process_stats(root: str) -> dict[int, tuple[str, list[str]]]:
+    """Name and stat fields after it, by pid. Reading every process is the costliest part of a sample."""
+    stats = {}
+    for entry in sorted(glob.glob(os.path.join(root, "proc/[0-9]*"))):
+        head, end, rest = (_read(os.path.join(entry, "stat")) or "").rpartition(")")
+        if end and "(" in head:
+            stats[int(os.path.basename(entry))] = head.split("(", 1)[1], rest.split()
+    return stats
+
+
+def _processes(stats: dict) -> dict:
     page_kb = os.sysconf("SC_PAGE_SIZE") // 1024
     usage: dict[str, dict] = {}
-    for entry in glob.glob(os.path.join(root, "proc/[0-9]*")):
-        name = (_read(os.path.join(entry, "comm")) or "").strip()
-        if name not in _WATCHED_PROCESSES:
-            continue
-        statm = (_read(os.path.join(entry, "statm")) or "").split()
-        if len(statm) < 2 or not statm[1].isdigit():
+    for name, fields in stats.values():
+        if name not in _WATCHED_PROCESSES or len(fields) < 22:
             continue
         slot = usage.setdefault(name, {"n": 0, "rss_mb": 0})
         slot["n"] += 1
-        slot["rss_mb"] += int(statm[1]) * page_kb // 1024
+        slot["rss_mb"] += int(fields[21]) * page_kb // 1024
     return usage
 
 
@@ -143,24 +150,20 @@ class ProcessSampler:
         self.previous: dict = {}
         self.previous_at: float | None = None
 
-    def sample(self) -> dict:
+    def sample(self, stats: dict | None = None) -> dict:
+        if stats is None:
+            stats = _process_stats(self.root)
         now = self.clock()
         elapsed = now - self.previous_at if self.previous_at is not None else None
         current = {}
         names = {}
         rows = []
-        entries = sorted(glob.glob(os.path.join(self.root, "proc/[0-9]*")))
-        for entry in entries[:4096]:
-            text = _read(os.path.join(entry, "stat")) or ""
+        for pid, (raw_name, fields) in list(stats.items())[:4096]:
             try:
-                end = text.rindex(")")
-                fields = text[end + 2:].split()
-                pid = int(os.path.basename(entry))
                 born, ticks = int(fields[19]), int(fields[11]) + int(fields[12])
-                raw_name = text[text.index("(") + 1:end]
-                name = raw_name if raw_name in (*_WATCHED_PROCESSES, "MainThread", "wineserver") else "other"
             except (ValueError, IndexError):
                 continue
+            name = raw_name if raw_name in (*_WATCHED_PROCESSES, "MainThread", "wineserver") else "other"
             current[pid] = (born, ticks)
             names[pid] = name
             previous = self.previous.get(pid)
@@ -195,11 +198,11 @@ class ProcessSampler:
             "interval_s": round(elapsed, 3) if elapsed is not None and elapsed > 0 else None,
             "cpu_basis": "one_logical_cpu",
             "observed": len(current),
-            "truncated": len(entries) > 4096,
+            "truncated": len(stats) > 4096,
             "top_cpu": top,
             "known_cpu_pct": {
                 name: round(sum(row["cpu_pct"] for row in rows if row["name"] == name), 1)
-                if len(entries) <= 4096 and any(row["name"] == name for row in rows)
+                if len(stats) <= 4096 and any(row["name"] == name for row in rows)
                 and sum(row["name"] == name for row in rows) == sum(value == name for value in names.values()) else None
                 for name in _WATCHED_PROCESSES
             },
@@ -231,7 +234,7 @@ def performance_sample(root: str = "/") -> dict:
     }
 
 
-def system_sample(root: str = "/") -> dict:
+def system_sample(root: str = "/", stats: dict | None = None) -> dict:
     loadavg = (_read(os.path.join(root, "proc/loadavg")) or "").split()
     uptime = (_read(os.path.join(root, "proc/uptime")) or "").split()
     return {
@@ -243,12 +246,17 @@ def system_sample(root: str = "/") -> dict:
         "psi_cpu": _pressure(root, "cpu"),
         "gpu": _gpu(root),
         "screen": _screens(root),
-        "proc": _processes(root),
+        "proc": _processes(_process_stats(root) if stats is None else stats),
         "smt_active": {"0": False, "1": True}.get(
             (_read(os.path.join(root, "sys/devices/system/cpu/smt/active")) or "").strip()
         ),
         "performance": performance_sample(root),
     }
+
+
+def _full_sample(processes: ProcessSampler) -> dict:
+    stats = _process_stats(processes.root)
+    return {**system_sample(processes.root, stats), "process_cpu": processes.sample(stats)}
 
 
 def _encode(payload: dict) -> str:
@@ -281,7 +289,8 @@ class Pulse:
         recent: Callable[[], list] | None = None,
         lifecycle: Callable[[], list] | None = None,
         on_unclean: Callable[[dict], None] | None = None,
-        sample: Callable[[], dict] = system_sample,
+        on_sample: Callable[[dict], None] | None = None,
+        sample: Callable[[], dict] | None = None,
         interval_s: float = 10.0,
         keep: int = 12,
         clock: Callable[[], float] = time.time,
@@ -292,8 +301,8 @@ class Pulse:
         self._recent = recent
         self._lifecycle = lifecycle
         self._on_unclean = on_unclean
-        self._sample = sample
-        self._process_sampler = ProcessSampler() if sample is system_sample else None
+        self._on_sample = on_sample
+        self._sample = sample or functools.partial(_full_sample, ProcessSampler())
         self._interval_s = interval_s
         self._samples: collections.deque = collections.deque(maxlen=keep)
         self._clock = clock
@@ -388,8 +397,6 @@ class Pulse:
     def tick(self) -> None:
         try:
             sample = {"t": round(self._clock(), 1), **self._sample()}
-            if self._process_sampler is not None:
-                sample["process_cpu"] = self._process_sampler.sample()
         except Exception as error:  # noqa: BLE001
             sample = {"t": round(self._clock(), 1), "error": type(error).__name__}
         if self._context is not None:
@@ -399,6 +406,11 @@ class Pulse:
                 pass
         self._samples.append(sample)
         self._persist(stopped=False)
+        if self._on_sample is not None and not self._stop.is_set():
+            try:
+                self._on_sample(sample)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _persist(self, *, stopped: bool, wait_s: float = -1) -> None:
         payload: dict[str, Any] = {

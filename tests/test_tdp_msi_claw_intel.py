@@ -77,7 +77,7 @@ def _select(root):
     )
 
 
-def test_auto_tdp_owns_firmware_and_both_rapl_surfaces(tmp_path):
+def test_auto_tdp_drives_firmware_and_both_rapl_surfaces(tmp_path):
     root = str(tmp_path)
     _make_claw_dmi(root)
     firmware = _make_firmware(root)
@@ -98,8 +98,6 @@ def test_auto_tdp_owns_firmware_and_both_rapl_surfaces(tmp_path):
     assert _read(os.path.join(msr, "constraint_1_power_limit_uw")) == 13_000_000
 
     assert backend.release() is True
-    assert _read(os.path.join(firmware, "ppt_pl1_spl/current_value")) == 17
-    assert _read(os.path.join(firmware, "ppt_pl2_sppt/current_value")) == 17
     assert _read(os.path.join(mmio, "constraint_0_power_limit_uw")) == 22_000_000
     assert _read(os.path.join(mmio, "constraint_1_power_limit_uw")) == 37_000_000
     assert _read(os.path.join(msr, "constraint_0_power_limit_uw")) == 30_000_000
@@ -162,17 +160,14 @@ def test_partial_rapl_failure_restores_every_surface(tmp_path, monkeypatch):
     msr = _make_rapl(root, _MSR, 30, 37)
     backend = _select(root)
     real_write = backend._auto_rapl._write
-    failed = False
 
-    def fail_msr_pl2_once(path, value):
-        nonlocal failed
+    def refuse_msr_pl2(path, value):
         target = os.path.join(msr, "constraint_1_power_limit_uw")
-        if path == target and value == 13_000_000 and not failed:
-            failed = True
+        if path == target and value == 13_000_000:
             return False
         return real_write(path, value)
 
-    monkeypatch.setattr(backend._auto_rapl, "_write", fail_msr_pl2_once)
+    monkeypatch.setattr(backend._auto_rapl, "_write", refuse_msr_pl2)
 
     result = backend.apply_auto_targets({"pl1": 13, "pl2": 13}, ac=False)
 

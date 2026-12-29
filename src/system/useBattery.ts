@@ -130,6 +130,12 @@ export function useBattery(): BatteryController {
     );
     pending.current = true;
     if (timer.current) clearTimeout(timer.current);
+    if (!enabled) {
+      timer.current = null;
+      pendingLimit.current = null;
+      commitMutation(request, () => setChargeLimit(false, percent));
+      return;
+    }
     pendingLimit.current = { enabled, percent, request };
     timer.current = setTimeout(() => {
       const intent = pendingLimit.current;

@@ -709,3 +709,117 @@ def test_resume_after_pause_restarts_warmup_before_optimizing():
 
     assert first.state == "warming" and first.setpoint == 16
     assert second.state == "warming" and second.setpoint == 16
+
+
+# (elapsed, fps, gpu_busy, draw_w) of a Legion Go S sitting at ~40 FPS with idle headroom (#1931).
+_IDLE_HEADROOM_DEFICIT = [
+    (4, 52.7, 21, 14.7),
+    (7, 47.5, 21, 14.8),
+    (7, 43.5, 20, 14.0),
+    (7, 40.9, 19, 13.6),
+    (7, 41.0, 19, 13.6),
+    (7, 39.1, 19, 13.6),
+    (9, 39.8, 20, 13.8),
+    (7, 40.3, 20, 13.8),
+    (7, 38.4, 20, 13.8),
+    (9, 40.2, 20, 13.8),
+    (7, 40.9, 20, 13.8),
+    (7, 38.1, 24, 13.9),
+    (7, 42.2, 24, 13.9),
+]
+
+
+def test_deficit_stops_climbing_when_the_draw_never_reaches_the_limit():
+    control = controller(initial=8, maximum=33, target=60)
+
+    for elapsed, fps, gpu, draw in _IDLE_HEADROOM_DEFICIT:
+        control.test_clock.advance(elapsed)
+        decision = control.step(
+            fps=fps, signal_reason="ok", gpu_busy=gpu, draw_w=draw
+        )
+        control.confirm_apply()
+
+    assert (decision.reason, decision.changed) == ("power_not_limiting", False)
+    assert decision.setpoint == 20
+
+
+@pytest.mark.parametrize("draw", [None, float("nan"), 0])
+def test_deficit_keeps_climbing_without_a_usable_draw_reading(draw):
+    control = controller(initial=8, maximum=33, target=60)
+
+    for _ in range(13):
+        control.test_clock.advance(2)
+        control.step(fps=40, signal_reason="ok", gpu_busy=20, draw_w=draw)
+
+    assert control.setpoint == 33
+
+
+def test_deficit_keeps_climbing_while_the_game_uses_its_limit():
+    control = controller(initial=8, maximum=33, target=60)
+
+    for _ in range(13):
+        control.test_clock.advance(2)
+        control.step(
+            fps=40, signal_reason="ok", gpu_busy=99, draw_w=control.setpoint
+        )
+
+    assert control.setpoint == 33
+
+
+def test_climb_resumes_as_soon_as_the_game_reaches_its_limit_again():
+    control = controller(initial=20, maximum=33, target=60)
+    for _ in range(4):
+        control.test_clock.advance(2)
+        held = control.step(fps=40, signal_reason="ok", gpu_busy=20, draw_w=12)
+    assert held.reason == "power_not_limiting"
+
+    control.test_clock.advance(2)
+    resumed = control.step(fps=30, signal_reason="ok", gpu_busy=99, draw_w=held.setpoint)
+
+    assert resumed.setpoint == held.setpoint + 2
+
+
+def test_idle_headroom_never_blocks_undoing_a_failed_probe():
+    control = controller(initial=15, target=40)
+    step(control, fps=40)
+    step(control, fps=40, after=10)
+    probe = step(control, fps=40, after=20)
+    control.confirm_apply()
+    assert probe.reason == "probe_down"
+
+    control.test_clock.advance(2)
+    undone = control.step(fps=35, signal_reason="ok", gpu_busy=20, draw_w=5)
+
+    assert (undone.reason, undone.setpoint) == ("probe_regressed", 15)
+
+
+@pytest.mark.report(1594)
+def test_watts_that_just_missed_the_target_are_not_retried_right_away():
+    control = controller(
+        initial=20, minimum=20, maximum=30, target=60,
+        warmup_s=4, stable_s=8, settle_s=6, cooldown_s=12, low_load_qualification_s=12,
+    )
+
+    def replay(trace):
+        decisions = []
+        for fps, samples in trace:
+            for _ in range(samples):
+                decisions.append(step(control, fps=fps, gpu=70, after=4.25))
+        return decisions
+
+    before = replay((
+        (63.051701, 1), (62.48698, 1), (64.350067, 2), (69.188194, 1),
+        (62.60434, 2), (57.361378, 1),
+    ))
+    assert (before[-1].setpoint, before[-1].reason) == (22, "fps_below_target")
+
+    after = replay((
+        (63.424946, 1), (66.342323, 2), (64.212326, 2), (64.669113, 1),
+        (66.859818, 1), (62.998741, 3), (63.304493, 1), (66.239784, 2),
+        (60.435131, 1), (62.03474, 2),
+    ))
+    assert min(decision.setpoint for decision in after) == 21
+    assert after[-1].setpoint == 21
+
+    later = replay(((63.0, 30),))
+    assert later[-1].setpoint == 20

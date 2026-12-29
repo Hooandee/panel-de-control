@@ -4,8 +4,8 @@ import type { ReactNode, CSSProperties } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, style, "flow-children": flow }: { children?: ReactNode; style?: CSSProperties; "flow-children"?: string }) => (
-    <div style={style} data-flow={flow}>{children}</div>
+  Focusable: ({ children, style, onClick, "flow-children": flow }: { children?: ReactNode; style?: CSSProperties; onClick?: () => void; "flow-children"?: string }) => (
+    <div style={style} onClick={onClick} data-flow={flow}>{children}</div>
   ),
   ToggleField: ({ label, description, checked, disabled, onChange }: {
     label: ReactNode;
@@ -70,6 +70,19 @@ const STATE: BatteryState = {
 };
 
 describe("BatteryCard charge-limit ownership", () => {
+  it("offers to clear an unconfirmed cap without showing a charge marker", () => {
+    const onSetLimit = vi.fn();
+    const state = { ...STATE, charge_limit: { ...STATE.charge_limit, enabled: true, percent: 80,
+      managed: false, supported: false, limit_unconfirmed: true } };
+    const { container } = render(
+      <BatteryCard state={state} onSetLimit={onSetLimit} onSetFullChargeOnce={vi.fn()} />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("system.battery.limit.unconfirmed");
+    expect(container.querySelector('[data-pdc-charge-limit-marker="true"]')).toBeNull();
+    fireEvent.click(screen.getByText("system.battery.limit.forget"));
+    expect(onSetLimit).toHaveBeenCalledWith(false, 80);
+  });
+
   afterEach(cleanup);
 
   it("keeps the active marker when the eye only hides the controls", () => {

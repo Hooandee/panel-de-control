@@ -415,3 +415,12 @@ def test_a_burst_of_care_rewrites_the_panel_once(tmp_path, monkeypatch):
     assert refreshed == [5000.0, 5075.0]
 
 
+@pytest.mark.parametrize("stopping", (True, False))
+def test_stopping_the_plugin_asks_whether_the_machine_is_shutting_down(tmp_path, stopping):
+    rt = runtime.Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None,
+                         find_panel=lambda: None, system_stopping=lambda: stopping)
+    seen = []
+    rt.service.stop = lambda dark=False: seen.append(dark)
+    rt.start()
+    rt.stop()
+    assert seen == [stopping]

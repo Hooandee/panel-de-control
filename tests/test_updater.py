@@ -2,6 +2,7 @@ import functools
 import importlib
 import io
 import json
+import os
 import pathlib
 import sys
 import threading
@@ -231,7 +232,7 @@ def test_check_keeps_latest_notes_when_release_history_is_empty(updater, monkeyp
     assert result["notes"] == "## v0.2.0\n\nLatest changes"
 
 
-def test_check_discards_partial_update_when_release_history_fails(updater, monkeypatch):
+def test_check_keeps_the_update_when_release_history_fails(updater, monkeypatch):
     monkeypatch.setattr(updater, "read_version", lambda: "0.1.0")
     monkeypatch.setattr(updater, "_repo_slug", lambda: "panel-de-control")
     monkeypatch.setattr(updater, "_plugin_name", lambda: "Panel de Control")
@@ -240,15 +241,51 @@ def test_check_discards_partial_update_when_release_history_fails(updater, monke
     def release_get(url, accept):
         if url.endswith("/latest"):
             return json.dumps(latest).encode()
-        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
 
     monkeypatch.setattr(updater, "_http_get", release_get)
 
     result = updater.check(force=True)
 
-    assert result["error"] == "network"
-    assert result["has_update"] is False
-    assert result["download_url"] == ""
+    assert result["error"] == ""
+    assert result["has_update"] is True
+    assert result["download_url"] == "https://gh/update.zip"
+    assert result["notes"] == "## v0.2.0\n\nLatest changes"
+
+
+@pytest.mark.parametrize(
+    ("published", "asset_status", "has_update", "error"),
+    [
+        ("0.119.0", 302, True, ""),
+        ("0.100.0", 302, False, ""),
+        ("0.119.0", 404, False, "network"),
+    ],
+)
+def test_check_survives_an_exhausted_api_quota(updater, monkeypatch, published, asset_status, has_update, error):
+    monkeypatch.setattr(updater, "read_version", lambda: "0.100.0")
+    monkeypatch.setattr(updater, "_repo_slug", lambda: "panel-de-control")
+    monkeypatch.setattr(updater, "_plugin_name", lambda: "Panel de Control")
+    site = "https://github.com/Hooandee/panel-de-control/releases"
+    tag = f"panel-de-control-v{published}"
+    asset = f"{site}/download/{tag}/Panel.de.Control.zip"
+
+    def quota(url, accept):
+        raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
+
+    def redirect(url):
+        if url == f"{site}/latest":
+            return f"{site}/tag/{tag}"
+        assert url == asset
+        return "https://release-assets.githubusercontent.com/x" if asset_status == 302 else ""
+
+    monkeypatch.setattr(updater, "_http_get", quota)
+    monkeypatch.setattr(updater, "_redirect_target", redirect)
+
+    result = updater.check(force=True)
+
+    assert (result["has_update"], result["error"]) == (has_update, error)
+    if has_update:
+        assert result["download_url"] == asset
 
 
 def test_check_coalesces_concurrent_session_requests(updater, monkeypatch):
@@ -435,6 +472,7 @@ def test_check_network_failure_returns_error_status(updater, monkeypatch):
         raise OSError("no network")
 
     monkeypatch.setattr(updater, "_http_get", boom)
+    monkeypatch.setattr(updater, "_redirect_target", lambda url: boom(url, ""))
 
     result = updater.check(force=True)
     # Never raises; reports a status the UI can render.
@@ -559,3 +597,88 @@ def test_check_404_is_benign(updater, monkeypatch):
     assert result["error"] == ""
     assert result["has_update"] is False
     assert result["latest"] == "0.1.0"
+
+
+def _installed_copy(plugins, folder, version, *, name="Panel de Control", package="panel-de-control"):
+    path = plugins / folder
+    path.mkdir(parents=True)
+    (path / "plugin.json").write_text(json.dumps({"name": name}))
+    (path / "package.json").write_text(json.dumps({"name": package, "version": version}))
+    return path
+
+
+def _decky_boot(plugins, order):
+    """Version left running by Loader.import_plugins, which replaces a loaded plugin of the same name."""
+    running = None
+    for folder in order:
+        if (plugins / folder / "plugin.json").is_file():
+            running = json.loads((plugins / folder / "package.json").read_text())["version"]
+    return running
+
+
+def _run_as(updater, monkeypatch, path):
+    version = json.loads((path / "package.json").read_text())["version"]
+    monkeypatch.setattr(updater, "_plugin_dir", lambda: path.resolve())
+    monkeypatch.setattr(updater, "read_version", lambda: version)
+
+
+def test_an_older_copy_in_another_folder_stops_winning_the_next_boot(updater, monkeypatch, tmp_path):
+    plugins = tmp_path / "plugins"
+    order = ["Panel de Control", "panel-de-control-old"]
+    own = _installed_copy(plugins, order[0], "0.108.0")
+    old = _installed_copy(plugins, order[1], "0.81.3")
+    assert _decky_boot(plugins, order) == "0.81.3"
+
+    _run_as(updater, monkeypatch, own)
+    assert updater.retire_older_copies(plugins) == [{"folder": order[1], "version": "0.81.3"}]
+
+    assert _decky_boot(plugins, order) == "0.108.0"
+    assert (old / "plugin.json.replaced").is_file()
+    assert updater.retire_older_copies(plugins) == []
+
+
+def test_only_older_installed_copies_of_the_same_plugin_are_retired(updater, monkeypatch, tmp_path):
+    plugins = tmp_path / "plugins"
+    own = _installed_copy(plugins, "Panel de Control", "0.108.0")
+    kept = [
+        _installed_copy(plugins, "newer", "0.109.0"),
+        _installed_copy(plugins, "unversioned", "dev"),
+        _installed_copy(plugins, "other", "0.1.0", name="Colores", package="decky-colores"),
+        _installed_copy(plugins, "fork", "0.1.0", package="someone-else"),
+        _installed_copy(plugins, "checkout", "0.1.0"),
+    ]
+    (plugins / "checkout" / ".git").write_text("gitdir: elsewhere")
+    linked = _installed_copy(tmp_path / "elsewhere", "linked", "0.1.0")
+    (plugins / "linked").symlink_to(linked)
+    _run_as(updater, monkeypatch, own)
+
+    assert updater.retire_older_copies(plugins) == []
+    assert all((path / "plugin.json").is_file() for path in [own, linked, *kept])
+
+
+def test_two_copies_of_the_same_version_keep_the_one_installed_last(updater, monkeypatch, tmp_path):
+    plugins = tmp_path / "plugins"
+    order = ["Panel de Control", "panel-de-control"]
+    first, second = (_installed_copy(plugins, folder, "0.119.0") for folder in order)
+    os.utime(first / "plugin.json", (100, 100))
+    os.utime(second / "plugin.json", (200, 200))
+    _run_as(updater, monkeypatch, first)
+    assert updater.retire_older_copies(plugins) == []
+
+    os.utime(second / "plugin.json", (100, 100))
+    _run_as(updater, monkeypatch, first)
+    assert [copy["folder"] for copy in updater.retire_older_copies(plugins)] == [order[1]]
+
+    # Decky may already have the second one in memory when its manifest is retired.
+    _run_as(updater, monkeypatch, second)
+    assert updater.retire_older_copies(plugins) == []
+    assert _decky_boot(plugins, order) == "0.119.0"
+
+
+def test_copies_are_left_alone_when_running_outside_the_plugins_folder(updater, monkeypatch, tmp_path):
+    own = _installed_copy(tmp_path / "worktrees", "a", "0.108.0")
+    other = _installed_copy(tmp_path / "worktrees", "b", "0.81.3")
+    _run_as(updater, monkeypatch, own)
+
+    assert updater.retire_older_copies(tmp_path / "plugins") == []
+    assert (other / "plugin.json").is_file()

@@ -70,10 +70,35 @@ def test_valve_controllers_wake_on_press_and_push_not_at_rest(tmp_path):
     (tmp_path / "dev" / "hidraw2").write_bytes(_report() + _report(buttons=1 << 7))
     watch.open()
     assert watch.wait(0) == "Valve controller"
-    assert valve_report_input(_report(sticks=(0, 12000, 0, 0)), 0)[0]
-    assert valve_report_input(_report(triggers=(0, 20000)), 0)[0]
-    assert valve_report_input(_report(buttons=1), 1) == (False, 1)
-    assert valve_report_input(_report(buttons=1 << 13), None) == (False, 1 << 13)
+    rest = valve_report_input(_report(), None)[1]
+    assert valve_report_input(_report(sticks=(0, 12000, 0, 0)), rest)[0]
+    assert valve_report_input(_report(triggers=(0, 20000)), rest)[0]
+    held = valve_report_input(_report(buttons=1), None)
+    assert not held[0] and not valve_report_input(_report(buttons=1), held[1])[0]
+
+
+def test_a_drifting_valve_stick_is_not_input_but_moving_it_is(tmp_path):
+    drift = _report(sticks=(0, 0, -4100, 300))
+    _hidraw(tmp_path, "hidraw2", "000028DE:00001205", [drift, _report(sticks=(0, 0, -4500, 0)), drift])
+    watch = _watch(tmp_path)
+    for _rescan in range(3):
+        watch.open()
+        assert watch.wait(0) is None
+
+    (tmp_path / "dev" / "hidraw2").write_bytes(drift + _report(sticks=(0, 0, 9000, 0)))
+    watch.open()
+    assert watch.wait(0) == "Valve controller"
+
+
+def test_letting_go_of_a_valve_stick_held_on_opening_is_not_constant_input(tmp_path):
+    centred = _report(sticks=(0, 0, 0, 0))
+    _hidraw(tmp_path, "hidraw2", "000028DE:00001205", [_report(sticks=(20000, 0, 0, 0))] + [centred] * 3)
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) is None
+
+    state = next(iter(watch._hidraw.values()))
+    assert valve_report_input(_report(sticks=(20000, 0, 0, 0)), state)[0]
 
 
 def test_unplugged_device_is_dropped_and_an_empty_watch_sleeps(tmp_path, monkeypatch):

@@ -73,7 +73,7 @@ public sealed class PlanParityTests
 
     [Theory]
     [InlineData("rdna3", "2")]
-    [InlineData("rdna4", null)]
+    [InlineData("rdna4", "2")]
     public void NightlyFsr4ProfileSelectsFsr4AndUsesTheGpuModel(string gpu, string? gpuSupport)
     {
         var build = UpscalerPlanner.ForInstall(Catalog, Catalog.Build("fsr-4.1.1")!, Inputs("none"), gpu,

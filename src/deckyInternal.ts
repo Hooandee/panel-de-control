@@ -79,6 +79,7 @@ interface QamRenderAdapterState {
   failureListeners: Set<() => void>;
   ownedIds: Set<string>;
   composition: ActiveQamComposition | null;
+  visibilityRepair?: ReturnType<typeof setTimeout> | number | null;
 }
 
 interface DeckyTabsHook {
@@ -516,6 +517,29 @@ function applyComposition(
   return null;
 }
 
+// Decky's tab provider drops a visibility change that arrives before React re-renders it, so a
+// hidden-then-visible pair in one frame leaves its plugin view blank until the QAM reopens.
+function scheduleVisibilityRepair(state: QamRenderAdapterState): void {
+  if (state.visibilityRepair != null) return;
+  const raf = (globalThis as { requestAnimationFrame?: (cb: () => void) => number }).requestAnimationFrame;
+  const repair = () => {
+    state.visibilityRepair = null;
+    if (state.failure || state.rendering) return;
+    for (const reference of state.observedArrays) {
+      const tabs = reference.deref();
+      const visible = tabs && state.arrayStates.get(tabs as object)?.visible;
+      if (!tabs || visible === undefined) continue;
+      for (const tab of tabs) {
+        if (tab.decky !== true) continue;
+        try {
+          tab.qAMVisibilitySetter?.(visible);
+        } catch {}
+      }
+    }
+  };
+  state.visibilityRepair = typeof raf === "function" ? raf(repair) : setTimeout(repair, 16);
+}
+
 function reconcileAdaptedRender(
   state: QamRenderAdapterState,
   existingTabs: RenderedQuickAccessTab[],
@@ -624,6 +648,7 @@ function reconcileAdaptedRender(
         .map((entry) => String(entry.key)),
     ),
   });
+  scheduleVisibilityRepair(state);
   if (
     state.releaseRequested
     && !state.composition
@@ -679,6 +704,7 @@ function installRenderAdapter(hook: DeckyTabsHook): QamRenderAdapterState | null
         .map((entry) => String(entry.id)),
     ),
     composition: null,
+    visibilityRepair: null,
   });
   try {
     Object.defineProperty(hook, QAM_RENDER_ADAPTER, {

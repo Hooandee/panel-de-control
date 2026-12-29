@@ -6,8 +6,11 @@ import report from "../../tests/fixtures/issue_1641_mako.json";
 
 const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
 const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock("../system/productAnalytics", () => ({ analyticsConsent: () => null, trackProductEvent: track }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
+  setEclipseMod: vi.fn(async (_id, path) => ({ eclipse: { state: path ? "active" : "off" } })),
   getMakoStatus: mako.getMakoStatus,
   setMakoGame: mako.setMakoGame,
   getUpscalerLaunchReceipt: vi.fn(async () => state.receipt),
@@ -27,6 +30,8 @@ vi.mock("../launch/steamApi", () => ({
   }),
 }));
 import { applyManagedLaunch } from "./managedLaunch";
+import { changeEclipse, recoverEclipse } from "./eclipseLaunch";
+import { setEclipseMod } from "../api";
 import { saveMakoProfile } from "./makoProfile";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
@@ -39,6 +44,85 @@ describe("managed launch receipt", () => {
     state.receipt = null;
     state.failWrite = state.failSave = state.ignoreWrite = false;
     state.keys = [];
+  });
+
+  it("shares GTA IV overrides with other mods and keeps later edits", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dinput8=n,b" gamemoderun %command% -windowed';
+    await changeEclipse("12210", "download");
+    expect(state.launch).toContain('"dinput8,d3d9=n,b"');
+    state.launch = state.launch.replace('d3d9=', 'd3d9,version=') + " -novid";
+    await changeEclipse("12210", null);
+    expect(state.launch).toBe('WINEDLLOVERRIDES="dinput8,version=n,b" gamemoderun %command% -windowed -novid');
+  });
+
+  it.each(["-windowed", "%command%", "%command% -dx12", '%command% "-DX12"', 'WINEDLLOVERRIDES="dxgi=n,b" %command%'])("migrates Sparking once and restores %s", async original => {
+    state.launch = original;
+    await recoverEclipse("1790600", "active");
+    expect(state.launch).toContain('WINEDLLOVERRIDES="dxgi=n,b"');
+    expect(state.launch.match(/-dx12/gi)).toHaveLength(1);
+    await changeEclipse("1790600", null);
+    expect(state.launch).toBe(original);
+  });
+
+  it("does not install over a quoted graphics API choice", async () => {
+    state.launch = '%command% "-DX11"';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.zip")).rejects.toThrow();
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
+  });
+
+  it("leaves a later graphics API choice alone on reopen and removal", async () => {
+    state.launch = "";
+    await changeEclipse("1790600", "/downloads/DBSZ.zip");
+    state.launch = state.launch.replace("-dx12", "-dx11");
+    await recoverEclipse("1790600", "active");
+    await changeEclipse("1790600", null);
+    expect(state.launch).toBe("-dx11");
+  });
+
+  it("retries removal after Steam rejects the write and the files are gone", async () => {
+    state.launch = "-windowed";
+    await changeEclipse("1790600", "/downloads/DBSZ.zip");
+    state.failWrite = true;
+    await expect(changeEclipse("1790600", null)).rejects.toThrow();
+    state.failWrite = false;
+    await recoverEclipse("1790600", "off");
+    expect(state.launch).toBe("-windowed");
+  });
+
+  it("reports a single RAR failure when launch sync rolls back the installation", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dxgi=b" %command%';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.rar")).rejects.toThrow();
+    expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+    expect(track).toHaveBeenCalledExactlyOnceWith("operation_failed", "upscalers:eclipse_rar", null);
+  });
+
+  it("backs out a conflicting activation without touching the user's launch", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dxgi=b" %command%';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.zip")).rejects.toThrow();
+    expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
+  });
+
+  it("allows activation and removal when Steam explicitly reports empty options", async () => {
+    state.launch = "";
+    const desired = { env: { LSFGVK_PROFILE: "pdc-1" } };
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(true);
+    expect(state.launch).toContain("LSFGVK_PROFILE=pdc-1");
+    expect((await applyManagedLaunch("1", 1, "lsfg", {})).ok).toBe(true);
+    expect(state.launch).toBe("");
+  });
+
+  it("preserves launch options and ownership if Steam omits the launch field", async () => {
+    const desired = { env: { LSFGVK_PROFILE: "pdc-1" } };
+    state.launchKnown = false;
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(false);
+    expect(state.launch).toBe("%command% -dx12");
+    state.launchKnown = true;
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(true);
+    const receipt = state.receipt;
+    state.launchKnown = false;
+    expect((await applyManagedLaunch("1", 1, "lsfg", {})).ok).toBe(false);
+    expect(state.receipt).toEqual(receipt);
   });
 
   it("does not write launch options when ownership preparation fails", async () => {
@@ -104,6 +188,9 @@ describe("managed launch receipt", () => {
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     state.launch = 'sh -c "%command%"';
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
+    expect(mako.recordUiEvent).toHaveBeenCalledWith(
+      "upscalers", "launch", expect.objectContaining({ reason: "ambiguous", cause: "embedded_command" }), false, null,
+    );
     vi.mocked(getUpscalerLaunchReceipt).mockRejectedValueOnce(new Error("private detail"));
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     expect(writeLaunchOptions).not.toHaveBeenCalled();
@@ -170,7 +257,7 @@ describe("managed launch receipt", () => {
     const config: Partial<MakoProfile> = edit === "rollback" ? profile
       : edit === "disable scaling" ? { scaling_enabled: false } : { multiplier: 2 };
     const explicit = !["rollback", "disable scaling"].includes(edit);
-    const save = saveMakoProfile(appid, liveAppid, config, true, edit === "unreadable", explicit);
+    const save = saveMakoProfile(appid, liveAppid, config, true, { reclaim: edit === "unreadable", restoreMissing: explicit });
     if (["replaced", "unreadable", "rollback", "disable scaling"].includes(edit)) {
       await expect(save).rejects.toThrow("launch_failed");
       expect(writeLaunchOptions).not.toHaveBeenCalled();
@@ -183,7 +270,7 @@ describe("managed launch receipt", () => {
     expect(state.launch).toContain(wrapper);
     for (const [name, value] of Object.entries(env)) expect(state.launch).toContain(`${name}=${value}`);
     expect(mako.recordUiEvent).toHaveBeenCalledWith(
-      "upscalers", "launch", expect.objectContaining({ reason: "confirmed", restoredMissing: edit === "removed" ? 4 : 3 }), true,
+      "upscalers", "launch", expect.objectContaining({ reason: "confirmed", restoredMissing: edit === "removed" ? 4 : 3 }), true, null,
     );
     expect((await applyManagedLaunch(appid, liveAppid, "mako", {}, { isNonSteam: true })).ok).toBe(true);
     expect(state.launch).toBe(userLaunch);
@@ -224,6 +311,7 @@ it("keeps recoverable ownership when Steam writes but every readback is unavaila
     expect(result.ok).toBe(false);
     expect(state.launch).toBe("MAKO_CONFIG=custom mako-run --custom %command% -dx12");
     expect(writeLaunchOptions).not.toHaveBeenCalled();
+    expect(mako.recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch", expect.objectContaining({ reason: "external_parameters", kept: "MAKO_CONFIG" }), false, null);
   });
 
   it("can retry removal when Steam ignored the first write", async () => {

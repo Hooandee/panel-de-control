@@ -39,6 +39,7 @@ vi.mock("@decky/ui", () => ({
 vi.mock("@decky/api", () => ({ callable: () => async () => ({}) }));
 
 import { Dashboard } from "./Dashboard";
+import { buildFocusCss, PDC_ROOT } from "../focus";
 
 const NullBody: FC = () => null;
 const icon = () => <span data-testid="dashboard-test-icon" aria-hidden="true" />;
@@ -65,6 +66,21 @@ function sections(Power: FC = NullBody, Settings: FC = NullBody): SectionDef[] {
 }
 
 describe("Dashboard", () => {
+  it("keeps the outgoing card rounded as focus moves from Power to Settings", () => {
+    render(<div id="QuickAccess-Menu">
+      <style>{buildFocusCss()}</style>
+      <div className={PDC_ROOT}><Dashboard sections={sections()} activeId="power" onOpenSection={vi.fn()} /></div>
+    </div>);
+    const [power, settings] = screen.getAllByTestId("dashboard-card");
+    power.classList.add("gpfocus");
+    const radius = getComputedStyle(power).borderTopLeftRadius;
+    expect(parseFloat(radius)).toBeGreaterThan(0);
+    power.classList.remove("gpfocus");
+    settings.classList.add("gpfocus");
+    expect(getComputedStyle(power).borderTopLeftRadius).toBe(radius);
+    expect(getComputedStyle(settings).borderTopLeftRadius).toBe(radius);
+  });
+
   const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
 
   beforeEach(() => {

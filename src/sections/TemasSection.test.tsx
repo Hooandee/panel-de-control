@@ -67,6 +67,23 @@ describe("TemasSection", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("/decky/store");
   });
 
+  it("puts the theme in use first, set apart, and restores the order when it is turned off", () => {
+    const base = controller().cards[0];
+    const card = (id: string, active = false) => ({ ...base, id, installed: true, active });
+    const order = () => Array.from(document.querySelectorAll("button, [role=separator]"))
+      .map((element) => element.getAttribute("role") === "separator" ? "---" : element.textContent)
+      .filter((text) => text === "---" || /^[abc]$/.test(text ?? ""));
+    mocks.controller = controller({ cards: [card("a"), card("b"), card("c", true)] });
+    const view = render(<TemasSection />);
+    expect(order()).toEqual(["c", "---", "a", "b"]);
+    const node = screen.getByText("c");
+
+    mocks.controller = controller({ cards: [card("a"), card("b"), card("c")] });
+    view.rerender(<TemasSection />);
+    expect(order()).toEqual(["a", "b", "c"]);
+    expect(screen.getByText("c")).toBe(node);
+  });
+
   it("always offers the theme check-up, even without CSS Loader", () => {
     mocks.controller = controller({ cards: [] });
     render(<TemasSection />);

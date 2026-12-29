@@ -1,10 +1,12 @@
 import { artworkAccess, artworkThemeActive } from "../themes/artworkClient";
 import {
   afterPatch,
+  beforePatch,
   fakeRenderComponent,
   findInReactTree,
   findInTree,
   findModuleByExport,
+  findVar,
   Export,
   MenuItem,
   Patch,
@@ -14,7 +16,7 @@ import { FC } from "react";
 import { openLaunchEditorModal } from "../components/LaunchEditorModal";
 import { GameEntry, overviewToEntry } from "./steamApi";
 import { openUpscalersFor } from "../upscalers/deepLink";
-import { replaceMenuItem } from "./menuItems";
+import { replaceMenuItem, singleMenuApp } from "./menuItems";
 import { translate } from "../i18n";
 
 // Add a "Launch parameters" entry to a game's library context menu (the options
@@ -63,12 +65,18 @@ const isOpeningAppContextMenu = (items: unknown) =>
 
 // Derive the appid from THIS menu's own tree (never a stale value captured when the
 // prototype was first patched); insert nothing if it can't be determined.
-const patchMenuItems = (menuItems: unknown) => {
+const patchMenuItems = (menuItems: unknown, scoped = false) => {
   try {
-    if (!isOpeningAppContextMenu(menuItems) || !Array.isArray(menuItems)) return;
+    if (!Array.isArray(menuItems)) return;
     let appid = 0;
-    const parent = menuItems.find((x: any) => x?._owner?.pendingProps?.overview?.appid);
-    if (parent) appid = parent._owner.pendingProps.overview.appid;
+    if (scoped) {
+      appid = singleMenuApp(menuItems) ?? 0;
+      if (!appid || !findInReactTree(menuItems, (x) => x?.props?.onSelected?.toString().includes("AppProperties"))) return;
+    } else {
+      if (!isOpeningAppContextMenu(menuItems)) return;
+      const parent = menuItems.find((x: any) => x?._owner?.pendingProps?.overview?.appid);
+      if (parent) appid = parent._owner.pendingProps.overview.appid;
+    }
     if (!appid) {
       const foundApp = findInTree(menuItems, (x: any) => x?.app?.appid, { walkable: ["props", "children"] });
       if (foundApp) appid = foundApp.app.appid;
@@ -88,6 +96,27 @@ const patchMenuItems = (menuItems: unknown) => {
     /* Steam changed the internal menu shape. */
   }
 };
+
+// Steam's ES module menu can omit the primary action and has no React owner in production.
+function patchScopedMenu(): { unpatch: () => void } | undefined {
+  const menu = findVar?.((type: any) => type?.prototype?.HideIfSubmenu && type.prototype.HideMenu
+    && type.prototype.shouldComponentUpdate && type.prototype.render);
+  if (!menu) return;
+  // MobX replaces render on the instance after the first call; later children arrive through updates.
+  const first = beforePatch(menu.prototype, "render", function (this: any) {
+    patchMenuItems(this.props?.children, true);
+  });
+  try {
+    const update = afterPatch(menu.prototype, "shouldComponentUpdate", ([next], changed) => {
+      if (changed) patchMenuItems(next?.children, true);
+      return changed;
+    });
+    return { unpatch: () => { first.unpatch(); update.unpatch(); } };
+  } catch {
+    first.unpatch();
+    return;
+  }
+}
 
 function patchContextMenu(LibraryContextMenu: any): { unpatch: () => void } {
   // Track EVERY patch handle so unpatch() removes them all — the inner prototype
@@ -159,11 +188,10 @@ function findLibraryContextMenu(): any {
 export function installGameContextMenu(): () => void {
   try {
     const LibraryContextMenu = findLibraryContextMenu();
-    if (!LibraryContextMenu?.prototype?.render) return () => {};
-    const p = patchContextMenu(LibraryContextMenu);
+    const p = LibraryContextMenu?.prototype?.render ? patchContextMenu(LibraryContextMenu) : patchScopedMenu();
     return () => {
       try {
-        p.unpatch();
+        p?.unpatch();
       } catch {
         /* ignore */
       }

@@ -101,15 +101,15 @@ def test_incomplete_policy_makes_complete_set_unsupported(tmp_path):
 def test_unwritable_policy_makes_complete_set_unsupported_without_probe_write(tmp_path, monkeypatch):
     _policy(str(tmp_path), 0)
     _policy(str(tmp_path), 4, cpus="4-7")
-    real_access = frequency_module.os.access
+    real_can_write = frequency_module.can_write
     writes = []
 
-    def deny_second_policy_min(path, mode):
+    def deny_second_policy_min(path):
         if "policy4" in path and path.endswith("scaling_min_freq"):
             return False
-        return real_access(path, mode)
+        return real_can_write(path)
 
-    monkeypatch.setattr(frequency_module.os, "access", deny_second_policy_min)
+    monkeypatch.setattr(frequency_module, "can_write", deny_second_policy_min)
     monkeypatch.setattr(frequency_module, "write_str", lambda path, value: writes.append((path, value)))
 
     control = select_cpu_frequency(root=str(tmp_path))

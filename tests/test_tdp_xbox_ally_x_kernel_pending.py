@@ -258,6 +258,54 @@ def test_xbox_ally_z2a_legacy_fallback_watches_real_power_without_inventing_floo
     assert "rail_floors" not in backend.diagnostics()
 
 
+def _mk_amdgpu_ppt(root):
+    """#1469: rails of the reporting RC73YA, at the 20 W they kept while Panel asked for 11."""
+    base = os.path.join(root, "sys/class/hwmon/hwmon6")
+    os.makedirs(base)
+    for name, value in (
+        ("name", "amdgpu"),
+        ("power1_label", "slowPPT"), ("power1_cap", "20000000"),
+        ("power1_cap_min", "0"), ("power1_cap_max", "29000000"),
+        ("power2_label", "fastPPT"), ("power2_cap", "20000000"),
+        ("power2_cap_min", "0"), ("power2_cap_max", "30000000"),
+    ):
+        with open(os.path.join(base, name), "w") as handle:
+            handle.write(value)
+
+    def caps():
+        out = []
+        for name in ("power1_cap", "power2_cap"):
+            with open(os.path.join(base, name)) as handle:
+                out.append(int(handle.read()) / 1_000_000)
+        return tuple(out)
+
+    return caps
+
+
+@pytest.mark.report(1469)
+def test_xbox_ally_z2a_limits_the_chip_instead_of_the_rails_its_firmware_ignores(tmp_path):
+    root = str(tmp_path)
+    _rc73ya(root)
+    _mk_armoury_without_limits(root)
+    _mk_legacy(root)
+    _mk_thermal_policy(root, 0)
+    caps = _mk_amdgpu_ppt(root)
+
+    backend = _select(root, "rog_xbox_ally")
+
+    assert backend.auto_tdp_safe and backend.hidden_overshoot_guard
+    assert not backend.kernel_power_limits_missing
+    assert backend.set_levels(11, 11, 11, ac=False).ok
+    assert caps() == (11, 11)
+    assert backend.read_applied() == 11
+    assert backend.set_levels(15, 18, 22, ac=False).ok
+    assert caps() == (15, 22)
+    assert backend.set_levels(40, 40, 40, ac=True).ok
+    assert caps() == (29, 29)
+    assert backend.manual_write_max_ac == 29
+    assert _read_legacy(root) == {"pl1": 17, "pl2": 17, "pl3": 17}
+
+
 def test_xbox_ally_z2a_with_armoury_limits_keeps_armoury(tmp_path):
     root = str(tmp_path)
     _rc73ya(root)

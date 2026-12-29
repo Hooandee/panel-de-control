@@ -10,6 +10,7 @@ import type { ThemeExtensionLibraryAccess } from "./libraryAccess";
 import type { ThemeExtensionNavigationAccess } from "./navigationAccess";
 import type { ThemeExtensionStorageAccess, ThemeStorageProvider } from "./themeStorage";
 import type { ThemeExtensionGamesAccess } from "./gamesAccess";
+import type { ThemeUsageAccess, ThemeUsageProvider } from "./themeUsage";
 import type { ThemeActionsAccess, ThemeActionsProvider } from "./themeActions";
 import { SECTION_ON, sectionKeyOf } from "../sectionOwnership";
 import { ThemeOptionsChannel, type ThemeOptionsAccess, type ThemeOptionsWriter } from "./themeOptions";
@@ -56,6 +57,8 @@ export interface ThemeExtensionAmbientAccess {
    * `null` when nothing is selected. Dropped on unmount; absent on older Panels.
    */
   select?(appid: string | number | null): void;
+  /** Resume Steam's native selection while the theme yields Home. */
+  releaseSelection?(): void;
   /**
    * Opens Ambiente's photo explorer over Big Picture to choose one picture. Settles with a stable `ref` (opaque,
    * at most 512 characters, the same across reboots) and a loopback `url` Big Picture can load; images loaded
@@ -135,6 +138,8 @@ export interface ThemeExtensionMountContextV1 {
   groups?: Readonly<ThemeGroupsAccess>;
   /** Game controls Steam lacks (force close); absent where Panel cannot offer them, e.g. Windows. */
   games?: Readonly<ThemeExtensionGamesAccess>;
+  /** Counts which parts of the theme are used (usage analytics); absent where Panel does not offer it (Windows). */
+  usage?: Readonly<ThemeUsageAccess>;
   /** The theme's own `actions` (panel-theme.json), pressed in its Panel settings; absent where Panel does not offer them. */
   actions?: Readonly<ThemeActionsAccess>;
   /** This theme's own CSS Loader options, live and writable; absent where Panel cannot write them (Windows). */
@@ -157,6 +162,8 @@ export interface ThemeExtensionMountContextV2 {
   groups?: Readonly<ThemeGroupsAccess>;
   /** Game controls Steam lacks (force close); absent where Panel cannot offer them, e.g. Windows. */
   games?: Readonly<ThemeExtensionGamesAccess>;
+  /** Counts which parts of the theme are used (usage analytics); absent where Panel does not offer it (Windows). */
+  usage?: Readonly<ThemeUsageAccess>;
   /** The theme's own `actions` (panel-theme.json), pressed in its Panel settings; absent where Panel does not offer them. */
   actions?: Readonly<ThemeActionsAccess>;
   /** This theme's own CSS Loader options, live and writable; absent where Panel cannot write them (Windows). */
@@ -184,7 +191,9 @@ export interface ThemeExtensionExportV2 {
 export type ThemeExtensionExport = ThemeExtensionExportV1 | ThemeExtensionExportV2;
 
 type ExtensionEvaluator = (source: string) => ThemeExtensionExport;
+type StopReason = "install" | "loader" | "inventory" | "document" | "selection";
 type ExtensionLogCode =
+  | `duo_stop_${StopReason}_${"masked" | "clear" | "unknown"}`
   | "extension_list_failed"
   | "extension_load_failed"
   | "extension_payload_mismatch"
@@ -208,6 +217,7 @@ interface ThemeExtensionRuntimeHostOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  usage?: ThemeUsageProvider;
   device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
@@ -272,6 +282,13 @@ function scopedAmbientAccess(provider: AmbientChannelProvider, themeId: string, 
         releaseSelection = provider.select!(themeId, appid == null ? null : String(appid));
         releases.add(releaseSelection);
       },
+      releaseSelection() {
+        if (!releaseSelection) return;
+        const release = releaseSelection;
+        releaseSelection = null;
+        releases.delete(release);
+        release();
+      },
     } : {}),
     subscribe: (listener) => track(provider.subscribe(listener)),
     ...(provider.pickImage ? {
@@ -335,6 +352,10 @@ class MountScope {
   private closed = false;
 
   constructor(private readonly log: (code: ExtensionLogCode) => void) {}
+
+  get ended(): boolean {
+    return this.closed;
+  }
 
   track(release: () => void): () => void {
     if (typeof release !== "function") return () => {};
@@ -415,15 +436,26 @@ function scopedDevice(device: Readonly<ThemeExtensionDeviceAccess>, scope: Mount
 function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountScope): Readonly<ThemeExtensionGamesAccess> {
   let release: (() => void) | null = null;
   const forceClose = games.forceClose;
+  let releaseHeld: (() => void) | null = null;
+  const hold = games.hold;
   const upscalerBadge = games.upscalerBadge;
   const onBadges = games.onUpscalerBadges;
   return Object.freeze({
     ...(forceClose ? { forceClose: (appid: number | string) => forceClose.call(games, appid) } : {}),
-    pause: (ms: number) => {
+    pause: async (ms: number) => {
+      if (scope.ended) return false;
       release ??= scope.track(() => { void games.resume(); });
       return games.pause(ms);
     },
     resume: () => games.resume(),
+    ...(hold ? {
+      hold: async (appids: readonly (number | string)[], ms: number) => {
+        // A renewal still on its way when the theme goes must not freeze anything again.
+        if (scope.ended) return null;
+        releaseHeld ??= scope.track(() => { void hold.call(games, [], 1); });
+        return hold.call(games, appids, ms);
+      },
+    } : {}),
     howLongToBeat: (appid: number | string, name: string) => games.howLongToBeat(appid, name),
     protonDb: (appid: number | string) => games.protonDb(appid),
     ...(upscalerBadge ? { upscalerBadge: (appid: number | string) => upscalerBadge.call(games, appid) } : {}),
@@ -457,6 +489,26 @@ function scopedActions(actions: ThemeActionsProvider, catalogId: string, scope: 
 
 function freezeTheme(theme: CssLoaderTheme): Readonly<CssLoaderTheme> {
   return Object.freeze({ ...theme, patches: Object.freeze(theme.patches.map(freezePatch)) });
+}
+
+// Duo's contextType probe arms Decky's React 19 trampoline. Complete the paired
+// read before a notification can replace React.createElement with a stub.
+function finishDuoProbe(): void {
+  const host = globalThis as {
+    SP_REACTDOM?: { version?: string };
+    DFL?: { findModuleExport?: (match: (value: unknown) => boolean) => unknown };
+  };
+  try {
+    if (!host.SP_REACTDOM?.version?.startsWith("19.")) return;
+    const renderer = host.DFL?.findModuleExport?.(value =>
+      typeof value === "function" && !!Object.getOwnPropertyDescriptor(value, "contextType")?.get
+      && /controller:\s*["']notification["'],\s*method:/.test(Function.prototype.toString.call(value)));
+    if (typeof renderer !== "function") return;
+    const context = Object.getOwnPropertyDescriptor(renderer, "_contextType")?.value;
+    if (context?.appliedCurrentValueHook === true) {
+      Object.getOwnPropertyDescriptor(renderer, "getDerivedStateFromProps")?.get?.call(renderer);
+    }
+  } catch { /* Optional Decky compatibility; never mask a mount failure. */ }
 }
 
 // What still forces a remount of a runtime that follows its own options: a new version or a section changing hands.
@@ -542,6 +594,7 @@ export class ThemeExtensionRuntimeHost {
   private readonly ambient: AmbientChannelProvider | undefined;
   private readonly storage: ThemeStorageProvider | undefined;
   private readonly games: Readonly<ThemeExtensionGamesAccess> | undefined;
+  private readonly usage: ThemeUsageProvider | undefined;
   private readonly device: Readonly<ThemeExtensionDeviceAccess> | undefined;
   private readonly groups: Readonly<ThemeGroupsAccess> | undefined;
   private readonly actions: ThemeActionsProvider | undefined;
@@ -573,6 +626,7 @@ export class ThemeExtensionRuntimeHost {
     ambient,
     storage,
     games,
+    usage,
     device,
     groups,
     actions,
@@ -583,6 +637,7 @@ export class ThemeExtensionRuntimeHost {
     this.actions = actions;
     this.storage = storage;
     this.games = games;
+    this.usage = usage;
     this.device = device;
     this.groups = groups;
     this.artwork = artwork;
@@ -618,7 +673,7 @@ export class ThemeExtensionRuntimeHost {
           selection: selection && this.surfaces.has(selection.key) ? selection : undefined,
         });
         for (const [fingerprint, runtime] of this.active) {
-          if (runtime.themeName === installing) this.stop(fingerprint);
+          if (runtime.themeName === installing) this.stop("install", fingerprint);
         }
         if (selection) this.pending.delete(selection.fingerprint);
       }
@@ -643,7 +698,7 @@ export class ThemeExtensionRuntimeHost {
     this.unclassifiable.clear();
     if (snapshot.status !== "ready" || !snapshot.themes.some((theme) => theme.enabled)) {
       this.invalidatePending();
-      this.stop();
+      this.stop(snapshot.status === "ready" ? "selection" : "loader");
       return;
     }
     if (this.descriptors === null || this.retryDescriptorRefresh) void this.refreshDescriptors();
@@ -667,7 +722,7 @@ export class ThemeExtensionRuntimeHost {
       } else {
         this.descriptors = null;
         this.invalidatePending();
-        this.stop();
+        this.stop("inventory");
       }
       this.log("extension_list_failed");
     });
@@ -687,7 +742,7 @@ export class ThemeExtensionRuntimeHost {
     if (this.disposed) return;
     this.disposed = true;
     this.invalidatePending();
-    this.stop();
+    this.stop("document");
     this.payloadRequests.clear();
     this.payloads.clear();
   }
@@ -722,7 +777,7 @@ export class ThemeExtensionRuntimeHost {
         this.active.set(successor.fingerprint, runtime);
         this.pending.delete(successor.fingerprint);
       } else {
-        this.stop(fingerprint);
+        this.stop("selection", fingerprint);
       }
     }
     for (const fingerprint of [...this.pending.keys()]) {
@@ -748,7 +803,10 @@ export class ThemeExtensionRuntimeHost {
       if (matches.length !== 1) continue;
       const [descriptor] = matches;
       const key = descriptorKey(descriptor);
-      selections.push({ descriptor, theme, key, fingerprint: `${key}\0${themeFingerprint(theme)}` });
+      // Duo 0.9.0 reads cosmetic options from live CSS variables.
+      const signature = descriptor.catalogId === "hooandee-duo" && descriptor.version === "0.9.0"
+        ? runtimeStructure(theme) : themeFingerprint(theme);
+      selections.push({ descriptor, theme, key, fingerprint: `${key}\0${signature}` });
     }
     // Preserve the updating theme's surface ownership while its runtime is stopped.
     for (const { selection } of this.heldThemes.values()) {
@@ -888,6 +946,7 @@ export class ThemeExtensionRuntimeHost {
         ...(this.storage ? { storage: this.storage.forTheme(selection.descriptor.catalogId) } : {}),
         ...(this.device ? { device: scopedDevice(this.device, scope) } : {}),
         ...(this.games ? { games: scopedGames(this.games, scope) } : {}),
+        ...(this.usage ? { usage: this.usage.forTheme(selection.descriptor.catalogId) } : {}),
         ...(this.groups ? { groups: scopedGroups(this.groups, scope) } : {}),
         ...(this.actions ? { actions: scopedActions(this.actions, selection.descriptor.catalogId, scope) } : {}),
         ...(artwork ? { artwork: scopedArtwork(artwork, scope) } : {}),
@@ -897,10 +956,14 @@ export class ThemeExtensionRuntimeHost {
       let themeStop: () => void;
       if (extension.abiVersion === 1) {
         const navigation = this.navigation;
-        themeStop = extension.mount(Object.freeze({
-          ...sharedContext,
-          ...(navigation ? { navigation: Object.freeze({ focus: navigation.focus }) } : {}),
-        }));
+        try {
+          themeStop = extension.mount(Object.freeze({
+            ...sharedContext,
+            ...(navigation ? { navigation: Object.freeze({ focus: navigation.focus }) } : {}),
+          }));
+        } finally {
+          if (payload.catalogId === "hooandee-duo") finishDuoProbe();
+        }
       } else {
         if (!this.qam) throw new Error("QAM access is unavailable");
         const qam = this.qam;
@@ -994,7 +1057,7 @@ export class ThemeExtensionRuntimeHost {
     this.pending.clear();
   }
 
-  private stop(fingerprint?: string): void {
+  private stop(reason: StopReason, fingerprint?: string): void {
     const targets = fingerprint === undefined ? [...this.active.keys()] : [fingerprint];
     for (const target of targets) {
       const runtime = this.active.get(target);
@@ -1004,6 +1067,13 @@ export class ThemeExtensionRuntimeHost {
         runtime.stop();
       } catch {
         this.log("extension_dispose_failed");
+      }
+      if (runtime.themeName === "Hooandee Duo") {
+        let state: "masked" | "clear" | "unknown" = "unknown";
+        try {
+          state = this.doc.querySelector("[data-pdc-hyb-host], [data-pdc-hyb-native-home]") ? "masked" : "clear";
+        } catch { /* The Steam window may already be gone. */ }
+        this.log(`duo_stop_${reason}_${state}`);
       }
     }
   }

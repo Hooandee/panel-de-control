@@ -45,7 +45,7 @@ def _normalise(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def plugin_inventory(plugins_dir: str, loader_settings: str) -> list[dict]:
+def plugin_inventory(plugins_dir: str, loader_settings: str, limit: int | None = None) -> list[dict]:
     try:
         with open(loader_settings, encoding="utf-8") as handle:
             disabled = set(json.load(handle).get("disabled_plugins") or [])
@@ -56,7 +56,7 @@ def plugin_inventory(plugins_dir: str, loader_settings: str) -> list[dict]:
         entries = sorted(os.scandir(plugins_dir), key=lambda entry: entry.name)
     except OSError:
         return plugins
-    for entry in entries[:_MAX_PLUGINS]:
+    for entry in entries[:limit]:
         try:
             if not entry.is_dir(follow_symlinks=False):
                 continue
@@ -104,8 +104,20 @@ def rivals(plugins: list[dict], services: list[str]) -> list[dict]:
     return found
 
 
+# These only show Handheld Daemon, which Panel already detects and asks to stop by itself.
+_DAEMON_FRONTENDS = {"hhddecky", "handhelddaemon"}
+
+
+def tdp_plugins(rivals: list[dict]) -> list[str]:
+    return [
+        rival["name"] for rival in rivals
+        if rival["kind"] == "plugin" and rival["writes"] == "tdp"
+        and _normalise(rival["name"]) not in _DAEMON_FRONTENDS
+    ]
+
+
 def context_snapshot(plugins_dir: str, loader_settings: str, run: Callable[[list[str]], str | None]) -> dict:
-    plugins = plugin_inventory(plugins_dir, loader_settings)
+    plugins = plugin_inventory(plugins_dir, loader_settings, _MAX_PLUGINS)
     services = active_services(run)
     return {"plugins": plugins, "services": services, "rivals": rivals(plugins, services)}
 
@@ -315,6 +327,28 @@ class StateWatcher:
         self._band = 0
         self._low_draw_samples = 0
         self._low_draw = False
+        self._gpu_game = None
+        self._slow_samples = 0
+        self._slow_gpu = False
+
+    def gpu_signal(self, sample: dict) -> str | None:
+        game = sample.get("game")
+        if game != self._gpu_game:
+            self._gpu_game = game
+            self._slow_samples = 0
+            self._slow_gpu = False
+        mhz = sample.get("gpu_mhz") or 0
+        if not game or (sample.get("gpu_busy") or 0) < _LOW_DRAW_GPU_BUSY or mhz <= 0:
+            self._slow_samples = 0
+            return None
+        self._slow_samples = self._slow_samples + 1 if mhz < 500 else 0
+        if self._slow_samples == 2 and not self._slow_gpu:
+            self._slow_gpu = True
+            return "gpu_low_clock_busy"
+        if self._slow_gpu and mhz >= 600:
+            self._slow_gpu = False
+            return "gpu_clock_recovered"
+        return None
 
     def observe(self, sample: dict, now: float) -> str | None:
         temps = [value for value in (sample.get("cpu_c"), sample.get("gpu_c")) if isinstance(value, (int, float))]

@@ -8,6 +8,7 @@ import { theme } from "../theme";
 import { batteryColor, batteryStatusKey, clampThreshold, formatCapacity, formatEta } from "../system/battery";
 import { BatteryGlyph } from "./BatteryGlyph";
 import { ContainedSlider } from "./ContainedSlider";
+import { NoticeRow } from "./NoticeRow";
 
 interface Props {
   state: BatteryState;
@@ -108,6 +109,14 @@ export const BatteryCard: FC<Props> = ({
           </Focusable>
         )}
 
+        {cl.limit_unconfirmed && cl.enabled && !hideLimitControl && (
+          <NoticeRow tone="warn" action={{
+            label: t("system.battery.limit.forget"),
+            onPress: () => onSetLimit(false, cl.percent),
+          }}>
+            {t("system.battery.limit.unconfirmed", { percent: cl.percent })}
+          </NoticeRow>
+        )}
         {managed && !hideLimitControl && (
           <div style={{ borderTop: `1px solid ${theme.color.hairline}`, paddingTop: theme.space.xs }}>
             <ToggleField

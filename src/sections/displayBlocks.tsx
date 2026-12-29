@@ -76,7 +76,7 @@ const ColorBlock: FC = () => {
           aria-disabled={!active}
           style={{
             display: "flex", justifyContent: "center", marginTop: 10, padding: "6px 12px",
-            borderRadius: theme.radius.sm, background: theme.color.surfaceRaised,
+            borderRadius: theme.shape.control, background: theme.color.surfaceRaised,
             boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
             color: theme.color.textPrimary, fontSize: "var(--pdc-display-label, 13px)",
             cursor: active ? "pointer" : "default", opacity: active ? 1 : 0.45,

@@ -38,6 +38,7 @@ const COMMAND = "%command%";
 export const SKYRIM_STEAM_APP_ID = "489830";
 export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const ENV_COMMAND = /^(?:\/(?:usr\/)?bin\/)?env$/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
 const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch):[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -80,8 +81,12 @@ function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
 // Shell operators / expansions our simple model can't safely rewrite around.
 const SHELL_OPS_RE = /[;&|`<>$]|\$\(/;
 
-function hasShellOperators(tokens: string[]): boolean {
-  return tokens.some((token) => {
+/** A token whose symbols are all quoted or escaped as sh reads them, such as "Ratchet & Clank.iso". */
+const LITERAL_TOKEN_RE = /^(?:'[^']*'|"(?:[^"`$\\]|\\.)*"|\\.|[^'"\\;&|`<>$])*$/;
+
+function hasShellOperators(tokens: string[], argsFrom: number): boolean {
+  return tokens.some((token, index) => {
+    if (index >= argsFrom) return SHELL_OPS_RE.test(token) && !LITERAL_TOKEN_RE.test(token);
     const wine = /^WINEDLLOVERRIDES=(["'])[a-zA-Z0-9_.*=,;\s-]*\1$/.test(token);
     return SHELL_OPS_RE.test(wine ? token.replace(/;/g, "") : token);
   });
@@ -96,6 +101,23 @@ function toEnv(token: string): EnvVar {
  *  matching in catalog.ownedTokens can't drift from what serialize() emits). */
 export function envToken(name: string, value: string): string {
   return `${name}=${value}`;
+}
+
+/** Why parse() refuses a string, in words that carry none of its text. */
+export function unreadableCause(launch: string, appid?: string): string {
+  const { tokens, unbalanced } = tokenize(launch);
+  const commands = (launch.match(/%command%/g) || []).length;
+  if (unbalanced) return "open_quote";
+  if (/[\r\n]/.test(launch)) return "line_break";
+  if (commands > 1) return "several_commands";
+  if (commands !== tokens.filter((token) => token === COMMAND).length) return "embedded_command";
+  const parsed = parse(launch, appid);
+  if (parsed.malformed) {
+    const command = tokens.indexOf(COMMAND);
+    return hasShellOperators(tokens.slice(command + 1), 0) ? "symbol_in_arguments" : "symbol_before_command";
+  }
+  const names = parsed.envs.map((entry) => entry.name);
+  return new Set(names).size !== names.length ? "repeated_variable" : "other";
 }
 
 export function parse(str: string, appid?: string): Parsed {
@@ -113,7 +135,7 @@ export function parse(str: string, appid?: string): Parsed {
   // Read-only (never mutate) when the string is beyond our simple 3-zone model:
   // dangling quote/escape, shell operators, more than one %command%, or a %command%
   // that isn't a standalone token (e.g. embedded in a quoted `sh -c "…%command%"`).
-  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
+  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens, checkedTokens.indexOf(COMMAND) + 1) || cmdCount > 1 || rawCmdCount !== cmdCount) {
     return { ...empty, malformed: true };
   }
 
@@ -149,8 +171,20 @@ export function serialize(p: Parsed): string {
     parts.push(...p.suffix.slice(0, at + 1), ...p.envs.map((e) => envToken(e.name, e.value)), ...p.suffix.slice(at + 1));
     return parts.join(" ");
   }
-  for (const e of p.envs) parts.push(envToken(e.name, e.value));
-  parts.push(...p.wrappers);
+  const assignments = p.envs.map((e) => envToken(e.name, e.value));
+  const env = p.wrappers.findIndex(word => ENV_COMMAND.test(word));
+  if (env >= 0) {
+    // Wrappers can be added or removed before env, but assignments must stay on their original side.
+    const original = tokenize(p.raw).tokens;
+    for (const token of original.slice(0, original.indexOf(p.wrappers[env]))) {
+      const index = assignments.indexOf(token);
+      if (index >= 0) parts.push(...assignments.splice(index, 1));
+    }
+    const at = envAssignmentIndex(p.wrappers, env + 1);
+    parts.push(...p.wrappers.slice(0, at), ...assignments, ...p.wrappers.slice(at));
+  } else {
+    parts.push(...assignments, ...p.wrappers);
+  }
   // Emit the token when anything must run before the game, or the source had it.
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);
@@ -198,8 +232,33 @@ export function addWrapper(p: Parsed, token: string): Parsed {
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
 }
 
+// env stops parsing options at the first assignment.
+function envAssignmentIndex(words: string[], i: number): number {
+  while (words[i]?.startsWith("-")) {
+    const option = words[i++];
+    if (option === "--") break;
+    if (["-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-a", "--argv0"].includes(option)) i++;
+  }
+  return i;
+}
+
+function wrapperToken(token: string, word: string, previous: string | undefined): boolean {
+  return word === token || (token === "mangohud" && previous === token && word === "--dlsym");
+}
+
+/** Leave assignments inside launchers such as `env -i` in their original position. */
+export function withoutMangoHud(p: Parsed): string {
+  const { tokens } = tokenize(p.raw);
+  const command = tokens.indexOf(COMMAND);
+  const kept = tokens.filter((word, i) => i >= command ||
+    (word !== "MANGOHUD=1" && !wrapperToken("mangohud", word, tokens[i - 1])));
+  if (kept.length === 1 && kept[0] === COMMAND) return "";
+  return kept.join(" ");
+}
+
 export function removeWrapper(p: Parsed, token: string): Parsed {
-  return { ...p, wrappers: p.wrappers.filter((w) => w !== token) };
+  const wrappers = p.wrappers.filter((w, i, all) => !wrapperToken(token, w, all[i - 1]));
+  return { ...p, wrappers };
 }
 
 export function hasArg(p: Parsed, flag: string): boolean {

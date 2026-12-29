@@ -18,7 +18,7 @@ interface Props {
 const actionFrameStyle = themed(() => ({
   width: "100%",
   minWidth: 0,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   boxSizing: "border-box",
 } as const));
 
@@ -27,7 +27,7 @@ const actionSurfaceStyle = themed(() => ({
   minWidth: 0,
   minHeight: 44,
   padding: `${theme.space.md}px ${theme.space.lg}px`,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   boxSizing: "border-box",
   display: "flex",
   alignItems: "center",

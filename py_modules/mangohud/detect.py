@@ -84,8 +84,8 @@ def detect_sessions(home=None, uid=None, proc_root=_PROC):
     for pid in pids:
         process = os.path.join(proc_root, str(pid))
         try:
-            with open(os.path.join(process, "comm")) as handle:
-                if handle.read().strip() != "mangoapp":
+            with open(f"{process}/comm", "rb", buffering=0) as handle:
+                if handle.read(32).strip() != b"mangoapp":
                     continue
             process_uid = _process_uid_at(pid, proc_root)
             if process_uid is None or (uid is not None and process_uid != uid):

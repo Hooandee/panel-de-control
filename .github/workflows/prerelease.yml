@@ -35,6 +35,13 @@ jobs:
           file bin/dropbear-aarch64 | grep -q 'ARM aarch64.*static'
           bin/dropbear-x86_64 dropbearkey -t ed25519 -f "$RUNNER_TEMP/smoke_key" >/dev/null
 
+      # Engine module that lets AMD's FSR SDK pick FSR 4 under Proton in MHGU Recomp (native/pdc-gpuinfo).
+      - name: Build MHGU Recomp GPU module
+        run: |
+          set -euo pipefail
+          bash scripts/build-pdc-gpuinfo.sh bin
+          file bin/pdc-gpuinfo.dll | grep -Eq 'PE32\+ executable .*\(DLL\).*x86-64'
+
       - name: Build and package prerelease
         env:
           BRANCH: ${{ github.ref_name }}

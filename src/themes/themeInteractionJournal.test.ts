@@ -4,6 +4,23 @@ import { beginThemeObservation, configureThemeInteractionJournal } from "./theme
 
 afterEach(() => vi.restoreAllMocks());
 
+it("observes the first returning Home frame after saving Duo settings without a Steam window", async () => {
+  vi.useFakeTimers();
+  const entries: Record<string, unknown>[] = [];
+  let ready = false;
+  const stop = configureThemeInteractionJournal(
+    () => ready ? [{ surface: "main", doc: document }] : [],
+    async (_, __, detail) => { entries.push(JSON.parse(detail)); },
+  );
+  try {
+    beginThemeObservation("saving", "hooandee-duo")!(true);
+    expect(entries[0]).toMatchObject({ windowMissing: true });
+    ready = true;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(entries.find(e => e.phase === "frame")).toMatchObject({ surface: "main", settings: "absent" });
+  } finally { stop(); vi.useRealTimers(); }
+});
+
 it("records a delivered Steam button and the subsequent focus readback once without consuming input", () => {
   const frames = new Map<number, FrameRequestCallback>();
   let next = 0;

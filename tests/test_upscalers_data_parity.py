@@ -21,6 +21,7 @@ FIXTURE = ROOT / "shared" / "fixtures" / "upscalers" / "data_parity.json"
 PLATFORMS = ("linux", "windows", "darwin")
 ARCHES = ("x86_64", "aarch64")
 ENGINES = tuple(sorted(recipe_catalog._ENGINES))
+HELIX = next(i for i, build in enumerate(json.loads(catalog.CATALOG_PATH.read_text())["builds"]) if build["id"] == "hlx-fsr4")
 
 CATALOG_CASES = [
     {"id": "schema-version", "op": "set", "path": ["schema_version"], "value": 2},
@@ -37,9 +38,9 @@ CATALOG_CASES = [
     {"id": "null-injector", "op": "set", "path": ["builds", 0, "injector"], "value": None},
     {"id": "empty-model-id", "op": "set", "path": ["builds", 1, "models", 0, "id"], "value": ""},
     {"id": "models-not-list", "op": "set", "path": ["builds", 0, "models"], "value": {}},
-    {"id": "platform-assets-not-mapping", "op": "set", "path": ["builds", 15, "platform_assets"], "value": []},
-    {"id": "platform-assets-not-list", "op": "set", "path": ["builds", 15, "platform_assets", "windows"], "value": "python"},
-    {"id": "platform-assets-missing-asset", "op": "set", "path": ["builds", 15, "platform_assets", "windows"], "value": ["no-such-asset"]},
+    {"id": "platform-assets-not-mapping", "op": "set", "path": ["builds", HELIX, "platform_assets"], "value": []},
+    {"id": "platform-assets-not-list", "op": "set", "path": ["builds", HELIX, "platform_assets", "windows"], "value": "python"},
+    {"id": "platform-assets-missing-asset", "op": "set", "path": ["builds", HELIX, "platform_assets", "windows"], "value": ["no-such-asset"]},
     {"id": "build-missing-asset", "op": "set", "path": ["builds", 0, "archive"], "value": "no-such-asset"},
     {"id": "duplicate-build", "op": "copy", "path": ["builds", 1, "id"], "from": ["builds", 0, "id"]},
     {"id": "preferred-missing-build", "op": "set", "path": ["preferred", "rdna2"], "value": "no-such-build"},

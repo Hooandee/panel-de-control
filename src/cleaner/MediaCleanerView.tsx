@@ -28,7 +28,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 const MediaThumbnail: FC<{ item: MediaItem; name: string; coverUrls: string[] }> = ({ item, name, coverUrls }) => {
-  if (item.thumbnailUrl) return <div style={{ width: 64, height: 42, flexShrink: 0, borderRadius: theme.radius.sm, overflow: "hidden", background: theme.color.surface }}>
+  if (item.thumbnailUrl) return <div style={{ width: 64, height: 42, flexShrink: 0, borderRadius: theme.shape.inset, overflow: "hidden", background: theme.color.surface }}>
     <img src={item.thumbnailUrl} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
   </div>;
   return <GameCover urls={coverUrls} name={name} width={34} />;

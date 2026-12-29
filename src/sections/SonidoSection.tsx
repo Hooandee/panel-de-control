@@ -162,7 +162,7 @@ export const SonidoSection: FC = () => {
                 fontSize: themeSizeOverride("fontCaption") ?? 9,
                 color: theme.color.ok,
                 border: `1px solid ${theme.color.ok}`,
-                borderRadius: 6,
+                borderRadius: theme.shape.chip,
                 padding: "0 5px",
               }}
             >
@@ -332,7 +332,7 @@ export const SonidoSection: FC = () => {
             action={
               <Focusable
                 data-pdc-part="icon-action"
-                style={{ display: "flex", alignItems: "center", padding: 4, borderRadius: theme.radius.sm, color: theme.color.textMuted, cursor: "pointer" }}
+                style={{ display: "flex", alignItems: "center", padding: 4, borderRadius: theme.shape.control, color: theme.color.textMuted, cursor: "pointer" }}
                 onActivate={() => openEqCurveModal(refresh)}
                 onClick={() => openEqCurveModal(refresh)}
                 title={t("audio.fullscreen")}

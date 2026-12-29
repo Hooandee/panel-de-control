@@ -87,6 +87,7 @@ export const TabBar: FC<TabBarProps> = ({ tabs, activeId, onSelect }) => {
           overflowX: "auto",
           overflowY: "hidden",
           ...theme.card,
+          borderRadius: theme.shape.track(8),
         }}
       >
         {tabs.map((tab) => {
@@ -118,8 +119,8 @@ export const TabBar: FC<TabBarProps> = ({ tabs, activeId, onSelect }) => {
         style={{
           ...fadeBase,
           left: 0,
-          borderTopLeftRadius: theme.radius.md,
-          borderBottomLeftRadius: theme.radius.md,
+          borderTopLeftRadius: theme.shape.track(8),
+          borderBottomLeftRadius: theme.shape.track(8),
           background: `linear-gradient(to right, ${theme.color.surfaceRaised}, transparent)`,
         }}
       />
@@ -128,8 +129,8 @@ export const TabBar: FC<TabBarProps> = ({ tabs, activeId, onSelect }) => {
         style={{
           ...fadeBase,
           right: 0,
-          borderTopRightRadius: theme.radius.md,
-          borderBottomRightRadius: theme.radius.md,
+          borderTopRightRadius: theme.shape.track(8),
+          borderBottomRightRadius: theme.shape.track(8),
           background: `linear-gradient(to left, ${theme.color.surfaceRaised}, transparent)`,
         }}
       />

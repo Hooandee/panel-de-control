@@ -24,9 +24,24 @@ def _device_with_experimental_tdp_unlock():
 
 
 class FakeBackend:
+    tells_power, withholds_reading, partial_read = True, False, False
+    told_rails = {}
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def disown(self):
+        return True
+
+    def release(self):
+        return True
 
     def __init__(self):
         self._applied = None
@@ -56,25 +71,15 @@ class FakeBackend:
         return self._applied
 
     def observe(self):
-        if self._applied is None:
-            return TdpObservation(
-                readable=True,
-                surfaces={
-                    self.name: {
-                        "pl1": RailReading(None, 5, self.live_max),
-                        "pl2": RailReading(None, 5, 40),
-                        "pl3": RailReading(None, 5, 50),
-                    },
-                },
-            )
-        pl2 = self._levels[1] if self._levels else self._applied
-        pl3 = self._levels[2] if self._levels else self._applied
+        applied = self._applied or 15  # what the chip runs at before Panel writes
+        pl2 = self._levels[1] if self._levels else applied
+        pl3 = self._levels[2] if self._levels else applied
         return TdpObservation(
             readable=True,
             surfaces={
                 self.name: {
                     "pl1": RailReading(
-                        self._applied,
+                        applied,
                         5,
                         self.live_max,
                     ),
@@ -543,11 +548,34 @@ def test_set_auto_tdp_true_returns_correct_shape(PluginWithPower):
     assert res == {"auto_tdp": True}
 
 
+@pytest.mark.parametrize("allowed", [True, False])
+def test_auto_tdp_reports_written_global_scope_not_game_override(PluginWithPower, monkeypatch, allowed):
+    p = PluginWithPower()
+    p._init()
+    p._current_appid = "42"
+    p._tdp_profiles.set_auto_tdp("game", False, appid="42")
+    monkeypatch.setattr(p, "_game_power_write_allowed", lambda: allowed)
+    result = asyncio.run(p.set_auto_tdp(True, "global"))
+    assert result["auto_tdp"] is True
+    assert p._tdp_profiles.auto_tdp(None) is True
+    assert p._tdp_profiles.auto_tdp("42") is False
+
+
 def test_set_auto_tdp_false_returns_correct_shape(PluginWithPower):
     p = PluginWithPower()
     asyncio.run(p.set_auto_tdp(True))
     res = asyncio.run(p.set_auto_tdp(False))
     assert res == {"auto_tdp": False}
+
+
+def test_auto_tdp_rejects_stale_global_change_even_when_new_game_matches(PluginWithPower):
+    p = PluginWithPower()
+    p._init()
+    p._current_appid = "42"
+    p._tdp_profiles.set_auto_tdp("game", True, appid="42")
+    result = asyncio.run(p.set_auto_tdp(True, "global", None, "41"))
+    assert result["ok"] is False
+    assert p._tdp_profiles.auto_tdp(None) is False
 
 
 def test_set_auto_tdp_persists_across_rpc_calls(PluginWithPower):
@@ -1334,6 +1362,7 @@ def test_auto_config_rpc_rejects_a_stale_game_context(Plugin):
         p.set_auto_tdp_config(60, 22, "game", "99", "42")
     )
 
+    assert state["ok"] is False
     assert state["auto_config"]["target_fps"] == 40
     assert p._tdp_profiles.has_game("99") is False
 
@@ -1768,6 +1797,7 @@ def test_auto_runtime_flattens_hidden_boost_rails(Plugin):
 def test_auto_runtime_uses_auto_backend_route_only(Plugin):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     calls = []
     backend = p._tdp_backend
 
@@ -1878,6 +1908,7 @@ def _plugin_on(Plugin, key, limits, write_max_ac=200):
 def test_sleep_discards_queued_tdp_reapply_and_accepts_fresh_one(Plugin, monkeypatch, reason):
     p = Plugin()
     p._init()
+    p._tdp_profiles.set_pl1("global", 15)
     import main
     suspended = 0.0
     monkeypatch.setattr(main, "read_suspend_time", lambda: suspended)

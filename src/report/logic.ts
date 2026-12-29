@@ -48,6 +48,7 @@ interface DisplayApi {
 export function displayReportContext(
   selected: ReportCategory[],
   display: unknown,
+  adaptive?: { available?: boolean; enabled?: boolean },
 ): Record<string, unknown> {
   if (!selected.includes("display") && !selected.includes("system")) return {};
   const api = (display ?? {}) as DisplayApi;
@@ -57,6 +58,8 @@ export function displayReportContext(
         subscribe_available:
           typeof api.RegisterForBrightnessChanges === "function",
         set_available: typeof api.SetBrightness === "function",
+        ...(typeof adaptive?.available === "boolean" ? { adaptive_available: adaptive.available } : {}),
+        ...(adaptive?.available && typeof adaptive.enabled === "boolean" ? { adaptive: adaptive.enabled } : {}),
       },
     },
   };
@@ -71,13 +74,14 @@ export function buildReportContext(
   steamOverlay?: SteamOverlayDiagnostics,
   themeDisplay?: Record<string, unknown>,
   themeSurface?: Record<string, unknown>,
+  adaptive?: { available?: boolean; enabled?: boolean },
 ): Record<string, unknown> {
   const steamPerformance = steamPerformanceDiagnostics();
   return {
     ...(themeDisplay ? { theme_display: themeDisplay } : {}),
     ...(themeSurface ? { theme_surface: themeSurface } : {}),
     ...launch,
-    ...displayReportContext(selected, display),
+    ...displayReportContext(selected, display, adaptive),
     ...(selected.includes("hud") && steamOverlay
       ? { hud: { steam_overlay: steamOverlay } }
       : {}),

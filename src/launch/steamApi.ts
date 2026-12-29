@@ -217,25 +217,39 @@ export interface AppDetails {
   /** Proton compat tool id + human label ("" when native / none). */
   compatName: string;
   compatDisplay: string;
+  compatPriority?: number;
+  /** Systems the game has a build for, as Steam lists them ("windows", "linux"…). */
+  platforms?: string[];
+  downloadBytes?: number;
+  updateError?: number;
 }
 
 function detailsOf(d: {
   strLaunchOptions?: string;
   strCompatToolName?: string;
   strCompatToolDisplayName?: string;
+  nCompatToolPriority?: number;
+  vecPlatforms?: string[];
+  lDiskSpaceRequiredBytes?: number;
+  lDiskUsageBytes?: number;
+  eAppUpdateError?: number;
 }): AppDetails {
   return {
     launch: d?.strLaunchOptions ?? "",
     ...(typeof d?.strLaunchOptions === "string" ? {} : { launchKnown: false as const }),
     compatName: d?.strCompatToolName ?? "",
     compatDisplay: d?.strCompatToolDisplayName ?? "",
+    compatPriority: d?.nCompatToolPriority,
+    ...(Array.isArray(d?.vecPlatforms) ? { platforms: d.vecPlatforms } : {}),
+    ...(d?.lDiskSpaceRequiredBytes || d?.lDiskUsageBytes ? { downloadBytes: d.lDiskSpaceRequiredBytes || d.lDiskUsageBytes } : {}),
+    ...(d?.eAppUpdateError ? { updateError: d.eAppUpdateError } : {}),
   };
 }
 
 /** Read a game's launch options + compat tool together, preferring the details
  *  callback (fresh) over the often-empty/stale sync cache. Resolves NULL when
  *  nothing real could be read — callers must NOT treat that as an empty string. */
-export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDetails | null> {
+export function readAppDetails(appid: number, timeoutMs = 1200, allowCache = true): Promise<AppDetails | null> {
   return new Promise((resolve) => {
     let done = false;
     let unreg: { unregister?: () => void } | undefined;
@@ -250,14 +264,21 @@ export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDeta
       resolve(v);
     };
     try {
-      unreg = w.SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: Parameters<typeof detailsOf>[0]) =>
-        finish(detailsOf(d)),
-      );
+      unreg = w.SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: Parameters<typeof detailsOf>[0]) => {
+        if (done) return;
+        const details = detailsOf(d);
+        if (details.compatName && details.compatPriority != null) {
+          const assigned = assignedProton(appid);
+          if (assigned && (details.compatPriority !== 250 || details.compatName !== assigned)) rememberProton(appid, "");
+        }
+        finish(details);
+      });
       if (done) unreg?.unregister?.();
     } catch {
       /* ignore */
     }
     setTimeout(() => {
+      if (done || !allowCache) return finish(null);
       try {
         const d = w.appDetailsStore?.GetAppDetails?.(appid);
         finish(d ? detailsOf(d) : null);
@@ -266,6 +287,83 @@ export function readAppDetails(appid: number, timeoutMs = 1200): Promise<AppDeta
       }
     }, timeoutMs);
   });
+}
+
+const protonAssignments = new Map<number, string>();
+
+export function assignedProton(appid: number): string | null {
+  const cached = protonAssignments.get(appid);
+  if (cached !== undefined) return cached;
+  try { return localStorage.getItem(`pdc.proton.${appid}`); } catch { return null; }
+}
+
+function rememberProton(appid: number, tool: string) {
+  protonAssignments.set(appid, tool);
+  try {
+    if (tool) localStorage.setItem(`pdc.proton.${appid}`, tool);
+    else localStorage.removeItem(`pdc.proton.${appid}`);
+  } catch { /* The in-memory receipt still survives closing the game view. */ }
+}
+
+/** Steam returns void. Only a fresh details callback can confirm the new mapping. */
+export async function changeTestedProton(appid: number, tool: string, reset: boolean): Promise<AppDetails | null> {
+  const apps = w.SteamClient?.Apps;
+  if (!apps?.SpecifyCompatTool || !["proton_11", "proton_experimental"].includes(tool)) return null;
+  const before = await readAppDetails(appid, 1200, false);
+  if (!before?.compatName || before.compatPriority == null) return null;
+  if (reset ? assignedProton(appid) !== tool || before.compatPriority !== 250 || before.compatName !== tool
+    : before.compatPriority >= 250 || before.compatName === tool) return null;
+  apps.SpecifyCompatTool(appid, reset ? "" : tool);
+  for (const delay of [100, 400, 800, 1200]) {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    const after = await readAppDetails(appid, 1200, false);
+    if (after?.compatPriority === 250 && after.compatName && after.compatName !== tool) return null;
+    if (after?.compatPriority != null && (reset ? after.compatPriority < 250
+      : after.compatName === tool && after.compatPriority === 250)) {
+      rememberProton(appid, reset ? "" : tool);
+      return after;
+    }
+  }
+  return null;
+}
+
+const WINDOWS_PROTON = "proton_11";
+const windowsKey = (appid: number) => `pdc.windows.${appid}`;
+
+export const usesProton = (details: AppDetails) => details.compatName.toLowerCase().includes("proton");
+
+/** Whether Panel moved this game from its Linux build to the Windows one. Another tool picked since is not Panel's. */
+export function movedToWindows(appid: number, compatName = WINDOWS_PROTON): boolean {
+  if (compatName !== WINDOWS_PROTON) return false;
+  try { return localStorage.getItem(windowsKey(appid)) === "1"; } catch { return false; }
+}
+
+/** Steam downloads the build that matches the compatibility tool, so choosing Proton brings the Windows one and
+ *  clearing it brings the Linux one back. True only once a fresh read from Steam shows the change. */
+export async function setWindowsVersion(appid: number, windows: boolean): Promise<boolean> {
+  const apps = w.SteamClient?.Apps;
+  if (!apps?.SpecifyCompatTool) return false;
+  const before = await readAppDetails(appid, 1200, false);
+  if (!before) return false;
+  if (windows && usesProton(before)) return true;
+  if (windows && !before.platforms?.includes("windows")) return false;
+  if (!windows && before.compatName !== WINDOWS_PROTON) {
+    try { localStorage.removeItem(windowsKey(appid)); } catch { /* the name check already hides the way back */ }
+    return true;
+  }
+  apps.SpecifyCompatTool(appid, windows ? WINDOWS_PROTON : "");
+  for (const delay of [100, 400, 800, 1200]) {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    const after = await readAppDetails(appid, 1200, false);
+    if (after && usesProton(after) === windows) {
+      try {
+        if (windows) localStorage.setItem(windowsKey(appid), "1");
+        else localStorage.removeItem(windowsKey(appid));
+      } catch { /* only the way back in the page depends on it */ }
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Write a game's launch-options string. Non-Steam shortcuts have their own setter.

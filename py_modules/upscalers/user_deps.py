@@ -1,6 +1,7 @@
 """Files a recipe needs that only the user can download (PureDark's plugins on Nexus): Panel finds the archive the
 user saved, checks it carries what the recipe names, keeps a copy and installs it like any other dependency."""
 
+from functools import lru_cache
 import json
 import os
 import re
@@ -49,11 +50,38 @@ def _dll_version(path: Path) -> str | None:
     return None
 
 
+def has_archiver(tool: str) -> bool:
+    return bool(shutil.which(tool)) or os.path.isabs(resolve_bin(tool))
+
+
+@lru_cache(maxsize=2)
+def supports_rar(tool: str) -> bool:
+    # Some distributions ship 7-Zip without the RAR codecs.
+    info = run_archiver([tool, "i"], 5)
+    info.check_returncode()
+    return bool(re.search(rb"\bRar5\s+rar\b", info.stdout) and re.search(rb"\bD\s+40305\s+Rar5\b", info.stdout))
+
+
+def rar_archiver() -> str | None:
+    # Large RAR dictionaries exceed libarchive's limit. Prefer standalone 7-Zip.
+    for tool in ("7zz", "7z"):
+        try:
+            if has_archiver(tool) and supports_rar(tool):
+                return tool
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
+
+
+def rar_reader() -> str | None:
+    return rar_archiver() or ("bsdtar" if has_archiver("bsdtar") else None)
+
+
 def _archiver() -> str:
     """bsdtar reads every format Nexus serves, but not every distribution ships it; 7z is the fallback. Decky's
     backend can run with a minimal PATH, so the tools are looked up in the system folders too."""
     for tool in ("bsdtar", "7z"):
-        if shutil.which(tool) or os.path.isabs(resolve_bin(tool)):
+        if has_archiver(tool):
             return tool
     raise OSError("no archive tool")
 
@@ -113,7 +141,7 @@ def _locate(dependency, path: Path) -> dict[str, str]:
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False, max_member: int = MAX_MEMBER) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
@@ -123,15 +151,18 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             for wanted, member in members.items():
-                if archive.getinfo(member).file_size > MAX_MEMBER:
+                if archive.getinfo(member).file_size > max_member:
                     raise UserFileError("too_large")
                 with archive.open(member) as source, open(destination / wanted, "wb") as target:
                     shutil.copyfileobj(source, target)
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        if _archiver() == "7z":
-            command = ["7z", "x", "-y", f"-o{staging}"]
+        reader = rar_reader() if pinned and path.suffix.lower() == ".rar" else _archiver()
+        if reader is None:
+            raise UserFileError("rar_unsupported")
+        if reader != "bsdtar":
+            command = [reader, "x", "-y", f"-o{staging}"]
             if pinned:
                 command += ["-spd", "--", str(path.resolve()), *members.values()]
             else:
@@ -147,7 +178,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
             source = staging / member
             if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(staging.resolve()):
                 raise UserFileError("unsafe_archive")
-            if source.stat().st_size > MAX_MEMBER:
+            if source.stat().st_size > max_member:
                 raise UserFileError("too_large")
             os.replace(source, destination / wanted)
     finally:

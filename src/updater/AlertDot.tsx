@@ -8,7 +8,7 @@ export function AlertDot({ show }: { show: boolean }) {
         display: "inline-block",
         width: 8,
         height: 8,
-        borderRadius: "50%",
+        borderRadius: theme.shape.round,
         background: "#ff4d4f",
         boxShadow: `0 0 0 2px ${theme.color.surface}`,
         verticalAlign: "middle",

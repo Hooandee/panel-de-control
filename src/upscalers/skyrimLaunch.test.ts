@@ -268,7 +268,7 @@ it("recovers a manual FSR 3.1 installation and restores the original Mako profil
     return state.job;
   });
   const started = await startInstallJob(game, choice("fsr-3.1"));
-  expect(saveMakoProfile).toHaveBeenNthCalledWith(1, game.appid, game.liveAppid, { scaling_enabled: false }, false);
+  expect(saveMakoProfile).toHaveBeenNthCalledWith(1, game.appid, game.liveAppid, { scaling_enabled: false }, false, { consent: null });
 
   const provisional = planLaunchOverlay(initial, { wrappers: change.wrappers, env: change.env }, null, [], game.appid)!;
   state.launch = provisional.value;
@@ -286,7 +286,7 @@ it("recovers a manual FSR 3.1 installation and restores the original Mako profil
   expect(state.launch).toBe(initial);
   expect(state.receipt?.wrappers.added).toEqual([]);
   expect(finished).toEqual([expect.objectContaining({ state: "error", error: "transition_recovered" })]);
-  expect(saveMakoProfile).toHaveBeenNthCalledWith(2, game.appid, game.liveAppid, previous, false);
+  expect(saveMakoProfile).toHaveBeenNthCalledWith(2, game.appid, game.liveAppid, previous, false, { consent: null, restoring: true });
   expect(finishScalerTransition).toHaveBeenNthCalledWith(1, game.appid, "snapshot", true);
   expect(finishScalerTransition).toHaveBeenNthCalledWith(2, game.appid, "snapshot", false);
 });

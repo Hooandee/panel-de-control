@@ -34,6 +34,30 @@ it("respects the disabled in-game pill setting", () => {
   expect(screen.getByText("up.overlay.makoResolution").parentElement?.style.opacity).toBe("0");
 });
 
+it("shows DLSS-IV's actual provider and Mako together without an OptiScaler install", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", provider_source: "dlss_iv_log", provider_name: "FSR",
+    provider_version: "4.1.2", provider_confidence: "log_provider", resolution: { render: [2227, 1253], output: [3840, 2160] } },
+    lossless: null, makoName: "Mako 5.5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
+  render(<InGameBadge />);
+  expect(screen.getByText("FSR 4.1.2").parentElement?.textContent).toContain("1253p → 2160p");
+  expect(screen.getByText("Mako 5.5 ×2")).toBeTruthy();
+});
+
+it("shows Sparking's FSR and live frame generation without OptiScaler", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", provider_source: "dbsz_log", provider_name: "FSR",
+    provider_version: "4.1.2", provider_confidence: "log_provider", fg: true, resolution: { render: [2880, 1620], output: [3840, 2160] } },
+    lossless: null, makoName: null, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("FSR 4.1.2").parentElement?.textContent).toContain("1620p → 2160p");
+  expect(screen.getByText("FSR FG").parentElement?.textContent).toContain("up.overlay.generating");
+});
+
+it("names Mako without a multiplier when it follows a target FPS", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: "adaptive" });
+  render(<InGameBadge />);
+  expect(screen.getByText("Mako 5.9").parentElement?.textContent).toContain("up.overlay.generating");
+});
+
 it("shows confirmed Mako generation without an OptiScaler install", () => {
   vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
   const { rerender } = render(<InGameBadge />);
@@ -146,6 +170,11 @@ it("does not present an unloaded scaler as working beside an active Lossless", (
   expect(screen.getByText("Lossless Scaling ×2 · up.lsfg.flowScale 75 %")).toBeTruthy();
   expect(screen.queryByText("FSR 4.1.2")).toBeNull();
 });
+it("names Lossless Scaling 4 when the lsfg-vk profile runs LSFG 4.0", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ makoName: null, live: null, lossless: { name: "Game", multiplier: 3, flow_scale: 0.5, performance: false, model: "lsfg-4.0" }, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("Lossless Scaling 4 ×3 · up.lsfg.flowScale 50 %")).toBeTruthy();
+});
 
 
 it.each(["prepared", "loaded"] as const)("shows HelixSR-FG as %s without claiming generic OptiScaler generation", (stage) => {
@@ -159,4 +188,14 @@ it.each(["prepared", "loaded"] as const)("shows HelixSR-FG as %s without claimin
   expect(screen.getByText("up.fg.pick.helixsr-fg").parentElement?.textContent)
     .toContain(stage === "loaded" ? "up.overlay.fgLoaded" : "up.overlay.fgPrepared");
   expect(screen.queryByText("up.overlay.generating")).toBeNull();
+});
+
+it("names Lossless Scaling 4 when Mako runs LSFG 4.0, and Mako after a fallback to MAKO FG", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoFgName: "Lossless Scaling 4", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
+  const { rerender } = render(<InGameBadge />);
+  expect(screen.getByText("Lossless Scaling 4 ×2")).toBeTruthy();
+  expect(screen.queryByText("Mako 5.9 ×2")).toBeNull();
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
+  rerender(<InGameBadge />);
+  expect(screen.getByText("Mako 5.9 ×2")).toBeTruthy();
 });

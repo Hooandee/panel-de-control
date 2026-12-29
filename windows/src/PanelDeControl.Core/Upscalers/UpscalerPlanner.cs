@@ -327,14 +327,7 @@ public static class UpscalerPlanner
         else if (effective.Id is "fsr-4.1.1" or "fsr-4.0.2c")
         {
             ini["FSR.UpscalerIndex"] = "0";
-            if (effective.Id == "fsr-4.1.1" && gpu == "rdna4")
-            {
-                ini.Remove("FSR.Fsr4GpuSupport");
-            }
-            else
-            {
-                ini["FSR.Fsr4GpuSupport"] = "2";
-            }
+            ini["FSR.Fsr4GpuSupport"] = "2";
         }
         return Reshaped(effective, catalog.Archives["optiscaler_beta"], "OptiScaler", ini);
     }

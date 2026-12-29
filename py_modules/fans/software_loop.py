@@ -14,7 +14,10 @@ import asyncio
 import glob
 import os
 import threading
+from time import monotonic
 from typing import Callable, Optional
+
+import journal
 
 # Reuse the sysfs read/write + interp helpers from control (no 4th copy).
 from fans.control import _interp, _read, _read_int, _write, sanitize_curve
@@ -148,7 +151,7 @@ class SoftwareLoopBackend:
     def set_curve(self, fan_key, points: list) -> dict:
         return self.apply_curve_all(points)
 
-    def set_auto(self, fan_key: Optional[str] = None) -> dict:
+    def set_auto(self, fan_key: Optional[str] = None, *, resetting=False) -> dict:
         if not self.supported and not self.release_without_support:
             return {"ok": False, "detail": f"{self.name} not found"}
         # Stop the periodic loop (cancels the task; a tick already mid-write holds
@@ -157,6 +160,8 @@ class SoftwareLoopBackend:
         # Clear + release + handback under the lock, mutually exclusive with
         # apply_curve_all so the two can never leave a torn state.
         with self._io_lock:
+            if not resetting:
+                self._zero_since = None
             self._points = None
             self._drive_ok = False
             self._prev_target = None
@@ -187,6 +192,8 @@ class SoftwareLoopBackend:
         confirm last tick's target against the live RPM to set `_drive_ok`. Returns
         whether the write landed; a None target (not driving / no temp) writes
         nothing."""
+        if self._points is None:
+            return False
         temp = self._temp_fn() if self._temp_fn else None
         target = self.target_for_temp(temp)
         if target is None:
@@ -194,12 +201,18 @@ class SoftwareLoopBackend:
         if target <= 0:
             self._drive_ok = False  # the curve hands the fan to firmware here (not driving)
         else:
-            verdict = drive_confirmed(self._prev_target, self._read_rpm())
+            rpm = self._read_rpm()
+            if self._yield_on_stall(temp, target, rpm):
+                return False
+            verdict = drive_confirmed(self._prev_target, rpm)
             if verdict is not None:
                 self._drive_ok = verdict
         wrote = self._write_target(target)
         self._prev_target = target
         return wrote
+
+    def _yield_on_stall(self, temp, target, rpm) -> bool:
+        return False
 
     def start(self) -> None:
         if self._task is not None and not self._task.done():
@@ -347,6 +360,51 @@ class SteamDeckFanBackend(SoftwareLoopBackend):
         # Injectable for tests; defaults to real systemctl.
         self._jupiter_ctl = jupiter_ctl if jupiter_ctl is not None else _systemctl
         self._jupiter_stopped = False  # track state → idempotent (stop/start once)
+        self._zero_since = None
+        self._stall = None
+
+    @staticmethod
+    def _needs_spin(temp, target):
+        return target >= 3000 or (temp is not None and temp >= 85)
+
+    def _yield_on_stall(self, temp, target, rpm) -> bool:
+        # Idle targets may legitimately stop the fan. Profile changes and
+        # repeated resets must neither accelerate nor postpone this deadline.
+        if rpm != 0 or not self._needs_spin(temp, target):
+            self._zero_since = None
+            return False
+        now = monotonic()
+        if self._zero_since is None:
+            self._zero_since = now
+        if now - self._zero_since < 4 * _LOOP_INTERVAL:
+            return False
+        self._drive_ok = False
+        released = self._release()
+        started = self._after_release()
+        if started:
+            self._points = None
+        if not self._stall or self._stall["service_started"] != started:
+            self._stall = {"target": target, "rpm": rpm, "temp_c": temp,
+                           "released": released, "service_started": started}
+            if journal.active is not None:
+                journal.active.write("WARNING", "fans", "stall_handoff", **self._stall)
+        return True
+
+    def diagnostics(self) -> dict:
+        if not self.supported:
+            return {}
+        return {"target": _read_int(os.path.join(self._dir, "fan1_target")),
+                "rpm": self._read_rpm(), "owns_jupiter": self.owns_jupiter,
+                "stall": self._stall}
+
+    def release_for_reset(self) -> dict:
+        return self.set_auto(resetting=True)
+
+    def reset_confirmed(self) -> bool:
+        with self._io_lock:
+            if not self._owns_fan or self._prev_target is None:
+                return False
+            return not self._needs_spin(self._temp_fn(), self._prev_target) or (self._read_rpm() or 0) > 0
 
     @property
     def owns_jupiter(self) -> bool:
@@ -363,7 +421,13 @@ class SteamDeckFanBackend(SoftwareLoopBackend):
         # won't stop, we don't own the fan → refuse to drive.
         if self._jupiter_stopped:
             return True
+        if self._stall:
+            if (self._read_rpm() or 0) <= 0:
+                return False
+            self._stall = None
+            self._zero_since = None
         if self._run_jupiter("stop"):
+            self._prev_target = None
             self._jupiter_stopped = True
             return True
         return False

@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using System.Xml.Linq;
 using PanelDeControl.Core.Capabilities;
 using PanelDeControl.Core.Reports;
 using PanelDeControl.Core.Themes;
@@ -13,6 +12,9 @@ public interface IReportController
 
 public sealed class ReportController : IReportController
 {
+    internal ProductAnalytics? Analytics { get; init; }
+    internal Func<string?>? SteamPath { get; init; }
+
     private readonly Func<ThemesResponse> themes;
     private readonly Func<CapabilityInventory> capabilityInventory;
     private readonly IDeviceIdentityReader identityReader;
@@ -69,14 +71,14 @@ public sealed class ReportController : IReportController
         var identity = Safe(identityReader.Read);
         var os = machine["os"] as JsonObject;
         var environment = new ReportEnvironment(
-            ReadPackageVersion(),
+            PackageVersion.Read() ?? typeof(ReportController).Assembly.GetName().Version?.ToString(),
             identity?.Profile?.Key,
             identity?.ProductName,
             identity?.Manufacturer,
             identity?.BoardName,
             Text(os?["caption"]) ?? System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             Text(os?["version"]) ?? Environment.OSVersion.Version.ToString());
-        return ReportBundleBuilder.Build(
+        var bundle = ReportBundleBuilder.Build(
             request,
             environment,
             request.Categories.Contains("themes") ? Safe(() => JsonNode.Parse(ThemesWireCodec.SerializeResponse(themes()))) : null,
@@ -87,6 +89,19 @@ public sealed class ReportController : IReportController
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 Environment.MachineName),
             upscalers is null || !request.Categories.Contains("upscalers") ? null : Safe(() => upscalers(request.AppId)));
+        if (request.Kind == ReportKind.Bug && Safe(() => SteamPath?.Invoke()) is { } steamPath)
+            bundle["state"]!["theme_lines"] = Safe(() => ReportBundleBuilder.ReadThemeLines(steamPath));
+        if (Analytics?.SupportRef is { } reference)
+        {
+            bundle["environment"]!["support_ref"] = reference;
+            if (Analytics.LastDeliveredSession is { } session)
+            {
+                bundle["environment"]!["analytics_last_session"] = session;
+                bundle["environment"]!["analytics_environment"] = Analytics.AnalyticsEnvironment;
+            }
+        }
+
+        return bundle;
     }
 
     /// <summary>Logs a report carries: the companion's and the widget's crash log.</summary>
@@ -101,30 +116,6 @@ public sealed class ReportController : IReportController
         }
 
         return sources;
-    }
-
-    // The companion runs from a folder inside the package; its manifest names the version people install.
-    private static string? ReadPackageVersion()
-    {
-        try
-        {
-            var folder = new DirectoryInfo(AppContext.BaseDirectory);
-            for (var depth = 0; folder is not null && depth < 3; depth++, folder = folder.Parent)
-            {
-                var manifest = Path.Combine(folder.FullName, "AppxManifest.xml");
-                if (File.Exists(manifest))
-                {
-                    return XDocument.Load(manifest).Root?
-                        .Elements().FirstOrDefault(element => element.Name.LocalName == "Identity")?
-                        .Attribute("Version")?.Value;
-                }
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Xml.XmlException)
-        {
-        }
-
-        return typeof(ReportController).Assembly.GetName().Version?.ToString();
     }
 
     private static T? Safe<T>(Func<T> read)

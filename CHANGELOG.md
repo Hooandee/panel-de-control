@@ -1,5 +1,1612 @@
 # Changelog
 
+## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
+
+### Español
+
+* La barra de TDP de Steam y la de Panel de Control ahora son la misma. Cambias los vatios en cualquiera de las dos y la otra se mueve. Antes, lo que elegías en Steam duraba unos segundos.
+* Si un juego tiene sus propios vatios, mover la barra de Steam cambia los de ese juego. Al cerrarlo vuelven los generales.
+* Recién instalado, Panel de Control no toca los vatios hasta que eliges un valor.
+* Si apagas el control de TDP, la consola recupera la potencia que tenía antes, con batería y con cargador.
+* Si tienes otro plugin que también gestiona el TDP, eliges quién se encarga. Antes podían pasarse toda la partida cambiándose los vatios el uno al otro.
+* Al final de Potencia siempre hay un botón para dejar de controlar el TDP con Panel de Control.
+* Con Handheld Daemon, si eliges Panel de Control, tus vatios se aplican al momento.
+* Auto-TDP ya funciona con objetivos por debajo de 60 FPS.
+* Auto-TDP ya no vuelve enseguida a unos vatios con los que el juego acababa de ir mal.
+* Si apagas el boost de la CPU o fijas el reloj de la GPU, tu ajuste se mantiene aunque el sistema lo cambie, también después de suspender.
+* Si la consola se dormía con el boost apagado, al volver a encenderlo la CPU se podía quedar lenta hasta reiniciar. Ya recupera toda su velocidad.
+* Si fijabas la frecuencia de la CPU con el boost apagado, al volver a automático se quedaba limitada aunque encendieras el boost. Ya vuelve a su velocidad máxima.
+* Con el control de TDP apagado y la CPU sin ajustar, Panel de Control ya no cambia nada de la CPU.
+* Panel de Control gasta mucha menos CPU al arrancar y mientras juegas con el ecualizador encendido. Se nota sobre todo con pocos vatios.
+* Si la interfaz de Steam empieza a comerse la memoria con un juego abierto, Panel de Control la reinicia antes de que se congele la consola. El juego sigue abierto.
+* En Steam Deck, ya puedes cambiar los vatios de un juego aunque Steam siga usando el perfil de otro que cerraste.
+* En Steam Deck, si pides más vatios de los que admite la consola, se queda en el máximo posible. Antes podía quedarse con los del último juego.
+* En la Legion Go S, bajar a 5 W dentro de un juego ya baja el consumo de verdad. Antes se quedaba en unos 15 W.
+* En la ROG Flow Z13 ya se puede bajar de 28 W.
+* En la ROG Xbox Ally se corrige que la consola gastara más vatios de los elegidos.
+* La GPD Win Max 3 y la GPD Win 4 ya tienen su propio perfil, con sus vatios y su ventilador. Es experimental.
+* En la GPD Win Max 3 ya puedes pasar de 40 W con el cargador.
+* En la GPD Win 5, Panel de Control ya no enciende núcleos de la CPU que el sistema había dejado apagados. Eso podía congelarla.
+* En la MSI Claw 8 AI+, apagar el control de TDP devuelve los vatios de fábrica.
+* Se reconocen más modelos de Legion Go S, la MSI Claw 7 AI+ y la MSI Claw A1M. En las dos MSI el perfil es experimental.
+* Si otro programa cambió los archivos de Lossless Scaling, Panel de Control ya puede volver a gestionarlos y guarda una copia de lo que había.
+* En Linux, la página de cada juego muestra los mods que no instaló Panel de Control. Luma, ReShade y OptiScaler se pueden quitar y volver a poner.
+* El tema que estás usando sale el primero de la lista.
+* En algunas consolas ARM, activar un tema ya no descoloca la interfaz ni hace desaparecer Decky.
+* En Ambiente, con la biblioteca de fondo y la opción Mezclar, Inicio muestra el arte del juego que tienes seleccionado. Antes se podía quedar fijo el de otro.
+* En la Steam Machine, el HUD muestra la temperatura real de la CPU. Antes podía ser la de la gráfica.
+* En la Legion Go ya se pueden grabar atajos para el HUD con los botones del mando.
+* Los controles de potencia y CPU que el sistema no deja cambiar ya no aparecen.
+* En consolas ARM se muestra la velocidad máxima de la CPU en lugar de un guion.
+* Una versión nueva ya no se publica hasta que su archivo de instalación está listo.
+* Los reportes incluyen más datos para encontrar antes los fallos.
+
+### English
+
+* Steam's TDP slider and the one in Panel de Control are now the same. Change the watts in either one and the other moves too. Before, what you picked in Steam only lasted a few seconds.
+* If a game has its own watts, moving Steam's slider changes that game's value. When you close it, your general limit comes back.
+* On a fresh install, Panel de Control does not touch the watts until you pick a value.
+* If you turn off TDP control, the console goes back to the power it had before, on battery and plugged in.
+* If you have another plugin that also manages TDP, you choose which one is in charge. Before, they could spend the whole game changing each other's watts.
+* At the bottom of Power there is always a button to stop controlling TDP with Panel de Control.
+* With Handheld Daemon, if you choose Panel de Control, your watts are applied right away.
+* Auto-TDP now works with targets below 60 FPS.
+* Auto-TDP no longer goes straight back to watts at which the game was just running badly.
+* If you turn off CPU boost or set a fixed GPU clock, your setting stays even if the system changes it, also after sleep.
+* If the console went to sleep with boost off, the CPU could stay slow after turning boost back on, until you restarted. It now gets its full speed back.
+* If you set the CPU frequency with boost off, going back to automatic left it limited even after turning boost on. It now returns to its maximum speed.
+* With TDP control off and the CPU left alone, Panel de Control no longer changes anything on the CPU.
+* Panel de Control uses much less CPU at startup and while you play with the equalizer on. You will notice it most at low watts.
+* If Steam's interface starts eating up memory with a game open, Panel de Control restarts it before the console freezes. The game stays open.
+* On Steam Deck, you can now change a game's watts even if Steam is still using the profile of another game you closed.
+* On Steam Deck, if you ask for more watts than the console accepts, it stays at the highest it can. Before, it could stay at the last game's watts.
+* On the Legion Go S, going down to 5 W inside a game now really lowers power use. Before, it stayed at around 15 W.
+* On the ROG Flow Z13 you can now go below 28 W.
+* On the ROG Xbox Ally, the console no longer uses more watts than you chose.
+* The GPD Win Max 3 and the GPD Win 4 now have their own profile, with their watts and their fan. It is experimental.
+* On the GPD Win Max 3 you can now go above 40 W with the charger.
+* On the GPD Win 5, Panel de Control no longer turns on CPU cores that the system had left off. That could freeze the console.
+* On the MSI Claw 8 AI+, turning off TDP control brings back the factory watts.
+* More Legion Go S models, the MSI Claw 7 AI+ and the MSI Claw A1M are now recognized. On both MSI models the profile is experimental.
+* If another program changed the Lossless Scaling files, Panel de Control can now manage them again and keeps a copy of what was there.
+* On Linux, each game's page shows the mods that Panel de Control did not install. Luma, ReShade and OptiScaler can be removed and put back.
+* The theme you are using comes first in the list.
+* On some ARM consoles, turning on a theme no longer breaks the layout or makes Decky disappear.
+* In Ambient, with the library as background and the Blend option on, Home shows the art of the game you have selected. Before, it could stay on another game's art.
+* On the Steam Machine, the HUD shows the real CPU temperature. Before, it could be the graphics card's.
+* On the Legion Go you can now record HUD shortcuts with the controller buttons.
+* Power and CPU controls that the system does not let you change no longer appear.
+* On ARM consoles, the maximum CPU speed is shown instead of a dash.
+* A new version is no longer published until its install file is ready.
+* Reports include more data to find problems sooner.
+
+### Italiano
+
+* La barra del TDP di Steam e quella di Panel de Control ora sono la stessa. Cambi i watt in una delle due e si muove anche l'altra. Prima, quello che sceglievi in Steam durava pochi secondi.
+* Se un gioco ha i suoi watt, spostare la barra di Steam cambia quelli di quel gioco. Quando lo chiudi tornano quelli generali.
+* Appena installato, Panel de Control non tocca i watt finché non scegli un valore.
+* Se disattivi il controllo del TDP, la console torna alla potenza che aveva prima, a batteria e con il caricatore.
+* Se hai un altro plugin che gestisce il TDP, scegli tu chi se ne occupa. Prima potevano passare tutta la partita a cambiarsi i watt a vicenda.
+* In fondo a Potenza c'è sempre un pulsante per smettere di controllare il TDP con Panel de Control.
+* Con Handheld Daemon, se scegli Panel de Control, i tuoi watt si applicano subito.
+* Auto-TDP ora funziona con obiettivi sotto i 60 FPS.
+* Auto-TDP non torna più subito a dei watt con cui il gioco stava andando male.
+* Se disattivi il boost della CPU o fissi il clock della GPU, la tua impostazione resta anche se il sistema la cambia, anche dopo la sospensione.
+* Se la console andava in sospensione con il boost disattivato, riattivandolo la CPU poteva restare lenta fino al riavvio. Ora recupera tutta la sua velocità.
+* Se fissavi la frequenza della CPU con il boost disattivato, tornando in automatico restava limitata anche riattivando il boost. Ora torna alla velocità massima.
+* Con il controllo del TDP disattivato e la CPU non regolata, Panel de Control non cambia più nulla della CPU.
+* Panel de Control usa molta meno CPU all'avvio e mentre giochi con l'equalizzatore attivo. Si nota soprattutto con pochi watt.
+* Se l'interfaccia di Steam inizia a consumare tutta la memoria con un gioco aperto, Panel de Control la riavvia prima che la console si blocchi. Il gioco resta aperto.
+* Su Steam Deck ora puoi cambiare i watt di un gioco anche se Steam usa ancora il profilo di un altro che hai chiuso.
+* Su Steam Deck, se chiedi più watt di quelli che la console accetta, resta al massimo possibile. Prima poteva restare con quelli dell'ultimo gioco.
+* Sulla Legion Go S, scendere a 5 W dentro un gioco ora riduce davvero i consumi. Prima restava intorno ai 15 W.
+* Sulla ROG Flow Z13 ora si può scendere sotto i 28 W.
+* Sulla ROG Xbox Ally la console non consuma più watt di quelli scelti.
+* La GPD Win Max 3 e la GPD Win 4 ora hanno il loro profilo, con i loro watt e la loro ventola. È sperimentale.
+* Sulla GPD Win Max 3 ora puoi superare i 40 W con il caricatore.
+* Sulla GPD Win 5, Panel de Control non accende più i core della CPU che il sistema aveva lasciato spenti. Poteva bloccare la console.
+* Sulla MSI Claw 8 AI+, disattivare il controllo del TDP riporta i watt di fabbrica.
+* Vengono riconosciuti altri modelli di Legion Go S, la MSI Claw 7 AI+ e la MSI Claw A1M. Sulle due MSI il profilo è sperimentale.
+* Se un altro programma ha cambiato i file di Lossless Scaling, Panel de Control può gestirli di nuovo e conserva una copia di quello che c'era.
+* Su Linux, la pagina di ogni gioco mostra le mod che Panel de Control non ha installato. Luma, ReShade e OptiScaler si possono togliere e rimettere.
+* Il tema che stai usando è il primo della lista.
+* Su alcune console ARM, attivare un tema non scompone più l'interfaccia e non fa sparire Decky.
+* In Atmosfera, con la libreria come sfondo e l'opzione Fondi, Home mostra l'immagine del gioco selezionato. Prima poteva restare quella di un altro.
+* Sulla Steam Machine, l'HUD mostra la temperatura reale della CPU. Prima poteva essere quella della scheda grafica.
+* Sulla Legion Go ora si possono registrare le scorciatoie dell'HUD con i pulsanti del controller.
+* I controlli di potenza e CPU che il sistema non lascia cambiare non compaiono più.
+* Sulle console ARM si vede la velocità massima della CPU al posto di un trattino.
+* Una nuova versione non viene più pubblicata finché il suo file di installazione non è pronto.
+* Le segnalazioni includono più dati per trovare prima i problemi.
+
+### Deutsch
+
+* Der TDP-Regler von Steam und der von Panel de Control sind jetzt derselbe. Änderst du die Watt an einem, bewegt sich der andere mit. Vorher hielt deine Auswahl in Steam nur ein paar Sekunden.
+* Hat ein Spiel eigene Watt, ändert der Regler von Steam die Watt dieses Spiels. Nach dem Schließen gilt wieder dein allgemeines Limit.
+* Frisch installiert ändert Panel de Control die Watt erst, wenn du einen Wert auswählst.
+* Schaltest du die TDP-Steuerung aus, bekommt die Konsole die Leistung von vorher zurück, im Akkubetrieb und am Netzteil.
+* Wenn ein anderes Plugin ebenfalls das TDP steuert, entscheidest du, welches zuständig ist. Vorher konnten sie sich das ganze Spiel über gegenseitig die Watt ändern.
+* Unten in Leistung gibt es immer eine Schaltfläche, um das TDP nicht mehr mit Panel de Control zu steuern.
+* Wählst du bei Handheld Daemon Panel de Control aus, gelten deine Watt sofort.
+* Auto-TDP funktioniert jetzt auch mit Zielen unter 60 FPS.
+* Auto-TDP kehrt nicht mehr sofort zu Watt zurück, mit denen das Spiel gerade schlecht lief.
+* Schaltest du den CPU-Boost aus oder legst den GPU-Takt fest, bleibt deine Einstellung erhalten, auch wenn das System sie ändert und auch nach dem Standby.
+* Ging die Konsole mit ausgeschaltetem Boost in den Standby, konnte die CPU nach dem Einschalten des Boosts bis zum Neustart langsam bleiben. Jetzt erreicht sie wieder ihre volle Geschwindigkeit.
+* Hattest du die CPU-Frequenz bei ausgeschaltetem Boost festgelegt, blieb sie nach der Rückkehr zu Automatisch begrenzt, auch mit Boost. Jetzt erreicht sie wieder ihr Maximum.
+* Bei ausgeschalteter TDP-Steuerung und unveränderter CPU ändert Panel de Control nichts mehr an der CPU.
+* Panel de Control braucht beim Start und beim Spielen mit Equalizer viel weniger CPU. Das merkst du vor allem bei wenig Watt.
+* Wenn die Oberfläche von Steam bei offenem Spiel immer mehr Speicher belegt, startet Panel de Control sie neu, bevor die Konsole einfriert. Das Spiel bleibt offen.
+* Auf dem Steam Deck kannst du jetzt die Watt eines Spiels ändern, auch wenn Steam noch das Profil eines geschlossenen Spiels verwendet.
+* Verlangst du auf dem Steam Deck mehr Watt, als die Konsole zulässt, bleibt sie beim höchstmöglichen Wert. Vorher konnte sie bei den Watt des letzten Spiels bleiben.
+* Auf dem Legion Go S senken 5 W im Spiel jetzt wirklich den Verbrauch. Vorher blieb er bei etwa 15 W.
+* Auf dem ROG Flow Z13 kannst du jetzt unter 28 W gehen.
+* Auf dem ROG Xbox Ally verbraucht die Konsole nicht mehr Watt als gewählt.
+* Der GPD Win Max 3 und der GPD Win 4 haben jetzt ein eigenes Profil mit ihren Watt und ihrem Lüfter. Es ist experimentell.
+* Auf dem GPD Win Max 3 kannst du am Netzteil jetzt über 40 W gehen.
+* Auf dem GPD Win 5 schaltet Panel de Control keine CPU-Kerne mehr ein, die das System ausgeschaltet hatte. Das konnte die Konsole einfrieren.
+* Auf dem MSI Claw 8 AI+ bringt das Ausschalten der TDP-Steuerung die Werkswerte zurück.
+* Weitere Modelle des Legion Go S, der MSI Claw 7 AI+ und der MSI Claw A1M werden erkannt. Bei beiden MSI ist das Profil experimentell.
+* Hat ein anderes Programm die Dateien von Lossless Scaling geändert, kann Panel de Control sie jetzt wieder verwalten und behält eine Kopie der vorherigen Dateien.
+* Unter Linux zeigt die Seite jedes Spiels die Mods, die nicht von Panel de Control stammen. Luma, ReShade und OptiScaler lassen sich entfernen und wieder einsetzen.
+* Das Theme, das du gerade verwendest, steht in der Liste ganz oben.
+* Auf einigen ARM-Konsolen verschiebt ein aktiviertes Theme nicht mehr die Oberfläche und lässt Decky nicht mehr verschwinden.
+* In Ambiente zeigt die Startseite mit der Bibliothek als Hintergrund und der Option Mischen das Bild des ausgewählten Spiels. Vorher konnte das eines anderen stehen bleiben.
+* Auf der Steam Machine zeigt das HUD die echte Temperatur der CPU. Vorher konnte es die der Grafikkarte sein.
+* Auf dem Legion Go lassen sich HUD-Kürzel jetzt mit den Controller-Tasten aufnehmen.
+* Regler für Leistung und CPU, die das System nicht ändern lässt, werden nicht mehr angezeigt.
+* Auf ARM-Konsolen steht jetzt die maximale CPU-Geschwindigkeit statt eines Strichs.
+* Eine neue Version wird erst veröffentlicht, wenn ihre Installationsdatei fertig ist.
+* Berichte enthalten mehr Daten, um Fehler schneller zu finden.
+
+### Português (Brasil)
+
+* A barra de TDP do Steam e a do Panel de Control agora são a mesma. Você muda os watts em qualquer uma delas e a outra se move. Antes, o que você escolhia no Steam durava poucos segundos.
+* Se um jogo tem seus próprios watts, mover a barra do Steam muda os desse jogo. Ao fechar, voltam os gerais.
+* Recém-instalado, o Panel de Control não mexe nos watts até você escolher um valor.
+* Se você desligar o controle de TDP, o console volta à potência que tinha antes, na bateria e no carregador.
+* Se você tem outro plugin que também gerencia o TDP, escolhe qual deles cuida disso. Antes, eles podiam passar a partida inteira mudando os watts um do outro.
+* No fim de Potência há sempre um botão para deixar de controlar o TDP com o Panel de Control.
+* Com o Handheld Daemon, se você escolher o Panel de Control, seus watts são aplicados na hora.
+* O Auto-TDP agora funciona com metas abaixo de 60 FPS.
+* O Auto-TDP não volta mais logo em seguida para watts com os quais o jogo estava indo mal.
+* Se você desligar o boost da CPU ou fixar o clock da GPU, seu ajuste é mantido mesmo que o sistema o mude, também depois de suspender.
+* Se o console era suspenso com o boost desligado, ao ligá-lo de novo a CPU podia ficar lenta até reiniciar. Agora ela recupera toda a velocidade.
+* Se você fixava a frequência da CPU com o boost desligado, ao voltar para o automático ela ficava limitada mesmo ligando o boost. Agora ela volta à velocidade máxima.
+* Com o controle de TDP desligado e a CPU sem ajustes, o Panel de Control não muda mais nada na CPU.
+* O Panel de Control usa muito menos CPU ao iniciar e enquanto você joga com o equalizador ligado. Dá para notar principalmente com poucos watts.
+* Se a interface do Steam começar a consumir a memória com um jogo aberto, o Panel de Control a reinicia antes que o console trave. O jogo continua aberto.
+* No Steam Deck, agora dá para mudar os watts de um jogo mesmo que o Steam ainda use o perfil de outro que você fechou.
+* No Steam Deck, se você pedir mais watts do que o console aceita, ele fica no máximo possível. Antes, podia ficar com os do último jogo.
+* No Legion Go S, baixar para 5 W dentro de um jogo agora reduz mesmo o consumo. Antes, ficava em uns 15 W.
+* No ROG Flow Z13 agora dá para baixar de 28 W.
+* No ROG Xbox Ally, o console não gasta mais watts do que os escolhidos.
+* O GPD Win Max 3 e o GPD Win 4 agora têm seu próprio perfil, com seus watts e sua ventoinha. É experimental.
+* No GPD Win Max 3 agora dá para passar de 40 W com o carregador.
+* No GPD Win 5, o Panel de Control não liga mais núcleos da CPU que o sistema tinha deixado desligados. Isso podia travar o console.
+* No MSI Claw 8 AI+, desligar o controle de TDP traz de volta os watts de fábrica.
+* Mais modelos do Legion Go S, o MSI Claw 7 AI+ e o MSI Claw A1M são reconhecidos. Nos dois MSI o perfil é experimental.
+* Se outro programa mudou os arquivos do Lossless Scaling, o Panel de Control agora pode voltar a gerenciá-los e guarda uma cópia do que havia.
+* No Linux, a página de cada jogo mostra os mods que o Panel de Control não instalou. Luma, ReShade e OptiScaler podem ser removidos e colocados de volta.
+* O tema que você está usando aparece primeiro na lista.
+* Em alguns consoles ARM, ativar um tema não desarruma mais a interface nem faz o Decky sumir.
+* Em Ambiente, com a biblioteca de fundo e a opção Misturar, o Início mostra a arte do jogo selecionado. Antes, podia ficar parada a de outro.
+* Na Steam Machine, o HUD mostra a temperatura real da CPU. Antes, podia ser a da placa de vídeo.
+* No Legion Go agora dá para gravar atalhos do HUD com os botões do controle.
+* Os controles de potência e CPU que o sistema não deixa mudar não aparecem mais.
+* Em consoles ARM aparece a velocidade máxima da CPU em vez de um traço.
+* Uma nova versão só é publicada quando o arquivo de instalação está pronto.
+* Os relatórios incluem mais dados para encontrar os problemas mais cedo.
+
+### Français
+
+* Le curseur TDP de Steam et celui de Panel de Control ne font plus qu'un. Changez les watts dans l'un et l'autre bouge aussi. Avant, votre choix dans Steam ne durait que quelques secondes.
+* Si un jeu a ses propres watts, le curseur de Steam change ceux de ce jeu. À sa fermeture, votre limite générale revient.
+* Juste après l'installation, Panel de Control ne touche pas aux watts tant que vous n'avez pas choisi de valeur.
+* Si vous désactivez le contrôle du TDP, la console retrouve la puissance qu'elle avait avant, sur batterie comme sur secteur.
+* Si un autre plugin gère aussi le TDP, vous choisissez lequel s'en charge. Avant, ils pouvaient passer toute la partie à changer les watts l'un de l'autre.
+* En bas de Puissance, il y a toujours un bouton pour ne plus contrôler le TDP avec Panel de Control.
+* Avec Handheld Daemon, si vous choisissez Panel de Control, vos watts sont appliqués tout de suite.
+* Auto-TDP fonctionne maintenant avec des objectifs inférieurs à 60 FPS.
+* Auto-TDP ne revient plus aussitôt à des watts avec lesquels le jeu tournait mal.
+* Si vous désactivez le boost du CPU ou fixez la fréquence du GPU, votre réglage est conservé même si le système le change, y compris après une mise en veille.
+* Si la console se mettait en veille avec le boost désactivé, le CPU pouvait rester lent après sa réactivation, jusqu'au redémarrage. Il retrouve maintenant toute sa vitesse.
+* Si vous aviez fixé la fréquence du CPU avec le boost désactivé, il restait limité après le retour en automatique, même avec le boost. Il revient maintenant à sa vitesse maximale.
+* Avec le contrôle du TDP désactivé et le CPU non réglé, Panel de Control ne change plus rien au CPU.
+* Panel de Control utilise beaucoup moins de CPU au démarrage et quand vous jouez avec l'égaliseur activé. Cela se remarque surtout avec peu de watts.
+* Si l'interface de Steam se met à dévorer la mémoire avec un jeu ouvert, Panel de Control la redémarre avant que la console ne se fige. Le jeu reste ouvert.
+* Sur Steam Deck, vous pouvez maintenant changer les watts d'un jeu même si Steam utilise encore le profil d'un autre jeu fermé.
+* Sur Steam Deck, si vous demandez plus de watts que la console n'en accepte, elle reste au maximum possible. Avant, elle pouvait garder ceux du dernier jeu.
+* Sur la Legion Go S, descendre à 5 W dans un jeu réduit maintenant vraiment la consommation. Avant, elle restait à environ 15 W.
+* Sur la ROG Flow Z13, vous pouvez maintenant descendre sous 28 W.
+* Sur la ROG Xbox Ally, la console ne consomme plus davantage de watts que ceux choisis.
+* La GPD Win Max 3 et la GPD Win 4 ont maintenant leur propre profil, avec leurs watts et leur ventilateur. Il est expérimental.
+* Sur la GPD Win Max 3, vous pouvez maintenant dépasser 40 W avec le chargeur.
+* Sur la GPD Win 5, Panel de Control n'allume plus les cœurs du CPU que le système avait laissés éteints. Cela pouvait figer la console.
+* Sur la MSI Claw 8 AI+, désactiver le contrôle du TDP rétablit les watts d'usine.
+* D'autres modèles de Legion Go S, la MSI Claw 7 AI+ et la MSI Claw A1M sont reconnus. Sur les deux MSI, le profil est expérimental.
+* Si un autre programme a modifié les fichiers de Lossless Scaling, Panel de Control peut maintenant les gérer à nouveau et garde une copie de ce qu'il y avait.
+* Sous Linux, la page de chaque jeu affiche les mods que Panel de Control n'a pas installés. Luma, ReShade et OptiScaler peuvent être retirés puis remis.
+* Le thème que vous utilisez apparaît en premier dans la liste.
+* Sur certaines consoles ARM, activer un thème ne dérègle plus l'interface et ne fait plus disparaître Decky.
+* Dans Ambiance, avec la bibliothèque en fond et l'option Mélanger, l'accueil affiche l'image du jeu sélectionné. Avant, celle d'un autre pouvait rester.
+* Sur la Steam Machine, le HUD affiche la vraie température du CPU. Avant, cela pouvait être celle de la carte graphique.
+* Sur la Legion Go, vous pouvez maintenant enregistrer des raccourcis du HUD avec les boutons de la manette.
+* Les réglages de puissance et de CPU que le système ne permet pas de changer n'apparaissent plus.
+* Sur les consoles ARM, la vitesse maximale du CPU s'affiche à la place d'un tiret.
+* Une nouvelle version n'est plus publiée tant que son fichier d'installation n'est pas prêt.
+* Les rapports contiennent plus de données pour trouver les problèmes plus tôt.
+
+## [0.119.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.0...panel-de-control-v0.119.1) (2026-12-26)
+
+### Español
+
+* En Steam Deck, al cerrar un juego con su propio límite de vatios, la consola vuelve a tu límite general. Antes podía quedarse con el del juego.
+* En Steam Deck, Panel de Control ya puede cambiar los vatios después de encender la consola. Antes no funcionaba hasta que abrías el menú de rendimiento de Steam.
+* En Steam Deck, un error al guardar los límites avanzados de vatios ya no impide volver a cambiarlos.
+* Al arrastrar la barra de vatios se aplica siempre el último valor que eliges.
+* Si cambias los vatios y enseguida cierras el menú o abres un juego, el cambio ya no se pierde.
+* En la ROG Ally, volver a los ventiladores automáticos ya no sube el consumo por encima de tus vatios.
+* En la ROG Ally con Handheld Daemon, los vatios que elegiste se aplican al encender la consola. Antes a veces se ignoraban.
+* En los ajustes de vatios, el boost muestra el valor mínimo que acepta tu consola.
+* La Legion Go 2 y algunas Legion Go S no dejan cambiar los vatios con un 20 % de batería o menos. Ahora se avisa y tu límite se aplica en cuanto es posible.
+* Si una Legion Go rechaza un cambio de vatios, Panel de Control comprueba que se ha recuperado el límite anterior.
+* En la primera Legion Go, se avisa si Secure Boot impide usar tu curva de ventilador.
+* En la OneXPlayer 3, si desbloqueas el límite de vatios, el máximo pasa de 45 a 40 W. Es lo que indica el fabricante.
+* Auto-TDP deja de subir los vatios cuando no consigue más FPS.
+* Al apagar Auto-TDP dentro de un juego vuelven tus vatios manuales.
+* Con Auto-TDP encendido y ningún juego abierto, si otro programa te baja los vatios, Panel de Control los recupera.
+* Al cambiar los ajustes de Auto-TDP, el estado del cargador y el límite de vatios que ves en pantalla son los actuales.
+* Panel de Control ya no se bloquea unos segundos en consolas que tardan en responder.
+* Los juegos instalados en su versión de Linux ya pueden usar escaladores. Panel de Control los pasa a la de Windows y puedes volver cuando quieras.
+* Lossless Scaling ya genera frames en los juegos donde usas Mako solo para escalar.
+* Mako se puede volver a activar en juegos donde daba error al guardar las opciones de lanzamiento.
+* Si quedan restos de Mako en las opciones de lanzamiento de un juego, el botón para quitarlos ahora los borra todos.
+* Si usas Mako con un objetivo de FPS, ya no aparece un multiplicador de frames que no se está usando.
+* Los juegos que no son de Steam vuelven a mostrar la etiqueta de Mako en la portada.
+* FSR 4 ya funciona en Octopath Traveler.
+* En Little Nightmares se avisa de que FSR necesita una resolución 16:9.
+* En Linux, los mods de Sparking! ZERO, Rogue Trader y GTA IV siguen disponibles aunque el juego se actualice.
+* Luma se puede volver a instalar en los juegos de Unreal Engine compatibles, Dishonored 2 y Watch Dogs 2.
+* Panel de Control ya encuentra los juegos guardados en una segunda tarjeta de memoria o en una que acabas de cambiar.
+* Si un juego está en una segunda tarjeta de memoria, ya puedes elegir su ejecutable a mano.
+* Los juegos añadidos a Steam a mano que tienen símbolos como & en el nombre del archivo ya pueden usar Mako, Lossless Scaling y los escaladores.
+* Al editar las opciones de lanzamiento de un juego, el editor ya no se queda colgado al guardar ni pierde cambios.
+* Ya no se puede cambiar ni quitar un escalador con el juego abierto, para no dañarlo.
+* Tener un juego abierto ya no bloquea los cambios en otro de nombre parecido, como Portal y Portal 2.
+* Se puede cambiar o quitar un escalador aunque los datos del juego en Steam estén dañados.
+* En Windows se puede quitar un escalador aunque el juego se haya actualizado.
+* Si Panel de Control fija la calidad del escalador, ahora avisa de que cambiarla dentro del juego no tiene efecto.
+* Al apagar el HUD de Panel de Control también desaparece el de Steam, que a veces se quedaba en pantalla.
+* El HUD v2 avisa de que solo se ve dentro de un juego.
+* El modo Descarga ya no se apaga solo si un stick no queda bien centrado al soltarlo.
+* El panel JSAUX Pixel se apaga al suspender, apagar o reiniciar.
+* En la Retroid Pocket Duo con Armada, la pantalla de abajo ya no sale girada.
+* Buscar actualizaciones ya no falla cuando GitHub limita las consultas de tu conexión.
+* Tras actualizar, ya no quedan varias copias de Panel de Control cambiando los vatios y los ventiladores a la vez.
+* Si hay una copia antigua de Panel de Control en otra carpeta, se desactiva sola.
+* Los reportes incluyen más datos para encontrar antes los fallos.
+
+### English
+
+* On Steam Deck, when you close a game with its own power limit, the console goes back to your general limit. Before, it could stay on the game’s limit.
+* On Steam Deck, Panel de Control can now change the watts after you turn on the console. Before, it did not work until you opened Steam’s performance menu.
+* On Steam Deck, an error while saving the advanced power limits no longer stops you from changing them again.
+* Dragging the power slider always applies the last value you pick.
+* If you change the watts and then quickly close the menu or open a game, the change is no longer lost.
+* On the ROG Ally, going back to automatic fans no longer pushes power use above your limit.
+* On the ROG Ally with Handheld Daemon, the watts you chose are applied when you turn on the console. Before, they were sometimes ignored.
+* In the power settings, boost shows the lowest value your console accepts.
+* The Legion Go 2 and some Legion Go S models do not allow power changes at 20% battery or less. You now get a notice, and your limit is applied as soon as possible.
+* If a Legion Go rejects a power change, Panel de Control checks that the previous limit is back in place.
+* On the first Legion Go, you get a notice if Secure Boot is blocking your fan curve.
+* On the OneXPlayer 3, if you unlock the power limit, the maximum is now 40 W instead of 45. That is what the manufacturer states.
+* Auto-TDP stops raising the watts when it gains no extra FPS.
+* Turning Auto-TDP off inside a game brings back your manual watts.
+* With Auto-TDP on and no game open, if another program lowers your watts, Panel de Control restores them.
+* When you change the Auto-TDP settings, the charger status and power limit on screen are the current ones.
+* Panel de Control no longer freezes for a few seconds on consoles that are slow to respond.
+* Games installed in their Linux version can now use upscalers. Panel de Control switches them to the Windows version, and you can go back at any time.
+* Lossless Scaling now generates frames in games where you use Mako only for upscaling.
+* Mako can be turned on again in games where saving the launch options failed.
+* If Mako left anything behind in a game’s launch options, the button to remove it now clears everything.
+* If you use Mako with a target FPS, it no longer shows a frame multiplier that is not in use.
+* Non-Steam games show the Mako label on their cover again.
+* FSR 4 now works in Octopath Traveler.
+* In Little Nightmares, a notice explains that FSR needs a 16:9 resolution.
+* On Linux, the mods for Sparking! ZERO, Rogue Trader and GTA IV stay available after a game update.
+* Luma can be installed again in supported Unreal Engine games, Dishonored 2 and Watch Dogs 2.
+* Panel de Control now finds games stored on a second memory card or on one you have just swapped.
+* If a game is on a second memory card, you can now pick its executable by hand.
+* Games you added to Steam yourself with symbols such as & in the file name can now use Mako, Lossless Scaling and the upscalers.
+* When you edit a game’s launch options, the editor no longer hangs while saving or loses changes.
+* An upscaler can no longer be changed or removed while its game is running, to avoid damaging it.
+* A running game no longer blocks changes to another one with a similar name, such as Portal and Portal 2.
+* An upscaler can be changed or removed even if Steam’s data for the game is damaged.
+* On Windows, an upscaler can be removed even if the game has been updated.
+* If Panel de Control sets the upscaler quality, it now tells you that changing it inside the game has no effect.
+* Turning off the Panel de Control HUD also hides Steam’s own, which sometimes stayed on screen.
+* HUD v2 now tells you that it only shows inside a game.
+* Download mode no longer turns itself off if a stick does not sit fully centered when released.
+* The JSAUX Pixel panel turns off when you suspend, shut down or restart.
+* On the Retroid Pocket Duo with Armada, the bottom screen is no longer rotated.
+* Checking for updates no longer fails when GitHub limits requests from your connection.
+* After an update, several copies of Panel de Control no longer change the watts and fans at the same time.
+* An older copy of Panel de Control in another folder is turned off automatically.
+* Reports include more data to help find problems sooner.
+
+### Italiano
+
+* Su Steam Deck, quando chiudi un gioco con un proprio limite di watt, la console torna al tuo limite generale. Prima poteva restare su quello del gioco.
+* Su Steam Deck, Panel de Control ora può cambiare i watt dopo l’accensione della console. Prima non funzionava finché non aprivi il menu delle prestazioni di Steam.
+* Su Steam Deck, un errore nel salvare i limiti avanzati dei watt non impedisce più di cambiarli di nuovo.
+* Trascinando la barra dei watt si applica sempre l’ultimo valore scelto.
+* Se cambi i watt e subito dopo chiudi il menu o apri un gioco, la modifica non si perde più.
+* Su ROG Ally, tornare alle ventole automatiche non fa più salire i consumi oltre il tuo limite.
+* Su ROG Ally con Handheld Daemon, i watt che hai scelto si applicano all’accensione della console. Prima a volte venivano ignorati.
+* Nelle impostazioni dei watt, il boost mostra il valore minimo accettato dalla tua console.
+* Legion Go 2 e alcune Legion Go S non permettono di cambiare i watt con la batteria al 20% o meno. Ora compare un avviso e il tuo limite si applica appena possibile.
+* Se una Legion Go rifiuta una modifica dei watt, Panel de Control controlla che sia tornato il limite precedente.
+* Sulla prima Legion Go compare un avviso se Secure Boot blocca la tua curva della ventola.
+* Su OneXPlayer 3, se sblocchi il limite di watt, il massimo passa da 45 a 40 W. È quanto indica il produttore.
+* Auto-TDP smette di aumentare i watt quando non ottiene più FPS.
+* Spegnendo Auto-TDP durante un gioco tornano i tuoi watt manuali.
+* Con Auto-TDP acceso e nessun gioco aperto, se un altro programma abbassa i watt, Panel de Control li ripristina.
+* Quando cambi le impostazioni di Auto-TDP, lo stato del caricatore e il limite di watt sullo schermo sono quelli attuali.
+* Panel de Control non si blocca più per qualche secondo sulle console lente a rispondere.
+* I giochi installati nella versione Linux ora possono usare gli upscaler. Panel de Control li passa alla versione Windows e puoi tornare indietro quando vuoi.
+* Lossless Scaling ora genera frame nei giochi in cui usi Mako solo per l’upscaling.
+* Mako si può riattivare nei giochi in cui il salvataggio delle opzioni di avvio dava errore.
+* Se restano tracce di Mako nelle opzioni di avvio di un gioco, il pulsante per rimuoverle ora le cancella tutte.
+* Se usi Mako con un obiettivo di FPS, non compare più un moltiplicatore di frame che non è in uso.
+* I giochi non Steam mostrano di nuovo l’etichetta di Mako sulla copertina.
+* FSR 4 ora funziona in Octopath Traveler.
+* In Little Nightmares un avviso spiega che FSR richiede una risoluzione 16:9.
+* Su Linux, le mod di Sparking! ZERO, Rogue Trader e GTA IV restano disponibili anche se il gioco si aggiorna.
+* Luma si può installare di nuovo nei giochi Unreal Engine compatibili, in Dishonored 2 e in Watch Dogs 2.
+* Panel de Control ora trova i giochi salvati su una seconda scheda di memoria o su una appena cambiata.
+* Se un gioco è su una seconda scheda di memoria, ora puoi scegliere a mano il suo eseguibile.
+* I giochi aggiunti a mano a Steam con simboli come & nel nome del file ora possono usare Mako, Lossless Scaling e gli upscaler.
+* Quando modifichi le opzioni di avvio di un gioco, l’editor non si blocca più durante il salvataggio e non perde modifiche.
+* Non si può più cambiare o rimuovere un upscaler mentre il gioco è aperto, per non danneggiarlo.
+* Un gioco aperto non blocca più le modifiche a un altro con un nome simile, come Portal e Portal 2.
+* Si può cambiare o rimuovere un upscaler anche se i dati del gioco in Steam sono danneggiati.
+* Su Windows puoi rimuovere un upscaler anche se il gioco è stato aggiornato.
+* Se è Panel de Control a impostare la qualità dell’upscaler, ora avvisa che cambiarla nel gioco non ha effetto.
+* Spegnendo l’HUD di Panel de Control sparisce anche quello di Steam, che a volte restava sullo schermo.
+* L’HUD v2 avvisa che si vede solo durante il gioco.
+* La Modalità download non si spegne più da sola se uno stick non torna bene al centro quando lo lasci.
+* Il pannello JSAUX Pixel si spegne quando sospendi, spegni o riavvii.
+* Su Retroid Pocket Duo con Armada, lo schermo inferiore non appare più ruotato.
+* La ricerca di aggiornamenti non fallisce più quando GitHub limita le richieste della tua connessione.
+* Dopo un aggiornamento non restano più varie copie di Panel de Control che cambiano watt e ventole insieme.
+* Una vecchia copia di Panel de Control in un’altra cartella si disattiva da sola.
+* Le segnalazioni includono più dati per trovare prima i problemi.
+
+### Deutsch
+
+* Wenn du auf dem Steam Deck ein Spiel mit eigenem Wattlimit schließt, gilt wieder dein allgemeines Limit. Vorher konnte das Limit des Spiels bestehen bleiben.
+* Auf dem Steam Deck kann Panel de Control die Watt jetzt nach dem Einschalten der Konsole ändern. Vorher ging das erst, wenn du das Leistungsmenü von Steam geöffnet hattest.
+* Auf dem Steam Deck verhindert ein Fehler beim Speichern der erweiterten Wattlimits nicht mehr, dass du sie erneut änderst.
+* Beim Ziehen des Wattreglers gilt immer der zuletzt gewählte Wert.
+* Wenn du die Watt änderst und gleich danach das Menü schließt oder ein Spiel startest, geht die Änderung nicht mehr verloren.
+* Auf dem ROG Ally steigt der Verbrauch nicht mehr über dein Limit, wenn du zur automatischen Lüftersteuerung zurückkehrst.
+* Auf dem ROG Ally mit Handheld Daemon werden deine gewählten Watt beim Einschalten der Konsole gesetzt. Vorher wurden sie manchmal ignoriert.
+* In den Watt-Einstellungen zeigt der Boost den niedrigsten Wert, den deine Konsole annimmt.
+* Das Legion Go 2 und einige Legion Go S erlauben bei 20 % Akku oder weniger keine Änderung der Watt. Jetzt erscheint ein Hinweis, und dein Limit wird gesetzt, sobald es möglich ist.
+* Lehnt ein Legion Go eine Änderung der Watt ab, prüft Panel de Control, ob das vorherige Limit wieder gilt.
+* Auf dem ersten Legion Go erscheint ein Hinweis, wenn Secure Boot deine Lüfterkurve blockiert.
+* Wenn du auf dem OneXPlayer 3 das Wattlimit freischaltest, liegt das Maximum jetzt bei 40 statt 45 W. Das entspricht der Angabe des Herstellers.
+* Auto-TDP erhöht die Watt nicht weiter, wenn das keine zusätzlichen FPS bringt.
+* Schaltest du Auto-TDP im Spiel aus, gelten wieder deine manuell eingestellten Watt.
+* Ist Auto-TDP an und kein Spiel offen, stellt Panel de Control deine Watt wieder her, wenn ein anderes Programm sie senkt.
+* Wenn du die Auto-TDP-Einstellungen änderst, zeigt der Bildschirm den aktuellen Ladestatus und das aktuelle Wattlimit.
+* Panel de Control hängt nicht mehr einige Sekunden lang auf Konsolen, die langsam antworten.
+* Spiele, die in der Linux-Version installiert sind, können jetzt Upscaler nutzen. Panel de Control wechselt zur Windows-Version, und du kannst jederzeit zurück.
+* Lossless Scaling erzeugt jetzt Frames in Spielen, in denen du Mako nur zum Hochskalieren nutzt.
+* Mako lässt sich wieder in Spielen einschalten, in denen das Speichern der Startoptionen fehlschlug.
+* Sind in den Startoptionen eines Spiels noch Reste von Mako vorhanden, löscht die Schaltfläche zum Entfernen jetzt alle.
+* Wenn du Mako mit einem FPS-Ziel nutzt, erscheint kein Frame-Multiplikator mehr, der gar nicht verwendet wird.
+* Nicht-Steam-Spiele zeigen wieder das Mako-Etikett auf dem Cover.
+* FSR 4 funktioniert jetzt in Octopath Traveler.
+* Bei Little Nightmares weist ein Hinweis darauf hin, dass FSR eine 16:9-Auflösung braucht.
+* Unter Linux bleiben die Mods für Sparking! ZERO, Rogue Trader und GTA IV nach einem Spiel-Update verfügbar.
+* Luma lässt sich wieder in unterstützten Unreal-Engine-Spielen, Dishonored 2 und Watch Dogs 2 installieren.
+* Panel de Control findet jetzt Spiele auf einer zweiten oder gerade gewechselten Speicherkarte.
+* Liegt ein Spiel auf einer zweiten Speicherkarte, kannst du seine Programmdatei jetzt von Hand auswählen.
+* Selbst zu Steam hinzugefügte Spiele mit Zeichen wie & im Dateinamen können jetzt Mako, Lossless Scaling und die Upscaler nutzen.
+* Wenn du die Startoptionen eines Spiels bearbeitest, bleibt der Editor beim Speichern nicht mehr hängen und verliert keine Änderungen.
+* Ein Upscaler lässt sich nicht mehr ändern oder entfernen, während das Spiel läuft, damit es nicht beschädigt wird.
+* Ein laufendes Spiel blockiert keine Änderungen mehr an einem anderen mit ähnlichem Namen, etwa Portal und Portal 2.
+* Ein Upscaler lässt sich auch dann ändern oder entfernen, wenn die Steam-Daten des Spiels beschädigt sind.
+* Unter Windows lässt sich ein Upscaler auch nach einem Spiel-Update entfernen.
+* Wenn Panel de Control die Qualität des Upscalers festlegt, weist es jetzt darauf hin, dass eine Änderung im Spiel nichts bewirkt.
+* Beim Ausschalten des HUD von Panel de Control verschwindet auch das von Steam, das manchmal auf dem Bildschirm blieb.
+* HUD v2 weist darauf hin, dass es nur im Spiel zu sehen ist.
+* Der Downloadmodus schaltet sich nicht mehr von selbst ab, wenn ein Stick beim Loslassen nicht ganz in die Mitte zurückkehrt.
+* Das JSAUX-Pixel-Panel geht beim Ruhezustand, Herunterfahren und Neustart aus.
+* Auf dem Retroid Pocket Duo mit Armada wird der untere Bildschirm nicht mehr gedreht dargestellt.
+* Die Suche nach Updates schlägt nicht mehr fehl, wenn GitHub die Anfragen deiner Verbindung begrenzt.
+* Nach einem Update ändern nicht mehr mehrere Kopien von Panel de Control gleichzeitig Watt und Lüfter.
+* Eine ältere Kopie von Panel de Control in einem anderen Ordner wird automatisch deaktiviert.
+* Berichte enthalten mehr Daten, damit sich Fehler schneller finden lassen.
+
+### Português (Brasil)
+
+* No Steam Deck, ao fechar um jogo com limite de watts próprio, o console volta ao seu limite geral. Antes, podia ficar com o do jogo.
+* No Steam Deck, o Panel de Control agora consegue mudar os watts depois que você liga o console. Antes, isso só funcionava depois de abrir o menu de desempenho da Steam.
+* No Steam Deck, um erro ao salvar os limites avançados de watts não impede mais de mudá-los de novo.
+* Ao arrastar a barra de watts, o último valor escolhido sempre é aplicado.
+* Se você mudar os watts e logo em seguida fechar o menu ou abrir um jogo, a mudança não se perde mais.
+* No ROG Ally, voltar às ventoinhas automáticas não faz mais o consumo passar do seu limite.
+* No ROG Ally com Handheld Daemon, os watts que você escolheu são aplicados ao ligar o console. Antes, às vezes eram ignorados.
+* Nos ajustes de watts, o boost mostra o valor mínimo que o seu console aceita.
+* O Legion Go 2 e alguns Legion Go S não deixam mudar os watts com 20% de bateria ou menos. Agora aparece um aviso, e o seu limite é aplicado assim que possível.
+* Se um Legion Go recusar uma mudança de watts, o Panel de Control verifica se o limite anterior voltou.
+* No primeiro Legion Go, aparece um aviso se o Secure Boot bloquear a sua curva de ventoinha.
+* No OneXPlayer 3, se você desbloquear o limite de watts, o máximo passa de 45 para 40 W. É o que o fabricante indica.
+* O Auto-TDP para de aumentar os watts quando não ganha mais FPS.
+* Ao desligar o Auto-TDP dentro de um jogo, os seus watts manuais voltam.
+* Com o Auto-TDP ligado e nenhum jogo aberto, se outro programa baixar os watts, o Panel de Control os restaura.
+* Ao mudar os ajustes do Auto-TDP, o estado do carregador e o limite de watts na tela são os atuais.
+* O Panel de Control não trava mais por alguns segundos em consoles que demoram a responder.
+* Jogos instalados na versão de Linux agora podem usar upscalers. O Panel de Control muda para a versão de Windows, e você pode voltar quando quiser.
+* O Lossless Scaling agora gera frames nos jogos em que você usa o Mako só para upscaling.
+* O Mako pode ser ativado de novo nos jogos em que dava erro ao salvar as opções de inicialização.
+* Se sobrarem restos do Mako nas opções de inicialização de um jogo, o botão para removê-los agora apaga todos.
+* Se você usa o Mako com uma meta de FPS, não aparece mais um multiplicador de frames que não está em uso.
+* Os jogos que não são da Steam voltam a mostrar a etiqueta do Mako na capa.
+* O FSR 4 agora funciona em Octopath Traveler.
+* Em Little Nightmares, um aviso explica que o FSR precisa de uma resolução 16:9.
+* No Linux, os mods de Sparking! ZERO, Rogue Trader e GTA IV continuam disponíveis mesmo que o jogo seja atualizado.
+* O Luma pode ser instalado de novo nos jogos de Unreal Engine compatíveis, em Dishonored 2 e em Watch Dogs 2.
+* O Panel de Control agora encontra os jogos guardados em um segundo cartão de memória ou em um que você acabou de trocar.
+* Se um jogo estiver em um segundo cartão de memória, agora você pode escolher o executável manualmente.
+* Os jogos que você adicionou à Steam com símbolos como & no nome do arquivo agora podem usar Mako, Lossless Scaling e os upscalers.
+* Ao editar as opções de inicialização de um jogo, o editor não trava mais ao salvar nem perde alterações.
+* Não é mais possível mudar ou remover um upscaler com o jogo aberto, para não danificá-lo.
+* Um jogo aberto não bloqueia mais as mudanças em outro de nome parecido, como Portal e Portal 2.
+* Dá para mudar ou remover um upscaler mesmo que os dados do jogo na Steam estejam danificados.
+* No Windows, dá para remover um upscaler mesmo que o jogo tenha sido atualizado.
+* Se o Panel de Control define a qualidade do upscaler, agora ele avisa que mudá-la dentro do jogo não tem efeito.
+* Ao desligar o HUD do Panel de Control, o da Steam também some. Antes, às vezes ele ficava na tela.
+* O HUD v2 avisa que só aparece dentro de um jogo.
+* O Modo de download não desliga mais sozinho se um analógico não voltar bem ao centro quando você o solta.
+* O painel JSAUX Pixel apaga ao suspender, desligar ou reiniciar.
+* No Retroid Pocket Duo com Armada, a tela de baixo não aparece mais girada.
+* A busca por atualizações não falha mais quando o GitHub limita as consultas da sua conexão.
+* Depois de atualizar, não ficam mais várias cópias do Panel de Control mudando os watts e as ventoinhas ao mesmo tempo.
+* Uma cópia antiga do Panel de Control em outra pasta é desativada automaticamente.
+* Os relatórios incluem mais dados para encontrar os problemas mais rápido.
+
+### Français
+
+* Sur Steam Deck, quand tu fermes un jeu qui a sa propre limite de watts, la console revient à ta limite générale. Avant, elle pouvait garder celle du jeu.
+* Sur Steam Deck, Panel de Control peut maintenant changer les watts après l’allumage de la console. Avant, il fallait d’abord ouvrir le menu de performances de Steam.
+* Sur Steam Deck, une erreur à l’enregistrement des limites avancées de watts n’empêche plus de les modifier à nouveau.
+* Quand tu fais glisser la barre des watts, la dernière valeur choisie s’applique toujours.
+* Si tu changes les watts puis fermes aussitôt le menu ou lances un jeu, le changement n’est plus perdu.
+* Sur la ROG Ally, revenir aux ventilateurs automatiques ne fait plus dépasser ta limite de watts.
+* Sur la ROG Ally avec Handheld Daemon, les watts choisis s’appliquent à l’allumage de la console. Avant, ils étaient parfois ignorés.
+* Dans les réglages des watts, le boost affiche la valeur minimale acceptée par ta console.
+* La Legion Go 2 et certaines Legion Go S ne permettent pas de changer les watts à 20 % de batterie ou moins. Un message te prévient maintenant, et ta limite s’applique dès que possible.
+* Si une Legion Go refuse un changement de watts, Panel de Control vérifie que la limite précédente est bien rétablie.
+* Sur la première Legion Go, un message te prévient si Secure Boot bloque ta courbe de ventilateur.
+* Sur la OneXPlayer 3, si tu débloques la limite de watts, le maximum passe de 45 à 40 W. C’est ce qu’indique le fabricant.
+* Auto-TDP arrête d’augmenter les watts quand il ne gagne plus de FPS.
+* Quand tu désactives Auto-TDP en jeu, tes watts manuels reviennent.
+* Avec Auto-TDP activé et aucun jeu ouvert, si un autre programme baisse tes watts, Panel de Control les rétablit.
+* Quand tu changes les réglages d’Auto-TDP, l’état du chargeur et la limite de watts affichés sont bien ceux du moment.
+* Panel de Control ne se bloque plus quelques secondes sur les consoles lentes à répondre.
+* Les jeux installés dans leur version Linux peuvent maintenant utiliser les upscalers. Panel de Control passe à la version Windows, et tu peux revenir en arrière quand tu veux.
+* Lossless Scaling génère maintenant des images dans les jeux où tu utilises Mako seulement pour l’upscaling.
+* Mako peut être réactivé dans les jeux où l’enregistrement des options de lancement échouait.
+* S’il reste des traces de Mako dans les options de lancement d’un jeu, le bouton pour les retirer les efface maintenant toutes.
+* Si tu utilises Mako avec un objectif de FPS, un multiplicateur d’images inutilisé ne s’affiche plus.
+* Les jeux hors Steam affichent de nouveau l’étiquette Mako sur leur jaquette.
+* FSR 4 fonctionne maintenant dans Octopath Traveler.
+* Pour Little Nightmares, un message précise que FSR a besoin d’une résolution 16:9.
+* Sous Linux, les mods de Sparking! ZERO, Rogue Trader et GTA IV restent disponibles après une mise à jour du jeu.
+* Luma peut de nouveau être installé dans les jeux Unreal Engine compatibles, Dishonored 2 et Watch Dogs 2.
+* Panel de Control trouve maintenant les jeux stockés sur une deuxième carte mémoire ou sur une carte que tu viens de changer.
+* Si un jeu se trouve sur une deuxième carte mémoire, tu peux maintenant choisir son exécutable à la main.
+* Les jeux ajoutés à Steam à la main avec des symboles comme & dans le nom du fichier peuvent maintenant utiliser Mako, Lossless Scaling et les upscalers.
+* Quand tu modifies les options de lancement d’un jeu, l’éditeur ne se bloque plus à l’enregistrement et ne perd plus de modifications.
+* Un upscaler ne peut plus être modifié ou retiré pendant que le jeu tourne, pour ne pas l’abîmer.
+* Un jeu ouvert ne bloque plus les changements sur un autre au nom proche, comme Portal et Portal 2.
+* Un upscaler peut être modifié ou retiré même si les données du jeu dans Steam sont endommagées.
+* Sous Windows, un upscaler peut être retiré même si le jeu a été mis à jour.
+* Si Panel de Control fixe la qualité de l’upscaler, il te prévient maintenant que la changer dans le jeu n’a aucun effet.
+* Quand tu éteins le HUD de Panel de Control, celui de Steam disparaît aussi. Avant, il restait parfois à l’écran.
+* Le HUD v2 précise qu’il ne s’affiche que dans un jeu.
+* Le Mode téléchargement ne s’éteint plus tout seul si un stick ne revient pas bien au centre quand tu le relâches.
+* Le panneau JSAUX Pixel s’éteint à la mise en veille, à l’arrêt et au redémarrage.
+* Sur la Retroid Pocket Duo avec Armada, l’écran du bas ne s’affiche plus tourné.
+* La recherche de mises à jour n’échoue plus quand GitHub limite les requêtes de ta connexion.
+* Après une mise à jour, plusieurs copies de Panel de Control ne changent plus les watts et les ventilateurs en même temps.
+* Une ancienne copie de Panel de Control dans un autre dossier est désactivée automatiquement.
+* Les rapports contiennent plus de données pour trouver les problèmes plus vite.
+
+## [0.119.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.1...panel-de-control-v0.119.0) (2026-12-25)
+
+### Español
+
+* En Linux, los temas compatibles pueden dejar un juego en pausa mientras abres otro. Al volver, lo encuentras donde lo dejaste. Los juegos en línea se desconectan mientras están en pausa.
+* Algunos juegos ya no se cierran solos cuando un tema los pausa y dejas un menú abierto un buen rato.
+* La pausa y el cierre forzado de juegos funcionan también con Steam instalado como Flatpak.
+* Si cierras desde Steam un juego que está en pausa, se cierra enseguida.
+* Si Panel de Control se cierra de golpe con un juego en pausa, el juego vuelve a funcionar cuando Panel de Control arranca de nuevo.
+
+### English
+
+* On Linux, compatible themes can leave a game paused while you open another one. When you come back, it is right where you left it. Online games disconnect while they are paused.
+* Some games no longer close on their own when a theme pauses them and you leave a menu open for a while.
+* Pausing and force closing games also work when Steam is installed as a Flatpak.
+* If you close a paused game from Steam, it closes right away.
+* If Panel de Control closes unexpectedly with a game paused, the game runs again once Panel de Control starts back up.
+
+### Italiano
+
+* Su Linux, i temi compatibili possono lasciare un gioco in pausa mentre ne apri un altro. Quando torni, lo ritrovi dove l’avevi lasciato. I giochi online si disconnettono mentre sono in pausa.
+* Alcuni giochi non si chiudono più da soli quando un tema li mette in pausa e lasci un menu aperto a lungo.
+* La pausa e la chiusura forzata dei giochi funzionano anche con Steam installato come Flatpak.
+* Se chiudi da Steam un gioco in pausa, si chiude subito.
+* Se Panel de Control si chiude all’improvviso con un gioco in pausa, il gioco riprende a funzionare quando Panel de Control si riavvia.
+
+### Deutsch
+
+* Unter Linux können kompatible Themes ein Spiel pausiert lassen, während du ein anderes öffnest. Wenn du zurückkommst, geht es genau dort weiter. Online-Spiele verlieren die Verbindung, solange sie pausiert sind.
+* Manche Spiele schließen sich nicht mehr von selbst, wenn ein Theme sie pausiert und du ein Menü länger offen lässt.
+* Das Pausieren und das erzwungene Schließen von Spielen funktionieren auch, wenn Steam als Flatpak installiert ist.
+* Wenn du ein pausiertes Spiel über Steam schließt, wird es sofort beendet.
+* Wenn Panel de Control unerwartet beendet wird, während ein Spiel pausiert ist, läuft das Spiel weiter, sobald Panel de Control wieder startet.
+
+### Português (Brasil)
+
+* No Linux, temas compatíveis podem deixar um jogo em pausa enquanto você abre outro. Quando você volta, ele está onde você deixou. Jogos online se desconectam enquanto estão em pausa.
+* Alguns jogos não fecham mais sozinhos quando um tema os pausa e você deixa um menu aberto por um bom tempo.
+* A pausa e o fechamento forçado de jogos também funcionam com a Steam instalada como Flatpak.
+* Se você fechar pela Steam um jogo que está em pausa, ele fecha na hora.
+* Se o Panel de Control fechar de repente com um jogo em pausa, o jogo volta a funcionar quando o Panel de Control iniciar de novo.
+
+### Français
+
+* Sous Linux, les thèmes compatibles peuvent laisser un jeu en pause pendant que tu en ouvres un autre. À ton retour, tu le retrouves là où tu l’avais laissé. Les jeux en ligne se déconnectent tant qu’ils sont en pause.
+* Certains jeux ne se ferment plus tout seuls quand un thème les met en pause et que tu laisses un menu ouvert longtemps.
+* La pause et la fermeture forcée des jeux fonctionnent aussi avec Steam installé en Flatpak.
+* Si tu fermes depuis Steam un jeu en pause, il se ferme aussitôt.
+* Si Panel de Control se ferme brusquement avec un jeu en pause, le jeu reprend dès que Panel de Control redémarre.
+
+## [0.118.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.118.0...panel-de-control-v0.118.1) (2026-12-22)
+
+### Español
+
+* Panel de Control vuelve a poder actualizarse. Las versiones 0.117.0 y 0.118.0 salieron sin el archivo de instalación, así que esta trae también todas sus novedades.
+
+### English
+
+* Panel de Control can be updated again. Versions 0.117.0 and 0.118.0 came out without their install file, so this one also brings everything new in them.
+
+### Italiano
+
+* Panel de Control si può aggiornare di nuovo. Le versioni 0.117.0 e 0.118.0 sono uscite senza il file di installazione, quindi questa include anche tutte le loro novità.
+
+### Deutsch
+
+* Panel de Control lässt sich wieder aktualisieren. Die Versionen 0.117.0 und 0.118.0 erschienen ohne Installationsdatei, deshalb enthält diese auch alle ihre Neuerungen.
+
+### Português (Brasil)
+
+* O Panel de Control voltou a poder ser atualizado. As versões 0.117.0 e 0.118.0 saíram sem o arquivo de instalação, então esta também traz todas as novidades delas.
+
+### Français
+
+* Panel de Control peut de nouveau être mis à jour. Les versions 0.117.0 et 0.118.0 sont sorties sans leur fichier d’installation, celle-ci apporte donc aussi toutes leurs nouveautés.
+
+## [0.118.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.117.0...panel-de-control-v0.118.0) (2026-12-22)
+
+### Español
+
+* Lossless Scaling 4 funciona ahora con lsfg-vk, igual que Lossless Scaling 3.1. Puedes pasar de uno a otro con el juego abierto, sin reiniciarlo.
+* Los juegos que ya tenías con Lossless Scaling 4 muestran Reactivar Lossless Scaling 4. Al pulsarlo conservan el multiplicador y la calidad de generación. Si usabas el modo adaptativo, se queda en su multiplicador máximo.
+* Si tu copia de Lossless Scaling aún no trae LSFG 4, el juego usa LSFG 3.1 hasta que Steam la actualice, y su página te lo dice.
+* El volumen ya no salta al 100 % si Panel de Control se reinicia o se cierra mientras se activa el ecualizador. Si lo bajas durante el cambio, se queda donde lo dejaste.
+* Grabar el sonido con el ecualizador activado ya no hace que parezca desconectado.
+* En Ambiente, si falla el tráiler suena la música del juego, y si falla la música suena el tráiler. Lo que ha fallado se vuelve a intentar más tarde sin que cambies de juego.
+* La música de Ambiente vuelve sola si su reproductor se cierra.
+* El tráiler de un juego ya no se queda en pantalla al pasar a otro que no tiene fondo.
+
+### English
+
+* Lossless Scaling 4 now runs on lsfg-vk, just like Lossless Scaling 3.1. You can switch between them with the game open, without restarting it.
+* Games you already had on Lossless Scaling 4 show Turn Lossless Scaling 4 back on. Select it and they keep their multiplier and generation quality. If you used adaptive mode, the game stays on its maximum multiplier.
+* If your copy of Lossless Scaling doesn't have LSFG 4 yet, the game uses LSFG 3.1 until Steam updates it, and its page tells you.
+* The volume no longer jumps to 100% if Panel de Control restarts or closes while the equalizer is turning on. If you lower it during the change, it stays where you left it.
+* Recording sound with the equalizer on no longer makes it look disconnected.
+* In Ambient, you hear the game music if the trailer fails, and the trailer if the music fails. Whatever failed is tried again later without you changing games.
+* Ambient music comes back on its own if its player closes.
+* A game's trailer no longer stays on screen when you move to another game that has no background.
+
+### Italiano
+
+* Lossless Scaling 4 ora funziona con lsfg-vk, proprio come Lossless Scaling 3.1. Puoi passare dall’uno all’altro con il gioco aperto, senza riavviarlo.
+* I giochi che avevi già con Lossless Scaling 4 mostrano Riattiva Lossless Scaling 4. Premendolo mantengono il moltiplicatore e la qualità di generazione. Se usavi la modalità adattiva, il gioco resta sul moltiplicatore massimo.
+* Se la tua copia di Lossless Scaling non ha ancora LSFG 4, il gioco usa LSFG 3.1 finché Steam non la aggiorna, e la sua pagina te lo dice.
+* Il volume non salta più al 100% se Panel de Control si riavvia o si chiude mentre l’equalizzatore si attiva. Se lo abbassi durante il cambio, resta dove l’hai lasciato.
+* Registrare l’audio con l’equalizzatore attivo non lo fa più sembrare scollegato.
+* In Atmosfera, se il trailer non funziona senti la musica del gioco, e se non funziona la musica senti il trailer. Ciò che non ha funzionato viene ritentato più tardi senza cambiare gioco.
+* La musica di Atmosfera riparte da sola se il suo lettore si chiude.
+* Il trailer di un gioco non resta più sullo schermo quando passi a un altro che non ha uno sfondo.
+
+### Deutsch
+
+* Lossless Scaling 4 läuft jetzt mit lsfg-vk, genau wie Lossless Scaling 3.1. Du kannst bei laufendem Spiel zwischen beiden wechseln, ohne es neu zu starten.
+* Spiele, die du schon mit Lossless Scaling 4 genutzt hast, zeigen Lossless Scaling 4 wieder aktivieren. Wenn du darauf drückst, behalten sie Multiplikator und Generierungsqualität. Falls du den adaptiven Modus genutzt hast, bleibt das Spiel beim höchsten Multiplikator.
+* Wenn deine Version von Lossless Scaling noch kein LSFG 4 hat, nutzt das Spiel LSFG 3.1, bis Steam sie aktualisiert. Das steht dann auf der Seite des Spiels.
+* Die Lautstärke springt nicht mehr auf 100 %, wenn Panel de Control neu startet oder geschlossen wird, während sich der Equalizer einschaltet. Wenn du sie dabei leiser stellst, bleibt sie so.
+* Wenn du bei aktivem Equalizer Ton aufnimmst, wirkt er nicht mehr wie getrennt.
+* In Ambiente hörst du die Musik des Spiels, wenn der Trailer ausfällt, und den Trailer, wenn die Musik ausfällt. Was ausgefallen ist, wird später erneut versucht, ohne dass du das Spiel wechselst.
+* Die Musik von Ambiente kommt von selbst zurück, wenn ihr Player geschlossen wird.
+* Der Trailer eines Spiels bleibt nicht mehr auf dem Bildschirm, wenn du zu einem Spiel ohne Hintergrund wechselst.
+
+### Português (Brasil)
+
+* O Lossless Scaling 4 agora funciona com o lsfg-vk, assim como o Lossless Scaling 3.1. Você pode passar de um para o outro com o jogo aberto, sem reiniciar.
+* Os jogos que você já tinha com o Lossless Scaling 4 mostram Reativar Lossless Scaling 4. Ao apertar, eles mantêm o multiplicador e a qualidade da geração. Se você usava o modo adaptativo, o jogo fica no multiplicador máximo.
+* Se a sua cópia do Lossless Scaling ainda não tem o LSFG 4, o jogo usa o LSFG 3.1 até a Steam atualizá-la, e a página do jogo avisa.
+* O volume não pula mais para 100% se o Panel de Control reiniciar ou fechar enquanto o equalizador é ativado. Se você abaixar o volume durante a mudança, ele fica onde você deixou.
+* Gravar o som com o equalizador ligado não faz mais ele parecer desconectado.
+* No Ambiente, se o trailer falhar toca a música do jogo, e se a música falhar toca o som do trailer. O que falhou é tentado de novo mais tarde sem você trocar de jogo.
+* A música do Ambiente volta sozinha se o player dela fechar.
+* O trailer de um jogo não fica mais na tela quando você passa para outro que não tem fundo.
+
+### Français
+
+* Lossless Scaling 4 fonctionne maintenant avec lsfg-vk, comme Lossless Scaling 3.1. Tu peux passer de l’un à l’autre avec le jeu ouvert, sans le redémarrer.
+* Les jeux que tu avais déjà avec Lossless Scaling 4 affichent Réactiver Lossless Scaling 4. En appuyant dessus, ils gardent leur multiplicateur et leur qualité de génération. Si tu utilisais le mode adaptatif, le jeu reste sur son multiplicateur maximal.
+* Si ta copie de Lossless Scaling n’a pas encore LSFG 4, le jeu utilise LSFG 3.1 jusqu’à ce que Steam la mette à jour, et sa page te l’indique.
+* Le volume ne saute plus à 100 % si Panel de Control redémarre ou se ferme pendant l’activation de l’égaliseur. Si tu le baisses pendant le changement, il reste où tu l’as laissé.
+* Enregistrer le son avec l’égaliseur activé ne le fait plus paraître déconnecté.
+* Dans Ambiance, si la bande-annonce échoue tu entends la musique du jeu, et si la musique échoue tu entends la bande-annonce. Ce qui a échoué est relancé plus tard sans que tu changes de jeu.
+* La musique d’Ambiance revient toute seule si son lecteur se ferme.
+* La bande-annonce d’un jeu ne reste plus à l’écran quand tu passes à un autre qui n’a pas de fond.
+
+## [0.117.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.1...panel-de-control-v0.117.0) (2026-12-22)
+
+### Español
+
+* MHGU Recomp, la versión para PC de Monster Hunter Generations Ultimate, ya puede usar FSR 4.1.2 en lugar de FSR 3.1 si tu gráfica es compatible. Entra en Escaladores, abre el juego, elige la calidad y actívalo. Necesitas la versión de Windows del recomp.
+* Desde la ficha de MHGU Recomp puedes instalar el Pack HD de PixelCover, con texturas e interfaz en alta resolución y los botones de Xbox. Se abre la página del autor para que lo descargues y, cuando termina, se instala solo. También puedes quitarlo desde ahí.
+
+### English
+
+* MHGU Recomp, the PC version of Monster Hunter Generations Ultimate, can now use FSR 4.1.2 instead of FSR 3.1 if your graphics card supports it. Go to Upscalers, open the game, pick the quality and turn it on. You need the Windows version of the recomp.
+* You can install PixelCover's HD Pack from the MHGU Recomp page, with high resolution textures and interface and Xbox buttons. The author's page opens so you can download it, and once it finishes it installs on its own. You can remove it from there too.
+
+### Italiano
+
+* MHGU Recomp, la versione PC di Monster Hunter Generations Ultimate, ora può usare FSR 4.1.2 al posto di FSR 3.1 se la tua scheda grafica è compatibile. Vai in Upscaler, apri il gioco, scegli la qualità e attivalo. Ti serve la versione Windows del recomp.
+* Dalla scheda di MHGU Recomp puoi installare il Pack HD di PixelCover, con texture e interfaccia in alta risoluzione e i pulsanti Xbox. Si apre la pagina dell’autore per scaricarlo e, quando il download finisce, si installa da solo. Da lì puoi anche rimuoverlo.
+
+### Deutsch
+
+* MHGU Recomp, die PC-Version von Monster Hunter Generations Ultimate, kann jetzt FSR 4.1.2 statt FSR 3.1 nutzen, wenn deine Grafikkarte es unterstützt. Geh zu Upscaler, öffne das Spiel, wähle die Qualität und schalte es ein. Du brauchst die Windows-Version des Recomps.
+* Auf der Seite von MHGU Recomp kannst du das HD-Pack von PixelCover installieren, mit hochauflösenden Texturen, hochauflösender Oberfläche und Xbox-Tasten. Die Seite des Autors öffnet sich, damit du es herunterladen kannst. Danach wird es von selbst installiert. Du kannst es dort auch wieder entfernen.
+
+### Português (Brasil)
+
+* O MHGU Recomp, a versão para PC de Monster Hunter Generations Ultimate, agora pode usar o FSR 4.1.2 no lugar do FSR 3.1 se a sua placa de vídeo for compatível. Entre em Upscalers, abra o jogo, escolha a qualidade e ative. Você precisa da versão para Windows do recomp.
+* Na página do MHGU Recomp você pode instalar o Pack HD do PixelCover, com texturas e interface em alta resolução e os botões do Xbox. A página do autor abre para você baixar e, quando o download termina, ele se instala sozinho. Você também pode remover por ali.
+
+### Français
+
+* MHGU Recomp, la version PC de Monster Hunter Generations Ultimate, peut maintenant utiliser FSR 4.1.2 à la place de FSR 3.1 si ta carte graphique est compatible. Va dans Upscalers, ouvre le jeu, choisis la qualité et active-le. Il te faut la version Windows du recomp.
+* Depuis la fiche de MHGU Recomp, tu peux installer le Pack HD de PixelCover, avec des textures et une interface en haute résolution et les boutons Xbox. La page de l’auteur s’ouvre pour que tu le télécharges et, une fois le téléchargement terminé, il s’installe tout seul. Tu peux aussi le retirer depuis cette fiche.
+
+## [0.116.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.116.0...panel-de-control-v0.116.1) (2026-12-22)
+
+### Español
+
+* FSR 4 vuelve a instalarse en Monster Hunter: World. La instalación se quedaba en las dependencias y no llegaba a terminar.
+* En MangoHud puedes elegir por separado el color de la etiqueta FPS y el del número. Los HUD que ya tenías se ven igual hasta que los cambies.
+* El HUD ya no dice que un cambio está guardado cuando no se ha podido guardar.
+* Al activar o quitar el ecualizador en un equipo de sonido multicanal, cada altavoz conserva su nivel de volumen.
+* El fondo que has fijado en Ambiente aparece aunque Inicio tarde en cargar.
+* Si la descarga de Eclipse termina con el juego abierto, ciérralo y pulsa Reintentar. Ya no hace falta volver a descargarla.
+* Los mods en RAR se abren con una herramienta compatible de tu sistema. Si no hay ninguna, Panel de Control te lo dice y te recomienda buscar la versión ZIP o 7z.
+* Las tarjetas del menú principal mantienen las esquinas redondeadas al pasar de una a otra.
+
+### English
+
+* FSR 4 installs again in Monster Hunter: World. Setup used to get stuck on the dependencies and never finish.
+* In MangoHud you can pick separate colours for the FPS label and the number. The HUDs you already had look the same until you change them.
+* The HUD no longer says a change is saved when it couldn't be saved.
+* When you turn the equalizer on or off with a multichannel sound system, each speaker keeps its volume level.
+* The background you pinned in Ambient shows up even if Home takes a while to load.
+* If the Eclipse download finishes while the game is open, close the game and press Try again. You no longer need to download it again.
+* RAR mods open with a compatible tool on your system. If there isn't one, Panel de Control tells you and suggests looking for the ZIP or 7z version.
+* The cards in the main menu keep their rounded corners as you move between them.
+
+### Italiano
+
+* FSR 4 si installa di nuovo in Monster Hunter: World. L’installazione restava ferma sulle dipendenze e non finiva mai.
+* In MangoHud puoi scegliere colori diversi per l’etichetta FPS e per il numero. Gli HUD che avevi già restano uguali finché non li modifichi.
+* L’HUD non dice più che una modifica è salvata quando non è stato possibile salvarla.
+* Quando attivi o disattivi l’equalizzatore con un impianto audio multicanale, ogni altoparlante mantiene il suo volume.
+* Lo sfondo che hai fissato in Atmosfera appare anche se la Home ci mette un po’ a caricarsi.
+* Se il download di Eclipse finisce mentre il gioco è aperto, chiudi il gioco e premi Riprova. Non serve più scaricarlo di nuovo.
+* Le mod in RAR si aprono con uno strumento compatibile del tuo sistema. Se non ce n’è nessuno, Panel de Control te lo dice e ti consiglia di cercare la versione ZIP o 7z.
+* Le schede del menu principale mantengono gli angoli arrotondati quando passi da una all’altra.
+
+### Deutsch
+
+* FSR 4 lässt sich in Monster Hunter: World wieder installieren. Die Installation blieb bei den Abhängigkeiten hängen und wurde nie fertig.
+* In MangoHud kannst du die Farbe der FPS-Beschriftung und die der Zahl getrennt wählen. Deine bisherigen HUDs sehen gleich aus, bis du sie änderst.
+* Das HUD meldet eine Änderung nicht mehr als gespeichert, wenn sie nicht gespeichert werden konnte.
+* Wenn du den Equalizer bei einer Mehrkanalanlage ein- oder ausschaltest, behält jeder Lautsprecher seine Lautstärke.
+* Der Hintergrund, den du in Ambiente angeheftet hast, erscheint auch dann, wenn die Startseite länger zum Laden braucht.
+* Wenn der Download von Eclipse fertig wird, während das Spiel läuft, beende das Spiel und drücke Erneut versuchen. Du musst die Datei nicht noch einmal herunterladen.
+* RAR-Mods werden mit einem passenden Programm auf deinem System geöffnet. Gibt es keins, sagt dir Panel de Control Bescheid und empfiehlt dir die ZIP- oder 7z-Version.
+* Die Karten im Hauptmenü behalten ihre abgerundeten Ecken, wenn du zwischen ihnen wechselst.
+
+### Português (Brasil)
+
+* O FSR 4 volta a ser instalado em Monster Hunter: World. A instalação ficava parada nas dependências e não terminava.
+* No MangoHud você pode escolher cores separadas para o rótulo FPS e para o número. Os HUDs que você já tinha continuam iguais até você mudar.
+* O HUD não diz mais que uma mudança foi salva quando não foi possível salvar.
+* Ao ligar ou desligar o equalizador em um sistema de som multicanal, cada alto-falante mantém o seu volume.
+* O fundo que você fixou no Ambiente aparece mesmo que o Início demore para carregar.
+* Se o download do Eclipse terminar com o jogo aberto, feche o jogo e aperte Tentar de novo. Não é mais preciso baixar outra vez.
+* Os mods em RAR são abertos com uma ferramenta compatível do seu sistema. Se não houver nenhuma, o Panel de Control avisa e recomenda procurar a versão ZIP ou 7z.
+* Os cartões do menu principal mantêm os cantos arredondados quando você passa de um para outro.
+
+### Français
+
+* FSR 4 s’installe de nouveau dans Monster Hunter: World. L’installation restait bloquée sur les dépendances et ne se terminait jamais.
+* Dans MangoHud, tu peux choisir séparément la couleur du libellé FPS et celle du nombre. Les HUD que tu avais déjà restent identiques tant que tu ne les modifies pas.
+* Le HUD n’indique plus qu’une modification est enregistrée quand elle n’a pas pu l’être.
+* Quand tu actives ou désactives l’égaliseur avec une installation audio multicanal, chaque enceinte garde son volume.
+* Le fond que tu as épinglé dans Ambiance apparaît même si l’Accueil met du temps à charger.
+* Si le téléchargement d’Eclipse se termine pendant que le jeu est ouvert, ferme le jeu et appuie sur Réessayer. Tu n’as plus besoin de le télécharger à nouveau.
+* Les mods en RAR s’ouvrent avec un outil compatible de ton système. S’il n’y en a pas, Panel de Control te le dit et te conseille de chercher la version ZIP ou 7z.
+* Les cartes du menu principal gardent leurs coins arrondis quand tu passes de l’une à l’autre.
+
+## [0.116.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.115.0...panel-de-control-v0.116.0) (2026-12-21)
+
+### Español
+
+* Ya puedes generar fotogramas con Lossless Scaling 4. Funciona con Mako 5.9 y tu copia de Lossless Scaling, y aparece en la lista junto a Mako 5.9, Mako 4.6 Lossless y Lossless Scaling 3.1.
+* Steam solo instala una versión de Lossless Scaling a la vez. Al elegir una opción, Panel de Control pone la versión que necesita, espera a que se descargue y pasa a ella los juegos que usaban la otra, con su multiplicador y sus ajustes. Los juegos que ya tenías configurados no cambian hasta que elijas otra opción.
+* Si cambias la versión de Lossless Scaling desde Steam, la página del juego te lo indica y con Reactivar vuelve a quedar como estaba.
+* El HUD puede mostrar el generador con su multiplicador y los FPS base del juego.
+* La activación ya no se queda bloqueada cuando el equipo tarda en comprobar tu copia de Lossless Scaling.
+
+### English
+
+* You can now generate frames with Lossless Scaling 4. It runs through Mako 5.9 with your copy of Lossless Scaling, and it sits in the list next to Mako 5.9, Mako 4.6 Lossless and Lossless Scaling 3.1.
+* Steam only installs one version of Lossless Scaling at a time. When you pick an option, Panel de Control switches to the version it needs, waits for the download and moves the games that used the other version over to it, keeping their multiplier and settings. Games you already set up stay as they are until you pick another option.
+* If you change the Lossless Scaling version in Steam, the game page tells you and lets you turn it back on with one button.
+* The HUD can show the generator with its multiplier and the game's base FPS.
+* Turning it on no longer gets stuck when your device takes a while to check your copy of Lossless Scaling.
+
+### Italiano
+
+* Ora puoi generare fotogrammi con Lossless Scaling 4. Funziona con Mako 5.9 e la tua copia di Lossless Scaling, e lo trovi nell’elenco accanto a Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* Steam installa una sola versione di Lossless Scaling alla volta. Quando scegli un’opzione, Panel de Control imposta la versione che serve, aspetta il download e ci sposta i giochi che usavano l’altra, mantenendo moltiplicatore e impostazioni. I giochi che avevi già configurato restano come sono finché non scegli un’altra opzione.
+* Se cambi la versione di Lossless Scaling da Steam, la pagina del gioco te lo segnala e con Riattiva torna tutto com’era.
+* L’HUD può mostrare il generatore con il suo moltiplicatore e gli FPS di base del gioco.
+* L’attivazione non si blocca più quando il dispositivo impiega un po’ a controllare la tua copia di Lossless Scaling.
+
+### Deutsch
+
+* Du kannst jetzt Frames mit Lossless Scaling 4 generieren. Es läuft über Mako 5.9 mit deiner Kopie von Lossless Scaling und steht in der Liste neben Mako 5.9, Mako 4.6 Lossless und Lossless Scaling 3.1.
+* Steam installiert immer nur eine Version von Lossless Scaling. Wenn du eine Option wählst, stellt Panel de Control die passende Version ein, wartet den Download ab und stellt die Spiele, die die andere Version genutzt haben, mit Multiplikator und Einstellungen darauf um. Spiele, die du schon eingerichtet hast, bleiben unverändert, bis du eine andere Option wählst.
+* Wenn du die Version von Lossless Scaling in Steam änderst, zeigt dir die Spielseite das an, und mit einem Tipp ist alles wieder wie vorher.
+* Das HUD kann den Generator mit seinem Multiplikator und die Basis-FPS des Spiels anzeigen.
+* Das Aktivieren hängt nicht mehr, wenn dein Gerät länger braucht, um deine Kopie von Lossless Scaling zu prüfen.
+
+### Português (Brasil)
+
+* Agora você pode gerar quadros com o Lossless Scaling 4. Ele funciona com o Mako 5.9 e a sua cópia do Lossless Scaling, e aparece na lista ao lado de Mako 5.9, Mako 4.6 Lossless e Lossless Scaling 3.1.
+* A Steam instala só uma versão do Lossless Scaling por vez. Quando você escolhe uma opção, o Panel de Control coloca a versão necessária, espera o download e passa para ela os jogos que usavam a outra, mantendo o multiplicador e os ajustes. Os jogos que você já tinha configurado continuam iguais até você escolher outra opção.
+* Se você trocar a versão do Lossless Scaling pela Steam, a página do jogo avisa, e com Reativar tudo volta a ficar como estava.
+* O HUD pode mostrar o gerador com o multiplicador e os FPS base do jogo.
+* A ativação não trava mais quando o aparelho demora para verificar a sua cópia do Lossless Scaling.
+
+### Français
+
+* Tu peux maintenant générer des images avec Lossless Scaling 4. Il passe par Mako 5.9 avec ta copie de Lossless Scaling, et il apparaît dans la liste à côté de Mako 5.9, Mako 4.6 Lossless et Lossless Scaling 3.1.
+* Steam n’installe qu’une version de Lossless Scaling à la fois. Quand tu choisis une option, Panel de Control installe la version nécessaire, attend la fin du téléchargement et y bascule les jeux qui utilisaient l’autre, en gardant leur multiplicateur et leurs réglages. Les jeux que tu avais déjà configurés restent tels quels jusqu’à ce que tu choisisses une autre option.
+* Si tu changes la version de Lossless Scaling dans Steam, la page du jeu te le signale, et Réactiver remet tout comme avant.
+* Le HUD peut afficher le générateur avec son multiplicateur et les FPS de base du jeu.
+* L’activation ne reste plus bloquée quand l’appareil met du temps à vérifier ta copie de Lossless Scaling.
+
+## [0.115.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.1...panel-de-control-v0.115.0) (2026-12-19)
+
+### Español
+
+* En los temas que te dejan elegir qué aparece en la ficha de cada juego, ahora encontrarás todas esas opciones juntas en Detalles del juego.
+
+### English
+
+* In themes that let you choose what appears on each game page, you’ll now find all those settings together under Game details.
+
+### Italiano
+
+* Nei temi che ti permettono di scegliere cosa mostrare nella scheda di ogni gioco, ora trovi tutte le opzioni riunite in Dettagli del gioco.
+
+### Deutsch
+
+* Bei Themes, in denen du die Spielseite anpassen kannst, findest du jetzt alle Anzeigeoptionen dafür unter Spieldetails.
+
+### Português (Brasil)
+
+* Nos temas que permitem escolher o que aparece na página de cada jogo, agora você encontra todas essas opções em Detalhes do jogo.
+
+### Français
+
+* Dans les thèmes qui te laissent choisir ce qui apparaît sur la fiche de chaque jeu, tu retrouveras désormais toutes ces options dans Détails du jeu.
+
+## [0.114.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.114.0...panel-de-control-v0.114.1) (2026-12-18)
+
+### Español
+
+* He corregido los tirones que se repetían cada pocos instantes en Monster Hunter: World con FSR 4. Si ya lo tenías activado, vuelve a configurar el escalador y reinicia el juego.
+
+### English
+
+* I’ve fixed the frequent stutters in Monster Hunter: World with FSR 4. If you already had FSR 4 enabled, reconfigure the upscaler and restart the game.
+
+### Italiano
+
+* Ho risolto il problema che faceva scattare Monster Hunter: World a intervalli regolari con FSR 4. Se lo avevi già attivato, configura di nuovo l’upscaler e riavvia il gioco.
+
+### Deutsch
+
+* Ich habe die regelmäßigen Ruckler in Monster Hunter: World mit FSR 4 behoben. Wenn du FSR 4 schon aktiviert hattest, richte den Upscaler erneut ein und starte das Spiel neu.
+
+### Português (Brasil)
+
+* Corrigi as travadinhas frequentes em Monster Hunter: World com o FSR 4. Se você já tinha ativado o FSR 4, configure o upscaler de novo e reinicie o jogo.
+
+### Français
+
+* J’ai corrigé les saccades qui revenaient à intervalles réguliers dans Monster Hunter: World avec FSR 4. Si tu avais déjà activé FSR 4, configure à nouveau la mise à l’échelle et redémarre le jeu.
+
+## [0.114.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.113.0...panel-de-control-v0.114.0) (2026-12-18)
+
+### Español
+
+* He mejorado los registros de diagnóstico para que sea más fácil saber qué pasó antes de un fallo.
+
+### English
+
+* I’ve improved the diagnostic logs to make it easier to see what happened before an error.
+
+### Italiano
+
+* Ho migliorato i registri di diagnostica per rendere più facile capire cosa è successo prima di un errore.
+
+### Deutsch
+
+* Ich habe die Diagnoseprotokolle verbessert, damit sich leichter nachvollziehen lässt, was vor einem Fehler passiert ist.
+
+### Português (Brasil)
+
+* Melhorei os registros de diagnóstico para facilitar a identificação do que aconteceu antes de uma falha.
+
+### Français
+
+* J’ai amélioré les journaux de diagnostic pour mieux comprendre ce qui s’est passé avant une erreur.
+
+## [0.113.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.112.0...panel-de-control-v0.113.0) (2026-12-17)
+
+### Español
+
+* Si un juego no se abre desde un tema compatible, el reporte de fallo ayuda a saber si Steam llegó a iniciarlo y si apareció la ventana del juego.
+* Mejoras en analíticas de uso.
+
+### English
+
+* If a game won’t open from a supported theme, the bug report helps us check whether Steam started it and whether the game window appeared.
+* Improved usage analytics.
+
+### Italiano
+
+* Se un gioco non si apre da un tema compatibile, la segnalazione ci aiuta a capire se Steam lo ha avviato e se è comparsa la finestra del gioco.
+* Migliorate le statistiche di utilizzo.
+
+### Deutsch
+
+* Wenn sich ein Spiel über ein unterstütztes Design nicht öffnen lässt, können wir im Fehlerbericht nachsehen, ob Steam es gestartet hat und ob das Spielfenster erschienen ist.
+* Verbesserungen bei der Nutzungsanalyse.
+
+### Português (Brasil)
+
+* Se um jogo não abrir em um tema compatível, o relatório de erro nos ajuda a verificar se o Steam iniciou o jogo e se a janela apareceu.
+* Melhorias nas análises de uso.
+
+### Français
+
+* Si un jeu ne s’ouvre pas depuis un thème compatible, le rapport de bug nous aide à vérifier si Steam a lancé le jeu et si sa fenêtre est apparue.
+* Amélioration des statistiques d’utilisation.
+
+## [0.112.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.111.0...panel-de-control-v0.112.0) (2026-12-17)
+
+### Español
+
+* Mejoras en los logs de rendimiento y nuevas analíticas de uso.
+
+### English
+
+* Improved performance logs and added usage analytics.
+
+### Italiano
+
+* Migliorati i log delle prestazioni e aggiunte le statistiche di utilizzo.
+
+### Deutsch
+
+* Verbesserte Leistungsprotokolle und neue Nutzungsanalyse.
+
+### Português (Brasil)
+
+* Melhorias nos logs de desempenho e novas análises de uso.
+
+### Français
+
+* Amélioration des journaux de performance et ajout de statistiques d’utilisation.
+
+## [0.111.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.110.0...panel-de-control-v0.111.0) (2026-12-16)
+
+
+### Español
+
+#### Cinco juegos con soporte nuevo en Escaladores
+
+* Monster Hunter: World ya admite FSR 4.1.2. Puedes reparar una instalación anterior sin perder tus ajustes.
+* Digimon Story Time Stranger ya admite FSR 4.1.2 y permite ajustar la calidad en partida.
+* En Grand Theft Auto IV: The Complete Edition puedes usar FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader ya admite FSR 4.1.2 Lite.
+* En DRAGON BALL: Sparking! ZERO puedes usar FSR 4 y generación de frames.
+* En GTA IV y Sparking! ZERO, Panel de Control añade y retira los parámetros de Steam automáticamente sin tocar los tuyos.
+
+#### Cuatro juegos revisados en partida
+
+* En Elden Ring se probaron FSR 4.1.2 Lite y la generación de frames ×2 en modo sin conexión.
+* Red Dead Redemption 2 ya no combina FSR 2 con Vulkan al reinstalar. Se probó FSR 4.1.2 Lite con Mako ×2.
+* Se probó el escalado de Resident Evil 4 Remake. En Windows verás un aviso si faltan archivos.
+* En Horizon Zero Dawn Complete Edition se probó DittoSR 0.7.1, sin generación de frames.
+
+#### Escaladores y biblioteca
+
+* En Decky, ocho mods de rendimiento y escalado se instalan directamente desde Escaladores.
+* El menú del juego en Steam da acceso a Escaladores y Parámetros de lanzamiento aunque no aparezca Jugar.
+* En SteamOS puedes elegir el Proton probado con tu juego y volver al automático incluso después de una actualización.
+* Ya puedes elegir DittoSR 0.7.1 en OptiScaler. El indicador ya no lo confunde con FSR.
+* El indicador muestra el escalador en uso y ya no arrastra el modelo de la partida anterior.
+* Las Radeon RX 9000 dan prioridad a FSR 4.1.2 FP8. También puedes elegir INT8.
+* Con Mako 5.5 en Linux puedes elegir Vibrancia, Claridad, Sepia o Blanco y negro para cada juego.
+* Mako 5 puede usar el perfil del juego al abrirlo desde Heroic instalado como Flatpak.
+* Lossless Scaling recuerda tus ajustes por juego aunque vuelvas a usar otra herramienta.
+* Si falla la importación de ajustes de Lossless Scaling, se recuperan los archivos originales.
+* Tus parámetros de lanzamiento se conservan aunque Steam no responda.
+* En Linux se revisó la detección de AppImage. Unifideck ya no muestra juegos de EA sin instalar como juegos nativos.
+* En Windows aparecen los juegos de Xbox registrados y los accesos externos de Steam. Los parámetros largos ya no ocultan otros juegos.
+* En Windows se comprueban los archivos de DBSZ y se evitan cambios en copias protegidas o difíciles de distinguir.
+* En Halo, el lanzador antitrampas ya no se ofrece como ejecutable para instalar el escalador.
+
+#### Mandos, pantalla y temas
+
+* En Steam Deck puedes asignar capturas o teclas a L4, L5, R4 y R5 por juego o para todos. Steam Input mantiene sus asignaciones.
+* Los atajos de Steam Deck siguen funcionando aunque el mando tarde en aparecer al arrancar.
+* En ZOTAC ZONE vuelve a funcionar el botón trasero izquierdo sin cambiar la asignación del derecho.
+* En Legion Go 2 con SteamOS, Panel de Control intenta recuperar el mando si no aparece al arrancar.
+* Si activaste el HDR solo para un juego, al salir vuelves a SDR aunque la pantalla tarde en responder.
+* Si Steam ofrece brillo adaptativo, puedes desactivarlo junto al control de brillo para conservar el nivel manual al reiniciar.
+* Si ajustas el brillo mientras se enciende la pantalla en Modo Descarga, se respeta el nuevo nivel durante esa sesión.
+* La opción seleccionada en el menú rápido ya no queda fuera de la pantalla al cargar otras tarjetas.
+* Corregida la pantalla negra al volver al menú rápido tras activar Duo. En Duo 0.9.0, personalizar Inicio ya no lo recarga.
+* Si desaparece el minirreproductor flotante de Ambiente, el mando vuelve a controlar Steam y la reproducción continúa.
+* Si ves dos indicadores de rendimiento, puedes quitar MangoHud solo de ese juego sin perder los demás parámetros.
+* La Game Bar aclara que los temas cambian el teclado de Steam, no el de Windows.
+
+#### Ventiladores, consumo y batería
+
+* Cada punto de la curva del ventilador se mueve por separado, incluso si hay varios superpuestos.
+* Si conectas una gráfica AMD externa, el monitor y la curva usan la temperatura de la portátil cuando pueden distinguir ambas GPU.
+* En Steam Deck, SteamOS recupera el control si el ventilador pasa seis segundos parado cuando debería girar.
+* En la Legion Go original, el sistema recupera el control si el ventilador sigue a altas revoluciones con la consola fría.
+* Al desactivar o desinstalar Panel de Control, lo primero es devolver al sistema el control de los ventiladores y la potencia.
+* Con TDP manual, Boost muestra el pico de consumo de la partida y el límite sostenido de ese momento en equipos compatibles.
+* En OneXFly F1 Pro, Auto-TDP puede usar el consumo medido de la APU si al arrancar no se pueden leer los límites de potencia.
+* En equipos Snapdragon puedes borrar el límite de carga guardado si el sistema deja de reconocerlo.
+* Los informes incluyen más datos sobre brillo, HDR, ventiladores y cierres de Steam, incluso después de reiniciar.
+
+### English
+
+#### Five games added to Upscalers
+
+* Monster Hunter: World now supports FSR 4.1.2. You can repair an older install without losing your settings.
+* Digimon Story Time Stranger now supports FSR 4.1.2 and in-game quality settings.
+* Grand Theft Auto IV: The Complete Edition now supports FSR 4.1.2 with Vulkan.
+* Warhammer 40,000: Rogue Trader now supports FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO supports FSR 4 and frame generation.
+* For GTA IV and Sparking! ZERO, Panel de Control automatically adds and removes the Steam launch options it needs without changing yours.
+
+#### Four games retested in gameplay
+
+* Elden Ring was tested offline with FSR 4.1.2 Lite and ×2 frame generation.
+* After a reinstall, Panel de Control no longer enables FSR 2 over Vulkan in Red Dead Redemption 2. FSR 4.1.2 Lite was tested with Mako ×2.
+* Resident Evil 4 Remake upscaling was tested. On Windows, Panel de Control flags missing files.
+* Horizon Zero Dawn Complete Edition was tested with DittoSR 0.7.1 without frame generation.
+
+#### Upscalers and Library
+
+* On Decky, eight performance and upscaling mods can now be installed directly from Upscalers.
+* You can open Upscalers and Launch Options from the Steam game menu even when Play is missing.
+* On SteamOS, you can choose the Proton version tested with your game and switch back to automatic even after an update.
+* DittoSR 0.7.1 is available in OptiScaler. The indicator no longer mistakes it for FSR.
+* The indicator shows the upscaler in use and no longer carries over the previous session’s model.
+* Radeon RX 9000 cards default to FSR 4.1.2 FP8. INT8 is still available.
+* With Mako 5.5 on Linux, you can choose Vibrance, Clarity, Sepia or Black and white per game.
+* Mako 5 can use your game profile when you launch a game through the Flatpak version of Heroic.
+* Lossless Scaling remembers your settings for each game even if you switch back to another tool.
+* If importing Lossless Scaling settings fails, the original files are restored.
+* Your launch options are kept even if Steam doesn’t respond.
+* AppImage detection was checked on Linux. Uninstalled EA games from Unifideck no longer appear as native games.
+* Windows now lists registered Xbox games and non-Steam shortcuts. Long launch options no longer hide other games.
+* On Windows, Panel de Control checks DBSZ files and skips protected installs or copies it can’t tell apart.
+* In Halo, the anti-cheat launcher is no longer offered as a target for upscaler installation.
+
+#### Controllers, display and themes
+
+* On Steam Deck, you can assign screenshots or keys to L4, L5, R4 and R5 globally or per game. Steam Input keeps its bindings.
+* Steam Deck shortcuts work even if the controller takes a while to appear at startup.
+* On ZOTAC ZONE, the left rear button works again without changing the right button’s binding.
+* On Legion Go 2 with SteamOS, Panel de Control tries to reconnect the controller if it’s missing at startup.
+* If HDR was enabled just for a game, quitting restores SDR even when the display responds slowly.
+* If Steam offers adaptive brightness, you can turn it off next to the brightness slider to keep your manual level after a restart.
+* Adjusting brightness as the screen wakes in Download Mode keeps the new level for that session.
+* The selected Quick Access option stays in view as other cards load.
+* Fixed a black screen when returning to Quick Access after enabling Duo. Customizing Home in Duo 0.9.0 no longer reloads it.
+* If the floating Ambient mini player disappears, Steam regains controller input and playback continues.
+* If you see two performance overlays, you can remove MangoHud for that game without losing other launch options.
+* Game Bar now makes it clear that keyboard themes apply to Steam, not Windows.
+
+#### Fans, power and battery
+
+* You can drag fan curve points individually, even when they overlap.
+* With an external AMD GPU connected, the monitor and fan curve use the handheld’s temperature when the GPUs can be told apart.
+* On Steam Deck, SteamOS takes over if the fan stays idle for six seconds when it should be spinning.
+* On the original Legion Go, the system takes over if the fan keeps racing while the device is cool.
+* When you disable or uninstall Panel de Control, fan and power control return to the system first.
+* With manual TDP on supported devices, Boost shows peak in-game power and the sustained limit at that moment.
+* On OneXFly F1 Pro, Auto-TDP can use measured APU power if the power limits can’t be read at startup.
+* On Snapdragon devices, you can clear a saved charge limit if the system stops recognizing it.
+* Reports include more details on brightness, HDR, fans and Steam crashes, even after a restart.
+
+### Italiano
+
+#### Cinque nuovi giochi nella sezione degli upscaler
+
+* Monster Hunter: World supporta FSR 4.1.2. Puoi riparare una vecchia installazione senza perdere le impostazioni.
+* Digimon Story Time Stranger supporta FSR 4.1.2 e permette di regolare la qualità in partita.
+* In Grand Theft Auto IV: The Complete Edition puoi usare FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader supporta FSR 4.1.2 Lite.
+* In DRAGON BALL: Sparking! ZERO puoi usare FSR 4 e la generazione dei fotogrammi.
+* Per GTA IV e Sparking! ZERO, Panel de Control aggiunge e rimuove automaticamente le opzioni di avvio di Steam senza toccare le tue.
+
+#### Quattro giochi riprovati durante una partita
+
+* In Elden Ring sono stati provati FSR 4.1.2 Lite e la generazione dei fotogrammi ×2 offline.
+* Dopo una reinstallazione di Red Dead Redemption 2, Panel de Control non attiva più FSR 2 con Vulkan. FSR 4.1.2 Lite è stato provato con Mako ×2.
+* L’upscaling di Resident Evil 4 Remake è stato provato. Su Windows un avviso segnala eventuali file mancanti.
+* Horizon Zero Dawn Complete Edition è stato provato con DittoSR 0.7.1 senza generazione dei fotogrammi.
+
+#### Upscaler e libreria
+
+* Su Decky puoi installare otto mod per prestazioni e upscaling direttamente dalla sezione degli upscaler.
+* Dal menu del gioco su Steam puoi aprire gli upscaler e le opzioni di avvio anche se manca Gioca.
+* Su SteamOS puoi scegliere il Proton provato con il gioco e tornare alla selezione automatica anche dopo un aggiornamento.
+* DittoSR 0.7.1 è disponibile in OptiScaler. L’indicatore non lo confonde più con FSR.
+* L’indicatore mostra l’upscaler in uso e non conserva più il modello della partita precedente.
+* Sulle Radeon RX 9000 ha la precedenza FSR 4.1.2 FP8. Puoi scegliere anche INT8.
+* Con Mako 5.5 su Linux puoi scegliere Vividezza, Chiarezza, Seppia o Bianco e nero per ogni gioco.
+* Mako 5 può usare il profilo del gioco quando lo avvii da Heroic installato tramite Flatpak.
+* Lossless Scaling ricorda le impostazioni di ogni gioco anche se torni a usare un altro strumento.
+* Se l’importazione delle impostazioni di Lossless Scaling fallisce, vengono ripristinati i file originali.
+* Le opzioni di avvio restano salvate anche se Steam non risponde.
+* Su Linux è stato verificato il rilevamento delle AppImage. I giochi EA non installati di Unifideck non compaiono più come giochi nativi.
+* Su Windows compaiono i giochi Xbox registrati e i collegamenti non Steam. Le opzioni di avvio lunghe non nascondono più altri giochi.
+* Su Windows, Panel de Control verifica i file di DBSZ e non modifica le copie protette o indistinguibili.
+* In Halo, il programma di avvio anti-cheat non viene più proposto come eseguibile per installare l’upscaler.
+
+#### Controller, schermo e temi
+
+* Su Steam Deck puoi assegnare screenshot o tasti a L4, L5, R4 e R5 per uno o tutti i giochi. Steam Input mantiene le sue assegnazioni.
+* Le scorciatoie di Steam Deck funzionano anche se il controller tarda a comparire all’avvio.
+* Su ZOTAC ZONE il pulsante posteriore sinistro funziona di nuovo senza cambiare la funzione del destro.
+* Su Legion Go 2 con SteamOS, Panel de Control prova a ricollegare il controller se non compare all’avvio.
+* Se hai attivato l’HDR solo per un gioco, all’uscita torni a SDR anche se lo schermo tarda a rispondere.
+* Se Steam offre la luminosità adattiva, puoi disattivarla accanto al cursore della luminosità per mantenere il livello manuale dopo il riavvio.
+* Se regoli la luminosità mentre lo schermo si riaccende in modalità download, il nuovo livello rimane per tutta la sessione.
+* La voce selezionata nel menu rapido resta visibile mentre si caricano le altre schede.
+* Risolto lo schermo nero al ritorno nel menu rapido dopo aver attivato Duo. Con Duo 0.9.0 la personalizzazione non ricarica più la schermata iniziale.
+* Se il mini lettore mobile scompare, il controller torna a comandare Steam e la riproduzione continua.
+* Se vedi due indicatori delle prestazioni, puoi togliere MangoHud solo da quel gioco senza perdere le altre opzioni di avvio.
+* La Game Bar chiarisce che i temi cambiano la tastiera di Steam, non quella di Windows.
+
+#### Ventole, consumi e batteria
+
+* Puoi spostare i punti della curva della ventola uno alla volta, anche se si sovrappongono.
+* Con una GPU AMD esterna, il monitor e la curva usano la temperatura del dispositivo portatile se le due GPU sono distinguibili.
+* Su Steam Deck, SteamOS riprende il controllo se la ventola resta ferma per sei secondi quando dovrebbe girare.
+* Sulla prima Legion Go, il sistema riprende il controllo se la ventola resta ad alti giri con la console fredda.
+* Quando disattivi o disinstalli Panel de Control, il sistema riprende subito il controllo delle ventole e della potenza.
+* Con TDP manuale sui dispositivi compatibili, Boost mostra il picco di consumo in gioco e il limite sostenuto in quel momento.
+* Su OneXFly F1 Pro, Auto-TDP può usare il consumo misurato dell’APU se all’avvio non è possibile leggere i limiti di potenza.
+* Sui dispositivi Snapdragon puoi cancellare il limite di carica salvato se il sistema non lo riconosce più.
+* Le segnalazioni includono più dettagli su luminosità, HDR, ventole e arresti di Steam, anche dopo un riavvio.
+
+### Deutsch
+
+#### Fünf neue Spiele für Upscaler
+
+* Monster Hunter: World unterstützt FSR 4.1.2. Bei einer Reparatur bleiben deine Einstellungen erhalten.
+* Digimon Story Time Stranger unterstützt FSR 4.1.2. Die Qualität lässt sich im Spiel ändern.
+* In Grand Theft Auto IV: The Complete Edition kannst du FSR 4.1.2 mit Vulkan nutzen.
+* Warhammer 40,000: Rogue Trader unterstützt jetzt FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO unterstützt FSR 4 und Frame-Generierung.
+* Für GTA IV und Sparking! ZERO fügt Panel de Control die nötigen Steam-Startoptionen automatisch hinzu und entfernt sie wieder. Deine eigenen bleiben erhalten.
+
+#### Vier Spiele erneut im Spielbetrieb getestet
+
+* Elden Ring wurde offline mit FSR 4.1.2 Lite und zweifacher Frame-Generierung getestet.
+* Nach einer Neuinstallation von Red Dead Redemption 2 aktiviert Panel de Control FSR 2 nicht mehr unter Vulkan. Getestet wurde FSR 4.1.2 Lite mit Mako ×2.
+* Das Upscaling in Resident Evil 4 Remake wurde getestet. Unter Windows erscheint ein Hinweis, wenn Dateien fehlen.
+* Horizon Zero Dawn Complete Edition wurde mit DittoSR 0.7.1 ohne Frame-Generierung getestet.
+
+#### Upscaler und Bibliothek
+
+* Unter Decky lassen sich acht Leistungs- und Upscaling-Mods direkt im Upscaler-Menü installieren.
+* Das Steam-Spielmenü bietet Upscaler und Startoptionen auch dann an, wenn Spielen fehlt.
+* Unter SteamOS kannst du die getestete Proton-Version wählen und auch nach einem Spielupdate zur Automatik zurückkehren.
+* DittoSR 0.7.1 ist in OptiScaler verfügbar. Die Anzeige verwechselt es nicht mehr mit FSR.
+* Die Anzeige zeigt den aktiven Upscaler und übernimmt nicht mehr das Modell der letzten Partie.
+* Auf Radeon RX 9000 hat FSR 4.1.2 FP8 Vorrang. INT8 bleibt verfügbar.
+* Mit Mako 5.5 unter Linux kannst du für jedes Spiel Lebendigkeit, Klarheit, Sepia oder Schwarzweiß wählen.
+* Mako 5 kann dein Spielprofil auch beim Start über die Flatpak-Version von Heroic verwenden.
+* Lossless Scaling behält deine Einstellungen pro Spiel, auch wenn du wieder ein anderes Tool nutzt.
+* Scheitert der Import der Einstellungen für Lossless Scaling, werden die Originaldateien wiederhergestellt.
+* Deine Startoptionen bleiben erhalten, auch wenn Steam nicht antwortet.
+* Unter Linux wurde die AppImage-Erkennung geprüft. Nicht installierte EA-Spiele aus Unifideck erscheinen nicht mehr als native Spiele.
+* Unter Windows erscheinen registrierte Xbox-Spiele und Steam-fremde Verknüpfungen. Lange Startoptionen blenden keine Spiele mehr aus.
+* Unter Windows prüft Panel de Control die DBSZ-Dateien und überspringt geschützte oder nicht eindeutig erkennbare Kopien.
+* In Halo wird der Anti-Cheat-Launcher nicht mehr als Ziel für die Upscaler-Installation angeboten.
+
+#### Controller, Anzeige und Designs
+
+* Auf dem Steam Deck kannst du L4, L5, R4 und R5 global oder pro Spiel mit Screenshots oder Tasten belegen. Die Steam-Input-Belegung bleibt erhalten.
+* Steam-Deck-Kurzbefehle funktionieren auch bei später Controller-Erkennung zum Start.
+* Auf der ZOTAC ZONE funktioniert die linke Rücktaste wieder. Die rechte behält ihre Belegung.
+* Auf der Legion Go 2 mit SteamOS versucht Panel de Control, einen beim Start fehlenden Controller wieder zu verbinden.
+* Ist HDR nur für ein Spiel aktiv, kehrt die Anzeige beim Beenden auch bei langsamer Reaktion zu SDR zurück.
+* Bietet Steam adaptive Helligkeit an, kannst du sie neben dem Helligkeitsregler ausschalten, damit dein manueller Wert nach einem Neustart erhalten bleibt.
+* Änderst du die Helligkeit beim Aufwachen des Bildschirms im Download-Modus, bleibt der neue Wert für diese Sitzung erhalten.
+* Die Auswahl im Schnellmenü bleibt sichtbar, während weitere Karten laden.
+* Nach der Aktivierung von Duo bleibt das Schnellmenü nicht mehr schwarz. Unter Duo 0.9.0 lädt die Startseite beim Anpassen nicht mehr neu.
+* Verschwindet der schwebende Miniplayer, kannst du Steam wieder mit dem Controller steuern. Die Wiedergabe läuft weiter.
+* Bei zwei Leistungsanzeigen kannst du MangoHud nur für dieses Spiel entfernen. Andere Startoptionen bleiben erhalten.
+* Die Game Bar stellt klar, dass Tastaturdesigns für Steam gelten, nicht für Windows.
+
+#### Lüfter, Leistung und Akku
+
+* Die Punkte der Lüfterkurve lassen sich einzeln verschieben, auch wenn sie übereinanderliegen.
+* Bei einer externen AMD-GPU nutzen Anzeige und Lüfterkurve die Temperatur des Handhelds, sofern beide GPUs unterscheidbar sind.
+* Auf dem Steam Deck übernimmt SteamOS, wenn der Lüfter trotz Kühlbedarf sechs Sekunden stillsteht.
+* Auf der ersten Legion Go übernimmt das System, wenn der Lüfter trotz kühlem Gerät weiter auf Hochtouren läuft.
+* Beim Deaktivieren oder Deinstallieren von Panel de Control übernimmt das System zuerst die Lüfter- und Leistungssteuerung.
+* Bei manueller TDP zeigt Boost auf unterstützten Geräten den Spitzenverbrauch im Spiel und das damalige Dauerleistungslimit.
+* Auf dem OneXFly F1 Pro kann Auto-TDP die gemessene Leistungsaufnahme der APU nutzen, wenn die Leistungsgrenzen beim Start nicht lesbar sind.
+* Auf Snapdragon-Geräten kannst du gespeicherte Ladelimits löschen, die das System nicht mehr erkennt.
+* Fehlerberichte enthalten auch nach einem Neustart mehr Details zu Helligkeit, HDR, Lüftern und Steam-Abstürzen.
+
+### Português (Brasil)
+
+#### Cinco novos jogos com suporte a escalonamento
+
+* Monster Hunter: World já aceita FSR 4.1.2. Você pode reparar uma instalação antiga sem perder os ajustes.
+* Digimon Story Time Stranger já aceita FSR 4.1.2 e ajustes de qualidade durante a partida.
+* Em Grand Theft Auto IV: The Complete Edition, você pode usar FSR 4.1.2 com Vulkan.
+* Warhammer 40,000: Rogue Trader agora aceita FSR 4.1.2 Lite.
+* Em DRAGON BALL: Sparking! ZERO, você pode usar FSR 4 e geração de quadros.
+* Em GTA IV e Sparking! ZERO, o Panel de Control adiciona e remove automaticamente as opções de inicialização do Steam sem alterar as suas.
+
+#### Quatro jogos testados novamente em partida
+
+* Elden Ring foi testado offline com FSR 4.1.2 Lite e geração de quadros ×2.
+* Após reinstalar Red Dead Redemption 2, o Panel de Control não ativa mais o FSR 2 com Vulkan. O FSR 4.1.2 Lite foi testado com Mako ×2.
+* O escalonamento de Resident Evil 4 Remake foi testado. No Windows, um aviso indica se faltam arquivos.
+* Horizon Zero Dawn Complete Edition foi testado com DittoSR 0.7.1, sem geração de quadros.
+
+#### Escalonamento e biblioteca
+
+* No Decky, oito mods de desempenho e escalonamento podem ser instalados direto na seção de escalonamento.
+* O menu do jogo no Steam dá acesso ao escalonamento e às opções de inicialização mesmo sem o botão Jogar.
+* No SteamOS, você pode escolher a versão do Proton testada com o jogo e voltar à seleção automática mesmo após uma atualização.
+* O DittoSR 0.7.1 está disponível no OptiScaler. O indicador não o confunde mais com FSR.
+* O indicador mostra o escalonador em uso e não exibe mais o modelo da partida anterior.
+* Nas Radeon RX 9000, o FSR 4.1.2 FP8 tem prioridade. Você também pode escolher INT8.
+* Com o Mako 5.5 no Linux, você pode escolher Vibrância, Clareza, Sépia ou Preto e branco por jogo.
+* O Mako 5 pode usar o perfil do jogo ao iniciá-lo pelo Heroic instalado via Flatpak.
+* O Lossless Scaling mantém os ajustes por jogo mesmo se você voltar a usar outra ferramenta.
+* Se a importação dos ajustes do Lossless Scaling falhar, os arquivos originais serão restaurados.
+* Suas opções de inicialização são mantidas mesmo se o Steam não responder.
+* No Linux, a detecção de AppImage foi revisada. Jogos da EA não instalados do Unifideck não aparecem mais como nativos.
+* No Windows aparecem jogos Xbox registrados e atalhos externos do Steam. Opções de inicialização longas não escondem mais outros jogos.
+* No Windows, o Panel de Control verifica os arquivos do DBSZ e evita alterar cópias protegidas ou difíceis de distinguir.
+* Em Halo, o inicializador antitrapaça não aparece mais como opção para instalar o escalonador.
+
+#### Controles, tela e temas
+
+* No Steam Deck, você pode atribuir capturas ou teclas a L4, L5, R4 e R5 por jogo ou para todos. O Steam Input mantém suas atribuições.
+* Os atalhos do Steam Deck funcionam mesmo se o controle demorar a aparecer na inicialização.
+* No ZOTAC ZONE, o botão traseiro esquerdo volta a funcionar sem mudar a função do direito.
+* No Legion Go 2 com SteamOS, o Panel de Control tenta reconectar o controle se ele não aparecer na inicialização.
+* Se você ativou o HDR só para um jogo, a tela volta ao SDR ao sair mesmo que demore a responder.
+* Se o Steam oferecer brilho adaptativo, você pode desativá-lo ao lado do controle de brilho para manter o nível manual após reiniciar.
+* Se você ajustar o brilho enquanto a tela acende no modo de download, o novo nível será mantido durante a sessão.
+* A opção selecionada no menu rápido continua visível enquanto os outros cartões carregam.
+* Corrigida a tela preta ao voltar ao menu rápido após ativar o Duo. No Duo 0.9.0, personalizar a tela inicial não a recarrega mais.
+* Se o miniplayer flutuante desaparecer, o controle volta a funcionar no Steam e a reprodução continua.
+* Se aparecerem dois indicadores de desempenho, você pode remover o MangoHud só desse jogo sem perder as outras opções.
+* A Game Bar esclarece que os temas mudam o teclado do Steam, não o do Windows.
+
+#### Ventoinhas, consumo e bateria
+
+* Você pode mover os pontos da curva da ventoinha um por vez, mesmo quando estão sobrepostos.
+* Com uma GPU AMD externa, o monitor e a curva usam a temperatura do portátil quando é possível distinguir as duas GPUs.
+* No Steam Deck, o SteamOS assume o controle se a ventoinha ficar parada por seis segundos quando deveria girar.
+* No Legion Go original, o sistema assume o controle se a ventoinha continuar acelerada com o aparelho frio.
+* Ao desativar ou desinstalar o Panel de Control, o sistema retoma primeiro o controle das ventoinhas e da potência.
+* Com TDP manual em aparelhos compatíveis, o Boost mostra o pico de consumo no jogo e o limite sustentado naquele momento.
+* No OneXFly F1 Pro, o Auto-TDP pode usar o consumo medido da APU se não for possível ler os limites de potência na inicialização.
+* Em aparelhos Snapdragon, você pode apagar o limite de carga salvo se o sistema deixar de reconhecê-lo.
+* Os relatórios trazem mais detalhes sobre brilho, HDR, ventoinhas e falhas do Steam, mesmo após reiniciar.
+
+### Français
+
+#### Cinq nouveaux jeux compatibles avec la mise à l’échelle
+
+* Monster Hunter: World prend en charge FSR 4.1.2. Vous pouvez réparer une ancienne installation sans perdre vos réglages.
+* Digimon Story Time Stranger prend en charge FSR 4.1.2 et permet de régler la qualité en jeu.
+* Grand Theft Auto IV: The Complete Edition prend en charge FSR 4.1.2 avec Vulkan.
+* Warhammer 40,000: Rogue Trader prend désormais en charge FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO prend en charge FSR 4 et la génération d’images.
+* Pour GTA IV et Sparking! ZERO, Panel de Control ajoute et retire automatiquement les options de lancement Steam sans toucher aux vôtres.
+
+#### Quatre jeux testés à nouveau en pleine partie
+
+* Elden Ring a été testé hors ligne avec FSR 4.1.2 Lite et la génération d’images ×2.
+* Après réinstallation de Red Dead Redemption 2, Panel de Control n’active plus FSR 2 avec Vulkan. FSR 4.1.2 Lite a été testé avec Mako ×2.
+* La mise à l’échelle de Resident Evil 4 Remake a été testée. Sous Windows, un message signale les fichiers manquants.
+* Horizon Zero Dawn Complete Edition a été testé avec DittoSR 0.7.1, sans génération d’images.
+
+#### Mise à l’échelle et bibliothèque
+
+* Sur Decky, huit mods de performance et de mise à l’échelle s’installent directement depuis la section de mise à l’échelle.
+* Le menu du jeu dans Steam donne accès à la mise à l’échelle et aux options de lancement même sans le bouton Jouer.
+* Sous SteamOS, vous pouvez choisir la version de Proton testée avec votre jeu et revenir au mode automatique même après une mise à jour.
+* DittoSR 0.7.1 est disponible dans OptiScaler. L’indicateur ne le confond plus avec FSR.
+* L’indicateur affiche la mise à l’échelle active et ne garde plus le modèle de la partie précédente.
+* Sur les Radeon RX 9000, FSR 4.1.2 FP8 est prioritaire. Vous pouvez aussi choisir INT8.
+* Avec Mako 5.5 sous Linux, vous pouvez choisir Éclat, Clarté, Sépia ou Noir et blanc pour chaque jeu.
+* Mako 5 peut utiliser le profil du jeu quand vous le lancez depuis la version Flatpak de Heroic.
+* Lossless Scaling conserve vos réglages par jeu même si vous repassez à un autre outil.
+* Si l’importation des réglages de Lossless Scaling échoue, les fichiers d’origine sont restaurés.
+* Vos options de lancement sont conservées même si Steam ne répond pas.
+* La détection des AppImage a été vérifiée sous Linux. Les jeux EA non installés d’Unifideck n’apparaissent plus comme jeux natifs.
+* Sous Windows, la liste inclut les jeux Xbox enregistrés et les raccourcis non-Steam. Les longues options de lancement ne masquent plus les autres jeux.
+* Sous Windows, Panel de Control vérifie les fichiers de DBSZ et évite de modifier les copies protégées ou difficiles à distinguer.
+* Dans Halo, le lanceur anti-triche n’est plus proposé pour installer l’outil de mise à l’échelle.
+
+#### Manettes, affichage et thèmes
+
+* Sur Steam Deck, vous pouvez attribuer des captures ou des touches à L4, L5, R4 et R5 pour un jeu ou pour tous. Steam Input garde ses affectations.
+* Les raccourcis du Steam Deck fonctionnent même si la manette tarde à apparaître au démarrage.
+* Sur ZOTAC ZONE, le bouton arrière gauche fonctionne à nouveau sans modifier l’affectation du droit.
+* Sur Legion Go 2 sous SteamOS, Panel de Control tente de reconnecter la manette si elle manque au démarrage.
+* Si le HDR est activé pour un seul jeu, l’écran repasse en SDR à la fermeture même s’il tarde à répondre.
+* Si Steam propose la luminosité adaptative, vous pouvez la désactiver à côté du curseur de luminosité pour garder votre réglage manuel après un redémarrage.
+* Si vous réglez la luminosité pendant que l’écran se rallume en mode téléchargement, le nouveau niveau est conservé pour la session.
+* L’option sélectionnée dans le menu rapide reste visible pendant le chargement des autres cartes.
+* L’écran noir au retour au menu rapide après activation de Duo a été corrigé. Avec Duo 0.9.0, personnaliser l’accueil ne le recharge plus.
+* Si le mini-lecteur flottant disparaît, vous pouvez de nouveau contrôler Steam avec la manette et la lecture continue.
+* Si deux indicateurs de performances apparaissent, vous pouvez retirer MangoHud pour ce jeu sans perdre les autres options de lancement.
+* La Game Bar précise que les thèmes modifient le clavier de Steam et non celui de Windows.
+
+#### Ventilateurs, consommation et batterie
+
+* Vous pouvez déplacer les points de la courbe du ventilateur un par un, même s’ils se chevauchent.
+* Avec un GPU AMD externe, le moniteur et la courbe utilisent la température de la console si les deux GPU sont identifiables.
+* Sur Steam Deck, SteamOS reprend la main si le ventilateur reste arrêté six secondes alors qu’il devrait tourner.
+* Sur la première Legion Go, le système reprend la main si le ventilateur reste à haut régime alors que la console est froide.
+* Quand vous désactivez ou désinstallez Panel de Control, le système reprend d’abord le contrôle des ventilateurs et de la puissance.
+* Avec le TDP manuel sur les appareils compatibles, Boost affiche le pic de consommation en jeu et la limite soutenue à cet instant.
+* Sur OneXFly F1 Pro, Auto-TDP peut utiliser la consommation mesurée de l’APU si les limites de puissance sont illisibles au démarrage.
+* Sur les appareils Snapdragon, vous pouvez effacer la limite de charge enregistrée si le système ne la reconnaît plus.
+* Les rapports détaillent davantage la luminosité, le HDR, les ventilateurs et les plantages de Steam, même après un redémarrage.
+
+## [0.110.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.2...panel-de-control-v0.110.0) (2026-12-15)
+
+
+### Español
+
+* En Decky puedes activar el mod de rendimiento de Eclipse en 15 juegos desde Escaladores, debajo de FSR. Puedes usarlo con o sin escalado y generación de frames.
+* Descargar abre el archivo de Eclipse que corresponde a tu juego en Nexus Mods o Steam Deck Base. Panel de Control detecta la descarga y aplica el mod. Si ya lo tienes, usa Elegir archivo.
+* Si el mod es para una versión anterior del juego, verás un aviso y podrás probarlo igualmente. Para instalarlo o quitarlo, cierra el juego primero.
+* Antes de sustituir archivos, Panel de Control comprueba las copias de seguridad. Al quitar Eclipse recuperas los originales sin perder los cambios de las actualizaciones de Steam.
+* En las versiones compatibles de Mafia: El Viejo Continente y Cronos: The New Dawn se instalan solo los paquetes de Eclipse para conservar el ejecutable de Steam.
+* En Linux, Horizon Zero Dawn Complete Edition ya puede usar FSR 4 a través de la opción DLSS en equipos AMD compatibles con Proton. Panel de Control prepara los componentes necesarios sin sobrescribir otros mods que usen winmm.dll.
+* En Horizon Forbidden West Complete Edition, Escaladores te indica que elijas AMD FSR 3 en el juego para usar FSR 4 con OptiScaler.
+* En Linux, Añadir un mod acepta una DLL suelta. Si se interrumpe la importación, se conserva el mod anterior.
+* El aviso de actualización se desplaza con el contenido del menú rápido y ya no tapa los controles. Si eliges Más tarde, no volverás a verlo hasta que haya otra versión.
+* Al cerrar el aviso recuperas el control con el mando. También puedes volver a navegar si el tema oculta el botón Atrás de Decky.
+* En Windows, Ajustes > Actualizaciones muestra la versión instalada y las novedades en tu idioma. Puedes buscar actualizaciones a mano o dejar que se comprueben a diario. Un punto en Ajustes te avisa cuando hay una disponible.
+* Puedes actualizar desde Windows sin perder el aspecto elegido ni los ajustes de los escaladores. Panel de Control verifica la descarga, vuelve a abrirse al terminar y te indica si se completó la instalación.
+* En el escritorio de Windows, la barra de título se adapta al tema y el contenido queda centrado al ensanchar o maximizar la ventana.
+
+### English
+
+* In Decky, you can enable the Eclipse performance mod for 15 games under FSR in Upscalers. It works independently of upscaling and frame generation.
+* Download opens the Eclipse file for your game on Nexus Mods or Steam Deck Base. Panel de Control detects the download and applies the mod. If you already have it, use Choose file.
+* If the mod was built for an older version of the game, you’ll see a warning but can still try it. Close the game before installing or removing the mod.
+* Panel de Control checks backups before replacing files. Removing Eclipse restores the originals while keeping changes made by Steam updates.
+* On supported versions of Mafia: The Old Country and Cronos: The New Dawn, only the Eclipse packs are installed, keeping the Steam executable intact.
+* On Linux, Horizon Zero Dawn Complete Edition can now use FSR 4 through the DLSS option on supported AMD systems running Proton. Panel de Control sets up the required components without overwriting other mods that use winmm.dll.
+* For Horizon Forbidden West Complete Edition, Upscalers tells you to select AMD FSR 3 in the game to use FSR 4 with OptiScaler.
+* On Linux, Add a mod accepts a standalone DLL. If the import is interrupted, your previous mod stays in place.
+* The update notice scrolls with the Quick Access menu instead of covering controls. Choose Later to hide it until the next version.
+* Dismissing the notice returns focus to the controls. Controller navigation also works when a theme hides Decky’s Back button.
+* On Windows, Settings > Updates shows the installed version and release notes in your language. Check manually or let the app check daily. A dot on Settings indicates an available update.
+* Updating on Windows keeps your appearance and upscaler settings. Panel de Control verifies the download, reopens after installation and tells you whether the update completed.
+* On the Windows desktop, the title bar matches your theme and the content stays centred when you widen or maximise the window.
+
+### Italiano
+
+* Nella sezione degli upscaler di Decky, sotto FSR, puoi attivare la mod di Eclipse per migliorare le prestazioni in 15 giochi. Puoi usarla indipendentemente dall’upscaling e dalla generazione dei fotogrammi.
+* Il pulsante di download apre il file di Eclipse per il tuo gioco su Nexus Mods o Steam Deck Base. Panel de Control rileva il download e applica la mod. Se hai già il file, puoi selezionarlo manualmente.
+* Se la mod è per una versione precedente del gioco, vedrai un avviso ma potrai comunque provarla. Chiudi il gioco prima di installarla o rimuoverla.
+* Panel de Control verifica le copie di sicurezza prima di sostituire i file. Rimuovendo Eclipse ripristini gli originali senza perdere le modifiche degli aggiornamenti di Steam.
+* Per le versioni compatibili di Mafia: Terra Madre e Cronos: The New Dawn vengono installati solo i pacchetti di Eclipse, mantenendo l’eseguibile di Steam.
+* Su Linux, Horizon Zero Dawn Complete Edition può usare FSR 4 tramite l’opzione DLSS sui sistemi AMD compatibili con Proton. Panel de Control prepara i componenti necessari senza sovrascrivere altre mod che usano winmm.dll.
+* Per Horizon Forbidden West Complete Edition, la sezione degli upscaler ti indica di scegliere AMD FSR 3 nel gioco per usare FSR 4 con OptiScaler.
+* Su Linux puoi aggiungere una mod come singolo file DLL. Se l’importazione si interrompe, la mod precedente rimane al suo posto.
+* L’avviso di aggiornamento scorre con il contenuto del menu rapido e non copre più i comandi. Se scegli Più tardi, non ricomparirà fino alla prossima versione.
+* Quando chiudi l’avviso puoi riprendere la navigazione con il controller. Puoi farlo anche se il tema nasconde il pulsante Indietro di Decky.
+* Su Windows, Impostazioni > Aggiornamenti mostra la versione installata e le novità nella tua lingua. Puoi cercare gli aggiornamenti a mano o attivare il controllo giornaliero. Un punto su Impostazioni segnala un aggiornamento disponibile.
+* Su Windows gli aggiornamenti mantengono l’aspetto scelto e le impostazioni degli upscaler. Panel de Control verifica il download, si riapre dopo l’installazione e ti comunica l’esito.
+* Sul desktop di Windows la barra del titolo segue il tema e il contenuto rimane centrato quando allarghi la finestra o la ingrandisci a tutto schermo.
+
+### Deutsch
+
+* In Decky kannst du im Bereich Upscaler unter FSR die Eclipse-Mod für 15 Spiele aktivieren. Sie funktioniert unabhängig von Upscaling und Frame-Generierung.
+* Die Download-Schaltfläche öffnet die passende Eclipse-Datei auf Nexus Mods oder Steam Deck Base. Panel de Control erkennt den Download und installiert die Mod. Hast du die Datei schon, kannst du sie direkt auswählen.
+* Ist die Mod für eine ältere Spielversion gedacht, erscheint ein Hinweis. Du kannst sie trotzdem ausprobieren. Schließe das Spiel vor der Installation oder dem Entfernen der Mod.
+* Panel de Control prüft die Sicherungskopien, bevor es Dateien ersetzt. Beim Entfernen von Eclipse werden die Originale wiederhergestellt. Änderungen durch Steam-Updates bleiben erhalten.
+* Bei unterstützten Versionen von Mafia: The Old Country und Cronos: The New Dawn werden nur die Eclipse-Pakete installiert. Die ausführbare Datei von Steam bleibt erhalten.
+* Unter Linux kannst du in Horizon Zero Dawn Complete Edition auf unterstützten AMD-Systemen mit Proton über die DLSS-Option FSR 4 nutzen. Panel de Control richtet die nötigen Komponenten ein, ohne andere Mods zu überschreiben, die winmm.dll verwenden.
+* Für Horizon Forbidden West Complete Edition zeigt dir der Bereich Upscaler, dass du im Spiel AMD FSR 3 auswählen musst, um FSR 4 mit OptiScaler zu nutzen.
+* Unter Linux kannst du eine einzelne DLL als Mod hinzufügen. Wird der Import unterbrochen, bleibt die bisherige Mod erhalten.
+* Der Update-Hinweis scrollt im Schnellzugriffsmenü mit und verdeckt keine Bedienelemente mehr. Wenn du Später wählst, erscheint der Hinweis erst bei der nächsten Version wieder.
+* Nach dem Schließen des Hinweises kannst du mit dem Controller weiternavigieren. Das funktioniert auch, wenn ein Design die Zurück-Taste von Decky ausblendet.
+* Unter Windows siehst du unter Einstellungen > Updates die installierte Version und die Neuerungen in deiner Sprache. Du kannst manuell oder täglich automatisch nach Updates suchen. Ein Punkt bei Einstellungen zeigt ein verfügbares Update an.
+* Bei Windows-Updates der App bleiben dein Design und deine Upscaler-Einstellungen erhalten. Panel de Control prüft den Download, öffnet sich nach der Installation erneut und zeigt an, ob das Update erfolgreich war.
+* Auf dem Windows-Desktop passt sich die Titelleiste dem Design an. Der Inhalt bleibt beim Verbreitern oder Maximieren des Fensters zentriert.
+
+### Português (Brasil)
+
+* Na seção de upscalers do Decky, abaixo do FSR, você pode ativar o mod de desempenho do Eclipse em 15 jogos. Ele funciona independentemente do upscaling e da geração de quadros.
+* O botão de download abre o arquivo do Eclipse para o seu jogo no Nexus Mods ou no Steam Deck Base. O Panel de Control detecta o download e aplica o mod. Se já tiver o arquivo, você pode selecioná-lo manualmente.
+* Se o mod for para uma versão anterior do jogo, você verá um aviso e ainda poderá testá-lo. Feche o jogo antes de instalar ou remover o mod.
+* O Panel de Control verifica as cópias de segurança antes de substituir os arquivos. Ao remover o Eclipse, os originais são restaurados sem perder as alterações das atualizações do Steam.
+* Nas versões compatíveis de Mafia: The Old Country e Cronos: The New Dawn, só os pacotes do Eclipse são instalados. O executável do Steam é mantido.
+* No Linux, Horizon Zero Dawn Complete Edition permite usar o FSR 4 pela opção DLSS em sistemas AMD compatíveis com Proton. O Panel de Control prepara os componentes necessários sem sobrescrever outros mods que usam winmm.dll.
+* Para Horizon Forbidden West Complete Edition, a seção de upscalers indica que você deve selecionar AMD FSR 3 no jogo para usar o FSR 4 com o OptiScaler.
+* No Linux, você pode adicionar um mod como um único arquivo DLL. Se a importação for interrompida, o mod anterior será mantido.
+* O aviso de atualização acompanha a rolagem do menu rápido e não cobre mais os controles. Se você escolher Mais tarde, o aviso só voltará na próxima versão.
+* Ao fechar o aviso, você pode continuar navegando com o controle. A navegação também funciona quando o tema oculta o botão Voltar do Decky.
+* No Windows, Configurações > Atualizações mostra a versão instalada e as novidades no seu idioma. Você pode buscar atualizações manualmente ou ativar a verificação diária. Um ponto em Configurações indica que há uma atualização disponível.
+* No Windows, as atualizações mantêm a aparência escolhida e as configurações dos upscalers. O Panel de Control verifica o download, abre novamente após a instalação e informa se a atualização foi concluída.
+* Na área de trabalho do Windows, a barra de título acompanha o tema e o conteúdo fica centralizado ao alargar ou maximizar a janela.
+
+### Français
+
+* Dans la section des upscalers de Decky, sous FSR, vous pouvez activer le mod de performance Eclipse pour 15 jeux. Il fonctionne indépendamment de la mise à l’échelle et de la génération d’images.
+* Le bouton de téléchargement ouvre le fichier Eclipse de votre jeu sur Nexus Mods ou Steam Deck Base. Panel de Control détecte le téléchargement et applique le mod. Si vous avez déjà le fichier, vous pouvez le sélectionner manuellement.
+* Si le mod est prévu pour une ancienne version du jeu, un avertissement s’affiche mais vous pouvez quand même l’essayer. Fermez le jeu avant d’installer ou de retirer le mod.
+* Panel de Control vérifie les sauvegardes avant de remplacer les fichiers. Retirer Eclipse restaure les originaux sans annuler les modifications des mises à jour de Steam.
+* Pour les versions compatibles de Mafia: The Old Country et de Cronos: The New Dawn, seuls les packs Eclipse sont installés afin de conserver l’exécutable de Steam.
+* Sous Linux, Horizon Zero Dawn Complete Edition permet d’utiliser FSR 4 via l’option DLSS sur les systèmes AMD compatibles avec Proton. Panel de Control prépare les composants nécessaires sans écraser les autres mods qui utilisent winmm.dll.
+* Pour Horizon Forbidden West Complete Edition, la section des upscalers indique de choisir AMD FSR 3 dans le jeu pour utiliser FSR 4 avec OptiScaler.
+* Sous Linux, vous pouvez ajouter un mod sous forme de fichier DLL seul. Si l’importation est interrompue, le mod précédent est conservé.
+* L’avis de mise à jour défile avec le contenu du menu rapide et ne masque plus les commandes. Si vous choisissez Plus tard, il ne réapparaîtra qu’à la prochaine version.
+* Après avoir fermé l’avis, vous pouvez reprendre la navigation à la manette. Elle fonctionne aussi quand le thème masque le bouton Retour de Decky.
+* Sous Windows, Paramètres > Mises à jour affiche la version installée et les nouveautés dans votre langue. Vous pouvez lancer la recherche manuellement ou activer la vérification quotidienne. Un point sur Paramètres signale une mise à jour disponible.
+* Sous Windows, les mises à jour conservent le thème et les réglages des upscalers. Panel de Control vérifie le téléchargement, se rouvre après l’installation et indique si la mise à jour a abouti.
+* Sur le bureau Windows, la barre de titre s’adapte au thème et le contenu reste centré quand vous élargissez ou maximisez la fenêtre.
+
+## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
+
+
+### Español
+
+* Duo ya no desaparece de Inicio si CSS Loader deja de responder un instante.
+* Si Steam no consigue abrir el editor de carátulas, puedes volver a intentarlo sin salir de Duo.
+* Si las carátulas de Cromo cambian sin deslizarse o los menús de Duo no se animan, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+* El HUD v2 se oculta cuando Steam te pregunta si quieres salir del juego y vuelve a aparecer si cancelas.
+* Si Cromo devuelve el control a Steam por un fallo gráfico, Ambiente puede volver a reproducir la música y los tráileres del juego que selecciones en Inicio.
+* Los informes de Temas indican si Cromo está visible y cuántas veces ha intentado recuperarse de un fallo gráfico.
+
+### English
+
+* Duo no longer disappears from Home if CSS Loader briefly stops responding.
+* If Steam fails to open the cover editor, you can try again without leaving Duo.
+* If Cromo’s covers change without sliding or Duo’s menus don’t animate, open the shield in Themes to check whether Steam reports reduced motion.
+* HUD v2 hides when Steam asks if you want to exit a game and comes back if you cancel.
+* If Cromo returns control to Steam after a graphics error, Ambient can resume playing music and trailers for the game you select on Steam’s Home screen.
+* Theme reports now show whether Cromo was visible on screen and how many times it tried to recover from a graphics error.
+
+### Italiano
+
+* Duo non scompare più dalla schermata iniziale se CSS Loader smette di rispondere per un attimo.
+* Se Steam non riesce ad aprire l’editor delle copertine, puoi riprovare senza uscire da Duo.
+* Se le copertine di Cromo cambiano senza scorrere o i menu di Duo non si animano, apri lo scudo nella sezione Temi per verificare se Steam segnala che la riduzione del movimento è attiva.
+* L’HUD v2 si nasconde quando Steam ti chiede se vuoi uscire dal gioco e ricompare se annulli.
+* Se Cromo restituisce il controllo a Steam per un errore grafico, Ambiente può tornare a riprodurre la musica e i trailer del gioco che selezioni nella schermata iniziale di Steam.
+* I rapporti sui temi indicano se Cromo era visibile sullo schermo e quanti tentativi ha fatto per riprendersi da un errore grafico.
+
+### Deutsch
+
+* Duo verschwindet nicht mehr vom Startbildschirm, wenn CSS Loader kurz nicht reagiert.
+* Wenn Steam den Cover-Editor nicht öffnen kann, kannst du es erneut versuchen, ohne Duo zu verlassen.
+* Wenn die Cover in Cromo ohne Übergang wechseln oder die Menüs in Duo nicht animiert sind, kannst du unter Themes über das Schildsymbol prüfen, ob Steam eine reduzierte Bewegung meldet.
+* Das HUD v2 wird ausgeblendet, wenn Steam dich fragt, ob du das Spiel beenden möchtest. Brichst du ab, erscheint es wieder.
+* Wenn Cromo nach einem Grafikfehler die Steuerung an Steam zurückgibt, kann Ambiente wieder Musik und Trailer zum ausgewählten Spiel auf dem Steam-Startbildschirm abspielen.
+* Die Theme-Berichte zeigen, ob Cromo auf dem Bildschirm sichtbar war und wie oft es nach einem Grafikfehler versucht hat, die Anzeige wiederherzustellen.
+
+### Português (Brasil)
+
+* O Duo não desaparece mais da tela inicial quando o CSS Loader para de responder por um instante.
+* Se o Steam não conseguir abrir o editor de capas, você pode tentar de novo sem sair do Duo.
+* Se as capas do Cromo mudarem sem deslizar ou os menus do Duo ficarem sem animação, abra o escudo em Temas para verificar se o Steam indica que a redução de movimento está ativa.
+* O HUD v2 fica oculto quando o Steam pergunta se você quer sair do jogo e reaparece se você cancelar.
+* Se o Cromo devolver o controle ao Steam após uma falha gráfica, o Ambiente pode voltar a reproduzir as músicas e os trailers do jogo que você selecionar na tela inicial do Steam.
+* Os relatórios de Temas mostram se o Cromo apareceu na tela e quantas vezes tentou se recuperar de uma falha gráfica.
+
+### Français
+
+* Duo ne disparaît plus de l’accueil si CSS Loader cesse de répondre un instant.
+* Si Steam ne parvient pas à ouvrir l’éditeur de jaquettes, vous pouvez réessayer sans quitter Duo.
+* Si les jaquettes de Cromo changent sans défiler ou si les menus de Duo ne s’animent pas, ouvrez le bouclier dans Thèmes pour vérifier si Steam signale que la réduction des mouvements est activée.
+* Le HUD v2 se masque quand Steam vous demande si vous voulez quitter le jeu et réapparaît si vous annulez.
+* Si Cromo rend la main à Steam après un problème graphique, Ambiance peut à nouveau lire la musique et les bandes-annonces du jeu sélectionné sur l’écran d’accueil de Steam.
+* Les rapports de la section Thèmes indiquent si Cromo était visible à l’écran et combien de tentatives de récupération ont suivi un problème graphique.
+
+## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
+
+
+### Español
+
+* Si al instalar Cromo te salía el error artifact_too_large, ya puedes volver a probar. Si el archivo de un tema llega vacío, Panel de Control lo vuelve a descargar automáticamente.
+* Temas podía avisarte de que no tenías conexión a Internet cuando el servidor no indicaba cuánto ocupaba el catálogo. Ahora se carga igualmente.
+
+### English
+
+* If you got the artifact_too_large error when installing Cromo, give it another try. If a theme download comes back empty, Panel de Control now tries again automatically.
+* Themes could say you were offline even when everything else worked. The catalog now loads even if the server leaves out the file size.
+
+### Italiano
+
+* Se ti compariva l’errore artifact_too_large quando provavi a installare Cromo, ora puoi riprovare. Se il file di un tema arriva vuoto, Panel de Control lo scarica di nuovo in automatico.
+* Nella sezione Temi poteva comparire un avviso di connessione assente anche se Internet funzionava. Ora il catalogo si carica anche quando il server non indica le dimensioni del file.
+
+### Deutsch
+
+* Wenn bei der Installation von Cromo der Fehler artifact_too_large aufgetreten ist, versuch es noch einmal. Liefert der Server für ein Theme eine leere Datei, startet Panel de Control den Download automatisch neu.
+* Unter Themes konnte die Meldung erscheinen, dass du offline bist, obwohl deine Internetverbindung funktionierte. Der Katalog lädt jetzt auch dann, wenn der Server keine Dateigröße angibt.
+
+### Português (Brasil)
+
+* Se apareceu o erro artifact_too_large ao instalar o Cromo, pode tentar de novo. Se o arquivo de um tema vier vazio, o Panel de Control repete o download automaticamente.
+* A seção Temas podia avisar que você estava sem internet mesmo com a conexão funcionando. Agora o catálogo carrega mesmo quando o servidor não informa o tamanho do arquivo.
+
+### Français
+
+* Si l’erreur artifact_too_large s’affichait à l’installation de Cromo, vous pouvez réessayer. Si le fichier d’un thème arrive vide, Panel de Control relance automatiquement le téléchargement.
+* La section Thèmes pouvait indiquer que vous étiez hors ligne alors que votre connexion fonctionnait. Le catalogue se charge désormais même si le serveur ne précise pas la taille du fichier.
+
+## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
+
+
+### Español
+
+* Cuando Cromo llegue al catálogo, su ficha mostrará el carrusel de Inicio y sus atajos. A sirve para jugar o instalar y X para ver los detalles del juego.
+* En Windows con Cromo, pulsa Xbox una vez para abrir Game Bar. Dos pulsaciones seguidas abren el menú de Steam en Big Picture o el menú de pausa durante una partida.
+* Puedes mostrar u ocultar el HUD v2 con el mismo atajo de mando o teclado en todos los juegos. Si lo ocultas durante una partida, volverá a aparecer en la siguiente.
+* El HUD v2 puede mostrar los FPS junto a la temperatura de la CPU, la GPU o la batería si hay un sensor compatible. Si falta una lectura, el HUD vuelve a intentarlo y ya no muestra un porcentaje de uso en su lugar.
+* En Fondo de prueba, las opciones Automático, Escena oscura y Escena clara aparecen en la primera fila, con una vista previa de cada una.
+* Al abrir el menú de acceso rápido, las pestañas aparecen desde el principio en el orden que guardaste. Si cambias rápido de pestaña, la de Decky ya no se queda en blanco.
+* Los botones y las tarjetas de Panel de Control se adaptan al tema activo. Al mover el foco con el mando, el contorno sigue la forma de cada botón.
+* El tema y las indicaciones de los botones ya no desaparecen al configurar el mando en Steam Input.
+* Con Ambiente activo, hay menos tirones al pasar de una pantalla de Steam a otra.
+* Los informes de diagnóstico conservan la última lectura de la batería tras un apagado inesperado y registran cuánto duró la suspensión y si hubo fallos.
+
+### English
+
+* Once Cromo is available in the catalog, its preview will show the Home carousel and shortcuts. Press A to play or install and X for game details.
+* On Windows with Cromo active, press Xbox once for Game Bar. A double press opens the Steam menu in Big Picture or the pause menu during a game.
+* Use the same controller or keyboard shortcut to show or hide HUD v2 in any game. If you hide it during a session, it returns the next time you play.
+* HUD v2 can show FPS alongside CPU, GPU or battery temperature on devices with a compatible sensor. If a reading is missing, the HUD checks again and no longer shows a usage percentage in its place.
+* The first row of Test background now shows previews for Automatic, Dark scene and Bright scene.
+* Quick Access loads your saved tab layout as soon as it opens. The Decky tab no longer goes blank when you switch tabs quickly.
+* Buttons and cards in Panel de Control follow the active theme. As you navigate with a controller, the focus ring follows each button’s shape.
+* The theme and button prompts stay visible while you configure your controller in Steam Input.
+* Switching between Steam screens is smoother with Ambient enabled.
+* Diagnostic reports retain the last battery reading after an unexpected shutdown and record sleep duration and failed attempts to enter sleep.
+
+### Italiano
+
+* Quando Cromo arriverà nel catalogo, la sua scheda mostrerà il carosello della schermata iniziale e le scorciatoie. Premi A per giocare o installare e X per i dettagli del gioco.
+* Su Windows con Cromo attivo, premi Xbox una volta per aprire Game Bar. Due pressioni consecutive aprono il menu di Steam in Big Picture o il menu di pausa durante una partita.
+* Puoi usare la stessa scorciatoia da controller o tastiera per mostrare o nascondere l’HUD v2 in tutti i giochi. Se lo nascondi durante una partita, ricompare alla successiva.
+* L’HUD v2 può mostrare gli FPS accanto alla temperatura della CPU, della GPU o della batteria se il dispositivo ha un sensore compatibile. Se manca una lettura, l’HUD riprova e non mostra più una percentuale di utilizzo al suo posto.
+* Nella prima riga di Sfondo di prova trovi le anteprime di Automatico, Scena scura e Scena chiara.
+* Il menu di accesso rapido carica subito la disposizione salvata delle schede. Risolto anche un problema che poteva lasciare vuota la scheda di Decky passando rapidamente da una scheda all’altra.
+* I pulsanti e le schede di Panel de Control si adattano al tema attivo. Quando usi il controller, il contorno di selezione segue la forma di ogni pulsante.
+* Il tema e le indicazioni dei pulsanti restano visibili mentre configuri il controller in Steam Input.
+* Con Atmosfera attiva, il passaggio da una schermata di Steam all’altra è più fluido.
+* I rapporti di diagnostica conservano l’ultima lettura della batteria dopo uno spegnimento imprevisto e registrano la durata della sospensione e gli eventuali tentativi di sospensione non riusciti.
+
+### Deutsch
+
+* Sobald Cromo im Katalog verfügbar ist, zeigt die Vorschau das Spielekarussell der Startseite. Mit A kannst du ein Spiel starten oder installieren, mit X die Spieldetails aufrufen.
+* Unter Windows öffnet ein Druck auf die Xbox-Taste bei aktivem Cromo die Game Bar. Drückst du zweimal kurz hintereinander, öffnet sich in Big Picture das Steam-Menü und im Spiel das Pausenmenü.
+* Mit derselben Tastenkombination auf dem Controller oder der Tastatur kannst du das HUD v2 in allen Spielen ein- und ausblenden. Blendest du es aus, erscheint es beim nächsten Spielstart wieder.
+* Bei passenden Sensoren kann das HUD v2 neben den FPS die CPU-, GPU- oder Akkutemperatur anzeigen. Fehlt ein Messwert, fragt das HUD ihn erneut ab und zeigt an seiner Stelle keinen Auslastungswert mehr an.
+* Unter Testhintergrund siehst du in der ersten Reihe eine Vorschau für Automatisch, Dunkle Szene und Helle Szene.
+* Der Schnellzugriff lädt die gespeicherte Anordnung der Tabs direkt beim Öffnen. Der Decky-Tab bleibt beim schnellen Wechseln zwischen Tabs nicht mehr leer.
+* Schaltflächen und Karten in Panel de Control passen sich dem aktiven Design an. Beim Navigieren mit dem Controller folgt die Markierung der Form der jeweiligen Schaltfläche.
+* Wenn du deinen Controller in Steam Input konfigurierst, bleiben das Design und die Tastenhinweise sichtbar.
+* Mit aktiviertem Ambiente läuft der Wechsel zwischen Steam-Seiten flüssiger.
+* Diagnoseberichte enthalten auch nach einem unerwarteten Ausschalten den letzten Akkumesswert. Sie zeigen außerdem, wie lange das Gerät im Standby war und ob der Wechsel in den Standby fehlgeschlagen ist.
+
+### Português (Brasil)
+
+* Quando o Cromo chegar ao catálogo, a prévia vai mostrar o carrossel da tela inicial e seus atalhos. Pressione A para jogar ou instalar e X para ver os detalhes do jogo.
+* No Windows, com o Cromo ativo, pressione o botão Xbox uma vez para abrir a Game Bar. Dois toques seguidos abrem o menu do Steam no Big Picture ou o menu de pausa durante uma partida.
+* Use o mesmo atalho no controle ou no teclado para mostrar ou ocultar o HUD v2 em todos os jogos. Se você ocultar o HUD durante uma partida, ele volta a aparecer na próxima.
+* Com um sensor compatível, o HUD v2 pode exibir os FPS ao lado da temperatura da CPU, da GPU ou da bateria. Se faltar uma leitura, o HUD tenta de novo e não exibe mais um percentual de uso no lugar da temperatura.
+* Em Fundo de teste, a primeira linha mostra as prévias de Automático, Cena escura e Cena clara.
+* O menu de acesso rápido carrega a disposição salva das abas assim que você o abre. A aba do Decky não fica mais em branco quando você alterna rapidamente entre as abas.
+* Os botões e cartões do Panel de Control se adaptam ao tema ativo. Ao navegar com o controle, o contorno de seleção acompanha o formato de cada botão.
+* O tema e as indicações dos botões continuam visíveis enquanto você configura o controle no Steam Input.
+* Com o Ambiente ativo, a troca de telas no Steam ficou mais fluida.
+* Os relatórios de diagnóstico mantêm a última leitura da bateria após um desligamento inesperado e registram a duração da suspensão e as falhas ao entrar nesse modo.
+
+### Français
+
+* Quand Cromo sera disponible dans le catalogue, sa fiche présentera le carrousel de l’accueil et ses raccourcis. Appuyez sur A pour jouer ou installer un jeu et sur X pour consulter ses détails.
+* Sous Windows, avec Cromo, appuyez une fois sur la touche Xbox pour ouvrir la Game Bar. Un double appui ouvre le menu Steam dans Big Picture ou le menu de pause en pleine partie.
+* Un même raccourci à la manette ou au clavier permet d’afficher ou de masquer le HUD v2 dans tous vos jeux. Si vous le masquez pendant une partie, il réapparaît à la suivante.
+* Avec un capteur compatible, le HUD v2 peut afficher les FPS à côté de la température du processeur, du GPU ou de la batterie. Si une valeur manque, le HUD interroge à nouveau le capteur et n’affiche plus de pourcentage d’utilisation à sa place.
+* La première ligne d’Arrière-plan de test affiche un aperçu des options Automatique, Scène sombre et Scène claire.
+* Le menu d’accès rapide reprend la disposition enregistrée des onglets dès son ouverture. L’onglet Decky ne reste plus vide quand vous passez rapidement d’un onglet à l’autre.
+* Les boutons et les cartes de Panel de Control s’adaptent au thème actif. Quand vous naviguez à la manette, le contour de sélection épouse la forme de chaque bouton.
+* Le thème et les indications des touches restent visibles pendant la configuration de la manette dans Steam Input.
+* Avec Ambiance, le passage d’un écran Steam à l’autre est plus fluide.
+* Les rapports de diagnostic conservent le dernier relevé de la batterie après un arrêt inattendu et indiquent la durée de la veille ainsi que les éventuels échecs de mise en veille.
+
 ## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
 
 

@@ -12,6 +12,9 @@ import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { recordUiEvent } from "../system/uiEvents";
 import { Loading } from "./Loading";
+import { NoticeRow } from "./NoticeRow";
+import { getHudRuntime } from "../hud/ui/useHudRuntime";
+import { steamOverlay } from "../mangohud/steamOverlay";
 import { LaunchRow, UnavailableFsrRow } from "./LaunchRow";
 import { LaunchPreview } from "./LaunchPreview";
 import { GameCover } from "./GameCover";
@@ -27,6 +30,11 @@ import { customPillVisible } from "../launch/customVars";
 import { GpuGen } from "../launch/proton";
 import { useProtonCapabilities } from "../launch/useProtonCapabilities";
 import { fsrUnavailableReason } from "../launch/fsrAvailability";
+
+function hasPerformanceHud(): boolean {
+  const settings = getHudRuntime()?.snapshot().state?.settings;
+  return (settings?.mode === "v2" && settings.enabled) || steamOverlay.diagnostics().master_enabled === true;
+}
 
 // Icon per sub-group heading so each group is scannable at a glance.
 const SUBGROUP_ICONS: Record<string, ReactNode> = {
@@ -224,6 +232,12 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
             )}
           </div>
 
+          {ed.selections.mangohud === true && hasPerformanceHud() && (
+            <NoticeRow action={{ label: t("params.removeMangoHud"), onPress: () => ed.set("mangohud", false) }}>
+              {t("params.duplicateHud")}
+            </NoticeRow>
+          )}
+
           {frequents.length > 0 && (
             <div>
               <Heading icon={<LuStar size={13} />}>{t("params.frequent")}</Heading>
@@ -288,5 +302,5 @@ const LaunchEditorModal: FC<{ game: GameEntry; closeModal?: () => void }> = ({ g
 
 /** Open the full-screen launch-options editor for a game. `onClosed` re-syncs the list. */
 export function openLaunchEditorModal(game: GameEntry, onClosed: () => void): void {
-  showModal(<LaunchEditorModal game={game} />, window, { fnOnClose: onClosed });
+  showModal(<LaunchEditorModal game={game} />, window, { fnOnClose: onClosed }, "launch_editor");
 }

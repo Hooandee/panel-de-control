@@ -69,9 +69,10 @@ const DPAD_LEFT = 11;
 export function onQamLeftEdge(doc: Document, handler: () => void): () => void {
   const onTabColumn = (target: EventTarget | null) => {
     const element = target as Element | null;
-    if (!element?.getBoundingClientRect) return false;
+    if (doc.visibilityState !== "visible" || !element?.getBoundingClientRect) return false;
     const rect = element.getBoundingClientRect();
-    return rect.left <= TAB_COLUMN_MAX_LEFT_PX && rect.width <= TAB_COLUMN_MAX_WIDTH_PX;
+    return rect.right > 0 && rect.left <= TAB_COLUMN_MAX_LEFT_PX && rect.width > 0
+      && rect.width <= TAB_COLUMN_MAX_WIDTH_PX && rect.height > 0;
   };
   const gamepad = (event: Event) => {
     if ((event as CustomEvent<{ button?: number }>).detail?.button !== DPAD_LEFT || !onTabColumn(event.target)) return;

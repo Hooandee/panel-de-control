@@ -64,6 +64,25 @@ CLAW = "msi_claw_8_ai_plus"  # caps LeftPaddle1/RightPaddle1 → silkscreen M2/M
 _MERGE = lambda baseline, overrides: "merged-yaml"  # noqa: E731 — the real one shells to system python
 
 
+def test_zone_source_map_recovers_left_paddle_without_replacing_right(tmp_path):
+    right = [{"gamepad": "RightStick"}]
+    store = _store(tmp_path, {"global": {"RightPaddle1": right}, "games": {}})
+    # PDC-PKN3 retained KeyEnd but cut the keyboard list at F16. Exercise
+    # both the partial capture and the full source pair from zone1.
+    caps = ["Gamepad:Button:RightPaddle1", "Keyboard:KeyEnd"]
+    key = "zotac_gaming_zone"
+    dbus = FakeDbus(caps)
+    dbus.version = "0.78.0"
+    assert [b["label"] for b in inputplumber.get_config(store, dbus, key)["buttons"]] == ["R"]
+    dbus = FakeDbus([*caps, "Keyboard:KeyHome"])
+    assert [b["label"] for b in inputplumber.get_config(store, dbus, key)["buttons"]] == ["R"]
+    dbus.version = "0.78.0"
+    left = [{"key": "KeySpace"}]
+    cfg = inputplumber.set_button(store, dbus, key, "LeftPaddle1", left, merge=_MERGE)
+    assert [(b["label"], b["target"]) for b in cfg["buttons"]] == [("L", left), ("R", right)]
+    assert store.effective_overrides(None) == {"LeftPaddle1": left, "RightPaddle1": right}
+
+
 def test_ip_get_config_lists_device_buttons_with_silkscreen_labels(tmp_path):
     cfg = inputplumber.get_config(_store(tmp_path), FakeDbus(), CLAW)
     assert cfg["kind"] == "remap"

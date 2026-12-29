@@ -5,7 +5,7 @@ import { registerCatalog } from "../i18n";
 import type { GameSessionPort } from "../platform/gameSessions";
 import type { PowerPort } from "../platform/power";
 import { getAmbientThemeImages, keepAmbientThemeImages, registerAmbientThemeImage } from "./steam/rpc";
-import { AmbientRuntime } from "./steam/runtime";
+import { AmbientRuntime, type AmbientPorts } from "./steam/runtime";
 import { AmbientThemeChannel } from "./steam/themeChannel";
 import { ThemeImages } from "./steam/themeImages";
 import { FloatingPlayer, type FloatingPlayerProps } from "./ui/FloatingPlayer";
@@ -22,6 +22,7 @@ registerCatalog(AMBIENT_STRINGS);
 export const ambientThemeChannel = new AmbientThemeChannel();
 
 export interface AmbientHost {
+  backgroundHealth?: AmbientPorts["backgroundHealth"];
   gameSessions: GameSessionPort;
   power: PowerPort;
   notify: (title: string, body: string) => void;

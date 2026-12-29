@@ -20,6 +20,17 @@ def _mk_drm_card(root, idx, gpu_busy_percent):
         f.write(str(gpu_busy_percent))
 
 
+def test_busy_clock_uses_same_drm_device_or_stays_unknown(tmp_path):
+    _mk_drm_card(tmp_path, 1, 100)
+    reader = PowerReader(root=str(tmp_path))
+    for card in (0, 1):
+        assert reader.busy_clock_mhz() is None
+        folder = tmp_path / f"sys/class/drm/card{card}/device/hwmon/hwmon3"
+        folder.mkdir(parents=True)
+        (folder / "freq1_input").write_text("800000000")
+    assert reader.busy_clock_mhz() == 800
+
+
 def _mk_correlated_gpu(
     root, *, hwmon_idx, card_idx, pci_id, hwmon_files, gpu_busy_percent,
     vram_used_gib, vram_total_gib,

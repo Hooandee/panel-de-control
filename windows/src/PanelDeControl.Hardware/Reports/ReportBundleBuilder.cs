@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using PanelDeControl.Core.Reports;
 
 namespace PanelDeControl.Hardware.Reports;
@@ -133,6 +134,51 @@ public static class ReportBundleBuilder
             default:
                 return node?.DeepClone();
         }
+    }
+
+    private static readonly Regex ThemeLine = new(
+        @"\[(?<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?<event>launch) " +
+        @"(?<detail>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) " +
+        @"result=(?:requested|sent|running|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|" +
+        @"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) ms=[0-9]{1,10})\b|" +
+        @"\[(?<theme>Cromo)\] (?:(?<event>home) (?<detail>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))|" +
+        @"(?<event>lock-screen) (?<detail>state=(?:active|inactive) scene=(?:hidden|visible))|" +
+        @"(?<event>main-menu) (?<detail>result=(?:foreground|gamescope|unknown))|" +
+        @"(?<event>qam) (?<detail>viewport=[0-9]{1,5}x[0-9]{1,5} sheet=[0-9]{1,5}x[0-9]{1,5} panel=[0-9]{1,5} overflow=[0-9]{1,5} dpr=[0-9]{1,4})|" +
+        @"(?<event>startup-movie) (?<detail>state=(?:active|inactive))|" +
+        @"(?<event>panel-glyph) (?<detail>result=failed section=[a-z0-9_-]{1,40}))(?=\s|""|$)",
+        RegexOptions.CultureInvariant);
+
+    internal static JsonObject ReadThemeLines(string steamPath)
+    {
+        var lines = new Queue<JsonNode>();
+        foreach (var name in new[] { "webhelper_js.previous.txt", "webhelper_js.txt" })
+        {
+            string text;
+            try
+            {
+                var path = Path.Combine(steamPath, "logs", name);
+                if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                text = Tail(path, 512 * 1024);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { continue; }
+            using var reader = new StringReader(text);
+            while (reader.ReadLine() is { } raw)
+            {
+                var match = ThemeLine.Match(raw);
+                if (!match.Success) continue;
+                var line = new JsonObject
+                {
+                    ["source"] = name, ["theme"] = match.Groups["theme"].Value,
+                    ["event"] = match.Groups["event"].Value, ["detail"] = match.Groups["detail"].Value,
+                };
+                var stamp = Regex.Match(raw, @"^\[([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\]");
+                if (stamp.Success) line["steam_time"] = stamp.Groups[1].Value;
+                lines.Enqueue(line);
+                if (lines.Count > 50) lines.Dequeue();
+            }
+        }
+        return new JsonObject { ["schema"] = 1, ["lines"] = new JsonArray(lines.ToArray()) };
     }
 
     private static string Tail(string path, int maximumBytes)

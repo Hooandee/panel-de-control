@@ -73,6 +73,16 @@ begin
   Result := PawnIoNeedsRestart;
 end;
 
+// Activation through the shell: a packaged app never inherits Setup's elevation.
+procedure RelaunchApp;
+var
+  ResultCode: Integer;
+begin
+  if ExpandConstant('{param:RELAUNCH|0}') = '1' then
+    ExecAsOriginalUser(ExpandConstant('{win}\explorer.exe'), 'shell:AppsFolder\PanelDeControl.Windows_12cj5f9qay68w!App',
+      '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
@@ -88,11 +98,16 @@ begin
       '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\install.ps1') +
       '" -Payload "' + ExpandConstant('{tmp}\payload') + '" -Log "' + LogPath + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK)
-  else if ResultCode = 3010 then
-    PawnIoNeedsRestart := True
-  else if ResultCode = 2 then
-    SuppressibleMsgBox(FmtMessage(CustomMessage('PawnIoUnavailable'), [LogPath]), mbInformation, MB_OK, IDOK)
-  else if ResultCode <> 0 then
+    ResultCode := 1;
+
+  if (ResultCode <> 0) and (ResultCode <> 2) and (ResultCode <> 3010) then
+  begin
     MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK);
+    Exit;
+  end;
+
+  PawnIoNeedsRestart := ResultCode = 3010;
+  if ResultCode = 2 then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('PawnIoUnavailable'), [LogPath]), mbInformation, MB_OK, IDOK);
+  RelaunchApp;
 end;

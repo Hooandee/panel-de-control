@@ -4,7 +4,7 @@ import { showModal } from "../navigation/showModal";
 import { listInstalledGames } from "../launch/steamApi";
 import { useI18n } from "../i18n";
 import { DEFAULT_ARTWORK, LOGO_SCALE_MAX, LOGO_SCALE_MIN, logoPlacement, type GameArtwork } from "../themes/artwork";
-import { artworkAccess, loadArtwork, saveArtwork } from "../themes/artworkClient";
+import { artworkAccess, artworkEditorGeneration, loadArtwork, saveArtwork } from "../themes/artworkClient";
 import { artworkImages, previewArtworkImage, artworkSourceLabel, artworkGameTitle } from "../themes/artworkImages";
 import { recordUiEvent } from "../system/uiEvents";
 
@@ -71,21 +71,29 @@ let editorOpen = false;
 export function openGameArtworkEditor(appId?: number): boolean {
   if (editorOpen) return false;
   if (appId !== undefined && (!Number.isSafeInteger(appId) || appId <= 0)) return false;
-  try {
-    editorOpen = true;
-    void loadArtwork().then(() => {
+  editorOpen = true;
+  const release = () => { editorOpen = false; };
+  const open = async () => {
+    const generation = artworkEditorGeneration();
+    const route = window.location.href;
+    await loadArtwork().catch(() => {});
+    if (generation !== artworkEditorGeneration() || route !== window.location.href) return release();
+    try {
       const doc = findSP()?.document;
       const event = doc?.createEvent("CustomEvent");
-      event?.initCustomEvent("pdc-duo-artwork-open", false, true, { appId, onClose: () => { editorOpen = false; } });
-      if (doc && event && !doc.dispatchEvent(event)) { Navigation.CloseSideMenus(); return; }
-      showModal(<ArtworkEditor appId={appId} />, window, { fnOnClose: () => { editorOpen = false; } });
-    }).catch(() => {
-      recordUiEvent("themes", "artwork_editor_failed", {}, false);
-      showModal(<ArtworkEditor appId={appId} />, window, { fnOnClose: () => { editorOpen = false; } });
-    });
-    return true;
-  }
-  catch { editorOpen = false; recordUiEvent("themes", "artwork_editor_failed", {}, false); return false; }
+      event?.initCustomEvent("pdc-duo-artwork-open", false, true, { appId, onClose: release });
+      if (doc && event && !doc.dispatchEvent(event)) {
+        try { Navigation.CloseSideMenus(); } catch { recordUiEvent("themes", "artwork_menu_close_failed", {}, false); }
+        return;
+      }
+    } catch { recordUiEvent("themes", "artwork_editor_fallback", {}, false); }
+    showModal(<ArtworkEditor appId={appId} />, window, { fnOnClose: release });
+  };
+  void open().catch(() => {
+    release();
+    recordUiEvent("themes", "artwork_editor_failed", { stage: "modal", released: true }, false);
+  });
+  return true;
 }
 export function GameArtworkEditorButton({ onOpen, disabled = false }: { onOpen?: () => void; disabled?: boolean }) {
   const { t } = useI18n();

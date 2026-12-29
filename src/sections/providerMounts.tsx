@@ -1,4 +1,5 @@
 import { FC, ReactNode, useCallback, useEffect, useRef } from "react";
+import { toaster } from "@decky/api";
 import { Focusable, PanelSectionRow } from "@decky/ui";
 import { LuCpu, LuPlugZap } from "react-icons/lu";
 
@@ -48,7 +49,7 @@ export const PantallaProviderMount: FC<{ children: ReactNode }> = ({ children })
           <div style={{
             fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.4,
             padding: "8px 10px", margin: "2px 0 8px",
-            borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.04)",
+            borderRadius: theme.shape.container, background: "rgba(255,255,255,0.04)",
           }}>
             {t("display.perf_note", { device: state.device_name })}
           </div>
@@ -130,10 +131,15 @@ export const PotenciaProviderMount: FC<{
       !tdp.seen_tdp_conflict_takeover
     ) {
       shownTakeover.current = true;
-      openTdpConflictModal(() => void conflictRef.current.takeAll());
+      openTdpConflictModal(
+        () => void conflictRef.current.takeAll().then((left) => {
+          if (left.length) toaster.toast({ title: t("tdp.conflict.card.title"), body: t("tdp.conflict.take.left", { names: left.join(", ") }) });
+        }),
+        () => void onDisablePdcTdp(),
+      );
       setSeenTdpConflictTakeover(true).then(() => refresh()).catch(() => {});
     }
-  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh]);
+  }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh, onDisablePdcTdp, t]);
 
   return (
     <PotenciaProvider value={{
@@ -141,14 +147,15 @@ export const PotenciaProviderMount: FC<{
       monitorOnly: conflict.monitorOnly,
       autoTdpEnabled,
       onReactivate,
-      steamOsManagerActive: conflict.steamOsManagerActive,
+      // With another TDP manager active, it is not SteamOS Manager that would be in charge.
+      steamOsManagerActive: conflict.steamOsManagerActive && steamOnlyConflict({ ...conflict.rivals, steamOsManager: true }),
       onReleaseControl: onDisablePdcTdp,
     }}>
       {conflictCardVisible(conflict, tdp?.hide_tdp_steamos_card === true) && (
         <PanelSectionRow>
           <TdpConflictCard
             rivals={conflict.rivals}
-            onDisableSdtdp={() => void conflict.disableSdtdp()}
+            onDisableRival={(name) => void conflict.disableRival(name)}
             onTakeHhd={() => void conflict.takeHhd()}
             onDisablePdcTdp={() => void onDisablePdcTdp()}
             onHide={steamOnlyConflict(conflict.rivals) ? () => void onHideSteamCard() : undefined}

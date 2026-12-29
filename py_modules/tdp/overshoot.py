@@ -58,11 +58,15 @@ class PlatformProfileWatch:
         self._steps_done = 0
         self.last_change = None
 
+    def mark(self, at, cause):
+        """Record a limit reload that leaves the platform profile unchanged."""
+        self._changed_at = at
+        self._steps_done = 0
+        self.last_change = {"at": round(at, 3), "cause": cause}
+
     def observe(self, now):
         profiles = self._read()
-        if profiles is None:
-            return False
-        if self._profiles is not None and profiles != self._profiles:
+        if None not in (profiles, self._profiles) and profiles != self._profiles:
             self._changed_at = now
             self._steps_done = 0
             self.last_change = {
@@ -70,7 +74,8 @@ class PlatformProfileWatch:
                 "from": [value for _, value in self._profiles],
                 "to": [value for _, value in profiles],
             }
-        self._profiles = profiles
+        if profiles is not None:
+            self._profiles = profiles
         if self._changed_at is None or self._steps_done >= len(PROFILE_SETTLE_S):
             return False
         if now - self._changed_at < PROFILE_SETTLE_S[self._steps_done]:

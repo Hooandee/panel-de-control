@@ -1,10 +1,19 @@
 import { recordUiDiagnostic as recordUiDiagnosticRpc } from "../api";
+import { analyticsConsent, trackProductEvent } from "./productAnalytics";
+import contract from "../../shared/contracts/analytics/v1.json";
 
 export type UiDiagnosticArea = "cleaner" | "proton" | "media" | "frontend" | "themes";
 
 const PANEL_BUNDLE = /Panel(?:%20| )de(?:%20| )Control/;
 
-export function recordUiDiagnostic(area: UiDiagnosticArea, code: string, detail = ""): void {
+export function recordUiDiagnostic(area: UiDiagnosticArea, code: string, detail = "", consent = analyticsConsent()): void {
+  if (area === "themes" && code.startsWith("css_loader_")) {
+    const slow = /^css_loader_(reset|set_theme_state|delete_theme|set_patch_of_theme)_(ok|error|late)_(5s|15s|30s|60s|90s)$/.exec(code);
+    if (slow) trackProductEvent("slow_operation", `themes:${slow.slice(1).join(":")}`, consent);
+  } else if (area !== "themes" || code === "backend_outdated" || code.includes("_error_")) {
+    const reason = contract.values.issue_code.includes(code) ? code : "other";
+    trackProductEvent("product_issue", `${area}:${reason}`, consent);
+  }
   try {
     void Promise.resolve(recordUiDiagnosticRpc(area, code, detail)).catch(() => undefined);
   } catch {}

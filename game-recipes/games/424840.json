@@ -37,7 +37,14 @@
     "effective_api": "d3d11",
     "quality_owner": "game",
     "recommended_input": "dlss",
-    "recommended_build": "fsr-4.1.2-beta"
+    "recommended_build": "fsr-4.1.2-beta",
+    "game_settings": [
+      {
+        "setting": "Resolution (Resolución)",
+        "value": "16:9 (1920x1080, 1280x720)"
+      }
+    ],
+    "notes": "The game draws 16:9 inside any other resolution, and with those bars Luma stops feeding the upscaler: it stays loaded and does nothing."
   },
   "windows": {
     "status": "unknown"

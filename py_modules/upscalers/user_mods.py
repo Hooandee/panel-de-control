@@ -1,6 +1,4 @@
-"""A mod the user brings for one game (an archive from Nexus or Patreon). Panel keeps a copy and installs its files
-beside the game's exe together with OptiScaler, through the same manifest, so turning the upscaler off takes them out.
-Nothing in the archive is ever run."""
+"""User archives and standalone DLLs installed through OptiScaler's game manifest."""
 
 import fnmatch
 from functools import lru_cache
@@ -19,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 from . import games, pe, user_deps
 from .assets import sha256
+from .safe_files import open_parent
 
 
 def _shared(name: str) -> dict:
@@ -112,6 +111,13 @@ def prefix_verbs(folder: Path, destinations) -> list[str]:
 
 
 _ERSS_DLL = "erss-fg.dll"
+_ERSS_620 = {
+    "erss.dll": "6f043e275d49342b950ba46a2321b086d8bbc115ca8030358c16b7965b074a9b",
+    "dxgi.dll": "e5a266290175f1c24b774d6d8eccb0a96cc79993603e1f0a98fab2085535162a",
+    "erss/bin/amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
+    "erss/bin/amd_fidelityfx_upscaler_dx12.dll": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
+    "erss/bin/amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
+}
 _ERSS_SETTINGS = "ERSS2/ERSS-FG.toml"
 _ERSS_HEADER = b"# Version: 4.14.1-0 (86498e0) Release"
 _ERSS_VERSION = frozenset({"4.14.1", "4.14.1.0", "4.14.1-0"})
@@ -184,9 +190,19 @@ def _erss_runtime(dll: Path, relative: str, stamp: tuple[int, ...], install: dic
 
 def _tested_release(folder: Path, files: list[str], meta: dict, install: dict | None) -> str | None:
     by_name = {name.casefold(): name for name in files}
-    if meta.get("target") != "Game" or not meta.get("id") or not _ERSS_FILES.keys() <= by_name.keys():
+    if meta.get("target") != "Game" or not meta.get("id") or len(by_name) != len(files):
         return None
     try:
+        if "erss.dll" in by_name:
+            if _ERSS_DLL in by_name or not _ERSS_620.keys() <= by_name.keys():
+                return None
+            for name, digest in _ERSS_620.items():
+                path = folder / by_name[name]
+                if _mod_digest(path, _file_stamp(path)) != digest:
+                    return None
+            return "erss-6.2.0"
+        if not _ERSS_FILES.keys() <= by_name.keys():
+            return None
         if any(_file_stamp(folder / by_name[name])[2] != size for name, size in _ERSS_FILES.items()):
             return None
         relative = by_name[_ERSS_DLL]
@@ -216,14 +232,21 @@ def native_dlls(destinations) -> list[str]:
                    if "/" not in d and d.lower().endswith(".dll") and PurePosixPath(d).stem.lower() in SYSTEM_DLLS})
 
 
-def _seven_zip() -> bool:
-    """7z reads every 7-Zip method and password-protected archives (Patreon mods often are); bsdtar doesn't."""
-    return bool(shutil.which("7z")) or os.path.isabs(user_deps.resolve_bin("7z"))
+def archive_reader(path: Path) -> str:
+    if path.suffix.lower() != ".rar":
+        return "7z" if user_deps.has_archiver("7z") else "bsdtar"
+    reader = user_deps.rar_reader()
+    if reader is None:
+        raise ModError("rar_unsupported")
+    return reader
 
 
 def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, int]], bool]:
-    """Files in the archive with their sizes, and whether they are encrypted, read before anything is extracted;
-    links are refused."""
+    """List sizes and encryption before copying files. Archive links are refused."""
+    if path.suffix.lower() == ".dll":
+        if "\\" in path.name:
+            raise ModError("unsafe_archive")
+        return [(path.name, path.stat().st_size)], False
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             entries = []
@@ -236,9 +259,10 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 encrypted |= bool(info.flag_bits & 0x1)
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
-    if _seven_zip():
+    reader = archive_reader(path)
+    if reader != "bsdtar":
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
-        result = user_deps.run_archiver(["7z", "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
+        result = user_deps.run_archiver([reader, "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
             said = (result.stdout + result.stderr).decode("utf-8", "replace").lower()
             if "wrong password" in said or "encrypted" in said:
@@ -271,8 +295,8 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
     return entries, False
 
 
-def _readable(path: Path, password: str | None = None) -> list[str]:
-    if path.is_symlink() or not path.is_file() or path.suffix.lower() not in user_deps.ARCHIVES:
+def _readable(path: Path, password: str | None = None, *, max_member: int = user_deps.MAX_MEMBER) -> list[str]:
+    if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (*user_deps.ARCHIVES, ".dll"):
         raise ModError("unreadable")
     if path.stat().st_size > user_deps.MAX_ARCHIVE:
         raise ModError("too_large")
@@ -287,15 +311,55 @@ def _readable(path: Path, password: str | None = None) -> list[str]:
         raise ModError("unsafe_archive")
     if len(members) > MAX_FILES:
         raise ModError("too_many_files")
-    if any(size > user_deps.MAX_MEMBER for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
+    if any(size > max_member for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
         raise ModError("too_large")
     if encrypted and not password:
         raise ModError("password")
     return members
 
 
+def dll_target(directory: Path, name: str) -> str:
+    """Proton resolves DLL names case-insensitively, including on Linux filesystems."""
+    try:
+        matches = [p for p in directory.iterdir() if p.name.casefold() == name.casefold()]
+        if not matches:
+            return name
+        if len(matches) > 1:
+            raise ModError("ambiguous_files")
+        if not stat.S_ISREG(matches[0].lstat().st_mode):
+            raise ModError("unsafe_archive")
+        return matches[0].name
+    except OSError:
+        raise ModError("unsafe_archive") from None
+
+
+def _copy_loose_dll(path: Path, destination: Path) -> None:
+    remaining = min(user_deps.MAX_ARCHIVE, user_deps.MAX_MEMBER, MAX_TOTAL)
+    try:
+        parent = open_parent(Path("/"), path.relative_to("/"))
+        try:
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        finally:
+            os.close(parent)
+        with os.fdopen(fd, "rb") as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise ModError("unreadable")
+            with destination.open("wb") as sink:
+                while chunk := source.read(min(64 * 1024, remaining + 1)):
+                    if len(chunk) > remaining:
+                        raise ModError("too_large")
+                    sink.write(chunk)
+                    remaining -= len(chunk)
+    except OSError:
+        raise ModError("unreadable") from None
+
+
 def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None) -> None:
     destination.mkdir(parents=True, exist_ok=True)
+    if path.suffix.lower() == ".dll":
+        target, = wanted
+        _copy_loose_dll(path, destination / target)
+        return
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             for target, member in wanted.items():
@@ -311,8 +375,9 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        if _seven_zip():
-            command = ["7z", "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
+        reader = archive_reader(path)
+        if reader != "bsdtar":
+            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
         else:
             command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
         try:
@@ -358,6 +423,10 @@ def downloading(folders) -> dict | None:
     return {"filename": name, "size": size}
 
 
+def download_identity(info: os.stat_result) -> str:
+    return f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}:{info.st_mtime_ns}:{info.st_size}"
+
+
 def candidates(folders, limit: int = 6) -> list[dict]:
     """Archives in Downloads, newest first. A mod has no fixed content to check, so the user picks it; the size lets
     a download watcher wait until the file stops growing."""
@@ -366,11 +435,12 @@ def candidates(folders, limit: int = 6) -> list[dict]:
         try:
             for entry in os.scandir(folder):
                 if entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(user_deps.ARCHIVES):
-                    info = entry.stat()
-                    found.append((info.st_mtime, entry.path, info.st_size))
+                    info = entry.stat(follow_symlinks=False)
+                    found.append((info.st_mtime_ns, entry.path, info.st_size, download_identity(info)))
         except OSError:
             continue
-    return [{"path": path, "filename": Path(path).name, "size": size} for _, path, size in sorted(found, reverse=True)[:limit]]
+    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime), "identity": identity}
+            for mtime, path, size, identity in sorted(found, reverse=True)[:limit]]
 
 
 class Store:
@@ -378,6 +448,15 @@ class Store:
 
     def __init__(self, root: Path):
         self.root = Path(root)
+        for backup in self.root.glob(".*-previous"):
+            appid = backup.name[1:-len("-previous")]
+            if not appid.isalnum() or backup.is_symlink() or not backup.is_dir():
+                continue
+            current = self._folder(appid)
+            if current.exists():
+                shutil.rmtree(backup, ignore_errors=True)
+            else:
+                os.replace(backup, current)
 
     def _folder(self, appid: str) -> Path:
         if not str(appid).isalnum():
@@ -410,12 +489,17 @@ class Store:
         folder = self._folder(appid) / "files"
         return {name: folder / name for name in self._meta(appid)["files"]}
 
-    def adopt(self, appid: str, path: Path, target: str, existing: set[str], root_dirs: set[str],
-              password: str | None = None) -> dict:
+    def adopt(self, appid: str, path: Path, root: Path, target: Path, password: str | None = None) -> dict:
         path = Path(path)
-        self._folder(appid)
+        old = self._folder(appid)
         members = _readable(path, password)
-        wanted = layout(members, target, existing, root_dirs)
+        relative = target.relative_to(root).as_posix()
+        if path.suffix.lower() == ".dll":
+            wanted = {dll_target(target, path.name): path.name}
+        else:
+            existing = {child.name for child in target.iterdir()}
+            root_dirs = {child.name for child in root.iterdir() if child.is_dir()}
+            wanted = layout(members, relative, existing, root_dirs)
         if replaces_optiscaler(wanted):
             raise ModError("conflict")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -423,20 +507,23 @@ class Store:
         try:
             _extract_all(path, wanted, staging / "files", password)
             (staging / "meta.json").write_text(json.dumps({
-                "filename": path.name, "files": sorted(wanted), "target": target, "id": f"{path.name}@{time.time_ns()}",
+                "filename": path.name, "files": sorted(wanted), "target": relative, "id": f"{path.name}@{time.time_ns()}",
                 "verbs": prefix_verbs(staging / "files", wanted),
             }))
-            old = self._folder(appid)
-            trash = None
+            trash = self.root / f".{appid}-previous"
             if old.exists():
-                trash = self.root / f".{appid}-old-{time.time_ns()}"
                 os.replace(old, trash)
-            os.replace(staging, old)
-            if trash:
-                shutil.rmtree(trash, ignore_errors=True)
-        except BaseException:
+            try:
+                os.replace(staging, old)
+            except OSError:
+                if trash.exists():
+                    os.replace(trash, old)
+                raise
+            shutil.rmtree(trash, ignore_errors=True)
+        except OSError:
+            raise ModError("unreadable") from None
+        finally:
             shutil.rmtree(staging, ignore_errors=True)
-            raise
         return self.status(appid) or {}
 
     def remove(self, appid: str) -> None:

@@ -1,6 +1,7 @@
 import { FC, ReactNode } from "react";
 import { ModalRoot, Focusable, DialogButton } from "@decky/ui";
 import { showModal } from "../navigation/showModal";
+import { analyticsConsent, trackProductEvent } from "../system/productAnalytics";
 import { LuGauge, LuShieldCheck, LuTarget, LuZap } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
@@ -21,7 +22,7 @@ const Point: FC<{ icon: ReactNode; color: string; text: string }> = ({ icon, col
         flex: "0 0 auto",
         width: 26,
         height: 26,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.inset,
         background: `rgba(${theme.color.accentRgb},0.12)`,
         display: "grid",
         placeItems: "center",
@@ -55,7 +56,7 @@ const AutoTdpNoticeBody: FC<Props> = ({ onConfirm, onCancel, levels, closeModal 
           style={{
             width: 56,
             height: 56,
-            borderRadius: theme.radius.md,
+            borderRadius: theme.shape.inset,
             background: theme.color.accent,
             display: "grid",
             placeItems: "center",
@@ -69,7 +70,7 @@ const AutoTdpNoticeBody: FC<Props> = ({ onConfirm, onCancel, levels, closeModal 
         <span
           style={{
             padding: "2px 8px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             color: theme.color.warn,
             boxShadow: `inset 0 0 0 1px ${theme.color.warn}`,
             fontSize: theme.font.caption,
@@ -120,5 +121,15 @@ const AutoTdpNoticeModal: FC<Props> = ({ onConfirm, onCancel, levels, closeModal
 );
 
 export function openAutoTdpNoticeModal(opts: { onConfirm: () => void; onCancel: () => void; levels?: boolean }): void {
-  showModal(<AutoTdpNoticeModal onConfirm={opts.onConfirm} onCancel={opts.onCancel} levels={opts.levels} />, window);
+  let confirmed = false;
+  const consent = analyticsConsent();
+  const confirm = () => {
+    confirmed = true;
+    opts.onConfirm();
+  };
+  showModal(<AutoTdpNoticeModal onConfirm={confirm} onCancel={opts.onCancel} levels={opts.levels} />, window, {
+    fnOnClose: () => {
+      if (!confirmed) trackProductEvent("feature_result", "set_auto_tdp:cancelled", consent);
+    },
+  }, "auto_tdp_notice");
 }

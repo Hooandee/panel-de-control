@@ -59,6 +59,7 @@ vi.mock("./api", () => ({
   setThemeArtwork: vi.fn(async () => ({ ok: true })),
   pauseThemeGame: vi.fn(async () => false),
   resumeThemeGame: vi.fn(async () => {}),
+  holdThemeGames: vi.fn(async () => null),
   getThemeHltb: vi.fn(async () => ({ result: "not_found" })),
   getThemeProtonDb: vi.fn(async () => ({ result: "not_found" })),
   setDuoArtwork: vi.fn(async () => ({ ok: true })),
@@ -75,6 +76,9 @@ vi.mock("./api", () => ({
   acknowledgeThemeInstallRollback: vi.fn(),
   recordThemeFailure: vi.fn(),
   recordUiEvent: vi.fn(async () => true),
+  productAnalyticsEnabled: vi.fn(async () => false),
+  freezeLostCopies: vi.fn(async () => ({})),
+  recordProductEvents: vi.fn(),
   beginThemeActivation: vi.fn(),
   checkThemeReleases: vi.fn(),
   commitThemeInstall: vi.fn(),
@@ -120,6 +124,7 @@ vi.mock("./tdp/gameWatcher", () => ({ startGameWatcher: persistentServices.start
 vi.mock("./accessories/gameArt", () => ({ startAccessoryArtWatcher: () => () => undefined }));
 vi.mock("./accessories/steamEvents", () => ({ startAccessorySteamEvents: () => () => undefined }));
 vi.mock("./accessories/editorRoute", () => ({ closeAccessoryEditor: () => undefined }));
+vi.mock("./steam/tdpSync", () => ({ startSteamTdpSync: () => () => {} }));
 vi.mock("./system/ecoAmbient", () => ({ startEcoAmbient: () => () => {} }));
 vi.mock("./system/valueToast", () => ({
   refreshValueToast: vi.fn(),
@@ -240,6 +245,20 @@ describe("QAM plugin surfaces", () => {
 
     plugin.onDismount();
     expect(qamRuntime.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("composes the QAM from the cached layout before preferences hydrate", async () => {
+    window.localStorage.setItem("pdc:qamLayout", JSON.stringify({ order: [], hiddenNative: [], pinnedViews: [], ownedIds: {} }));
+    let finishHydration: (() => void) | undefined;
+    prefs.get.mockReturnValueOnce(new Promise<Record<string, string>>((resolve) => {
+      finishHydration = () => resolve({});
+    }));
+    await createPlugin();
+
+    expect(qamRuntime.start).toHaveBeenCalledOnce();
+    finishHydration?.();
+    await waitFor(() => expect(qamRuntime.refresh).toHaveBeenCalled());
+    expect(qamRuntime.start).toHaveBeenCalledOnce();
   });
 
   it("preserves durable QAM layout when initial hydration fails and autonomously recovers", async () => {

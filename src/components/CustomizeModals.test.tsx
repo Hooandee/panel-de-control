@@ -56,7 +56,7 @@ vi.mock("./QamLayoutEditor", () => ({
 
 const layout = createDefaultLayout();
 const disabled = new Set<string>();
-const device = { key: "steam_deck_lcd" };
+const device = { key: "steam_deck_oled", selective_paddles: true };
 const views = [{ id: "test", name: "Test view", icon: "gauge", blocks: [] }];
 
 import { toaster } from "@decky/api";
@@ -75,7 +75,7 @@ describe("customization destinations", () => {
     expect(screen.queryByText("Internal navigation settings")).toBeNull();
     expect(screen.queryByText("customize.appearance")).toBeNull();
     expect(screen.queryByText("customize.reset")).toBeNull();
-    expect(screen.queryByText("pdc:section:mandos")).toBeNull();
+    expect(screen.getByText("pdc:section:mandos")).toBeTruthy();
   });
 
   it("keeps the interface editor focused on internal settings", () => {

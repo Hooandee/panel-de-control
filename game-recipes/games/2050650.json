@@ -39,7 +39,7 @@
     ]
   },
   "windows": {
-    "status": "untested",
+    "status": "tested",
     "revision": 1,
     "conditions": {
       "engine": [

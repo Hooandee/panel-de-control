@@ -41,6 +41,7 @@ describe("MarqueeText responsive overflow", () => {
 
   it("centers fitting text and remeasures when either text or container width changes", () => {
     render(<MarqueeText text="Personalizado" alignWhenFits="center" />);
+    resize([], {} as ResizeObserver);
 
     const text = screen.getByText("Personalizado");
     const box = text.parentElement as HTMLElement;
@@ -50,6 +51,9 @@ describe("MarqueeText responsive overflow", () => {
     textWidth = 140;
     resize([], {} as ResizeObserver);
     expect(box.style.textAlign).toBe("left");
+    expect(animate).toHaveBeenCalledTimes(1);
+
+    resize([], {} as ResizeObserver);
     expect(animate).toHaveBeenCalledTimes(1);
 
     boxWidth = 80;
@@ -67,6 +71,7 @@ describe("MarqueeText responsive overflow", () => {
     } as any);
 
     render(<MarqueeText text="Personalizado" alignWhenFits="center" />);
+    resize([], {} as ResizeObserver);
 
     const text = screen.getByText("Personalizado");
     expect(animate).not.toHaveBeenCalled();

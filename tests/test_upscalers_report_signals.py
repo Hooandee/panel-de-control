@@ -5,6 +5,8 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
+
 from test_tdp_guard_rpc import plugin
 from upscalers import engine_updates
 
@@ -24,6 +26,44 @@ def _steam_home(tmp_path):
         '}\n}\n}\n}\n}\n'
     )
     return home
+
+
+def test_eclipse_report_identifies_rar_reader_without_filename(plugin, monkeypatch, tmp_path):
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from upscalers import user_mods
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    service = UpscalerService(str(_steam_home(tmp_path)), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    monkeypatch.setattr(service, "set_eclipse", Mock(return_value={}))
+    monkeypatch.setattr(user_mods, "archive_reader", lambda path: "bsdtar")
+    path = "/var/home/deck/Descargas/private-mod.rar"
+    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", path))
+    service.set_eclipse.assert_called_once_with("2124490", path)
+    asyncio.run(plugin.set_upscaler_eclipse_mod("2124490", path, "private-identity"))
+    service.set_eclipse.assert_called_with("2124490", path, "private-identity")
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    rendered = json.dumps(bundle)
+    assert "rar_bsdtar" in rendered and "private-mod" not in rendered and "private-identity" not in rendered
+
+
+def test_unsupported_rar_reaches_the_user_and_the_report(plugin, monkeypatch, tmp_path):
+    from upscalers import user_mods
+    from upscalers.service import UpscalerError, UpscalerService
+
+    service = UpscalerService(str(_steam_home(tmp_path)), str(tmp_path / "state"), "rdna3")
+    actions = []
+    monkeypatch.setattr(service, "record_action", lambda *args, **_: actions.append(args[1:]))
+    monkeypatch.setattr(service, "add_mod", Mock(side_effect=UpscalerError("mod_rar_unsupported")))
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    monkeypatch.setattr(user_mods.user_deps, "rar_reader", lambda: None)
+    with pytest.raises(Exception, match="mod_rar_unsupported"):
+        asyncio.run(plugin.add_upscaler_mod("1245620", "/home/deck/Downloads/mod.rar"))
+    assert [action[1] for action in actions] == ["started", "error"]
+    assert actions[0][2]["source"] == "rar_unsupported" and actions[1][3] == "mod_rar_unsupported"
 
 
 def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_path):
@@ -168,3 +208,28 @@ def test_launcher_scan_is_skipped_when_the_report_budget_is_spent(tmp_path):
     home.mkdir()
     service = UpscalerService(str(home), str(tmp_path / "state"), "rdna2")
     assert service.report(None, budget_s=-1)["mako_launchers"] == {"status": "skipped_budget"}
+
+
+def test_report_shows_the_lossless_files_another_tool_left(plugin, monkeypatch, tmp_path):
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    home = _steam_home(tmp_path)
+    service = UpscalerService(str(home), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    config = service.lsfg.config_path
+    config.parent.mkdir(parents=True)
+    config.write_text('# decky-lsfg-vk\ndll = "/home/private-user/Lossless.dll"\n')
+    service.lsfg.adopt_foreign()
+    config.write_text('# decky-lsfg-vk again\ndll = "/home/private-user/Lossless.dll"\n')
+    asyncio.run(plugin.restore_foreign_lsfg())
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    state = bundle["state"]["upscalers"]
+    item = ".config/lsfg-vk/conf.toml"
+    assert state["lsfg"]["foreign_files"]["present"][item]["writer"] == "decky-lsfg-vk"
+    assert state["lsfg"]["foreign_files"]["backups"] == [{"items": [item], "clashing": [item]}]
+    assert state["global_actions"][-1]["lsfg_exchange"] == {
+        "action": "restore", "state": "done", "returned": [item], "set_aside": [item]}
+    assert "private-user" not in json.dumps(bundle)

@@ -285,10 +285,22 @@ def test_remake_recommends_supported_build_without_changing_global_default():
         assert catalog.preferred_build(gpu, recipe) == 'fsr-4.1.2-beta'
     assert catalog.BUILDS[recipe.recommended_build].models[0][0] == 'lite'
     assert catalog.preferred_build('intel', recipe) == 'xess'
-    assert catalog.preferred_build('rdna4', recipe) == 'fsr-4.1.1'
+    assert catalog.preferred_build('rdna4', recipe) == 'fsr-4.1.2-fp8'
     assert catalog.preferred_build('rdna3') == 'fsr-4.1.1'
     windows = recipes.recipe_for('1462040', platform='darwin', arch='x86_64')
     assert catalog.preferred_build('rdna3', windows) == 'fsr-4.1.1'
+
+
+def test_rx9000_prefers_fp8_with_an_int8_fallback():
+    from py_modules.upscalers import catalog
+    preferred = catalog.preferred_build('rdna4')
+    build = catalog.for_install(catalog.BUILDS[preferred], {}, 'rdna4')
+    assert build.ini['FSR.Fsr4GpuSupport'] == '1'
+    assert catalog.ASSETS[build.archive].generation == 10
+    assert catalog.preferred_build('rdna4', failed={preferred}) == 'fsr-4.1.1'
+    assert catalog.preferred_build('rdna4', require_signed=True) != preferred
+    for gpu in ('rdna2', 'rdna3', 'rdna35', 'intel', 'nvidia', 'unknown'):
+        assert not catalog.build_supported(build, gpu)
 
 
 def test_luma_411_uses_new_engine_and_preserves_driver_provider():

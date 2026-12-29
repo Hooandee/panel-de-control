@@ -78,6 +78,29 @@ def _make_plugin(tmp_path, monkeypatch, charge_limit=None):
     return plugin
 
 
+def test_unconfirmed_qcom_limit_can_be_cleared_after_control_disappears(tmp_path, monkeypatch):
+    from battery import charge_limit
+
+    bat = tmp_path / "sys/class/power_supply/battery"
+    bat.mkdir(parents=True)
+    (bat / "charge_control_end_threshold").write_text("0\n")
+    (bat / "uevent").write_text("OF_NAME=pmic-glink\n")
+    backend = charge_limit.QcomBattmgrChargeLimit(str(tmp_path))
+    p = _make_plugin(tmp_path, monkeypatch, backend)
+    monkeypatch.setattr(charge_limit, "write_str", lambda path, value: True)
+    result = asyncio.run(p.set_charge_limit(True, 80))
+    assert not result["supported"]
+    assert result["last_apply"]["attempts"] == 2
+    assert result["limit_unconfirmed"]
+    assert asyncio.run(p.get_battery_state())["charge_limit"]["limit_unconfirmed"]
+    cleared = asyncio.run(p.set_charge_limit(False, 80))
+    assert not cleared["enabled"] and not cleared["limit_unconfirmed"]
+    (bat / "charge_control_end_threshold").write_text("75\n")
+    p._charge_limit = charge_limit.QcomBattmgrChargeLimit(str(tmp_path))
+    p._follow_system_charge_limit()
+    assert p._charge_limit_state()["applied_percent"] == 75
+
+
 class _FakeChargeLimit:
     adjustable = True
     name = "fake"

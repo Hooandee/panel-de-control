@@ -59,5 +59,5 @@ const IdentityModal: FC<{ appid: string; initial: string; onDone: (detail: GameD
 
 export function openIdentityModal(appid: string, initial: string, onDone: (detail: GameDetail) => void): void {
   holdPage();
-  showModal(<IdentityModal appid={appid} initial={initial} onDone={onDone} />, window);
+  showModal(<IdentityModal appid={appid} initial={initial} onDone={onDone} />, window, undefined, "upscaler_identity");
 }

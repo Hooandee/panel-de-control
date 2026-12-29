@@ -34,7 +34,7 @@ export const CleanerButton: FC<{
     onActivate={activate}
     onClick={activate}
     onOKActionDescription={label}
-    style={{ width: "100%", minWidth: 0, padding: 0, borderRadius: theme.radius.sm }}
+    style={{ width: "100%", minWidth: 0, padding: 0, borderRadius: theme.shape.control }}
   >
     <div style={{
       ...theme.card,
@@ -46,7 +46,7 @@ export const CleanerButton: FC<{
       justifyContent: "center",
       gap: 8,
       padding: "10px 12px",
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.control,
       fontSize: theme.font.body,
       color: primary ? theme.color.onAccent : danger ? theme.color.danger : theme.color.textPrimary,
       background: primary ? theme.color.accent : selected ? `${theme.color.accent}18` : theme.color.surfaceRaised,
@@ -59,7 +59,7 @@ export const CleanerButton: FC<{
 };
 
 export const CleanerNotice: FC<{ children: ReactNode; warning?: boolean }> = ({ children, warning }) => (
-  <div style={{ ...cleanerCaption, display: "flex", alignItems: "flex-start", gap: 8, padding: "9px 10px", borderRadius: theme.radius.sm, background: warning ? `${theme.color.warn}10` : theme.color.surfaceRaised, color: warning ? theme.color.warn : theme.color.textMuted }}>
+  <div style={{ ...cleanerCaption, display: "flex", alignItems: "flex-start", gap: 8, padding: "9px 10px", borderRadius: theme.shape.container, background: warning ? `${theme.color.warn}10` : theme.color.surfaceRaised, color: warning ? theme.color.warn : theme.color.textMuted }}>
     <LuCircleAlert size={15} style={{ flexShrink: 0, marginTop: 1 }} />
     <span>{children}</span>
   </div>

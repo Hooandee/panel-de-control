@@ -16,6 +16,34 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 const profile: MakoProfile = { mode: "fixed", multiplier: 2, target_fps: 90, max_multiplier: 3, flow: "balanced", performance: false };
 
 describe("MAKO controls", () => {
+  it("offers visual shaders on a supported Mako 5 profile and keeps the selected effect when switching them off", () => {
+    const onChange = vi.fn();
+    const active: MakoProfile = { ...profile, engine: 5, shaders_enabled: true, shader_effect: "vibrance" };
+    const view = render(<MakoControls appid="123" duo={false} disabled={false} shadersSupported profile={active} onChange={onChange} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "up.mako.shaders.effect" }), { target: { value: "sepia" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...active, shader_effect: "sepia" });
+    view.rerender(<MakoControls appid="123" duo={false} disabled={false} shadersSupported profile={{ ...active, shader_effect: "sepia" }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.shaders" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...active, shader_effect: "sepia", shaders_enabled: false });
+    view.rerender(<MakoControls appid="123" duo={false} disabled={false} shadersSupported profile={{ ...active, shaders_enabled: false, shader_effect: "sepia" }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.shaders" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...active, shader_effect: "sepia", shaders_enabled: true });
+  });
+  it("hides shaders when the Mako version or device cannot use them", () => {
+    const onChange = vi.fn();
+    const view = render(<MakoControls appid="123" duo={false} disabled={false} shadersSupported profile={{ ...profile, engine: 4 }} onChange={onChange} />);
+    expect(screen.queryByRole("button", { name: "up.mako.shaders" })).toBeNull();
+    view.rerender(<MakoControls appid="123" duo={false} disabled={false} shadersSupported={false} profile={{ ...profile, engine: 5 }} onChange={onChange} />);
+    expect(screen.queryByRole("button", { name: "up.mako.shaders" })).toBeNull();
+  });
+  it("keeps shader activation unavailable while its missing files need a closed game", () => {
+    const onChange = vi.fn();
+    render(<MakoControls appid="123" duo={false} disabled={false} shadersSupported shaderInstallBlocked
+      profile={{ ...profile, engine: 5 }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.shaders" }));
+    expect(screen.getByRole("button", { name: "up.mako.shaders" })).toHaveProperty("disabled", true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it("shows fixed multiplier and keeps the other choices when changing it", () => {
     const onChange = vi.fn();
     render(<MakoControls appid="123" duo={false} disabled={false} profile={profile} onChange={onChange} />);

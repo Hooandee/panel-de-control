@@ -186,6 +186,6 @@ export function openDesktopFanCurveModal(
   showModal(
     <DesktopFanCurveModal channelKey={channelKey} title={title} initialPoints={initialPoints} />,
     window,
-    { fnOnClose: onClosed },
+    { fnOnClose: onClosed }, "desktop_fan_curve",
   );
 }

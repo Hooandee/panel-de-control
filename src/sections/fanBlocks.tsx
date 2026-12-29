@@ -174,7 +174,7 @@ const CurveBlock: FC = () => {
               </span>
               <Focusable
                 data-pdc-part="icon-action"
-                style={{ display: "flex", alignItems: "center", padding: 4, borderRadius: theme.radius.sm, color: theme.color.textMuted, cursor: "pointer" }}
+                style={{ display: "flex", alignItems: "center", padding: 4, borderRadius: theme.shape.control, color: theme.color.textMuted, cursor: "pointer" }}
                 onActivate={() => openFanCurveModal(liveTemp, curve.refresh)}
                 onClick={() => openFanCurveModal(liveTemp, curve.refresh)}
                 title={t("fans.curve.expand")}
@@ -213,7 +213,7 @@ const CurveBlock: FC = () => {
         </PanelSectionRow>
       )}
       {curveState && !curveState.supported
-        && (curveState.firmware_mode || curveState.has_firmware_modes || curveState.kernel_pending
+        && (curveState.firmware_mode || curveState.has_firmware_modes || curveState.kernel_pending || curveState.kernel_locked
             || (!firmwarePoints && !curveState.experimental_available && (state?.fans.length ?? 0) > 0)) && (
         <PanelSectionRow>
           <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>

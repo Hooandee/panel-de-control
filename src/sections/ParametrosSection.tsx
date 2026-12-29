@@ -34,7 +34,7 @@ const GameRow: FC<{ game: GameListItem; hidden: boolean; hasHud: boolean; onClos
       {hasHud && (
         <span
           data-pdc-part="hud-badge"
-          style={{ fontSize: themeSizeOverride("fontCaption") ?? 10, color: theme.color.accent, borderRadius: 20, padding: "2px 8px", flexShrink: 0, boxShadow: `inset 0 0 0 1px ${theme.color.accent}` }}
+          style={{ fontSize: themeSizeOverride("fontCaption") ?? 10, color: theme.color.accent, borderRadius: theme.shape.chip, padding: "2px 8px", flexShrink: 0, boxShadow: `inset 0 0 0 1px ${theme.color.accent}` }}
         >
           {t("params.hudBadge")}
         </span>
@@ -44,7 +44,7 @@ const GameRow: FC<{ game: GameListItem; hidden: boolean; hasHud: boolean; onClos
           {t("params.activeLoading")}
         </span>
       ) : game.activeCount > 0 ? (
-        <span style={{ fontSize: themeSizeOverride("fontCaption") ?? 10, color: theme.color.onAccent, background: theme.color.accent, borderRadius: 20, padding: "2px 8px", flexShrink: 0 }}>
+        <span style={{ fontSize: themeSizeOverride("fontCaption") ?? 10, color: theme.color.onAccent, background: theme.color.accent, borderRadius: theme.shape.chip, padding: "2px 8px", flexShrink: 0 }}>
           {t("params.activeCount", { n: game.activeCount })}
         </span>
       ) : null}

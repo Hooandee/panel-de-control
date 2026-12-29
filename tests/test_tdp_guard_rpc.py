@@ -9,6 +9,8 @@ from dataclasses import replace
 import pytest
 
 from device_profiles import DEVICE_TABLE
+from pdc_report import client as report_client
+from pdc_report import collector as report_collector
 from tdp.backend import TDPBackend
 from tdp.overshoot import SUSTAIN_S, VERIFY_S, PlatformProfileWatch
 from tdp.reconcile import ReconcileMemory
@@ -211,6 +213,7 @@ def plugin(tmp_path, monkeypatch):
     instance = main.Plugin()
     instance._init()
     instance._test_logs = logs
+    instance._tdp_profiles.set_pl1("global", instance._device.tdp_default)
     return instance
 
 
@@ -667,19 +670,18 @@ def test_queued_settle_retry_does_not_write_auto_setpoint_during_ui_pause(
     assert plugin._tdp_backend._levels["pl1"] == 15
 
 
-def test_grid_guard_keeps_physical_hold_while_qam_is_open(plugin):
+def test_guard_lifts_menus_left_at_3_w_with_auto_tdp_on_and_the_qam_open(plugin):
+    # Report, Steam Deck: no game, Auto-TDP on, 12 W requested; something else wrote 3 W
+    # and the menus crawled for eight minutes with the state still "in_sync".
     plugin._tdp_profiles.set_auto_tdp("global", True)
     asyncio.run(plugin.set_ui_active(True))
-    plugin._tdp_backend._levels = {"pl1": 7, "pl2": 15, "pl3": 20}
-    plugin._tdp_backend.set_levels_calls = 0
+    plugin._tdp_backend._levels = {"pl1": 3, "pl2": 3, "pl3": 3}
 
-    plugin._tdp_guard_tick(now=10.0)
-    plugin._tdp_guard_tick(now=10.75)
-    plugin._tdp_guard_tick(now=12.0)
+    for now in (10.0, 10.75, 12.0):
+        plugin._tdp_guard_tick(now=now)
 
     assert plugin._auto_controller is None
-    assert plugin._tdp_backend.set_levels_calls == 0
-    assert plugin._tdp_backend._levels["pl1"] == 7
+    assert plugin._tdp_backend._levels == {"pl1": 15, "pl2": 15, "pl3": 15}
 
 
 def test_grid_queued_settle_retry_is_blocked_when_qam_opens(plugin):
@@ -805,6 +807,7 @@ def test_low_battery_hold_off_does_not_read_battery_or_add_writes(plugin, monkey
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("battery read while disabled")),
     )
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = False
     plugin._tdp_reconcile_memory = ReconcileMemory(last_write_at=100.0)
@@ -1301,6 +1304,7 @@ def test_string_false_does_not_enable_low_battery_hold(plugin, monkeypatch):
         "read",
         lambda: (_ for _ in ()).throw(AssertionError("invalid bool read battery")),
     )
+    plugin._tdp_profiles.lend("charger")
     plugin._low_battery_watch_at = float("inf")
     plugin._settings["low_battery_tdp_hold"] = "false"
     plugin._tdp_backend.set_levels_calls = 0
@@ -1476,25 +1480,23 @@ def test_write_only_guard_uses_backend_heartbeat(plugin):
 
 
 def test_report_contains_tdp_transition_history(plugin, monkeypatch):
-    import main as main_module
-
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "tail_logs",
         lambda *a, **k: [],
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "sysfs_snapshot",
         lambda *a, **k: {},
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "kernel_logs",
         lambda *a, **k: [],
     )
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "build_bundle",
         lambda **kwargs: kwargs,
     )
@@ -1524,6 +1526,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
                     "brightness": {
                         "subscribe_available": False,
                         "set_available": True,
+                        "adaptive": True,
                     },
                 },
                 "qam": {
@@ -1574,6 +1577,7 @@ def test_report_contains_tdp_transition_history(plugin, monkeypatch):
         "brightness": {
             "subscribe_available": False,
             "set_available": True,
+            "adaptive": True,
         },
     }
     assert {"supported", "probe_detail", "wayland_display", "last_apply"} <= (
@@ -1613,11 +1617,11 @@ def test_report_collects_autotdp_diagnostics_for_an_unrelated_category(
     import main as main_module
 
     monkeypatch.setattr(main_module, "_monotonic", lambda: 100.0)
-    monkeypatch.setattr(main_module.report_collector, "tail_logs", lambda *a, **k: [])
-    monkeypatch.setattr(main_module.report_collector, "sysfs_snapshot", lambda *a, **k: {})
-    monkeypatch.setattr(main_module.report_collector, "kernel_logs", lambda *a, **k: {})
+    monkeypatch.setattr(report_collector, "tail_logs", lambda *a, **k: [])
+    monkeypatch.setattr(report_collector, "sysfs_snapshot", lambda *a, **k: {})
+    monkeypatch.setattr(report_collector, "kernel_logs", lambda *a, **k: {})
     monkeypatch.setattr(
-        main_module.report_collector,
+        report_collector,
         "build_bundle",
         lambda **kwargs: kwargs,
     )
@@ -1749,8 +1753,6 @@ def test_autotdp_diagnostics_apply_configured_range_to_learning(
 
 
 def test_incomplete_feature_report_keeps_its_kind(plugin, monkeypatch):
-    import main as main_module
-
     async def fail_bundle(*_args, **_kwargs):
         raise RuntimeError("incomplete")
 
@@ -1761,9 +1763,9 @@ def test_incomplete_feature_report_keeps_its_kind(plugin, monkeypatch):
         return kwargs
 
     monkeypatch.setattr(plugin, "_build_report_bundle", fail_bundle)
-    monkeypatch.setattr(main_module.report_collector, "build_bundle", build_bundle)
+    monkeypatch.setattr(report_collector, "build_bundle", build_bundle)
     monkeypatch.setattr(
-        main_module.report_client,
+        report_client,
         "submit",
         lambda *_args, **_kwargs: {"ok": True, "code": "PDC-TEST"},
     )
@@ -2234,6 +2236,27 @@ def test_stable_guard_does_not_add_history_or_logs(plugin):
     assert plugin._test_logs["info"] == []
 
 
+def test_tdp_health_only_reports_recovery_in_same_game_and_power_source(plugin, monkeypatch):
+    signals = []
+    monkeypatch.setattr(plugin, "_health_signal", signals.append)
+
+    def transition(game, status, ac=True):
+        plugin._current_appid = game
+        plugin._tdp_status = status
+        plugin._record_tdp_transition("manual", action="apply", on_ac=ac)
+
+    transition("1", "settling")
+    transition("0", "rejected")
+    transition("1", "rejected")
+    transition("2", "in_sync")
+    transition("2", "rejected")
+    transition("2", "in_sync", False)
+    transition("2", "rejected", False)
+    transition("2", "settling", False)
+    transition("2", "in_sync", False)
+    assert signals == ["tdp_rejected"] * 4 + ["tdp_recovered"]
+
+
 def test_rejected_write_warns_and_later_recovery_is_logged(plugin, monkeypatch):
     original = plugin._tdp_backend.set_levels
     monkeypatch.setattr(
@@ -2433,6 +2456,169 @@ def test_resume_and_ac_changes_expedite_a_firmware_handoff_retry(plugin):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("on_ac", [False, True])
+@pytest.mark.parametrize(
+    "start_rails, held_rails",
+    [
+        # Battery drops while 15 W is applied: the rollback fails and "balanced" takes over.
+        ((15, 15, 15), {"pl1": 22, "pl2": 18, "pl3": 37}),
+        # Panel starts with the rails already pinned: there is nothing to roll back.
+        ((25, 25, 30), {"pl1": 25, "pl2": 25, "pl3": 30}),
+    ],
+)
+def test_go_2_83n0_retakes_tdp_when_the_battery_leaves_the_firmware_floor(
+    plugin, monkeypatch, tmp_path, start_rails, held_rails, on_ac,
+):
+    # Report trace, 83N0 on battery: 15 W confirmed at 22 %; from 19 % down every write is
+    # dropped and the rails read 25/25/30 in "custom" and 22/18/37 in "balanced".
+    from test_tdp_factory import _mk_legion_firmware, _set_fw_current
+
+    from device_quirks import legion_go_2_83n0_firmware_attr_quirks
+    from tdp.firmware_attr import FirmwareAttrBackend
+
+    main_module = sys.modules["main"]
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    monkeypatch.setattr("tdp.firmware_attr.time.monotonic", lambda: clock["now"])
+    monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": on_ac)
+    battery = {"present": True, "percent": 19, "status": "Discharging"}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    root = str(tmp_path / "root")
+    _mk_legion_firmware(root, "83N0", "custom", current=start_rails)
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "legion_go_2")
+    backend = FirmwareAttrBackend(
+        "lenovo-wmi-other",
+        TdpLimits(min_w=5, default_w=15, max_w=30, max_ac_w=35),
+        root=root,
+        profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "firmware.lock"),
+        **legion_go_2_83n0_firmware_attr_quirks(device, root),
+    )
+    rails = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+    write = backend._write
+
+    def pinned_write(path, value):
+        ok = write(path, value)
+        if battery["percent"] <= 20:
+            pinned = (25, 25, 30) if backend.read_profile() == "custom" else (22, 18, 37)
+            for attr, watts in zip(rails, pinned):
+                _set_fw_current(root, attr, watts)
+        return ok
+
+    backend._write = pinned_write
+    plugin._tdp_backend = backend
+    plugin._tdp_profiles.set_levels("global", 12, 12, 12)
+
+    def run_for(seconds):
+        end = clock["now"] + seconds
+        while clock["now"] < end:
+            clock["now"] += 1.0
+            if backend.safety_locked:
+                plugin._recover_tdp_runtime_transaction()
+            plugin._tdp_guard_tick(now=clock["now"])
+            locked.append(backend.safety_locked)
+            supported.append(plugin._tdp_state(plugin._tdp_observation)["supported"])
+
+    locked, supported = [], []
+    run_for(1200)
+    # The control must not be reported as missing while the firmware refuses.
+    assert all(supported)
+    held = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert held["applied"] == held_rails
+    assert held["low_battery_limited"] is True
+
+    battery["percent"] = 22
+    run_for(65)
+
+    assert backend.read_applied() == 12
+    freed = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert freed["low_battery_limited"] is False
+
+
+def test_low_battery_lock_keeps_the_choice_and_names_the_device_limit(plugin, monkeypatch):
+    # Legion Go 2 at 20 %: 12 W over 20 W was dropped, the rollback too, and the rails read 25/25/30.
+    battery = {"percent": 20}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    backend = plugin._tdp_backend
+    monkeypatch.setattr(backend, "low_battery_pins_rails", True, raising=False)
+    monkeypatch.setattr(backend, "safety_locked", True, raising=False)
+    monkeypatch.setattr(backend, "ready", lambda: False, raising=False)
+    plugin._tdp_profiles.set_levels("global", 12, 12, 12)
+
+    result = plugin._execute_tdp_command(plugin._capture_tdp_command("manual-watts"))
+    state = plugin._tdp_state(plugin._tdp_observation)
+
+    assert result.ok is False
+    assert state["supported"] is True
+    assert state["ownership"]["status"] == "rejected"
+    assert state["ownership"]["low_battery_limited"] is True
+    assert state["ownership"]["target"]["pl1"] == 12
+
+    battery["percent"] = 60
+    assert plugin._tdp_state(plugin._tdp_observation)["supported"] is False
+
+
+@pytest.mark.parametrize("on_ac", [False, True])
+def test_go_s_83l3_names_the_low_battery_limit_and_retakes_tdp(plugin, monkeypatch, tmp_path, on_ac):
+    # Report traces, 83L3: 8 W confirmed at 22 %; from 20 % down every write reads back
+    # 30/15/20 and the firmware accepts them again at 21 %.
+    from test_tdp_factory import _mk_legion_firmware, _set_fw_current
+
+    from device_quirks import legion_go_s_83l3_firmware_attr_quirks
+    from tdp.firmware_attr import FirmwareAttrBackend
+
+    main_module = sys.modules["main"]
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    monkeypatch.setattr("tdp.firmware_attr.time.monotonic", lambda: clock["now"])
+    monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": on_ac)
+    battery = {"present": True, "percent": 20, "status": "Discharging"}
+    monkeypatch.setattr(plugin._battery, "read", lambda: dict(battery))
+    root = str(tmp_path / "root")
+    _mk_legion_firmware(root, "83L3", "custom", current=(8, 8, 8))
+    device = next(profile for profile in DEVICE_TABLE if profile.key == "legion_go_s")
+    backend = FirmwareAttrBackend(
+        "lenovo-wmi-other",
+        TdpLimits(min_w=5, default_w=15, max_w=30, max_ac_w=33),
+        root=root,
+        profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "firmware.lock"),
+        **legion_go_s_83l3_firmware_attr_quirks(device, root),
+    )
+    write = backend._write
+
+    def pinned_write(path, value):
+        ok = write(path, value)
+        if battery["percent"] <= 20:
+            for attr, watts in zip(("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"), (30, 15, 20)):
+                _set_fw_current(root, attr, watts)
+        return ok
+
+    backend._write = pinned_write
+    plugin._tdp_backend = backend
+    plugin._tdp_profiles.set_levels("global", 10, 10, 10)
+
+    def run_for(seconds):
+        end = clock["now"] + seconds
+        while clock["now"] < end:
+            clock["now"] += 1.0
+            if backend.safety_locked:
+                plugin._recover_tdp_runtime_transaction()
+            plugin._tdp_guard_tick(now=clock["now"])
+
+    run_for(1200)
+    held = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert held["applied"] == {"pl1": 30, "pl2": 15, "pl3": 20}
+    assert held["low_battery_limited"] is True
+
+    battery["percent"] = 21
+    run_for(65)
+
+    assert backend.read_applied() == 10
+    freed = plugin._tdp_ownership_state(plugin._tdp_observation)
+    assert freed["low_battery_limited"] is False
+
+
 class HiddenLimitBackend(FakeBackend):
     """Readback echoes the last write while the firmware may run its own
     maximum limits underneath, as the Ally X RC72LA does."""
@@ -2497,6 +2683,34 @@ def overshoot_logs(plugin):
         for args in plugin._test_logs["info"]
         if args and args[0] == "TDP overshoot %s"
     ]
+
+
+def test_ally_x_game_peak_survives_opening_panel_but_not_game_exit(plugin):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend, watts=30)
+    plugin._current_appid = "2417610"
+    plugin._power_reader.apu_power_source = lambda: True
+    plugin._power_reader.read_watts = lambda: 47.6
+    plugin._tdp_guard_tick(now=10.0)
+    plugin._ui_active = True
+    plugin._power_reader.read_watts = lambda: 49.5
+    plugin._tdp_guard_tick(now=12.0)
+    plugin._power_reader.read_watts = lambda: 30.1
+    power = asyncio.run(plugin.get_power_draw())
+    assert power["watts"] == 30.1
+    assert power["game_peak"] == {"appid": "2417610", "watts": 47.6, "pl1": 30}
+    plugin._set_current_appid(None)
+    plugin._set_current_appid("2417610")
+    assert "game_peak" not in asyncio.run(plugin.get_power_draw())
+
+
+def test_game_peak_rejects_an_ambiguous_gpu_sensor(plugin):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend, watts=30)
+    plugin._power_reader.apu_power_source = lambda: False
+    plugin._power_reader.read_watts = lambda: 47.6
+    plugin._tdp_guard_tick(now=10.0)
+    assert "game_peak" not in asyncio.run(plugin.get_power_draw())
 
 
 def test_in_sync_rails_with_normal_draw_never_add_writes(plugin):
@@ -2725,6 +2939,25 @@ def test_platform_profile_change_rewrites_asus_rails_twice(
         assert change["to"] == ["balanced"]
 
 
+@pytest.mark.parametrize("appid", ["3240220", None])
+@pytest.mark.report(514)
+def test_returning_fans_to_auto_rewrites_asus_rails(plugin, appid):
+    backend = HiddenLimitBackend()
+    start_game(plugin, backend)
+    plugin._current_appid = appid
+    plugin._execute_tdp_command(plugin._capture_tdp_command("global"))
+    plugin._tdp_profile_watch = PlatformProfileWatch(read=Profiles("performance"))
+    now = run(plugin, 10.0, 10.0, step=0.5)
+    backend.writes.clear()
+    resets = [now]
+    plugin._fan_ctrl = types.SimpleNamespace(
+        consume_power_limits_reset=lambda: resets.pop() if resets else None,
+    )
+    run(plugin, now, 20.0, step=0.5)
+    assert backend.writes == [{"pl1": 20, "pl2": 20, "pl3": 20}] * 3
+    assert plugin._tdp_diagnostics()["overshoot"]["profile_change"]["cause"] == "fan-auto"
+
+
 def test_profile_change_outside_a_game_still_restores_the_rails(plugin):
     backend = HiddenLimitBackend()
     start_game(plugin, backend)
@@ -2739,10 +2972,8 @@ def test_profile_change_outside_a_game_still_restores_the_rails(plugin):
     assert len(backend.writes) == 2
 
 
-def test_legion_firmware_cap_rejection_applies_live_max_and_holds(
-    plugin,
-    monkeypatch,
-):
+@pytest.fixture
+def legion_cap_writes(plugin, monkeypatch):
     import main as main_module
 
     monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": True)
@@ -2767,9 +2998,42 @@ def test_legion_firmware_cap_rejection_applies_live_max_and_holds(
         return original_set_levels(pl1, pl2, pl3, ac)
 
     monkeypatch.setattr(backend, "set_levels", reject_above_live_max)
+    return writes
 
+
+@pytest.mark.parametrize("change", ["generation", "unplug", "shutdown"])
+def test_legion_cap_rejection_skips_stale_retry(plugin, monkeypatch, legion_cap_writes, change):
+    import main as main_module
+
+    backend = plugin._tdp_backend
+    observe = backend.observe
+
+    def observe_during_retry():
+        reading = observe()
+        if legion_cap_writes:
+            monkeypatch.setattr(backend, "observe", observe)
+            if change == "generation":
+                plugin._advance_tdp_generation()
+            elif change == "unplug":
+                monkeypatch.setattr(main_module, "read_on_ac", lambda root="/": False)
+            else:
+                plugin._begin_tdp_shutdown()
+        return reading
+
+    monkeypatch.setattr(backend, "observe", observe_during_retry)
     plugin._execute_tdp_command(plugin._capture_tdp_command("manual"))
 
+    assert legion_cap_writes == [(25, 25, 25)]
+
+
+def test_legion_firmware_cap_rejection_applies_live_max_and_holds(plugin, legion_cap_writes):
+    backend = plugin._tdp_backend
+    writes = legion_cap_writes
+
+    result = plugin._execute_tdp_command(plugin._capture_tdp_command("manual"))
+
+    assert not result.ok and result.failure_kind == "live_max_rejected"
+    assert (result.requested_w, result.applied_w) == (25, 15)
     assert writes == [(25, 25, 25), (15, 25, 25)]
     assert backend._levels["pl1"] == 15
     assert (plugin._tdp_status, plugin._tdp_reason) == (
@@ -3400,3 +3664,20 @@ def test_steam_download_mode_hold_needs_the_deck_backend(plugin, monkeypatch):
 
     assert not plugin._steam_download_hold.active
     assert plugin._tdp_backend.set_levels_calls == 1
+
+
+def test_tdp_state_offers_the_boost_minimums_the_firmware_accepts(plugin, monkeypatch):
+    monkeypatch.setattr(
+        plugin._tdp_backend,
+        "level_limits",
+        lambda: {
+            "pl1": {"min": 7, "max": 30},
+            "pl2": {"min": 7, "max": 36},
+            "pl3": {"min": 7, "max": 42},
+        },
+    )
+
+    limits = asyncio.run(plugin._read_tdp_state())["level_limits"]
+
+    assert limits["pl2"]["min"] == limits["pl3"]["min"] == 15
+    assert limits["pl1"]["min"] == 7

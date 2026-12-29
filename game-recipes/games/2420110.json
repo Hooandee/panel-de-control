@@ -1,0 +1,31 @@
+{
+  "name": "Horizon Forbidden West Complete Edition",
+  "linux": {
+    "status": "tested",
+    "revision": 1,
+    "conditions": {
+      "engine": [
+        "optiscaler"
+      ],
+      "arch": [
+        "x86_64"
+      ]
+    },
+    "exe": "HorizonForbiddenWest.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki/Horizon-Forbidden-West-Complete-Edition"
+    ],
+    "effective_api": "d3d12",
+    "recommended_input": "fsr31",
+    "tested_game_builds": [
+      "14835813"
+    ],
+    "tested_at": "2026-11-27"
+  },
+  "windows": {
+    "status": "unknown"
+  }
+}

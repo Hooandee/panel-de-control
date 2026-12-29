@@ -2,6 +2,8 @@ using System.IO.Compression;
 using PanelDeControl.Core.Upscalers;
 using Xunit;
 using PanelDeControl.TestSupport;
+using System.Text;
+using System.Text.Json.Nodes;
 using static PanelDeControl.TestSupport.TestTree;
 
 namespace PanelDeControl.Core.Tests.Upscalers;
@@ -29,7 +31,8 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Write(release, "fakenvapi.dll", "fakenvapi");
         Write(release, "D3D12_Optiscaler/D3D12Core.dll", "agility");
         Write(_root, "cache/" + Catalog.Asset("amdxcffx64-4.1.1")!.Sha256 + "/" + Catalog.Asset("amdxcffx64-4.1.1")!.FileName, "int8");
-        _cache = new AssetCache(Path.Combine(_root, "cache"), "/usr/bin/tar", new NoNetwork(), _ => long.MaxValue, new[] { TimeSpan.Zero });
+        var tar = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "tar.exe") : "/usr/bin/tar";
+        _cache = new AssetCache(Path.Combine(_root, "cache"), tar, new NoNetwork(), _ => long.MaxValue, new[] { TimeSpan.Zero });
     }
 
     [Theory]
@@ -264,6 +267,63 @@ public sealed class OptiScalerInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task DittoSrOfficialLayoutInstallsAndRemovesWithoutTouchingOtherProvider()
+    {
+        const string archiveId = "optiscaler-10-nightly";
+        var catalogJson = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "catalog.json")))!;
+        var assets = catalogJson["assets"]!.AsArray();
+        var zipPath = Path.Combine(_root, "dittosr.zip");
+        Directory.CreateDirectory(_root);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            foreach (var asset in assets.Where(item => item?["id"]?.GetValue<string>().StartsWith("dittosr-0.7.1-") == true))
+            {
+                var member = asset!["member"]!.GetValue<string>();
+                using var output = new StreamWriter(zip.CreateEntry(member).Open());
+                output.Write(member);
+            }
+        }
+        var digest = GameFiles.Sha256(zipPath);
+        var size = new FileInfo(zipPath).Length;
+        foreach (var asset in assets.Where(item => item?["id"]?.GetValue<string>().StartsWith("dittosr-0.7.1-") == true))
+        {
+            asset!["sha256"] = digest;
+            asset["size"] = size;
+        }
+        var releaseAsset = assets.Single(item => item?["id"]?.GetValue<string>() == archiveId)!;
+        releaseAsset["sha256"] = new string('a', 64);
+        var catalog = BuildCatalog.Parse(Encoding.UTF8.GetBytes(catalogJson.ToJsonString()));
+        var zipCache = Path.Combine(_root, "cache", digest);
+        Directory.CreateDirectory(zipCache);
+        File.Copy(zipPath, Path.Combine(zipCache, "DittoSR.zip"));
+        var release = Unpacked(catalog.Asset(archiveId)!);
+        Write(release, "OptiScaler.dll", "opti10");
+        Write(release, "OptiScaler.ini", "[Upscalers]\r\nDx12Upscaler=auto\r\nDx11Upscaler=auto\r\nVulkanUpscaler=auto\r\n");
+        Write(release, "OptiScaler/stock.dll", "stock");
+        Write(release, ".complete", "ready");
+
+        var installer = new OptiScalerInstaller(catalog, _cache, "rdna3");
+        var install = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "dittosr-0.7.1" },
+            null, _ => false, null, CancellationToken.None);
+        var target = Path.Combine(_game, "Binaries", "Win64");
+        var build = catalog.Build("dittosr-0.7.1")!;
+        foreach (var pair in build.Replace)
+        {
+            var file = Path.Combine(target, "OptiScaler", pair.Key.Replace('/', Path.DirectorySeparatorChar));
+            Assert.Equal(catalog.Asset(pair.Value)!.Member, File.ReadAllText(file));
+        }
+        var ini = File.ReadAllText(Path.Combine(target, "OptiScaler.ini"));
+        foreach (var api in new[] { "Dx12", "Dx11", "Vulkan" })
+            Assert.Equal("DittoSR", IniText.Read(ini, $"Upscalers.{api}Upscaler"));
+        var other = Path.Combine(target, "OptiScaler", "custom", "Other", "ffx", "other.dll");
+        Write(target, "OptiScaler/custom/Other/ffx/other.dll", "other");
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+        Assert.Equal("other", File.ReadAllText(other));
+        foreach (var pair in build.Replace)
+            Assert.False(File.Exists(Path.Combine(target, "OptiScaler", pair.Key.Replace('/', Path.DirectorySeparatorChar))));
+    }
+
+    [Fact]
     public async Task InstallsTheReleaseAndRemovesItExactly()
     {
         var before = Snapshot(_game);
@@ -344,6 +404,51 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal(0, removed);
         Assert.Equal("game's own dxgi", File.ReadAllText(Path.Combine(first.Target, GameManifest.Folder, "backup", "dxgi.dll")));
         OptiScalerInstaller.Uninstall(first);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    private ResolvedRecipe? ResolveRecipe(string appId)
+    {
+        var recipes = Path.Combine(AppContext.BaseDirectory, "Data", "GameRecipes");
+        var files = Directory.EnumerateFiles(recipes, "*.json", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(file) != "schema.json")
+            .ToDictionary(file => Path.GetRelativePath(recipes, file).Replace('\\', '/'), File.ReadAllBytes);
+        return new RecipeResolver(RecipeCatalog.Load(files))
+            .Resolve(appId, "optiscaler", "windows", "x86_64", null, new InMemoryFileSystem(windows: true), _game);
+    }
+
+    [Fact]
+    public async Task Erss6KeepsItsOwnDxgiAndUsesItsOwnSettings()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var names = new[] { "DXGI.dll", "ERSS.dll", "ERSS/bin/amd_fidelityfx_loader_dx12.dll" };
+        foreach (var name in names)
+        {
+            Write(_root, "mod/" + name, "mod");
+        }
+        var mod = new UserModInstall
+        {
+            GameRoot = _game,
+            Target = "Binaries/Win64",
+            Sources = names.Select(name => new KeyValuePair<string, string>(name, Path.Combine(_root, "mod", name))).ToArray(),
+        };
+        var before = Snapshot(_game);
+        var install = await installer.InstallAsync(Analysis, ResolveRecipe("1245620"),
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None, mod: mod);
+        Assert.Equal("winmm.dll", install.Proxy);
+        var config = File.ReadAllText(Path.Combine(install.Target, "ERSS", "ERSS.toml"));
+        Assert.Equal("2", IniText.Read(config, "Upscale.Provider"));
+        Assert.Equal("2", IniText.Read(config, "FrameGen.Provider"));
+        Assert.False(File.Exists(Path.Combine(install.Target, "ERSS2", "ERSS-FG.toml")));
+        Write(install.Target, "ERSS/ERSS.toml", "[Upscale]\nProvider=3\nQuality=1\n[FrameGen]\nProvider=0\n");
+        mod.Id = "updated";
+        install = await installer.InstallAsync(Analysis, ResolveRecipe("1245620"),
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, install, folder => folder == install.Target, null, CancellationToken.None, mod: mod);
+        config = File.ReadAllText(Path.Combine(install.Target, "ERSS", "ERSS.toml"));
+        Assert.Equal("3", IniText.Read(config, "Upscale.Provider"));
+        Assert.Equal("1", IniText.Read(config, "Upscale.Quality"));
+        Assert.Equal("0", IniText.Read(config, "FrameGen.Provider"));
+        OptiScalerInstaller.Uninstall(install);
         Assert.Equal(before, Snapshot(_game));
     }
 
@@ -493,12 +598,7 @@ public sealed class OptiScalerInstallerTests : IDisposable
         }
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
 
-        var recipes = Path.Combine(AppContext.BaseDirectory, "Data", "GameRecipes");
-        var files = Directory.EnumerateFiles(recipes, "*.json", SearchOption.AllDirectories)
-            .Where(file => Path.GetFileName(file) != "schema.json")
-            .ToDictionary(file => Path.GetRelativePath(recipes, file).Replace('\\', '/'), File.ReadAllBytes);
-        var recipe = deepRockGalactic ? new RecipeResolver(RecipeCatalog.Load(files))
-            .Resolve("548430", "optiscaler", "windows", "x86_64", null, new InMemoryFileSystem(windows: true), _game) : null;
+        var recipe = deepRockGalactic ? ResolveRecipe("548430") : null;
 
         Task<InstalledUpscaler> Install() => installer.InstallAsync(Dlss, recipe, new OptiScalerInstallRequest
         {

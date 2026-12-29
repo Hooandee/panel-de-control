@@ -44,17 +44,15 @@ def apply(text: str, overrides: dict[str, str]) -> str:
 
 
 def read(text: str, dotted: str) -> str | None:
-    section, key = dotted.split(".", 1)
-    inside = False
+    section = None
     for line in text.splitlines():
         match = _SECTION.match(line)
         if match:
-            inside = match.group("name") == section
+            section = match["name"]
             continue
-        if inside:
-            name, sep, value = line.partition("=")
-            if sep and name.strip() == key:
-                return value.strip()
+        name, sep, value = line.partition("=")
+        if section is not None and sep and f"{section}.{name.strip()}" == dotted:
+            return value.strip()
     return None
 
 
@@ -74,6 +72,24 @@ def replace_existing(text: str, overrides: dict[str, str]) -> str:
             after = len(value.rstrip())
             lines[index] = name + sep + value[:before] + remaining.pop(key) + value[max(before, after):]
     return "".join(lines)
+
+
+def remove(text: str, dotted: str) -> str:
+    """Drop a key, and its section when nothing else is left in it."""
+    section, key = dotted.split(".", 1)
+    kept, header, inside = [], None, False
+    for line in text.splitlines(keepends=True):
+        if match := _SECTION.match(line):
+            inside = match["name"] == section
+            header = len(kept) if inside else header
+        elif inside and line.partition("=")[0].strip() == key and "=" in line:
+            continue
+        kept.append(line)
+    if header is not None:
+        end = next((i for i in range(header + 1, len(kept)) if _SECTION.match(kept[i])), len(kept))
+        if not any(line.strip() for line in kept[header + 1:end]):
+            del kept[header:end]
+    return "".join(kept)
 
 
 _DEFAULT = re.compile(r"Default \(auto\) is ([^\s,;]+)|Default is ([^\s,;]+)", re.I)

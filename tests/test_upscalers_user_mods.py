@@ -1,10 +1,76 @@
 import hashlib
 import json
 import os
+from pathlib import Path
+import subprocess
 
 import pytest
 
 from upscalers import user_mods
+
+
+@pytest.mark.parametrize("formats,reader", [(b"0 ... 7z 7z", "bsdtar"), (b"0 ... Rar5  rar r00", "bsdtar"),
+                                             (b"0 ... Rar5  rar r00\n 0   D     40305 Rar5", "7z")])
+def test_silent_hill_rar_uses_a_capable_reader_for_both_steps(tmp_path, monkeypatch, formats, reader):
+    archive = tmp_path / "ECLIPSE_Mod_Steam_Deck_Silent_Hill_2.rar"
+    archive.touch()
+    member = "Silent Hill 2/SHProto/Content/Paks/SHProto-Windows_0_p.pak"
+    monkeypatch.setattr(user_mods.user_deps, "has_archiver", lambda tool: tool in ("bsdtar", "7z"))
+
+    def run(args, timeout):
+        if args[1] == "i":
+            return subprocess.CompletedProcess(args, 0, formats)
+        assert args[0] == reader
+        if args[1] in ("l", "-tvf"):
+            listing = f"Path = {member}\nSize = 3" if reader == "7z" else f"-rw-r--r-- 0 0 0 3 jul 2 2025 {member}"
+            return subprocess.CompletedProcess(args, 0, listing.encode())
+        destination = args[4][2:] if reader == "7z" else args[-1]
+        target = Path(destination) / member
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"pak")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+    user_mods.user_deps.supports_rar.cache_clear()
+    try:
+        assert user_mods._readable(archive) == [member]
+        user_mods._extract_all(archive, {"game.pak": member}, tmp_path / "files")
+        assert (tmp_path / "files/game.pak").read_bytes() == b"pak"
+    finally:
+        user_mods.user_deps.supports_rar.cache_clear()
+
+
+def _without_rar(monkeypatch, tools):
+    user_mods.user_deps.supports_rar.cache_clear()
+    monkeypatch.setattr(user_mods.user_deps, "has_archiver", lambda tool: tool in tools)
+
+    def run(args, timeout):
+        if args[0] == "bsdtar":
+            (Path(args[args.index("-C") + 1]) / "mod.pak").write_bytes(b"pak")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+        if args[1] == "i":
+            return subprocess.CompletedProcess(args, 0, b"0 ... 7z 7z", b"")
+        return subprocess.CompletedProcess(args, 2, b"", b"Cannot open the file as archive")
+
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+
+
+def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(b"Rar!")
+    _without_rar(monkeypatch, {"7z"})
+    with pytest.raises(user_mods.ModError, match="rar_unsupported"):
+        user_mods._readable(archive)
+    with pytest.raises(user_mods.user_deps.UserFileError, match="rar_unsupported"):
+        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+
+
+def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(b"Rar!")
+    _without_rar(monkeypatch, {"7z", "bsdtar"})
+    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+    assert (tmp_path / "out/mod.pak").read_bytes() == b"pak"
 
 
 APPID = "1245620"

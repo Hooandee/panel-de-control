@@ -14,6 +14,7 @@ import {
   hasWrapper,
   addWrapper,
   removeWrapper,
+  withoutMangoHud,
   hasArg,
   addArg,
   removeArg,
@@ -388,6 +389,12 @@ export function buildLaunchOptions(
   catalog: Pill[] = CATALOG,
 ): string {
   if (baseline.malformed) return serialize(baseline);
+  if (!baseline.envAfter && !selections.mangohud && (hasWrapper(baseline, "mangohud") || getEnv(baseline, "MANGOHUD") === "1")) {
+    const original = detectSelections(baseline, catalog);
+    if (original.mangohud && catalog.every(({ id }) => id === "mangohud" || selections[id] === original[id])) {
+      return withoutMangoHud(baseline);
+    }
+  }
   let p = baseline;
   for (const pill of catalog) {
     const active = isActive(selections[pill.id]);
