@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
+
+
+### Features
+
+* share one TDP value with Steam and keep the power, CPU and GPU choices people make ([#2005](https://github.com/Hooandee/panel-de-control/issues/2005)) ([1a30150](https://github.com/Hooandee/panel-de-control/commit/1a301507657a93f191aed4df9f4d61f3b0971da2))
+
 ## [0.119.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.0...panel-de-control-v0.119.1) (2026-12-26)
 
 ### Español
