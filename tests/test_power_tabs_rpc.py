@@ -458,3 +458,24 @@ def test_the_processor_is_not_kept_while_system_is_off(tabs, monkeypatch):
     with viewing("battery"):
         assert tabs.plugin._gpu_profiles.clock(None)["manual"] is False
 
+
+def test_a_weak_usb_charger_gets_one_second_chance_until_it_is_unplugged(tabs, monkeypatch):
+    monkeypatch.setattr("power_tabs.read_mains_state", lambda root="/": None)
+    changes, last = 0, "charger"
+    for _ in range(80):
+        ruling = tabs.plugin._ruling_scenario.current
+        changes, last = changes + (ruling != last), ruling
+        drains = ruling == "charger"
+        tabs.battery.update(percent=60, status="Discharging" if drains else "Charging", power_now_w=4.0 if drains else 40.0)
+        run(tabs.plugin._follow_scenario())
+        tabs.tick(10)
+    assert (changes, last) == (3, "battery")
+
+
+def test_the_overview_tells_a_low_battery_limit_equal_to_everyones(tabs):
+    for tab, fps, scope, appid in (("battery", 30, "global", None), ("battery", 60, "game", "7"), ("low_battery", 30, "game", "7")):
+        run(tabs.plugin.set_fps_limit(tab, fps, scope, appid))
+    run(tabs.plugin.set_power_event(True, 50, "global"))
+    row = next(each for each in run(tabs.plugin.list_game_profiles()) if each["appid"] == "7")
+    assert {each["tab"]: each["fps"]["limit"] for each in row["power"]["tabs"] if "fps" in each}["low_battery"] == 30
+

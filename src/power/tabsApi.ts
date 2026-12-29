@@ -17,7 +17,7 @@ export interface BlockOrigin {
 }
 
 export interface PowerTabValues {
-  tdp: BlockOrigin & { watts: number; auto: boolean; target_fps: number; maximum: boolean };
+  tdp: BlockOrigin & { watts: number; auto: boolean; target_fps: number; maximum: boolean; gpu_level?: number | null };
   fps: BlockOrigin & { limit: number | null };
   fan: BlockOrigin & { preset: string };
   cpu: BlockOrigin;

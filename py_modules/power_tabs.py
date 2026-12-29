@@ -67,18 +67,24 @@ class PowerTabsRpc:
     # ---- which tab rules ----------------------------------------------------
 
     def _forget_usb_source(self) -> None:
-        self._usb_charger = self._usb_weak = False
+        self._usb_charger = self._usb_weak = self._usb_tried_again = False
         self._usb_draining_since = self._usb_strong_since = None
 
     def _charger_extra_w(self) -> int:
         """What the charger's tab would ask for over the one that rules."""
         if getattr(self._tdp_backend, "unit", "W") != "W":
             return STRONG_SOURCE_W
-        watts = []
-        for tab in (self._ruling_scenario.current, CHARGER):
+        limits = self._limits()
+
+        def asked(tab, on_auto):
             with viewing(tab):
-                watts.append(int(self._tdp_profiles.effective(self._current_appid)["pl1"]))
-        return max(0, watts[1] - watts[0])
+                config = self._tdp_profiles.auto_config(self._current_appid)
+                if config["enabled"]:
+                    return int(on_auto(config))
+                return int(self._tdp_profiles.effective(self._current_appid)["pl1"])
+        most = asked(CHARGER, lambda config: config["max_tdp"] or limits.max_ac_w)
+        least = asked(self._ruling_scenario.current, lambda config: config["min_tdp"] or limits.min_w)
+        return max(0, most - least)
 
     def _read_power_source(self) -> None:
         """Reads what the hot path must not wait for: the battery, and a charger the firmware does not own up to."""
@@ -92,11 +98,12 @@ class PowerTabsRpc:
         draining = battery.get("status") == "Discharging" and (drain is None or abs(drain) >= REAL_DRAIN_W)
         since = self._usb_draining_since = (self._usb_draining_since or now) if draining else None
         if self._usb_weak:
-            # It only counts again with power to spare, or the watts would go up and down with it.
-            spare = (battery.get("status") == "Charging" and drain is not None
+            # It only counts again with power to spare, and once, or the watts would go up and down with it.
+            spare = (not self._usb_tried_again and battery.get("status") == "Charging" and drain is not None
                      and abs(drain) >= REAL_DRAIN_W + self._charger_extra_w())
             strong = self._usb_strong_since = (self._usb_strong_since or now) if spare else None
             self._usb_weak = strong is None or now - strong < STRONG_SOURCE_S
+            self._usb_tried_again = self._usb_tried_again or not self._usb_weak
         else:
             self._usb_strong_since = None
             self._usb_weak = since is not None and now - since >= WEAK_SOURCE_S
@@ -218,7 +225,7 @@ class PowerTabsRpc:
         maximum = self._charger_maximum()
         if maximum is None or self._ruling_scenario.current != CHARGER or not self._charger_power(CHARGER):
             return maximum
-        rail, least = getattr(self._tdp_backend, "primary_rail", "pl1"), self._safe_limits().max_w
+        rail, least = getattr(self._tdp_backend, "primary_rail", "pl1"), self._tdp_backend.get_limits().max_w
         readings = [rails[rail].max_w for rails in self._tdp_observation.surfaces.values() if rail in rails]
         return min([maximum, *(most for most in readings if most is not None and most >= least)])
 
@@ -423,7 +430,7 @@ class PowerTabsRpc:
 
     # ---- reading ------------------------------------------------------------
 
-    def _tab_block(self, tab, appid) -> dict:
+    def _tab_block(self, tab, appid, limits) -> dict:
         power, fps = self._tdp_profiles, self._fps_profiles
         config, watts = power.auto_config(appid), power.effective(appid)["pl1"]
         fan, cpu = self._fan_curves.effective(appid), self._cpu_profiles.effective(appid)
@@ -433,9 +440,9 @@ class PowerTabsRpc:
         return {
             "tdp": with_origin(
                 power,
-                watts=self._clamp_tdp_request(watts, self._active_max(self._limits(), self._charger_power(tab))),
+                watts=self._clamp_tdp_request(watts, self._active_max(limits, self._charger_power(tab))),
                 auto=config["enabled"] and self._auto_tdp_supported(), target_fps=config["target_fps"],
-                maximum=power.turbo(appid),
+                maximum=power.turbo(appid), gpu_level=power.gpu_level(appid),
             ),
             "fps": with_origin(fps, limit=fps.limit(appid)),
             "fan": with_origin(self._fan_curves, preset=fan.get("split_preset") if fan.get("split") else fan["preset"]),
@@ -447,12 +454,12 @@ class PowerTabsRpc:
         self._read_power_source()
         self._refresh_scenario()
         appid, ruling = self._current_appid, self._ruling_scenario.current
-        tabs = {}
+        tabs, limits = {}, self._limits()
         for tab in SCENARIOS:
             with viewing(tab):
-                own = None if appid is None else self._tab_block(tab, appid)
+                own = None if appid is None else self._tab_block(tab, appid, limits)
                 with viewing_everyone():
-                    everyone = self._tab_block(tab, None)
+                    everyone = self._tab_block(tab, None, limits)
             tabs[tab] = {"everyone": everyone, "game": own}
         events = self._power_events
         game_event = events.game_profile(appid) if appid is not None and not events.is_following_global(appid) else None
@@ -470,15 +477,16 @@ class PowerTabsRpc:
             "fps": {"chosen": self._fps_profiles.chosen(), "limit": self._fps_profiles.limit(appid)},
         }
 
-    def _game_power_tabs(self, appid) -> list:
+    def _game_power_tabs(self, appid, limits=None) -> list:
         """The watts and the frame limit a game applies as its own, tab by tab, for the overview of every game."""
-        event, tabs = self._power_events.event(appid), []
+        event, tabs, limits = self._power_events.event(appid), [], limits or self._limits()
         for tab in SCENARIOS if self._has_battery else (BATTERY,):
             if tab == LOW_BATTERY and not event["enabled"]:
                 continue
             with viewing(tab):
+                block = self._tab_block(tab, appid, limits)
                 own = {
-                    kind: self._tab_block(tab, appid)[kind] for kind in ("tdp", "fps")
+                    kind: block[kind] for kind in ("tdp", "fps")
                     if self._power_store(kind).origin(appid) == {"game": True, "inherited": False}
                     and self._power_store(kind).own_values(appid) is not None
                 }

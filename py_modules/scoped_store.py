@@ -261,9 +261,14 @@ class ScenarioProfileStore(ScopedProfileStore):
         return self.shown_profile(appid) is not None
 
     def own_values(self, appid):
-        """The game's own profile in this scenario, or None when it holds the same as everyone's."""
+        """The game's own profile in this scenario, or None when it holds what the game would have without it."""
         own = self.game_profile(appid)
-        return own if own != self._general() else None
+        if self.view() == LOW_BATTERY and self._layer()["global"] is None:
+            with viewing(BATTERY):
+                shared = {key: value for key, value in self._effective_prof(appid).items() if key != "follow_global"}
+        else:
+            shared = self._general()
+        return own if own != shared else None
 
     def shown_profile(self, appid):
         """The game's own profile for an overview: the ruling scenario's, or the first one that has something."""

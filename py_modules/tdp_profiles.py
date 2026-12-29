@@ -292,14 +292,18 @@ class ProfileStore(ScenarioProfileStore):
         profile = self.effective(None)
         return self.seen(source) or tuple(int(profile[rail]) for rail in ("pl1", "pl2", "pl3"))
 
+    def _target(self, scope, appid):
+        low = self._layer() if scope == "global" and self.view() == LOW_BATTERY else None
+        if low is not None and low["global"] is None and BATTERY in self._seed_pending:
+            # The mirrored boost is the firmware's, not something chosen for the battery.
+            low["global"] = {**self._data["global"], "mode": _DEFAULT_MODE, "off2": 0, "off3": 0}
+        return super()._target(scope, appid)
+
     def _choose_power(self, scope, *, watts=False):
         if scope != "global":
             return
         with self._lock:
             if self.view() == LOW_BATTERY:
-                low = self._layer()
-                if watts and low["global"] is None and BATTERY in self._seed_pending:
-                    low["global"] = {**self._data["global"], "mode": _DEFAULT_MODE, "off2": 0, "off3": 0}
                 return
             if self.seed_pending and watts:
                 # The mirrored boost was the firmware's: chosen watts are what it draws.

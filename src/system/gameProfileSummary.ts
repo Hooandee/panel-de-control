@@ -17,7 +17,10 @@ export function profileLines(row: GameProfileRow, t: T): SectionLine[] {
   const power = tabs.flatMap(({ tab, threshold, tdp, fps }): SectionLine[] => {
     const limit = fps ? fpsText(t, fps.limit) : "";
     if (!byTab) return limit ? [{ label: t("power.fps.title"), text: limit, dim: false }] : [];
-    const watts = tdp ? powerText(t, tdp, row.tdp?.unit ?? "W") + (tdp.auto ? ` ${tdp.target_fps} FPS` : "") : "";
+    const unit = row.tdp?.unit ?? "W";
+    const split = tdp && !tdp.auto && !tdp.maximum && unit === "level" && tdp.gpu_level != null;
+    const watts = !tdp ? "" : split ? t("tdp.split.summary", { cpu: tdp.watts, gpu: tdp.gpu_level! })
+      : powerText(t, tdp, unit) + (tdp.auto ? ` ${tdp.target_fps} FPS` : "");
     return [{
       label: tabName(t, tab, threshold), color: tabColor(tab), dim: false,
       text: [watts, limit && `${t("power.fps.title")}: ${limit}`].filter(Boolean).join(", "),

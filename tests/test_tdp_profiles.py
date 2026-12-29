@@ -584,6 +584,8 @@ def test_the_first_watts_of_low_battery_do_not_take_the_machines_boost(tmp_path)
     store = ProfileStore(str(tmp_path / "tdp_profiles.json"), default_watts=15, ruling=RulingScenario())
     store.mirror_machine_power(15, 25, 35)
     with editing(LOW_BATTERY):
+        store.set_auto_tdp("global", True)
+        store.set_auto_tdp("global", False)
         store.set_pl1("global", 8)
     with viewing(LOW_BATTERY):
         assert [store.effective(None)[rail] for rail in ("pl1", "pl2", "pl3")] == [8, 8, 8]

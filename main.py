@@ -4434,14 +4434,14 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
                 self._gpu_profiles, self._fps_profiles, self._power_events,
                 self._audio_eq, self._controller_backend)
 
-    def _game_profile_row(self, appid: str) -> dict:
+    def _game_profile_row(self, appid: str, limits=None) -> dict:
         """A game's per-section profiles for the overview — RAW own values (what the user
         set), not the effective/global-inherited ones. A section is included only when
         the game's own profile actually DIFFERS from global (a bare scope-toggle that
         just copied global isn't 'configured'); `follows_global` marks a
         configured-but-inactive one."""
         row = {"appid": appid}
-        power = self._game_power_tabs(appid)
+        power = self._game_power_tabs(appid, limits)
         if power:
             row["power"] = {"tabs": power, "has_battery": self._has_battery}
         if self._tdp_profiles.differs_from_global(appid):
@@ -4510,12 +4510,16 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         except RuntimeError:  # HUD worker restarting: list the other sections
             hud_rows = {}
         appids.update(hud_rows)
-        rows = []
-        for appid in sorted(appids):
-            row = self._game_profile_row(appid)
-            if appid in hud_rows:
-                row["hud"] = hud_rows[appid]
-            rows.append(row)
+
+        def build():
+            rows, limits = [], self._limits()
+            for appid in sorted(appids):
+                row = self._game_profile_row(appid, limits)
+                if appid in hud_rows:
+                    row["hud"] = hud_rows[appid]
+                rows.append(row)
+            return rows
+        rows = await asyncio.to_thread(build)
         return [r for r in rows if len(r) > 1]  # drop games whose every section == global
 
     async def reset_game_profiles(self, appid) -> list:
@@ -5289,10 +5293,11 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             with viewing(tab):
                 def takes(store):
                     return tab == ruling or (
-                        appid is not None and store.game_profile(appid) in (None, before[store]))
+                        appid is not None and not store.paused(appid)
+                        and store.game_profile(appid) in (None, before[store]))
                 if takes(tdp):
                     self._keep_baseline_levels(appid, baseline)
-                if takes(gpu):
+                if self._module_enabled("system") and takes(gpu):
                     clock = baseline["gpu"]
                     gpu.set_clock("global" if appid is None else "game", clock["level"] == "manual",
                                   *clock["window"], appid=appid)

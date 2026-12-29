@@ -679,3 +679,23 @@ def test_a_refused_gpu_window_does_not_hide_the_one_panel_left(Plugin):
     plugin._power_ownership.observe("42", "active")
     assert plugin._release_gpu_clock_sync("unload") is True
     assert hardware["window"] == (200, 1600)
+
+
+def test_deck_claim_keeps_the_paused_values_of_the_other_source(Plugin, monkeypatch):
+    plugin = deck_owned_plugin(Plugin, monkeypatch)
+    ruling = plugin._tdp_profiles.view()
+    other = "charger" if ruling == "battery" else "battery"
+    for tab in (ruling, other):
+        with viewing(tab):
+            plugin._tdp_profiles.set_pl1("game", 10, "42")
+            plugin._gpu_profiles.set_clock("game", True, 400, 700, appid="42")
+    with viewing(other):
+        for store in (plugin._tdp_profiles, plugin._gpu_profiles):
+            store.set_follow_global("42", True)
+    revision = plugin._power_ownership.state()["revision"]
+    assert asyncio.run(plugin.set_game_power_owner("42", "pdc", revision))["ok"] is True
+    with viewing(other):
+        assert plugin._tdp_profiles.paused("42") and plugin._gpu_profiles.paused("42")
+        assert plugin._tdp_profiles.game_profile("42")["pl1"] == 10
+        assert plugin._gpu_profiles.game_profile("42")["min"] == 400
+
