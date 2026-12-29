@@ -264,7 +264,7 @@ def test_amd_dptc_rolls_back_profile_and_rails_on_readback_mismatch(
         nonlocal pl1_reads
         if path == _fw_path(root, "amd-dptc", "pl1"):
             pl1_reads += 1
-            if pl1_reads == 2:
+            if pl1_reads == 3:
                 return 9
         return real_read(path)
 
@@ -298,7 +298,7 @@ def test_amd_dptc_attempts_all_restores_when_one_rollback_write_fails(
         nonlocal pl1_reads
         if path == _fw_path(root, "amd-dptc", "pl1"):
             pl1_reads += 1
-            if pl1_reads == 2:
+            if pl1_reads == 3:
                 return 9
         return real_read(path)
 

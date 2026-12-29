@@ -101,7 +101,7 @@ def test_disabling_system_invalidates_old_charge_limit_reconcile_without_writing
 
     p = _plugin_cl()
     p._init = lambda: None
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
     p._sync_sampler = lambda: None
     p._release_gpu_clock = lambda *_: asyncio.sleep(0)
     p._reapply_all = lambda on_ac=None: p._cancel_charge_limit_reconcile(
@@ -132,7 +132,7 @@ def test_stale_system_disable_does_not_overwrite_new_charge_limit_generation():
 
     p = _plugin_cl()
     p._init = lambda: None
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
     p._sync_sampler = lambda: None
     p._charge_limit_generation = 0
     p._charge_limit_reconcile_task = None
@@ -241,7 +241,7 @@ def test_disabling_power_module_hands_hhd_back():
         "hhd_tdp_prev": True,
     }
     p._init = lambda: None
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
     p._reapply_all = lambda *a, **k: None
     p._sync_sampler = lambda: None
 
@@ -269,7 +269,7 @@ def test_hhd_restore_keeps_marker_when_hhd_unreachable():
     # lose how to hand control back once HHD returns.
     p = main.Plugin.__new__(main.Plugin)
     p._settings = {"hhd_tdp_prev": True}
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
 
     orig = main.controller_hhd.set_tdp_enable
     main.controller_hhd.set_tdp_enable = lambda v: None  # unreachable
@@ -284,7 +284,7 @@ def test_hhd_restore_keeps_marker_when_hhd_unreachable():
 def test_emergency_hhd_restore_keeps_marker_for_final_handoff():
     p = main.Plugin.__new__(main.Plugin)
     p._settings = {"hhd_tdp_prev": True}
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
 
     orig = main.controller_hhd.set_tdp_enable
     main.controller_hhd.set_tdp_enable = lambda value: value
@@ -308,7 +308,7 @@ def test_power_handoff_reports_failure_while_hhd_marker_is_pending():
         "steamdeck_ppt_previous": None,
         "hhd_tdp_prev": True,
     }
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
 
     orig = main.controller_hhd.set_tdp_enable
     main.controller_hhd.set_tdp_enable = lambda value: None

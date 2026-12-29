@@ -187,6 +187,8 @@ class RyzenadjBackend(TDPBackend):
         self._unreadable_reads = 0
         self._has_told = False
         self._untold_reads = 0
+        self._told = {}
+        self._boost_follows = True
         self._auto_readback = (
             "required" if self._require_readback
             else "unsupported" if self._power_only_retry
@@ -447,7 +449,7 @@ class RyzenadjBackend(TDPBackend):
 
         # Some AMD firmware needs a second write before the requested limits hold.
         applied = None
-        for _ in range(2):
+        for last in (False, True):
             self._has_written = True
             try:
                 primary_exit = self._apply(
@@ -494,6 +496,10 @@ class RyzenadjBackend(TDPBackend):
             if _unreadable(applied):
                 continue  # re-assert once, then treat as unconfirmed
             if strict_snapshot is None and _matches(applied, target):
+                held = all(_matches(watts, target) for watts in self._told.values())
+                if self._boost_follows and not held and not last:
+                    continue
+                self._boost_follows = held  # some firmware keeps its own: not asked twice every time
                 return self._confirmed_result(watts, applied, target, "")
         if _unreadable(applied):
             if self._require_readback:
@@ -1189,6 +1195,7 @@ class RyzenadjBackend(TDPBackend):
             return None
         if not self._require_readback:
             self._note_auto_readback(out, exit_ok)
+        self._told = _parse_told(out)
         return _parse_stapm(out)
 
     def _read_snapshot(self, *, require_zero_exit: bool = False, milliwatts: bool = False):

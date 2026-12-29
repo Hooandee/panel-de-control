@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), leave: vi.fn(async () => true), prepare: vi.fn(async () => true), game: vi.fn(), profile: vi.fn(), owner: vi.fn(), capabilities: vi.fn(),
+  sync: vi.fn(), adopt: vi.fn(), restore: vi.fn(), leave: vi.fn(async () => true), prepare: vi.fn(async () => true), game: vi.fn(), profile: vi.fn(), owner: vi.fn(), capabilities: vi.fn(), recall: vi.fn(), keep: vi.fn(),
   listeners: new Map<string, () => void>(), loaded: null as (() => void) | null,
 }));
-vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, leaveSteamGameProfile: mocks.leave, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner }));
+vi.mock("../api", () => ({ getSteamTdpSync: mocks.sync, adoptSteamTdp: mocks.adopt, leaveSteamGameProfile: mocks.leave, restoreTdpAfterSteamSync: mocks.restore, prepareSteamTdpRelease: mocks.prepare, getGamePowerOwner: mocks.owner, getSteamSliderLoans: mocks.recall, keepSteamSliderLoans: mocks.keep }));
 vi.mock("@decky/api", () => ({
   addEventListener: (name: string, listener: () => void) => mocks.listeners.set(name, listener),
   removeEventListener: (name: string) => mocks.listeners.delete(name),
@@ -19,6 +19,8 @@ import { editedSetting, startSteamTdpSync } from "./tdpSync";
 
 const VALUE = "steamos_tdp_limit";
 const ENABLED = "steamos_tdp_limit_enabled";
+/** What Panel's backend keeps, next to what Steam does. */
+const LOANS = "loans";
 /** As sent by Steam's interface on an 83N6. */
 const edits: Record<string, (value: number | boolean) => string> = {
   [VALUE]: (value) => btoa(String.fromCharCode(0x90, 0xdf, 0x0a, value as number)),
@@ -53,6 +55,8 @@ beforeEach(async () => {
     getItem: (key: string) => storage[key] ?? null, setItem: (key: string, value: string) => { storage[key] = value; },
     removeItem: (key: string) => { delete storage[key]; },
   });
+  mocks.recall.mockImplementation(async () => JSON.parse(storage[LOANS] ?? "{}"));
+  mocks.keep.mockImplementation(async (loans: object) => { storage[LOANS] = JSON.stringify(loans); return true; });
   client.SetSetting = original;
   mocks.game.mockReturnValue(null);
   mocks.profile.mockReturnValue("global");
@@ -1059,7 +1063,6 @@ describe("giving Steam's slider back when something gets in the way", () => {
 });
 
 describe("a choice made in Steam at a bad moment", () => {
-  const LOANS = "pdc-steam-tdp-loans";
 
   it("never asks for more than Steam allows, whatever its own record says", async () => {
     stop();
@@ -1068,7 +1071,7 @@ describe("a choice made in Steam at a bad moment", () => {
     panel = { ...panel, active: false, watts: null, release: true };
     stop = startSteamTdpSync();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(steam[VALUE]).toBe(40);
+    expect(steam[VALUE]).toBe(17);
   });
 
   it("starts even when its record holds something else", async () => {
@@ -1163,7 +1166,7 @@ describe("a choice made in Steam at a bad moment", () => {
     stop();
     steam = { [VALUE]: 17, [ENABLED]: true };
     panel = { ...panel, active: false, watts: null, release: true };
-    storage["pdc-steam-tdp-loans"] = JSON.stringify({ global: { before: { enabled: false, value: 1 }, shown: { enabled: true, value: 17 } } });
+    storage[LOANS] = JSON.stringify({ global: { before: { enabled: false, value: 1 }, shown: { enabled: true, value: 17 } } });
     stop = startSteamTdpSync();
     await vi.advanceTimersByTimeAsync(65_000);
     expect(steam).toEqual({ [VALUE]: 5, [ENABLED]: false });
@@ -1173,7 +1176,7 @@ describe("a choice made in Steam at a bad moment", () => {
     stop();
     steam = { [VALUE]: 25, [ENABLED]: true };
     panel = { ...panel, active: false, watts: null, release: true };
-    storage["pdc-steam-tdp-loans"] = JSON.stringify({ global: { before: { enabled: true, value: 1 }, shown: { enabled: true, value: 25 } } });
+    storage[LOANS] = JSON.stringify({ global: { before: { enabled: true, value: 1 }, shown: { enabled: true, value: 25 } } });
     stop = startSteamTdpSync();
     await vi.advanceTimersByTimeAsync(65_000);
     expect(steam[VALUE]).toBe(25);
@@ -1268,6 +1271,7 @@ describe("what Steam or Panel tell late", () => {
   it("moves Steam's slider even if nothing more can be stored", async () => {
     await settle();
     localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    mocks.keep.mockRejectedValue(new Error("unreachable"));
     expect(() => set(VALUE, 12)).not.toThrow();
     await settle();
     expect(panel.watts).toBe(12);
@@ -1278,11 +1282,11 @@ describe("what Steam or Panel tell late", () => {
   });
 
   it("leaves Steam's slider alone while what it had cannot be stored", async () => {
-    const setItem = localStorage.setItem;
-    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    const keep = mocks.keep.getMockImplementation()!;
+    mocks.keep.mockRejectedValue(new Error("unreachable"));
     await settle();
     expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
-    localStorage.setItem = setItem;
+    mocks.keep.mockImplementation(keep);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
   });
@@ -1298,14 +1302,13 @@ describe("what Steam or Panel tell late", () => {
     expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
   });
 
-  it("does not put back more than Steam offers when Steam stops saying it", async () => {
+  it("puts back what Steam's slider had even if Steam stops saying its range", async () => {
     steam = { [VALUE]: 30, [ENABLED]: true };
     await settle();
-    storage["pdc-steam-tdp-loans"] = storage["pdc-steam-tdp-loans"].replace('"value":30', '"value":90');
     mocks.capabilities.mockReturnValue(null);
     stop();
     await settle();
-    expect(steam[VALUE]).toBe(40);
+    expect(steam[VALUE]).toBe(30);
   });
 
   it("keeps a limit switched off right before the plugin is unloaded", async () => {
@@ -1356,15 +1359,15 @@ describe("what Steam or Panel tell late", () => {
   it("does not put back an old limit when it could not be crossed out", async () => {
     steam = { [VALUE]: 22, [ENABLED]: true };
     await settle();
-    const setItem = localStorage.setItem;
-    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    const keep = mocks.keep.getMockImplementation()!;
+    mocks.keep.mockRejectedValue(new Error("unreachable"));
     panel = { ...panel, active: false, release: true };
     mocks.listeners.get("pdc_tdp_choice")!();
     await settle();
     expect(steam[VALUE]).toBe(22);
     set(VALUE, 13);
     await settle();
-    localStorage.setItem = setItem;
+    mocks.keep.mockImplementation(keep);
     panel = { ...panel, active: true, release: false, watts: 17 };
     mocks.listeners.get("pdc_tdp_choice")!();
     await settle();
@@ -1436,5 +1439,39 @@ describe("what Steam or Panel tell late", () => {
     mocks.profile.mockReturnValue("game");
     await settle();
     expect(steam).toEqual({ [ENABLED]: true, [VALUE]: 17 });
+  });
+
+  it("moves Steam's slider only once Panel has kept how it was", async () => {
+    let kept: (done: boolean) => void = () => {};
+    mocks.keep.mockImplementationOnce(() => new Promise<boolean>((resolve) => { kept = resolve; }));
+    await settle();
+    expect(mocks.keep).toHaveBeenCalledWith(expect.objectContaining({ global: expect.objectContaining({ before: { enabled: false, value: 40 } }) }));
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
+    kept(true);
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+  });
+
+  it("gives Steam's slider back when Steam restarts before writing its own storage", async () => {
+    const written = { ...localStorage, getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 17, [ENABLED]: true });
+    const running = mocks.sync.getMockImplementation()!;
+    mocks.capabilities.mockReturnValue(null);
+    const left = { ...steam };
+    const owed = storage[LOANS];
+    stop();
+    await settle();
+    steam = left;
+    storage = { [LOANS]: owed };
+    vi.stubGlobal("localStorage", written);
+    mocks.sync.mockImplementation(running);
+    mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, tdp_limit_min: 5, tdp_limit_max: 40 });
+    stop = startSteamTdpSync();
+    await settle();
+    panel = { ...panel, active: false, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: false });
   });
 });

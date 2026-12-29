@@ -611,6 +611,7 @@ DEFAULTS = {
     "desktop_gpu_w": 80,
     "desktop_prev_tdp_control": None,
     "desktop_power_handoff": None,
+    "steam_slider_loans": {},
     "fremont_fan_handoff_pending": False,
     "auto_tdp": False,
     # Learn from usage (local-only telemetry powering fan-curve suggestions). Opt-out:
@@ -4783,9 +4784,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return True
         if any(rails and list(rails) == other.get("own") for name, other in store.loans.items() if name != source):
             return False  # some firmware takes along what the other source had
-        own, written = dict(zip(("pl1", "pl2", "pl3"), self._own_power(source) or ())), self._tdp_last_written or {}
+        rails_of = ("pl1", "pl2", "pl3")
+        own, in_custom = (dict(zip(rails_of, known or ())) for known in (self._own_power(source), loan.get("in_custom")))
+        written = self._tdp_last_written or {}
         return any(
-            watts not in (None, own.get(rail), written.get(rail), panel[1].get(rail, watts))
+            watts not in (None, own.get(rail), in_custom.get(rail), written.get(rail), panel[1].get(rail, watts))
             for rail, watts in reading[1].items()
         ) and not (
             (loan.get("giving") or not loan.get("own")) and self._steam_lifted_power(None) is not False
@@ -4865,10 +4868,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # Someone chose this mode since; written again it also lifts a cap Panel left in the chip.
             return not self._tdp_rewrite_after_hold_release or bool(backend.set_profile(current))
         # The rails go first: a named mode refuses them, and Panel's would be waiting in the custom one.
-        written = self._write_rails_back(source, rails)
+        named = firmware_profile not in (None, _CUSTOM_MODE)
+        in_custom = named and (self._tdp_profiles.loan(source) or {}).get("in_custom")
+        written = self._write_rails_back(source, in_custom or rails)
         if self._kept_source() != source:
             return False
-        if firmware_profile not in (None, _CUSTOM_MODE):
+        if named:
             if backend.set_profile(firmware_profile):
                 return bool(backend.disown())
             if firmware_profile in backend.profile_choices():
@@ -8974,7 +8979,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if reading and any(other.get("panel") is None for other in others) and not self._untouched_rails(source, rails):
             rails, sure = seen, True  # Panel's watts are in what it shows: an earlier look knows better
         returned = loan if loan.get("back_at") and time.monotonic() < self._steam_release_until and (
-            rails == tuple(loan["own"]) or self._steam_lifted_power(self._steam_release_max) is not False
+            list(rails or ()) in (list(loan["own"]), loan.get("in_custom")) or self._steam_lifted_power(self._steam_release_max) is not False
         ) else None
         if returned:
             rails, sure = returned["own"], True  # what the chip shows now is SteamOS lifting its limit
@@ -8991,7 +8996,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store.lend(
             source, needed=True, own=list(rails) if rails else None, mode=profile or mode,
             doubted_boot=None if sure and rails and store.power_tracked else boot,
-            panel=None, giving=None, back_at=None, panel_mode=None,
+            panel=None, giving=None, back_at=None, panel_mode=None, in_custom=(returned or {}).get("in_custom"),
         )
         self._panel_left, self._panel_shown = (source, None), None
         return self._kept_source() == source
@@ -9448,6 +9453,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             target=target, on_ac=on_ac, auto_tdp=auto_tdp,
             observation_before=self._tdp_observation.as_dict(),
         )
+        held, loan = getattr(self._tdp_backend, "rails_in_custom", None), self._tdp_profiles.loan(source) or {}
+        if held and not giving_back and self._tdp_profiles.owes(source) and not loan.get("in_custom"):
+            self._tdp_profiles.lend(source, in_custom=held)
         if self._kept_source() != source:
             self._note_source_crossed(source)
         elif getattr(result, "ok", False):
@@ -17024,6 +17032,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
         state = await asyncio.to_thread(self._steam_tdp_sync_state)
         self._steam_tdp_announced = state  # what the slider acts on: any later change is announced
         return state
+
+    async def get_steam_slider_loans(self) -> dict:
+        self._init()
+        loans = self._settings.get("steam_slider_loans")
+        return loans if isinstance(loans, dict) else {}
+
+    async def keep_steam_slider_loans(self, loans) -> bool:
+        """How Steam's slider was before Panel moved it. Steam's own storage loses it if Steam restarts right after."""
+        self._init()
+        if not isinstance(loans, dict):
+            return False
+        self._settings["steam_slider_loans"] = loans
+        self._save_or_retry()
+        return True
 
     async def adopt_steam_tdp(
         self, watts, context_appid=None, game_only=False, age_s=0.0, left_behind=False,

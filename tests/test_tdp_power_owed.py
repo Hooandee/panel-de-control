@@ -1381,3 +1381,91 @@ def test_letting_go_during_steams_game_gives_the_power_back_when_it_closes(deck,
     run(p.restore_tdp_after_steam_sync(False, 15))
     advance(p)
     assert hw() == [15, 15]
+
+
+def test_how_steams_slider_was_survives_a_restart_with_a_full_disk(make_plugin, monkeypatch):  # noqa: F811
+    loans = {"global": {"before": {"enabled": False, "value": 40}, "shown": {"enabled": True, "value": 10}}}
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+
+    def full(*_args):
+        raise OSError(28, "ENOSPC")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("settings_store.atomic_json_save", full)
+        assert run(plugin.keep_steam_slider_loans(loans))
+    plugin, _hw = make_plugin(hw.rails, backend_cls=GoS)
+    assert run(plugin.get_steam_slider_loans()) == loans
+
+
+def test_a_boost_limit_ignored_once_is_written_again(chip, monkeypatch, advance):  # noqa: F811
+    p = chip.plugin
+    chip.watts.update(stapm=8, slow=8, fast=8)
+    native = chip.run
+    missed = []
+
+    def runner(argv, **kwargs):
+        was = chip.watts["fast"]
+        result = native(argv, **kwargs)
+        if "--fast-limit" in argv and not missed:
+            missed.append(argv)
+            chip.watts["fast"] = was
+        return result
+
+    monkeypatch.setattr(p._tdp_backend, "_runner", runner)
+    assert run(p.set_tdp_watts(20, "global"))["ok"]
+    advance(p, 100)
+    assert missed and chip.watts == dict(stapm=20, slow=20, fast=20)
+
+
+def test_one_limit_changed_after_a_cut_return_on_the_claw_stays(make_plugin, tmp_path, monkeypatch, advance):  # noqa: F811
+
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    fw = Path(_make_firmware(root, 22, 26))
+    _make_rapl(root, _MMIO, 22, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    nodes = [fw / name / "current_value" for name in ATTRIBUTES[:2]]
+
+    def boot():
+        p, _ = make_plugin(FOUND, on_ac=True)
+        p._tdp_backend, p._device = _select(root), _claw_profile()
+        run(p._recover_tdp_startup_state())
+        p._seed_tdp_from_hardware()
+        return p
+
+    def kill():
+        raise KeyboardInterrupt
+
+    p = boot()
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    monkeypatch.setattr(p._tdp_backend._manual._safety_lock, "clear", kill)
+    with pytest.raises(KeyboardInterrupt):
+        run(p.set_tdp_control_enabled(False))
+    assert [int(node.read_text()) for node in nodes] == [22, 26]
+    for node in nodes:
+        node.write_text("22")
+    p = boot()
+    p._restore_power_handoff()
+    advance(p)
+    assert [int(node.read_text()) for node in nodes] == [22, 22]
+
+
+def test_a_legion_in_a_named_mode_keeps_what_its_custom_mode_held(lenovo):  # noqa: F811
+    plugin, hw = lenovo("balanced", custom=(18, 22, 28))
+    for watts in (10, 12):
+        assert run(plugin.set_tdp_watts(watts, "global"))["ok"]
+    run(plugin.set_tdp_control_enabled(False))
+    assert hw.state() == ("balanced", hw.WATTS["balanced"])
+    assert hw.set_profile("custom")
+    assert hw.state()[1] == (18, 22, 28)
+
+
+def test_a_legion_cut_before_its_named_mode_returns_still_gets_it(lenovo, monkeypatch, advance):  # noqa: F811
+    plugin, hw = lenovo("balanced", custom=(18, 22, 28))
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    with monkeypatch.context() as patch:
+        patch.setattr(hw, "set_profile", lambda _mode: False)
+        run(plugin.set_tdp_control_enabled(False))
+    assert hw.state() == ("custom", (18, 22, 28))
+    advance(plugin)
+    assert hw.state() == ("balanced", hw.WATTS["balanced"])

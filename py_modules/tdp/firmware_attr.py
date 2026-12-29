@@ -65,6 +65,8 @@ def _normalise_rail_values(values):
 
 
 # What asus-nb-wmi shows until something is written to it.
+# A Legion Go 2 shows 30/30/35 for some 70 ms before the watts its custom mode had.
+_CUSTOM_LOAD_S = 0.15
 _LEGACY_PLACEHOLDER_W = 5
 
 
@@ -527,7 +529,7 @@ class FirmwareAttrBackend(TDPBackend):
         ):
             return self._drop_transaction("out of range, written by a version that could not tell")
         targets = self._payload_targets(payload, current)
-        if targets and not self._pp_dir and all(self._read_int(path) not in (None, snapshot[path], targets[path]) for path in targets):
+        if targets and not self._pp_dir and any(self._read_int(path) not in (None, snapshot[path], targets[path]) for path in targets):
             return self._drop_transaction("written over since")
         profile = payload.get("profile")
         if isinstance(profile, str) and not self._pp_dir:
@@ -1079,6 +1081,7 @@ class FirmwareAttrBackend(TDPBackend):
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
         found = [snapshot.get(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
         self.rails_before_write = (source, found) if all(found) and self._source() == source else None
+        self.rails_in_custom = None
         self._firmware_io_error = False
         if missing:
             return TdpResult(
@@ -1129,6 +1132,10 @@ class FirmwareAttrBackend(TDPBackend):
                         "platform-profile="
                         + (current_profile if current_profile is not None else "unavailable")
                     )
+                elif previous_profile != "custom":
+                    time.sleep(_CUSTOM_LOAD_S)
+                    held = [self._read_int(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
+                    self.rails_in_custom = held if all(held) else None
         if not failed:
             for surface, rail, path in surfaces:
                 if self._source() != source:

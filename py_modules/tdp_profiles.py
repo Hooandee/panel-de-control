@@ -176,6 +176,7 @@ class ProfileStore(ScopedProfileStore):
     def loan(self, source):
         """What Panel took from a power source, or None:
         `own` and `mode`: the rails and the firmware's named mode it had;
+        `in_custom`: with a named mode, the rails its custom one held;
         `panel`: what the chip showed with Panel's watts in it, None while that can still change;
         `giving`: the return has begun, so the chip may hold some limits of each;
         `back_at`: returned, but SteamOS may still answer its own limit going off;
@@ -203,7 +204,9 @@ class ProfileStore(ScopedProfileStore):
     def give_back(self, source, own, mode, boot):
         """Panel owes it no more, but SteamOS may still answer its own limit going off."""
         with self._lock:
-            self._keep({**self._loans, source: {"own": list(own), "mode": mode, "back_at": [boot, time.monotonic()]}})
+            in_custom = self._loans.get(source, {}).get("in_custom")
+            returned = {"own": list(own), "mode": mode, "back_at": [boot, time.monotonic()]}
+            self._keep({**self._loans, source: {**returned, **({"in_custom": in_custom} if in_custom else {})}})
 
     def settle(self, *sources):
         """Nothing is owed to those power sources any more; without any, to none."""
