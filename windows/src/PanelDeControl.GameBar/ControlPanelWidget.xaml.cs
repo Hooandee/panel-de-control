@@ -132,6 +132,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private bool steamHomeRefreshInProgress;
     private bool reloadGameOnRefresh;
     private readonly DebouncedWrite cpuDebounce = new();
+    private readonly LatestWrite volumeWrites = new();
+    private readonly LatestWrite brightnessWrites = new();
+    private string? cpuProfile;
     private bool cpuRefreshInProgress;
     private bool cpuWritePending;
     private bool cpuReady;
@@ -767,6 +770,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             if (!disposed &&
                 currentRefreshGeneration == refreshGeneration &&
                 !cpuWritePending &&
+                !cpuDebounce.IsWaiting &&
                 generation == cpuGeneration)
             {
                 ApplyCpuResponse(response);
@@ -784,6 +788,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private void ApplyCpuResponse(CpuControlResponse response)
     {
         cpuReady = response.BoostEnabled.HasValue && response.MaximumStatePercent.HasValue;
+        cpuProfile = response.Profile ?? cpuProfile;
         applyingCpuReadback = true;
         try
         {
@@ -828,7 +833,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         var enable = CpuBoostToggle.IsOn;
-        await WriteCpuAsync(() => cpuClient.SetBoostAsync(enable));
+        var profile = cpuProfile;
+        await WriteCpuAsync(() => cpuClient.SetBoostAsync(enable, profile));
     }
 
     private async void CpuMaximumStateSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
@@ -839,13 +845,14 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         var percent = (int)Math.Round(args.NewValue);
+        var profile = cpuProfile;
         CpuMaximumStateValue.Text = $"{percent} %";
         if (!await cpuDebounce.SettleAsync(TimeSpan.FromMilliseconds(250)))
         {
             return;
         }
 
-        await WriteCpuAsync(() => cpuClient.SetMaximumStateAsync(percent));
+        await WriteCpuAsync(() => cpuClient.SetMaximumStateAsync(percent, profile));
     }
 
     private async Task WriteCpuAsync(Func<Task<CpuControlResponse>> write)
@@ -1023,8 +1030,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 return;
             }
 
-            var response = await volumeClient.SetAsync(args.NewValue / 100, endpoint);
-            if (!disposed && generation == volumeGeneration)
+            var response = await volumeWrites.SendAsync(() => volumeClient.SetAsync(args.NewValue / 100, endpoint));
+            if (response is not null && !disposed && generation == volumeGeneration)
             {
                 ApplyVolumeResponse(response);
             }
@@ -1095,8 +1102,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             }
 
             var requestedPercentage = (int)Math.Round(args.NewValue);
-            var response = await brightnessClient.SetAsync(requestedPercentage);
-            if (!disposed && generation == brightnessGeneration)
+            var response = await brightnessWrites.SendAsync(() => brightnessClient.SetAsync(requestedPercentage));
+            if (response is not null && !disposed && generation == brightnessGeneration)
             {
                 ApplyBrightnessResponse(response, writeAttempted: true);
             }

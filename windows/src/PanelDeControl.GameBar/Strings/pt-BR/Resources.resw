@@ -720,4 +720,5 @@
   <data name="DisplayNotApplied" xml:space="preserve"><value>O Windows não aplicou a alteração.</value></data>
   <data name="NightEarlier" xml:space="preserve"><value>{0}: mais cedo</value></data>
   <data name="NightLater" xml:space="preserve"><value>{0}: mais tarde</value></data>
+  <data name="DisplayColorHeld" xml:space="preserve"><value>Outro app está com seu próprio filtro de cor. O seu volta quando ele for removido.</value></data>
 </root>

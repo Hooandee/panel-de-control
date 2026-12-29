@@ -162,6 +162,27 @@ public sealed class TdpControlServiceTests
     }
 
     [Fact]
+    public void ChargerLimitsAreNotPutBackOnBattery()
+    {
+        var power = new FakePowerSource(AcPowerState.External);
+        var transport = new FakeTransport { Remembers = true };
+        foreach (var register in ExpectedRegisters)
+        {
+            transport.ReadValues[register] = 35;
+        }
+
+        transport.WriteResults[AsusTdpRegister.Sppt] = AsusTdpWriteResult.Rejected;
+        transport.OnWrite = () => power.State = AcPowerState.Battery;
+        var control = Create(power: power, transport: transport);
+        control.EnableExperimental();
+
+        var response = control.Set(20);
+
+        Assert.Equal("firmware_partially_applied", response.ErrorCode);
+        Assert.DoesNotContain(transport.Writes, write => write.Watts == 35);
+    }
+
+    [Fact]
     public void WattsAreOnlyShownAsAppliedWhileTheFirmwareStillHoldsThem()
     {
         var power = new FakePowerSource(AcPowerState.External);
@@ -176,7 +197,9 @@ public sealed class TdpControlServiceTests
 
         power.State = AcPowerState.External;
         transport.ReadValues[AsusTdpRegister.Fppt] = 30;
-        Assert.Null(control.Get().AppliedWatts);
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+        transport.ReadValues[AsusTdpRegister.Fppt] = 35;
+        Assert.Equal(35, control.Get().AppliedWatts);
     }
 
     [Theory]
@@ -433,6 +456,8 @@ public sealed class TdpControlServiceTests
 
     private sealed class FakeTransport : IAsusTdpTransport
     {
+        public Action? OnWrite { get; set; }
+
         public bool Remembers { get; init; }
 
         public AsusTdpWriteResult WriteResult { get; set; } =
@@ -454,6 +479,7 @@ public sealed class TdpControlServiceTests
         public AsusTdpWriteResult Write(AsusTdpRegister register, int watts)
         {
             Writes.Add((register, watts));
+            OnWrite?.Invoke();
             if (Remembers && !WriteResults.ContainsKey(register))
             {
                 ReadValues[register] = watts;

@@ -86,7 +86,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         if (DisplayConfigGetDeviceInfo(packet) == 0)
         {
             var flags = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(20));
-            return new ScreenState((flags & 0x10) != 0 && (flags & 0x08) == 0, (flags & 0x20) != 0, BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(32)) == ActiveModeHdr, true);
+            return new ScreenState((flags & 0x10) != 0, (flags & 0x20) != 0, BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(32)) == ActiveModeHdr, true);
         }
 
         packet = Packet(GetAdvancedColor, 32, target);
@@ -96,7 +96,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         }
 
         var legacy = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(20));
-        return new ScreenState((legacy & 0x01) != 0 && (legacy & 0x08) == 0, (legacy & 0x02) != 0, (legacy & 0x02) != 0, false);
+        return new ScreenState((legacy & 0x01) != 0, (legacy & 0x02) != 0, (legacy & 0x0E) == 0x02, false);
     }
 
     private static string Name(Target target)

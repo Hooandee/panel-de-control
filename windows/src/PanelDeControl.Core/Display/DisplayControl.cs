@@ -168,6 +168,9 @@ public sealed class DisplayResponse
 
     [DataMember(Name = "color_available")] public bool ColorAvailable { get; set; }
 
+    /// <summary>Another program's colour filter is on the screen instead of ours.</summary>
+    [DataMember(Name = "color_held")] public bool ColorHeld { get; set; }
+
     [DataMember(Name = "color")] public ColorSettings Color { get; set; } = new();
 
     /// <summary>Seconds left before an unsaved colour goes back; absent when nothing is being previewed.</summary>

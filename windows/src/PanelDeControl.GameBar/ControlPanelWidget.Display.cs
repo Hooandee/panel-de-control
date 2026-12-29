@@ -438,6 +438,7 @@ public sealed partial class ControlPanelWidget
         }
 
         ShowLine(colorStatus, !enabled ? Localized("DisplayUnavailable")
+            : state.ColorHeld ? Localized("DisplayColorHeld")
             : state.ErrorCode is "color_not_confirmed" or "display_not_saved" ? Localized("DisplayNotApplied")
             : null);
     }
@@ -504,6 +505,7 @@ public sealed partial class ControlPanelWidget
         nightTimes.Visibility = night.ScheduleEnabled ? Visibility.Visible : Visibility.Collapsed;
         ShowLine(nightStatus, !enabled ? Localized("DisplayUnavailable")
             : !night.Enabled ? null
+            : state.ColorHeld ? Localized("DisplayColorHeld")
             : Localized(state.NightActive ? "NightOnNow" : "NightOffNow"));
     }
 

@@ -51,19 +51,23 @@ public sealed class MagnificationColorEffect : IScreenColorEffect, IDisposable
         return completion.Task.Wait(CallTimeout) ? completion.Task.Result : null;
     }
 
-    private void Run()
+    private static bool Start()
     {
         try
         {
-            ready = OperatingSystem.IsWindows() && MagInitialize();
+            return OperatingSystem.IsWindows() && MagInitialize();
         }
         catch (DllNotFoundException)
         {
-            ready = false;
+            return false;
         }
+    }
 
+    private void Run()
+    {
         foreach (var call in calls.GetConsumingEnumerable())
         {
+            ready = ready || Start();
             call();
         }
 

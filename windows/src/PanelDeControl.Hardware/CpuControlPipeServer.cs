@@ -175,8 +175,8 @@ public sealed class CpuControlPipeServer
             return request.Operation switch
             {
                 CpuControlOperation.Get => controller.Get(),
-                CpuControlOperation.SetBoost => controller.SetBoost(request.BoostEnabled!.Value),
-                CpuControlOperation.SetMaximumState => controller.SetMaximumState(request.MaximumStatePercent!.Value),
+                CpuControlOperation.SetBoost => controller.SetBoost(request.BoostEnabled!.Value, request.Profile),
+                CpuControlOperation.SetMaximumState => controller.SetMaximumState(request.MaximumStatePercent!.Value, request.Profile),
                 _ => CpuControlResponse.Rejected("unsupported_control_operation"),
             };
         }

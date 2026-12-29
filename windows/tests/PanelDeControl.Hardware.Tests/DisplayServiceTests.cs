@@ -77,6 +77,30 @@ public sealed class DisplayServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task APreviewThatCouldNotBeRemovedIsRemovedLater()
+    {
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 0 } });
+        now += DisplayService.PreviewTime;
+        effect.Refuses = true;
+        await RunOnce(service);
+        effect.Refuses = false;
+        await RunOnce(service);
+        Assert.Equal(new ColorLook().ToMatrix(), effect.Matrix);
+    }
+
+    [Fact]
+    public async Task TheNightSaysWhenAnotherFilterIsOnTheScreen()
+    {
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.SetNight, Night = new() { Enabled = true, ScheduleEnabled = true } });
+        effect.Matrix = new ColorSettings { Saturation = 0 }.ToLook().ToMatrix();
+        now = new DateTime(2030, 1, 1, 23, 0, 0);
+        await RunOnce(service);
+        Assert.True((await Send(service, new() { Command = DisplayCommand.Get })).ColorHeld);
+    }
+
+    [Fact]
     public async Task HdrHeldBackByWindowsIsNotCalledApplied()
     {
         hdr.HeldBack = true;
@@ -97,6 +121,13 @@ public sealed class DisplayServiceTests : IDisposable
         }
 
         Assert.Equal(70, (await Send(service, new() { Command = DisplayCommand.Get })).Night.Warmth);
+        var blocked = Create();
+        using (File.Open(StorePath, FileMode.Open, FileAccess.Read, FileShare.Write | FileShare.Delete))
+        {
+            Assert.Equal("display_not_saved", (await Send(blocked, new() { Command = DisplayCommand.SetNight, Night = new() })).ErrorCode);
+        }
+
+        Assert.Equal(70, (await Send(blocked, new() { Command = DisplayCommand.Get })).Night.Warmth);
     }
 
     [Theory]
@@ -135,6 +166,8 @@ public sealed class DisplayServiceTests : IDisposable
     {
         public float[] Matrix { get; set; } = new ColorLook().ToMatrix();
 
+        public bool Refuses { get; set; }
+
         public int Writes { get; private set; }
 
         public float[]? Read() => Matrix;
@@ -142,8 +175,8 @@ public sealed class DisplayServiceTests : IDisposable
         public bool Write(float[] matrix)
         {
             Writes++;
-            Matrix = matrix;
-            return true;
+            Matrix = Refuses ? Matrix : matrix;
+            return !Refuses;
         }
     }
 

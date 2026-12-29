@@ -77,7 +77,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
     private readonly IArmouryCrateGuard armouryCrate;
     private readonly IAsusTdpTransport transport;
     private bool experimentalEnabled;
-    private int? confirmedWatts;
+    private int? writtenWatts;
 
     public TdpControlService(
         IDeviceIdentityReader identityReader,
@@ -123,7 +123,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
         lock (gate)
         {
             experimentalEnabled = false;
-            confirmedWatts = null;
+            writtenWatts = null;
             return ReadAvailableState(manufacturerRecoveryUnverified: true);
         }
     }
@@ -168,14 +168,14 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 profile,
                 requestedWatts,
                 power == AcPowerState.External);
-            confirmedWatts = null;
+            writtenWatts = null;
             var before = ReadLimits();
             for (var index = 0; index < Registers.Length; index++)
             {
                 var result = transport.Write(Registers[index], target.TargetWatts);
                 if (result == AsusTdpWriteResult.Rejected)
                 {
-                    return index == 0 || RestoreLimits(before, index)
+                    return index == 0 || RestoreLimits(before, index, target)
                         ? AttemptRejected(profile, target, "firmware_rejected")
                         : AttemptUnverifiable(
                             profile,
@@ -185,7 +185,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
                 if (result == AsusTdpWriteResult.Fault)
                 {
-                    RestoreLimits(before, index + 1);
+                    RestoreLimits(before, index + 1, target);
                     return AttemptUnverifiable(
                         profile,
                         target,
@@ -193,6 +193,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 }
             }
 
+            writtenWatts = target.TargetWatts;
             var readbacks = Registers
                 .Select(transport.Read)
                 .ToArray();
@@ -212,7 +213,6 @@ public sealed class TdpControlService : ITdpControlEndpoint
                     "readback_mismatch");
             }
 
-            confirmedWatts = target.TargetWatts;
             return TdpControlResponse.Applied(
                 experimentalEnabled,
                 target.RequestedWatts,
@@ -265,12 +265,11 @@ public sealed class TdpControlService : ITdpControlEndpoint
         }
 
         // The firmware moves these limits by itself, for example when the charger is unplugged.
-        if (confirmedWatts is int watts)
+        var maximum = external ? profile.Limits.TdpMaxCharger : profile.Limits.TdpMax;
+        if (writtenWatts is int watts && watts <= maximum)
         {
-            var maximum = external ? profile.Limits.TdpMaxCharger : profile.Limits.TdpMax;
-            if (watts <= maximum && ReadLimits() is { } limits && limits.All(limit => limit == watts))
-            {
-                return TdpControlResponse.Applied(
+            return ReadLimits() is { } limits && limits.All(limit => limit == watts)
+                ? TdpControlResponse.Applied(
                     experimentalEnabled,
                     watts,
                     watts,
@@ -278,8 +277,16 @@ public sealed class TdpControlService : ITdpControlEndpoint
                     profile.Limits.TdpMin,
                     maximum,
                     profile.Limits.TdpPresets,
-                    external);
-            }
+                    external)
+                : TdpControlResponse.Unverifiable(
+                    experimentalEnabled,
+                    watts,
+                    watts,
+                    profile.Limits.TdpMin,
+                    maximum,
+                    profile.Limits.TdpPresets,
+                    external,
+                    "readback_mismatch");
         }
 
         return TdpControlResponse.Available(
@@ -301,9 +308,15 @@ public sealed class TdpControlService : ITdpControlEndpoint
             : null;
     }
 
-    private bool RestoreLimits(int[]? before, int count)
+    private bool RestoreLimits(int[]? before, int count, TdpTarget target)
     {
-        if (before is null)
+        // The charger may have been unplugged meanwhile: what was right before can now be too much.
+        var power = powerSource.Read();
+        if (before is null ||
+            before.Any(limit => limit < target.MinimumWatts || limit > target.MaximumWatts) ||
+            power == AcPowerState.Unknown ||
+            (power == AcPowerState.External) != target.ExternalPower ||
+            armouryCrate.IsRunning())
         {
             return false;
         }

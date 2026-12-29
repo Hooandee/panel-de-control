@@ -117,7 +117,7 @@ public sealed class DisplayService(
                     return Describe(DisplayStatus.Available);
             }
 
-            var applied = Apply(chosenNow: true);
+            var applied = Apply(chosenNow: request.Command is DisplayCommand.PreviewColor or DisplayCommand.SetNight);
             if (wake.CurrentCount == 0)
             {
                 wake.Release();
@@ -138,9 +138,7 @@ public sealed class DisplayService(
     /// <param name="chosenNow">The person just asked for it, so it replaces a filter set outside Panel de Control.</param>
     private bool Apply(bool chosenNow = false)
     {
-        var settings = Load();
-        var look = (preview ?? settings.Color).ToLook();
-        var matrix = (NightActive(settings.Night) ? look.Warmer(settings.Night.Warmth) : look).ToMatrix();
+        var matrix = Wanted();
 
         if (effect.Read() is not { } current)
         {
@@ -160,18 +158,34 @@ public sealed class DisplayService(
         }
 
         var target = Same(matrix, Neutral) ? foreign ?? Neutral : matrix;
-        if (Same(matrix, Neutral))
-        {
-            foreign = null;
-        }
-
         if (!Same(current, target))
         {
             effect.Write(target);
+            if (effect.Read() is not { } after || !Same(after, target))
+            {
+                // What is on the screen is still ours, so the next turn tries again.
+                return false;
+            }
         }
 
-        written = Same(matrix, Neutral) ? null : matrix;
-        return effect.Read() is { } after && Same(after, target);
+        if (Same(matrix, Neutral))
+        {
+            foreign = null;
+            written = null;
+        }
+        else
+        {
+            written = matrix;
+        }
+
+        return true;
+    }
+
+    private float[] Wanted()
+    {
+        var settings = Load();
+        var look = (preview ?? settings.Color).ToLook();
+        return (NightActive(settings.Night) ? look.Warmer(settings.Night.Warmth) : look).ToMatrix();
     }
 
     private bool NightActive(NightSettings night)
@@ -186,17 +200,19 @@ public sealed class DisplayService(
         lock (gate)
         {
             var settings = Load();
+            var current = effect.Read();
             return new DisplayResponse
             {
                 Status = status,
                 ErrorCode = errorCode,
                 Screens = screens?.ToArray() ?? [],
                 OledPanel = oledPanel,
-                ColorAvailable = effect.Read() is not null,
+                ColorAvailable = current is not null,
                 Color = preview ?? settings.Color,
                 PreviewSeconds = preview is null ? null : Math.Max(1, (int)Math.Ceiling((previewEnd - now()).TotalSeconds)),
                 Night = settings.Night,
                 NightActive = NightActive(settings.Night),
+                ColorHeld = current is not null && Wanted() is var wanted && !Same(wanted, Neutral) && !Same(current, wanted),
             };
         }
     }
@@ -232,6 +248,12 @@ public sealed class DisplayService(
 
     private bool Save(Stored settings)
     {
+        if (stored is null)
+        {
+            // The saved choices could not be read; writing now would replace them with the default ones.
+            return false;
+        }
+
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(storePath)!);
