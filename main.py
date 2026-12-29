@@ -12131,8 +12131,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             resume_current=resume_current,
             **scoped_args,
         )
+        boost_off = bool(
+            enabled and self._boost.supported and not self._boost.enabled()
+            and (self._settings.get("eco_enabled") or not intent.get("boost", True))
+        )
         if not isinstance(coordinator, GpdWin5Coordinator):
-            self._guard_sleep_with_cores_off()
+            self._guard_sleep_with_cpu_limited(boost_off)
+        guard = getattr(self, "_sleep_core_guard", None)
+        if guard is not None:
+            guard.mark_boost_off(boost_off)
         return result
 
     def _retire_sleep_core_guard(self) -> None:
@@ -12150,8 +12157,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             guard = self._sleep_core_guard = SleepCoreGuard(gpd_win5=True)
         return guard.ready or guard.ensure()
 
-    def _guard_sleep_with_cores_off(self) -> None:
-        """Keep offline physical cores or SMT siblings safe before sleep."""
+    def _guard_sleep_with_cpu_limited(self, boost_off=False) -> None:
+        """Keep offline physical cores, SMT siblings or a switched off boost safe before sleep."""
         if getattr(self, "_cpu_shutdown", False):
             return
         cores = getattr(self, "_cores", None)
@@ -12167,7 +12174,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 smt_off = not smt.enabled()
         except Exception:  # noqa: BLE001
             pass
-        if not (limited or smt_off):
+        if not (limited or smt_off or boost_off):
             return
         guard = getattr(self, "_sleep_core_guard", None)
         if guard is None:
