@@ -14,6 +14,7 @@ from device_quirks import (
     legion_go_s_83n6_low_boost_unproven,
     legion_go_s_83n6_rail_floors,
     lenovo_legion_firmware_attr_quirks,
+    xbox_ally_x20_firmware_attr_quirks,
     xbox_ally_x20_legacy_rail_floors,
     asus_legacy_overshoot_guard,
 )
@@ -102,6 +103,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
             ),
             reselection_safe_after_use=os_id == "anatase",
             write_max_ac=charger_write_max(device),
+            **xbox_ally_x20_firmware_attr_quirks(device, root),
         )
 
     def lenovo():
