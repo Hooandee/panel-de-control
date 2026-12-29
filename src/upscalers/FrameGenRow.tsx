@@ -10,7 +10,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { isLosslessBranch, readLosslessBranch, watchLosslessBranch, type LosslessBranch } from "./losslessBranch";
-import { LOSSLESS_BRANCH, MODEL, losslessProfile, mako4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
+import { LOSSLESS_BRANCH, MODEL, losslessLaunch, losslessProfile, mako4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion as runSwitch, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
@@ -278,13 +278,13 @@ export const FrameGenRow: FC<{
     const result = await setLsfgGame(appid, next);
     let pending = false;
     try {
-      const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", { env: result.env }, { isNonSteam, requireComplete: next !== null, consent, restoring });
+      const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", losslessLaunch(result.env), { isNonSteam, requireComplete: next !== null, consent, restoring });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");
       window.dispatchEvent(new Event("pdc-lsfg-changed"));
       if (applied.preserved.env.length || applied.preserved.wrappers.length) setMessage({ key: "up.launch.preserved" });
       // lsfg-vk reloads its config live: only a game started without this profile has to restart.
-      else if (gameRunning && next && !result.running) setMessage({ key: "up.lsfg.restart" });
+      else if (gameRunning && next && (!result.running || !!next.hdr !== !!profile?.hdr)) setMessage({ key: "up.lsfg.restart" });
     } catch (error) {
       if (!pending || next === null) await setLsfgGame(appid, profile);
       throw error;
@@ -571,6 +571,8 @@ export const FrameGenRow: FC<{
             {/* LSFG 4.0 has no light variant. */}
             {!isLossless4 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />}
+            {!!mako?.display_hdr && !status?.arm && <ListRow label={t("up.lsfg.hdr")} caption={t("up.lsfg.hdrHint")} on={!!profile.hdr} disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
+              onPress={() => void run(() => saveLsfg({ ...profile, hdr: !profile.hdr }))} />}
           </ListCard>
         )}
         {xemfg && <ListCard>

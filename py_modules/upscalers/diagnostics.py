@@ -471,7 +471,7 @@ _LAUNCH_WRAPPERS = {'mako': 'mako', 'mako-run': 'mako', 'mako-launch': 'mako', '
 
 
 _LAUNCH_FG_ENV = {
-    'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch',
+    'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch', 'DXVK_HDR': 'switch', 'PROTON_ENABLE_HDR': 'switch',
     'LSFGVK_PROFILE': 'profile', 'MAKO_PROFILE': 'profile',
     'LSFGVK_CONFIG': 'path', 'MAKO_CONFIG': 'path', 'MAKO_LAUNCH_CONFIG': 'path',
     'ENABLE_VKBASALT': 'switch', 'VKBASALT_CONFIG_FILE': 'path', 'VKBASALT_CONFIG_RELOAD': 'switch',

@@ -664,6 +664,8 @@ export const fr: Record<string, string> = {
   "up.foreign.adopt": "Le remplacer par celui de Panel de Control",
   "up.lsfg.light": "Mode performance",
   "up.lsfg.lightHint": "Réduit la consommation GPU au détriment de la qualité.",
+  "up.lsfg.hdr": "HDR",
+  "up.lsfg.hdrHint": "Affiche le HDR du jeu. Si le rendu est mauvais, désactive-le.",
   "up.lsfg.flowScale": "Échelle de flux",
   "up.lsfg.flowScale.performance": "Plus de performances",
   "up.lsfg.flowScale.quality": "Plus de qualité",

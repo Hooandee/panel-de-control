@@ -1462,7 +1462,7 @@ def test_lsfg_installs_the_layer_and_writes_per_game_profiles(steam, tmp_path):
     assert not (home / ".local/bin/lsfg-vk-ui").exists()
     result = tool.set_game("123", "Game", {"multiplier": 3, "flow": "performance", "performance": True},
                            exe="bin/Game.exe")
-    assert result["env"] == {"ENABLE_GAMESCOPE_WSI": "0", "LSFGVK_PROFILE": "pdc-123",
+    assert result["env"] == {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0", "LSFGVK_PROFILE": "pdc-123",
                              "LSFGVK_CONFIG": shlex.quote(str(home / lsfg.CONFIG))}
     config = (home / lsfg.CONFIG).read_text()
     import tomllib

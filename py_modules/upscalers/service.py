@@ -4545,7 +4545,22 @@ class UpscalerService:
                 return {**result, "state": "failed", "code": code}
 
     def lsfg_status(self) -> dict:
-        return self.lsfg.status()
+        status = self.lsfg.status()
+        return {**status, "outdated_launch": self._lsfg_outdated_launch(status)}
+
+    def _lsfg_outdated_launch(self, status: dict) -> list[str]:
+        """Games whose launch options an earlier Panel wrote without hiding HDR: on an HDR screen they look washed out."""
+        if not status["installed"] or status["foreign"]:
+            return []
+        outdated = []
+        for appid, profile in status["profiles"].items():
+            try:
+                names = {row["name"] for row in (self.get_launch_receipt(appid, "lsfg") or {}).get("env", [])}
+            except UpscalerError:
+                continue
+            if "ENABLE_GAMESCOPE_WSI" in names and "DXVK_HDR" not in names and not profile.get("hdr"):
+                outdated.append(appid)
+        return outdated
 
     def lsfg_install(self, origin=None) -> dict:
         return self._run_lsfg_install(origin)

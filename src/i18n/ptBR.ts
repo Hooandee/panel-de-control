@@ -664,6 +664,8 @@ export const ptBR: Record<string, string> = {
   "up.foreign.adopt": "Trocar pelo do Panel de Control",
   "up.lsfg.light": "Modo desempenho",
   "up.lsfg.lightHint": "Reduz o consumo da GPU em troca de qualidade.",
+  "up.lsfg.hdr": "HDR",
+  "up.lsfg.hdrHint": "Mostra o HDR do jogo. Se ficar ruim, desative.",
   "up.lsfg.flowScale": "Escala de fluxo",
   "up.lsfg.flowScale.performance": "Mais desempenho",
   "up.lsfg.flowScale.quality": "Mais qualidade",

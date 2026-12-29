@@ -233,3 +233,20 @@ it("another beta says nothing about which option runs, and Turn back on is disab
   // Without Lossless Scaling there's no 4 on offer, so the option goes by its plain name.
   expect((await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("offers the game's HDR only on an HDR screen, and a running game has to restart for it", async () => {
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": profile }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  const view = render(<FrameGenRow {...props} gameRunning />);
+  await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+  expect(screen.queryByRole("button", { name: "up.lsfg.hdr" })).toBeNull();
+  view.unmount();
+
+  api.getMakoStatus.mockResolvedValue(mako({ display_hdr: true }));
+  api.setLsfgGame.mockResolvedValue({ env: { ENABLE_GAMESCOPE_WSI: "1" }, profile: { ...profile, hdr: true }, running: true });
+  render(<FrameGenRow {...props} gameRunning />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.lsfg.hdr" }));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: true }));
+  expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+});

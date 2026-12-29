@@ -70,9 +70,11 @@ FLOW_PRESETS = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest":
 # lsfg-vk rejects a config without any [[profile]] and then fails every present (the game freezes).
 PLACEHOLDER = "pdc-none"
 PAUSED_LIMIT = 50
-# Gamescope's own WSI layer and lsfg-vk fight over the swapchain inside a gamescope session.
-LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0"}
-NATIVE_LAUNCH_ENV = {**LAUNCH_ENV, "DXVK_HDR": "0"}
+# Without gamescope's WSI layer nothing tells gamescope a frame is HDR. Steam still offers HDR to the game on an HDR
+# screen (DXVK_HDR=1), whose frames would then show washed out: the two always go together.
+LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0"}
+# The game's HDR reaches the screen; whether to offer it stays Steam's call, so an SDR screen still gets SDR.
+HDR_LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "1"}
 
 
 class LsfgError(Exception):
@@ -883,6 +885,7 @@ class Lsfg:
                     "performance": bool(config.get("performance", True)),
                     # Without one a profile is LSFG 3.1, as every profile saved before lsfg-vk 2.1.
                     **({"model": LSFG4} if model == LSFG4 else {}),
+                    **({"hdr": True} if config.get("hdr") is True and not self.arm else {}),
                     "exe": Path(exe).name if exe else None,
                 }
                 if appid in data.get("saved_profiles", {}):
@@ -895,10 +898,11 @@ class Lsfg:
             if appid not in data["profiles"]:
                 env = {}
             elif self.arm:
-                env = {**NATIVE_LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid),
+                env = {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid),
                        "LSFG_CONFIG": shlex.quote(str(self.config_path))}
             else:
-                env = {**LAUNCH_ENV, "LSFGVK_PROFILE": profile_name(appid),
+                env = {**(HDR_LAUNCH_ENV if data["profiles"][appid].get("hdr") else LAUNCH_ENV),
+                       "LSFGVK_PROFILE": profile_name(appid),
                        "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
             return {"env": env, "profile": data["profiles"].get(appid)}
 

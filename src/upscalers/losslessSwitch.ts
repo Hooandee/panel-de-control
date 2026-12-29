@@ -56,12 +56,15 @@ export function losslessProfile(profile: MakoProfile, saved?: LsfgProfile | null
 /** A Mako 5 profile moved to Mako 4.6: mode, multiplier and flow stay; the light model takes Mako 4.6's default. */
 export const mako4Profile = (profile: MakoProfile): MakoProfile => ({ ...profile, enabled: true, engine: 4, lsfg4: false, performance: true });
 
+/** lsfg-vk's launch options. A `DXVK_HDR` the user wrote gives way while Panel's applies and comes back after it. */
+export const losslessLaunch = (env: Record<string, string>) => ({ env, replaceEnv: ["DXVK_HDR"] });
+
 /** Writes or clears a game's lsfg-vk profile and its launch options, undoing the profile if Steam keeps the old ones. */
 async function saveLossless(appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) {
   const result = await setLsfgGame(appid, next);
   let pending = false;
   try {
-    const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", { env: result.env }, { isNonSteam: isNonSteamId(appid), requireComplete: next !== null, consent, restoring });
+    const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(result.env), { isNonSteam: isNonSteamId(appid), requireComplete: next !== null, consent, restoring });
     pending = !!applied.pending;
     if (!applied.ok) throw new Error("launch_failed");
   } catch (error) {
@@ -212,6 +215,18 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
     { apply: () => saveMako({ ...profile, enabled: false }), restore: () => saveMako(profile, true) },
   ]);
   return true;
+}
+
+/** Rewrites the launch options of the games an earlier Panel set up without hiding HDR, which look washed out on an HDR screen. */
+export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
+  const status = await getLsfgStatus().catch(() => null);
+  for (const appid of status?.outdated_launch ?? []) {
+    if (signal.aborted || gameRunning()) return;
+    const profile = status!.profiles[appid];
+    if (!profile) continue;
+    const ok = await saveLossless(appid, profile, profile, null).then(() => true, () => false);
+    recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, ok);
+  }
 }
 
 /** Where the games on Lossless Scaling 4 through Mako go: lsfg-vk, or Mako 4.6 when Panel's lsfg-vk can't run it. */

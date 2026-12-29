@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion } from "./losslessSwitch";
+import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch } from "./losslessSwitch";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
 import type { LsfgProfile, LsfgStatus, MakoProfile, MakoStatus } from "../api";
 
@@ -238,4 +238,23 @@ it("keeps an lsfg-vk profile a migrated game already had when its move is undone
   profiles.saveMakoProfile.mockRejectedValueOnce(new Error("mako_conflict"));
   await expect(moveOtherGames("1", null)).resolves.toMatchObject({ moved: 0, failed: 1 });
   expect(api.setLsfgGame).toHaveBeenLastCalledWith("40", existing);
+});
+
+it("rewrites the launch options of the games left washed out on an HDR screen, never while a game runs", async () => {
+  const profile: LsfgProfile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+  const env = { ENABLE_GAMESCOPE_WSI: "0", DXVK_HDR: "0", LSFGVK_PROFILE: "pdc-1" };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ profiles: { "1": profile, "2": profile, "3": profile }, outdated_launch: ["1", "2"] }));
+  api.setLsfgGame.mockResolvedValue({ env, profile });
+  launch.applyManagedLaunch.mockResolvedValueOnce({ ok: false, preserved: { env: [], wrappers: [] } });
+  await refreshLosslessLaunch(new AbortController().signal);
+  // One game Steam didn't take keeps its profile and doesn't stop the next.
+  expect(launch.applyManagedLaunch.mock.calls.map(call => [call[0], call[3]])).toEqual([
+    ["1", { env, replaceEnv: ["DXVK_HDR"] }], ["2", { env, replaceEnv: ["DXVK_HDR"] }]]);
+  expect(api.setLsfgGame.mock.calls).toEqual([["1", profile], ["1", profile], ["2", profile]]);
+
+  launch.applyManagedLaunch.mockClear();
+  vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 });
+  await refreshLosslessLaunch(new AbortController().signal);
+  vi.unstubAllGlobals();
+  expect(launch.applyManagedLaunch).not.toHaveBeenCalled();
 });
