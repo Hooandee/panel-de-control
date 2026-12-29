@@ -1,4 +1,4 @@
-from scoped_store import ScopedProfileStore
+from scoped_store import ScenarioProfileStore
 
 
 def _clean_clock(raw):
@@ -14,7 +14,7 @@ def _clean_clock(raw):
     return {"manual": True, "min": minimum, "max": maximum}
 
 
-class GpuProfileStore(ScopedProfileStore):
+class GpuProfileStore(ScenarioProfileStore):
     def _clean_global(self, raw):
         return _clean_clock(raw)
 

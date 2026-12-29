@@ -1,4 +1,4 @@
-from scoped_store import ScopedProfileStore
+from scoped_store import ScenarioProfileStore
 
 _AUTO_FREQUENCY = {"manual": False, "min_khz": None, "max_khz": None}
 _DEFAULTS = {
@@ -26,9 +26,9 @@ def _clean_frequency(raw):
     return {"manual": True, "min_khz": minimum, "max_khz": maximum}
 
 
-class CpuProfileStore(ScopedProfileStore):
+class CpuProfileStore(ScenarioProfileStore):
     """Per-game CPU controls (SMT / boost / active cores): global + per-appid overrides
-    with a per-game follow_global toggle. See ScopedProfileStore for the scope contract."""
+    with a per-game follow_global toggle. See ScenarioProfileStore for the scope contract."""
 
     def _clean_global(self, raw):
         base = {**_DEFAULTS, "frequency": dict(_AUTO_FREQUENCY)}

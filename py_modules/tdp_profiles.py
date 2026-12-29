@@ -5,7 +5,8 @@ import threading
 import time
 
 from json_store import SpareCopy, atomic_json_save, record_check
-from scoped_store import ScopedProfileStore
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, SCENARIOS, viewing
+from scoped_store import ScenarioProfileStore
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
 # headroom above PL1, clamped later to each rail's firmware max. SPPT = 1.2x, FPPT = 1.4x.
@@ -100,7 +101,7 @@ def _auto_range(minimum, maximum):
     return minimum, maximum
 
 
-class ProfileStore(ScopedProfileStore):
+class ProfileStore(ScenarioProfileStore):
     """Global TDP profile + per-appid overrides. See ScopedProfileStore for the per-game
     scope contract (follow_global).
 
@@ -111,7 +112,7 @@ class ProfileStore(ScopedProfileStore):
     off2/off3-shape profiles; the old silent derived-boost default migrates to ESTABLE so
     a stale install stops over-drawing on the next apply."""
 
-    def __init__(self, path, default_watts, *, legacy_auto_key=None, machine="", on_late_read=None):
+    def __init__(self, path, default_watts, *, legacy_auto_key=None, machine="", on_late_read=None, ruling=None):
         self._path = path
         self._machine = machine
         self._on_late_read = on_late_read
@@ -122,6 +123,10 @@ class ProfileStore(ScopedProfileStore):
         self._sanitize_pending = False
         # The guard records the machine's power from a worker while RPCs edit profiles.
         self._lock = threading.RLock()
+        self._ruling_scenario = ruling
+        self._start_equal_from = None
+        # What the maximum on the charger is worth; None while the machine has not said.
+        self.turbo_watts = lambda: None
         self._open()
 
     def _open(self):
@@ -130,7 +135,7 @@ class ProfileStore(ScopedProfileStore):
             self._stored, fresh_install = (spare, False) if spare else _read_stored(self._path)
         except OSError:
             self._stored, fresh_install, self._unread = {}, True, True
-        super().__init__(self._path)
+        super().__init__(self._path, ruling=self._ruling_scenario)
         stored = self._stored
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
         record, whole = stored.get("power"), "power" in stored and stored.get("power_check") == record_check(stored["power"])
@@ -174,7 +179,10 @@ class ProfileStore(ScopedProfileStore):
         return self._power_tracked
 
     def mirrors_machine(self, appid):
-        return self._seed_pending and self.is_following_global(appid)
+        profile = self._effective_prof(appid)
+        return self._seed_pending and not profile.get("turbo") and any(
+            profile is self._layer(scenario)["global"] for scenario in (BATTERY, CHARGER)
+        )
 
     def loan(self, source):
         """What Panel took from a power source, or None:
@@ -271,13 +279,30 @@ class ProfileStore(ScopedProfileStore):
         return self.seen(source) or tuple(int(profile[rail]) for rail in ("pl1", "pl2", "pl3"))
 
     def _choose_power(self, scope, *, watts=False):
-        if scope != "global":
+        if scope != "global" or self.view() == LOW_BATTERY:
             return
         with self._lock:
-            if self._seed_pending and watts:
-                # The mirrored boost was the firmware's: chosen watts are what it draws.
-                self._data["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
+            if self._seed_pending:
+                if watts:
+                    # The mirrored boost was the firmware's: chosen watts are what it draws.
+                    self._layer()["global"].update(mode=_DEFAULT_MODE, off2=0, off3=0)
+                self._start_equal_from = self.view()
             self._seed_pending = False
+
+    def _spread_first_choice(self):
+        """The first power anyone picks counts on battery and on the charger; from then on each goes its own way."""
+        source, self._start_equal_from = self._start_equal_from, None
+        if source is not None:
+            chosen = {key: value for key, value in self._layer(source)["global"].items() if key != "turbo"}
+            self._layer(CHARGER if source == BATTERY else BATTERY)["global"] = chosen
+        if not self._seed_pending:
+            return
+        # With nothing chosen for every game, the other source would give this one the machine's own power.
+        battery, charger = self._layer(BATTERY)["games"], self._layer(CHARGER)["games"]
+        for own, other in ((battery, charger), (charger, battery)):
+            for appid, profile in own.items():
+                if not profile.get("follow_global"):
+                    other.setdefault(appid, {key: value for key, value in profile.items() if key != "turbo"})
 
     @contextlib.contextmanager
     def saved_together(self):
@@ -299,6 +324,7 @@ class ProfileStore(ScopedProfileStore):
                 return
             if self._unread:
                 raise OSError("profiles not read yet")
+            self._spread_first_choice()
             flags = {}
             if self._seed_pending:
                 flags["seed_pending"] = True
@@ -328,20 +354,35 @@ class ProfileStore(ScopedProfileStore):
     def enter_steams_game_profile(self, appid):
         """The user edits the game's own profile in Steam: the game gets its own here too."""
         with self._lock:
-            if self.is_following_global(appid):
-                self._target("game", appid)
+            if self._steam_following(appid):
+                # Steam keeps a single profile per game, whatever powers the machine.
+                for scenario in (BATTERY, CHARGER):
+                    with viewing(scenario):
+                        if self.is_following_global(appid):
+                            self._target("game", appid)
                 self._steam_games.add(str(appid))
                 self._save()
 
+    def _steam_following(self, appid):
+        """Steam has no low battery profile: there the battery's answers for it."""
+        with viewing(BATTERY if self.view() == LOW_BATTERY else self.view()):
+            return self.is_following_global(appid)
+
     def steams_game_profile(self, appid):
         """What the profile this game got from Steam holds, or None when it is Panel's."""
-        return self.game_profile(appid) if str(appid) in self._steam_games else None
+        if str(appid) not in self._steam_games:
+            return None
+        with viewing(BATTERY if self.view() == LOW_BATTERY else self.view()):
+            return self.game_profile(appid)
 
     def leave_steams_game_profile(self, appid, keep=False):
         """Switched off in Steam. A profile made in Panel stays, and so does one to `keep`, from now on Panel's."""
         if str(appid) not in self._steam_games:
             return False
-        self.set_follow_global(appid, not keep)
+        with self._lock:
+            for scenario in (BATTERY, CHARGER):
+                with viewing(scenario):
+                    self.set_follow_global(appid, not keep)
         return not keep
 
     def forget_game(self, appid):
@@ -372,6 +413,7 @@ class ProfileStore(ScopedProfileStore):
             if profile.get("auto_initial_tdp") == profile.get("pl1"):
                 rails["auto_initial_tdp"] = pl1
             profile.update(rails)
+            self._layer(CHARGER)["global"].update(rails)
             self._save()
         return True
 
@@ -410,6 +452,8 @@ class ProfileStore(ScopedProfileStore):
             gpu_level = _gpu_level(raw.get("gpu_level"))
             if gpu_level is not None:
                 base["gpu_level"] = gpu_level
+            if raw.get("turbo") is True:
+                base["turbo"] = True
             g = raw.get("gpu")
             if isinstance(g, dict):
                 base["gpu"] = {"manual": bool(g.get("manual")),
@@ -490,9 +534,9 @@ class ProfileStore(ScopedProfileStore):
                         changed = True
             return changed
 
-        dirty = fix(self._data["global"])
-        for g in self._data["games"].values():
-            dirty = fix(g) or dirty
+        dirty = False
+        for profile in self._every_profile():
+            dirty = fix(profile) or dirty
         if dirty or self._sanitize_pending:
             try:
                 self._save()
@@ -505,23 +549,55 @@ class ProfileStore(ScopedProfileStore):
     # Auto-TDP and GPU-clock are part of the Potencia profile: per-scope, gated by the
     # same follow_global as the TDP value (one tab governs the whole section).
     def auto_tdp(self, appid):
-        return bool(self._effective_prof(appid).get("auto_tdp", False))
+        return self._auto_on(self._effective_prof(appid))
+
+    def _auto_on(self, prof):
+        return bool(prof.get("auto_tdp", False)) and not self._turbo_of(prof)
+
+    def _turbo_of(self, prof):
+        """The watts of the maximum on the charger while this profile asks for it."""
+        return self.turbo_watts() if prof.get("turbo") and self.view() == CHARGER else None
+
+    def turbo(self, appid):
+        return self._turbo_of(self._effective_prof(appid)) is not None
+
+    def set_turbo(self, scope, enabled, appid=None):
+        """The slider and Auto-TDP keep what they had for when it is switched off."""
+        self._choose_power(scope, watts=True)
+        prof = self._target(scope, appid)
+        if enabled:
+            prof["turbo"] = True
+        else:
+            prof.pop("turbo", None)
+        self._save()
+
+    def _battery_ceiling(self, appid):
+        """Low battery never gives more than the battery scenario does; None when that one has no fixed power."""
+        if self.view() != LOW_BATTERY or self._own_low(appid) is None:
+            return None
+        with viewing(BATTERY):
+            return None if self.auto_tdp(appid) else self.effective(appid)
 
     def auto_config(self, appid):
-        prof = self._effective_prof(appid)
+        prof, ceiling = self._effective_prof(appid), self._battery_ceiling(appid)
+        maximum = prof.get("auto_max_tdp")
+        if ceiling is not None:
+            maximum = min(maximum or ceiling["pl1"], ceiling["pl1"])
         return {
-            "enabled": bool(prof.get("auto_tdp", False)),
+            "enabled": self._auto_on(prof),
             "target_fps": _auto_target_fps(prof.get("auto_target_fps")),
             "initial_tdp": _auto_initial_tdp(
                 prof.get("auto_initial_tdp"),
                 prof["pl1"],
             ),
             "min_tdp": prof.get("auto_min_tdp"),
-            "max_tdp": prof.get("auto_max_tdp"),
+            "max_tdp": maximum,
         }
 
     def set_auto_tdp(self, scope, enabled, appid=None):
-        self._target(scope, appid)["auto_tdp"] = bool(enabled)
+        prof = self._target(scope, appid)
+        prof["auto_tdp"] = bool(enabled)
+        prof.pop("turbo", None)
         self._save()
 
     def set_auto_config(
@@ -542,7 +618,10 @@ class ProfileStore(ScopedProfileStore):
 
     def gpu_level(self, appid):
         """ARM GPU level set apart from the CPU level; None while the two are linked."""
-        return _gpu_level(self._effective_prof(appid).get("gpu_level"))
+        prof = self._effective_prof(appid)
+        level = None if self._turbo_of(prof) else _gpu_level(prof.get("gpu_level"))
+        ceiling = self._battery_ceiling(appid) if level is not None else None
+        return level if ceiling is None else min(level, ceiling["pl1"])
 
     def set_gpu_level(self, scope, level, appid=None):
         self._choose_power(scope)
@@ -555,7 +634,7 @@ class ProfileStore(ScopedProfileStore):
 
     def _fresh_game(self, pl1):
         prof = self._profile_dict(pl1)
-        gpu_level = _gpu_level(self._data["global"].get("gpu_level"))
+        gpu_level = _gpu_level(self._general().get("gpu_level"))
         if gpu_level is not None:
             prof["gpu_level"] = gpu_level
         return prof
@@ -570,8 +649,8 @@ class ProfileStore(ScopedProfileStore):
         self._save()
 
     def drop_legacy_gpu_clocks(self):
-        changed = self._data["global"].pop("gpu", None) is not None
-        for profile in self._data["games"].values():
+        changed = False
+        for profile in self._every_profile():
             changed = (profile.pop("gpu", None) is not None) or changed
         if changed:
             self._save()
@@ -590,14 +669,24 @@ class ProfileStore(ScopedProfileStore):
 
     def effective(self, appid):
         prof = self._effective_prof(appid)
-        return self._effective_from_profile(prof, prof["pl1"])
+        turbo = self._turbo_of(prof)
+        if turbo:
+            return {"pl1": turbo, "pl2": turbo, "pl3": turbo, "watts": turbo, "mode": "estable"}
+        power, ceiling = self._effective_from_profile(prof, prof["pl1"]), self._battery_ceiling(appid)
+        if ceiling is not None:
+            power.update({rail: min(power[rail], ceiling[rail]) for rail in ("pl1", "pl2", "pl3", "watts")})
+        return power
 
     def known_watts(self):
         """Every power Panel can have left in the chip, None when it was changing it by itself."""
-        profiles = [None, *self._data["games"]]
-        if any(self.auto_tdp(appid) for appid in profiles):
-            return None
-        return {self.effective(appid)[rail] for appid in profiles for rail in ("pl1", "pl2", "pl3")}
+        watts = set()
+        for scenario in SCENARIOS:
+            with viewing(scenario):
+                for appid in (None, *self.list_games()):
+                    if self.auto_tdp(appid):
+                        return None
+                    watts.update(self.effective(appid)[rail] for rail in ("pl1", "pl2", "pl3"))
+        return watts
 
     def effective_at(self, appid, pl1):
         return self._effective_from_profile(self._effective_prof(appid), pl1)
@@ -609,10 +698,12 @@ class ProfileStore(ScopedProfileStore):
         rather than copying global — the caller controls the mode separately.
         """
         self._choose_power(scope, watts=True)
-        if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
-            self._data["games"][str(appid)] = self._fresh_game(pl1)
+        if scope == "game" and appid is not None and self.is_following_global(appid):
+            self._layer()["games"][str(appid)] = self._fresh_game(pl1)
         else:
-            self._target(scope, appid)["pl1"] = int(pl1)
+            prof = self._target(scope, appid)
+            prof["pl1"] = int(pl1)
+            prof.pop("turbo", None)
         self._save()
 
     def set_boost_mode(self, scope, mode, appid=None):
@@ -633,8 +724,7 @@ class ProfileStore(ScopedProfileStore):
 
     def migrate_deck_ppt_stable(self):
         changed = False
-        profiles = [self._data["global"], *self._data["games"].values()]
-        for profile in profiles:
+        for profile in self._every_profile():
             if profile.get("mode") != "estable":
                 profile["mode"] = "estable"
                 changed = True
@@ -659,11 +749,12 @@ class ProfileStore(ScopedProfileStore):
         so a malformed payload can't raise. Mirrors set_pl1's fresh-estable seed for a game
         with no profile yet."""
         self._choose_power(scope, watts=True)
-        if scope == "game" and appid is not None and str(appid) not in self._data["games"]:
-            prof = self._data["games"][str(appid)] = self._fresh_game(int(pl1))
+        if scope == "game" and appid is not None and self.is_following_global(appid):
+            prof = self._layer()["games"][str(appid)] = self._fresh_game(int(pl1))
         else:
             prof = self._target(scope, appid)
             prof["pl1"] = int(pl1)
+            prof.pop("turbo", None)
         if isinstance(boost, dict) and boost.get("mode") in _MODES:
             prof["mode"] = boost["mode"]
             if boost["mode"] == "custom":

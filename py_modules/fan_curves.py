@@ -1,6 +1,6 @@
 import copy
 
-from scoped_store import ScopedProfileStore
+from scoped_store import ScenarioProfileStore
 
 # Curve modes. `auto` = firmware control (no points). `adaptive` = the learned
 # curve, computed live from telemetry when driven (no stored points; a per-scope
@@ -42,8 +42,8 @@ def _clean_by_channel(raw):
     return cleaned if all(cleaned.values()) else None
 
 
-class FanCurveStore(ScopedProfileStore):
-    """Global fan-curve profile + per-appid overrides. See ScopedProfileStore for the
+class FanCurveStore(ScenarioProfileStore):
+    """Global fan-curve profile + per-appid overrides. See ScenarioProfileStore for the
     scope contract.
 
     Profile = {"preset": str, "points": list|None}. preset in {"auto","adaptive"}
@@ -57,6 +57,9 @@ class FanCurveStore(ScopedProfileStore):
     `preset`/`points` keep the joined curve untouched. `custom_points_by_channel`
     remembers the last manual per-channel pair outside custom.
     """
+
+    # Every edit picks a whole curve, and the game's hand-drawn one has to survive it.
+    _edits_paused = True
 
     def _auto(self):
         return {"preset": "auto", "points": None}
@@ -170,9 +173,9 @@ class FanCurveStore(ScopedProfileStore):
     def is_split_scope(self, scope, appid=None):
         """Whether the profile a write to *scope* would land on is split (a game with no own
         profile inherits global's, which is what `_target` seeds it from)."""
-        if scope == "game" and appid is not None and str(appid) in self._data["games"]:
-            return bool(self._data["games"][str(appid)].get("split"))
-        return bool(self._data["global"].get("split"))
+        if scope == "game" and appid is not None:
+            return self.is_split(appid)
+        return bool(self._general().get("split"))
 
     def set_split(self, scope, split, seed_points=None, appid=None):
         """Turn per-channel mode on/off. On: both channels are seeded with the current curve

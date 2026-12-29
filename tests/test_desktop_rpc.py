@@ -545,6 +545,7 @@ def test_desktop_fan_state_never_fabricates_a_missing_gpu_channel():
         effective=lambda _appid: dict(auto),
         has_game=lambda _appid: False,
         is_following_global=lambda _appid: True,
+        origin=lambda _appid: {"game": False, "inherited": False},
     )
     plugin._desktop_fans = types.SimpleNamespace(
         effective=lambda _appid: {"system": dict(auto), "gpu": dict(auto)})
