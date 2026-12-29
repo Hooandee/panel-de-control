@@ -11,7 +11,8 @@ using HudSurface = PanelDeControl.Hardware.Upscalers.InGameOverlayWindow.HudSurf
 namespace PanelDeControl.Hardware.Hud;
 
 [SupportedOSPlatform("windows")]
-internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen)
+internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen,
+    Func<bool> gameBarOpen)
 {
     private readonly HudInput input = new();
     private readonly HudSession session = new();
@@ -122,7 +123,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     private HudSurface Open(bool editor, IntPtr window)
     {
         surface?.Dispose();
-        var view = new HudSurface(editor, window, games.RunningGame?.Window ?? IntPtr.Zero,
+        var view = new HudSurface(editor, window, games.RunningGame?.Window ?? IntPtr.Zero, gameBarOpen,
             () => new { type = "init", mode = editor ? "editor" : "overlay", settings = store.Current.Json, locale },
             Save);
         surface = view;

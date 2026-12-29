@@ -19,8 +19,8 @@ public sealed partial class InGameOverlayWindow
     [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr window, out Rect rect);
 
-    internal sealed class HudSurface(bool editor, IntPtr target, IntPtr game, Func<object> initialize,
-        Func<JsonElement, object> save) : IDisposable
+    internal sealed class HudSurface(bool editor, IntPtr target, IntPtr game, Func<bool> gameBarOpen,
+        Func<object> initialize, Func<JsonElement, object> save) : IDisposable
     {
         private const string HudClass = "PanelDeControl.Hud";
         private const string Page = "https://hud.panel.invalid/hud.html";
@@ -43,6 +43,7 @@ public sealed partial class InGameOverlayWindow
         private long started;
         private long holdFrontUntil;
         private int steadyTicks;
+        private int refusedTicks;
 
         internal bool Editor => editor;
         internal IntPtr Target => target;
@@ -61,12 +62,13 @@ public sealed partial class InGameOverlayWindow
         private void BringEditorToFront()
         {
             holdFrontUntil = Environment.TickCount64 + 3000;
-            steadyTicks = 0;
+            steadyTicks = refusedTicks = 0;
             FocusEditor();
         }
 
         // Game Bar finishes hiding after the editor comes up and Windows hands the focus back to the window it covered;
-        // anything else in front was put there by the user.
+        // anything else in front was put there by the user. While Game Bar holds the foreground Windows refuses it to
+        // the editor, and minimizing the widget does not always close it.
         private void HoldEditorInFront()
         {
             if (!visible || Environment.TickCount64 >= holdFrontUntil)
@@ -85,7 +87,14 @@ public sealed partial class InGameOverlayWindow
                 GameBarFocusReturner.Classify(front) is ForegroundKind.GameBar or ForegroundKind.Shell)
             {
                 steadyTicks = 0;
+                WindowOrder.Raise(handle, stayTopmost: false);
                 FocusEditor();
+                if (GameBarFocusReturner.GetForegroundWindow() != handle && ++refusedTicks == 3 && gameBarOpen())
+                {
+                    CompanionLog.Write("hud.editor", "closing_game_bar");
+                    GameBarFocusReturner.CloseGameBar();
+                    holdFrontUntil = Environment.TickCount64 + 3000;
+                }
             }
             else
             {

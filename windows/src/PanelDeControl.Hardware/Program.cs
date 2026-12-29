@@ -146,7 +146,8 @@ public static class Program
             var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
                 new HudGameReader(upscalerGames, steam),
                 new HudFrameGen(upscalerStore, installedRoots, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
-                    InGameBadgeService.ProcessStart));
+                    InGameBadgeService.ProcessStart),
+                () => focusReturner.GameBarOpen);
             Func<CancellationToken, Task> runHud = hud.RunAsync;
             Func<CancellationToken, Task> serveHud = hud.ServeAsync;
             using var inGameOverlay = new InGameOverlayWindow();

@@ -71,6 +71,7 @@ public sealed class ThemesController : IThemesController
                     return Response(engine.Status);
                 case ThemesOperation.GameBarShown:
                 {
+                    focus.GameBarOpen = true;
                     var before = focus.ForegroundBeforeGameBar();
                     var answer = await engine.GameBarShownAsync(before == ForegroundKind.Steam, cancellationToken).ConfigureAwait(false);
                     gameBarButton.Shown(answer);
@@ -79,6 +80,7 @@ public sealed class ThemesController : IThemesController
                 }
                 case ThemesOperation.GameBarHidden:
                 {
+                    focus.GameBarOpen = false;
                     var shownFor = request.ShownMilliseconds!.Value;
                     var action = gameBarButton.Hidden(TimeSpan.FromMilliseconds(shownFor), engine.Status.Host.GameRunning);
                     var answer = action switch
