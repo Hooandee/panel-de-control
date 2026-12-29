@@ -17,9 +17,8 @@
 * En Steam Deck, al pasar de un juego a otro, a veces Steam se quedaba pillado en el anterior y no te dejaba cambiar los vatios. Ya puedes.
 * En Steam Deck, si pides más vatios de los que aguanta la consola, te pone el máximo que puede dar. A veces se quedaba con los del último juego.
 * En la Legion Go S, si pones 5 W para ahorrar batería, ahora sí se nota. Dentro de los juegos seguía gastando unos 15 W.
-* En la ROG Flow Z13 ya puedes poner menos de 28 W.
-* En la ROG Xbox Ally se corrige que la consola gastara más vatios de los que elegías.
-* En la MSI Claw 8 AI+, si apagas el control de TDP, vuelven los vatios que trae de fábrica.
+* En la ROG Flow Z13 ya puedes poner menos de 28 W. Es experimental.
+* En la ROG Xbox Ally cambia la forma de aplicar los vatios, porque la consola gastaba más de los que elegías. Es experimental.
 * Si apagas el boost de la CPU o fijas la velocidad de la GPU, se queda como lo has dejado, también después de suspender la consola.
 * Si suspendías la consola con el boost apagado, la CPU podía ir lenta hasta que reiniciabas, aunque luego lo encendieras. Ya no pasa.
 * Si limitabas la velocidad de la CPU con el boost apagado, al quitar el límite seguía yendo lenta. También está corregido.
@@ -56,9 +55,8 @@
 * On Steam Deck, when you went from one game to another, Steam sometimes got stuck on the previous one and you could not change the watts. Now you can.
 * On Steam Deck, if you ask for more watts than the console can take, you get the most it can give. It sometimes stayed at the last game's watts.
 * On the Legion Go S, setting 5 W to save battery now makes a real difference. Inside games it was still using around 15 W.
-* On the ROG Flow Z13 you can now go below 28 W.
-* On the ROG Xbox Ally, the console no longer uses more watts than you chose.
-* On the MSI Claw 8 AI+, turning off TDP control brings back the factory watts.
+* On the ROG Flow Z13 you can now go below 28 W. It is experimental.
+* On the ROG Xbox Ally, the watts are now applied in a different way, because the console was using more than you chose. It is experimental.
 * If you turn off CPU boost or lock the GPU speed, it stays the way you left it, even after putting the console to sleep.
 * If you put the console to sleep with boost off, the CPU could stay slow until you restarted, even if you turned boost back on. That no longer happens.
 * If you limited the CPU speed with boost off, it was still slow after you removed the limit. That is fixed too.
@@ -95,9 +93,8 @@
 * Su Steam Deck, passando da un gioco all'altro, a volte Steam restava fermo su quello precedente e non ti lasciava cambiare i watt. Ora puoi.
 * Su Steam Deck, se chiedi più watt di quelli che la console regge, ottieni il massimo che può dare. A volte restava con quelli dell'ultimo gioco.
 * Sulla Legion Go S, impostare 5 W per risparmiare batteria ora si nota davvero. Nei giochi continuava a consumare circa 15 W.
-* Sulla ROG Flow Z13 ora puoi impostare meno di 28 W.
-* Sulla ROG Xbox Ally la console non consuma più watt di quelli che scegli.
-* Sulla MSI Claw 8 AI+, se disattivi il controllo del TDP, tornano i watt di fabbrica.
+* Sulla ROG Flow Z13 ora puoi impostare meno di 28 W. È sperimentale.
+* Sulla ROG Xbox Ally cambia il modo di applicare i watt, perché la console ne consumava più di quelli che sceglievi. È sperimentale.
 * Se disattivi il boost della CPU o fissi la velocità della GPU, resta come l'hai lasciato, anche dopo aver sospeso la console.
 * Se sospendevi la console con il boost disattivato, la CPU poteva restare lenta fino al riavvio, anche riattivandolo. Non succede più.
 * Se limitavi la velocità della CPU con il boost disattivato, restava lenta anche dopo aver tolto il limite. Corretto anche questo.
@@ -134,9 +131,8 @@
 * Auf dem Steam Deck blieb Steam beim Wechsel zwischen Spielen manchmal beim vorherigen hängen und du konntest die Watt nicht ändern. Jetzt geht das.
 * Verlangst du auf dem Steam Deck mehr Watt, als die Konsole verträgt, bekommst du das Maximum, das sie schafft. Manchmal blieben die Watt des letzten Spiels.
 * Auf dem Legion Go S bringen 5 W zum Akkusparen jetzt wirklich etwas. In Spielen verbrauchte er weiterhin etwa 15 W.
-* Auf dem ROG Flow Z13 kannst du jetzt weniger als 28 W einstellen.
-* Auf dem ROG Xbox Ally verbraucht die Konsole nicht mehr Watt, als du auswählst.
-* Auf dem MSI Claw 8 AI+ kommen die Watt ab Werk zurück, wenn du die TDP-Steuerung ausschaltest.
+* Auf dem ROG Flow Z13 kannst du jetzt weniger als 28 W einstellen. Das ist experimentell.
+* Auf dem ROG Xbox Ally werden die Watt jetzt anders angewendet, weil die Konsole mehr verbrauchte, als du ausgewählt hattest. Das ist experimentell.
 * Schaltest du den CPU-Boost aus oder legst die GPU-Geschwindigkeit fest, bleibt es so, auch nach dem Standby.
 * Ging die Konsole mit ausgeschaltetem Boost in den Standby, konnte die CPU bis zum Neustart langsam bleiben, selbst wenn du ihn wieder eingeschaltet hast. Das passiert nicht mehr.
 * Hattest du die CPU-Geschwindigkeit bei ausgeschaltetem Boost begrenzt, blieb sie auch ohne Begrenzung langsam. Auch das ist behoben.
@@ -173,9 +169,8 @@
 * No Steam Deck, ao passar de um jogo para outro, às vezes o Steam ficava preso no anterior e não deixava mudar os watts. Agora dá.
 * No Steam Deck, se você pedir mais watts do que o console aguenta, recebe o máximo que ele pode dar. Às vezes ficava com os do último jogo.
 * No Legion Go S, colocar 5 W para economizar bateria agora faz diferença de verdade. Dentro dos jogos ele continuava gastando uns 15 W.
-* No ROG Flow Z13 agora dá para colocar menos de 28 W.
-* No ROG Xbox Ally, o console não gasta mais watts do que você escolheu.
-* No MSI Claw 8 AI+, se você desligar o controle de TDP, voltam os watts de fábrica.
+* No ROG Flow Z13 agora dá para colocar menos de 28 W. É experimental.
+* No ROG Xbox Ally muda a forma de aplicar os watts, porque o console gastava mais do que você escolhia. É experimental.
 * Se você desligar o boost da CPU ou fixar a velocidade da GPU, fica do jeito que você deixou, também depois de suspender o console.
 * Se você suspendia o console com o boost desligado, a CPU podia ficar lenta até reiniciar, mesmo ligando o boost de novo. Isso não acontece mais.
 * Se você limitava a velocidade da CPU com o boost desligado, ela continuava lenta depois de tirar o limite. Isso também foi corrigido.
@@ -212,9 +207,8 @@
 * Sur Steam Deck, en passant d'un jeu à l'autre, Steam restait parfois bloqué sur le précédent et vous ne pouviez pas changer les watts. C'est maintenant possible.
 * Sur Steam Deck, si vous demandez plus de watts que la console n'en supporte, vous obtenez le maximum qu'elle peut donner. Elle gardait parfois ceux du dernier jeu.
 * Sur la Legion Go S, régler 5 W pour économiser la batterie fait maintenant une vraie différence. Dans les jeux, elle consommait toujours environ 15 W.
-* Sur la ROG Flow Z13, vous pouvez maintenant régler moins de 28 W.
-* Sur la ROG Xbox Ally, la console ne consomme plus davantage de watts que ceux que vous choisissez.
-* Sur la MSI Claw 8 AI+, les watts d'usine reviennent si vous désactivez le contrôle du TDP.
+* Sur la ROG Flow Z13, vous pouvez maintenant régler moins de 28 W. C'est expérimental.
+* Sur la ROG Xbox Ally, les watts sont maintenant appliqués autrement, car la console en consommait plus que ce que vous aviez choisi. C'est expérimental.
 * Si vous désactivez le boost du CPU ou fixez la vitesse du GPU, le réglage reste comme vous l'avez laissé, même après une mise en veille.
 * Si vous mettiez la console en veille avec le boost désactivé, le CPU pouvait rester lent jusqu'au redémarrage, même en réactivant le boost. Cela n'arrive plus.
 * Si vous limitiez la vitesse du CPU avec le boost désactivé, il restait lent même après avoir retiré la limite. C'est aussi corrigé.
