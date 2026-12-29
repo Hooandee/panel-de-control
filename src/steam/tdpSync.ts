@@ -446,10 +446,10 @@ export function startSteamTdpSync(): () => void {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
-      const { active } = await getSteamTdpSync();
+      const { active, watts } = await getSteamTdpSync();
       // Steam keeps a value per profile: this one belongs to the one it was read for.
       if (!alive || edits.length || panel.appid !== runningAppid() || settingsOwner() !== shownOwner) return;
-      if (!active) {
+      if (!active || watts !== panel.watts) {
         choice = true;
         schedule(CHOICE_SETTLE_MS);
         return;

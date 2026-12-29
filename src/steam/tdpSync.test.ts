@@ -1487,6 +1487,20 @@ describe("what Steam or Panel tell late", () => {
     }
   });
 
+  it("shows the last watts when they change in Panel while the limit switches on", async () => {
+    panel.watts = 10;
+    let announced = panel.watts;
+    mocks.sync.mockImplementation(async () => { announced = panel.watts!; return { ...panel }; });
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: true });
+    panel.watts = 20;
+    await vi.advanceTimersByTimeAsync(1000);
+    // Panel only announces what the slider has not asked about yet.
+    if (announced !== panel.watts) mocks.listeners.get("pdc_tdp_choice")!();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(steam[VALUE]).toBe(20);
+  });
+
   it("gives back what the user chose in Steam while the plugin was unloaded in a game", async () => {
     stop();
     Object.assign(steam, { [VALUE]: 22, [ENABLED]: true });
