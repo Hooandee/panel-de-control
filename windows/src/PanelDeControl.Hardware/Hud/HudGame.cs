@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
@@ -9,7 +10,7 @@ using PanelDeControl.Hardware.Upscalers;
 
 namespace PanelDeControl.Hardware.Hud;
 
-internal sealed record HudGame(IntPtr Window, int Pid, int? AppId, int? PlayedMinutes);
+internal sealed record HudGame(IntPtr Window, int Pid, string Image, uint? AppId, int? PlayedMinutes);
 
 [SupportedOSPlatform("windows")]
 internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
@@ -31,9 +32,14 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
                 using var process = Process.GetProcessById(game.Pid);
                 return process.HasExited ? null : game;
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 return null;
+            }
+            catch (Win32Exception)
+            {
+                // Protected and elevated games deny the query while they are still running.
+                return game;
             }
         }
     }
@@ -62,8 +68,8 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
             retryAt = Environment.TickCount64 + 5000;
             return null;
         }
-        return cached = new HudGame(foreground.Window, foreground.ProcessId, app,
-            app is int id ? PlayedMinutes(id) : null);
+        return cached = new HudGame(foreground.Window, foreground.ProcessId, image, app,
+            app is { } id ? PlayedMinutes(id) : null);
     }
 
     private static bool WindowsGame(string image)
@@ -84,11 +90,16 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
         return false;
     }
 
-    private int? SteamApp(string image)
+    private uint? SteamApp(string image)
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-        if (key?.GetValue("RunningAppID") is not int id || id <= 0 ||
-            games.Find(id.ToString(CultureInfo.InvariantCulture))?.Root is not { } root)
+        if (key?.GetValue("RunningAppID") is not int running || running == 0)
+        {
+            return null;
+        }
+        // Shortcuts to other stores' games use the upper half of the DWORD.
+        var id = unchecked((uint)running);
+        if (games.Find(id.ToString(CultureInfo.InvariantCulture))?.Root is not { } root)
         {
             return null;
         }
@@ -99,7 +110,7 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
         Path.GetFullPath(image).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))
             + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    private int? PlayedMinutes(int id)
+    private int? PlayedMinutes(uint id)
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
         if (key?.GetValue("ActiveUser") is not int user || user == 0 || steam.SteamPath is not { } root)

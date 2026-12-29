@@ -25,7 +25,9 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     {
         while (!token.IsCancellationRequested)
         {
-            using var pipe = PackageNamedPipeServerFactory.CreateControl(@"LOCAL\PanelDeControl.Hud");
+            await using var pipe = await PipeInstances.CreateAsync(
+                PackageNamedPipeServerFactory.CreateControl, @"LOCAL\PanelDeControl.Hud", token);
+            using var clientRelease = PipeClientRelease.For(pipe);
             await pipe.WaitForConnectionAsync(token);
             if (!client.IsTrusted(pipe))
             {
@@ -48,6 +50,9 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
                         }
                         var reply = await CommandAsync(command, timeout.Token);
                         await pipe.WriteAsync(Encoding.ASCII.GetBytes(reply + "\n"), timeout.Token);
+                        // Disconnecting drops a reply the client has not read yet; it closes once it has.
+                        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+                        _ = await pipe.ReadAsync(buffer.AsMemory(0, 1), timeout.Token);
                         break;
                     }
                 }
@@ -192,6 +197,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         HudSurface? subscribed = null;
         int rate = 0;
         int? process = null;
+        long lookedAt = 0;
         CancellationTokenSource? stream = null;
         Task? reader = null;
         try
@@ -200,8 +206,10 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
             {
                 await Task.Delay(200, token);
                 HudGame? game = null;
-                if (store.Current.Enabled || surface?.Editor == true)
+                // With the HUD off, a slower look still tells the editor which game it was opened from.
+                if (store.Current.Enabled || Environment.TickCount64 - lookedAt >= 1000)
                 {
+                    lookedAt = Environment.TickCount64;
                     try
                     {
                         game = games.Read();
@@ -279,7 +287,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         {
             session.AddTimes(sample, game?.PlayedMinutes);
             HudSession.UpdateCapabilities(capabilities, sample, view.Editor);
-            var generator = game?.AppId is int app ? frameGen.Read(app, game.Pid) : null;
+            var generator = game is null ? null : frameGen.Read(game.Image, game.Pid);
             view.Sample(JsonSerializer.Serialize(new
             {
                 type = "snapshot",

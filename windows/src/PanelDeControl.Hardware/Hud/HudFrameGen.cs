@@ -1,4 +1,3 @@
-using System.Globalization;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Upscalers;
 
@@ -10,24 +9,26 @@ namespace PanelDeControl.Hardware.Hud;
 /// </summary>
 internal sealed class HudFrameGen(
     UpscalerStateStore store,
+    Func<IReadOnlyDictionary<string, string>> installedRoots,
     InGameFactsReader reader,
     Func<int, double> processStart,
     Func<DateTimeOffset>? clock = null)
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
-    private (int App, int Pid, DateTimeOffset At, string? Model)? last;
+    private (int Pid, DateTimeOffset At, string? Model)? last;
 
-    internal string? Read(int app, int pid)
+    internal string? Read(string image, int pid)
     {
         var now = clock?.Invoke() ?? DateTimeOffset.UtcNow;
-        if (last is { } hit && hit.App == app && hit.Pid == pid && now - hit.At < Interval)
+        if (last is { } hit && hit.Pid == pid && now - hit.At < Interval)
         {
             return hit.Model;
         }
         string? model = null;
         try
         {
-            if (store.Install(app.ToString(CultureInfo.InvariantCulture)) is { } stored &&
+            var app = installedRoots().FirstOrDefault(game => HudGameReader.IsGameImage(image, game.Value)).Key;
+            if (app is not null && store.Install(app) is { } stored &&
                 stored.Install.Options.FrameGen &&
                 reader.Read(stored, null, now, processStart(pid)) is { Active: true, Generating: true } facts)
             {
@@ -38,7 +39,7 @@ internal sealed class HudFrameGen(
         {
             CompanionLog.Write("hud.framegen", ex.GetType().Name);
         }
-        last = (app, pid, now, model);
+        last = (pid, now, model);
         return model;
     }
 }

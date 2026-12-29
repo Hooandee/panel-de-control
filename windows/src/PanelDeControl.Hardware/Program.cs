@@ -138,9 +138,14 @@ public static class Program
                 upscalerService,
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
+            Func<IReadOnlyDictionary<string, string>> installedRoots = () => upscalerStore.InstalledAppIds
+                .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
+                    ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
+                .Where(game => game.Root is not null)
+                .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal);
             var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
                 new HudGameReader(upscalerGames, steam),
-                new HudFrameGen(upscalerStore, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
+                new HudFrameGen(upscalerStore, installedRoots, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
                     InGameBadgeService.ProcessStart));
             Func<CancellationToken, Task> runHud = hud.RunAsync;
             Func<CancellationToken, Task> serveHud = hud.ServeAsync;
@@ -148,11 +153,7 @@ public static class Program
             var inGameBadge = new InGameBadgeService(
                 upscalerStore,
                 upscalerData,
-                () => upscalerStore.InstalledAppIds
-                    .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
-                        ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
-                    .Where(game => game.Root is not null)
-                    .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal),
+                installedRoots,
                 inGameOverlay,
                 ForegroundProcessReader.Read,
                 new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider));

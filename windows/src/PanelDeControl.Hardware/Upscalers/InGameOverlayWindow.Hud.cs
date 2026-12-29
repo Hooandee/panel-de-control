@@ -229,8 +229,16 @@ public sealed partial class InGameOverlayWindow
                 web.NavigationStarting += (_, e) => e.Cancel = e.Uri != Page;
                 web.NewWindowRequested += (_, e) => e.Handled = true;
                 web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-                web.ProcessFailed += (_, _) =>
+                web.ProcessFailed += (_, e) =>
                 {
+                    CompanionLog.Write("hud.process", e.ProcessFailedKind.ToString());
+                    // WebView2 restarts its GPU and utility processes on its own.
+                    if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or
+                        CoreWebView2ProcessFailedKind.RenderProcessExited or
+                        CoreWebView2ProcessFailedKind.RenderProcessUnresponsive))
+                    {
+                        return;
+                    }
                     Failed = true;
                     Dispose();
                 };

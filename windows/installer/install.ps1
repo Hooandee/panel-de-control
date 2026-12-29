@@ -31,7 +31,7 @@ function Test-WebViewRuntime {
     $runtimeId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
     foreach ($key in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$runtimeId",
                        "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$runtimeId")) {
-        $pv = Get-ItemPropertyValue -LiteralPath $key -Name pv -ErrorAction SilentlyContinue
+        $pv = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).pv
         if ($pv -and $pv -ne '0.0.0.0') { return $true }
     }
     return $false
@@ -88,7 +88,12 @@ function Remove-PanelService {
 
 try {
     Write-Step "Windows $([Environment]::OSVersion.Version)"
-    Install-WebViewRuntime
+    try {
+        Install-WebViewRuntime
+    } catch {
+        # Only the HUD needs it, and Windows 11 ships it; without a network the rest still installs.
+        Write-Step "WebView2 unavailable: $($_.Exception.Message)"
+    }
 
     # The companion holds the old package's files; it restarts on its own when the widget or the
     # service needs it.

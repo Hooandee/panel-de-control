@@ -3,11 +3,11 @@ namespace PanelDeControl.Core.Hud;
 public sealed class HudSession
 {
     private static readonly string[] FrameMetrics = ["fps", "low1", "frametime", "margin_30", "margin_40", "margin_60"];
-    private int? game;
+    private long? game;
     private double started;
     private double? gone;
 
-    public void Observe(int? identity, double now)
+    public void Observe(long? identity, double now)
     {
         if (identity is null)
         {
