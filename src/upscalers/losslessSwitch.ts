@@ -217,15 +217,36 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
   return true;
 }
 
-/** Rewrites the launch options of the games an earlier Panel set up without hiding HDR, which look washed out on an HDR screen. */
+const REFRESH_MS = 60_000;
+const REFRESH_TRIES = 5;
+
+/**
+ * Hides HDR in the launch options of the games an earlier Panel set up without it, which look washed out on an HDR
+ * screen. Only Steam's launch options change. Waits while a game runs and tries again if Steam isn't ready.
+ */
 export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
-  const status = await getLsfgStatus().catch(() => null);
-  for (const appid of status?.outdated_launch ?? []) {
-    if (signal.aborted || gameRunning()) return;
-    const profile = status!.profiles[appid];
-    if (!profile) continue;
-    const ok = await saveLossless(appid, profile, profile, null).then(() => true, () => false);
-    recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, ok);
+  const done = new Set<string>();
+  for (let tries = 0; tries < REFRESH_TRIES && !signal.aborted;) {
+    if (!gameRunning()) {
+      tries++;
+      const status = await getLsfgStatus().catch(() => null);
+      let left = !status;
+      for (const appid of Object.keys(status?.outdated_launch ?? {})) {
+        if (done.has(appid)) continue;
+        // Read again: an earlier game took a moment, and this one may have been turned off meanwhile.
+        const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
+        if (signal.aborted) return;
+        if (!env || gameRunning()) { left = true; continue; }
+        const result = await applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: true });
+        recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);
+        if (result.ok) done.add(appid); else left = true;
+      }
+      if (!left) return;
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, REFRESH_MS);
+      signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
   }
 }
 

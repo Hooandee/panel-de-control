@@ -244,7 +244,7 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   view.unmount();
 
   api.getMakoStatus.mockResolvedValue(mako({ display_hdr: true }));
-  api.setLsfgGame.mockResolvedValue({ env: { ENABLE_GAMESCOPE_WSI: "1" }, profile: { ...profile, hdr: true }, running: true });
+  api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: true }, running: true });
   render(<FrameGenRow {...props} gameRunning />);
   fireEvent.click(await screen.findByRole("button", { name: "up.lsfg.hdr" }));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: true }));

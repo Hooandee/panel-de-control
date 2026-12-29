@@ -1775,6 +1775,10 @@ class UpscalerService:
                     code = "transition_failed_clean"
                 raise UpscalerError(code) from None
 
+    def _kept_current(self, appid: str) -> dict | None:
+        """With an upscaler left in the game, its launch options stay too: the earlier ones would load a second one."""
+        return {"kept_current": True} if self._game_state(appid).get("install") else None
+
     def finish_scaler_transition(self, appid: str, token: str, rollback: bool = False) -> dict | None:
         with self._image_lock:
             installed = self._find(appid)
@@ -1789,7 +1793,7 @@ class UpscalerService:
                 if not pending or pending.get("token") != token or Path(pending["root"]) != installed.root.resolve():
                     raise scaler_transition.TransitionError("transition_token")
                 if rollback and pending.get("kept_current"):
-                    return None
+                    return self._kept_current(appid)
                 if rollback and pending.get("automatic") and games.update_state(installed.state_flags):
                     raise UpscalerError("busy")
                 if rollback and "rollback_result" not in pending:
@@ -1821,14 +1825,10 @@ class UpscalerService:
                         self.logger.warning("Upscaler rollback found game-updated files; keeping the current install")
                     if receipt:
                         prefix_dependencies.finish(receipt, self.proc)
-                    if pending.get("ge_transition"):
-                        # The launch options still have to go back: the page closes this checkpoint once they do.
-                        pending["kept_current"] = True
-                        self.scaler_transitions._save(pending)
-                        return None
-                    self.scaler_transitions.clear(appid)
-                    self._clear_ge_transition(appid)
-                    return None
+                    # The page still has launch options to settle: it closes this checkpoint once it does.
+                    pending["kept_current"] = True
+                    self.scaler_transitions._save(pending)
+                    return self._kept_current(appid)
                 if rollback:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
@@ -4548,18 +4548,20 @@ class UpscalerService:
         status = self.lsfg.status()
         return {**status, "outdated_launch": self._lsfg_outdated_launch(status)}
 
-    def _lsfg_outdated_launch(self, status: dict) -> list[str]:
-        """Games whose launch options an earlier Panel wrote without hiding HDR: on an HDR screen they look washed out."""
-        if not status["installed"] or status["foreign"]:
-            return []
-        outdated = []
+    def _lsfg_outdated_launch(self, status: dict) -> dict[str, dict]:
+        """Games whose launch options an earlier Panel wrote without hiding HDR, which look washed out on an HDR screen,
+        with the variables they need. Reading them leaves lsfg-vk's config alone: it may carry the user's own edits."""
+        if not status["installed"] or status["foreign"] or status["arm"]:
+            return {}
+        outdated = {}
         for appid, profile in status["profiles"].items():
             try:
-                names = {row["name"] for row in (self.get_launch_receipt(appid, "lsfg") or {}).get("env", [])}
+                receipt = self.get_launch_receipt(appid, "lsfg") or {}
             except UpscalerError:
                 continue
-            if "ENABLE_GAMESCOPE_WSI" in names and "DXVK_HDR" not in names and not profile.get("hdr"):
-                outdated.append(appid)
+            names = {row["name"] for row in receipt.get("env", [])}
+            if "LSFGVK_PROFILE" in names and ("DXVK_HDR" not in names or receipt.get("pending")) and not profile.get("hdr"):
+                outdated[appid] = self.lsfg.launch_env(appid, profile)
         return outdated
 
     def lsfg_install(self, origin=None) -> dict:

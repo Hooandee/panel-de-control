@@ -36,6 +36,8 @@ export interface UpscalerJob {
   automatic?: AutomaticUpscalerJob;
   leftover?: { removed_overrides: string[]; removed_args: string[]; env: Record<string, string | null> };
   result?: {
+    /** A rollback found the game's files changed and left the new upscaler in place. */
+    kept_current?: boolean;
     overrides?: string[]; args?: string[]; kept?: string[]; launcher?: "heroic" | "lutris" | "portproton";
     removed_overrides?: string[]; removed_args?: string[]; env?: Record<string, string | null>;
     /** Panel's own launch wrappers (the anti-cheat launcher swap a mod needs), placed before %command%. */

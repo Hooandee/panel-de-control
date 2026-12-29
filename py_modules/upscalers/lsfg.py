@@ -73,8 +73,6 @@ PAUSED_LIMIT = 50
 # Without gamescope's WSI layer nothing tells gamescope a frame is HDR. Steam still offers HDR to the game on an HDR
 # screen (DXVK_HDR=1), whose frames would then show washed out: the two always go together.
 LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0"}
-# The game's HDR reaches the screen; whether to offer it stays Steam's call, so an SDR screen still gets SDR.
-HDR_LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "1"}
 
 
 class LsfgError(Exception):
@@ -901,10 +899,13 @@ class Lsfg:
                 env = {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid),
                        "LSFG_CONFIG": shlex.quote(str(self.config_path))}
             else:
-                env = {**(HDR_LAUNCH_ENV if data["profiles"][appid].get("hdr") else LAUNCH_ENV),
-                       "LSFGVK_PROFILE": profile_name(appid),
-                       "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
+                env = self.launch_env(appid, data["profiles"][appid])
             return {"env": env, "profile": data["profiles"].get(appid)}
+
+    def launch_env(self, appid: str, profile: dict) -> dict:
+        # With HDR the session's own variables stand: Steam offers it to the game only while the screen shows it.
+        return {**({} if profile.get("hdr") else LAUNCH_ENV), "LSFGVK_PROFILE": profile_name(appid),
+                "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
 
     def _config_outdated(self, data: dict) -> bool:
         """Whether Panel's config has to be written again: it isn't valid TOML (an earlier Panel let a line break in a

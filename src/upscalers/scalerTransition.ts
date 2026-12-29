@@ -37,6 +37,11 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       throw new Error("transition_restore_failed");
     };
     const restore = await rpc(finishScalerTransition(game.appid, token!, true)).catch(() => failed("checkpoint"));
+    // The game's files changed meanwhile, so the new upscaler stayed: its launch options stay with it.
+    if (restore?.kept_current) {
+      await rpc(finishScalerTransition(game.appid, token!, false)).catch(() => failed("finalize"));
+      return;
+    }
     if (restore || guarded || priorGe.length) {
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));

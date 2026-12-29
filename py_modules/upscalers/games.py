@@ -242,6 +242,13 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
         yield path, "steam"
 
 
+def _installed_in(library: Path, appid: str) -> bool:
+    try:
+        return _selector_manifest(str(library / f"steamapps/appmanifest_{appid}.acf"), appid) is None
+    except (OSError, ValueError):
+        return False
+
+
 def _offline_libraries(home: str) -> list[dict]:
     """Why each indexed library is out of reach and how many of the games Steam lists there are nowhere else. No paths."""
     offline, seen = [], set()
@@ -271,8 +278,7 @@ def _offline_libraries(home: str) -> list[dict]:
                 "mounted": any(parent != Path("/") and os.path.ismount(parent) for parent in (real, *real.parents)
                                if str(parent).startswith(MOUNT_ROOTS)),
                 "games_listed": None if listed is None else len(listed),
-                "games_only_here": None if listed is None else sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
-                                               for library in available) for appid in listed),
+                "games_only_here": None if listed is None else sum(not any(_installed_in(library, appid) for library in available) for appid in listed),
             })
     return offline
 

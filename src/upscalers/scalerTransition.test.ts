@@ -128,3 +128,16 @@ it("does not turn off spatial Mako to carry out an automatic reinstall", async (
   expect(saveMakoProfile).not.toHaveBeenCalled();
   expect(scalerSwitching(game.appid)).toBe(false);
 });
+
+it("leaves the launch options and Mako with the new upscaler when the rollback had to keep it", async () => {
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: null, recovery: false, previous_mako: previous, ge_transition: { requested: [] },
+    launch_receipt: { version: 1, env: [{ name: "PROTON_FSR4_UPGRADE", before: null, applied: "1" }], wrappers: { before: [], applied: [], added: [] } } });
+  const change = await prepareScalerTransition(game, "installed");
+  vi.mocked(saveMakoProfile).mockClear();
+  api.finishScalerTransition.mockResolvedValueOnce({ kept_current: true });
+  await change!.finish(false);
+  expect(applyManagedLaunch).not.toHaveBeenCalled();
+  expect(saveMakoProfile).not.toHaveBeenCalled();
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+  expect(scalerSwitching("1")).toBe(false);
+});

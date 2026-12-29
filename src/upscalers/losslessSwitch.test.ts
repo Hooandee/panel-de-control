@@ -240,21 +240,22 @@ it("keeps an lsfg-vk profile a migrated game already had when its move is undone
   expect(api.setLsfgGame).toHaveBeenLastCalledWith("40", existing);
 });
 
-it("rewrites the launch options of the games left washed out on an HDR screen, never while a game runs", async () => {
-  const profile: LsfgProfile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+it("hides HDR in the games left washed out, retrying what Steam refused and never while a game runs", async () => {
   const env = { ENABLE_GAMESCOPE_WSI: "0", DXVK_HDR: "0", LSFGVK_PROFILE: "pdc-1" };
-  api.getLsfgStatus.mockResolvedValue(lsfg({ profiles: { "1": profile, "2": profile, "3": profile }, outdated_launch: ["1", "2"] }));
-  api.setLsfgGame.mockResolvedValue({ env, profile });
+  const written = () => launch.applyManagedLaunch.mock.calls.map(call => call[0]);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "1": env, "2": env } }));
   launch.applyManagedLaunch.mockResolvedValueOnce({ ok: false, preserved: { env: [], wrappers: [] } });
-  await refreshLosslessLaunch(new AbortController().signal);
-  // One game Steam didn't take keeps its profile and doesn't stop the next.
-  expect(launch.applyManagedLaunch.mock.calls.map(call => [call[0], call[3]])).toEqual([
-    ["1", { env, replaceEnv: ["DXVK_HDR"] }], ["2", { env, replaceEnv: ["DXVK_HDR"] }]]);
-  expect(api.setLsfgGame.mock.calls).toEqual([["1", profile], ["1", profile], ["2", profile]]);
-
-  launch.applyManagedLaunch.mockClear();
   vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 });
-  await refreshLosslessLaunch(new AbortController().signal);
+  const refreshed = refreshLosslessLaunch(new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(written()).toEqual([]);
   vi.unstubAllGlobals();
-  expect(launch.applyManagedLaunch).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(written()).toEqual(["1", "2"]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await refreshed;
+  expect(written()).toEqual(["1", "2", "1"]);
+  expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env, replaceEnv: ["DXVK_HDR"] });
+  // lsfg-vk's own config may carry the user's edits: saving the profile would write it again.
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
 });

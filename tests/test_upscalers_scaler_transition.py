@@ -112,8 +112,16 @@ def test_rollback_over_an_external_change_keeps_it_and_releases_the_game(steam, 
     _write(target / 'dxgi.dll', b'external replacement')
     assert service.finish_scaler_transition(APPID, checkpoint['token'], True) is None
     assert (target / 'dxgi.dll').read_bytes() == b'external replacement'
+    service.finish_scaler_transition(APPID, checkpoint['token'], False)
     assert not service.scaler_transitions.pending(APPID)
     service.install(APPID, {'build': 'fsr-test'})
+    # The upscaler that stays needs its own launch options: the page must not put the earlier ones back.
+    checkpoint = service.begin_scaler_transition(APPID)
+    service.install(APPID, {'build': 'fsr-test'})
+    _write(target / 'dxgi.dll', b'updated again')
+    assert service.finish_scaler_transition(APPID, checkpoint['token'], True) == {'kept_current': True}
+    service.finish_scaler_transition(APPID, checkpoint['token'], False)
+    assert service.state['games'][APPID]['install']
 
 
 def test_changed_owned_binary_rejected_before_an_automatic_correction(steam, fake_catalog, proc):
