@@ -422,3 +422,13 @@ def test_a_charger_plugged_in_while_starting_is_applied(tabs, monkeypatch):
     tabs.plugin._lifecycle._last_ac = True
     run(tabs.plugin._follow_scenario())
     assert applied == [True]
+
+
+def test_the_overview_tells_what_each_tab_of_a_game_has_of_its_own(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    run(tabs.plugin.set_fps_limit("battery", 30, "game", "7"))
+    tabs.plugin._set_current_appid("8")
+    tabs.edit("charger", "set_tdp_watts", 13, "game", "8")
+    rows = {row["appid"]: row["power"] for row in run(tabs.plugin.list_game_profiles())}
+    told = {appid: [(each["tab"], sorted(each.keys() & {"tdp", "fps"})) for each in power["tabs"]] for appid, power in rows.items()}
+    assert told == {"7": [("battery", ["fps"])], "8": [("charger", ["tdp"])]}

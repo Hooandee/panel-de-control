@@ -257,12 +257,17 @@ class ScenarioProfileStore(ScopedProfileStore):
     def differs_from_global(self, appid):
         return self.shown_profile(appid) is not None
 
+    def own_values(self, appid):
+        """The game's own profile in this scenario, or None when it holds the same as everyone's."""
+        own = self.game_profile(appid)
+        return own if own != self._general() else None
+
     def shown_profile(self, appid):
         """The game's own profile for an overview: the ruling scenario's, or the first one that has something."""
         for scenario in dict.fromkeys((self.view(), BATTERY, CHARGER, LOW_BATTERY)):
             with viewing(scenario):
-                own = self.game_profile(appid)
-                if own is not None and own != self._general():
+                own = self.own_values(appid)
+                if own is not None:
                     return own
         return None
 

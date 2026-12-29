@@ -1,5 +1,6 @@
 import { type CSSProperties, type FC, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
+import { ProfileStrip } from "../components/ProfileSelector";
 import { Block, BLOCK_GAP } from "../customize/blocks";
 import { useI18n } from "../i18n";
 import { ensureDocumentStyle } from "../system/documentStyle";
@@ -7,7 +8,7 @@ import { theme } from "../theme";
 import { LowBatteryCard } from "./LowBatteryCard";
 import { PowerPresence, type PowerPresent } from "./presence";
 import { PowerSideCard } from "./PowerSideCard";
-import { PowerScopeStrip, PowerTabsBar } from "./PowerTabsBar";
+import { PowerTabsBar } from "./PowerTabsBar";
 import { type PowerTarget, usePowerTarget } from "./powerTarget";
 import { EVENT_MARGIN, eventOf, rgbOf, tabColor, tabName } from "./tabLook";
 
@@ -101,7 +102,7 @@ const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
   return (
     <PowerPresence.Provider value={report}>
       <div style={column()}>
-        {strip && !shown ? <PowerScopeStrip gameName={game.name} scope={scope} onScope={target.onScope} /> : null}
+        {strip && !shown ? <ProfileStrip gameName={game.name} scope={scope} onScope={target.onScope} /> : null}
         {runs.map((run, index) => run.aware ? (
           // No box of its own, so the bar stays on top for as long as the list goes on.
           <div key={index} style={{ display: "contents" }}>

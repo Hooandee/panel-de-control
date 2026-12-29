@@ -93,7 +93,6 @@ const RemapBlock: FC = () => {
               scope={scope}
               gameName={game?.name ?? null}
               hasGameProfile={config.has_game_profile ?? false}
-              globalLabel={t("tdp.scope.global")}
               inheritHint={t("mandos.inherit")}
               onScope={onScope}
             />

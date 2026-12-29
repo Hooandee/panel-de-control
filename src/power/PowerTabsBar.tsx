@@ -1,9 +1,7 @@
 import { type CSSProperties, type FC, type RefObject, useLayoutEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
-import { LuArrowRightLeft, LuGamepad2, LuLayoutGrid } from "react-icons/lu";
 
-import { MarqueeText } from "../components/MarqueeText";
-import { QamAction } from "../components/QamAction";
+import { ProfileStrip } from "../components/ProfileSelector";
 import { backgroundBehind } from "../components/solidTitleBar";
 import { useI18n } from "../i18n";
 import { PDC_ROOT } from "../focus";
@@ -53,37 +51,6 @@ function useStickyUnderTitle(ref: RefObject<HTMLElement | null>): void {
 // The title above fades out over the first pixels under it.
 const TITLE_FADE_PX = 10;
 
-/** Whom the settings are for: the running game or every game. Nothing is written by switching. */
-export const PowerScopeStrip: FC<{ gameName: string; scope: "global" | "game"; onScope: PowerTarget["onScope"] }> = ({ gameName, scope, onScope }) => {
-  const { t } = useI18n();
-  const game = scope === "game";
-  return (
-    <QamAction
-      part="profile-scope"
-      label={t(game ? "power.scope.label.game" : "power.scope.label.all", { game: gameName })}
-      onPress={() => onScope(game ? "global" : "game")}
-      style={{
-        ...theme.card, display: "flex", alignItems: "center", gap: theme.space.sm, minWidth: 0,
-        padding: `${theme.space.xs}px ${theme.space.xs}px ${theme.space.xs}px ${theme.space.sm}px`, cursor: "pointer",
-      }}
-    >
-      <span style={{ display: "inline-flex", flexShrink: 0, color: theme.color.textPrimary }}>
-        {game ? <LuGamepad2 size={15} /> : <LuLayoutGrid size={15} />}
-      </span>
-      <div style={{ flex: 1, minWidth: 0, fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        <MarqueeText key={scope} text={game ? gameName : t("power.scope.all")} />
-      </div>
-      <span style={{
-        display: "inline-flex", alignItems: "center", gap: theme.space.xs, flexShrink: 0,
-        padding: `3px ${theme.space.sm}px`, borderRadius: theme.shape.chip, background: theme.color.hairline,
-        fontSize: theme.font.caption, color: theme.color.textPrimary,
-      }}>
-        {t(game ? "power.scope.only" : "power.scope.everyone")} <LuArrowRightLeft size={11} />
-      </span>
-    </QamAction>
-  );
-};
-
 const tabStyle = (color: string, selected: boolean): CSSProperties => ({
   // As wide as its name, so the longest one still fits.
   flex: "1 1 auto", minWidth: 0, boxSizing: "border-box", cursor: "pointer",
@@ -112,7 +79,7 @@ export const PowerTabsBar: FC<{ target: PowerTarget; showPower: boolean }> = ({ 
   };
   return (
     <div ref={bar} data-pdc-part="power-tabs" style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", flexDirection: "column", gap: 6, paddingTop: TITLE_FADE_PX, marginTop: -6 }}>
-      {game && scope && <PowerScopeStrip gameName={game.name} scope={scope} onScope={target.onScope} />}
+      {game && scope && <ProfileStrip gameName={game.name} scope={scope} onScope={target.onScope} />}
       {tabs.length > 0 && (
         <Focusable flow-children="row" role="tablist" style={{ display: "flex", gap: 5, background: "inherit", borderBottom: `2px solid ${tab ? tabColor(tab) : "transparent"}` }}>
           {tabs.map((id) => {

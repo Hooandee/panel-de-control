@@ -4438,6 +4438,9 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         just copied global isn't 'configured'); `follows_global` marks a
         configured-but-inactive one."""
         row = {"appid": appid}
+        power = self._game_power_tabs(appid)
+        if power:
+            row["power"] = {"tabs": power, "has_battery": self._has_battery}
         if self._tdp_profiles.differs_from_global(appid):
             tp = self._tdp_profiles.shown_profile(appid)
             row["tdp"] = {

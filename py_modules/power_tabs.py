@@ -13,7 +13,9 @@ import decky
 from fps_profiles import FpsProfileStore, PowerEventStore
 from lifecycle import read_mains_state, read_on_ac, read_usb_pd_power
 from power_scenarios import (
+    BATTERY,
     CHARGER,
+    LOW_BATTERY,
     SCENARIOS,
     TabMovedError,
     clean_event,
@@ -433,6 +435,22 @@ class PowerTabsRpc:
             "tdp_supported": bool(getattr(self._tdp_backend, "supported", False)) and self._tdp_control_on(),
             "fps": {"chosen": self._fps_profiles.chosen(), "limit": self._fps_profiles.limit(appid)},
         }
+
+    def _game_power_tabs(self, appid) -> list:
+        """The watts and the frame limit a game applies as its own, tab by tab, for the overview of every game."""
+        event, tabs = self._power_events.event(appid), []
+        for tab in SCENARIOS if self._has_battery else (BATTERY,):
+            if tab == LOW_BATTERY and not event["enabled"]:
+                continue
+            with viewing(tab):
+                own = {
+                    kind: self._tab_block(tab, appid)[kind] for kind in ("tdp", "fps")
+                    if self._power_store(kind).origin(appid) == {"game": True, "inherited": False}
+                    and self._power_store(kind).own_values(appid) is not None
+                }
+            if own:
+                tabs.append({"tab": tab, "threshold": event["threshold"], **own})
+        return tabs
 
     async def get_power_tabs(self) -> dict:
         self._init()

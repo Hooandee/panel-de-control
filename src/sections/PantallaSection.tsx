@@ -26,16 +26,15 @@ const PantallaBody: FC = () => {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: BLOCK_GAP }}>
-      <PanelSectionRow>
+      {game && <PanelSectionRow>
         <ProfileSelector
           scope={scope}
           gameName={game?.name ?? null}
           hasGameProfile={state.has_game_profile}
-          globalLabel={t("tdp.scope.global")}
           inheritHint={t("display.inherit")}
           onScope={onScope}
         />
-      </PanelSectionRow>
+      </PanelSectionRow>}
       <SectionView sectionId="display" />
     </div>
   );
