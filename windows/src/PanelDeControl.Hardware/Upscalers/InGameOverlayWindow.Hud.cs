@@ -44,6 +44,7 @@ public sealed partial class InGameOverlayWindow
         private long holdFrontUntil;
         private int steadyTicks;
         private int refusedTicks;
+        private bool headerClicked;
 
         internal bool Editor => editor;
         internal IntPtr Target => target;
@@ -63,6 +64,7 @@ public sealed partial class InGameOverlayWindow
         {
             holdFrontUntil = Environment.TickCount64 + 3000;
             steadyTicks = refusedTicks = 0;
+            headerClicked = false;
             FocusEditor();
         }
 
@@ -89,7 +91,19 @@ public sealed partial class InGameOverlayWindow
                 steadyTicks = 0;
                 WindowOrder.Raise(handle, stayTopmost: false);
                 FocusEditor();
-                if (GameBarFocusReturner.GetForegroundWindow() != handle && ++refusedTicks == 3 && gameBarOpen())
+                if (GameBarFocusReturner.GetForegroundWindow() == handle || ++refusedTicks < 3)
+                {
+                    return;
+                }
+                if (!gameBarOpen())
+                {
+                    if (!headerClicked)
+                    {
+                        headerClicked = true;
+                        ClickHeader();
+                    }
+                }
+                else if (refusedTicks == 3)
                 {
                     CompanionLog.Write("hud.editor", "closing_game_bar");
                     GameBarFocusReturner.CloseGameBar();
@@ -110,6 +124,23 @@ public sealed partial class InGameOverlayWindow
                 GameBarFocusReturner.AskForeground(handle);
             }
             controller!.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
+        }
+
+        // On the ROG Xbox Ally X the shell's immersive window keeps the foreground after Game Bar closes and refuses
+        // every request for it; only input on the window takes it. The middle of the editor's header does nothing.
+        private void ClickHeader()
+        {
+            var b = placement.Bounds;
+            var header = new ScreenPoint { X = (b.Left + b.Right) / 2, Y = b.Top + 12 };
+            if (GetAncestor(WindowFromPoint(header), 2) != handle || !GetCursorPos(out var cursor)
+                || !SetCursorPos(header.X, header.Y))
+            {
+                return;
+            }
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            SetCursorPos(cursor.X, cursor.Y);
+            CompanionLog.Write("hud.editor", "header_click");
         }
 
         internal void Start()
@@ -446,6 +477,21 @@ public sealed partial class InGameOverlayWindow
         private static extern int OleInitialize(IntPtr reserved);
         [DllImport("ole32.dll")]
         private static extern void OleUninitialize();
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ScreenPoint
+        {
+            public int X, Y;
+        }
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(ScreenPoint point);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out ScreenPoint point);
+        [DllImport("user32.dll")]
+        private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")]
+        private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
         [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
         private static extern IntPtr LoadCursor(IntPtr instance, IntPtr cursor);
     }
