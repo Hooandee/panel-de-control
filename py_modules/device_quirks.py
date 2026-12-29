@@ -75,6 +75,31 @@ def xbox_ally_x20_legacy_rail_floors(device, root: str = "/") -> dict[str, int]:
     return {}
 
 
+def xbox_ally_x20_firmware_attr_quirks(device, root: str = "/") -> dict:
+    # RC74XA BIOS (301/303) ignores PPT writes on both asus-armoury and asus-nb-wmi;
+    # only asus-wmi platform_profile (throttle_thermal_policy -> ALIB) caps package
+    # power (~13 W quiet, ~16-17 W game / ~21 W CPU balanced, ~25-35 W performance).
+    # Keep asus-wmi aligned with the requested sustained TDP alongside the rail writes
+    # so the device is never left capped in quiet and works on both current and future
+    # BIOS. Disable Auto TDP until BIOS honours per-watt PPT writes, since ±1 W steps
+    # otherwise oscillate across the discrete profile cliffs.
+    if (
+        getattr(device, "key", None) in {"rog_xbox_ally_x", "rog_xbox_ally_x20"}
+        and _read_dmi(root, "board_name").casefold() == "rc74xa"
+    ):
+        return {
+            "profile_name": "asus-wmi",
+            "tdp_profile_bands": (
+                (13, ("quiet", "low-power")),
+                (19, ("balanced",)),
+                (None, ("performance",)),
+            ),
+            "profile_settle_s": 0.1,
+            "auto_tdp_allowed": False,
+        }
+    return {}
+
+
 def asus_legacy_overshoot_guard(device, root: str = "/") -> bool:
     # ROG Xbox Ally (Z2A, RC73YA): kernels without its asus-armoury power table leave only
     # asus-nb-wmi, whose readback echoed 5 W while the APU drew 18-22 W in a game.
