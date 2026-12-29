@@ -1,4 +1,5 @@
 using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Cleaner;
 using PanelDeControl.Hardware.Display;
@@ -119,7 +120,7 @@ public static class Program
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
                     upscalerGames.Libraries,
                     upscalerGames.Find,
-                    () => OperatingSystem.IsWindows() && steam.GameRunning),
+                    () => OperatingSystem.IsWindows() && (steam.GameRunning || XboxGameRunning(xboxInventory.All(), runningImages))),
                 PackageNamedPipeServerFactory.CreateControl);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
@@ -243,6 +244,18 @@ public static class Program
 
     // One broken pipe or idle snapshot server must not take the whole companion down: it also keeps
     // Steam themed while Game Bar is closed, so every server restarts on its own.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool XboxGameRunning(IReadOnlyList<SteamApp> games, Func<IReadOnlyList<string>> runningImages)
+    {
+        if (games.Count == 0)
+        {
+            return false;
+        }
+
+        var images = runningImages();
+        return games.Any(game => GameGuards.IsRunningUnder(game.Root, images));
+    }
+
     private static async Task SuperviseAsync(string name, Func<Task> run, CancellationToken cancellationToken)
     {
         var failures = 0;

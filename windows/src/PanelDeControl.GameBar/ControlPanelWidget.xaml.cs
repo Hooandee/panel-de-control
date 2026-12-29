@@ -52,6 +52,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private readonly BrightnessControlClient brightnessClient = new();
     private readonly TdpControlClient tdpClient = new();
     private readonly RefreshRateClient refreshClient = new();
+    private string? refreshScreen;
     private readonly CpuControlClient cpuClient = new();
     private readonly ThemesView themesView = new();
     private readonly UpscalersView upscalersView = new();
@@ -813,8 +814,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             applyingCpuReadback = false;
         }
 
-        CpuBoostToggle.IsEnabled = cpuReady && !cpuWritePending;
-        CpuMaximumStateSlider.IsEnabled = cpuReady && !cpuWritePending;
+        CpuBoostToggle.IsEnabled = cpuReady;
+        CpuMaximumStateSlider.IsEnabled = cpuReady;
         CpuControlStatus.Text = response.Status switch
         {
             ControlStatus.Available => string.Empty,
@@ -865,9 +866,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         cpuWritePending = true;
         var generation = ++cpuGeneration;
+
+        // The controls stay enabled while it is written: turning them off would take the focus away from the gamepad.
         CpuControlStatus.Text = Localized("StatusApplying");
-        CpuBoostToggle.IsEnabled = false;
-        CpuMaximumStateSlider.IsEnabled = false;
         try
         {
             var response = await write();
@@ -888,6 +889,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private void ApplyRefreshRateResponse(RefreshRateResponse response)
     {
+        refreshScreen = response.Screen ?? refreshScreen;
         var rates = response.Supported.ToArray();
         if (!rates.SequenceEqual(shownRefreshRates))
         {
@@ -914,7 +916,6 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             var active = Equals(chip.Tag, response.ObservedHertz);
             Components.MarkChoice(chip, active);
-            chip.IsEnabled = !refreshWritePending;
         }
 
         RefreshRateStatus.Text = response.Status switch
@@ -937,14 +938,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         refreshWritePending = true;
         var generation = ++refreshControlGeneration;
         RefreshRateStatus.Text = Localized("StatusApplying");
-        foreach (var chip in RefreshRateChips.Children.OfType<Button>())
-        {
-            chip.IsEnabled = false;
-        }
-
         try
         {
-            var response = await refreshClient.SetAsync(hertz);
+            var response = await refreshClient.SetAsync(hertz, refreshScreen);
             if (!disposed && generation == refreshControlGeneration)
             {
                 refreshWritePending = false;
@@ -1060,7 +1056,6 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         var requestedMuted = MuteToggle.IsOn;
         MuteStatus.Text = Localized("StatusApplying");
-        MuteToggle.IsEnabled = false;
         var generation = ++muteGeneration;
         muteWritePending = true;
 
@@ -2841,7 +2836,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
                 ApplyObservedMute(response.ObservedMuted.Value);
                 muteReady = true;
-                MuteToggle.IsEnabled = !muteWritePending;
+                MuteToggle.IsEnabled = true;
                 MuteStatus.Text = response.Status == ControlStatus.Applied
                     ? Localized("StatusVerified")
                     : Localized("MuteAvailable");
@@ -2970,7 +2965,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         muteReady = lastObservedMuted.HasValue;
-        MuteToggle.IsEnabled = muteReady && !muteWritePending;
+        MuteToggle.IsEnabled = muteReady;
     }
 
     private void DisableVolumeControl(string status)

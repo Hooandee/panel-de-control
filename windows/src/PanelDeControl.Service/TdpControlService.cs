@@ -79,6 +79,9 @@ public sealed class TdpControlService : ITdpControlEndpoint
     private bool experimentalEnabled;
     private int? writtenWatts;
 
+    /// <summary>A change stopped halfway, and until another one is seen complete nobody knows what the limits are.</summary>
+    private bool halfWritten;
+
     public TdpControlService(
         IDeviceIdentityReader identityReader,
         IAcPowerSource powerSource,
@@ -124,6 +127,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
         {
             experimentalEnabled = false;
             writtenWatts = null;
+            halfWritten = false;
             return ReadAvailableState(manufacturerRecoveryUnverified: true);
         }
     }
@@ -173,13 +177,27 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
             // Until the limits are seen as they were, they may be half changed and every later reading has to say so.
             writtenWatts = target.TargetWatts;
+            var wasHalfWritten = halfWritten;
+            halfWritten = true;
             for (var index = 0; index < Registers.Length; index++)
             {
+                if (index > 0 && powerSource.Read() != power)
+                {
+                    return AttemptUnverifiable(
+                        profile,
+                        target,
+                        "power_source_changed");
+                }
+
                 var result = transport.Write(Registers[index], target.TargetWatts);
                 if (result == AsusTdpWriteResult.Rejected)
                 {
                     var restored = index == 0 || RestoreLimits(before, index, target);
-                    writtenWatts = restored ? previous : writtenWatts;
+                    if (restored)
+                    {
+                        (writtenWatts, halfWritten) = (previous, wasHalfWritten);
+                    }
+
                     return restored
                         ? AttemptRejected(profile, target, "firmware_rejected")
                         : AttemptUnverifiable(
@@ -190,7 +208,11 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
                 if (result == AsusTdpWriteResult.Fault)
                 {
-                    writtenWatts = RestoreLimits(before, index + 1, target) ? previous : writtenWatts;
+                    if (RestoreLimits(before, index + 1, target))
+                    {
+                        (writtenWatts, halfWritten) = (previous, wasHalfWritten);
+                    }
+
                     return AttemptUnverifiable(
                         profile,
                         target,
@@ -217,6 +239,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
                     "readback_mismatch");
             }
 
+            halfWritten = false;
             return TdpControlResponse.Applied(
                 experimentalEnabled,
                 target.RequestedWatts,
@@ -270,9 +293,9 @@ public sealed class TdpControlService : ITdpControlEndpoint
 
         // The firmware moves these limits by itself, for example when the charger is unplugged.
         var maximum = external ? profile.Limits.TdpMaxCharger : profile.Limits.TdpMax;
-        if (writtenWatts is int watts && watts <= maximum)
+        if (writtenWatts is int watts && (halfWritten || watts <= maximum))
         {
-            return ReadLimits() is { } limits && limits.All(limit => limit == watts)
+            return watts <= maximum && ReadLimits() is { } limits && limits.All(limit => limit == watts)
                 ? TdpControlResponse.Applied(
                     experimentalEnabled,
                     watts,

@@ -118,8 +118,8 @@ public sealed class CpuControlResponse
     public static CpuControlResponse Applied(bool boostEnabled, int maximumStatePercent, string? profile = null) =>
         new(ControlStatus.Applied, boostEnabled, maximumStatePercent, null, profile);
 
-    public static CpuControlResponse Unverifiable(bool? boostEnabled, int? maximumStatePercent, string errorCode) =>
-        new(ControlStatus.Unverifiable, boostEnabled, maximumStatePercent, errorCode);
+    public static CpuControlResponse Unverifiable(bool? boostEnabled, int? maximumStatePercent, string errorCode, string? profile = null) =>
+        new(ControlStatus.Unverifiable, boostEnabled, maximumStatePercent, errorCode, profile);
 
     public static CpuControlResponse PermissionRequired(string errorCode) =>
         new(ControlStatus.PermissionRequired, null, null, errorCode);

@@ -150,7 +150,7 @@ public sealed class DisplayService(
     /// <param name="chosenNow">The person just asked for it, so it replaces a filter set outside Panel de Control.</param>
     private bool Apply(bool chosenNow = false)
     {
-        var matrix = Wanted();
+        var matrix = Wanted(Load());
         if (stored is null || effect.Read() is not { } current)
         {
             return false;
@@ -201,9 +201,8 @@ public sealed class DisplayService(
         return true;
     }
 
-    private float[] Wanted()
+    private float[] Wanted(Stored settings)
     {
-        var settings = Load();
         var look = (preview ?? settings.Color).ToLook();
         return (NightActive(settings.Night) ? look.Warmer(settings.Night.Warmth) : look).ToMatrix();
     }
@@ -220,8 +219,9 @@ public sealed class DisplayService(
         lock (gate)
         {
             var settings = Load();
+            var known = stored is not null;
             var current = effect.Read();
-            var wanted = Wanted();
+            var wanted = Wanted(settings);
             var shown = current is not null && Same(current, wanted);
             return new DisplayResponse
             {
@@ -230,7 +230,7 @@ public sealed class DisplayService(
                 ScreensKnown = screens is not null,
                 Screens = screens?.ToArray() ?? [],
                 OledPanel = oledPanel,
-                ColorAvailable = current is not null && stored is not null,
+                ColorAvailable = current is not null && known,
                 Color = preview ?? settings.Color,
                 PreviewSeconds = preview is null ? null : Math.Max(1, (int)Math.Ceiling((previewEnd - now()).TotalSeconds)),
                 Night = settings.Night,

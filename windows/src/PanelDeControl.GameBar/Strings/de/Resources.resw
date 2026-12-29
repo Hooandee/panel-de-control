@@ -733,4 +733,9 @@
   <data name="CleanerKept" xml:space="preserve"><value>{0} freigegeben. Ein Teil wird noch von einer anderen App verwendet.</value></data>
   <data name="CleanerGameRunning" xml:space="preserve"><value>Schließe das Spiel, um zu leeren.</value></data>
   <data name="CleanerUnavailable" xml:space="preserve"><value>Kann gerade nicht geprüft werden.</value></data>
+  <data name="CleanerCancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="CleanerConfirmTitle" xml:space="preserve"><value>{0} leeren?</value></data>
+  <data name="CleanerConfirmDesc" xml:space="preserve"><value>Das gibt {0} frei. Beim ersten Start kann jedes Spiel länger laden oder eine Weile ruckeln.</value></data>
+  <data name="CleanerListChanged" xml:space="preserve"><value>Die Liste hat sich geändert und nichts wurde geleert. Wähle erneut.</value></data>
+  <data name="CleanerUnfinished" xml:space="preserve"><value>{0} freigegeben. Ein Rest bleibt: Leere erneut, um fertig zu werden.</value></data>
 </root>

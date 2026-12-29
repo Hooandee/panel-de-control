@@ -523,7 +523,7 @@ public sealed partial class ControlPanelWidget
 
         ShowLine(hdrStatus, !enabled || !state.ScreensKnown ? Localized("DisplayUnavailable")
             : state.Screens.Length == 0 ? Localized("HdrNone")
-            : state.ErrorCode == "hdr_rejected" ? Localized("DisplayNotApplied")
+            : state.ErrorCode is "hdr_rejected" or "hdr_not_confirmed" ? Localized("DisplayNotApplied")
             : null);
     }
 

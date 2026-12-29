@@ -197,7 +197,8 @@ public sealed class CpuController : ICpuController
         return CpuControlResponse.Unverifiable(
             state.BoostMode != BoostDisabled,
             (int)state.MaximumStatePercent,
-            write == PowerSettingsWrite.Failed ? "power_settings_write_failed" : "power_settings_mismatch");
+            write == PowerSettingsWrite.Failed ? "power_settings_write_failed" : "power_settings_mismatch",
+            state.Profile);
     }
 
     private CpuControlResponse? Read(out ProcessorPowerState? state)

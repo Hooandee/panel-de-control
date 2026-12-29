@@ -733,4 +733,9 @@
   <data name="CleanerKept" xml:space="preserve"><value>{0} liberati. Una parte è ancora in uso da un'altra app.</value></data>
   <data name="CleanerGameRunning" xml:space="preserve"><value>Chiudi il gioco per pulire.</value></data>
   <data name="CleanerUnavailable" xml:space="preserve"><value>Al momento non è possibile controllare.</value></data>
+  <data name="CleanerCancel" xml:space="preserve"><value>Annulla</value></data>
+  <data name="CleanerConfirmTitle" xml:space="preserve"><value>Pulire {0}?</value></data>
+  <data name="CleanerConfirmDesc" xml:space="preserve"><value>Libera {0}. La prima volta che apri ogni gioco, il caricamento può richiedere più tempo o andare a scatti per un po'.</value></data>
+  <data name="CleanerListChanged" xml:space="preserve"><value>L'elenco è cambiato e non è stato pulito nulla. Scegli di nuovo.</value></data>
+  <data name="CleanerUnfinished" xml:space="preserve"><value>{0} liberati. Ne resta una parte: pulisci di nuovo per finire.</value></data>
 </root>

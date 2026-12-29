@@ -172,7 +172,13 @@ public sealed class TdpControlServiceTests
         }
 
         transport.WriteResults[AsusTdpRegister.Sppt] = AsusTdpWriteResult.Rejected;
-        transport.OnWrite = () => power.State = AcPowerState.Battery;
+        transport.OnWrite = () =>
+        {
+            if (transport.Writes.Any(write => write.Register == AsusTdpRegister.Sppt))
+            {
+                power.State = AcPowerState.Battery;
+            }
+        };
         var control = Create(power: power, transport: transport);
         control.EnableExperimental();
 
@@ -181,6 +187,22 @@ public sealed class TdpControlServiceTests
         Assert.Equal("firmware_partially_applied", response.ErrorCode);
         Assert.DoesNotContain(transport.Writes, write => write.Watts == 35);
         Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+    }
+
+    [Fact]
+    public void UnpluggingHalfwayStopsTheChargerWattsAndIsRemembered()
+    {
+        var power = new FakePowerSource(AcPowerState.External);
+        var transport = new FakeTransport { Remembers = true, OnWrite = () => power.State = AcPowerState.Battery };
+        var control = Create(power: power, transport: transport);
+        control.EnableExperimental();
+
+        Assert.Equal("power_source_changed", control.Set(35).ErrorCode);
+        Assert.Single(transport.Writes);
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+
+        Assert.Equal(20, control.Set(20).AppliedWatts);
+        Assert.Equal(20, control.Get().AppliedWatts);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PanelDeControl.Core.Cleaner;
 using PanelDeControl.Core.Steam;
 
@@ -14,6 +15,12 @@ public sealed class CacheCleanerService(
     Func<string, SteamApp?> findGame,
     Func<bool> gameRunning)
 {
+    /// <summary>The widget waits two minutes for an answer, and nothing may be removed after it stops waiting.</summary>
+    private static readonly TimeSpan CleaningLimit = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan GameCheckInterval = TimeSpan.FromSeconds(1);
+
+    private const string UnknownPrefix = "steam.unknown:";
+
     private readonly object gate = new();
 
     private sealed record Cache(CacheItem Item, IReadOnlyList<string> Folders);
@@ -36,49 +43,53 @@ public sealed class CacheCleanerService(
         var chosen = Find().Where(cache => ids.Contains(cache.Item.Id)).ToArray();
         if (chosen.Length == 0)
         {
-            return CleanerResponse.Failed(CleanerStatus.Rejected, "cleaner_nothing_chosen");
+            // Also when the games behind a choice are no longer the ones that were shown.
+            return Describe(CleanerStatus.Rejected, cancellationToken, "cleaner_list_changed");
         }
 
         long removed = 0;
         var kept = 0;
-        foreach (var cache in chosen)
+        string? stopped = null;
+        var clock = Stopwatch.StartNew();
+        var nextGameCheck = TimeSpan.Zero;
+        foreach (var file in chosen.SelectMany(cache => cache.Folders).SelectMany(Files))
         {
-            // Without its shaders a running game stutters, and a game can start while the others are being cleaned.
-            if (gameRunning())
+            cancellationToken.ThrowIfCancellationRequested();
+            if (clock.Elapsed >= CleaningLimit)
             {
-                var stopped = Describe(CleanerStatus.Rejected, cancellationToken);
-                stopped.ErrorCode = "cleaner_game_running";
-                stopped.RemovedBytes = removed;
-                stopped.KeptFiles = kept;
-                return stopped;
+                stopped = "cleaner_unfinished";
+                break;
             }
 
-            foreach (var file in cache.Folders.SelectMany(Files))
+            // Without its shaders a running game stutters, and one can start at any moment.
+            if (clock.Elapsed >= nextGameCheck)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
+                if (gameRunning())
                 {
-                    var length = file.Length;
-                    file.Delete();
-                    removed += length;
+                    stopped = "cleaner_game_running";
+                    break;
                 }
-                catch (FileNotFoundException)
-                {
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    kept++;
-                }
+
+                nextGameCheck = clock.Elapsed + GameCheckInterval;
+            }
+
+            if (CacheFiles.Delete(file.FullName) is { } length)
+            {
+                removed += length;
+            }
+            else if (File.Exists(file.FullName))
+            {
+                kept++;
             }
         }
 
-        var response = Describe(CleanerStatus.Cleaned, cancellationToken);
+        var response = Describe(stopped == "cleaner_game_running" ? CleanerStatus.Rejected : CleanerStatus.Cleaned, cancellationToken, stopped);
         response.RemovedBytes = removed;
         response.KeptFiles = kept;
         return response;
     }
 
-    private CleanerResponse Describe(CleanerStatus status, CancellationToken cancellationToken)
+    private CleanerResponse Describe(CleanerStatus status, CancellationToken cancellationToken, string? errorCode = null)
     {
         var items = new List<CacheItem>();
         foreach (var cache in Find())
@@ -104,6 +115,7 @@ public sealed class CacheCleanerService(
         return new CleanerResponse
         {
             Status = status,
+            ErrorCode = errorCode,
             GameRunning = gameRunning(),
             Items = items.OrderByDescending(item => item.Bytes).ToArray(),
         };
@@ -112,39 +124,41 @@ public sealed class CacheCleanerService(
     private IEnumerable<Cache> Find()
     {
         yield return Fixed("driver.nvidia", CacheKind.Driver, "NVIDIA",
-            Path.Combine(localAppData, "NVIDIA", "DXCache"),
-            Path.Combine(localAppData, "NVIDIA", "GLCache"),
-            Path.Combine(localLowAppData, "NVIDIA", "PerDriverVersion", "DXCache"),
-            Path.Combine(localLowAppData, "NVIDIA", "PerDriverVersion", "GLCache"));
+            CacheFiles.Folder(localAppData, "NVIDIA", "DXCache"),
+            CacheFiles.Folder(localAppData, "NVIDIA", "GLCache"),
+            CacheFiles.Folder(localLowAppData, "NVIDIA", "PerDriverVersion", "DXCache"),
+            CacheFiles.Folder(localLowAppData, "NVIDIA", "PerDriverVersion", "GLCache"));
         yield return Fixed("driver.amd", CacheKind.Driver, "AMD",
-            Path.Combine(localAppData, "AMD", "DxCache"),
-            Path.Combine(localAppData, "AMD", "DxcCache"),
-            Path.Combine(localAppData, "AMD", "Dx9Cache"),
-            Path.Combine(localAppData, "AMD", "OglCache"),
-            Path.Combine(localAppData, "AMD", "VkCache"),
-            Path.Combine(localLowAppData, "AMD", "DxCache"),
-            Path.Combine(localLowAppData, "AMD", "DxcCache"));
+            CacheFiles.Folder(localAppData, "AMD", "DxCache"),
+            CacheFiles.Folder(localAppData, "AMD", "DxcCache"),
+            CacheFiles.Folder(localAppData, "AMD", "Dx9Cache"),
+            CacheFiles.Folder(localAppData, "AMD", "OglCache"),
+            CacheFiles.Folder(localAppData, "AMD", "VkCache"),
+            CacheFiles.Folder(localLowAppData, "AMD", "DxCache"),
+            CacheFiles.Folder(localLowAppData, "AMD", "DxcCache"));
         yield return Fixed("driver.intel", CacheKind.Driver, "Intel",
-            Path.Combine(localAppData, "Intel", "ShaderCache"),
-            Path.Combine(localLowAppData, "Intel", "ShaderCache"));
-        yield return Fixed("directx", CacheKind.DirectX, string.Empty, Path.Combine(localAppData, "D3DSCache"));
+            CacheFiles.Folder(localAppData, "Intel", "ShaderCache"),
+            CacheFiles.Folder(localLowAppData, "Intel", "ShaderCache"));
+        yield return Fixed("directx", CacheKind.DirectX, string.Empty, CacheFiles.Folder(localAppData, "D3DSCache"));
 
-        var games = new Dictionary<string, List<string>>();
+        var games = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var library in steamLibraries())
         {
-            var root = new DirectoryInfo(Path.Combine(library, "steamapps", "shadercache"));
-            foreach (var folder in Folders(root).Where(folder => folder.Name.All(char.IsAsciiDigit)))
+            foreach (var appId in SteamCaches(library))
             {
-                (games.TryGetValue(folder.Name, out var known) ? known : games[folder.Name] = []).Add(folder.FullName);
+                if (CacheFiles.Folder(library, "steamapps", "shadercache", appId) is { } folder)
+                {
+                    (games.TryGetValue(appId, out var known) ? known : games[appId] = []).Add(folder);
+                }
             }
         }
 
-        var unknown = new List<string>();
+        var unknown = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var (appId, folders) in games)
         {
             if (findGame(appId) is not { } app)
             {
-                unknown.AddRange(folders);
+                unknown.Add(appId, folders);
             }
             else if (app.UpdateState != SteamUpdateState.Running)
             {
@@ -153,21 +167,30 @@ public sealed class CacheCleanerService(
         }
 
         // Games that were removed, or added by hand and no longer listed: without a name they only make sense together.
-        yield return Fixed("steam.unknown", CacheKind.Steam, string.Empty, unknown.ToArray());
+        // The id carries them all, so a choice made on one list never cleans a game that joined afterwards.
+        yield return Fixed(UnknownPrefix + string.Join(',', unknown.Keys), CacheKind.Steam, string.Empty, unknown.Values.SelectMany(folders => folders).ToArray());
     }
 
-    private static Cache Fixed(string id, CacheKind kind, string name, params string[] folders) =>
-        new(new CacheItem { Id = id, Kind = kind, Name = name }, folders);
+    private static Cache Fixed(string id, CacheKind kind, string name, params string?[] folders) =>
+        new(new CacheItem { Id = id, Kind = kind, Name = name }, folders.OfType<string>().ToArray());
+
+    private static string[] SteamCaches(string library)
+    {
+        try
+        {
+            return CacheFiles.Folder(library, "steamapps", "shadercache") is { } root
+                ? new DirectoryInfo(root).GetDirectories().Select(folder => folder.Name).Where(name => name.All(char.IsAsciiDigit)).ToArray()
+                : [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
 
     private static IEnumerable<FileInfo> Files(string folder)
     {
-        var pending = new Stack<DirectoryInfo>();
-        var root = new DirectoryInfo(folder);
-        if (IsPlain(root))
-        {
-            pending.Push(root);
-        }
-
+        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(folder)]);
         while (pending.TryPop(out var current))
         {
             FileSystemInfo[] entries;
@@ -193,18 +216,4 @@ public sealed class CacheCleanerService(
             }
         }
     }
-
-    private static DirectoryInfo[] Folders(DirectoryInfo root)
-    {
-        try
-        {
-            return IsPlain(root) ? root.GetDirectories().Where(IsPlain).ToArray() : [];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-    }
-
-    private static bool IsPlain(DirectoryInfo folder) => folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) == 0;
 }

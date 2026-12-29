@@ -18,6 +18,11 @@ public sealed partial class ControlPanelWidget
     private StackPanel cacheList = null!;
     private TextBlock cleanerStatus = null!;
     private bool cleanerBusy;
+    private Border cleanerConfirm = null!;
+    private TextBlock cleanerConfirmTitle = null!;
+    private TextBlock cleanerConfirmText = null!;
+    private Button cleanerCancel = null!;
+    private string? confirmingCache;
 
     private void BuildCleanerBlock()
     {
@@ -25,7 +30,52 @@ public sealed partial class ControlPanelWidget
         cacheList = new StackPanel { Spacing = 10 };
         cleanerBody.Children.Add(cacheList);
         cleanerBody.Children.Add(cleanerStatus = StatusLine());
+
+        cleanerConfirmTitle = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords, Style = Components.Style("PdcBodyStrongStyle") };
+        cleanerConfirmText = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords, Style = Components.Style("PdcMutedStyle") };
+        cleanerCancel = DisplayButton("CleanerCancel", "PdcChipButtonStyle", () => { CloseCacheConfirmation(); return Task.CompletedTask; });
+        var confirm = new StackPanel { Spacing = 8 };
+        confirm.Children.Add(cleanerConfirmTitle);
+        confirm.Children.Add(cleanerConfirmText);
+        confirm.Children.Add(DisplayButton("CleanerClean", "PdcDangerButtonStyle", CleanConfirmedCacheAsync));
+        confirm.Children.Add(cleanerCancel);
+        cleanerConfirm = new Border { Child = confirm, Style = Components.Style("PdcInsetPanelStyle") };
     }
+
+    /// <summary>A cache every game shares is much bigger than it looks from one row, so it is asked first.</summary>
+    private void ConfirmCache(string id, string name)
+    {
+        if (cleanerBusy)
+        {
+            return;
+        }
+
+        cacheList.Children.Remove(cleanerConfirm);
+        confirmingCache = id;
+        cleanerConfirmTitle.Text = string.Format(Localized("CleanerConfirmTitle"), name);
+        cleanerConfirmText.Text = string.Format(Localized("CleanerConfirmDesc"), cacheRows[id].Size.Text);
+        cacheList.Children.Insert(cacheList.Children.IndexOf(cacheRows[id].Row) + 1, cleanerConfirm);
+        cacheList.UpdateLayout();
+        cleanerCancel.Focus(FocusState.Programmatic);
+    }
+
+    private string? CloseCacheConfirmation()
+    {
+        var id = confirmingCache;
+        confirmingCache = null;
+        if (id is not null && cacheRows.TryGetValue(id, out var row))
+        {
+            row.Clean.Focus(FocusState.Programmatic);
+        }
+
+        cacheList.Children.Remove(cleanerConfirm);
+        return id;
+    }
+
+    private Task CleanConfirmedCacheAsync() => CloseCacheConfirmation() is { } id ? CleanCacheAsync(id) : Task.CompletedTask;
+
+    private Task CleanCacheAsync(string id) =>
+        SendCleanerAsync(new CleanerRequest { Command = CleanerCommand.Clean, Ids = new[] { id } }, "CleanerCleaning");
 
     private Task ScanCachesAsync() => SendCleanerAsync(new CleanerRequest { Command = CleanerCommand.Scan }, "CleanerScanning");
 
@@ -69,6 +119,8 @@ public sealed partial class ControlPanelWidget
         var freed = SizeText(response.RemovedBytes);
         ShowLine(cleanerStatus, response.Status == CleanerStatus.Unavailable ? Localized("CleanerUnavailable")
             : response.GameRunning ? Localized("CleanerGameRunning")
+            : response.ErrorCode == "cleaner_list_changed" ? Localized("CleanerListChanged")
+            : response.ErrorCode == "cleaner_unfinished" ? string.Format(Localized("CleanerUnfinished"), freed)
             : response.Status == CleanerStatus.Cleaned ? string.Format(Localized(response.KeptFiles > 0 ? "CleanerKept" : "CleanerFreed"), freed)
             : response.Items.Length == 0 ? Localized("CleanerEmpty")
             : null);
@@ -76,6 +128,11 @@ public sealed partial class ControlPanelWidget
 
     private void ShowCacheRows(CacheItem[] items)
     {
+        if (confirmingCache is not null)
+        {
+            CloseCacheConfirmation();
+        }
+
         var focusLost = false;
         foreach (var gone in cacheRows.Keys.Except(items.Select(item => item.Id)).ToArray())
         {
@@ -111,7 +168,16 @@ public sealed partial class ControlPanelWidget
             _ => item.Name.Length > 0 ? item.Name : Localized("CleanerUnknownGame"),
         };
         var size = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Style = Components.Style("PdcValueSmallStyle") };
-        var clean = DisplayButton("CleanerClean", "PdcChipButtonStyle", () => SendCleanerAsync(new CleanerRequest { Command = CleanerCommand.Clean, Ids = new[] { id } }, "CleanerCleaning"));
+        var clean = DisplayButton("CleanerClean", "PdcChipButtonStyle", () =>
+        {
+            if (item.Kind == CacheKind.Steam)
+            {
+                return CleanCacheAsync(id);
+            }
+
+            ConfirmCache(id, name);
+            return Task.CompletedTask;
+        });
         AutomationProperties.SetName(clean, string.Format(Localized("CleanerCleanName"), name));
         var values = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         values.Children.Add(size);

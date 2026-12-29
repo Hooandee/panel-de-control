@@ -12,6 +12,9 @@ public enum DisplayModeChange
 
 public interface IDisplayModeProvider
 {
+    /// <summary>The main screen, which is the one read and changed.</summary>
+    string? Screen { get; }
+
     int? CurrentRefreshRate();
 
     IReadOnlyList<int> SupportedRefreshRates();
@@ -23,7 +26,7 @@ public interface IRefreshRateController
 {
     RefreshRateResponse Get();
 
-    RefreshRateResponse Set(int hertz);
+    RefreshRateResponse Set(int hertz, string? screen = null);
 }
 
 public sealed class RefreshRateController : IRefreshRateController
@@ -37,13 +40,30 @@ public sealed class RefreshRateController : IRefreshRateController
 
     public RefreshRateResponse Get()
     {
+        var screen = provider.Screen;
+        return Read().On(screen);
+    }
+
+    public RefreshRateResponse Set(int hertz, string? screen = null)
+    {
+        var current = provider.Screen;
+        if (screen is not null && screen != current)
+        {
+            return RefreshRateResponse.Rejected("refresh_screen_changed", Plausible(provider.SupportedRefreshRates()), Readable(provider.CurrentRefreshRate())).On(current);
+        }
+
+        return Change(hertz).On(current);
+    }
+
+    private RefreshRateResponse Read()
+    {
         var supported = Plausible(provider.SupportedRefreshRates());
         return provider.CurrentRefreshRate() is int current && RefreshRateRequest.IsPlausible(current)
             ? RefreshRateResponse.Available(current, supported)
             : RefreshRateResponse.Unavailable("display_mode_unreadable");
     }
 
-    public RefreshRateResponse Set(int hertz)
+    private RefreshRateResponse Change(int hertz)
     {
         var supported = Plausible(provider.SupportedRefreshRates());
         var before = provider.CurrentRefreshRate();
@@ -83,6 +103,16 @@ public sealed class PrimaryDisplayModeProvider : IDisplayModeProvider
     private const int DisplayChangeBadMode = -2;
     private const uint UpdateRegistry = 0x00000001;
     private const uint FieldDisplayFrequency = 0x00400000;
+    private const uint PrimaryMonitor = 1;
+
+    public string? Screen
+    {
+        get
+        {
+            var info = new MonitorInfo { cbSize = (uint)Marshal.SizeOf<MonitorInfo>() };
+            return GetMonitorInfo(MonitorFromPoint(0, PrimaryMonitor), ref info) ? info.szDevice : null;
+        }
+    }
 
     public int? CurrentRefreshRate()
     {
@@ -173,6 +203,31 @@ public sealed class PrimaryDisplayModeProvider : IDisplayModeProvider
         public uint dmPanningWidth;
         public uint dmPanningHeight;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public uint cbSize;
+        public int monitorLeft;
+        public int monitorTop;
+        public int monitorRight;
+        public int monitorBottom;
+        public int workLeft;
+        public int workTop;
+        public int workRight;
+        public int workBottom;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string szDevice;
+    }
+
+    // POINT travels by value as one 64-bit argument.
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr MonitorFromPoint(long point, uint fallback);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

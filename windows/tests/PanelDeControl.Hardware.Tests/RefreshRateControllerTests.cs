@@ -40,6 +40,20 @@ public sealed class RefreshRateControllerTests
     }
 
     [Fact]
+    public void ARateChosenForAnotherScreenIsRefused()
+    {
+        var display = new FakeDisplay(60, new[] { 60, 120 });
+        var controller = new RefreshRateController(display);
+        var shown = controller.Get().Screen;
+        display.Screen = "other";
+
+        var response = controller.Set(120, shown);
+
+        Assert.Equal((ControlStatus.Rejected, "refresh_screen_changed", "other", 0), (response.Status, response.ErrorCode, response.Screen, display.Writes));
+        Assert.Equal(ControlStatus.Applied, controller.Set(120, response.Screen).Status);
+    }
+
+    [Fact]
     public void UnreadableDisplayIsUnavailable()
     {
         var response = new RefreshRateController(new FakeDisplay(null, Array.Empty<int>())).Get();
@@ -85,6 +99,8 @@ public sealed class RefreshRateControllerTests
         public bool Sticks { get; init; } = true;
 
         public int Writes { get; private set; }
+
+        public string? Screen { get; set; } = "main";
 
         public int? CurrentRefreshRate() => current;
 

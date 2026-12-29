@@ -773,4 +773,9 @@
   <data name="CleanerKept" xml:space="preserve"><value>{0} freed. Part of it is still in use by another app.</value></data>
   <data name="CleanerGameRunning" xml:space="preserve"><value>Close the game to clean.</value></data>
   <data name="CleanerUnavailable" xml:space="preserve"><value>It cannot be checked right now.</value></data>
+  <data name="CleanerCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CleanerConfirmTitle" xml:space="preserve"><value>Clean {0}?</value></data>
+  <data name="CleanerConfirmDesc" xml:space="preserve"><value>This frees {0}. The first time you open each game it may take longer to load or stutter for a while.</value></data>
+  <data name="CleanerListChanged" xml:space="preserve"><value>The list changed and nothing was cleaned. Choose again.</value></data>
+  <data name="CleanerUnfinished" xml:space="preserve"><value>{0} freed. Some is left: clean again to finish.</value></data>
 </root>
