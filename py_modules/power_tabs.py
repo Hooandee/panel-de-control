@@ -74,17 +74,16 @@ class PowerTabsRpc:
         """What the charger's tab would ask for over the one that rules."""
         if getattr(self._tdp_backend, "unit", "W") != "W":
             return STRONG_SOURCE_W
-        limits = self._limits()
+        appid = self._current_appid
 
-        def asked(tab, on_auto):
+        def asked(tab):
+            """The least and the most it can ask for; the same unless Auto moves it."""
             with viewing(tab):
-                config = self._tdp_profiles.auto_config(self._current_appid)
-                if config["enabled"]:
-                    return int(on_auto(config))
-                return int(self._tdp_profiles.effective(self._current_appid)["pl1"])
-        most = asked(CHARGER, lambda config: config["max_tdp"] or limits.max_ac_w)
-        least = asked(self._ruling_scenario.current, lambda config: config["min_tdp"] or limits.min_w)
-        return max(0, most - least)
+                if self._tdp_profiles.auto_config(appid)["enabled"]:
+                    return self._auto_effective_range(appid, self._charger_power(tab))
+                watts = int(self._tdp_profiles.effective(appid)["pl1"])
+                return watts, watts
+        return max(0, asked(CHARGER)[1] - asked(self._ruling_scenario.current)[0])
 
     def _read_power_source(self) -> None:
         """Reads what the hot path must not wait for: the battery, and a charger the firmware does not own up to."""

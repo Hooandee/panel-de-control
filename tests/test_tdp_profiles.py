@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, editing, viewing
 from tdp_profiles import ProfileStore
 
@@ -580,15 +582,16 @@ def test_power_chosen_only_on_the_charger_leaves_the_battery_unchosen_for_an_old
         assert json.load(f)["seed_pending"] is True
 
 
-def test_the_first_watts_of_low_battery_do_not_take_the_machines_boost(tmp_path):
+@pytest.mark.parametrize("scope, appid", [("global", None), ("game", "7")])
+def test_the_first_watts_of_low_battery_do_not_take_the_machines_boost(tmp_path, scope, appid):
     store = ProfileStore(str(tmp_path / "tdp_profiles.json"), default_watts=15, ruling=RulingScenario())
     store.mirror_machine_power(15, 25, 35)
     with editing(LOW_BATTERY):
-        store.set_auto_tdp("global", True)
-        store.set_auto_tdp("global", False)
-        store.set_pl1("global", 8)
+        store.set_auto_tdp(scope, True, appid)
+        store.set_auto_tdp(scope, False, appid)
+        store.set_pl1(scope, 8, appid)
     with viewing(LOW_BATTERY):
-        assert [store.effective(None)[rail] for rail in ("pl1", "pl2", "pl3")] == [8, 8, 8]
+        assert [store.effective(appid)[rail] for rail in ("pl1", "pl2", "pl3")] == [8, 8, 8]
 
 
 def test_a_repeated_migration_keeps_the_chargers_own_values(tmp_path):
