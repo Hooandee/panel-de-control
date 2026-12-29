@@ -61,25 +61,19 @@ describe("coerceLayout", () => {
     expect(coerceLayout(old)).toEqual({ showHome: true, showDeviceHeader: true, ...old, subitems: {} });
   });
 
-  it("moves the saved GPU block preference from Power to System", () => {
+  it("moves the saved CPU and GPU preferences from System to Power", () => {
     const old = {
-      showHome: true,
-      showDeviceHeader: true,
-      tabs: { order: [], hidden: [] },
       blocks: {
-        power: { order: ["gpu", "autoTdp"], hidden: ["gpu"] },
-        system: { order: ["eco", "battery", "cpu", "brightness"], hidden: [] },
+        power: { order: ["steamPerformance", "autoTdp"], hidden: [] },
+        system: { order: ["eco", "cpu", "gpu", "brightness"], hidden: ["gpu"] },
       },
-      subitems: {},
     };
-
-    expect(coerceLayout(old).blocks).toEqual({
-      power: { order: ["autoTdp"], hidden: [] },
-      system: {
-        order: ["eco", "battery", "cpu", "gpu", "brightness"],
-        hidden: ["gpu"],
-      },
-    });
+    const moved = {
+      power: { order: ["steamPerformance", "autoTdp"], hidden: ["gpu"] },
+      system: { order: ["eco", "brightness"], hidden: [] },
+    };
+    expect(coerceLayout(old).blocks).toEqual(moved);
+    expect(coerceLayout({ blocks: moved }).blocks).toEqual(moved);
   });
 
   it("coerces wrong-typed fields to safe arrays (never throws downstream)", () => {

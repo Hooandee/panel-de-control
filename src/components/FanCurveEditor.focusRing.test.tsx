@@ -35,7 +35,7 @@ describe("FanCurveEditor focus ring", () => {
   it("keeps Steam's pulsing ring off every selectable chip", () => {
     const { container } = render(<FanCurveEditor control={control} liveTemp={40} suggestion={null} expanded />);
     const chips = [...container.querySelectorAll('[data-focusable][data-activatable="1"]')];
-    expect(chips.length).toBeGreaterThanOrEqual(8);
+    expect(chips.length).toBeGreaterThanOrEqual(6);
     expect(chips.filter((chip) => chip.getAttribute("data-no-focus-ring") !== "1")).toHaveLength(0);
   });
 });

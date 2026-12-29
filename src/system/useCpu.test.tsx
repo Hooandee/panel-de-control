@@ -39,7 +39,6 @@ const CPU_STATE: CpuState = {
 
 const mocks = vi.hoisted(() => ({
   getCpuState: vi.fn(),
-  setCpuFollowGlobal: vi.fn(),
   setCpuFrequency: vi.fn(),
   setCpuFrequencyAuto: vi.fn(),
 }));
@@ -48,7 +47,6 @@ vi.mock("../api", () => ({
   getCpuState: mocks.getCpuState,
   setActiveCores: vi.fn(async () => CPU_STATE),
   setCpuBoost: vi.fn(async () => CPU_STATE),
-  setCpuFollowGlobal: mocks.setCpuFollowGlobal,
   setCpuFrequency: mocks.setCpuFrequency,
   setCpuFrequencyAuto: mocks.setCpuFrequencyAuto,
   setSmt: vi.fn(async () => CPU_STATE),
@@ -84,7 +82,6 @@ describe("useCpu polling", () => {
     }));
     mocks.setCpuFrequency.mockResolvedValue(CPU_STATE);
     mocks.setCpuFrequencyAuto.mockResolvedValue(CPU_STATE);
-    mocks.setCpuFollowGlobal.mockResolvedValue(CPU_STATE);
     vi.useFakeTimers();
   });
 
@@ -189,17 +186,5 @@ describe("useCpu polling", () => {
 
     expect(mocks.getCpuState).toHaveBeenCalledTimes(2);
     expect(result.current.state?.chip).toBe("100");
-  });
-
-  it("restores the confirmed scope when its mutation is rejected", async () => {
-    mocks.setCpuFollowGlobal.mockRejectedValueOnce(new Error("transport"));
-    const { result } = renderHook(() => useCpu());
-    await settlePromises();
-
-    act(() => result.current.onScope("game"));
-    await settlePromises();
-
-    expect(result.current.scope).toBe("global");
-    expect(result.current.state?.follows_global).toBe(true);
   });
 });

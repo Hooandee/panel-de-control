@@ -17710,6 +17710,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         # The TDP re-apply is off-loop; wait for it so the returned state's hardware
         # readback (applied_w) reflects the new game, not the previous setpoint.
         await self._drain_offloaded()
+        self._announce_power_tabs()
         return await self.get_tdp_state()
 
     def _sync_fremont_fan_handoff_marker(self) -> bool:

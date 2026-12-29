@@ -65,6 +65,14 @@ export function steamRefreshRateForFps(fps: number, rates: number[]): number | u
   return undefined;
 }
 
+/** The frame rates Steam accepts: a list, or every one in the range when the screen adapts its refresh rate. */
+function appFrameRates(gs: NonNullable<ReturnType<PerformanceSettingsDeps["gamescope"]>>, settings: Record<string, unknown>): number[] {
+  const rates = numbers(gs.active_display_info?.supported_frame_rates);
+  if (settings.is_vrr_enabled !== true || !rates.length) return rates;
+  const low = Math.min(...rates), high = Math.max(...rates);
+  return high - low < 1000 ? Array.from({ length: high - low + 1 }, (_, i) => low + i) : [];
+}
+
 function readSource<T>(source: string, read: () => T, fallback: T): T {
   try {
     const value = read();
@@ -178,12 +186,7 @@ function bindings(deps: PerformanceSettingsDeps): Binding[] {
       if (!frameRateAvailable()) return;
       const gs = deps.gamescope();
       if (client.get("gamescope_disable_framelimit") === false && display && gs && (display.external || gs.is_refresh_rate_switching_restricted === false)) {
-        let rates = numbers(gs.active_display_info?.supported_frame_rates);
-        if (settings.is_vrr_enabled === true && rates.length) {
-          const low = Math.min(...rates), high = Math.max(...rates);
-          rates = high - low < 1000 ? Array.from({ length: high - low + 1 }, (_, i) => low + i) : [];
-        }
-        options("appFrameRate", client.get("gamescope_app_target_framerate"), rates,
+        options("appFrameRate", client.get("gamescope_app_target_framerate"), appFrameRates(gs, settings),
           (next) => client.set("gamescope_app_target_framerate", next as number));
         const frameRate = result.find((binding) => binding.control.id === "appFrameRate")?.control;
         if (frameRate?.kind === "options" && settings.is_vrr_enabled !== true) {
@@ -201,6 +204,58 @@ function bindings(deps: PerformanceSettingsDeps): Binding[] {
   return result;
 }
 
+export interface FpsLimiter {
+  /** 0 is no limit. */
+  value: number;
+  /** Every limit Steam offers on this screen, lowest first, without the "no limit" one. */
+  options: number[];
+  /** What Steam holds now, by setting, to give it back later. */
+  held: Record<string, number | boolean>;
+  write: (fps: number) => Promise<void>;
+  restore: (held: Record<string, unknown>) => Promise<void>;
+}
+
+/** Steam's own frame rate limiter for the profile in use, or null where Steam does not offer one. */
+export function readFpsLimiter(deps: PerformanceSettingsDeps): FpsLimiter | null {
+  try {
+    const store = deps.store(), display = deps.display();
+    if (!store || !display) return null;
+    const settings = store.msgSettingsPerApp ?? {}, limits = store.msgLimits ?? {};
+    if (limits.disable_refresh_rate_management === false && store.SetFPSLimit) {
+      const { external } = display;
+      const key = external ? "fps_limit_external" : "fps_limit";
+      const options = numbers(limits[external ? "fps_limit_options_external" : "fps_limit_options"]).filter((fps) => fps > 0);
+      const value = settings[key];
+      if (!numeric(value) || !options.length) return null;
+      const write = async (fps: number) => { await store.SetFPSLimit!(external, fps); };
+      return {
+        value, options: options.sort((a, b) => a - b), held: { [key]: value }, write,
+        restore: async (held) => { if (numeric(held[key])) await write(held[key]); },
+      };
+    }
+    const client = deps.settings, gs = deps.gamescope();
+    if (!client || !gs || limits.disable_refresh_rate_management !== true || gs.is_app_refresh_rate_supported !== true
+      || client.get("gamescope_enable_app_target_framerate") !== true
+      || !(display.external || gs.is_refresh_rate_switching_restricted === false)) return null;
+    const free = client.get("gamescope_disable_framelimit"), target = client.get("gamescope_app_target_framerate");
+    const options = appFrameRates(gs, settings);
+    if (typeof free !== "boolean" || !numeric(target) || !options.length) return null;
+    const put = async (disabled: boolean, fps?: number) => {
+      if (fps !== undefined) await client.set("gamescope_app_target_framerate", fps);
+      await client.set("gamescope_disable_framelimit", disabled);
+    };
+    return {
+      value: free ? 0 : target, options,
+      held: { gamescope_disable_framelimit: free, gamescope_app_target_framerate: target },
+      write: (fps) => fps === 0 ? put(true) : put(false, fps),
+      restore: async (held) => {
+        const { gamescope_disable_framelimit: disabled, gamescope_app_target_framerate: fps } = held;
+        if (typeof disabled === "boolean" && numeric(fps)) await put(disabled, fps);
+      },
+    };
+  } catch { return null; }
+}
+
 export function readPerformanceSettings(deps: PerformanceSettingsDeps): PerformanceSettingControl[] {
   try { return bindings(deps).map(({ control }) => control); } catch { return []; }
 }
@@ -211,7 +266,7 @@ const profileId = (value: unknown): bigint | null => {
   if (!/^[1-9][0-9]*$/.test(String(value))) return null;
   try { const id = BigInt(value); return id <= BigInt("18446744073709551615") ? id : null; } catch { return null; }
 };
-function matchesContext(deps: PerformanceSettingsDeps, context: PerformanceEditContext): boolean {
+export function matchesContext(deps: PerformanceSettingsDeps, context: PerformanceEditContext): boolean {
   if (deps.runningGameId() !== context.runningGameId) return false;
   const store = deps.store();
   const current = profileId(store?.nCurrentGameID), active = profileId(store?.nActiveProfileGameID);

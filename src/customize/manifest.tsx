@@ -5,7 +5,7 @@ import {
   LuLeaf, LuBatteryCharging, LuBatteryFull, LuCpu, LuSun, LuVolume2, LuWind, LuThermometer, LuChartSpline,
   LuLightbulb, LuLamp, LuShieldAlert, LuPalette, LuGamepad2, LuMemoryStick, LuActivity, LuHeartPulse, LuAudioLines,
   LuSparkles, LuMoon, LuReplace, LuSlidersVertical, LuRocket, LuLayoutDashboard, LuPaintbrush, LuPuzzle, LuHardDrive, LuScaling,
-  LuMonitorCog, LuImage, LuRadio, LuGrid3X3,
+  LuMonitorCog, LuTimer, LuImage, LuRadio, LuGrid3X3,
 } from "react-icons/lu";
 import type { SectionIcon } from "../sections/types";
 import type { LearningTag } from "../learning/logic";
@@ -65,6 +65,10 @@ export const CATEGORY_IDS = TABS.map((t) => t.id).filter((id) => id !== PINNED_T
 export const SECTION_BLOCKS: Record<string, BlockDef[]> = {
   power: [
     { id: "desktopPower", labelKey: "desktop.power.title", icon: <LuGauge size={ICON} />, desktopOnly: true, learningTags: ["tdp"] },
+    { id: "autoTdp", labelKey: "tdp.auto.title", icon: <LuActivity size={ICON} />, handheldOnly: true, learningTags: ["tdp"] },
+    { id: "fpsLimit", labelKey: "power.fps.title", icon: <LuTimer size={ICON} />, handheldOnly: true },
+    { id: "cpu", labelKey: "system.cpu.title", icon: <LuCpu size={ICON} /> },
+    { id: "gpu", labelKey: "gpu.clock.title", icon: <LuMemoryStick size={ICON} /> },
     {
       id: "steamPerformance",
       labelKey: "steam.performance.title",
@@ -72,13 +76,10 @@ export const SECTION_BLOCKS: Record<string, BlockDef[]> = {
       alwaysPresent: true,
       learningTags: [],
     },
-    { id: "autoTdp", labelKey: "tdp.auto.title", icon: <LuActivity size={ICON} />, handheldOnly: true, learningTags: ["tdp"] },
   ],
   system: [
     { id: "eco", labelKey: "system.eco.title", icon: <LuLeaf size={ICON} /> },
     { id: "battery", labelKey: "system.battery.title", icon: <LuBatteryFull size={ICON} /> },
-    { id: "cpu", labelKey: "system.cpu.title", icon: <LuCpu size={ICON} /> },
-    { id: "gpu", labelKey: "gpu.clock.title", icon: <LuMemoryStick size={ICON} /> },
     { id: "brightness", labelKey: "system.brightness", icon: <LuSun size={ICON} /> },
     { id: "volume", labelKey: "system.volume", icon: <LuVolume2 size={ICON} /> },
     { id: "colores", labelKey: "system.rgb.title", icon: <LuLightbulb size={ICON} /> },

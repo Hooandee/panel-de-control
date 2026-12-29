@@ -26,6 +26,7 @@ import { noteManualBrightness } from "../system/ecoAmbient";
 import { useColores } from "../system/useColores";
 import { registerBlock } from "../customize/blocks";
 import { useLayout } from "../customize/store";
+import { usePowerPresence } from "../power/presence";
 import { subitemHidden } from "../customize/layout";
 
 const EcoBlock: FC = () => {
@@ -66,15 +67,13 @@ const CpuBlock: FC = () => {
   const { t } = useI18n();
   const cpu = useCpu();
   const cs = cpu.state;
+  usePowerPresence("cpu", !!cs && (cs.smt.supported || cs.boost.supported || cs.cores_supported !== false || !!cs.frequency?.supported));
   if (!cs) return null;
   const summary = `${cs.cores ?? "—"} ${t("system.cpu.coresWord")} · ${t("system.cpu.turbo")} ${cs.boost.enabled ? t("system.on") : t("system.off")}`;
   return (
     <Collapsible id="cpu" icon={<LuCpu size={16} />} title={t("system.cpu.title")} summary={summary}>
       <CpuCard
         state={cs}
-        scope={cpu.scope}
-        game={cpu.game}
-        onScope={cpu.onScope}
         onSetSmt={cpu.setSmt}
         onSetBoost={cpu.setBoost}
         onSetCores={cpu.setCores}
@@ -163,8 +162,8 @@ const ConsoleThermalBlock: FC = () => {
 export function registerSystemBlocks(): void {
   registerBlock("eco", { sectionId: "system", Component: EcoBlock });
   registerBlock("battery", { sectionId: "system", Component: BatteryBlock });
-  registerBlock("cpu", { sectionId: "system", Component: CpuBlock });
-  registerBlock("gpu", { sectionId: "system", Component: GpuBlock });
+  registerBlock("cpu", { sectionId: "power", Component: CpuBlock });
+  registerBlock("gpu", { sectionId: "power", Component: GpuBlock });
   registerBlock("brightness", { sectionId: "system", Component: BrightnessBlock });
   registerBlock("volume", { sectionId: "system", Component: VolumeBlock });
   registerBlock("colores", {

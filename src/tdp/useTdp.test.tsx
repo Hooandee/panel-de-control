@@ -81,6 +81,7 @@ vi.mock("../learning/statusInvalidation", () => ({
   notifyLearningStatusChanged: mocks.notifyLearningStatusChanged,
 }));
 
+import { resetPowerTarget } from "../power/powerTarget";
 import { useTdp } from "./useTdp";
 
 async function settle(): Promise<void> {
@@ -92,6 +93,7 @@ async function settle(): Promise<void> {
 
 describe("useTdp game context", () => {
   beforeEach(() => {
+    resetPowerTarget();
     vi.useFakeTimers();
     runningGame = { appid: "100", liveAppid: 100, name: "First" };
     mocks.getTdpState.mockResolvedValue(TDP_STATE);

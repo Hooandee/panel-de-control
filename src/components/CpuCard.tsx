@@ -1,18 +1,15 @@
 import { FC } from "react";
 import { ToggleField } from "@decky/ui";
 
-import { CpuState, TdpScope } from "../api";
+import { CpuState } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { activeThreads, clampCpuWindow, formatCpuFrequency, formatGhz, threadsPerCore, turboFraction } from "../system/cpu";
 import { ContainedSlider } from "./ContainedSlider";
-import { ProfileSelector } from "./ProfileSelector";
+import { PowerOrigin } from "../power/PowerOrigin";
 
 interface Props {
   state: CpuState;
-  scope: TdpScope;
-  game: { appid: string; name: string } | null;
-  onScope: (s: TdpScope) => void;
   onSetSmt: (enabled: boolean) => void;
   onSetBoost: (enabled: boolean) => void;
   onSetCores: (count: number) => void;
@@ -35,9 +32,6 @@ const Core: FC<{ pips: number; lit: number }> = ({ pips, lit }) => (
 
 export const CpuCard: FC<Props> = ({
   state,
-  scope,
-  game,
-  onScope,
   onSetSmt,
   onSetBoost,
   onSetCores,
@@ -72,16 +66,6 @@ export const CpuCard: FC<Props> = ({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, overflow: "hidden" }}>
-      {game && (
-        <ProfileSelector
-          scope={scope}
-          gameName={game.name}
-          hasGameProfile={state.has_game_profile}
-          globalLabel={t("tdp.scope.global")}
-          inheritHint={t("tdp.inherit")}
-          onScope={onScope}
-        />
-      )}
       {/* Identity */}
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{state.chip}</div>
 
@@ -214,6 +198,7 @@ export const CpuCard: FC<Props> = ({
           bottomSeparator="none"
         />
       )}
+      <PowerOrigin kind="cpu" />
     </div>
   );
 };

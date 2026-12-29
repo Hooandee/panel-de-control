@@ -52,9 +52,6 @@ function renderCpu(cpu: CpuState) {
   return render(
     <CpuCard
       state={cpu}
-      scope="global"
-      game={null}
-      onScope={vi.fn()}
       onSetSmt={vi.fn()}
       onSetBoost={vi.fn()}
       onSetCores={vi.fn()}

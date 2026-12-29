@@ -26,6 +26,7 @@ import { theme, themed } from "../theme";
 import { DesktopFanCurves } from "../components/DesktopFanCurves";
 import { FanInfo } from "../api";
 import { desktopFanVisible } from "../fans/presentation";
+import { usePowerPresence } from "../power/presence";
 
 const card = themed(() => ({ ...theme.card, padding: theme.space.md } as const));
 
@@ -151,6 +152,8 @@ const CurveBlock: FC = () => {
 
   const liveTemp = state && state.temps.length ? Math.max(...state.temps.map((x) => x.celsius)) : null;
   const curveState = curve.state;
+
+  usePowerPresence("fan", !!curveState?.supported && !curveState.independent && canControl);
 
   if (curveState?.independent) return <DesktopFanCurves initial={curveState} />;
 

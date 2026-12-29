@@ -10,8 +10,11 @@ const context = vi.hoisted(() => ({
   cappedDevice: false,
 }));
 
+vi.mock("@decky/ui", () => ({
+  Focusable: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ToggleField: () => null, Router: {}, findModuleByExport: () => undefined, findModuleExport: () => undefined, findSP: () => null,
+}));
 vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve() }));
-vi.mock("../theme", () => ({ theme: { space: { card: 6 } } }));
 vi.mock("../customize/viewStore", () => ({
   useViews: () => [{
     id: "mixed",
@@ -38,18 +41,6 @@ vi.mock("../components/TdpMonitorNotice", () => ({
   TdpMonitorNotice: () => <div>tdp-monitor-fallback</div>,
 }));
 vi.mock("./providerMounts", () => ({
-  PotenciaProviderMount: ({
-    children,
-    showProfileSelector,
-  }: {
-    children: React.ReactNode;
-    showProfileSelector?: boolean;
-  }) => (
-    <div data-testid="power-provider">
-      {showProfileSelector && <div>profile-selector</div>}
-      {children}
-    </div>
-  ),
   SECTION_PROVIDERS: {
     power: ({ children }: { children: React.ReactNode }) => (
       <div data-testid="power-provider">{children}</div>
@@ -64,7 +55,7 @@ const AutoTdp: FC = () => <div>handheld-auto-tdp</div>;
 const DesktopPower: FC = () => <div>desktop-power</div>;
 const SteamPerformance: FC = () => <div>steam-performance</div>;
 const TdpWatts: FC = () => <div>tdp-watts-block</div>;
-registerBlock("gpu", { sectionId: "system", Component: () => <div>gpu-clock</div> });
+registerBlock("gpu", { sectionId: "power", Component: () => <div>gpu-clock</div> });
 registerBlock("curve", { sectionId: "fans", Component: () => <div>fan-curve</div> });
 registerBlock("tdpWatts", { sectionId: "power", Component: TdpWatts });
 registerBlock("autoTdp", { sectionId: "power", Component: AutoTdp });
@@ -86,7 +77,6 @@ describe("CustomView machine-specific blocks", () => {
 
     expect(screen.getByText("desktop-power")).toBeTruthy();
     expect(screen.queryByText("handheld-auto-tdp")).toBeNull();
-    expect(screen.queryByText("profile-selector")).toBeNull();
   });
 
   it("hides persisted desktop blocks in handheld mode", () => {
@@ -104,7 +94,6 @@ describe("CustomView machine-specific blocks", () => {
 
     expect(screen.getByText("steam-performance")).toBeTruthy();
     expect(screen.getByTestId("power-provider")).toBeTruthy();
-    expect(screen.getByText("profile-selector")).toBeTruthy();
   });
 
   it("does not ask to reactivate TDP for a Steam-only view", () => {
@@ -127,14 +116,13 @@ describe("CustomView machine-specific blocks", () => {
     expect(screen.getByText("handheld-auto-tdp")).toBeTruthy();
   });
 
-  it("hosts the watts-only TDP block with the power provider and profile selector", () => {
+  it("hosts the watts-only TDP block with the power provider", () => {
     context.blocks = ["tdpWatts"];
 
     render(<CustomView viewId="mixed" />);
 
     expect(screen.getByText("tdp-watts-block")).toBeTruthy();
     expect(screen.getByTestId("power-provider")).toBeTruthy();
-    expect(screen.getByText("profile-selector")).toBeTruthy();
   });
 
   it("keeps the capped TDP block and skips saved GPU and fan controls", () => {

@@ -57,6 +57,14 @@ export function sliderWrite() {
       }, 200);
     },
     cancel,
+    /** What is being edited changed: whatever still waits goes out now, to where it was meant. */
+    send() {
+      for (const edit of pending) {
+        clearTimeout(edit.timer);
+        edit.timer = undefined;
+      }
+      void drain();
+    },
     /** The game changed: a queued edit belongs to the previous one and cannot wait its turn. */
     flush() {
       const edits = pending;

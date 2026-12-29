@@ -13,9 +13,10 @@ import {
 } from "./manifest";
 
 describe("section block ownership", () => {
-  it("places GPU frequency in System instead of Power", () => {
-    expect(blockOrder("power")).not.toContain("gpu");
-    expect(blockOrder("system")).toContain("gpu");
+  it("keeps CPU and GPU in Power, with what else changes with the charger", () => {
+    expect(blockOrder("power")).toEqual(expect.arrayContaining(["cpu", "gpu"]));
+    expect(blockOrder("system")).not.toEqual(expect.arrayContaining(["cpu"]));
+    expect(blockOrder("system")).not.toContain("gpu");
   });
 
   it("offers AYANEO Magic Modules as a controller block", () => {
@@ -44,14 +45,19 @@ describe("desktop-only customization blocks", () => {
     expect(blocksForSection("power", false).map((block) => block.id)).not.toContain("desktopPower");
     expect(blocksForSection("power", true).map((block) => block.id)).toEqual([
       "desktopPower",
+      "cpu",
+      "gpu",
       "steamPerformance",
     ]);
   });
 
-  it("places Steam's controls before Auto-TDP in the handheld default order", () => {
+  it("places Steam's controls after everything the power tabs frame", () => {
     expect(blocksForSection("power", false).map((block) => block.id)).toEqual([
-      "steamPerformance",
       "autoTdp",
+      "fpsLimit",
+      "cpu",
+      "gpu",
+      "steamPerformance",
     ]);
   });
 
@@ -59,8 +65,11 @@ describe("desktop-only customization blocks", () => {
     expect(pickableBlocksForSection("power", false, null).map((block) => block.id)).toEqual([
       "tdp",
       "tdpWatts",
-      "steamPerformance",
       "autoTdp",
+      "fpsLimit",
+      "cpu",
+      "gpu",
+      "steamPerformance",
     ]);
   });
 
