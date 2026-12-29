@@ -19,7 +19,7 @@ public sealed partial class InGameOverlayWindow
     [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr window, out Rect rect);
 
-    internal sealed class HudSurface(bool editor, IntPtr target, Func<object> initialize,
+    internal sealed class HudSurface(bool editor, IntPtr target, IntPtr game, Func<object> initialize,
         Func<JsonElement, object> save) : IDisposable
     {
         private const string HudClass = "PanelDeControl.Hud";
@@ -41,6 +41,8 @@ public sealed partial class InGameOverlayWindow
         private string? latest;
         private Placement placement;
         private long started;
+        private long holdFrontUntil;
+        private int steadyTicks;
 
         internal bool Editor => editor;
         internal IntPtr Target => target;
@@ -52,9 +54,44 @@ public sealed partial class InGameOverlayWindow
         {
             if (editor && visible)
             {
-                FocusEditor();
+                BringEditorToFront();
             }
         });
+
+        private void BringEditorToFront()
+        {
+            holdFrontUntil = Environment.TickCount64 + 3000;
+            steadyTicks = 0;
+            FocusEditor();
+        }
+
+        // Game Bar finishes hiding after the editor comes up and Windows hands the focus back to the window it covered;
+        // anything else in front was put there by the user.
+        private void HoldEditorInFront()
+        {
+            if (!visible || Environment.TickCount64 >= holdFrontUntil)
+            {
+                return;
+            }
+            var front = GameBarFocusReturner.GetForegroundWindow();
+            if (front == handle)
+            {
+                if (++steadyTicks >= 5)
+                {
+                    holdFrontUntil = 0;
+                }
+            }
+            else if (front == target || front == game ||
+                GameBarFocusReturner.Classify(front) is ForegroundKind.GameBar or ForegroundKind.Shell)
+            {
+                steadyTicks = 0;
+                FocusEditor();
+            }
+            else
+            {
+                holdFrontUntil = 0;
+            }
+        }
 
         private void FocusEditor()
         {
@@ -277,7 +314,7 @@ public sealed partial class InGameOverlayWindow
                 case "painted" when !visible:
                     if (editor)
                     {
-                        FocusEditor();
+                        BringEditorToFront();
                     }
                     else
                     {
@@ -335,6 +372,7 @@ public sealed partial class InGameOverlayWindow
             }
             if (editor)
             {
+                HoldEditorInFront();
                 return;
             }
             if (GameBarFocusReturner.GetForegroundWindow() != target || ExclusiveFullscreen())

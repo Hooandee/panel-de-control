@@ -122,7 +122,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     private HudSurface Open(bool editor, IntPtr window)
     {
         surface?.Dispose();
-        var view = new HudSurface(editor, window,
+        var view = new HudSurface(editor, window, games.RunningGame?.Window ?? IntPtr.Zero,
             () => new { type = "init", mode = editor ? "editor" : "overlay", settings = store.Current.Json, locale },
             Save);
         surface = view;
