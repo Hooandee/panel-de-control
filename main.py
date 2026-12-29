@@ -4872,7 +4872,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # The rails go first: a named mode refuses them, and Panel's would be waiting in the custom one.
         named = firmware_profile not in (None, _CUSTOM_MODE)
         in_custom = named and (self._tdp_profiles.loan(source) or {}).get("in_custom")
-        written = self._write_rails_back(source, in_custom or rails)
+        # From one named mode to another, the custom one was never touched.
+        untouched = named and not in_custom and current not in (None, _CUSTOM_MODE)
+        written = untouched or self._write_rails_back(source, in_custom or rails)
         if in_custom and not written:
             self._write_rails_back(source, in_custom)  # the last chance: a named mode takes no rails
         if self._kept_source() != source:

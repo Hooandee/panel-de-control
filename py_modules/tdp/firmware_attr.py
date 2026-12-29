@@ -538,8 +538,12 @@ class FirmwareAttrBackend(TDPBackend):
             return self._unrestorable("firmware transaction snapshot invalid")
         attrs = dict(_RAIL_ATTRS)
         low = min(_LEGACY_PLACEHOLDER_W, self._fallback.min_w) if self._legacy else self._fallback.min_w
+
+        def lowest(surface, rail):
+            return self._reported_bounds(attrs[rail])[0] or low if surface == self.name else low
+
         if not self._safety_lock.signed and any(
-            not low <= snapshot[path] <= self._write_rail_max(attrs[rail]) for _surface, rail, path in surfaces
+            not lowest(surface, rail) <= snapshot[path] <= self._write_rail_max(attrs[rail]) for surface, rail, path in surfaces
         ):
             return self._drop_transaction("out of range, written by a version that could not tell")
         targets = self._payload_targets(payload, current)

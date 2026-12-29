@@ -1548,4 +1548,28 @@ describe("what Steam or Panel tell late", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(steam[VALUE]).toBe(13);
   });
+
+  it("ignores a stored edit without its watts", async () => {
+    stop();
+    storage["pdc-steam-tdp-edits"] = JSON.stringify([{
+      appid: null, owner: "global", at: Date.now() - 500, retries: 0, shown: { enabled: true, value: 18 }, moved: { value: null },
+    }]);
+    Object.assign(steam, { [VALUE]: 18, [ENABLED]: true });
+    stop = startSteamTdpSync();
+    await settle();
+    expect(mocks.adopt).not.toHaveBeenCalled();
+  });
+
+  it("lets an edit reach Steam when the slider cannot be read at that moment", async () => {
+    await settle();
+    const { settingsStore } = window as unknown as { settingsStore: { GetClientSetting: unknown } };
+    const read = settingsStore.GetClientSetting;
+    settingsStore.GetClientSetting = () => { throw new Error("unreadable"); };
+    client.SetSetting(edits[VALUE](13));
+    settingsStore.GetClientSetting = read;
+    expect(original).toHaveBeenLastCalledWith(edits[VALUE](13));
+    steam[VALUE] = 13; changed();
+    await settle();
+    expect(panel.watts).toBe(13);
+  });
 });

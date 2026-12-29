@@ -2099,3 +2099,41 @@ def test_a_legion_go_2_leaves_the_power_chosen_while_it_undoes_steams_maximum(ma
     advance(p, 60)
     assert len(written) > after
     assert [hw._read_int(hw._attr(attr)) for attr in rails] == [18, 18, 18]
+
+
+def test_a_legion_taken_between_named_modes_keeps_its_custom_mode(lenovo, advance):  # noqa: F811
+    p, hw = lenovo("balanced", (18, 22, 28))
+    run(p.set_tdp_firmware_mode("performance"))
+    assert hw.read_profile() == "performance"
+    run(p.set_ui_module("power", True))
+    advance(p)
+    assert hw.read_profile() == "balanced"
+    assert hw.set_profile("custom")
+    assert hw.state()[1] == (18, 22, 28)
+
+
+def test_an_older_damaged_copy_never_asks_for_less_than_the_minimum(ally_rc71l):  # noqa: F811
+    hw = ally_rc71l["create"]()
+    saved = {
+        f"{surface}/{rail}": int(Path(path).read_text())
+        for surface, rail, path in hw._transaction_surfaces(dict.fromkeys(("pl1", "pl2", "pl3"), 12))
+    }
+    saved[f"{hw.name}/pl3"] = 5
+    lock = Path(hw._safety_lock._path)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    ally_rc71l["primary"]["pl3"].write_text("16")
+    lock.write_text(
+        json.dumps(
+            {
+                "state": "transaction_pending",
+                "snapshot": saved,
+                "profile": None,
+                "targets": dict.fromkeys(saved, 16),
+                "locked_at": 1000,
+                "detail": "firmware transaction pending",
+            }
+        )
+    )
+    hw = ally_rc71l["create"]()
+    hw.recover_runtime_transaction()
+    assert [w for path, w in ally_rc71l["writes"] if path == ally_rc71l["primary"]["pl3"] and w < 15] == []

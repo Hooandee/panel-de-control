@@ -175,7 +175,7 @@ export function startSteamTdpSync(): () => void {
   /** Oldest first, one for each set of settings in a row: moving another profile's slider does not undo this one's. */
   const edits: Edit[] = [];
   let taking: Edit | undefined;
-  const recovered = readEdits().filter((edit) => isSlider(edit?.shown) && Number.isFinite(edit.at))
+  const recovered = readEdits().filter((edit) => isSlider(edit?.shown) && isSlider({ ...edit.shown, ...edit.moved }) && Number.isFinite(edit.at))
     .map((edit) => ({ ...edit, retries: 0, at: performance.now() - (Date.now() - edit.at) }));
   const keepEdits = () => {
     const pending = [...(taking ? [taking] : []), ...edits, ...recovered];
@@ -223,6 +223,8 @@ export function startSteamTdpSync(): () => void {
     const [value, setValue] = store.GetClientSetting(VALUE);
     return typeof enabled === "boolean" && typeof value === "number" ? { enabled, value, setEnabled, setValue } : null;
   };
+
+  const readSliderOrNull = () => { try { return readSlider(); } catch { return null; } };
 
   /** Puts back what Steam's slider had. False: it is still owed, and goes on from where it stopped. */
   async function putBack(owner: string, shownOwner: string | null, before: Slider): Promise<boolean> {
@@ -470,7 +472,7 @@ export function startSteamTdpSync(): () => void {
       const [appid, owner] = [runningAppid(), settingsOwner()];
       const last = edits[edits.length - 1];
       const pending = last && sameScope(last, { appid, owner }) ? last : null;
-      const known = pending?.shown ?? readSlider() ?? (seen?.owner === owner ? seen : null);
+      const known = pending?.shown ?? readSliderOrNull() ?? (seen?.owner === owner ? seen : null);
       // Unread, a value moved says enough: Steam only shows it with the limit on.
       const shown = known ?? (change.field === VALUE_FIELD || !change.value ? { enabled: true, value: change.value } : null);
       if (shown) {
