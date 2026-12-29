@@ -26,7 +26,7 @@ vi.mock("../steam/performanceSettings", () => ({
   readFpsLimiter: () => (mocks.held ? {
     value: mocks.held.free ? 0 : mocks.held.fps, options: [30, 40, 45, 60], held: { ...mocks.held },
     settingsFor: (fps: number) => (fps === 0 ? { free: true } : { fps, free: false }),
-    write: async (settings: Record<string, number | boolean>) => { Object.assign(mocks.held!, settings); return true; },
+    write: async (settings: Record<string, number | boolean>) => { if (mocks.obeys) Object.assign(mocks.held!, settings); return true; },
   } : {
     value: mocks.value, options: [30, 40, 60], held: { [mocks.screen]: mocks.value },
     settingsFor: (fps: number) => ({ [mocks.screen]: fps }),
@@ -145,12 +145,27 @@ describe("fps limit", () => {
   });
 
   it("tells what was picked in Steam from a change of its own that is halfway", async () => {
-    mocks.held = { free: true, fps: 60 };
+    mocks.held = { fps: 60, free: true };
     choose(30); await settle();
     Object.assign(mocks.held, { free: false, fps: 60 });
     choose(null, false); await settle();
     await vi.advanceTimersByTimeAsync(2_000);
     expect(mocks.held).toEqual({ free: false, fps: 60 });
+  });
+
+  it("does not take a limit picked in Steam for its own way back", async () => {
+    mocks.held = { fps: 60, free: false };
+    choose(30); await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    choose(0); await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mocks.held).toEqual({ fps: 30, free: true });
+    mocks.obeys = false;
+    choose(null, false); await settle();
+    Object.assign(mocks.held!, { fps: 30, free: false });
+    mocks.obeys = true;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(mocks.held).toEqual({ fps: 30, free: false });
   });
 
   it("writes the same limit again when it is picked again", async () => {

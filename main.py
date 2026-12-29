@@ -108,7 +108,7 @@ from tdp.types import (
 from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
-from power_scenarios import RulingScenario, TabMovedError, edited_tab, viewing
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, TabMovedError, edited_tab, viewing
 from power_tabs import PowerTabsRpc
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
 from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
@@ -17234,8 +17234,10 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         return any(self._tdp_chosen_at.get(key, 0.0) > moment for key in keys)
 
     def _leave_steams_game_profile(self, appid, moved_at) -> None:
-        chosen_at = self._tdp_chosen_at.get(self._tdp_choice_key(appid), 0.0)
-        self._tdp_profiles.leave_steams_game_profile(appid, keep=chosen_at > moved_at)
+        def picked_since(*tabs):
+            return any(self._tdp_chosen_at.get(self._tdp_choice_key(appid, tab), 0.0) > moved_at for tab in tabs)
+        kept = {BATTERY: picked_since(BATTERY, LOW_BATTERY), CHARGER: picked_since(CHARGER)}
+        self._tdp_profiles.leave_steams_game_profile(appid, keep=[source for source, keep in kept.items() if keep])
 
     def _steam_edit_target(self, appid, game_only, past_the_game):
         """The game whose profile an edit made in Steam belongs to, or None for the global one."""
@@ -17320,7 +17322,9 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         chosen after that (`keep`, or no longer the one `seen` when that was decided)."""
         self._init()
         keep = keep or (seen is not None and seen != self._tdp_profiles.steams_game_profile(appid))
-        if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(appid, keep):
+        if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(
+            appid, (BATTERY, CHARGER) if keep else (),
+        ):
             return False
         if await asyncio.to_thread(self._manages_tdp_in_watts):
             await self._apply_tdp_now("steam-sync")

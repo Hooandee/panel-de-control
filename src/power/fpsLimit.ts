@@ -86,7 +86,7 @@ export function startFpsLimit(): () => void {
     const mine = !!known && isPanels(held, known);
     const goal = giveBack || state.fps.limit === null ? null : offeredLimit(state.fps.limit, limiter.options);
     // What was chosen in Steam since is not Panel's to undo.
-    const wanted: SteamFps = goal !== null ? { ...limiter.settingsFor(goal), ...held, ...limiter.settingsFor(goal) } : mine ? known.before : held;
+    const wanted: SteamFps = goal !== null ? { ...held, ...limiter.settingsFor(goal) } : mine ? known.before : held;
     const pending = Object.entries(wanted).filter(([name, value]) => held[name] !== value);
     const key = JSON.stringify([context, giveBack, goal, screen, choices]);
     if (key !== done) { done = key; tries = 0; }

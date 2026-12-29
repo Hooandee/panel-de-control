@@ -93,6 +93,7 @@ export function useTdp(): TdpControl {
   const [slider] = useState(sliderWrite);
   const commitTimerGpu = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commitGpu = useRef<() => void>(() => {});
+  const gpuScope = useRef<TdpScope>("global");
   const autoDrafts = useRef<AutoDrafts>({});
   const latestOwner = useRef<GamePowerOwnerState | undefined>(undefined);
   const ownershipRefreshEpoch = useRef(0);
@@ -274,8 +275,10 @@ export function useTdp(): TdpControl {
   }, [tab, sendWaiting, refresh]);
   useEffect(() => onPowerReset("tdp", (sc) => {
     slider.cancel(editKey(tab, appid ?? null, sc));
-    if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
-    commitTimerGpu.current = null;
+    if (commitTimerGpu.current && gpuScope.current === sc) {
+      clearTimeout(commitTimerGpu.current);
+      commitTimerGpu.current = null;
+    }
     const draft = autoDrafts.current[sc];
     if (draft?.timer) clearTimeout(draft.timer);
     delete autoDrafts.current[sc];
@@ -364,6 +367,7 @@ export function useTdp(): TdpControl {
         inTab(tab, "set_gpu_level", setGpuLevel)(level, sc, target, context).then(refresh, refresh);
       };
       commitGpu.current = commit;
+      gpuScope.current = sc;
       if (level === null) commit();
       else commitTimerGpu.current = setTimeout(commit, 200);
     },

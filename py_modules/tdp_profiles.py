@@ -402,15 +402,18 @@ class ProfileStore(ScenarioProfileStore):
         with viewing(source):
             return self.game_profile(appid)
 
-    def leave_steams_game_profile(self, appid, keep=False):
-        """Switched off in Steam. A profile made in Panel stays, and so does one to `keep`, from now on Panel's."""
+    def leave_steams_game_profile(self, appid, keep=()):
+        """Switched off in Steam. A profile made in Panel stays, and so do those of the sources to `keep`, from now on
+        Panel's. Returns whether any was left."""
         if str(appid) not in self._steam_games:
             return False
+        left = False
         with self._lock:
             for scenario in self._steam_games.pop(str(appid)):
+                left = left or scenario not in keep
                 with viewing(scenario):
-                    self.set_follow_global(appid, not keep)
-        return not keep
+                    self.set_follow_global(appid, scenario not in keep)
+        return left
 
     def forget_game(self, appid):
         with self._lock:

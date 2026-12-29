@@ -209,7 +209,7 @@ export interface FpsLimiter {
   value: number;
   /** Every limit Steam offers on this screen, lowest first, without the "no limit" one. */
   options: number[];
-  /** What Steam holds now, by setting, to give it back later. */
+  /** What Steam holds now, by setting and in the order they are written, to give it back later. */
   held: SteamFpsSettings;
   /** The settings that make a limit. */
   settingsFor: (fps: number) => SteamFpsSettings;
@@ -250,7 +250,7 @@ export function readFpsLimiter(deps: PerformanceSettingsDeps): FpsLimiter | null
     if (typeof free !== "boolean" || !numeric(target) || !options.length) return null;
     return {
       value: free ? 0 : target, options,
-      held: { gamescope_disable_framelimit: free, gamescope_app_target_framerate: target },
+      held: { gamescope_app_target_framerate: target, gamescope_disable_framelimit: free },
       settingsFor: (fps): SteamFpsSettings => fps === 0 ? { gamescope_disable_framelimit: true }
         : { gamescope_app_target_framerate: fps, gamescope_disable_framelimit: false },
       write: async (settings, still) => {

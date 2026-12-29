@@ -381,6 +381,24 @@ def test_a_choice_for_the_battery_does_not_discard_an_earlier_one_for_the_charge
     assert kept(tabs) == (13, 28)
 
 
+def test_watts_picked_for_a_game_outlive_a_late_edit_from_the_other_source(tabs):
+    plugin, store = tabs.plugin, tabs.plugin._tdp_profiles
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    plugin._set_current_appid("7")
+    store.enter_steams_game_profile("7")
+    tabs.tick(2)
+    tabs.plug(False)
+    tabs.tick(1)
+    run(plugin.set_tdp_watts(9, "game", "7"))
+    tabs.tick(1)
+    run(plugin.adopt_steam_tdp(28, "7", False, 5.0))
+    with viewing("battery"):
+        assert store.effective("7")["pl1"] == 9
+    with viewing("charger"):
+        assert store.effective("7")["pl1"] == 28
+
+
 def test_a_weak_usb_charger_is_noticed_without_a_mains_supply(tabs, monkeypatch):
     monkeypatch.setattr("power_tabs.read_mains_state", lambda root="/": None)
     tabs.battery.update(percent=90, status="Discharging")
