@@ -181,12 +181,14 @@ public sealed class TdpControlService : ITdpControlEndpoint
             halfWritten = true;
             for (var index = 0; index < Registers.Length; index++)
             {
-                if (index > 0 && powerSource.Read() != power)
+                if (powerSource.Read() != power)
                 {
-                    return AttemptUnverifiable(
-                        profile,
-                        target,
-                        "power_source_changed");
+                    if (index == 0)
+                    {
+                        (writtenWatts, halfWritten) = (previous, wasHalfWritten);
+                    }
+
+                    return PowerSourceChanged(profile, target);
                 }
 
                 var result = transport.Write(Registers[index], target.TargetWatts);
@@ -237,6 +239,12 @@ public sealed class TdpControlService : ITdpControlEndpoint
                     profile,
                     target,
                     "readback_mismatch");
+            }
+
+            // Unplugging during the last write leaves the charger watts in place, however well they read back.
+            if (powerSource.Read() != power)
+            {
+                return PowerSourceChanged(profile, target);
             }
 
             halfWritten = false;
@@ -405,6 +413,20 @@ public sealed class TdpControlService : ITdpControlEndpoint
             profile.Limits.TdpPresets,
             target.ExternalPower,
             errorCode);
+    }
+
+    private TdpControlResponse PowerSourceChanged(DeviceProfile profile, TdpTarget target)
+    {
+        var external = powerSource.Read() == AcPowerState.External;
+        return TdpControlResponse.Unverifiable(
+            experimentalEnabled,
+            target.RequestedWatts,
+            target.TargetWatts,
+            target.MinimumWatts,
+            external ? profile.Limits.TdpMaxCharger : profile.Limits.TdpMax,
+            profile.Limits.TdpPresets,
+            external,
+            "power_source_changed");
     }
 
     private TdpControlResponse AttemptUnverifiable(

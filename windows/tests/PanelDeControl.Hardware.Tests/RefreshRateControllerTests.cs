@@ -102,11 +102,13 @@ public sealed class RefreshRateControllerTests
 
         public string? Screen { get; set; } = "main";
 
-        public int? CurrentRefreshRate() => current;
+        public string? MainScreen() => Screen;
 
-        public IReadOnlyList<int> SupportedRefreshRates() => supported;
+        public int? CurrentRefreshRate(string screen) => current;
 
-        public DisplayModeChange SetRefreshRate(int hertz)
+        public IReadOnlyList<int> SupportedRefreshRates(string screen) => supported;
+
+        public DisplayModeChange SetRefreshRate(string screen, int hertz)
         {
             Writes++;
             if (Sticks)

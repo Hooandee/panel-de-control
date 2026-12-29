@@ -134,6 +134,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private bool reloadGameOnRefresh;
     private readonly DebouncedWrite cpuDebounce = new();
     private readonly LatestWrite volumeWrites = new();
+    private readonly LatestWrite muteWrites = new();
+    private readonly LatestWrite refreshWrites = new();
+    private int cpuBoostChoice;
+    private int cpuStateChoice;
     private readonly LatestWrite brightnessWrites = new();
     private string? cpuProfile;
     private bool cpuRefreshInProgress;
@@ -829,14 +833,15 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void CpuBoostToggle_Toggled(object sender, RoutedEventArgs args)
     {
-        if (disposed || applyingCpuReadback || !cpuReady || cpuWritePending)
+        if (disposed || applyingCpuReadback || !cpuReady)
         {
             return;
         }
 
         var enable = CpuBoostToggle.IsOn;
         var profile = cpuProfile;
-        await WriteCpuAsync(() => cpuClient.SetBoostAsync(enable, profile));
+        var choice = ++cpuBoostChoice;
+        await WriteCpuAsync(() => cpuClient.SetBoostAsync(enable, profile), () => choice == cpuBoostChoice);
     }
 
     private async void CpuMaximumStateSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
@@ -854,14 +859,21 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             return;
         }
 
-        await WriteCpuAsync(() => cpuClient.SetMaximumStateAsync(percent, profile));
+        var choice = ++cpuStateChoice;
+        await WriteCpuAsync(() => cpuClient.SetMaximumStateAsync(percent, profile), () => choice == cpuStateChoice);
     }
 
-    private async Task WriteCpuAsync(Func<Task<CpuControlResponse>> write)
+    /// <param name="stillWanted">Whether nothing newer was chosen while an earlier change was being written.</param>
+    private async Task WriteCpuAsync(Func<Task<CpuControlResponse>> write, Func<bool> stillWanted)
     {
         while (cpuWritePending)
         {
             await Task.Delay(50);
+        }
+
+        if (disposed || !stillWanted())
+        {
+            return;
         }
 
         cpuWritePending = true;
@@ -930,7 +942,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void RefreshRateChip_Click(object sender, RoutedEventArgs args)
     {
-        if (disposed || refreshWritePending || sender is not Button { Tag: int hertz })
+        if (disposed || sender is not Button { Tag: int hertz })
         {
             return;
         }
@@ -940,8 +952,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         RefreshRateStatus.Text = Localized("StatusApplying");
         try
         {
-            var response = await refreshClient.SetAsync(hertz, refreshScreen);
-            if (!disposed && generation == refreshControlGeneration)
+            var screen = refreshScreen;
+            var response = await refreshWrites.SendAsync(() => refreshClient.SetAsync(hertz, screen));
+            if (response is not null && !disposed && generation == refreshControlGeneration)
             {
                 refreshWritePending = false;
                 ApplyRefreshRateResponse(response);
@@ -1048,8 +1061,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     {
         if (disposed ||
             applyingMuteReadback ||
-            !muteReady ||
-            muteWritePending)
+            !muteReady)
         {
             return;
         }
@@ -1061,8 +1073,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         try
         {
-            var response = await volumeClient.SetMuteAsync(requestedMuted, volumeEndpoint);
-            if (!disposed && generation == muteGeneration)
+            var endpoint = volumeEndpoint;
+            var response = await muteWrites.SendAsync(() => volumeClient.SetMuteAsync(requestedMuted, endpoint));
+            if (response is not null && !disposed && generation == muteGeneration)
             {
                 ApplyMuteResponse(response);
             }

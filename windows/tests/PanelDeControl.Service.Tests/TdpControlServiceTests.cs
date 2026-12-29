@@ -42,7 +42,7 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Applied, response.Status);
         Assert.Equal(25, response.TargetWatts);
         Assert.Equal(25, response.AppliedWatts);
-        Assert.Equal(readsBeforeSet + ExpectedRegisters.Count(), power.ReadCount);
+        Assert.Equal(readsBeforeSet + ExpectedRegisters.Count() + 2, power.ReadCount);
         Assert.Equal(
             ExpectedRegisters.Select(register => (register, 25)),
             transport.Writes);
@@ -189,16 +189,26 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
     }
 
-    [Fact]
-    public void UnpluggingHalfwayStopsTheChargerWattsAndIsRemembered()
+    [Theory]
+    [InlineData(AsusTdpRegister.Pl1Spl, 1)]
+    [InlineData(AsusTdpRegister.Fppt, 3)]
+    public void UnpluggingDuringAChangeIsNeverShownAsApplied(AsusTdpRegister unpluggedAt, int writes)
     {
         var power = new FakePowerSource(AcPowerState.External);
-        var transport = new FakeTransport { Remembers = true, OnWrite = () => power.State = AcPowerState.Battery };
+        var transport = new FakeTransport { Remembers = true };
+        transport.OnWrite = () =>
+        {
+            if (transport.Writes[^1].Register == unpluggedAt)
+            {
+                power.State = AcPowerState.Battery;
+            }
+        };
         var control = Create(power: power, transport: transport);
         control.EnableExperimental();
 
-        Assert.Equal("power_source_changed", control.Set(35).ErrorCode);
-        Assert.Single(transport.Writes);
+        var response = control.Set(35);
+
+        Assert.Equal(("power_source_changed", 25, writes), (response.ErrorCode, response.MaximumWatts, transport.Writes.Count));
         Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
 
         Assert.Equal(20, control.Set(20).AppliedWatts);

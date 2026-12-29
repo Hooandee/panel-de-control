@@ -27,18 +27,19 @@ public sealed class CacheCleanerService(
 
     public CleanerResponse Handle(CleanerRequest request, CancellationToken cancellationToken)
     {
+        var clock = Stopwatch.StartNew();
         lock (gate)
         {
             return request.Command switch
             {
                 CleanerCommand.Scan => Describe(CleanerStatus.Ready, cancellationToken),
-                CleanerCommand.Clean => Clean(request.Ids ?? [], cancellationToken),
+                CleanerCommand.Clean => Clean(request.Ids ?? [], clock, cancellationToken),
                 _ => CleanerResponse.Failed(CleanerStatus.Rejected, "cleaner_request_invalid"),
             };
         }
     }
 
-    private CleanerResponse Clean(string[] ids, CancellationToken cancellationToken)
+    private CleanerResponse Clean(string[] ids, Stopwatch clock, CancellationToken cancellationToken)
     {
         var chosen = Find().Where(cache => ids.Contains(cache.Item.Id)).ToArray();
         if (chosen.Length == 0)
@@ -50,7 +51,6 @@ public sealed class CacheCleanerService(
         long removed = 0;
         var kept = 0;
         string? stopped = null;
-        var clock = Stopwatch.StartNew();
         var nextGameCheck = TimeSpan.Zero;
         foreach (var file in chosen.SelectMany(cache => cache.Folders).SelectMany(Files))
         {
