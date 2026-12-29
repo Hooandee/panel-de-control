@@ -1,10 +1,10 @@
-import { FC } from "react";
+import { type FC, useContext } from "react";
 import { PanelSectionRow } from "@decky/ui";
 
 import { TdpSection } from "../components/TdpSection";
 import { AutoTdpCard } from "../components/AutoTdpCard";
 import { usePotencia } from "../tdp/potenciaContext";
-import { registerBlock, useSectionBlockIds } from "../customize/blocks";
+import { registerBlock } from "../customize/blocks";
 import { useDesktopState } from "../desktop/useDesktop";
 import { desktopUiActive } from "../desktop/presentation";
 import { resolveAutoView } from "../tdp/autoView";
@@ -15,7 +15,7 @@ import { useDevice } from "../system/useDevice";
 import { ChargerMaximumCard } from "../power/ChargerMaximumCard";
 import { FpsLimitCard } from "../power/FpsLimitCard";
 import { PowerOrigin } from "../power/PowerOrigin";
-import { usePowerPresence } from "../power/presence";
+import { ShownBlocks, usePowerPresence } from "../power/presence";
 
 const canSetPower = ({ tdp, monitorOnly }: ReturnType<typeof usePotencia>) =>
   !!tdp?.supported && tdp.tdp_control_enabled !== false && !monitorOnly;
@@ -121,8 +121,7 @@ const AutoTdpBlock: FC = () => {
 
 const SteamPerformanceBlock: FC = () => {
   const { scope, game, tdpSettled } = usePotencia();
-  const desktop = desktopUiActive(useDesktopState().state);
-  const { visible } = useSectionBlockIds("power", desktop);
+  const shown = useContext(ShownBlocks);
   // Rendering ahead of the TDP blocks above it would make this card the only
   // focusable node when Steam assigns entry focus, leaving focus off-screen.
   if (!tdpSettled) return null;
@@ -130,7 +129,7 @@ const SteamPerformanceBlock: FC = () => {
     <SteamPerformanceCard
       profileScope={scope}
       runningGameId={game?.liveAppid ?? null}
-      fpsLimitShown={visible.includes("fpsLimit")}
+      fpsLimitShown={shown.includes("fpsLimit")}
     />
   );
 };

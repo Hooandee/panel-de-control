@@ -1,5 +1,6 @@
 import json
 
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, editing, viewing
 from tdp_profiles import ProfileStore
 
 
@@ -567,3 +568,34 @@ def test_a_damaged_global_profile_keeps_the_games_ones(tmp_path):
     for _ in range(2):
         store = ProfileStore(str(path), default_watts=15)
         assert store.seed_pending and store.effective("42")["pl1"] == 11
+
+
+def test_power_chosen_only_on_the_charger_leaves_the_battery_unchosen_for_an_older_version(tmp_path):
+    path, ruling = str(tmp_path / "tdp_profiles.json"), RulingScenario()
+    store = ProfileStore(path, default_watts=15, ruling=ruling)
+    store.mirror_machine_power(30, 43, 53)
+    with editing(CHARGER):
+        store.set_pl1("global", 20)
+    with open(path) as f:
+        assert json.load(f)["seed_pending"] is True
+
+
+def test_the_first_watts_of_low_battery_do_not_take_the_machines_boost(tmp_path):
+    store = ProfileStore(str(tmp_path / "tdp_profiles.json"), default_watts=15, ruling=RulingScenario())
+    store.mirror_machine_power(15, 25, 35)
+    with editing(LOW_BATTERY):
+        store.set_pl1("global", 8)
+    with viewing(LOW_BATTERY):
+        assert [store.effective(None)[rail] for rail in ("pl1", "pl2", "pl3")] == [8, 8, 8]
+
+
+def test_a_repeated_migration_keeps_the_chargers_own_values(tmp_path):
+    path = str(tmp_path / "tdp_profiles.json")
+    store = ProfileStore(path, default_watts=15, ruling=RulingScenario())
+    for tab, watts in ((BATTERY, 12), (CHARGER, 28)):
+        with editing(tab):
+            store.set_pl1("global", watts)
+    again = ProfileStore(path, default_watts=15, ruling=RulingScenario())
+    again.start_equal()
+    with viewing(CHARGER):
+        assert again.effective(None)["pl1"] == 28

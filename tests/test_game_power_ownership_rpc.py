@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from power_scenarios import viewing
+
 import test_tdp_control_rpc
 from device_profiles import DEVICE_TABLE
 
@@ -321,7 +323,10 @@ def test_deck_claim_seeds_live_game_baseline_without_hardware_or_global_change(P
     assert plugin._tdp_profiles.effective("42")["pl2"] == 12
     assert plugin._tdp_profiles.effective("42")["pl3"] == 15
     assert plugin._tdp_profiles.auto_tdp("42") is False
-    assert plugin._gpu_profiles.clock("42") == {"manual": True, "min": 500, "max": 900}
+    for source in ("battery", "charger"):
+        with viewing(source):
+            assert plugin._tdp_profiles.effective("42")["pl3"] == 15
+            assert plugin._gpu_profiles.clock("42") == {"manual": True, "min": 500, "max": 900}
     assert plugin._tdp_profiles._data["global"] == global_tdp
     assert plugin._gpu_profiles._data["global"] == global_gpu
     assert plugin._tdp_backend.set_levels_calls == before

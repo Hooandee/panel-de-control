@@ -17,6 +17,7 @@ import { useConsole } from "../system/useConsole";
 import { Collapsible } from "../components/Collapsible";
 import { batteryStatusKey } from "../system/battery";
 import { deviceHasRgb } from "../system/colores";
+import { useModules } from "../customize/modules";
 import { useDevice } from "../system/useDevice";
 import { useBrightness, useVolume } from "../system/useScalar";
 import { useBattery } from "../system/useBattery";
@@ -63,7 +64,7 @@ const BatteryBlock: FC = () => {
   );
 };
 
-const CpuBlock: FC = () => {
+const CpuControls: FC = () => {
   const { t } = useI18n();
   const cpu = useCpu();
   const cs = cpu.state;
@@ -106,7 +107,12 @@ const BrightnessBlock: FC = () => {
   );
 };
 
-const GpuBlock: FC = () => <GpuClockCard />;
+/** These cards live in Power, but System is what turns them on and off. */
+const useProcessorOn = () => !useModules().has("system");
+
+const CpuBlock: FC = () => (useProcessorOn() ? <CpuControls /> : null);
+
+const GpuBlock: FC = () => (useProcessorOn() ? <GpuClockCard /> : null);
 
 const VolumeBlock: FC = () => {
   const { t } = useI18n();
@@ -162,8 +168,8 @@ const ConsoleThermalBlock: FC = () => {
 export function registerSystemBlocks(): void {
   registerBlock("eco", { sectionId: "system", Component: EcoBlock });
   registerBlock("battery", { sectionId: "system", Component: BatteryBlock });
-  registerBlock("cpu", { sectionId: "power", Component: CpuBlock });
-  registerBlock("gpu", { sectionId: "power", Component: GpuBlock });
+  registerBlock("cpu", { sectionId: "power", Component: CpuBlock, useAvailable: useProcessorOn });
+  registerBlock("gpu", { sectionId: "power", Component: GpuBlock, useAvailable: useProcessorOn });
   registerBlock("brightness", { sectionId: "system", Component: BrightnessBlock });
   registerBlock("volume", { sectionId: "system", Component: VolumeBlock });
   registerBlock("colores", {

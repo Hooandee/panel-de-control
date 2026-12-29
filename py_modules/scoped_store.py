@@ -168,8 +168,9 @@ class ScenarioProfileStore(ScopedProfileStore):
         stored = stored if isinstance(stored, dict) else {}
         charger = stored.get(CHARGER)
         low = stored.get(LOW_BATTERY)
+        self._charger_stored = isinstance(charger, dict)
         data["scenarios"] = {
-            CHARGER: self._load_layer(charger) if isinstance(charger, dict) else self._as_battery(data),
+            CHARGER: self._load_layer(charger) if self._charger_stored else self._as_battery(data),
             LOW_BATTERY: self._load_layer(low if isinstance(low, dict) else {}, sparse=True),
         }
         return data
@@ -190,7 +191,9 @@ class ScenarioProfileStore(ScopedProfileStore):
         self._save()
 
     def start_equal(self):
-        """What the battery has now is also the charger's."""
+        """What the battery has now is also the charger's, unless the charger already had its own."""
+        if self._charger_stored:
+            return
         self._data["scenarios"][CHARGER] = self._as_battery(self._data)
         self._save()
 

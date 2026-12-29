@@ -18,7 +18,7 @@ const layout: Layout = {
   showDeviceHeader: true,
   tabs: { order: ["power", "settings"], hidden: [] },
   blocks: {},
-  subitems: {},
+  subitems: {}, processorInPower: true
 };
 
 describe("Home preference", () => {

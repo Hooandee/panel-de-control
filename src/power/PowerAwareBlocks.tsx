@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { ensureDocumentStyle } from "../system/documentStyle";
 import { theme } from "../theme";
 import { LowBatteryCard } from "./LowBatteryCard";
-import { PowerPresence, type PowerPresent } from "./presence";
+import { PowerPresence, type PowerPresent, ShownBlocks } from "./presence";
 import { PowerSideCard } from "./PowerSideCard";
 import { PowerTabsBar } from "./PowerTabsBar";
 import { type PowerTarget, usePowerTarget } from "./powerTarget";
@@ -127,4 +127,6 @@ const FramedRuns: FC<{ ids: string[] }> = ({ ids }) => {
 
 /** A list of blocks where the ones that change with the charger sit inside the tab they belong to. */
 export const PowerAwareBlocks: FC<{ ids: string[] }> = ({ ids }) =>
-  ids.some((id) => POWER_AWARE.has(id) || id === "steamPerformance") ? <FramedRuns ids={ids} /> : <div style={column()}><Blocks ids={ids} /></div>;
+  ids.some((id) => POWER_AWARE.has(id) || id === "steamPerformance") ? (
+    <ShownBlocks.Provider value={ids}><FramedRuns ids={ids} /></ShownBlocks.Provider>
+  ) : <div style={column()}><Blocks ids={ids} /></div>;

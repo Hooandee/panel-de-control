@@ -1178,7 +1178,10 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             self._settings["_cpu_scope_migrated"] = True
             self._store.save(self._settings)
         for store in starts_equal:
-            store.start_equal()
+            try:
+                store.start_equal()
+            except OSError:
+                decky.logger.warning("Charger values could not be saved yet")
         self._init_power_tabs()
         self._gpu_clock = select_gpu_clock(self._device)
         self._gpu_generation = 0
@@ -5278,7 +5281,23 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         return {"slow": slow, "fast": fast, "gpu": dict(gpu)}
 
     def _save_game_power_baseline(self, appid, baseline):
-        scope = "global" if appid is None else "game"
+        """What Steam had was for any power source; values the user already set apart in another tab stay."""
+        tdp, gpu = self._tdp_profiles, self._gpu_profiles
+        ruling = tdp.view()
+        before = {store: store.game_profile(appid) if appid is not None else None for store in (tdp, gpu)}
+        for tab in dict.fromkeys((ruling, BATTERY, CHARGER)):
+            with viewing(tab):
+                def takes(store):
+                    return tab == ruling or (
+                        appid is not None and store.game_profile(appid) in (None, before[store]))
+                if takes(tdp):
+                    self._keep_baseline_levels(appid, baseline)
+                if takes(gpu):
+                    clock = baseline["gpu"]
+                    gpu.set_clock("global" if appid is None else "game", clock["level"] == "manual",
+                                  *clock["window"], appid=appid)
+
+    def _keep_baseline_levels(self, appid, baseline):
         profile = copy.deepcopy(
             (self._tdp_profiles.game_profile(appid) if appid is not None else None)
             or self._tdp_profiles.starting_profile("global", None)
@@ -5288,11 +5307,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             off3=baseline["fast"] - baseline["slow"], auto_tdp=False,
         )
         profile.pop("follow_global", None)
-        self._tdp_profiles._set_profile(scope, appid, profile)
-        gpu = baseline["gpu"]
-        self._gpu_profiles.set_clock(
-            scope, gpu["level"] == "manual", *gpu["window"], appid=appid
-        )
+        self._tdp_profiles._set_profile("global" if appid is None else "game", appid, profile)
 
     def _restore_game_power_profiles(self, snapshots):
         restored = True
@@ -14441,6 +14456,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
                 pass
         self._pulse_mark("resume", sync=False, suspend_s=suspend_seconds, token=self._resume_token)
         self._start_resume_hold(self._resume_token)
+        self._forget_usb_source()
 
     def _hold_cores_after_resume(
         self, intent: dict, *, allow_cores=False, allow_smt=False,

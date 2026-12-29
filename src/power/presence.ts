@@ -2,6 +2,9 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { PowerKind } from "./tabsApi";
 
+/** Every block of the view a card is in. */
+export const ShownBlocks = createContext<string[]>([]);
+
 /** Auto-TDP can be on screen without the watts. */
 export type PowerPresent = Partial<Record<PowerKind | "auto", boolean>>;
 

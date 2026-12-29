@@ -32,6 +32,10 @@ SCENARIO_CHECK_S = 10.0
 WEAK_SOURCE_S = 30.0
 # Below this a full battery is only idling, although the kernel says it discharges (32 mW on a ROG Ally X).
 REAL_DRAIN_W = 1.0
+# How long a weak source has to give more than the charger's power asks for before it counts again.
+STRONG_SOURCE_S = 60.0
+# What it has to give over where the power is not in watts.
+STRONG_SOURCE_W = 10
 KINDS = ("tdp", "cpu", "gpu", "fan", "fps")
 
 # Where each call carries its scope; the appid comes right after.
@@ -58,11 +62,23 @@ class PowerTabsRpc:
         self._scenario_ac = None
         self._has_battery = False
         self._battery_percent = None
-        self._usb_charger = False
-        self._usb_weak = False
-        self._usb_draining_since = None
+        self._forget_usb_source()
 
     # ---- which tab rules ----------------------------------------------------
+
+    def _forget_usb_source(self) -> None:
+        self._usb_charger = self._usb_weak = False
+        self._usb_draining_since = self._usb_strong_since = None
+
+    def _charger_extra_w(self) -> int:
+        """What the charger's tab would ask for over the one that rules."""
+        if getattr(self._tdp_backend, "unit", "W") != "W":
+            return STRONG_SOURCE_W
+        watts = []
+        for tab in (self._ruling_scenario.current, CHARGER):
+            with viewing(tab):
+                watts.append(int(self._tdp_profiles.effective(self._current_appid)["pl1"]))
+        return max(0, watts[1] - watts[0])
 
     def _read_power_source(self) -> None:
         """Reads what the hot path must not wait for: the battery, and a charger the firmware does not own up to."""
@@ -70,13 +86,20 @@ class PowerTabsRpc:
         self._has_battery = self._has_battery or battery.get("present") is True
         self._battery_percent = battery.get("percent")
         if read_mains_state() is True or not (read_on_ac() or read_usb_pd_power()):
-            self._usb_charger, self._usb_weak, self._usb_draining_since = False, False, None
+            self._forget_usb_source()
             return
         drain, now = battery.get("power_now_w"), time.monotonic()
         draining = battery.get("status") == "Discharging" and (drain is None or abs(drain) >= REAL_DRAIN_W)
         since = self._usb_draining_since = (self._usb_draining_since or now) if draining else None
-        # Once too weak, it stays out until unplugged, or the watts would go up and down with it.
-        self._usb_weak = self._usb_weak or (since is not None and now - since >= WEAK_SOURCE_S)
+        if self._usb_weak:
+            # It only counts again with power to spare, or the watts would go up and down with it.
+            spare = (battery.get("status") == "Charging" and drain is not None
+                     and abs(drain) >= REAL_DRAIN_W + self._charger_extra_w())
+            strong = self._usb_strong_since = (self._usb_strong_since or now) if spare else None
+            self._usb_weak = strong is None or now - strong < STRONG_SOURCE_S
+        else:
+            self._usb_strong_since = None
+            self._usb_weak = since is not None and now - since >= WEAK_SOURCE_S
         self._usb_charger = not self._usb_weak and (self._usb_charger or not draining)
 
     def _refresh_scenario(self, on_ac=None) -> None:
@@ -190,6 +213,15 @@ class PowerTabsRpc:
             return None
         return int(self._active_max(self._safe_limits(), self._charger_power(CHARGER)))
 
+    def _charger_maximum_shown(self) -> int | None:
+        """The charger's maximum, or the lower one the firmware is admitting on it."""
+        maximum = self._charger_maximum()
+        if maximum is None or self._ruling_scenario.current != CHARGER or not self._charger_power(CHARGER):
+            return maximum
+        rail, least = getattr(self._tdp_backend, "primary_rail", "pl1"), self._safe_limits().max_w
+        readings = [rails[rail].max_w for rails in self._tdp_observation.surfaces.values() if rail in rails]
+        return min([maximum, *(most for most in readings if most is not None and most >= least)])
+
     def _charger_power(self, tab) -> bool:
         """Whether that tab has the charger's range, which the firmware does not give while it denies the charger."""
         return tab == CHARGER and (
@@ -207,6 +239,8 @@ class PowerTabsRpc:
         if scope not in ("global", "game"):
             return False
         if kind == "tdp" and not self._tdp_control_on():
+            return False
+        if kind in ("cpu", "gpu") and not self._module_enabled("system"):
             return False
         return kind not in ("tdp", "gpu") or scope == "global" or self._game_power_write_allowed()
 
@@ -430,7 +464,7 @@ class PowerTabsRpc:
             "ruling": ruling,
             "tabs": tabs,
             "event": {"everyone": events.event(None), "game": game_event and clean_event(game_event)},
-            "charger_maximum": self._charger_maximum(),
+            "charger_maximum": self._charger_maximum_shown(),
             "unit": getattr(self._tdp_backend, "unit", "W"),
             "tdp_supported": bool(getattr(self._tdp_backend, "supported", False)) and self._tdp_control_on(),
             "fps": {"chosen": self._fps_profiles.chosen(), "limit": self._fps_profiles.limit(appid)},

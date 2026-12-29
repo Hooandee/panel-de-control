@@ -432,3 +432,29 @@ def test_the_overview_tells_what_each_tab_of_a_game_has_of_its_own(tabs):
     rows = {row["appid"]: row["power"] for row in run(tabs.plugin.list_game_profiles())}
     told = {appid: [(each["tab"], sorted(each.keys() & {"tdp", "fps"})) for each in power["tabs"]] for appid, power in rows.items()}
     assert told == {"7": [("battery", ["fps"])], "8": [("charger", ["tdp"])]}
+
+
+def test_a_weak_usb_charger_counts_again_with_power_to_spare(tabs, monkeypatch):
+    monkeypatch.setattr("power_tabs.read_mains_state", lambda root="/": None)
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.battery.update(percent=60, status="Discharging", power_now_w=8.0)
+
+    def after(seconds):
+        run(tabs.plugin._follow_scenario())
+        tabs.tick(seconds)
+        run(tabs.plugin._follow_scenario())
+        return tabs.plugin._ruling_scenario.current
+    assert after(40) == "battery"
+    tabs.battery.update(status="Charging", power_now_w=5.0)
+    assert after(600) == "battery"
+    tabs.battery.update(power_now_w=20.0)
+    assert after(70) == "charger"
+
+
+def test_the_processor_is_not_kept_while_system_is_off(tabs, monkeypatch):
+    monkeypatch.setattr(tabs.plugin, "_module_enabled", lambda name: name != "system")
+    assert run(tabs.plugin.edit_power_tab("battery", "set_gpu_clock", [500, 900, "global", None])) == {"ok": False}
+    with viewing("battery"):
+        assert tabs.plugin._gpu_profiles.clock(None)["manual"] is False
+
