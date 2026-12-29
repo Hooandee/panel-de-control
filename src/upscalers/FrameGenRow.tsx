@@ -483,7 +483,9 @@ export const FrameGenRow: FC<{
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = isLsfg && !!status?.unavailable;
   // Off ARM the switch puts Steam on the lsfg-vk branch itself; on ARM lsfg-vk runs its own native layer.
-  const lsfgCanStart = !!status && !status.foreign && (status.arm ? !!status.dll : status.lossless);
+  // Off ARM the DLL may still be missing: activating is what brings it, from Steam's `lsfg-vk` branch.
+  const lsfgOwned = !!status && (status.arm ? !!status.dll : status.lossless);
+  const lsfgCanStart = lsfgOwned && !status.foreign;
   const foreignBackup = !!status?.foreign_backup || !!status?.pending_clear?.length;
   const showControls = !!mako || !!offer.own || !!installedRoute || offer.options.length > 0 || !!profile || !!status?.foreign || foreignBackup || lsfgUnavailable;
 
@@ -614,7 +616,7 @@ export const FrameGenRow: FC<{
         {isLsfg && status?.foreign && (
           <>
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg.foreign")}</Notice>
-            <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
+            <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !lsfgOwned} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
           </>
         )}
         {showUpdate && (

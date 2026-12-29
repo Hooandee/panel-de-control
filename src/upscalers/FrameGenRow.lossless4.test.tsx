@@ -250,3 +250,23 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: true }));
   expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
 });
+
+it("another tool's setup can be taken over before Steam has brought the DLL, and then activated (PDC-8BEF)", async () => {
+  const reported = { ...lsfg(), installed: false, version: null, foreign: true, dll: null, lsfg4: false };
+  const adopted = { ...reported, foreign: false, foreign_backup: true };
+  api.getLsfgStatus.mockResolvedValue(reported);
+  api.getMakoStatus.mockResolvedValue(mako());
+  render(<FrameGenRow {...props} />);
+  const select = await screen.findByRole("combobox", { name: "up.fg.title" });
+  fireEvent.change(select, { target: { value: "lsfg4" } });
+  const adopt = await screen.findByRole("button", { name: "up.lsfg.adopt" }) as HTMLButtonElement;
+  expect(adopt.disabled).toBe(false);
+  api.adoptForeignLsfg.mockResolvedValue(adopted);
+  api.getLsfgStatus.mockResolvedValue(adopted);
+  fireEvent.click(adopt);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "up.lsfg.adopt" })).toBeNull());
+  const activate = await screen.findByRole("button", { name: "up.activate:Lossless Scaling 4" }) as HTMLButtonElement;
+  expect(activate.disabled).toBe(false);
+  fireEvent.click(activate);
+  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
+});
