@@ -97,13 +97,8 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
         {
             return null;
         }
-        // Shortcuts to other stores' games use the upper half of the DWORD.
-        var id = unchecked((uint)running);
-        if (games.Find(id.ToString(CultureInfo.InvariantCulture))?.Root is not { } root)
-        {
-            return null;
-        }
-        return IsGameImage(image, root) ? id : null;
+        return games.FindRunning(unchecked((uint)running)) is { } app && IsGameImage(image, app.Root)
+            ? uint.Parse(app.AppId, CultureInfo.InvariantCulture) : null;
     }
 
     internal static bool IsGameImage(string image, string root) =>
