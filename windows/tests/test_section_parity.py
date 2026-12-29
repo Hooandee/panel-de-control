@@ -9,6 +9,9 @@ WINDOWS_ONLY_BLOCKS = {"energy"}
 LINUX_ONLY_SECTIONS = {"ambient", "accessories"}
 # The PlayStation 5 only runs Linux; its console cards have no Windows counterpart.
 LINUX_ONLY_BLOCKS = {"consoleLight", "consoleTemps", "consoleThermal"}
+# On Linux, Power has a tab per power source. What changes with it goes first, and CPU and GPU moved there from System.
+LINUX_ONLY_BLOCKS |= {"fpsLimit"}
+MOVED_TO_POWER = ["cpu", "gpu"]
 
 
 def linux_tabs():
@@ -25,7 +28,11 @@ def linux_blocks():
             block for block in re.findall(r'id: "([A-Za-z]+)"', entries)
             if block != "desktopPower" and block not in LINUX_ONLY_BLOCKS
         ]
-    blocks["power"] = ["tdp", *blocks["power"]]
+    power = [block for block in blocks["power"] if block not in MOVED_TO_POWER]
+    assert len(blocks["power"]) - len(power) == len(MOVED_TO_POWER)
+    blocks["power"] = ["tdp", "steamPerformance", *(block for block in power if block != "steamPerformance")]
+    after = blocks["system"].index("battery") + 1
+    blocks["system"][after:after] = MOVED_TO_POWER
     return blocks
 
 
