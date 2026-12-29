@@ -1081,7 +1081,6 @@ class FirmwareAttrBackend(TDPBackend):
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
         found = [snapshot.get(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
         self.rails_before_write = (source, found) if all(found) and self._source() == source else None
-        self.rails_in_custom = None
         self._firmware_io_error = False
         if missing:
             return TdpResult(
@@ -1132,10 +1131,11 @@ class FirmwareAttrBackend(TDPBackend):
                         "platform-profile="
                         + (current_profile if current_profile is not None else "unavailable")
                     )
-                elif previous_profile != "custom":
+                elif previous_profile != "custom" and self.note_rails_in_custom:
                     time.sleep(_CUSTOM_LOAD_S)
                     held = [self._read_int(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
-                    self.rails_in_custom = held if all(held) else None
+                    if all(held):
+                        self.note_rails_in_custom(held)
         if not failed:
             for surface, rail, path in surfaces:
                 if self._source() != source:

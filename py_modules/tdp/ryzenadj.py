@@ -1129,9 +1129,11 @@ class RyzenadjBackend(TDPBackend):
                 baseline = {rail: value * 1000 for rail, value in legacy.items()}
         if not isinstance(baseline, dict) or self._bin is None:
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
-        if self._hard_write_max_mw is None and _valid_restore_snapshot(baseline):
-            top = 2000 * self.get_limits().max_ac_w  # as in any other return: a damaged copy can hold anything
+        if _valid_restore_snapshot(baseline):
+            # A damaged copy can hold anything. The Flip DS has a boost of 54.875 W of its own, with 25 W as its maximum.
+            top = (2000 if self._hard_write_max_mw is None else 3000) * self.get_limits().max_ac_w
             baseline = {rail: min(value, top) for rail, value in baseline.items()}
+            payload = self._runtime_lock_payload = {**payload, "baseline_mw": baseline}
         already_restored = False
         if self._hard_write_max_mw is not None:
             if not _valid_restore_snapshot(baseline):

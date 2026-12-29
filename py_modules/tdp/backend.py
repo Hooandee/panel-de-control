@@ -25,7 +25,7 @@ class TDPBackend(ABC):
     power_per_source: bool = False
     read_power_source = None  # set by who writes, to notice the charger moving halfway through
     rails_before_write = None  # (power source, rails) as the last write found them
-    rails_in_custom = None  # what the firmware's custom mode held, when the last write entered it from a named one
+    note_rails_in_custom = None  # told what the firmware's custom mode held, on entering it from a named one
     authoritative_reassert_s: float | None = None
     low_battery_hold_strategy: str | None = None
     read_tolerance_w: int = 0

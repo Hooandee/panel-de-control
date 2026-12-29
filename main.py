@@ -4893,6 +4893,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         decky.logger.info("TDP power given back ok=%s power=%s", result.ok, list(rails))
         return bool(result.ok and (result.applied_w is not None or not (backend.readback and backend.tells_power)))
 
+    def _note_rails_in_custom(self, source, rails) -> None:
+        store = self._tdp_profiles
+        if store.owes(source) and not store.loan(source).get("in_custom"):
+            store.lend(source, in_custom=rails)
+
     def _note_source_crossed(self, source) -> None:
         """The charger moved during a write: Panel's watts may be in both sources, or in part of each."""
         store, now = self._tdp_profiles, self._kept_source()
@@ -9435,6 +9440,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if auto_tdp and not callable(apply_targets):
             apply_targets = getattr(self._tdp_backend, "apply_targets", None)
         self._tdp_last_written = dict(target)
+        self._tdp_backend.note_rails_in_custom = None if giving_back else (lambda rails: self._note_rails_in_custom(source, rails))
 
         def apply():
             if callable(apply_targets):
@@ -9453,9 +9459,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             target=target, on_ac=on_ac, auto_tdp=auto_tdp,
             observation_before=self._tdp_observation.as_dict(),
         )
-        held, loan = getattr(self._tdp_backend, "rails_in_custom", None), self._tdp_profiles.loan(source) or {}
-        if held and not giving_back and self._tdp_profiles.owes(source) and not loan.get("in_custom"):
-            self._tdp_profiles.lend(source, in_custom=held)
         if self._kept_source() != source:
             self._note_source_crossed(source)
         elif getattr(result, "ok", False):
@@ -17039,13 +17042,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return loans if isinstance(loans, dict) else {}
 
     async def keep_steam_slider_loans(self, loans) -> bool:
-        """How Steam's slider was before Panel moved it. Steam's own storage loses it if Steam restarts right after."""
+        """How Steam's slider was before Panel moved it. Steam's own storage loses it if Steam restarts right after.
+        False: not on the disk yet, so the slider has to wait."""
         self._init()
         if not isinstance(loans, dict):
             return False
         self._settings["steam_slider_loans"] = loans
-        self._save_or_retry()
-        return True
+        return self._store.save_or_keep(self._settings)
 
     async def adopt_steam_tdp(
         self, watts, context_appid=None, game_only=False, age_s=0.0, left_behind=False,

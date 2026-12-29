@@ -1392,7 +1392,7 @@ def test_how_steams_slider_was_survives_a_restart_with_a_full_disk(make_plugin, 
 
     with monkeypatch.context() as patch:
         patch.setattr("settings_store.atomic_json_save", full)
-        assert run(plugin.keep_steam_slider_loans(loans))
+        assert not run(plugin.keep_steam_slider_loans(loans))
     plugin, _hw = make_plugin(hw.rails, backend_cls=GoS)
     assert run(plugin.get_steam_slider_loans()) == loans
 
@@ -1469,3 +1469,42 @@ def test_a_legion_cut_before_its_named_mode_returns_still_gets_it(lenovo, monkey
     assert hw.state() == ("custom", (18, 22, 28))
     advance(plugin)
     assert hw.state() == ("balanced", hw.WATTS["balanced"])
+
+
+def test_a_damaged_copy_never_asks_a_capped_ryzenadj_for_impossible_watts(tmp_path):  # noqa: F811
+    from test_tdp_ryzenadj import _capped_backend, ScriptedRun, _snapshot_info
+
+    (tmp_path / "ryzenadj.lock").write_text(json.dumps({
+        "state": "capped_active", "target": 15, "baseline_on_ac": True,
+        "baseline_mw": {"stapm": 28000, "fast": 955000, "slow": 45000},
+        "experimental": False, "previous_target": None,
+    }))
+    fake = ScriptedRun(write_rcs=[0], infos=[_snapshot_info(15), _snapshot_info(28, fast=55, slow=45)])
+    hw = _capped_backend(tmp_path, fake)
+    assert hw.safety_locked
+    hw.recover_runtime_transaction()
+    assert all("955000" not in argv for argv in fake.writes), fake.writes
+
+
+def test_a_cut_right_after_entering_custom_keeps_what_it_held(lenovo, monkeypatch, advance):  # noqa: F811
+    p, hw = lenovo("balanced", custom=(18, 22, 28))
+    clear = hw._safety_lock.clear
+
+    def stop():
+        assert clear()
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hw._safety_lock, "clear", stop)
+        with pytest.raises(KeyboardInterrupt):
+            run(p.set_tdp_watts(10, "global"))
+    assert hw.state() == ("custom", (10, 10, 10))
+    again, hw = lenovo(*hw.state())
+    run(again._recover_tdp_startup_state())
+    again._seed_tdp_from_hardware()
+    _settle(again)
+    run(again.set_ui_module("power", True))
+    advance(again)
+    assert hw.read_profile() == "balanced"
+    assert hw.set_profile("custom")
+    assert hw.state()[1] == (18, 22, 28)
