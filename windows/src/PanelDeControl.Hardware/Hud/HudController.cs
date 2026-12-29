@@ -14,7 +14,9 @@ namespace PanelDeControl.Hardware.Hud;
 internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen,
     Func<bool> gameBarOpen)
 {
+    private readonly HudInput input = new();
     private readonly AllyMacroButtons macroButtons = new();
+    private volatile int foregroundGame;
     private readonly HudSession session = new();
     private readonly object gate = new();
     private readonly PackagedWidgetClientValidator client = new();
@@ -124,7 +126,8 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     {
         surface?.Dispose();
         var view = new HudSurface(editor, window, games.RunningGame?.Window ?? IntPtr.Zero, gameBarOpen,
-            () => new { type = "init", mode = editor ? "editor" : "overlay", settings = store.Current.Json, locale },
+            () => new { type = "init", mode = editor ? "editor" : "overlay", settings = store.Current.Json, locale,
+                macroButtons = editor && AllyMacroButtons.Present() },
             Save);
         surface = view;
         view.Start();
@@ -149,13 +152,6 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     internal async Task RunAsync(CancellationToken token)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-        macroButtons.Start(down =>
-        {
-            if (surface is { Editor: true } editor)
-            {
-                editor.Send(new { type = "macroButtons", down });
-            }
-        });
         try
         {
             var monitor = MonitorAsync(lifetime.Token);
@@ -166,6 +162,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         }
         finally
         {
+            macroButtons.Release();
             lock (gate)
             {
                 surface?.Dispose();
@@ -176,10 +173,12 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
 
     private async Task ShortcutsAsync(CancellationToken token)
     {
-        var input = new HudInput(() => macroButtons.Down);
         while (!token.IsCancellationRequested)
         {
             var settings = store.Current;
+            // The editor can only tell M1 from M2 while both send their own key.
+            macroButtons.Keep(surface is { Editor: true } editor && !editor.Closed.IsCompleted
+                ? MacroButton.M1 | MacroButton.M2 : AllyMacroButtons.In(settings.Shortcut), foregroundGame);
             if (input.Pressed(settings.Shortcut))
             {
                 lock (gate)
@@ -222,6 +221,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
                     try
                     {
                         game = games.Read();
+                        foregroundGame = game?.Pid ?? 0;
                     }
                     catch (Exception ex)
                     {

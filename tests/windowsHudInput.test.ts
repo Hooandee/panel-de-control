@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 
-import { validShortcut } from "../src/platform/inputShortcut";
-import { setMacroButtons, shortcutPad, startInput } from "../windows/hud-host/input";
+import { readMacroButtons, shortcutPad, startInput } from "../windows/hud-host/input";
 
 it("reaches and activates the editor footer by keyboard without leaving the dialog", () => {
   document.body.innerHTML = `<main id="hud">
@@ -36,19 +35,27 @@ it("reaches and activates the editor footer by keyboard without leaving the dial
   expect(document.activeElement).toBe(apply);
 });
 
-it("records the Ally macro buttons, which the gamepad never reports", async () => {
+it("records the Ally macro buttons apart and together with the gamepad", async () => {
   const frames: FrameRequestCallback[] = [];
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame));
-  const pad = { mapping: "standard", buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
-  vi.stubGlobal("navigator", { getGamepads: () => [pad] });
-  const recorded = shortcutPad.recordPad("start");
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+  vi.stubGlobal("navigator", { getGamepads: () => [{ mapping: "standard", buttons }] });
+  readMacroButtons();
   const tick = () => frames.shift()!(0);
-  tick();
-  setMacroButtons(true);
-  tick();
-  setMacroButtons(false);
-  tick();
-  await expect(recorded).resolves.toBe("Pad:M1/M2");
-  expect(validShortcut("Pad:M1/M2")).toBe(true);
+  const key = (type: string, code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }));
+  const record = (code: string, x: boolean) => {
+    const recorded = shortcutPad.recordPad("start");
+    tick();
+    key("keydown", code);
+    buttons[2].pressed = x;
+    tick();
+    key("keyup", code);
+    buttons[2].pressed = false;
+    tick();
+    return recorded;
+  };
+  await expect(record("F17", false)).resolves.toBe("Pad:M1");
+  await shortcutPad.recordPad("stop");
+  await expect(record("F18", true)).resolves.toBe("Pad:M2+X");
   vi.unstubAllGlobals();
 });

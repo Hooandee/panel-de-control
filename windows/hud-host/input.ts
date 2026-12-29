@@ -88,10 +88,21 @@ let previewRecording: ((value: string) => void) | null = null;
 let bestChord = "";
 let heldCount = 0;
 let startFrame = 0;
-let macroDown = false;
+const macroDown = new Set<string>();
 
-// M1 and M2 of the ROG Ally are not part of the standard gamepad; the host reads them.
-export function setMacroButtons(down: boolean) { macroDown = down; }
+// The host makes the ROG Ally's M1 and M2 send F17 and F18 while the editor is open.
+export function readMacroButtons() {
+  const names: Record<string, string | undefined> = { F17: "M1", F18: "M2" };
+  for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, (event) => {
+    const name = names[event.code];
+    if (!name) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (type === "keydown") macroDown.add(name);
+    else macroDown.delete(name);
+  }, true);
+  window.addEventListener("blur", () => macroDown.clear());
+}
 
 export const shortcutPad: PadInput = {
   onPadPreview(listener) {
@@ -116,7 +127,7 @@ export const shortcutPad: PadInput = {
       let cancelAt = 0;
       const poll = (now: number) => {
         const chords = pads().map((pad) => padNames.filter((_, index) => pad?.buttons[index]?.pressed));
-        const pressed = [...(chords.sort((left, right) => right.length - left.length)[0] ?? []), ...(macroDown ? ["M1/M2"] : [])];
+        const pressed = [...macroDown, ...(chords.sort((left, right) => right.length - left.length)[0] ?? [])];
         if (!pressed.length && bestChord) {
           finishRecording = null;
           resolve(bestChord);

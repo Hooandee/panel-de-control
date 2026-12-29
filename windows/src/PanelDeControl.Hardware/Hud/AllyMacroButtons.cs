@@ -1,137 +1,199 @@
 using System.Runtime.InteropServices;
-using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace PanelDeControl.Hardware.Hud;
 
-/// <summary>
-/// M1 and M2 never reach XInput on the ROG Ally: with ASUS's default mapping both send the same vendor report,
-/// so they can only be told apart from the rest of the pad, not from each other.
-/// </summary>
-internal sealed class AllyMacroButtons
+[Flags]
+internal enum MacroButton
 {
-    internal const string Name = "M1/M2";
-    private const ushort UsagePage = 0xFF31;
-    private const ushort Usage = 0x76;
-    private const uint InputSink = 0x100;
-    private const uint WmInput = 0xFF;
-    private const uint RawInputData = 0x10000003;
-    private const uint DeviceName = 0x20000007;
+    None = 0,
+    M1 = 1,
+    M2 = 2,
+}
 
-    private volatile bool down;
-    private Action<bool>? changed;
+/// <summary>
+/// By default the ROG Ally reports M1 and M2 as the same modifier. The controller can give each one a key instead,
+/// but a button cannot keep ASUS's function at the same time, so only the ones in use are changed.
+/// </summary>
+internal sealed class AllyMacroButtons(Func<byte[], bool?> write, string marker, Func<long> clock)
+{
+    private const int RetryDelay = 5000;
 
-    internal bool Down => down;
+    // Armoury Crate loads its own map some time after a game comes to the front.
+    private static readonly int[] Reapply = [2000, 10000];
+    private readonly Queue<long> due = new();
 
-    internal static bool IsAlly(string device) =>
-        device.Contains("VID_0B05&PID_1B4C", StringComparison.OrdinalIgnoreCase) ||
-        device.Contains("VID_0B05&PID_1ABE", StringComparison.OrdinalIgnoreCase);
+    // The marker survives a companion that ended without giving the buttons back.
+    private MacroButton? applied = File.Exists(marker) ? null : MacroButton.None;
+    private int foreground;
+    private long seenAt = clock();
+    private long retryAt;
 
-    internal void Report(ReadOnlySpan<byte> report)
+    internal AllyMacroButtons()
+        : this(Send, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PanelDeControl", "ally-macro-buttons"), () => Environment.TickCount64)
     {
-        if (report.Length < 2 || report[0] != 0x5A)
+    }
+
+    internal static MacroButton In(string? shortcut)
+    {
+        var keys = shortcut?.StartsWith("Pad:", StringComparison.Ordinal) == true ? shortcut[4..].Split('+') : [];
+        return (keys.Contains("M1") ? MacroButton.M1 : 0) | (keys.Contains("M2") ? MacroButton.M2 : 0);
+    }
+
+    internal void Keep(MacroButton wanted, int foregroundGame)
+    {
+        var now = clock();
+        if (foregroundGame != foreground || now - seenAt > 10000)
+        {
+            due.Clear();
+            foreach (var delay in Reapply)
+            {
+                due.Enqueue(now + delay);
+            }
+        }
+        foreground = foregroundGame;
+        seenAt = now;
+        var refresh = due.Count > 0 && now >= due.Peek();
+        if (refresh)
+        {
+            due.Dequeue();
+        }
+        if ((wanted == applied && (!refresh || wanted == MacroButton.None)) || now < retryAt)
         {
             return;
         }
-        var pressed = report[1] == 0xA5;
-        if (pressed != down)
-        {
-            down = pressed;
-            changed?.Invoke(pressed);
-        }
-    }
-
-    internal void Start(Action<bool> onChanged)
-    {
-        if (Interlocked.CompareExchange(ref changed, onChanged, null) is null)
-        {
-            new Thread(Run) { IsBackground = true, Name = "PanelDeControl.AllyMacroButtons" }.Start();
-        }
-    }
-
-    private void Run()
-    {
         try
         {
-            var window = CreateWindowEx(0, "Static", null, 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-            var device = new RawDevice { UsagePage = UsagePage, Usage = Usage, Flags = InputSink, Target = window };
-            if (window == IntPtr.Zero || !RegisterRawInputDevices([device], 1, (uint)Marshal.SizeOf<RawDevice>()))
+            if (wanted != MacroButton.None)
             {
-                CompanionLog.Write("hud.macro_buttons", $"unavailable {Marshal.GetLastWin32Error()}");
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                File.WriteAllText(marker, "");
+            }
+            if (write(Packet(wanted)) is not true)
+            {
+                retryAt = now + RetryDelay;
                 return;
             }
-            while (GetMessage(out var message, IntPtr.Zero, 0, 0) > 0)
+            if (applied != wanted)
             {
-                if (message.Id == WmInput)
-                {
-                    Read(message.LParam);
-                }
-                DispatchMessage(ref message);
+                CompanionLog.Write("hud.macro_buttons", wanted.ToString());
+            }
+            applied = wanted;
+            if (wanted == MacroButton.None)
+            {
+                File.Delete(marker);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            retryAt = now + RetryDelay;
             CompanionLog.Write("hud.macro_buttons", ex.GetType().Name);
         }
     }
 
-    private void Read(IntPtr input)
+    internal void Release()
     {
-        var header = 8 + 2 * IntPtr.Size;
-        uint size = 0;
-        _ = GetRawInputData(input, RawInputData, null, ref size, (uint)header);
-        var data = new byte[size];
-        if (size < header + 8 || GetRawInputData(input, RawInputData, data, ref size, (uint)header) != size)
+        retryAt = 0;
+        Keep(MacroButton.None, 0);
+    }
+
+    // Each button has a main and a secondary slot of 11 bytes; type 2 is a keyboard code. 8E and 8F are ASUS's modifiers.
+    internal static byte[] Packet(MacroButton own)
+    {
+        var packet = new byte[64];
+        ReadOnlySpan<byte> header = [0x5A, 0xD1, 0x02, 0x08, 0x2C];
+        header.CopyTo(packet);
+        var m1 = own.HasFlag(MacroButton.M1) ? (byte)0x30 : (byte)0x8E;
+        var m2 = own.HasFlag(MacroButton.M2) ? (byte)0x28 : (byte)0x8F;
+        byte[] codes = [m1, m1, m2, m2];
+        for (var slot = 0; slot < codes.Length; slot++)
         {
-            return;
+            packet[5 + slot * 11] = 2;
+            packet[7 + slot * 11] = codes[slot];
         }
-        var name = new StringBuilder(512);
-        var length = (uint)name.Capacity;
-        if (GetRawInputDeviceInfo((IntPtr)BitConverter.ToInt64(data, 8), DeviceName, name, ref length) is 0 or uint.MaxValue
-            || !IsAlly(name.ToString()))
+        return packet;
+    }
+
+    internal static bool Present()
+    {
+        using var device = Open();
+        return device is not null;
+    }
+
+    private static bool? Send(byte[] packet)
+    {
+        using var device = Open();
+        if (device is null)
         {
-            return;
+            return null;
         }
-        var width = BitConverter.ToInt32(data, header);
-        var count = BitConverter.ToInt32(data, header + 4);
-        for (var index = 0; index < count && width > 0 && header + 8 + (index + 1) * width <= data.Length; index++)
+        if (HidD_SetFeature(device, packet, packet.Length))
         {
-            Report(data.AsSpan(header + 8 + index * width, width));
+            return true;
+        }
+        CompanionLog.Write("hud.macro_buttons", $"write_failed {Marshal.GetLastWin32Error()}");
+        return false;
+    }
+
+    private static SafeFileHandle? Open()
+    {
+        var hid = new Guid("4D1E55B2-F16F-11CF-88CB-001111000030");
+        if (CM_Get_Device_Interface_List_Size(out var length, ref hid, null, 0) != 0)
+        {
+            return null;
+        }
+        var list = new char[length];
+        if (CM_Get_Device_Interface_List(ref hid, null, list, length, 0) != 0)
+        {
+            return null;
+        }
+        foreach (var path in new string(list).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!path.Contains("vid_0b05&pid_1b4c", StringComparison.OrdinalIgnoreCase) &&
+                !path.Contains("vid_0b05&pid_1abe", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var device = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (!device.IsInvalid && IsControl(device))
+            {
+                return device;
+            }
+            device.Dispose();
+        }
+        return null;
+    }
+
+    private static bool IsControl(SafeFileHandle device)
+    {
+        if (!HidD_GetPreparsedData(device, out var data))
+        {
+            return false;
+        }
+        try
+        {
+            var caps = new ushort[32];
+            return HidP_GetCaps(data, caps) == 0x00110000 && caps[1] == 0xFF31 && caps[0] == 0x76 && caps[4] == 64;
+        }
+        finally
+        {
+            HidD_FreePreparsedData(data);
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RawDevice
-    {
-        public ushort UsagePage;
-        public ushort Usage;
-        public uint Flags;
-        public IntPtr Target;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Message
-    {
-        public IntPtr Window;
-        public uint Id;
-        public IntPtr WParam;
-        public IntPtr LParam;
-        public uint Time;
-        public int X;
-        public int Y;
-        public uint Private;
-    }
-
-    [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateWindowEx(uint extended, string type, string? title, uint style, int x, int y,
-        int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool RegisterRawInputDevices(RawDevice[] devices, uint count, uint size);
-    [DllImport("user32.dll", EntryPoint = "GetMessageW")]
-    private static extern int GetMessage(out Message message, IntPtr window, uint first, uint last);
-    [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
-    private static extern IntPtr DispatchMessage(ref Message message);
-    [DllImport("user32.dll")]
-    private static extern uint GetRawInputData(IntPtr input, uint command, byte[]? data, ref uint size, uint header);
-    [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", CharSet = CharSet.Unicode)]
-    private static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, StringBuilder data, ref uint size);
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_List_SizeW", CharSet = CharSet.Unicode)]
+    private static extern int CM_Get_Device_Interface_List_Size(out int length, ref Guid type, string? device, uint flags);
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_ListW", CharSet = CharSet.Unicode)]
+    private static extern int CM_Get_Device_Interface_List(ref Guid type, string? device, [Out] char[] list, int length, uint flags);
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("hid.dll", SetLastError = true)]
+    private static extern bool HidD_SetFeature(SafeFileHandle device, byte[] report, int length);
+    [DllImport("hid.dll")]
+    private static extern bool HidD_GetPreparsedData(SafeFileHandle device, out IntPtr data);
+    [DllImport("hid.dll")]
+    private static extern bool HidD_FreePreparsedData(IntPtr data);
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetCaps(IntPtr data, [Out] ushort[] caps);
 }

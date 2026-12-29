@@ -2,13 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace PanelDeControl.Hardware.Hud;
 
-internal sealed class HudInput(Func<bool> macroDown)
+internal sealed class HudInput
 {
     private bool down;
     private string? last;
     private string[] keys = [];
     private bool pad;
-    private bool macro;
 
     internal bool Pressed(string? shortcut)
     {
@@ -18,11 +17,8 @@ internal sealed class HudInput(Func<bool> macroDown)
             last = shortcut;
             pad = shortcut?.StartsWith("Pad:", StringComparison.Ordinal) == true;
             keys = shortcut?[(pad ? 4 : 0)..].Split('+') ?? [];
-            macro = keys.Contains(AllyMacroButtons.Name);
-            keys = [.. keys.Where(key => key != AllyMacroButtons.Name)];
         }
-        var pressed = (macro || keys.Length > 0) && (!macro || macroDown()) &&
-            (keys.Length == 0 || (pad ? PadDown() : KeyboardDown()));
+        var pressed = keys.Length > 0 && (pad ? PadDown() : KeyboardDown());
         var edge = pressed && !down && !changed;
         down = pressed;
         return edge;
@@ -47,15 +43,27 @@ internal sealed class HudInput(Func<bool> macroDown)
         _ => 0,
     };
 
+    // The companion turns the ROG Ally's M1 and M2 into F17 and F18 while a shortcut uses them.
+    private static bool? MacroDown(string key) => key switch
+    {
+        "M1" => Key(0x80),
+        "M2" => Key(0x81),
+        _ => null,
+    };
+
     private bool PadDown()
     {
+        if (keys.All(key => MacroDown(key) is not null))
+        {
+            return keys.All(key => MacroDown(key) == true);
+        }
         for (uint index = 0; index < 4; index++)
         {
             if (XInputGetState(index, out var state) == 0 && keys.All(key => key switch
             {
                 "L2" => state.LeftTrigger > 30,
                 "R2" => state.RightTrigger > 30,
-                _ => (state.Buttons & Mask(key)) != 0,
+                _ => MacroDown(key) ?? (state.Buttons & Mask(key)) != 0,
             }))
             {
                 return true;

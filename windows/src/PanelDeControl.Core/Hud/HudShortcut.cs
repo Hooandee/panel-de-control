@@ -22,7 +22,7 @@ internal static class HudShortcut
             .Concat([
                 "A", "B", "C", "X", "Y", "Z", "L1", "L2", "L3", "L4", "L5", "R1", "R2", "R3", "R4", "R5",
                 "Up", "Right", "Left", "Down", "View", "Steam", "Menu", "LeftPad", "RightPad", "QAM", "Legion",
-                "M1", "M2", "M3", "M1/M2", "Y1", "Y2", "Y3", "Guide",
+                "M1", "M2", "M3", "Y1", "Y2", "Y3", "Guide",
             ]),
         StringComparer.Ordinal);
 
