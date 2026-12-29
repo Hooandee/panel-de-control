@@ -260,6 +260,13 @@ it("hides HDR in the games left washed out, retrying what Steam refused and neve
   expect(api.setLsfgGame).not.toHaveBeenCalled();
 });
 
+it("clears the options of a game whose profile is gone, even next to parameters of the user", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true, outdated_launch: { "3776406476": {} } }));
+  await refreshLosslessLaunch(new AbortController().signal);
+  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {}, replaceEnv: ["DXVK_HDR"] },
+    { isNonSteam: true, requireComplete: false, restoring: true });
+});
+
 it("never writes an old answer over a change the user makes meanwhile", async () => {
   const old = { ENABLE_GAMESCOPE_WSI: "0", DXVK_HDR: "0", LSFGVK_PROFILE: "pdc-1" };
   const order: string[] = [];

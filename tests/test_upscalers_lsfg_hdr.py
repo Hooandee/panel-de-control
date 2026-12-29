@@ -1,4 +1,7 @@
+import pytest
 from test_upscalers import APPID, _lsfg_bundle, _service, fake_catalog, proc, steam
+from upscalers import lsfg
+from upscalers.service import UpscalerError
 
 PROFILE = {"name": "LSFGVK_PROFILE", "before": None, "applied": "pdc-123"}
 HDR = {"name": "DXVK_HDR", "before": None, "applied": "0"}
@@ -47,4 +50,43 @@ def test_status_names_the_games_an_earlier_panel_left_washed_out(steam, fake_cat
     service.set_launch_receipt(APPID, "lsfg", _receipt(PROFILE, HDR, pending=True))
     assert outdated() == {APPID: on["env"]}
     service.lsfg_game(APPID, None)
-    assert outdated() == {}
+    assert outdated() == {APPID: {}}
+
+
+def test_a_game_can_be_turned_off_while_another_tool_holds_the_config(steam, fake_catalog, proc, tmp_path):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    service.lsfg_game(APPID, {"multiplier": 2})
+    # decky-lsfg-vk writes its own format over Panel's file.
+    other = "version = 1\n\n[[game]]\nexe = \"decky-lsfg-vk\"\n"
+    service.lsfg.config_path.write_text(other)
+    before = service.lsfg.status()["profiles"]
+    with pytest.raises(UpscalerError, match="lsfg_foreign"):
+        service.lsfg_game(APPID, {"multiplier": 3})
+    assert service.lsfg.status()["profiles"] == before
+    assert service.lsfg_game(APPID, None) == {"env": {}, "profile": None}
+    assert service.lsfg.status()["profiles"] == {}
+    assert service.lsfg.config_path.read_text() == other
+
+
+def test_a_game_can_be_turned_off_once_the_layer_is_gone(steam, fake_catalog, proc, tmp_path):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    service.lsfg_game(APPID, {"multiplier": 2})
+    for name in lsfg.LAYER_FILES:
+        (service.lsfg.local / name).unlink()
+    service.lsfg.config_path.unlink()
+    assert service.lsfg_game(APPID, None)["env"] == {}
+    assert not service.lsfg.config_path.exists()
+
+
+def test_status_names_the_games_left_with_options_for_a_profile_that_is_gone(steam, fake_catalog, proc, tmp_path):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    service.lsfg_game(APPID, {"multiplier": 2})
+    service.set_launch_receipt(APPID, "lsfg", _receipt(PROFILE, HDR))
+    service.lsfg.config_path.write_text("version = 1\n")
+    service.lsfg_game(APPID, None)
+    assert service.lsfg_status()["outdated_launch"] == {APPID: {}}
+    service.set_launch_receipt(APPID, "lsfg", _receipt())
+    assert service.lsfg_status()["outdated_launch"] == {}

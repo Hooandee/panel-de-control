@@ -4568,16 +4568,20 @@ class UpscalerService:
 
     def _lsfg_outdated_launch(self, status: dict) -> dict[str, dict]:
         """Games whose launch options an earlier Panel wrote without hiding HDR, which look washed out on an HDR screen,
-        with the variables they need. Reading them leaves lsfg-vk's config alone: it may carry the user's own edits."""
-        if not status["installed"] or status["foreign"] or status["arm"]:
-            return {}
-        outdated = {}
-        for appid, profile in status["profiles"].items():
+        with the variables they need, and none for a game turned off whose options still ask for its profile. Reading them
+        leaves lsfg-vk's config alone: it may carry the user's own edits."""
+        def written(appid: str) -> tuple[dict, set[str]]:
             try:
                 receipt = self.get_launch_receipt(appid, "lsfg") or {}
             except UpscalerError:
-                continue
-            names = {row["name"] for row in receipt.get("env", [])}
+                return {}, set()
+            return receipt, {row["name"] for row in receipt.get("env", [])}
+
+        outdated = {appid: {} for appid in status["paused"] if appid not in status["profiles"] and "LSFGVK_PROFILE" in written(appid)[1]}
+        if not status["installed"] or status["foreign"] or status["arm"]:
+            return outdated
+        for appid, profile in status["profiles"].items():
+            receipt, names = written(appid)
             if "LSFGVK_PROFILE" in names and (receipt.get("pending") or "DXVK_HDR" not in names and not profile.get("hdr")):
                 outdated[appid] = self.lsfg.launch_env(appid, profile)
         return outdated

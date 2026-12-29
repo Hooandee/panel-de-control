@@ -230,7 +230,7 @@ const REFRESH_TRIES = 5;
 
 /**
  * Hides HDR in the launch options of the games an earlier Panel set up without it, which look washed out on an HDR
- * screen. Only Steam's launch options change. Waits while a game runs and tries again if Steam isn't ready.
+ * screen, and clears those of a game turned off that still ask for its profile. Only Steam's launch options change. Waits while a game runs and tries again if Steam isn't ready.
  */
 export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
   const done = new Set<string>();
@@ -245,7 +245,8 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
         const result = await withLosslessLaunch(appid, async () => {
           const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
-          return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: true });
+          const off = !Object.keys(env).length;
+          return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off });
         });
         if (signal.aborted) return;
         if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);

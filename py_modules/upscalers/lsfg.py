@@ -269,6 +269,7 @@ class Lsfg:
                 "lsfg4": not self.arm and has_lsfg4(dll),
                 "profiles": data["profiles"],
                 "saved_profiles": data.get("saved_profiles", {}),
+                "paused": data.get("paused", []),
                 "foreign_backup": bool(self._backups(data)),
                 "pending_clear": data.get("pending_clear", []),
             }
@@ -855,8 +856,10 @@ class Lsfg:
     def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None) -> dict:
         """Returns the environment the game's launch options must carry (empty when it is off)."""
         with self._lock:
-            if not self._ours():
-                raise LsfgError("lsfg_missing")
+            ours, foreign = self._ours(), self._foreign_config()
+            # Turning a game off never needs the layer or the config: refusing it would leave Panel's launch options behind.
+            if config is not None and (foreign or not ours):
+                raise LsfgError("lsfg_missing" if not ours else "lsfg_foreign")
             data = self._manifest()
             paused = [a for a in data.get("paused", []) if a != appid]
             if config is None:
@@ -892,7 +895,8 @@ class Lsfg:
                     data["pending_clear"].remove(appid)
             data["paused"] = paused[-PAUSED_LIMIT:]
             self._save(data)
-            self._write_config(data)
+            if ours and not foreign:
+                self._write_config(data)
             if appid not in data["profiles"]:
                 env = {}
             elif self.arm:
