@@ -11,7 +11,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch } from "./losslessSwitch";
+import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch, withLosslessLaunch } from "./losslessSwitch";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
 import type { LsfgProfile, LsfgStatus, MakoProfile, MakoStatus } from "../api";
 
@@ -258,4 +258,20 @@ it("hides HDR in the games left washed out, retrying what Steam refused and neve
   expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env, replaceEnv: ["DXVK_HDR"] });
   // lsfg-vk's own config may carry the user's edits: saving the profile would write it again.
   expect(api.setLsfgGame).not.toHaveBeenCalled();
+});
+
+it("never writes an old answer over a change the user makes meanwhile", async () => {
+  const old = { ENABLE_GAMESCOPE_WSI: "0", DXVK_HDR: "0", LSFGVK_PROFILE: "pdc-1" };
+  const order: string[] = [];
+  let answer!: (status: LsfgStatus) => void;
+  api.getLsfgStatus.mockResolvedValueOnce(lsfg({ outdated_launch: { "1": old } }))
+    .mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+  launch.applyManagedLaunch.mockImplementation(async () => { order.push("refresh"); return { ok: true, preserved: { env: [], wrappers: [] } }; });
+  const refreshed = refreshLosslessLaunch(new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(0);
+  const manual = withLosslessLaunch(async () => { order.push("user"); });
+  await vi.advanceTimersByTimeAsync(0);
+  answer(lsfg({ outdated_launch: { "1": old } }));
+  await Promise.all([refreshed, manual]);
+  expect(order).toEqual(["refresh", "user"]);
 });

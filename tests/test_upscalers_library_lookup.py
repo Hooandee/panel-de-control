@@ -622,3 +622,24 @@ def test_a_windows_game_is_recognised_without_opening_the_files_beside_its_exe(t
 
     assert games.linux_build(tmp_path) is False
     assert opened == []
+
+
+def test_a_listing_cut_short_still_counts_the_library_that_hides_games(tmp_path, steam_install, monkeypatch):
+    from upscalers import games
+
+    service, apps = steam_install
+    _install(apps)
+    second = tmp_path / "second"
+    _install(second / "steamapps")
+    _write_index(apps, f'"0" {{ "path" "{tmp_path / "card"}" "apps" {{ "954740" "1" }} }} "1" {{ "path" "{second}" }}'
+                       f' "2" {{ "path" "{tmp_path / "old"}" "apps" {{ }} }} "3" {{ "path" "{tmp_path / "older"}" "apps" {{ }} }}')
+    scandir, scanned = games.os.scandir, []
+
+    def scan(path):
+        scanned.append(Path(path))
+        return scandir(path)
+
+    monkeypatch.setattr(games.os, "scandir", scan)
+    monkeypatch.setattr(games.time, "monotonic", lambda: 100.0 if second / "steamapps" in scanned else 0.0)
+    inventory = games.selector_installs(service.home)
+    assert (inventory["complete"], inventory["unavailable_libraries"]) == (False, 1)

@@ -10,7 +10,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { isLosslessBranch, readLosslessBranch, watchLosslessBranch, type LosslessBranch } from "./losslessBranch";
-import { LOSSLESS_BRANCH, MODEL, losslessLaunch, losslessProfile, mako4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
+import { LOSSLESS_BRANCH, MODEL, losslessLaunch, losslessProfile, mako4Profile, withLosslessLaunch, type LosslessVersion, type Migration } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion as runSwitch, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
@@ -274,7 +274,7 @@ export const FrameGenRow: FC<{
   }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice, anrOffered]);
   useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
-  const saveLsfg = async (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => {
+  const saveLsfg = (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => withLosslessLaunch(async () => {
     const result = await setLsfgGame(appid, next);
     let pending = false;
     try {
@@ -289,7 +289,7 @@ export const FrameGenRow: FC<{
       if (!pending || next === null) await setLsfgGame(appid, profile);
       throw error;
     }
-  };
+  });
 
   // Mako's scaling next to Lossless Scaling, saved by a Panel whose launch options made Mako shut Lossless Scaling out.
   const losslessShutOut = !!profile && !!mako?.lossless_blocked?.includes(appid);

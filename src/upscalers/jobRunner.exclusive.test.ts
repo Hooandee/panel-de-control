@@ -49,10 +49,10 @@ it("restores the checkpoint when activation fails after uninstall", async () => 
   expect(await result).toBe("launch_failed");
   expect(mocks.finish).toHaveBeenCalledWith(false);
 });
-const uninstalledKeeping = async (kept: string[]) => {
+const uninstalledKeeping = async (kept: string[], failed: string[] = []) => {
   const result = saveExclusiveMakoProfile(game, { scaling_enabled: true }).catch(error => error.message);
   await vi.advanceTimersByTimeAsync(0);
-  job = { ...job, state: "done", result: { overrides: [], args: [], kept } };
+  job = { ...job, state: "done", result: { overrides: [], args: [], kept, failed } };
   await vi.advanceTimersByTimeAsync(250);
   return result;
 };
@@ -62,6 +62,19 @@ it("sets another tool's OptiScaler aside and activates Mako (PDC-UNBJ)", async (
   expect(mocks.adoptForeignUpscaler).toHaveBeenCalledWith(game.appid);
   expect(mocks.saveMakoProfile).toHaveBeenCalledOnce();
   expect(mocks.finish).toHaveBeenCalledWith(true);
+});
+it("sets it aside too when it sits under a name Panel never used", async () => {
+  mocks.adoptForeignUpscaler.mockResolvedValue({ moved: ["winmm.dll"] });
+  mocks.getUpscalersGame.mockResolvedValueOnce({ install: { build: "fsr" }, analysis: { foreign: false } })
+    .mockResolvedValueOnce({ install: { build: "fsr" }, analysis: { foreign: false } })
+    .mockResolvedValue({ install: null, analysis: { foreign: true } });
+  expect(await uninstalledKeeping([])).toBeUndefined();
+  expect(mocks.adoptForeignUpscaler).toHaveBeenCalledWith(game.appid);
+});
+it("undoes the change when a disk error left the game without its own file", async () => {
+  expect(await uninstalledKeeping(["nvngx_dlss.dll"], ["nvngx_dlss.dll"])).toBe("transition_failed");
+  expect(mocks.saveMakoProfile).not.toHaveBeenCalled();
+  expect(mocks.finish).toHaveBeenCalledWith(false);
 });
 it("leaves a file that isn't an upscaler where it is and activates Mako", async () => {
   mocks.adoptForeignUpscaler.mockRejectedValue(new Error("no_foreign"));

@@ -41,7 +41,10 @@ def test_status_names_the_games_an_earlier_panel_left_washed_out(steam, fake_cat
     service.set_launch_receipt(APPID, "lsfg", _receipt(PROFILE, HDR))
     assert outdated() == {}
     service.set_launch_receipt(APPID, "lsfg", _receipt(PROFILE))
-    service.lsfg_game(APPID, {**result["profile"], "hdr": True})
+    on = service.lsfg_game(APPID, {**result["profile"], "hdr": True})
     assert outdated() == {}
+    # Steam never took the change to HDR: the old variables still hide it.
+    service.set_launch_receipt(APPID, "lsfg", _receipt(PROFILE, HDR, pending=True))
+    assert outdated() == {APPID: on["env"]}
     service.lsfg_game(APPID, None)
     assert outdated() == {}

@@ -249,8 +249,9 @@ def _installed_in(library: Path, appid: str) -> bool:
         return False
 
 
-def _offline_libraries(home: str) -> list[dict]:
-    """Why each indexed library is out of reach and how many of the games Steam lists there are nowhere else. No paths."""
+def _offline_libraries(home: str, among: set[Path] | None = None) -> list[dict]:
+    """Why each indexed library (only those in `among`) is out of reach and how many of the games Steam lists there are
+    nowhere else. No paths."""
     offline, seen = [], set()
     available = library_paths(home)
     for root in steam_roots(home):
@@ -261,6 +262,8 @@ def _offline_libraries(home: str) -> list[dict]:
         for key, entry in (folders.items() if isinstance(folders, dict) else ()):
             path = _library_path(entry.get("path")) if key.isdecimal() and isinstance(entry, dict) else None
             if path is None or (real := _real(path)) in seen or real in available:
+                continue
+            if among is not None and real not in among:
                 continue
             seen.add(real)
             try:
@@ -283,9 +286,11 @@ def _offline_libraries(home: str) -> list[dict]:
     return offline
 
 
-def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
+def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None,
+                         missing: set[Path] | None = None) -> Iterator[tuple[Path, str]]:
+    """The libraries within reach; `missing` collects the others."""
     seen = set()
-    missing = set()
+    missing = set() if missing is None else missing
     for path, source in _library_candidates(home, counts, live_folders):
         real = _real(path)
         if real in seen or real in missing:
@@ -595,17 +600,18 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     deadline = time.monotonic() + 3.0
     complete = True
     remaining = 1024
+    missing: set[Path] = set()
 
     def result(done: bool) -> dict:
         # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us. Steam keeps
         # listing them, so an entry without any that is only there is a leftover the user has nothing to mount for.
-        unavailable = counts["unavailable_library"]
+        unavailable = len(missing)
         if unavailable:
-            unavailable -= sum(library["games_only_here"] == 0 for library in _offline_libraries(home))
+            unavailable -= sum(library["games_only_here"] == 0 for library in _offline_libraries(home, missing))
         return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
                 **({"unavailable_libraries": unavailable} if unavailable else {})}
 
-    for library, _ in _available_libraries(home, counts, live_folders):
+    for library, _ in _available_libraries(home, counts, live_folders, missing):
         try:
             with os.scandir(library / "steamapps") as entries:
                 for entry in entries:

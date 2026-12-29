@@ -377,7 +377,9 @@ export async function saveExclusiveMakoProfile(game: JobGame, config: Partial<Ma
       await completed;
       const result = await getUpscalersJob();
       if (result?.id !== job.id) throw new Error("foreign");
-      if (result.result?.kept?.length) setAside = await setAsideReplacedScaler(game.appid);
+      if (result.result?.failed?.length) throw new Error("transition_failed");
+      // It may sit under another name, with none of Panel's files left behind.
+      if (result.result?.kept?.length || (await getUpscalersGame(game.appid)).analysis.foreign) setAside = await setAsideReplacedScaler(game.appid);
     }
     await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, { reclaim, consent });
   } catch (error) {

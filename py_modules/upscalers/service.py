@@ -1826,6 +1826,7 @@ class UpscalerService:
                     if receipt:
                         prefix_dependencies.finish(receipt, self.proc)
                     # The page still has launch options to settle: it closes this checkpoint once it does.
+                    pending.pop("restoring", None)
                     pending["kept_current"] = True
                     self.scaler_transitions._save(pending)
                     return self._kept_current(appid)
@@ -1841,7 +1842,7 @@ class UpscalerService:
                         restored = copy.deepcopy(checkpoint["entry"])
                         current = self.state["games"].get(appid, {})
                         _keep_component_attempt(restored, current)
-                        for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
+                        for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts", "foreign_backup"):
                             if key in current:
                                 restored[key] = current[key]
                             else:
@@ -3368,7 +3369,7 @@ class UpscalerService:
             skyrim.rollback_display(user, record)
 
     def _drop(self, install: dict, root: Path, final: bool = False, *, preserve_game_config: bool = False,
-              preserve_skyrim: bool = False) -> list[str]:
+              preserve_skyrim: bool = False, keep_foreign_ini: bool = False) -> list[str]:
         """Take an install out of the game, whichever engine put it there."""
         if not _is_helix(install) and install.get("engine") != "proton":
             target = Path(install["target"])
@@ -3392,11 +3393,11 @@ class UpscalerService:
                             skyrim.restore_settings(root, lighting, record_lighting, section_name=skyrim.LIGHTING_SECTION)
                         if settings:
                             skyrim.restore_settings(root, settings, record_settings)
-                        kept = self._remove(target, final, preserve_proxies=True)
+                        kept = self._remove(target, final, preserve_proxies=True, keep_foreign_ini=keep_foreign_ini)
                 except OSError:
                     raise UpscalerError("recipe_files_invalid", "SettingsUser.json") from None
             else:
-                kept = self._remove(target, final=True) if final else self._remove(target)
+                kept = self._remove(target, final, keep_foreign_ini=keep_foreign_ini)
             if not preserve_game_config:
                 game_config.restore(install.get("game_config"))
             return kept
@@ -3758,10 +3759,13 @@ class UpscalerService:
         items, swaps = games.foreign_items(target), games.helix_swaps(target)
         if not items and not swaps:
             raise UpscalerError("no_foreign")
-        backup = self.state_path.parent / "foreign" / str(appid) / str(int(time.time()))
-        backup.mkdir(parents=True, exist_ok=True)
+        backup = self.state_path.parent / "foreign" / str(appid) / str(time.time_ns())
+        backup.mkdir(parents=True)
         # Recorded before anything moves and after every item, so an interrupted move stays restorable.
         record = {"dir": str(backup), "target": str(target), "items": [], "swaps": [], "at": time.time()}
+        previous = entry.get("foreign_backup")
+        if isinstance(previous, dict) and (previous.get("items") or previous.get("swaps")):
+            record["previous"] = previous
         entry["foreign_backup"] = record
         self._save()
         for name in items:
@@ -3814,7 +3818,10 @@ class UpscalerService:
             self._save()
             return {"restored": restored, "kept": skipped}
         shutil.rmtree(backup, ignore_errors=True)
-        entry.pop("foreign_backup", None)
+        if record.get("previous"):
+            entry["foreign_backup"] = record["previous"]
+        else:
+            entry.pop("foreign_backup", None)
         self._save()
         return {"restored": restored}
 
@@ -4097,7 +4104,8 @@ class UpscalerService:
         if "digimon-dlss" in (install.get("recipe_dependencies") or ()):
             final = True
         kept = self._drop(install, installed.root if installed else Path(install["target"]), final,
-                          preserve_skyrim=appid == skyrim.APPID and (installed is None or skyrim.applies_to(installed)))
+                          preserve_skyrim=appid == skyrim.APPID and (installed is None or skyrim.applies_to(installed)),
+                          keep_foreign_ini=True)
         if install.get("launcher") and installed:
             try:
                 self._launcher_overrides(installed, install, remove=True)
@@ -4109,6 +4117,8 @@ class UpscalerService:
             result = {"kept": kept, "overrides": _owned_overrides(install), "args": install.get("added_args", [])}
         if install.get("engine") == "proton":
             result["env"] = _owned_env(install)
+        if failed := self._failed_removal(Path(install["target"]), kept):
+            result["failed"] = failed
         # A later install must not overwrite the observation made before the UI clears the Steam options.
         removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
         previous = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
@@ -4129,6 +4139,16 @@ class UpscalerService:
         entry["install"] = None
         self._save()
         return result
+
+    @staticmethod
+    def _failed_removal(target: Path, kept: list[str]) -> list[str]:
+        """Files left behind by a disk error, not because something else changed them."""
+        meta = target / games.MANIFEST_DIR
+        try:
+            failed = json.loads((meta / "manifest.json").read_text()).get("failed") or []
+        except (OSError, ValueError):
+            failed = []
+        return [name for name in kept if name in failed or not (target / name).exists() and (meta / "backup" / name).exists()]
 
     def _forget_mark(self, entry: dict, install: dict) -> None:
         with self._state_lock:
@@ -4172,7 +4192,7 @@ class UpscalerService:
                 return auto_recipes.installed_configuration(install, identity.get("steam_appid") or appid)
         return {}
 
-    def _remove(self, target: Path, final: bool = False, *, preserve_proxies: bool = False) -> list[str]:
+    def _remove(self, target: Path, final: bool = False, *, preserve_proxies: bool = False, keep_foreign_ini: bool = False) -> list[str]:
         try:
             manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
         except (OSError, ValueError):
@@ -4182,7 +4202,7 @@ class UpscalerService:
         try:
             with self.scaler_transitions.mutation(target, names) as automatic:
                 kept = self._remove_files(target, self._managed_configuration(target), final, preserve_updated_owned=automatic,
-                                          preserve_proxies=preserve_proxies)
+                                          preserve_proxies=preserve_proxies, keep_foreign_ini=keep_foreign_ini)
             carries = getattr(self, "state", {}).setdefault("carry", {})
             carry = {} if final or kept or not manifest else _carry_of(target, manifest)
             if carry:
@@ -4199,7 +4219,7 @@ class UpscalerService:
 
     @staticmethod
     def _remove_files(target: Path, configuration=None, final: bool = False, *, preserve_updated_owned: bool = False,
-                      preserve_proxies: bool = False) -> list[str]:
+                      preserve_proxies: bool = False, keep_foreign_ini: bool = False) -> list[str]:
         meta = target / games.MANIFEST_DIR
         try:
             manifest = json.loads((meta / "manifest.json").read_text())
@@ -4210,10 +4230,14 @@ class UpscalerService:
         failed: list[str] = []
         backups = set(manifest.get("backups", []))
         owned = set(manifest.get("owned", []))
+        foreign_scaler = keep_foreign_ini and manifest.get("engine") != "dll" and _foreign_scaler(target, manifest.get("files", {}))
         for relative, digest in manifest.get("files", {}).items():
             try:
                 path = target / relative
                 if not path.is_file():
+                    continue
+                if relative == "OptiScaler.ini" and foreign_scaler:
+                    kept.append(relative)  # may hold the settings of the OptiScaler another tool put there
                     continue
                 if digest is None and relative in backups and not (meta / "backup" / relative).exists():
                     continue
@@ -4560,7 +4584,7 @@ class UpscalerService:
             except UpscalerError:
                 continue
             names = {row["name"] for row in receipt.get("env", [])}
-            if "LSFGVK_PROFILE" in names and ("DXVK_HDR" not in names or receipt.get("pending")) and not profile.get("hdr"):
+            if "LSFGVK_PROFILE" in names and (receipt.get("pending") or "DXVK_HDR" not in names and not profile.get("hdr")):
                 outdated[appid] = self.lsfg.launch_env(appid, profile)
         return outdated
 
@@ -5262,6 +5286,17 @@ def _validate_skyrim_sources(target: Path, sources: dict[str, Path]) -> None:
                 raise UpscalerError("recipe_files_invalid")
     except (OSError, ValueError, RuntimeError):
         raise UpscalerError("recipe_files_invalid") from None
+
+
+def _foreign_scaler(target: Path, files: dict) -> bool:
+    """Whether an OptiScaler another tool put there sits beside, or in place of, Panel's own files."""
+    def foreign(name: str) -> bool:
+        path = target / name
+        try:
+            return path.is_file() and (name not in files or files[name] is not None and sha256(path) != files[name]) and games.is_optiscaler(path)
+        except OSError:
+            return False
+    return any(foreign(name) for name in games.PROXY_NAMES)
 
 
 def _generated(files):

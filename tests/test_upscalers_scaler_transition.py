@@ -414,3 +414,85 @@ def test_a_file_replaced_by_another_tool_does_not_block_a_manual_change(steam, f
     # What the other tool left is the user's: removing Panel's puts it back.
     service.uninstall(APPID)
     assert ((target / 'dxgi.dll').read_bytes() if (target / 'dxgi.dll').exists() else None) == change
+
+
+def test_a_restore_cut_halfway_over_an_external_change_can_still_be_closed(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import scaler_transition
+
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test', 'proxy': 'winmm.dll'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    token = service.begin_scaler_transition(APPID)['token']
+    service.install(APPID, {'build': 'fsr-test'})
+    replace = scaler_transition.os.replace
+
+    class Interrupted(BaseException):
+        pass
+
+    def stop_after_replace(source, destination):
+        replace(source, destination)
+        if Path(destination) == target / 'winmm.dll':
+            raise Interrupted()
+
+    with monkeypatch.context() as cut:
+        cut.setattr(scaler_transition.os, 'replace', stop_after_replace)
+        with pytest.raises(Interrupted):
+            service.finish_scaler_transition(APPID, token, True)
+    external = _write(target / 'winmm.dll', b'external update')
+    service.finish_scaler_transition(APPID, token, True)
+    service.finish_scaler_transition(APPID, token, False)
+    assert service.scaler_transitions.pending(APPID) is None
+    assert external.read_bytes() == b'external update'
+
+
+@pytest.mark.parametrize('proxy', ['dxgi.dll', 'winmm.dll'])
+def test_another_tools_optiscaler_is_set_aside_with_its_settings(steam, fake_catalog, proc, proxy):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    (target / 'dxgi.dll').unlink()
+    theirs = {proxy: b'MZ OptiScaler of another tool', 'OptiScaler.ini': b'[Upscalers]\nDx12Upscaler=xess\n'}
+    for name, content in theirs.items():
+        _write(target / name, content)
+    token = service.begin_scaler_transition(APPID)['token']
+    service.uninstall(APPID)
+    assert set(service.adopt_foreign(APPID)['moved']) >= set(theirs)
+    service.finish_scaler_transition(APPID, token, False)
+    assert not any((target / name).exists() for name in theirs)
+    service.restore_foreign(APPID)
+    assert {name: (target / name).read_bytes() for name in theirs} == theirs
+
+
+def test_every_optiscaler_set_aside_can_be_put_back(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    service.uninstall(APPID)
+    for content in (b'MZ OptiScaler first', b'MZ OptiScaler second'):
+        _write(target / 'dxgi.dll', content)
+        service.adopt_foreign(APPID)
+    for content in (b'MZ OptiScaler second', b'MZ OptiScaler first'):
+        service.restore_foreign(APPID)
+        assert (target / 'dxgi.dll').read_bytes() == content
+        (target / 'dxgi.dll').unlink()
+    assert service.game(APPID)['foreign_backup'] is None
+
+
+def test_a_removal_that_could_not_put_the_games_file_back_says_so(steam, dll_catalog, proc, monkeypatch):
+    from upscalers import service as module
+
+    service = _service(steam, dll_catalog, proc)
+    service.install(APPID, {'build': 'dll-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    replace = module.os.replace
+
+    def disk_error(source, destination):
+        if '/backup/' in str(source):
+            raise OSError('I/O error')
+        replace(source, destination)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(module.os, 'replace', disk_error)
+        result = service.uninstall(APPID)
+    assert result['failed'] and set(result['failed']) <= set(result['kept'])
+    assert not (target / result['failed'][0]).exists()
