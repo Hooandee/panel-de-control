@@ -174,13 +174,15 @@ class Checkpoints:
                 paths = self._metadata_files(data)
                 backups = manifest.get("backups", [])
                 repair = automatic and automatic["kind"] == "repair"
+                # A person asked for this change: files another tool or an update replaced are saved as they are now.
+                manual = automatic is None
                 for name, digest in manifest.get("files", {}).items():
                     path = self._path(data, (target / name).relative_to(root).as_posix())
                     current = self._fingerprint(path)
                     if current is None:
-                        if not repair:
+                        if not repair and not manual:
                             raise TransitionError("transition_conflict")
-                    elif digest is not None and current["sha256"] != digest and name not in configuration and not _volatile(name):
+                    elif not manual and digest is not None and current["sha256"] != digest and name not in configuration and not _volatile(name):
                         original = self._path(data, relative + "/backup/" + name) if repair and name in backups else None
                         if original is None or not original.is_file():
                             raise TransitionError("transition_conflict")

@@ -13,7 +13,7 @@ from itertools import product
 from pathlib import Path
 from unittest import mock
 
-from upscalers import catalog, games, ini, service
+from upscalers import catalog, games, ini, scaler_transition, service
 from upscalers.service import UpscalerService
 
 FIXTURE = Path(__file__).parents[1] / "shared" / "fixtures" / "upscalers" / "install_parity.json"
@@ -147,11 +147,12 @@ def _write(folder: Path, files: dict) -> None:
         (folder / relative).write_text(text, encoding="utf-8")
 
 
-def _orphans() -> UpscalerService:
+def _orphans(directory: Path) -> UpscalerService:
     """Only what `_recover_orphan` reads: no install claims the folder, and removal is the bare file step."""
     owner = UpscalerService.__new__(UpscalerService)
     owner.state = {"games": {}}
     owner.logger = None
+    owner.scaler_transitions = scaler_transition.Checkpoints(directory)
     owner._remove = UpscalerService._remove_files
     return owner
 
@@ -177,13 +178,13 @@ def _run(scenario: dict) -> list[dict]:
 
                 try:
                     with mock.patch.object(service.shutil, "copyfile", copy):
-                        outcome["result"] = UpscalerService._apply_files(_orphans(), game, sources, step["ini"])
+                        outcome["result"] = UpscalerService._apply_files(_orphans(Path(temp)), game, sources, step["ini"])
                 except OSError as error:
                     outcome["error"] = str(error)
             elif step["op"] == "remove":
                 outcome["kept"] = UpscalerService._remove_files(game)
             elif step["op"] == "recover":
-                _orphans()._recover_orphan(game)
+                _orphans(Path(temp))._recover_orphan(game)
             elif step["op"] == "write":
                 (game / step["path"]).write_text(step["text"], encoding="utf-8")
             elif step["op"] == "delete":

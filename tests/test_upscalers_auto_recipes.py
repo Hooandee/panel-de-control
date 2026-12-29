@@ -153,13 +153,17 @@ def test_runtime_config_released_without_erasing_other_keys(configured):
     service.finish_scaler_transition(APPID, checkpoint['token'])
 
 
-def test_modified_dll_still_blocks_mutable_config_transition(configured):
+def test_a_replaced_dll_comes_back_with_the_mutable_config(configured):
+    from test_upscalers_scaler_transition import files
+
     service, target = configured
     (target / 'ReShade.ini').write_text('[Luma]\nSRUserType=2\nShader=1\n')
     (target / 'dxgi.dll').write_bytes(b'external dll')
-    with pytest.raises(UpscalerError, match='transition_conflict'):
-        service.begin_scaler_transition(APPID)
-    assert (target / 'dxgi.dll').read_bytes() == b'external dll'
+    before = files(target)
+    checkpoint = service.begin_scaler_transition(APPID)
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
+    service.finish_scaler_transition(APPID, checkpoint['token'], True)
+    assert files(target) == before
 
 
 def test_config_the_game_rewrote_after_checkpoint_never_blocks(configured):

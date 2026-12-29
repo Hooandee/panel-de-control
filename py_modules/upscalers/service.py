@@ -1788,6 +1788,8 @@ class UpscalerService:
                 pending = self.scaler_transitions.pending(appid)
                 if not pending or pending.get("token") != token or Path(pending["root"]) != installed.root.resolve():
                     raise scaler_transition.TransitionError("transition_token")
+                if rollback and pending.get("kept_current"):
+                    return None
                 if rollback and pending.get("automatic") and games.update_state(installed.state_flags):
                     raise UpscalerError("busy")
                 if rollback and "rollback_result" not in pending:
@@ -1808,7 +1810,10 @@ class UpscalerService:
                 try:
                     checkpoint = self.scaler_transitions.finish(appid, token, rollback)
                 except scaler_transition.TransitionError as error:
-                    if not rollback or pending.get("ge_transition") or str(error) != "transition_conflict":
+                    pending = self.scaler_transitions.pending(appid)
+                    # A restore cut halfway keeps its copies: only an untouched checkpoint can be let go.
+                    if (not rollback or str(error) != "transition_conflict"
+                            or pending.get("ge_transition") and "restoring" in pending):
                         raise
                     # The game replaced files Panel had installed (an update or verify): those are the game's now,
                     # so the change is kept as it is instead of leaving the game stuck between two states.
@@ -1816,6 +1821,11 @@ class UpscalerService:
                         self.logger.warning("Upscaler rollback found game-updated files; keeping the current install")
                     if receipt:
                         prefix_dependencies.finish(receipt, self.proc)
+                    if pending.get("ge_transition"):
+                        # The launch options still have to go back: the page closes this checkpoint once they do.
+                        pending["kept_current"] = True
+                        self.scaler_transitions._save(pending)
+                        return None
                     self.scaler_transitions.clear(appid)
                     self._clear_ge_transition(appid)
                     return None
@@ -3250,21 +3260,27 @@ class UpscalerService:
                 failed = None
             if failed:
                 raise UpscalerError("dll_conflict")
+            saved_files = []
         else:
             backup = meta / "backup"
-            if backup.is_dir() and not backup.is_symlink():
-                for saved in sorted(backup.rglob("*"), reverse=True):
-                    if saved.is_file() and not saved.is_symlink():
-                        destination = target / saved.relative_to(backup)
-                        if not destination.is_symlink() and destination.resolve().is_relative_to(target.resolve()):
-                            try:
-                                destination.parent.mkdir(parents=True, exist_ok=True)
-                                os.replace(saved, destination)
-                            except OSError:
-                                raise UpscalerError("dll_conflict") from None
+            saved_files = [saved for saved in sorted(backup.rglob("*"), reverse=True)
+                           if saved.is_file() and not saved.is_symlink()] if backup.is_dir() and not backup.is_symlink() else []
+        try:
+            # Journaled like every other write: a later rollback must not take this cleanup for someone else's change.
+            with self.scaler_transitions.mutation(target, [saved.relative_to(backup) for saved in saved_files]):
+                for saved in saved_files:
+                    destination = target / saved.relative_to(backup)
+                    if not destination.is_symlink() and destination.resolve().is_relative_to(target.resolve()):
+                        try:
+                            destination.parent.mkdir(parents=True, exist_ok=True)
+                            os.replace(saved, destination)
+                        except OSError:
+                            raise UpscalerError("dll_conflict") from None
+                shutil.rmtree(meta, ignore_errors=True)
+        except scaler_transition.TransitionError as error:
+            raise UpscalerError(str(error)) from None
         if self.logger:
             self.logger.info("Upscaler leftovers from an interrupted or kept install were cleared")
-        shutil.rmtree(meta, ignore_errors=True)
 
     def _helix(self, method: str, *args):
         try:
