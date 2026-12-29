@@ -48,6 +48,11 @@ Recién instalado, Panel de Control deja la potencia como está hasta que eliges
 gestiona el TDP, te pregunta quién se encarga: puede desactivar el otro o dejar de tocar la
 potencia. Al final de Potencia tienes siempre el botón para no controlar el TDP con Panel de Control; el resto
 sigue funcionando igual.
+Potencia y Ventiladores tienen una pestaña para **Batería**, otra para **Cargador** y otra para cuando la batería baje
+del porcentaje que elijas. Cada una guarda su TDP, límite de FPS, CPU, GPU y curva, para todos los juegos o solo para el que
+tienes abierto. Al enchufar, desenchufar o llegar a ese porcentaje, Panel cambia solo. En Cargador, **BOOST** da el máximo del
+equipo mientras está enchufado. Junto al menú ves qué valores usa cada pestaña y cuáles son solo de ese juego.
+El límite de FPS usa el de Steam, y puedes devolvérselo como estaba.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.
