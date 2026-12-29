@@ -1,3 +1,4 @@
+import pytest
 from device_profiles import DEVICE_TABLE
 from tdp.factory import select_backend
 from test_steam_tdp_sync import GoS, _guard, run
@@ -73,6 +74,30 @@ def test_a_legion_gets_its_custom_watts_back_from_a_mode_that_shows_the_same(len
     _guard(plugin, monkeypatch, *range(1022, 1042, 2))
     chip.set_profile("custom")
     assert chip.state() == ("custom", (8, 8, 8))
+
+
+@pytest.mark.parametrize(("in_steam", "then_in_panel", "left"), [
+    ((13,), None, ("custom", (13, 13, 13))),
+    ((13,), 11, ("custom", (13, 13, 13))),
+    ((13, None), None, ("custom", (30, 30, 30))),
+    ((), 11, ("performance", (30, 32, 35))),
+])
+def test_watts_picked_on_steams_slider_outlast_the_mode_a_legion_was_in(
+    lenovo, monkeypatch, in_steam, then_in_panel, left,  # noqa: F811
+):
+    monkeypatch.setattr("time.monotonic", lambda: 1000.)
+    plugin, chip = lenovo("performance", custom=(20, 20, 20))
+    plugin._seed_tdp_from_hardware()
+    run(plugin.set_tdp_watts(11, "global"))
+    _guard(plugin, monkeypatch, *range(1002, 1012, 2))
+    for watts in in_steam:
+        assert run(plugin.adopt_steam_tdp(watts, None, False, 0.0))["scope"] == "global"
+    if then_in_panel:
+        run(plugin.set_tdp_watts(then_in_panel, "global"))
+    _guard(plugin, monkeypatch, *range(1012, 1022, 2))
+    run(plugin.set_tdp_control_enabled(False))
+    _guard(plugin, monkeypatch, *range(1022, 1042, 2))
+    assert chip.state() == left
 
 
 def test_steams_own_limit_stays_after_letting_go_on_battery(make_plugin, monkeypatch):  # noqa: F811

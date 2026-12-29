@@ -17131,6 +17131,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             scope = self._end_auto_tdp_for(target)
             # Without a limit there is none on either power source.
             self._keep_tdp_watts(watts, scope, target, on_charger=unlimited)
+        if scope == "global" and not later:
+            await self._offload_call(lambda: self._leave_named_mode_for_steam(watts))
         return {**self._apply_result(await self._apply_tdp_now("manual-watts")), "scope": scope}
 
     def _steam_tdp_watts(self, watts) -> int:
@@ -17196,17 +17198,31 @@ class Plugin(AmbientRpc, HudV2Rpc):
             store.set_pl1(scope, self._clamp_tdp_request(watts, self._active_max(self._limits(), True)), appid=target)
         return {**self._apply_result(await self._apply_tdp_now("steam-sync")), "scope": scope}
 
+    def _steam_rails(self, watts) -> tuple:
+        return (self._clamp_tdp_request(watts, self._active_max(self._limits(), True)),) * 3
+
+    def _owe_steams_choice(self, rails) -> None:
+        """The firmware mode found before does not count any more either."""
+        store = self._tdp_profiles
+        for owed in filter(store.owes, store.loans):
+            store.lend(owed, own=list(rails), mode=None, doubted_boot=None)
+
+    def _leave_named_mode_for_steam(self, watts) -> None:
+        """SteamOS cannot write its limit in a named mode: back in it, the chip would not match Steam's slider."""
+        store = self._tdp_profiles
+        modes = [loan.get("mode") for source, loan in store.loans.items() if store.owes(source)]
+        if modes and _CUSTOM_MODE not in modes and self._tdp_backend.read_profile() == _CUSTOM_MODE:
+            self._tdp_backend.disown()
+            self._owe_steams_choice(self._steam_rails(watts))
+
     async def _take_machine_power_from_steam(self, watts, holding) -> dict:
         """Nothing chosen in Panel: what the user picks in Steam is the machine's power, for Panel to leave behind."""
-        store, source = self._tdp_profiles, self._kept_source()
-        rails = (self._clamp_tdp_request(watts, self._active_max(self._limits(), True)),) * 3
+        store, source, rails = self._tdp_profiles, self._kept_source(), self._steam_rails(watts)
         if holding:
-            # The firmware mode found before does not count any more either.
             await self._offload_call(self._tdp_backend.disown)
             if not store.seed_pending or not self._tdp_control_on():
                 return {"ok": False, "detail": "superseded"}
-            for owed in filter(store.owes, store.loans):
-                store.lend(owed, own=list(rails), mode=None, doubted_boot=None)
+            self._owe_steams_choice(rails)
         else:
             store.forget_returned()
         store.see(source, rails)
