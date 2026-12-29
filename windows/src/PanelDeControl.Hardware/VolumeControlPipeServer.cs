@@ -176,9 +176,11 @@ public sealed class VolumeControlPipeServer
             {
                 VolumeControlOperation.Get => volumeController.Get(),
                 VolumeControlOperation.Set => volumeController.Set(
-                    request.RequestedLevel!.Value),
+                    request.RequestedLevel!.Value,
+                    request.Endpoint),
                 VolumeControlOperation.SetMute => volumeController.SetMute(
-                    request.RequestedMuted!.Value),
+                    request.RequestedMuted!.Value,
+                    request.Endpoint),
                 _ => VolumeControlResponse.Rejected(
                     "unsupported_control_operation"),
             };

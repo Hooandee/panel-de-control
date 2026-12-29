@@ -53,8 +53,37 @@ public sealed class DisplayServiceTests : IDisposable
     public async Task AColorFilterSetOutsideIsLeftAlone()
     {
         effect.Matrix = new ColorSettings { Saturation = 0 }.ToLook().ToMatrix();
-        await RunOnce(Create());
+        var service = Create();
+        await RunOnce(service);
         Assert.Equal(0, effect.Writes);
+    }
+
+    [Fact]
+    public async Task AFilterFromOutsideComesBackAndIsNeverFought()
+    {
+        var gray = new ColorSettings { Saturation = 0 }.ToLook().ToMatrix();
+        effect.Matrix = gray;
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 140 } });
+        Assert.NotEqual(gray, effect.Matrix);
+        await Send(service, new() { Command = DisplayCommand.DiscardColor });
+        Assert.Equal(gray, effect.Matrix);
+
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 140 } });
+        await Send(service, new() { Command = DisplayCommand.SaveColor });
+        effect.Matrix = gray;
+        await RunOnce(service);
+        Assert.Equal(gray, effect.Matrix);
+    }
+
+    [Fact]
+    public async Task HdrHeldBackByWindowsIsNotCalledApplied()
+    {
+        hdr.HeldBack = true;
+        var response = await Send(Create(), new() { Command = DisplayCommand.SetHdr, Screen = "a", Enabled = true });
+        Assert.Equal(DisplayStatus.Unverifiable, response.Status);
+        Assert.True(response.Screens.Single().Enabled);
+        Assert.False(response.Screens.Single().Active);
     }
 
     [Fact]
@@ -122,9 +151,11 @@ public sealed class DisplayServiceTests : IDisposable
     {
         private bool enabled;
 
+        public bool HeldBack { get; set; }
+
         public bool Obeys { get; set; } = true;
 
-        public IReadOnlyList<HdrScreen> Read() => [new HdrScreen { Id = "a", Name = "Panel", Enabled = enabled }];
+        public IReadOnlyList<HdrScreen> Read() => [new HdrScreen { Id = "a", Name = "Panel", Enabled = enabled, Active = enabled && !HeldBack }];
 
         public bool Set(string id, bool value)
         {

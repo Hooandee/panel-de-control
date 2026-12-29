@@ -12,6 +12,8 @@ public sealed class DebouncedWrite
 {
     private TaskCompletionSource<bool>? waiting;
 
+    public bool IsWaiting => waiting is not null;
+
     /// <summary>True when the caller's value is the one to write; false when a newer one replaced it.</summary>
     public async Task<bool> SettleAsync(TimeSpan delay)
     {
@@ -28,6 +30,14 @@ public sealed class DebouncedWrite
 
         waiting = null;
         return true;
+    }
+
+    /// <summary>Drops the waiting value because another choice took its place.</summary>
+    public void Cancel()
+    {
+        var own = waiting;
+        waiting = null;
+        own?.TrySetResult(false);
     }
 
     public void Flush()

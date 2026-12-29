@@ -402,13 +402,13 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(level, muted);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             level = requestedLevel;
             return VolumeControlResponse.Applied(requestedLevel, level);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             muted = requestedMuted;
             return VolumeControlResponse.MuteApplied(requestedMuted, muted);
@@ -431,13 +431,13 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(0.50, false);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             SetCount++;
             return VolumeControlResponse.Applied(requestedLevel, requestedLevel);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             SetMuteCount++;
             Muted = requestedMuted;
@@ -452,12 +452,12 @@ public sealed class VolumeControlPipeServerTests
             throw new InvalidOperationException("private endpoint identifier");
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             throw new InvalidOperationException("private endpoint identifier");
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             throw new InvalidOperationException("private endpoint identifier");
         }
@@ -484,7 +484,7 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(0.50, false);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             SetCount++;
             entered.Set();
@@ -492,7 +492,7 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Applied(requestedLevel, requestedLevel);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             SetMuteCount++;
             entered.Set();

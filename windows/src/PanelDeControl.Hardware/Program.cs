@@ -63,7 +63,7 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateControl);
             var cpuServer = new CpuControlPipeServer(
                 CpuControlPipeServer.PackagedPipeName,
-                new CpuController(new ActiveSchemeProcessorPowerSettings()),
+                new CpuController(new ActiveSchemeProcessorPowerSettings(), Path.Combine(PanelData.Folder("cpu"), "boost")),
                 PackageNamedPipeServerFactory.CreateControl);
             var tdpServer = new TdpControlPipeServer(
                 TdpControlPipeServer.PackagedPipeName,

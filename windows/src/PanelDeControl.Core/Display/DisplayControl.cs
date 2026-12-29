@@ -124,7 +124,11 @@ public sealed class HdrScreen
 
     [DataMember(Name = "name")] public string Name { get; set; } = string.Empty;
 
+    /// <summary>What the person asked Windows for.</summary>
     [DataMember(Name = "enabled")] public bool Enabled { get; set; }
+
+    /// <summary>What the screen is really showing: Windows can hold HDR back, for example on battery.</summary>
+    [DataMember(Name = "active")] public bool Active { get; set; }
 }
 
 [DataContract]

@@ -15,10 +15,8 @@ public sealed class TdpPresentationState
 
     public void Observe(TdpControlResponse response)
     {
-        if (response.Status == ControlStatus.Applied)
-        {
-            AppliedWatts = response.AppliedWatts;
-        }
+        // Watts confirmed earlier say nothing about now: the firmware changes them on its own.
+        AppliedWatts = response.Status == ControlStatus.Applied ? response.AppliedWatts : null;
 
         if (response.MinimumWatts.HasValue && response.MaximumWatts.HasValue)
         {

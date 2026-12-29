@@ -65,21 +65,21 @@ public sealed class IntegratedDisplayBrightnessController
         catch (BrightnessWriteInProgressException)
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_write_busy");
         }
         catch (TimeoutException)
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_control_timeout");
         }
         catch
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_write_failed");
         }
@@ -98,14 +98,14 @@ public sealed class IntegratedDisplayBrightnessController
         catch (BrightnessReadInProgressException)
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_read_busy");
         }
         catch
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_readback_failed");
         }
@@ -113,7 +113,7 @@ public sealed class IntegratedDisplayBrightnessController
         if (!IsPercentage(observedPercentage))
         {
             return BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 null,
                 "brightness_readback_invalid");
         }
@@ -121,10 +121,10 @@ public sealed class IntegratedDisplayBrightnessController
         return Math.Abs(observedPercentage - targetPercentage) <=
             ReadbackTolerancePercentagePoints
             ? BrightnessControlResponse.Applied(
-                targetPercentage,
+                requestedPercentage,
                 observedPercentage)
             : BrightnessControlResponse.Unverifiable(
-                targetPercentage,
+                requestedPercentage,
                 observedPercentage,
                 "brightness_readback_mismatch");
     }

@@ -25,7 +25,8 @@ public sealed class DisplayService(
     private Stored? stored;
     private ColorSettings? preview;
     private DateTime previewEnd;
-    private bool wrote;
+    private float[]? written;
+    private float[]? foreign;
 
     public async Task<DisplayResponse> HandleAsync(DisplayRequest request, CancellationToken cancellationToken)
     {
@@ -65,7 +66,7 @@ public sealed class DisplayService(
 
         for (var check = 0; check < HdrChecks; check++)
         {
-            if (hdr.Read()?.FirstOrDefault(item => item.Id == screen)?.Enabled == enabled)
+            if (hdr.Read()?.FirstOrDefault(item => item.Id == screen) is { } state && state.Enabled == enabled && state.Active == enabled)
             {
                 return Describe(DisplayStatus.Applied);
             }
@@ -115,7 +116,7 @@ public sealed class DisplayService(
                     return Describe(DisplayStatus.Available);
             }
 
-            var applied = Apply();
+            var applied = Apply(chosenNow: true);
             if (wake.CurrentCount == 0)
             {
                 wake.Release();
@@ -133,26 +134,43 @@ public sealed class DisplayService(
         }
     }
 
-    private bool Apply()
+    /// <param name="chosenNow">The person just asked for it, so it replaces a filter set outside Panel de Control.</param>
+    private bool Apply(bool chosenNow = false)
     {
         var settings = Load();
         var look = (preview ?? settings.Color).ToLook();
         var matrix = (NightActive(settings.Night) ? look.Warmer(settings.Night.Warmth) : look).ToMatrix();
 
-        // A colour filter someone set outside Panel de Control is left alone until they ask for a colour here.
-        if (!wrote && Same(matrix, Neutral))
+        if (effect.Read() is not { } current)
         {
-            return true;
+            return false;
         }
 
-        if (effect.Read() is { } current && Same(current, matrix))
+        var ours = written is not null && Same(current, written);
+        if (!ours && !Same(current, Neutral))
         {
-            wrote = true;
-            return true;
+            // Someone else's filter: it stays until the person asks for a colour here, and comes back when they stop.
+            if (!chosenNow || Same(matrix, Neutral))
+            {
+                return Same(matrix, Neutral);
+            }
+
+            foreign = current;
         }
 
-        wrote = effect.Write(matrix) || wrote;
-        return effect.Read() is { } after && Same(after, matrix);
+        var target = Same(matrix, Neutral) ? foreign ?? Neutral : matrix;
+        if (Same(matrix, Neutral))
+        {
+            foreign = null;
+        }
+
+        if (!Same(current, target))
+        {
+            effect.Write(target);
+        }
+
+        written = Same(matrix, Neutral) ? null : matrix;
+        return effect.Read() is { } after && Same(after, target);
     }
 
     private bool NightActive(NightSettings night)

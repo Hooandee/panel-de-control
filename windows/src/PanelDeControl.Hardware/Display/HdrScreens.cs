@@ -24,6 +24,8 @@ public sealed class WindowsHdrScreens : IHdrScreens
     private const int ModeSize = 64;
     private const int InsufficientBuffer = 122;
 
+    private const uint ActiveModeHdr = 2;
+
     private const uint GetTargetName = 2;
     private const uint GetAdvancedColor = 9;
     private const uint SetAdvancedColor = 10;
@@ -42,7 +44,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         {
             if (State(target) is { Supported: true } state)
             {
-                screens.Add(new HdrScreen { Id = target.Id, Name = Name(target), Enabled = state.Enabled });
+                screens.Add(new HdrScreen { Id = target.Id, Name = Name(target), Enabled = state.Enabled, Active = state.Active });
             }
         }
 
@@ -68,7 +70,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         if (DisplayConfigGetDeviceInfo(packet) == 0)
         {
             var flags = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(20));
-            return new ScreenState((flags & 0x10) != 0 && (flags & 0x08) == 0, (flags & 0x20) != 0, true);
+            return new ScreenState((flags & 0x10) != 0 && (flags & 0x08) == 0, (flags & 0x20) != 0, BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(32)) == ActiveModeHdr, true);
         }
 
         packet = Packet(GetAdvancedColor, 32, target);
@@ -78,7 +80,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         }
 
         var legacy = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(20));
-        return new ScreenState((legacy & 0x01) != 0 && (legacy & 0x08) == 0, (legacy & 0x02) != 0, false);
+        return new ScreenState((legacy & 0x01) != 0 && (legacy & 0x08) == 0, (legacy & 0x02) != 0, (legacy & 0x02) != 0, false);
     }
 
     private static string Name(Target target)
@@ -146,7 +148,7 @@ public sealed class WindowsHdrScreens : IHdrScreens
         public string Id => $"{Adapter:x}-{Number:x}";
     }
 
-    private sealed record ScreenState(bool Supported, bool Enabled, bool SeparatesHdr);
+    private sealed record ScreenState(bool Supported, bool Enabled, bool Active, bool SeparatesHdr);
 
     [DllImport("user32.dll")]
     private static extern int GetDisplayConfigBufferSizes(uint flags, out uint pathCount, out uint modeCount);

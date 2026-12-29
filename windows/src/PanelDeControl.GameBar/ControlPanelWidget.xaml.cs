@@ -160,6 +160,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private bool applyingBrightnessReadback;
     private bool applyingTdpReadback;
     private bool volumeReady;
+    private string? volumeEndpoint;
     private bool muteReady;
     private bool brightnessReady;
     private bool tdpReady;
@@ -636,6 +637,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 !volumeWritePending &&
                 volumeRefreshGeneration == volumeGeneration)
             {
+                volumeEndpoint = volume.Endpoint;
                 ApplyVolumeResponse(volume);
             }
 
@@ -706,6 +708,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 currentRefreshGeneration == refreshGeneration &&
                 !writeWasPendingAtRefreshStart &&
                 !tdpWritePending &&
+                !tdpDebounce.IsWaiting &&
                 controlGeneration == tdpGeneration)
             {
                 ApplyTdpResponse(response);
@@ -1009,6 +1012,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         VolumeValue.Text = $"{Math.Round(args.NewValue):0} %";
         VolumeStatus.Text = Localized("StatusApplying");
 
+        var endpoint = volumeEndpoint;
         var generation = ++volumeGeneration;
         volumeWritePending = true;
 
@@ -1019,7 +1023,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 return;
             }
 
-            var response = await volumeClient.SetAsync(args.NewValue / 100);
+            var response = await volumeClient.SetAsync(args.NewValue / 100, endpoint);
             if (!disposed && generation == volumeGeneration)
             {
                 ApplyVolumeResponse(response);
@@ -1054,7 +1058,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         try
         {
-            var response = await volumeClient.SetMuteAsync(requestedMuted);
+            var response = await volumeClient.SetMuteAsync(requestedMuted, volumeEndpoint);
             if (!disposed && generation == muteGeneration)
             {
                 ApplyMuteResponse(response);
@@ -1189,6 +1193,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             return;
         }
 
+        tdpDebounce.Cancel();
         tdpPresentation.Select(requestedWatts, tdpMinimumWatts, tdpMaximumWatts);
         SetTdpSliderValue(tdpPresentation.SelectedWatts);
         UpdatePowerArc();
@@ -2287,7 +2292,6 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (heroMode != HeroMode.Tdp || tdpMaximumWatts <= tdpMinimumWatts)
         {
             ChargerBand.Data = null;
-            BoostArc.Data = null;
             TdpMarker.Visibility = Visibility.Collapsed;
             LinearHeroMarker.Visibility = Visibility.Collapsed;
             return;
@@ -2297,9 +2301,6 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         double FractionOf(double watts) => PowerArc.Fraction(watts, tdpMinimumWatts, scaleMaximum);
         ChargerBand.Data = scaleMaximum > tdpMaximumWatts
             ? CreateArcSegmentGeometry(FractionOf(tdpMaximumWatts), 1)
-            : null;
-        BoostArc.Data = tdpPresentation.AppliedWatts is int applied && lastDrawWatts is double draw && draw > applied + 0.5
-            ? CreateArcSegmentGeometry(FractionOf(applied), FractionOf(Math.Min(draw, scaleMaximum)))
             : null;
         if (tdpPresentation.AppliedWatts == tdpPresentation.SelectedWatts)
         {
