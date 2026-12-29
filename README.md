@@ -124,6 +124,7 @@ esos ajustes hasta que confirmes un reemplazo. Retirar el escalador recupera los
 sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
+Con Lossless Scaling los juegos se ven en SDR para que los colores sean correctos. En una pantalla HDR, activa «HDR» en la ficha del juego para conservarlo.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
 Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
 
