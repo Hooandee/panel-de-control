@@ -20,6 +20,8 @@ class RuntimeSafetyLock:
                 detail = handle.read(4096).strip()
         except OSError:
             return None
+        except ValueError:
+            return "damaged"
         return detail or None
 
     def persist(self, detail: str) -> bool:

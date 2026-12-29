@@ -1373,4 +1373,68 @@ describe("what Steam or Panel tell late", () => {
     await settle();
     expect(steam[VALUE]).toBe(13);
   });
+
+  it("keeps an edit whose game closes while Panel answers that it has not heard of it", async () => {
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("game");
+    steam = { [VALUE]: 17, [ENABLED]: true };
+    mocks.adopt.mockImplementationOnce(async () => {
+      mocks.game.mockReturnValue(null);
+      mocks.profile.mockReturnValue("global");
+      steam = { [VALUE]: 17, [ENABLED]: true };
+      changed();
+      return { ok: false, detail: "stale-context" };
+    });
+    set(VALUE, 11);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(mocks.adopt).toHaveBeenCalledWith(11, "42", true, expect.any(Number), true);
+  });
+
+  it("does not leave as the machine's limit what was picked for a game before switching Steam's profile", async () => {
+    await settle();
+    expect(steam).toEqual({ [ENABLED]: true, [VALUE]: 17 });
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    panel = { ...panel, appid: "42", watts: 11 };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam[VALUE]).toBe(11);
+    mocks.adopt.mockImplementationOnce(async (watts: number) => {
+      panel = { ...panel, watts };
+      return { ok: true, scope: "game" };
+    });
+    set(VALUE, 9);
+    await vi.advanceTimersByTimeAsync(150);
+    const globalSlider = steam;
+    mocks.profile.mockReturnValue("game");
+    steam = { [ENABLED]: true, [VALUE]: 20 };
+    changed();
+    await settle();
+    expect(mocks.adopt).toHaveBeenCalledWith(9, "42", false, expect.any(Number), false);
+    mocks.game.mockReturnValue(null);
+    mocks.profile.mockReturnValue("global");
+    steam = globalSlider;
+    panel = { ...panel, appid: null, watts: 17 };
+    changed();
+    await settle();
+    expect(steam[VALUE]).toBe(17);
+    panel = { ...panel, active: false, release: true, watts: null };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(steam).toEqual({ [ENABLED]: false, [VALUE]: 40 });
+  });
+
+  it("leaves the slider alone when unloaded before Steam says whose it is", async () => {
+    await settle();
+    expect(steam).toEqual({ [ENABLED]: true, [VALUE]: 17 });
+    mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+    mocks.profile.mockReturnValue("unknown");
+    steam = { [ENABLED]: true, [VALUE]: 17 };
+    panel = { ...panel, appid: "42", watts: 11 };
+    changed();
+    await vi.advanceTimersByTimeAsync(2000);
+    stop();
+    mocks.profile.mockReturnValue("game");
+    await settle();
+    expect(steam).toEqual({ [ENABLED]: true, [VALUE]: 17 });
+  });
 });

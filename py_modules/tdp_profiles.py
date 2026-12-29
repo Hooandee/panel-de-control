@@ -56,6 +56,14 @@ def _holds_watts(profile):
     return isinstance(profile, dict) and _int0(profile.get("pl1", profile.get("watts"))) > 0
 
 
+def _same_machine(known, now):
+    """A field that could not be read this time says nothing."""
+    fields = known.split("/"), now.split("/")
+    return known == now or (any(fields[1]) and len(fields[0]) == len(fields[1]) and all(
+        before == read or not before or not read for before, read in zip(*fields)
+    ))
+
+
 def _read_stored(path):
     """The file's contents, and whether the global power starts over as if nothing had been chosen:
     the model's default is not what the user chose."""
@@ -128,7 +136,7 @@ class ProfileStore(ScopedProfileStore):
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or whole
         self._loans, self._seen = {}, {}
-        if whole and record["machine"] == self._machine:
+        if whole and _same_machine(record["machine"], self._machine):
             self._loans, self._seen = record["loans"], record["seen"]
         elif whole:
             self._power_tracked = False

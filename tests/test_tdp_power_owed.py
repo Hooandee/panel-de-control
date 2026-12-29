@@ -1213,3 +1213,171 @@ def test_a_maximum_picked_with_control_off_outlives_a_restart(make_plugin, advan
     plugin, hw = make_plugin(hw.rails, on_ac=True, backend_cls=GoS)
     advance(plugin)
     assert hw.rails == _flat(40)
+
+
+def test_unplugging_before_steams_maximum_is_undone_still_owes_the_charger_its_power(ally):  # noqa: F811
+    ally.write((18, 22, 28))
+    ally.tick()
+    p = ally.plugin
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+    assert run(p.get_steam_tdp_sync())["active"]
+    run(p.set_ui_module("power", True))
+    assert ally.rails() == (18, 22, 28)
+    run(p.prepare_steam_tdp_release(30, 10))
+    ally.write((30, 30, 30))
+    ally.charger(False, ticks=0)
+    run(p.restore_tdp_after_steam_sync(False, 30))
+    ally.tick(12)
+    ally.charger(True, ticks=40)
+    assert ally.rails() == (18, 22, 28)
+
+
+def test_the_claw_a8_is_never_asked_for_less_than_its_minimum(claw_a8, tmp_path, monkeypatch):  # noqa: F811
+    old = claw_a8._tdp_backend
+    assert old.set_tdp(12, True).ok
+    path = tmp_path / "lock"
+    path.write_text(
+        json.dumps(
+            {
+                "state": "transaction_pending",
+                "profile": None,
+                "snapshot": {
+                    f"{old.name}/pl{i}": w for i, w in enumerate((6, 18, 18), 1)
+                },
+                "targets": {f"{old.name}/pl{i}": 12 for i in range(1, 4)},
+            }
+        )
+    )
+    hw = claw_a8._tdp_backend = type(old)(
+        old.get_limits(), root=str(tmp_path / "root"), safety_lock_path=str(path)
+    )
+    write, sent = hw._write, []
+
+    def track(node, watts):
+        sent.append(watts)
+        return watts >= 8 and write(node, watts)
+
+    monkeypatch.setattr(hw, "_write", track)
+    run(claw_a8._recover_tdp_startup_state())
+    assert all(w >= 8 for w in sent), sent
+
+
+@pytest.mark.parametrize(
+    "data", [b"", b"\xff", b'{"state":"baseline","pl1_uw":{"intel-rapl-mmio:0":"?"}}']
+)
+def test_a_damaged_rapl_copy_leaves_panels_own_record_in_charge(make_plugin, tmp_path, advance, data):  # noqa: F811
+    from test_tdp_intel_rapl import _mk_rapl, _MMIO, _FALLBACK, _read_uw
+    from tdp.intel_rapl import IntelRaplBackend
+
+    zone = _mk_rapl(str(tmp_path), _MMIO, pl1_uw=21_000_000)
+    lock = tmp_path / "rapl-lock"
+    p, _ = make_plugin(FOUND, on_ac=True)
+    p._tdp_backend = IntelRaplBackend(
+        _FALLBACK, root=str(tmp_path), baseline_path=str(lock), sync_surfaces=True
+    )
+    assert run(p.set_tdp_watts(12, "global"))["ok"]
+    assert _read_uw(zone, 0) == 12_000_000
+    assert lock.exists() and p._tdp_profiles.loan("charger")["own"][0] == 21
+    lock.write_bytes(data)
+    run(p.set_ui_module("power", True))
+    advance(p, 100)
+    assert _read_uw(zone, 0) == 21_000_000
+
+
+def test_a_damaged_copy_never_asks_ryzenadj_for_impossible_watts(chip, tmp_path):  # noqa: F811
+    from tdp.ryzenadj import RyzenadjBackend
+
+    path = tmp_path / "ryzenadj.lock"
+    path.write_text(
+        json.dumps(
+            {
+                "state": "circuit_open_transaction",
+                "target": 12,
+                "experimental": False,
+                "baseline_mw": {"stapm": 18000, "fast": 928000, "slow": 22000},
+            }
+        )
+    )
+    chip.watts.update(stapm=12, slow=12, fast=12)
+    hw = chip.plugin._tdp_backend = RyzenadjBackend(
+        chip.plugin._tdp_backend.get_limits(),
+        resolve=lambda: "ryzenadj",
+        runner=chip.run,
+        require_readback=True,
+        safety_lock_path=str(path),
+    )
+    assert hw.safety_locked
+    run(chip.plugin._recover_tdp_startup_state())
+    assert chip.watts["fast"] <= 2 * hw.get_limits().max_ac_w
+
+
+def test_a_model_field_that_could_not_be_read_does_not_forget_the_power(make_plugin, monkeypatch, advance):  # noqa: F811
+    import sysfs
+
+    read = sysfs.read_str
+    failed = []
+
+    def dmi(path, *args, **kwargs):
+        if str(path).endswith("/dmi/id/sys_vendor"):
+            return "LENOVO"
+        if str(path).endswith("/dmi/id/board_name"):
+            if not failed and lose_once:
+                failed.append(path)
+                return None
+            return "83N6"
+        return read(path, *args, **kwargs)
+
+    lose_once = False
+    monkeypatch.setattr(sysfs, "read_str", dmi)
+    p, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(p.set_tdp_watts(12, "global"))["ok"]
+    assert p._tdp_profiles._machine.endswith("/83N6")
+    lose_once = True
+    p, hw = make_plugin(hw.rails, backend_cls=GoS)
+    assert failed
+    _settle(p)
+    advance(p)
+    run(p.set_ui_module("power", True))
+    advance(p)
+    assert hw.rails == FOUND
+
+
+def test_power_switched_off_in_settings_with_a_full_disk_stays_off(make_plugin, monkeypatch, advance):  # noqa: F811
+    p, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(p.set_tdp_watts(10, "global"))["ok"]
+
+    def full(*args):
+        raise OSError(28, "ENOSPC")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("settings_store.atomic_json_save", full)
+        try:
+            run(p.set_ui_module("power", True))
+        except OSError:
+            pass
+    advance(p, 40)
+    assert "power" in run(p.get_ui_modules())["disabled"]
+    assert hw.rails == FOUND
+    hw.rails.update(_flat(16))
+    p, hw = make_plugin(hw.rails, backend_cls=GoS)
+    _settle(p)
+    advance(p)
+    assert hw.rails == _flat(16) and not p._tdp_control_on()
+
+
+def test_letting_go_during_steams_game_gives_the_power_back_when_it_closes(deck, advance):  # noqa: F811
+    p, hw = deck
+    assert run(p.get_steam_tdp_sync())["active"]
+    hw(7)
+    run(p.set_current_game("42", steam_profile="active"))
+    assert not p._game_power_write_allowed()
+    run(p.set_ui_module("power", True))
+    assert hw() == [7, 7]
+    hw(10)
+    run(p.set_current_game(None, steam_profile="inactive"))
+    assert run(p.get_steam_tdp_sync())["release"]
+    run(p.prepare_steam_tdp_release(15, 10))
+    hw(15)
+    run(p.restore_tdp_after_steam_sync(False, 15))
+    advance(p)
+    assert hw() == [15, 15]

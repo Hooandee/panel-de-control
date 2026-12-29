@@ -1123,6 +1123,9 @@ class RyzenadjBackend(TDPBackend):
                 baseline = {rail: value * 1000 for rail, value in legacy.items()}
         if not isinstance(baseline, dict) or self._bin is None:
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
+        if self._hard_write_max_mw is None and _valid_restore_snapshot(baseline):
+            top = 2000 * self.get_limits().max_ac_w  # as in any other return: a damaged copy can hold anything
+            baseline = {rail: min(value, top) for rail, value in baseline.items()}
         already_restored = False
         if self._hard_write_max_mw is not None:
             if not _valid_restore_snapshot(baseline):

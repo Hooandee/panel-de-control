@@ -608,15 +608,13 @@ class IntelRaplBackend(TDPBackend):
         )
 
     def _restore_baseline(self) -> bool:
-        payload = self._baseline_lock.load_payload()
-        if payload is None:
-            return not self._baseline_lock.exists()
         # Panel remembers that power too, and gives it back when this copy is damaged.
-        captured = payload.get("pl1_uw")
+        captured = (self._baseline_lock.load_payload() or {}).get("pl1_uw")
         if isinstance(captured, dict) and not self._baseline_lock.signed:
             # Written by a version that could not tell a damaged value.
             low, top = self._write_limits.min_w * 1_000_000, self._write_limits.max_ac_w * 1_000_000
-            captured = {name: max(low, min(int(value), top)) for name, value in captured.items()}
+            whole = all(type(value) is int for value in captured.values())
+            captured = {name: max(low, min(value, top)) for name, value in captured.items()} if whole else None
         if captured is not None and not self.restore_limit_uw(captured):
             return False
         return self._baseline_lock.clear()

@@ -20,7 +20,7 @@ def _plugin():
     p._tdp_profiles = ProfileStore("/nonexistent/tdp.json", 15)
     p._settings = {"disabled_modules": [], "tdp_control_enabled": True, "telemetry_enabled": True}
     p._init = lambda: None
-    p._save = lambda: None
+    p._save = p._save_or_retry = lambda: None
     p._reapply_all = lambda on_ac=None: None
     p._sync_sampler = lambda: None
     return p

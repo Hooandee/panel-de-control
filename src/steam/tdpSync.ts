@@ -303,13 +303,14 @@ export function startSteamTdpSync(): () => void {
     seen = { enabled, value, owner: shownOwner };
     if (edited) {
       const editOwner = onScreen ? shownOwner : edited.owner;
+      const closed = edited.appid !== runningAppid();
       const result: Awaited<ReturnType<typeof adoptSteamTdp>> = await adoptSteamTdp(moved.enabled ? moved.value : null, edited.appid,
-        editOwner === null ? null : editOwner !== GLOBAL, (performance.now() - edited.at) / 1000, edited.appid !== runningAppid())
+        editOwner === null ? null : editOwner !== GLOBAL, (performance.now() - edited.at) / 1000, closed)
         .catch(() => ({ ok: false, detail: "unreachable" }));
       taking = undefined;
       // The backend may not know yet about the game that just opened.
       const retries = edited.retries < MAX_EDIT_RETRIES;
-      const unheard = result.detail === "stale-context" && edited.appid === runningAppid();
+      const unheard = result.detail === "stale-context" && !closed;
       if (!result.ok && (result.detail === "unreachable" || unheard)) {
         if (!edits.some((later) => sameScope(later, edited))) edits.unshift({ ...edited, retries: edited.retries + 1 });
         keepEdits();
@@ -325,7 +326,10 @@ export function startSteamTdpSync(): () => void {
       if (kept) notifySteamTdpAdopted();
       // Chosen for one game, it must not outlive Panel's control as the whole machine's limit.
       if (result.scope && !onScreen) {
-        dropLoan(edited.owner ?? UNKNOWN);
+        const left = edited.owner ?? UNKNOWN;
+        const found = readLoans()[left]?.before ?? (previous?.owner === edited.owner ? previous : null);
+        if (result.scope === "game" && edited.owner === GLOBAL && found) saveLoan(left, found, edited.shown);
+        else dropLoan(left);
       } else if (result.scope === "game" && owner === GLOBAL) {
         const found = previous && (previous.owner ?? GLOBAL) === owner ? previous : seen;
         saveLoan(shownOwner ?? UNKNOWN, readLoans()[GLOBAL]?.before ?? found, seen);
@@ -487,8 +491,8 @@ export function startSteamTdpSync(): () => void {
     const slider = readSlider();
     const shownOwner = settingsOwner();
     const last = shownOwner ?? GLOBAL;
-    // With an edit still to be taken the slider is the user's. Without Steam's range nothing can be checked: it stays owed.
-    if (slider && range && !taking && !edits.length) {
+    // With an edit still to be taken the slider is the user's. Without Steam's range, or while a game opens, it stays owed.
+    if (slider && range && !taking && !edits.length && (shownOwner || UNKNOWN in readLoans())) {
       const { min, max } = range;
       settleUnknownLoan(last, slider);
       const before = owedLoan(last, slider, min, max) ?? (managed && slider.enabled ? { enabled: slider.enabled, value: slider.value } : null);

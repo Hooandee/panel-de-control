@@ -2411,7 +2411,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         if module_id == "power":
             self._tdp_handing_back = disabled
-        self._save()
+        self._save_or_retry()
         if (
             module_id == "power"
             and not disabled
@@ -4856,8 +4856,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _write_power_back(self, source, rails, firmware_profile=None) -> bool:
         backend = self._tdp_backend
-        if getattr(backend, "unit", "W") != "W" or not self._game_power_write_allowed():
+        if getattr(backend, "unit", "W") != "W":
             return True
+        if not self._game_power_write_allowed():
+            return False  # Steam's while that game runs: owed until it closes
         current, panel_mode = backend.read_profile(), (self._tdp_profiles.loan(source) or {}).get("panel_mode")
         if current not in (None, _CUSTOM_MODE, panel_mode):
             # Someone chose this mode since; written again it also lifts a cap Panel left in the chip.
@@ -17243,8 +17245,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._undo_steams_answer(self._steam_release_max)
         elif self._steam_release_until:
             self._undo_steams_answer(self._steam_release_max)  # it may have answered since the last look
-            self._steam_release_until = 0.0
-            self._tdp_profiles.forget_returned()
+            self._forget_returned()
+
+    def _forget_returned(self) -> None:
+        """SteamOS will not answer any more. On a power source the machine has left since, it may have: that is still owed."""
+        store, here, top = self._tdp_profiles, self._kept_source(), self._steam_release_max
+        self._steam_release_until = 0.0
+        for source, loan in store.loans.items():
+            if source != here and top and not store.owes(source):
+                panel = [_CUSTOM_MODE if loan.get("mode") else None, dict.fromkeys(("pl1", "pl2", "pl3"), top)]
+                store.lend(source, back_at=None, giving=True, panel=panel)
+        store.forget_returned()
 
     def _undo_steams_answer(self, steam_max) -> dict:
         """With no limit SteamOS leaves the machine at its maximum, not at the power it had. It answers once: from
@@ -17260,8 +17271,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         store.lend(source, own=list(own), mode=mode, back_at=None, giving=True, panel=reading or before)
         if lifted is None or not self._give_power_back():
             return {"ok": False, "detail": "inactive"}
-        self._steam_release_until = 0.0
-        store.forget_returned()
+        self._forget_returned()
         return {"ok": True}
 
     async def restore_tdp_after_steam_sync(self, steam_limited=False, steam_max=None) -> dict:
