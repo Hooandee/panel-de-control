@@ -73,7 +73,7 @@ export function startFpsLimit(): () => void {
   const apply = async () => {
     const { state } = getPowerTarget();
     if (!alive || !state) return;
-    kept ??= Object.fromEntries(Object.entries(await getSteamFpsBefore() ?? {}).filter(([, entry]) => entry?.before && entry.written));
+    kept ??= Object.fromEntries(Object.entries(await getSteamFpsBefore() ?? {}).filter(([, entry]) => [entry?.before, entry?.written].every((side) => side && typeof side === "object")));
     const giveBack = !state.fps.chosen;
     if (giveBack && !Object.keys(kept).length) { done = ""; return; }
     const context = writable(state.appid);

@@ -13,7 +13,7 @@ import { followPowerTab, type PowerKind } from "./tabsApi";
 /** Whose values a block shows, which may be Steam's for the game, and the way back to everyone's. */
 export const PowerOrigin: FC<{ kind: PowerKind; owner?: GamePowerOwnerState | null }> = ({ kind, owner }) => {
   const { t } = useI18n();
-  const line = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLDivElement>(null);
   const { state, tab, tabs, scope, game, values } = usePowerTarget();
   if (!state || !tab || !values) return null;
   const { game: own, inherited, paused } = values[kind];
@@ -21,7 +21,7 @@ export const PowerOrigin: FC<{ kind: PowerKind; owner?: GamePowerOwnerState | nu
   const low = tab === "low_battery" && tabs.length > 0;
   const generalInherited = low && state.tabs[tab].everyone[kind].inherited;
   const follow = (keep: boolean) => () => {
-    refocusWhenRemoved(line.current);
+    refocusWhenRemoved(button.current);
     resetPowerBlock(kind, scope ?? "global");
     return changePowerTabs(() => followPowerTab(tab, kind, scope ?? "global", game?.appid ?? null, keep));
   };
@@ -44,12 +44,14 @@ export const PowerOrigin: FC<{ kind: PowerKind; owner?: GamePowerOwnerState | nu
   }
   if (!text && !action) return null;
   return (
-    <div ref={line} data-power-origin={kind} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs, marginTop: theme.space.sm, fontSize: theme.font.caption, lineHeight: 1.35, color: theme.color.textMuted }}>
+    <div data-power-origin={kind} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs, marginTop: theme.space.sm, fontSize: theme.font.caption, lineHeight: 1.35, color: theme.color.textMuted }}>
       {text && <span>{text}</span>}
       {action && (
-        <QamAction onPress={action.press} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, cursor: "pointer" }}>
-          {action.label}
-        </QamAction>
+        <div ref={button}>
+          <QamAction onPress={action.press} part="power-origin" style={{ padding: `2px ${theme.space.sm}px`, borderRadius: theme.shape.control, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, cursor: "pointer" }}>
+            {action.label}
+          </QamAction>
+        </div>
       )}
     </div>
   );
