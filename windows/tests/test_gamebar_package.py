@@ -509,7 +509,7 @@ class GameBarProjectTests(unittest.TestCase):
             code,
         )
         self.assertIn(
-            "SendAsync(VolumeControlRequest.SetMute(requestedMuted))",
+            "SendAsync(VolumeControlRequest.SetMute(requestedMuted, endpoint))",
             code,
         )
         write_started = code.index("requestWriteStarted = true;")

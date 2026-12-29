@@ -98,7 +98,7 @@ public sealed class IntegratedDisplayBrightnessControllerTests
         var response = controller.Set(53);
 
         Assert.Equal(ControlStatus.Applied, response.Status);
-        Assert.Equal(50, response.RequestedPercentage);
+        Assert.Equal(53, response.RequestedPercentage);
         Assert.Equal(50, response.ObservedPercentage);
         Assert.Equal(1, provider.SetCount);
         Assert.Equal("DISPLAY\\INTERNAL_0", provider.LastSetInstanceName);

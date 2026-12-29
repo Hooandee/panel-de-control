@@ -245,7 +245,7 @@ public sealed class TdpControlServiceTests
     }
 
     [Fact]
-    public void FirmwareFailureStopsBeforeWritingTheRemainingRails()
+    public void FirmwareFailurePutsBackTheTouchedRailsAndSkipsTheRest()
     {
         var transport = new FakeTransport();
         transport.WriteResults[AsusTdpRegister.Sppt] =
@@ -258,7 +258,7 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Unverifiable, response.Status);
         Assert.Equal("firmware_io_failed", response.ErrorCode);
         Assert.Equal(
-            ExpectedRegisters.Take(2),
+            ExpectedRegisters.Take(2).Concat(ExpectedRegisters.Take(2)),
             transport.Writes.Select(write => write.Register));
     }
 
