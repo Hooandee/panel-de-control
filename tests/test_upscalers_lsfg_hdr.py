@@ -24,7 +24,10 @@ def test_status_names_the_games_an_earlier_panel_left_washed_out(steam, fake_cat
     service = _service(steam, fake_catalog, proc)
     service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
     result = service.lsfg_game(APPID, {"multiplier": 2})
-    outdated = lambda: service.lsfg_status()["outdated_launch"]
+
+    def outdated():
+        return service.lsfg_status()["outdated_launch"]
+
     # No receipt: Panel never wrote this game's launch options, so there is nothing of its own to rewrite.
     assert outdated() == {}
     config = service.lsfg.config_path
