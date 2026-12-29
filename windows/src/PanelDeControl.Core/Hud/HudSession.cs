@@ -37,6 +37,8 @@ public sealed class HudSession
         }
         capabilities["clock"] = capabilities["date"] = true;
         capabilities["session"] = capabilities["playtime"] = true;
+        // Needs the multiplier in use, which no Windows source publishes.
+        capabilities["fg_base"] = false;
         if (capabilities.TryGetValue("battery", out var battery) && battery)
         {
             capabilities["battery_time"] = true;

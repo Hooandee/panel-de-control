@@ -139,7 +139,9 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
             var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
-                new HudGameReader(upscalerGames, steam));
+                new HudGameReader(upscalerGames, steam),
+                new HudFrameGen(upscalerStore, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
+                    InGameBadgeService.ProcessStart));
             Func<CancellationToken, Task> runHud = hud.RunAsync;
             Func<CancellationToken, Task> serveHud = hud.ServeAsync;
             using var inGameOverlay = new InGameOverlayWindow();

@@ -177,17 +177,21 @@ public sealed class InGameBadgeService
         }
 
         startedFor = processId;
+        return started = ProcessStart(processId);
+    }
+
+    /// <summary>When the process started, in Unix seconds; 0 when Windows does not say.</summary>
+    internal static double ProcessStart(int processId)
+    {
         try
         {
             using var process = System.Diagnostics.Process.GetProcessById(processId);
-            started = new DateTimeOffset(process.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() / 1000.0;
+            return new DateTimeOffset(process.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() / 1000.0;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
-            started = 0;
+            return 0;
         }
-
-        return started;
     }
 
     private string? GameOf(string image)

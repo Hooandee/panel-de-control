@@ -11,7 +11,7 @@ using HudSurface = PanelDeControl.Hardware.Upscalers.InGameOverlayWindow.HudSurf
 namespace PanelDeControl.Hardware.Hud;
 
 [SupportedOSPlatform("windows")]
-internal sealed class HudController(HudSettingsStore store, HudGameReader games)
+internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen)
 {
     private readonly HudInput input = new();
     private readonly HudSession session = new();
@@ -279,6 +279,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games)
         {
             session.AddTimes(sample, game?.PlayedMinutes);
             HudSession.UpdateCapabilities(capabilities, sample, view.Editor);
+            var generator = game?.AppId is int app ? frameGen.Read(app, game.Pid) : null;
             view.Sample(JsonSerializer.Serialize(new
             {
                 type = "snapshot",
@@ -291,6 +292,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games)
                     series = new { fps = sample.Fps, frametime = sample.Frametime },
                     sources = new { fps = sample.Frametime.Length > 0 ? "etw" : "missing" },
                     batteryDetail = new { status = sample.BatteryStatus, seconds = sample.Values.GetValueOrDefault("battery_time") },
+                    framegen = generator is null ? null : new { model = generator },
                 },
             }));
         }
