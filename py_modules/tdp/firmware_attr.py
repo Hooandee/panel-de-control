@@ -397,13 +397,25 @@ class FirmwareAttrBackend(TDPBackend):
     def _source(self):
         return self.read_power_source() if self.power_per_source and self.read_power_source else None
 
-    def _leave_to_other_source(self, pl1, source):
-        """The charger moved halfway: what was read before belongs to the other source and is not written here."""
+    def _someone_else_wrote(self, surfaces, snapshot, targets, profile, pending):
+        """SteamOS can take seconds to write its limits. In a return, watts that are neither those found nor Panel's
+        are someone's choice; once Panel has written them all, only the same on every one, as SteamOS leaves them."""
+        if not self._giving_back or (self._pp_dir and not profile == self.read_profile() == "custom"):
+            return False
+        now = {path: self._read_int(path) for surface, _rail, path in surfaces if surface == self.name}
+        strange = {
+            path for path, watts in now.items() if watts is not None
+            and watts not in (snapshot[path], next(targets[rail] for _surface, rail, own in surfaces if own == path))
+        }
+        return bool(strange & pending) if pending else len(set(now.values())) == 1 and strange == set(now)
+
+    def _leave_as_it_is(self, pl1, reason):
+        """What was read before is not written back: it belongs to the other power source, or someone chose another."""
         if self._safety_lock.clear():
             self._runtime_lock_payload = None
         else:
             self._write_circuit_open = "runtime lock clear failed"
-        return TdpResult(pl1, self.read_applied(), False, f"power source changed from {source}")
+        return TdpResult(pl1, self.read_applied(), False, reason)
 
     def _rollback_transaction(
         self,
@@ -1149,9 +1161,13 @@ class FirmwareAttrBackend(TDPBackend):
                         failed.append("custom rails not kept")
         if not failed:
             rails_touched = True
+            pending = {path for _surface, _rail, path in surfaces}
             for surface, rail, path in surfaces:
                 if self._source() != source:
                     break
+                if self._someone_else_wrote(surfaces, snapshot, targets, previous_profile, pending):
+                    return self._leave_as_it_is(pl1, "written over meanwhile")
+                pending.discard(path)
                 if not self._write(path, self._surface_watts(surface, rail, targets[rail])):
                     live_max_rejected = self._write_rejected_above_live_max(
                         surface, rail, targets[rail], ac,
@@ -1160,7 +1176,7 @@ class FirmwareAttrBackend(TDPBackend):
                     refused_rails = {rail}
                     break
             if self._source() != source:
-                return self._leave_to_other_source(pl1, source)
+                return self._leave_as_it_is(pl1, f"power source changed from {source}")
 
         observation = self.observe()
         mismatches = self._observation_mismatches(observation, targets)
@@ -1168,12 +1184,16 @@ class FirmwareAttrBackend(TDPBackend):
             for delay in self._readback_settle_delays:
                 if not mismatches:
                     break
+                if self._someone_else_wrote(surfaces, snapshot, targets, previous_profile, set()):
+                    return self._leave_as_it_is(pl1, "written over meanwhile")
                 time.sleep(delay)
                 observation = self.observe()
                 mismatches = self._observation_mismatches(
                     observation,
                     targets,
                 )
+        if mismatches and not failed and self._someone_else_wrote(surfaces, snapshot, targets, previous_profile, set()):
+            return self._leave_as_it_is(pl1, "written over meanwhile")
         rearm_detail = None
         if (
             not failed
@@ -1216,7 +1236,7 @@ class FirmwareAttrBackend(TDPBackend):
         applied = observation.surfaces.get(self.name, {}).get("pl1")
         applied_w = applied.applied_w if applied else None
         if self._source() != source:
-            return self._leave_to_other_source(pl1, source)
+            return self._leave_as_it_is(pl1, f"power source changed from {source}")
         problems = failed + mismatches + ([rearm_detail] if rearm_detail else [])
         if problems:
             if not failed and applied_w == targets["pl1"]:
@@ -1240,7 +1260,7 @@ class FirmwareAttrBackend(TDPBackend):
                 restore_rails=rails_touched and not self._named_profile_owns_transaction_rails(previous_profile),
             )
             if self._source() != source:
-                return self._leave_to_other_source(pl1, source)
+                return self._leave_as_it_is(pl1, f"power source changed from {source}")
             rollback_detail = "rollback confirmed"
             if not rollback_ok and self._firmware_holds_rails(
                 surfaces,

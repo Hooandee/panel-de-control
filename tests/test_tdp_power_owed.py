@@ -9,13 +9,14 @@ import pytest
 from tdp import firmware_attr, steamdeck_hwmon
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from device_profiles import DEVICE_TABLE
+from device_quirks import legion_go_2_83n0_firmware_attr_quirks
 from tdp.factory import select_backend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.intel_rapl import IntelRaplBackend
 from tdp.ryzenadj import RyzenadjBackend
 from tdp.types import RailReading, TdpLimits, TdpResult
 from test_steam_tdp_sync import GoS
-from test_tdp_factory import _mk_dmi, _p
+from test_tdp_factory import _mk_dmi, _mk_legion_firmware, _p, _set_fw_current
 from test_tdp_firmware_attr import _mk_attr
 from test_tdp_handover_faults import FOUND, _meanwhile, chip  # noqa: F401
 from test_tdp_intel_rapl import _FALLBACK, _LEGACY, _MMIO, _mk_rapl, _read_uw
@@ -2060,3 +2061,41 @@ def test_a_choice_in_panel_outlives_an_older_answer_from_steam(make_plugin, adva
     run(p.leave_steam_game_profile("42", False, seen))
     advance(p)
     assert hw.rails == _flat(13)
+
+
+@pytest.mark.parametrize("after", [0, 1, 3])
+def test_a_legion_go_2_leaves_the_power_chosen_while_it_undoes_steams_maximum(make_plugin, advance, tmp_path, monkeypatch, after):  # noqa: F811
+    root = str(tmp_path / "root")
+    _mk_legion_firmware(root, "83N0", "custom", current=(13, 13, 13))
+    p, _ = make_plugin(FOUND, on_ac=True)
+    p._device = next(device for device in DEVICE_TABLE if device.key == "legion_go_2")
+    hw = p._tdp_backend = FirmwareAttrBackend(
+        "lenovo-wmi-other", TdpLimits(5, 15, 30, 35), root=root, profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "firmware.lock"), **legion_go_2_83n0_firmware_attr_quirks(p._device, root),
+    )
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    rails = LenovoModes.ATTRS
+
+    def elsewhere(watts):
+        for attr in rails:
+            _set_fw_current(root, attr, watts)
+
+    assert run(p.set_tdp_watts(20, "global"))["ok"]
+    run(p.set_tdp_control_enabled(False))
+    run(p.prepare_steam_tdp_release(35, 20))
+    elsewhere(35)
+    write, written = hw._write, []
+
+    def slow(path, value):
+        ok = write(path, value)
+        if hw._giving_back:
+            written.append(path)
+            if len(written) == after + 1:
+                elsewhere(18)
+        return ok
+
+    monkeypatch.setattr(hw, "_write", slow)
+    run(p.restore_tdp_after_steam_sync(False, 35))
+    advance(p, 60)
+    assert len(written) > after
+    assert [hw._read_int(hw._attr(attr)) for attr in rails] == [18, 18, 18]
