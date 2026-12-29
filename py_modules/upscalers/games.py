@@ -264,17 +264,17 @@ def _offline_libraries(home: str) -> list[dict]:
             except OSError as error:
                 reason = errno.errorcode.get(error.errno, "unreadable")
             apps = entry.get("apps")
-            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else []
+            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else None
             offline.append({
                 "reason": reason,
                 "removable": path.is_relative_to("/run/media"),
                 "mounted": any(parent != Path("/") and os.path.ismount(parent) for parent in (real, *real.parents)
                                if str(parent).startswith(MOUNT_ROOTS)),
-                "games_listed": len(listed),
-                "games_only_here": sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
+                "games_listed": None if listed is None else len(listed),
+                "games_only_here": None if listed is None else sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
                                                for library in available) for appid in listed),
             })
-    return offline[:8]
+    return offline
 
 
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
@@ -314,7 +314,7 @@ def library_summary(home: str) -> dict:
     counts = Counter()
     sources = dict(_available_libraries(home, counts))
     offline = _offline_libraries(home) if counts["unavailable_library"] else []
-    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline} if offline else {})}
+    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline[:8]} if offline else {})}
 
 
 def update_state(flags: int | None) -> str | None:
@@ -591,8 +591,11 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     remaining = 1024
 
     def result(done: bool) -> dict:
-        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us.
+        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us. Steam keeps
+        # listing them, so an entry without any that is only there is a leftover the user has nothing to mount for.
         unavailable = counts["unavailable_library"]
+        if unavailable:
+            unavailable -= sum(library["games_only_here"] == 0 for library in _offline_libraries(home))
         return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
                 **({"unavailable_libraries": unavailable} if unavailable else {})}
 
