@@ -38,7 +38,7 @@ public static class HudModel
     [
         "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "battery_temp", "tdp",
         "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30",
-        "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime",
+        "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime", "fg_mult", "fg_base",
     ];
     private static readonly string[] MetricShapes = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"];
     private static readonly string[] TextShapes = ["text", "pill"];

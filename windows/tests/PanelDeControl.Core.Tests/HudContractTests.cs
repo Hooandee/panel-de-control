@@ -52,6 +52,22 @@ public sealed class HudContractTests
         Assert.Equal(normalized, HudModel.Normalize(normalized));
     }
 
+    [Fact]
+    public void KeepsEveryMetricOfTheSharedSchema()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Hud", "settings.schema.json")));
+        var metrics = schema.RootElement.GetProperty("$defs").GetProperty("piece").GetProperty("properties")
+            .GetProperty("metric").GetProperty("enum").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        var input = JsonSerializer.Serialize(new
+        {
+            layouts = new { all = new { name = "All", pieces = metrics.Select(metric => new { id = metric, kind = "metric", shape = "pill", metric }) } },
+        });
+        using var normalized = JsonDocument.Parse(HudModel.Normalize(input));
+
+        Assert.Equal(metrics, normalized.RootElement.GetProperty("layouts").GetProperty("all").GetProperty("pieces")
+            .EnumerateArray().Select(piece => piece.GetProperty("metric").GetString()));
+    }
+
     [Theory]
     [MemberData(nameof(FrameCases))]
     public void CalculatesSharedFrameStatistics(string name, string json)
