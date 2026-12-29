@@ -13,6 +13,7 @@ export const QuickAccessTab = { Decky: 0 };
 export const findSP = () => window;
 export const findModuleExport = () => undefined;
 export const findModuleChild = () => undefined;
+export const findVar = () => undefined;
 export const Router = {};
 
 type PadEvent = { detail: { button: number }; preventDefault(): void; stopPropagation(): void };

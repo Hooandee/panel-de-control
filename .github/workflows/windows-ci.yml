@@ -6,6 +6,9 @@ on:
     paths:
       - "src/themes/**"
       - "src/windowsThemeHost/**"
+      - "src/hud/**"
+      - "src/mangohud/**"
+      - "src/components/editor/**"
       - ".github/workflows/windows-ci.yml"
       - "windows/**"
       - "shared/fixtures/**"
@@ -20,6 +23,9 @@ on:
     paths:
       - "src/themes/**"
       - "src/windowsThemeHost/**"
+      - "src/hud/**"
+      - "src/mangohud/**"
+      - "src/components/editor/**"
       - ".github/workflows/windows-ci.yml"
       - "windows/**"
       - "shared/fixtures/**"
