@@ -42,7 +42,7 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Applied, response.Status);
         Assert.Equal(25, response.TargetWatts);
         Assert.Equal(25, response.AppliedWatts);
-        Assert.Equal(readsBeforeSet + 1, power.ReadCount);
+        Assert.Equal(readsBeforeSet + ExpectedRegisters.Count(), power.ReadCount);
         Assert.Equal(
             ExpectedRegisters.Select(register => (register, 25)),
             transport.Writes);
