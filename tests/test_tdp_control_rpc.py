@@ -19,7 +19,12 @@ from tdp.types import TdpLimits, TdpResult
 
 
 class FakeBackend:
+    primary_rail = "pl1"
     told_rails = {}
+
+    def disown(self):
+        return True
+
     tells_power = withholds_reading = False  # reads nothing until it is written to
     can_hold = staticmethod(lambda rails: True)
     supported = True
@@ -657,38 +662,6 @@ def test_anatase_without_hhd_allows_direct_backend(Plugin, monkeypatch):
     assert plugin._tdp_external_owner is False
     assert result.ok is True
     assert plugin._tdp_backend.set_levels_calls == 1
-
-
-def test_anatase_startup_relinquishes_stale_ownership_without_recovery_write(
-    Plugin,
-    monkeypatch,
-):
-    plugin, main_mod = _anatase_plugin(Plugin, monkeypatch)
-    plugin._controller_backend.manager = main_mod.controller_detect.HHD
-    plugin._hhd_tdp_client = FakeHHD(True)
-    events = []
-    backend = types.SimpleNamespace(
-        safety_locked=True,
-        recover_runtime_transaction=lambda: events.append("recover")
-        or {"ok": True, "detail": "recovered"},
-    )
-
-    def relinquish():
-        events.append("relinquish")
-        backend.safety_locked = False
-        return {"ok": True, "detail": "stale ownership relinquished"}
-
-    backend.relinquish_ownership = relinquish
-    plugin._tdp_backend = backend
-
-    async def direct(fn):
-        return fn()
-
-    plugin._offload_call = direct
-
-    assert asyncio.run(plugin._recover_tdp_startup_state()) is True
-    assert plugin._tdp_external_owner is True
-    assert events == ["relinquish"]
 
 
 def test_anatase_startup_keeps_recovery_locked_when_hhd_is_unreadable(

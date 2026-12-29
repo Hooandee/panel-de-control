@@ -36,8 +36,7 @@ class MsiClawIntelBackend(TDPBackend):
     @property
     def owns_auto_state(self):
         return bool(
-            getattr(self._auto_firmware, "_owned_payload", None)
-            or getattr(self._auto_firmware, "_runtime_lock_payload", None)
+            getattr(self._auto_firmware, "_runtime_lock_payload", None)
             or getattr(self._auto_rapl, "owns_auto_state", False)
         )
 
@@ -109,6 +108,7 @@ class MsiClawIntelBackend(TDPBackend):
                 "MSI AutoTDP recovery pending",
             )
         physical = self.auto_physical_levels(targets)
+        found = self._auto_firmware.observe().surfaces.get(self._auto_firmware.name, {})
         firmware = self._auto_firmware.set_levels(
             physical["pl1"],
             physical["pl2"],
@@ -120,7 +120,9 @@ class MsiClawIntelBackend(TDPBackend):
         rapl = self._auto_rapl.apply_auto_targets(physical, ac)
         if rapl.ok:
             return TdpResult(requested, firmware.applied_w, True, "")
-        restored = self._release_auto_surfaces()
+        found = {rail: reading.applied_w for rail, reading in found.items()}
+        firmware_back = self._auto_firmware.give_back_targets(found, ac).ok
+        restored = self._release_auto_surfaces() and firmware_back
         detail = rapl.detail
         if not restored:
             detail += "; MSI AutoTDP rollback incomplete"

@@ -477,7 +477,7 @@ def claw_a8(make_plugin, tmp_path):  # noqa: F811
     plugin, _backend = make_plugin({"pl1": 20, "pl2": 20, "pl3": 20}, on_ac=True)
     plugin._tdp_backend = MsiClawA8FirmwareBackend(
         TdpLimits(8, 17, 30, 35), root=str(tmp_path / "root"),
-        safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+        safety_lock_path=str(tmp_path / "lock"),
     )
     plugin._seed_tdp_from_hardware()
     return plugin

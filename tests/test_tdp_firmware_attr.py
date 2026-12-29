@@ -1660,7 +1660,6 @@ def test_flow_z13_rollback_below_the_drivers_minimum_leaves_the_chip_where_it_wa
     backend = FirmwareAttrBackend(
         "asus-armoury", TdpLimits(15, 45, 80, 80), root=str(tmp_path), trust_live_bounds=True,
         low_rails_via_legacy=True, safety_lock_path=str(tmp_path / "lock"),
-        ownership_lock_path=str(tmp_path / "owned"), clamp_ownership_snapshot=True,
     )
     chip, write, refused = {}, backend._write, []
 
@@ -1678,8 +1677,7 @@ def test_flow_z13_rollback_below_the_drivers_minimum_leaves_the_chip_where_it_wa
     assert set(chip.values()) == {15} and backend.read_applied() == 15
 
 
-@pytest.mark.parametrize("os_id", ["steamos", "anatase"])
-def test_rollback_and_release_never_end_on_the_legacy_placeholder(tmp_path, os_id):
+def test_rollback_never_ends_on_the_legacy_placeholder(tmp_path):
     armoury = tmp_path / "sys/class/firmware-attributes/asus-armoury/attributes"
     legacy = tmp_path / "sys/devices/platform/asus-nb-wmi"
     legacy.mkdir(parents=True)
@@ -1695,7 +1693,7 @@ def test_rollback_and_release_never_end_on_the_legacy_placeholder(tmp_path, os_i
         (legacy / node).write_text("5")
         rail_of[str(armoury / attribute / "current_value")] = rail_of[str(legacy / node)] = node
     device = next(profile for profile in DEVICE_TABLE if profile.key == "rog_ally_x")
-    backend = select_backend(device, root=str(tmp_path), ryzenadj_resolve=lambda: None, os_id=os_id)
+    backend = select_backend(device, root=str(tmp_path), ryzenadj_resolve=lambda: None, os_id="steamos")
     assert backend.name == "firmware-attr:asus-armoury"
     chip, write, refused = dict(found), backend._write, [str(legacy / "ppt_pl1_spl")]
 
@@ -1711,5 +1709,4 @@ def test_rollback_and_release_never_end_on_the_legacy_placeholder(tmp_path, os_i
     assert not backend.set_levels(15, 15, 15, False).ok
     assert chip == found
     assert backend.set_levels(15, 15, 15, False).ok
-    assert backend.release()
-    assert chip == (found if os_id == "anatase" else {rail: 15 for rail in found})
+    assert chip == {rail: 15 for rail in found}

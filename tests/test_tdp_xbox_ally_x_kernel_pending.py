@@ -303,8 +303,6 @@ def test_xbox_ally_z2a_limits_the_chip_instead_of_the_rails_its_firmware_ignores
     assert backend.set_levels(40, 40, 40, ac=True).ok
     assert caps() == (29, 29)
     assert backend.manual_write_max_ac == 29
-    assert backend.release()
-    assert caps() == (20, 20)
     assert _read_legacy(root) == {"pl1": 17, "pl2": 17, "pl3": 17}
 
 
@@ -317,28 +315,3 @@ def test_xbox_ally_z2a_with_armoury_limits_keeps_armoury(tmp_path):
     backend = _select(root, "rog_xbox_ally")
 
     assert backend.name == "firmware-attr:asus-armoury"
-
-
-def test_xbox_ally_z2a_gives_back_what_the_former_way_took_before_limiting_the_chip(tmp_path, monkeypatch):
-    from tdp.asus_nb_wmi import AsusNbWmiBackend
-
-    root = str(tmp_path)
-    _rc73ya(root)
-    _mk_armoury_without_limits(root)
-    _mk_legacy(root)
-    _mk_thermal_policy(root, 0)
-    found = _read_legacy(root)
-    assert _select(root, "rog_xbox_ally").set_levels(11, 11, 11, ac=False).ok
-    _mk_amdgpu_ppt(root)
-    write = AsusNbWmiBackend._write_rail
-    with monkeypatch.context() as refusing:
-        refusing.setattr(AsusNbWmiBackend, "_write_rail", lambda self, path, value: (
-            "asus-nb-wmi" not in path and write(self, path, value)
-        ))
-        backend = _select(root, "rog_xbox_ally")
-        assert _read_legacy(root)["pl1"] == 11, "choosing a backend writes nothing"
-        assert not backend.recover_runtime_transaction()["ok"]
-        assert backend.safety_locked
-    assert backend.recover_runtime_transaction()["ok"]
-    assert not backend.safety_locked
-    assert _read_legacy(root) == found

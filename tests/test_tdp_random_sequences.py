@@ -52,9 +52,10 @@ class Machine(ReadableBackend):
                 if event == "killed":
                     raise Killed
                 self.plug(not self.on_ac)
+                self.crossed()
+            self.rails[rail] = watts  # the one on its way lands wherever the charger is by then
             if self.power_per_source and self.on_ac != source:
                 return TdpResult(pl1, None, False, "power source changed")
-            self.rails[rail] = watts
         return super().set_levels(pl1, pl2, pl3, ac)
 
     def plug(self, connected):
@@ -76,9 +77,12 @@ class Story:
         per_source, on_ac = self.pick.random() < 0.5, self.pick.random() < 0.5
         other = dict(zip(RAILS, self.pick.choice([(16, 19, 24), (30, 32, 33)]))) if per_source else found
         self.machine = Machine(found, per_source=per_source, on_ac=on_ac, other=other)
+        self.machine.crossed = self.crossed
         self.build = build
         self.own = {on_ac: {tuple(found.values())}, not on_ac: {tuple(other.values())}}
         self.chosen, self.from_steam, self.control, self.game = {}, set(), True, None
+        # The power sources whose own power Panel had no way to read before its watts reached them.
+        self.unread = set()
         self.choosing = None
         self.start()
 
@@ -88,6 +92,13 @@ class Story:
         self.plugin._set_current_appid(self.game)
         self.plugin._seed_tdp_from_hardware()
         self.wait(4)
+
+    def crossed(self):
+        """A limit is about to land on the other power source. What Panel never read there cannot come back."""
+        now = self.machine.on_ac
+        store, source = self.plugin._tdp_profiles, "charger" if now else "battery"
+        if not store.seen(source) and not (store.loan(source) or {}).get("own"):
+            self.unread.add(now)
 
     def run(self, call):
         try:
@@ -238,14 +249,18 @@ class Story:
         if self.machine.refuses or (self.control and self.power_chosen() is not None):
             return
         watts = self.watts()
-        # Right after SteamOS lifts its limit to where the machine already was, a maximum could be either's.
-        if self.machine.power != (40,) * 3 and self.pick.random() < 0.5:
+        # While SteamOS may still answer its limit going off, a maximum could be either's.
+        steams = self.machine.power == (40,) * 3 or self.plugin._tdp_profiles.loans
+        if not steams and self.pick.random() < 0.5:
             watts = self.machine.tops[self.machine.on_ac]
+        if self.plugin._tdp_profiles.loans and watts in self.chosen.values():
+            return  # while something is still owed, those watts would be Panel's
         self.steps.append(("elsewhere", watts))
         self.machine.rails.update(dict.fromkeys(RAILS, watts))
         # Unread, Panel cannot know about it and may still leave what it had left to give back.
-        pending = self.plugin._tdp_profiles.power_borrowed or self.clock < self.plugin._steam_release_until
-        unseen = self.machine.blind and pending
+        unseen = self.machine.blind and self.plugin._tdp_profiles.power_borrowed
+        if not unseen:
+            self.unread.discard(self.machine.on_ac)
         self.own[self.machine.on_ac] = {(watts,) * 3} | (self.own[self.machine.on_ac] if unseen else set())
         if not self.machine.power_per_source:
             self.own[not self.machine.on_ac] = {(watts,) * 3}
@@ -253,6 +268,8 @@ class Story:
     def plug(self):
         self.steps.append(("charger", not self.machine.on_ac))
         self.machine.plug(not self.machine.on_ac)
+        if self.machine.blind or self.machine.half_blind:
+            self.unread.add(self.machine.on_ac)
 
     def change_game(self):
         shown = self.shown_in_steam()
@@ -284,10 +301,11 @@ class Story:
         self.steps.append("calm")
         self.wait(80)
         choice = self.power_chosen() if self.control else None
-        if choice is not None:
-            assert self.machine.rails["pl1"] == choice, self.told(choice)
-        else:
-            assert self.machine.power in self.own[self.machine.on_ac], self.told(self.own[self.machine.on_ac])
+        on_ac = self.machine.on_ac
+        own = {(choice,) * 3} if choice is not None else self.own[on_ac]
+        if choice is None and on_ac in self.unread:
+            own = own | self.own[not on_ac]
+        assert self.machine.power in own, self.told(own)
 
     def told(self, expected):
         return f"{self.machine.power} instead of {expected}: {self.steps}"
@@ -305,6 +323,8 @@ class Story:
             if self.pick.random() < 0.4:
                 self.check()
         self.check()
+        self.plug()
+        self.check()
 
 
 @pytest.fixture
@@ -317,6 +337,6 @@ def tell(make_plugin, monkeypatch):  # noqa: F811
     return lambda seed, length=10: Story(build, monkeypatch, seed).play(length)
 
 
-@pytest.mark.parametrize("seed", range(60))
+@pytest.mark.parametrize("seed", [*range(60), 11990, 12619, 13511, 13712, 13861, 13300, 14657, 15981])
 def test_no_order_of_events_leaves_the_wrong_power(tell, seed):
     tell(seed)

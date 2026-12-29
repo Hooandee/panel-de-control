@@ -4,9 +4,8 @@ import os
 import threading
 import time
 
-from json_store import atomic_json_save, record_check
+from json_store import SpareCopy, atomic_json_save, record_check
 from scoped_store import ScopedProfileStore
-from tdp.runtime_lock import RuntimeSafetyLock
 
 # Boost derivation for the "auto" mode (single source of truth): moderate managed
 # headroom above PL1, clamped later to each rail's firmware max. SPPT = 1.2x, FPPT = 1.4x.
@@ -22,8 +21,7 @@ _DEFAULT_MODE = "estable"
 _DEFAULT_AUTO_TARGET_FPS = 40
 _MIN_AUTO_TARGET_FPS = 20
 _MAX_AUTO_TARGET_FPS = 240
-# In memory of the running system: what Panel owes outlives the plugin there when the disk does not take it.
-SPARE_PATH = "/run/panel-de-control/power-owed.json"
+SPARE_PATH = "/run/panel-de-control/tdp-profiles.json"
 AUTO_RANGE_UNSET = object()
 
 
@@ -108,7 +106,7 @@ class ProfileStore(ScopedProfileStore):
     def __init__(self, path, default_watts, *, legacy_auto_key=None, machine=""):
         self._path = path
         self._machine = machine
-        self._spare = RuntimeSafetyLock(SPARE_PATH)
+        self._spare = SpareCopy(SPARE_PATH)
         self._saving_together = False
         self._legacy_auto_key = legacy_auto_key
         self._default = int(default_watts)
@@ -118,18 +116,15 @@ class ProfileStore(ScopedProfileStore):
         self._open()
 
     def _open(self):
+        spare, self._unread = self._spare.read(), False
         try:
-            self._stored, fresh_install = _read_stored(self._path)
-            self._unread = False
+            self._stored, fresh_install = (spare, False) if spare else _read_stored(self._path)
         except OSError:
             self._stored, fresh_install, self._unread = {}, True, True
         super().__init__(self._path)
         stored = self._stored
         self._seed_pending = fresh_install or stored.get("seed_pending") is True
         record, whole = stored.get("power"), "power" in stored and stored.get("power_check") == record_check(stored["power"])
-        spare = self._spare.load_copy()
-        if spare:
-            record, whole = spare["power"], True
         # A version that kept no record may have left its own watts in the chip.
         self._power_tracked = self._seed_pending or whole
         self._loans, self._seen = {}, {}
@@ -137,7 +132,7 @@ class ProfileStore(ScopedProfileStore):
             self._loans, self._seen = record["loans"], record["seen"]
         elif whole:
             self._power_tracked = False
-        self._unsaved = False
+        self._unsaved = bool(spare)
         self._chosen_at = stored.get("chosen_at")
         games = stored.get("steam_games")
         self._steam_games = {str(appid) for appid in games} if isinstance(games, list) else set()
@@ -227,10 +222,8 @@ class ProfileStore(ScopedProfileStore):
     def save_pending(self):
         with self._lock:
             if self._unsaved:
-                try:
+                with contextlib.suppress(OSError):
                     self._save()
-                except OSError:
-                    self._spare.persist_payload({"state": "power", "power": self._record(self._loans)})
 
     def seen(self, source):
         """The last rails the machine had there by itself."""
@@ -302,7 +295,14 @@ class ProfileStore(ScopedProfileStore):
                 flags["chosen_at"] = self._chosen_at
             if self._steam_games:
                 flags["steam_games"] = sorted(self._steam_games)
-            atomic_json_save(self._path, {**self._data, **flags})
+            contents = {**self._data, **flags}
+            try:
+                atomic_json_save(self._path, contents)
+            except OSError:
+                if loans is None:
+                    self._unsaved = True
+                    self._spare.write(contents)
+                raise
             self._unsaved = False
             self._spare.clear()
 

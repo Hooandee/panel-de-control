@@ -64,6 +64,10 @@ def _normalise_rail_values(values):
     return normalised
 
 
+# What asus-nb-wmi shows until something is written to it.
+_LEGACY_PLACEHOLDER_W = 5
+
+
 class FirmwareAttrBackend(TDPBackend):
     """TDP via kernel firmware-attributes. Covers ASUS (asus-armoury), Lenovo
     (lenovo-wmi-other), MSI (msi-wmi-platform): ppt_pl1_spl/ppt_pl2_sppt/ppt_pl3_fppt
@@ -90,10 +94,7 @@ class FirmwareAttrBackend(TDPBackend):
         authoritative_reassert_s=None,
         trust_live_bounds=False,
         safety_lock_path=None,
-        restore_on_release=False,
-        ownership_lock_path=None,
-        relinquish_failed_restore=False,
-        clamp_ownership_snapshot=False,
+        reselection_safe_after_use=False,
         named_profile_owns_rails=False,
         optional_rails=None,
         probe_live_max_on_ac=False,
@@ -116,11 +117,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._is_generic = is_generic
         self._trust_live_bounds = bool(trust_live_bounds)
         self._safety_lock = RuntimeSafetyLock(safety_lock_path)
-        self._restore_on_release = bool(restore_on_release)
-        self._relinquish_failed_restore = bool(relinquish_failed_restore)
-        self._clamp_ownership_snapshot = bool(clamp_ownership_snapshot)
-        self.reselection_safe_after_use = self._restore_on_release
-        self._ownership_lock = RuntimeSafetyLock(ownership_lock_path)
+        self.reselection_safe_after_use = bool(reselection_safe_after_use)
         self._named_profile_owns_rails = bool(named_profile_owns_rails)
         self._optional_rails = frozenset(optional_rails or ())
         self._rail_floors = _normalise_rail_floors(rail_floors)
@@ -174,13 +171,6 @@ class FirmwareAttrBackend(TDPBackend):
             if self._runtime_lock_payload
             else None
         )
-        self._owned_payload = (
-            self._ownership_lock.load_copy()
-            if self._restore_on_release
-            else None
-        )
-        self._owns_state = False
-        self._ownership_recovery_pending = self._owned_payload is not None
         self._selection_failure = {}
         complete_primary = all(rail in self._primary_rails for rail, _attr in _RAIL_ATTRS)
         complete_legacy = all(rail in self._legacy for rail, _attr in _RAIL_ATTRS)
@@ -392,10 +382,9 @@ class FirmwareAttrBackend(TDPBackend):
         except (TypeError, ValueError):
             return {}
 
-    def _named_profile_owns_transaction_rails(self, purpose, profile):
+    def _named_profile_owns_transaction_rails(self, profile):
         return (
-            purpose == "transaction"
-            and self._named_profile_owns_rails
+            self._named_profile_owns_rails
             and isinstance(profile, str)
             and profile != "custom"
             and profile in self.profile_choices()
@@ -404,24 +393,12 @@ class FirmwareAttrBackend(TDPBackend):
     def _source(self):
         return self.read_power_source() if self.power_per_source and self.read_power_source else None
 
-    def _leave_to_other_source(self, pl1, source, first_claim, crossed=None, targets=None):
+    def _leave_to_other_source(self, pl1, source):
         """The charger moved halfway: what was read before belongs to the other source and is not written here."""
-        attrs = dict(_RAIL_ATTRS)
-        rails = {rail: self._read_int(self._attr(attrs[rail])) for rail in self._primary_rails}
-        if crossed and rails.get(crossed) == targets[crossed] and any(
-            watts != targets[rail] for rail, watts in rails.items()
-        ):
-            # That write landed on this side, over a power nobody had read.
-            top = self._live_bounds(attrs[crossed])[1]
-            for surface, rail, path in self._transaction_surfaces(targets) if top else ():
-                if rail == crossed:
-                    self._write(path, self._surface_watts(surface, rail, top))
         if self._safety_lock.clear():
             self._runtime_lock_payload = None
         else:
             self._write_circuit_open = "runtime lock clear failed"
-        if first_claim and self._ownership_lock.clear():
-            self._owned_payload = None
         return TdpResult(pl1, self.read_applied(), False, f"power source changed from {source}")
 
     def _rollback_transaction(
@@ -513,122 +490,107 @@ class FirmwareAttrBackend(TDPBackend):
             )
         return mismatches
 
-    def _unrestorable(self, purpose, detail):
-        if purpose == "transaction" and self._hand_off_to_firmware():
+    def _unrestorable(self, detail):
+        if self._hand_off_to_firmware():
             return {"ok": True, "detail": f"firmware handed off to {self._handoff_profile}"}
         return {"ok": False, "detail": detail}
 
-    def _restore_payload(self, purpose):
+    def _restore_transaction(self):
         payload = self._runtime_lock_payload
-        if purpose == "ownership":
-            payload = self._owned_payload
         if (
-            purpose == "transaction"
-            and isinstance(payload, dict)
+            isinstance(payload, dict)
             and payload.get("state") == "handoff_pending"
             and self._handoff_profile is not None
         ):
             return self._retry_firmware_handoff(payload)
-        if purpose == "transaction" and isinstance(payload, dict) and payload.get("source") not in (None, self._source()):
+        if isinstance(payload, dict) and payload.get("source") not in (None, self._source()):
             # Its watts are the other source's: Panel, which knows both, settles each one.
-            if not self._safety_lock.clear():
-                return {"ok": False, "detail": "firmware transaction lock clear failed"}
-            self._runtime_lock_payload = self._write_circuit_open = None
-            return {"ok": True, "detail": "firmware transaction of the other power source dropped"}
+            return self._drop_transaction("of the other power source")
         saved = payload.get("snapshot") if isinstance(payload, dict) else None
         if not isinstance(saved, dict) or not saved:
-            return self._unrestorable(purpose, f"firmware {purpose} snapshot unavailable")
+            return self._unrestorable("firmware transaction snapshot unavailable")
         surfaces = self._transaction_surfaces({rail: 0 for rail in self._rails})
         current = {
             self._surface_label(surface, rail): path
             for surface, rail, path in surfaces
         }
         if set(saved) != set(current):
-            return self._unrestorable(purpose, f"firmware {purpose} surfaces changed")
+            return self._unrestorable("firmware transaction surfaces changed")
         try:
             snapshot = {current[label]: int(value) for label, value in saved.items()}
         except (TypeError, ValueError):
-            return self._unrestorable(purpose, f"firmware {purpose} snapshot invalid")
-        adjusted = []
-        if purpose == "ownership" and self._clamp_ownership_snapshot:
-            snapshot, adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
+            return self._unrestorable("firmware transaction snapshot invalid")
+        attrs = dict(_RAIL_ATTRS)
+        if not self._safety_lock.signed and any(
+            not min(_LEGACY_PLACEHOLDER_W, self._fallback.min_w) <= snapshot[path] <= self._write_rail_max(attrs[rail]) for _surface, rail, path in surfaces
+        ):
+            return self._drop_transaction("out of range, written by a version that could not tell")
+        targets = self._payload_targets(payload, current)
+        if targets and not self._pp_dir and all(self._read_int(path) not in (None, snapshot[path], targets[path]) for path in targets):
+            return self._drop_transaction("written over since")
         profile = payload.get("profile")
         if isinstance(profile, str) and not self._pp_dir:
-            return self._unrestorable(purpose, f"firmware {purpose} profile unavailable")
+            return self._unrestorable("firmware transaction profile unavailable")
         if self._pp_dir and not isinstance(profile, str):
-            return self._unrestorable(purpose, f"firmware {purpose} profile unavailable")
+            return self._unrestorable("firmware transaction profile unavailable")
         if (
-            purpose == "transaction"
-            and self._named_profile_owns_rails
+            self._named_profile_owns_rails
             and isinstance(profile, str)
             and profile != "custom"
             and profile not in self.profile_choices()
         ):
-            return self._unrestorable(purpose, "firmware transaction profile invalid")
-        profile_owns_rails = self._named_profile_owns_transaction_rails(
-            purpose,
-            profile,
-        )
+            return self._unrestorable("firmware transaction profile invalid")
         recovered, problems = self._rollback_transaction(
             surfaces,
             snapshot,
             profile,
-            restore_rails=not profile_owns_rails,
+            restore_rails=not self._named_profile_owns_transaction_rails(profile),
             allow_rearm=not payload.get("custom_rearm_attempted"),
         )
         if (
             not recovered
-            and purpose == "transaction"
             and self._firmware_holds_rails(
                 surfaces,
                 snapshot,
-                self._payload_targets(payload, current),
+                targets,
                 profile,
             )
         ):
             recovered = True
         if not recovered:
-            detail = f"firmware {purpose} recovery failed: " + ", ".join(problems)
+            detail = "firmware transaction recovery failed: " + ", ".join(problems)
             payload = {**payload, "state": "rollback_failed", "detail": detail}
             if self._rollback_rearmed:
                 payload["custom_rearm_attempted"] = True
             self._write_circuit_open = detail
-            if purpose == "transaction":
-                self._runtime_lock_payload = payload
-                self._recovery_failures += 1
-                self._safety_lock.persist_payload(payload)
-                rearm_pending = (
-                    self._rearm_custom_on_unapplied_writes
-                    and profile == "custom"
-                    and not payload.get("custom_rearm_attempted")
-                )
-                if not rearm_pending and self._hand_off_to_firmware():
-                    return {
-                        "ok": True,
-                        "detail": f"firmware handed off to {self._handoff_profile}",
-                    }
-            else:
-                self._owned_payload = payload
-                self._ownership_recovery_pending = True
-                self._ownership_lock.persist_payload(payload)
+            self._runtime_lock_payload = payload
+            self._recovery_failures += 1
+            self._safety_lock.persist_payload(payload)
+            rearm_pending = (
+                self._rearm_custom_on_unapplied_writes
+                and profile == "custom"
+                and not payload.get("custom_rearm_attempted")
+            )
+            if not rearm_pending and self._hand_off_to_firmware():
+                return {
+                    "ok": True,
+                    "detail": f"firmware handed off to {self._handoff_profile}",
+                }
             return {"ok": False, "detail": detail}
-        lock = self._safety_lock if purpose == "transaction" else self._ownership_lock
-        if not lock.clear():
-            detail = f"firmware {purpose} recovery confirmed; runtime lock clear failed"
+        if not self._safety_lock.clear():
+            detail = "firmware transaction recovery confirmed; runtime lock clear failed"
             self._write_circuit_open = detail
             return {"ok": False, "detail": detail}
-        if purpose == "transaction":
-            self._runtime_lock_payload = None
-            self._recovery_failures = 0
-        else:
-            self._owned_payload = None
-            self._owns_state = False
-            self._ownership_recovery_pending = False
+        self._runtime_lock_payload = None
+        self._recovery_failures = 0
         self._write_circuit_open = None
-        detail = f"firmware {purpose} recovered"
-        if adjusted:
-            detail += "; snapshot clamped to live bounds: " + ", ".join(adjusted)
-        return {"ok": True, "detail": detail}
+        return {"ok": True, "detail": "firmware transaction recovered"}
+
+    def _drop_transaction(self, reason):
+        if not self._safety_lock.clear():
+            return {"ok": False, "detail": "firmware transaction lock clear failed"}
+        self._runtime_lock_payload = self._write_circuit_open = None
+        return {"ok": True, "detail": f"firmware transaction dropped: {reason}"}
 
     def _retry_firmware_handoff(self, payload):
         detail = "firmware handoff not confirmed"
@@ -700,7 +662,6 @@ class FirmwareAttrBackend(TDPBackend):
                     for rail in self._primary_rails
                 },
             },
-            "ownership_pending": self._ownership_recovery_pending,
         }
 
     def recover_runtime_transaction(self):
@@ -708,68 +669,12 @@ class FirmwareAttrBackend(TDPBackend):
         result = {"ok": True, "detail": "no firmware recovery pending"}
         if self._runtime_lock_payload is not None:
             self._refresh_recovery_capabilities()
-            recovered = self._restore_payload(
-                "transaction",
-            )
+            recovered = self._restore_transaction()
             if not recovered["ok"]:
                 return recovered
             if self._handoff is not None:
                 result = recovered
-        if self._ownership_recovery_pending:
-            return self._restore_ownership()
         return result
-
-    def _restore_ownership(self):
-        restored = self._restore_payload("ownership")
-        if restored["ok"] or not self._relinquish_failed_restore:
-            return restored
-        # A hand-back the firmware refuses must not cost the user TDP control.
-        if not self.relinquish_ownership()["ok"]:
-            return restored
-        self._write_circuit_open = None
-        diary = journal.active
-        if diary is not None:
-            diary.write(
-                "WARNING", "tdp", "ownership_relinquished",
-                backend=self.name, detail=restored["detail"],
-            )
-        return {
-            "ok": True,
-            "relinquished": True,
-            "detail": "firmware ownership snapshot abandoned after failed restore ("
-            + restored["detail"]
-            + "); Panel resumes control",
-        }
-
-    def relinquish_ownership(self):
-        if self._runtime_lock_payload is not None:
-            return {
-                "ok": False,
-                "detail": "firmware transaction recovery pending",
-            }
-        if not self._ownership_recovery_pending:
-            return {"ok": True, "detail": "no firmware ownership pending"}
-        if self._owned_payload is None:
-            return {
-                "ok": False,
-                "detail": "firmware ownership snapshot unavailable",
-            }
-        if not self.disown():
-            return {
-                "ok": False,
-                "detail": "firmware ownership marker clear failed",
-            }
-        return {"ok": True, "detail": "firmware ownership relinquished"}
-
-    def disown(self):
-        if self._runtime_lock_payload is not None or (
-            self._owned_payload is not None and not self._ownership_lock.clear()
-        ):
-            return False
-        self._owned_payload = None
-        self._owns_state = False
-        self._ownership_recovery_pending = False
-        return True
 
     def reconciliation_levels(self, levels):
         return {
@@ -858,33 +763,6 @@ class FirmwareAttrBackend(TDPBackend):
             if live_hi is not None and value > live_hi:
                 bounded[path] = live_hi
         return bounded
-
-    def _snapshot_within_live_bounds(self, surfaces, snapshot):
-        # asus-armoury keeps separate AC and battery caches (untouched ones read the AC
-        # default) and range-checks writes against the current source: a snapshot taken
-        # on the charger is EINVAL on every rail once restored on battery.
-        attrs = dict(_RAIL_ATTRS)
-        bounded = dict(snapshot)
-        adjusted = []
-        for surface, rail, path in surfaces:
-            value = bounded.get(path)
-            if surface != self.name or value is None:
-                continue
-            lo, hi = self._reported_bounds(attrs[rail])
-            hi = self._effective_live_max(rail, hi)
-            lo = lo if lo is not None and lo > 0 else None
-            hi = hi if hi is not None and hi > 0 else None
-            if lo is not None and hi is not None and lo > hi:
-                continue
-            clamped = value
-            if lo is not None and clamped < lo:
-                clamped = lo
-            if hi is not None and clamped > hi:
-                clamped = hi
-            if clamped != value:
-                bounded[path] = clamped
-                adjusted.append(f"{self._surface_label(surface, rail)}={value}->{clamped}")
-        return bounded, adjusted
 
     def _failed_write_label(self, surface, rail):
         label = self._surface_label(surface, rail)
@@ -1009,10 +887,7 @@ class FirmwareAttrBackend(TDPBackend):
 
     @property
     def safety_locked(self):
-        return (
-            self._write_circuit_open is not None
-            or self._ownership_recovery_pending
-        )
+        return self._write_circuit_open is not None
 
     def probe(self):
         return self.ready()
@@ -1024,9 +899,6 @@ class FirmwareAttrBackend(TDPBackend):
             return False
         if self._write_circuit_open is not None:
             self._selection_failure = {"unready_reason": "transaction_locked"}
-            return False
-        if self._ownership_recovery_pending:
-            self._selection_failure = {"unready_reason": "ownership_recovery"}
             return False
         surfaces = self._transaction_surfaces({rail: 0 for rail in self._rails})
         _snapshot, _profile, missing = self._capture_transaction(surfaces)
@@ -1172,13 +1044,6 @@ class FirmwareAttrBackend(TDPBackend):
                 False,
                 f"firmware write circuit open: {self._write_circuit_open}",
             )
-        if self._ownership_recovery_pending:
-            return TdpResult(
-                pl1,
-                self.read_applied(),
-                False,
-                "firmware ownership recovery pending",
-            )
         requested = {"pl1": pl1, "pl2": pl2, "pl3": pl3}
         if self._handoff_retry_waiting():
             return TdpResult(
@@ -1223,28 +1088,6 @@ class FirmwareAttrBackend(TDPBackend):
                 + ", ".join(missing)
                 + "; no writes performed",
             )
-        first_claim = self._restore_on_release and self._owned_payload is None
-        if first_claim:
-            owned = snapshot
-            if self._clamp_ownership_snapshot:
-                owned, _adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
-            owned_payload = {
-                "state": "ownership_pending",
-                "detail": "firmware ownership snapshot pending",
-                "snapshot": {
-                    self._surface_label(surface, rail): owned[path]
-                    for surface, rail, path in surfaces
-                },
-                "profile": previous_profile,
-            }
-            if not self._ownership_lock.persist_payload(owned_payload):
-                return TdpResult(
-                    pl1,
-                    self.read_applied(),
-                    False,
-                    "ownership safety lock unavailable; no writes performed",
-                )
-            self._owned_payload = owned_payload
         lock_payload = {
             "state": "transaction_pending",
             "detail": "firmware transaction pending",
@@ -1263,12 +1106,6 @@ class FirmwareAttrBackend(TDPBackend):
             "source": source,
         }
         if not self._safety_lock.persist_payload(lock_payload):
-            if first_claim:
-                if self._ownership_lock.clear():
-                    self._owned_payload = None
-                else:
-                    self._ownership_recovery_pending = True
-                    self._write_circuit_open = "ownership marker clear failed"
             return TdpResult(
                 pl1,
                 self.read_applied(),
@@ -1292,11 +1129,9 @@ class FirmwareAttrBackend(TDPBackend):
                         + (current_profile if current_profile is not None else "unavailable")
                     )
         if not failed:
-            crossed = None
             for surface, rail, path in surfaces:
                 if self._source() != source:
                     break
-                crossed = rail
                 if not self._write(path, self._surface_watts(surface, rail, targets[rail])):
                     live_max_rejected = self._write_rejected_above_live_max(
                         surface, rail, targets[rail], ac,
@@ -1304,12 +1139,8 @@ class FirmwareAttrBackend(TDPBackend):
                     failed.append(self._failed_write_label(surface, rail))
                     refused_rails = {rail}
                     break
-                if self._source() != source:
-                    break
-            else:
-                crossed = None
             if self._source() != source:
-                return self._leave_to_other_source(pl1, source, first_claim, crossed, targets)
+                return self._leave_to_other_source(pl1, source)
 
         observation = self.observe()
         mismatches = self._observation_mismatches(observation, targets)
@@ -1365,7 +1196,7 @@ class FirmwareAttrBackend(TDPBackend):
         applied = observation.surfaces.get(self.name, {}).get("pl1")
         applied_w = applied.applied_w if applied else None
         if self._source() != source:
-            return self._leave_to_other_source(pl1, source, first_claim)
+            return self._leave_to_other_source(pl1, source)
         problems = failed + mismatches + ([rearm_detail] if rearm_detail else [])
         if problems:
             if not failed and applied_w == targets["pl1"]:
@@ -1386,12 +1217,10 @@ class FirmwareAttrBackend(TDPBackend):
                 surfaces,
                 snapshot,
                 previous_profile,
-                restore_rails=not self._named_profile_owns_transaction_rails(
-                    "transaction", previous_profile
-                ),
+                restore_rails=not self._named_profile_owns_transaction_rails(previous_profile),
             )
             if self._source() != source:
-                return self._leave_to_other_source(pl1, source, first_claim)
+                return self._leave_to_other_source(pl1, source)
             rollback_detail = "rollback confirmed"
             if not rollback_ok and self._firmware_holds_rails(
                 surfaces,
@@ -1432,13 +1261,6 @@ class FirmwareAttrBackend(TDPBackend):
                 self._write_circuit_open = rollback_detail
             else:
                 self._runtime_lock_payload = None
-                if first_claim:
-                    if self._ownership_lock.clear():
-                        self._owned_payload = None
-                    else:
-                        self._ownership_recovery_pending = True
-                        self._write_circuit_open = "ownership marker clear failed"
-                        rollback_detail += "; ownership marker clear failed"
             restored_applied_w = (
                 self._read_int(self._attr("ppt_pl1_spl"))
                 if applied_w is not None
@@ -1473,8 +1295,6 @@ class FirmwareAttrBackend(TDPBackend):
             )
         self._runtime_lock_payload = None
         self._handoff = None
-        if self._restore_on_release:
-            self._owns_state = True
         return TdpResult(
             pl1,
             applied_w,
@@ -1566,11 +1386,6 @@ class FirmwareAttrBackend(TDPBackend):
                 "attempts": self._handoff["attempts"],
                 "retry_in_s": max(0, round(self._handoff["retry_at"] - time.monotonic())),
             }
-        if self._restore_on_release:
-            diagnostics["owns_state"] = self._owns_state
-            diagnostics["ownership_recovery_pending"] = (
-                self._ownership_recovery_pending
-            )
         if self._write_circuit_open is not None:
             diagnostics["write_circuit_open"] = self._write_circuit_open
         if isinstance(self._runtime_lock_payload, dict):
@@ -1595,16 +1410,7 @@ class FirmwareAttrBackend(TDPBackend):
         return diagnostics
 
     def release(self):
-        if not self._restore_on_release:
-            return True
-        if self._runtime_lock_payload is not None:
-            recovered = self._restore_payload("transaction")
-            if not recovered["ok"]:
-                return False
-        if self._owned_payload is None:
-            return not self._ownership_recovery_pending
-        restored = self._restore_ownership()
-        return bool(restored["ok"] and not restored.get("relinquished"))
+        return self._runtime_lock_payload is None or bool(self._restore_transaction()["ok"])
 
     def _observation_mismatches(self, observation, targets):
         bad = []

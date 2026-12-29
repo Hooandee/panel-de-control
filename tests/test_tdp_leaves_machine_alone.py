@@ -295,7 +295,7 @@ def test_yields_to_handheld_daemon_too_and_leaves_its_power_when_unloaded(make_p
     machine(30)
     plugin, _ = make_plugin(_thirty(), backend_cls=Asus)
     plugin._tdp_backend = backend = AsusNbWmiBackend(
-        TdpLimits(7, 17, 35, 35), root=str(tmp_path / "root"), ownership_lock_path=str(tmp_path / "owned"))
+        TdpLimits(7, 17, 35, 35), root=str(tmp_path / "root"))
     asyncio.run(plugin.set_tdp_watts(17, "global"))
     plugin._settings["steamdeck_ppt_previous"] = {"slow": 15, "fast": 15}
     plugin._tdp_reconcile_memory = ReconcileMemory()
@@ -666,9 +666,8 @@ def test_the_firmwares_named_mode_comes_back_instead_of_fixed_watts(make_plugin)
     plugin, backend = make_plugin(_thirty(), backend_cls=Modes)
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     assert backend.mode == "custom"
-    backend.writes.clear()
     asyncio.run(plugin.set_tdp_control_enabled(False))
-    assert (backend.mode, backend.writes) == ("balanced", [])
+    assert (backend.mode, backend.rails) == ("balanced", _thirty())
 
 
 def test_a_refused_give_back_is_finished_after_steams_slider_moves(make_plugin):
@@ -715,7 +714,7 @@ class LenovoModes(FirmwareAttrBackend):
 
 @pytest.fixture
 def lenovo(make_plugin, tmp_path):
-    def build(mode, custom=(15, 15, 15), hands_back=True):
+    def build(mode, custom=(15, 15, 15)):
         root = str(tmp_path / "root")
         for attr in LenovoModes.ATTRS:
             _mk_attr(root, "lenovo-wmi-other-0", attr, 15, 5, 40)
@@ -723,8 +722,7 @@ def lenovo(make_plugin, tmp_path):
         plugin, _ = make_plugin(_thirty())
         backend = LenovoModes(
             "lenovo-wmi-other", TdpLimits(5, 15, 30, 30), root=root, profile_name="lenovo-wmi-gamezone",
-            safety_lock_path=str(tmp_path / "tx"), ownership_lock_path=str(tmp_path / "own"),
-            restore_on_release=hands_back, relinquish_failed_restore=hands_back,
+            safety_lock_path=str(tmp_path / "tx"),
         )
         backend.boot(mode, custom)
         plugin._tdp_backend = backend
@@ -733,9 +731,8 @@ def lenovo(make_plugin, tmp_path):
     return build
 
 
-@pytest.mark.parametrize("hands_back", [True, False])
-def test_a_lenovo_nobody_chose_watts_for_is_back_in_its_mode_after_a_game(lenovo, hands_back):
-    plugin, backend = lenovo("balanced", hands_back=hands_back)
+def test_a_lenovo_nobody_chose_watts_for_is_back_in_its_mode_after_a_game(lenovo):
+    plugin, backend = lenovo("balanced")
     plugin._tdp_profiles.set_pl1("game", 12, appid="10")
     plugin._current_appid = "10"
     _settle(plugin)
@@ -890,7 +887,7 @@ def wmi(make_plugin, tmp_path, monkeypatch):
     chip(30)
     plugin, _ = make_plugin(_thirty())
     plugin._tdp_backend = AsusNbWmiBackend(
-        TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"), ownership_lock_path=str(tmp_path / "own"),
+        TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"),
     )
     return plugin, chip, charger
 
@@ -936,7 +933,6 @@ def test_an_asus_that_refused_every_write_takes_the_chosen_power_later(wmi, monk
     left = [1]  # the first rail goes in, then neither the rest nor the way back does
     monkeypatch.setattr(backend, "_write", lambda *args: bool(left) and left.pop() and write(*args))
     asyncio.run(plugin.set_tdp_watts(14, "global"))
-    assert backend.safety_locked
     monkeypatch.setattr(backend, "_write", write)
     asyncio.run(plugin._probe_tdp_backend())
     assert max(chip()) <= 18, "the machine's own power is not for now"

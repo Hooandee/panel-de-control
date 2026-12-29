@@ -977,7 +977,7 @@ class RyzenadjBackend(TDPBackend):
         snapshot = self._note_auto_readback(out, exit_ok) if out is not None else None
         self.told_rails = _parse_told(out or "")
         applied = self.told_rails.get("pl1")
-        self._note_partial_read(applied is not None and len(self.told_rails) < 3)
+        self._note_partial_read({"pl1", "pl2", "pl3"} - set(self.told_rails) if applied is not None else ())
         if snapshot is not None:
             return self._snapshot_observation(snapshot)
         # Listed without a value, it is a failed read and not a chip that never tells.

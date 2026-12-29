@@ -15,7 +15,7 @@ class TDPBackend(ABC):
     # Whether this machine can be read at all: a failed reading is then waited for, not guessed.
     tells_power: bool = True
     partial_read: bool = False  # the last reading left out a limit this machine may well tell
-    _partial_reads: int = 0
+    _missed_reads: dict = {}
     told_rails: dict = {}  # limits the last reading showed, also those the guard does not watch
     withholds_reading: bool = False  # the last read worked, but showed watts Panel could not write back
     auto_tdp_safe: bool = False
@@ -112,10 +112,10 @@ class TDPBackend(ABC):
         """Return hardware owned by this backend to its pre-control state."""
         return True
 
-    def _note_partial_read(self, partial) -> None:
+    def _note_partial_read(self, missing) -> None:
         """A limit left out is a failed read, until it has been missing for a while."""
-        self._partial_reads = self._partial_reads + 1 if partial else 0
-        self.partial_read = 0 < self._partial_reads < _PARTIAL_READS_TO_ACCEPT
+        self._missed_reads = {rail: self._missed_reads.get(rail, 0) + 1 for rail in missing}
+        self.partial_read = any(times < _PARTIAL_READS_TO_ACCEPT for times in self._missed_reads.values())
 
     def disown(self) -> bool:
         """Leave the hardware as it is and forget the state `release` would put back."""

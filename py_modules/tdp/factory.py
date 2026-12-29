@@ -100,13 +100,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 root,
                 "firmware-asus-armoury.lock",
             ),
-            restore_on_release=os_id == "anatase",
-            relinquish_failed_restore=os_id == "anatase",
-            clamp_ownership_snapshot=True,
-            ownership_lock_path=_runtime_lock_path(
-                root,
-                "ownership-asus-armoury.lock",
-            ),
+            reselection_safe_after_use=os_id == "anatase",
             write_max_ac=charger_write_max(device),
         )
 
@@ -115,8 +109,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         boost_floors = legion_go_s_83n6_rail_floors(device, root)
         floors_menu_only = legion_go_s_83n6_boost_floors_menu_only(device, root)
         go_2_83n0 = legion_go_2_83n0_firmware_attr_quirks(device, root)
-        # 83N0 already hands a stuck firmware back to a named profile on its own.
-        hands_back = "firmware_handoff_profile" not in go_2_83n0
         backend = FirmwareAttrBackend(
             "lenovo-wmi-other",
             fallback,
@@ -130,12 +122,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 root,
                 "firmware-lenovo-wmi-other.lock",
             ),
-            restore_on_release=hands_back,
-            relinquish_failed_restore=hands_back,
-            ownership_lock_path=_runtime_lock_path(
-                root,
-                "ownership-lenovo-wmi-other.lock",
-            ),
+            reselection_safe_after_use="firmware_handoff_profile" not in go_2_83n0,
             write_max_ac=charger_write_max(device),
             **lenovo_legion_firmware_attr_quirks(device, root),
             **go_2_83n0,
@@ -171,11 +158,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 root,
                 "firmware-msi-wmi-platform-auto.lock",
             ),
-            restore_on_release=True,
-            ownership_lock_path=_runtime_lock_path(
-                root,
-                "ownership-firmware-msi-wmi-platform.lock",
-            ),
         )
         return MsiClawIntelBackend(manual, auto_firmware, intel())
 
@@ -183,10 +165,8 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         return AmdgpuPptBackend(
             fallback,
             root=root,
-            ownership_lock_path=_runtime_lock_path(root, "ownership-amdgpu-ppt.lock"),
             write_max_ac=charger_write_max(device),
             overshoot_guard=True,
-            former=asus_nb_wmi(),
         )
 
     def intel():
@@ -220,10 +200,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         return AsusNbWmiBackend(
             fallback,
             root=root,
-            ownership_lock_path=_runtime_lock_path(
-                root,
-                "ownership-asus-nb-wmi.lock",
-            ),
             write_max_ac=charger_write_max(device),
             rail_floors=xbox_ally_x_20_legacy_rail_floors(device, root),
             overshoot_guard=asus_legacy_overshoot_guard(device, root),
@@ -237,7 +213,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
             write_max_ac=charger_write_max(device),
             rail_max_ac=charger_cooler_max(device),
             safety_lock_path=_runtime_lock_path(root, "firmware-amd-dptc.lock"),
-            ownership_lock_path=_runtime_lock_path(root, "ownership-amd-dptc.lock"),
         )
 
     def msi_a8():
@@ -245,7 +220,6 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
             fallback,
             root=root,
             safety_lock_path=_runtime_lock_path(root, "firmware-msi-claw-a8.lock"),
-            ownership_lock_path=_runtime_lock_path(root, "ownership-msi-claw-a8.lock"),
             write_max_ac=charger_write_max(device),
         )
 

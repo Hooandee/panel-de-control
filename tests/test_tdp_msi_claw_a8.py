@@ -32,15 +32,13 @@ def reported_a8(tmp_path, monkeypatch):
         paths.append(folder / 'current_value')
     put(tmp_path / 'sys/firmware/acpi/platform_profile', REPORT['platform_profile'])
     put(tmp_path / 'sys/firmware/acpi/platform_profile_choices', REPORT['platform_profile_choices'])
-    ownership = tmp_path / 'ownership.lock'
-    ownership.write_text(json.dumps(REPORT['ownership']))
     transaction = tmp_path / 'transaction.lock'
     writes = []
 
     def create():
         backend = MsiClawA8FirmwareBackend(
             TdpLimits(6, 17, 35, 35), root=str(tmp_path),
-            ownership_lock_path=str(ownership), safety_lock_path=str(transaction),
+            safety_lock_path=str(transaction),
         )
         real_write = backend._write
 
@@ -56,7 +54,7 @@ def reported_a8(tmp_path, monkeypatch):
         monkeypatch.setattr(backend, '_write', write)
         return backend
 
-    return create, paths, ownership, transaction, writes
+    return create, paths, transaction, writes
 
 
 def _plugin(Plugin, backend):
@@ -72,7 +70,7 @@ def _plugin(Plugin, backend):
 
 @pytest.mark.parametrize('control', (True, False))
 def test_panel_goes_on_after_a_restart_that_found_the_unset_limits(Plugin, reported_a8, control):
-    create, paths, ownership, transaction, writes = reported_a8
+    create, paths, transaction, writes = reported_a8
     transaction.write_text(json.dumps({**REPORT['ownership'], 'state': 'transaction_pending'}))
     backend = create()
     plugin = _plugin(Plugin, backend)
@@ -80,14 +78,13 @@ def test_panel_goes_on_after_a_restart_that_found_the_unset_limits(Plugin, repor
 
     assert plugin._recover_tdp_runtime_transaction() is True
     assert plugin._tdp_supported() is True
-    assert writes == [] and not ownership.exists() and not transaction.exists()
+    assert writes == [] and not transaction.exists()
     assert backend.set_levels(18, 21, 25, ac=True).ok
     assert [int(p.read_text()) for p in paths] == [18, 21, 25]
 
 
 def test_a_first_write_refused_halfway_leaves_the_models_power(Plugin, reported_a8, monkeypatch):
-    create, paths, ownership, transaction, writes = reported_a8
-    ownership.unlink()
+    create, paths, transaction, writes = reported_a8
     for path in paths:
         path.write_text('0')
     backend = create()
@@ -108,25 +105,10 @@ def test_a_first_write_refused_halfway_leaves_the_models_power(Plugin, reported_
     assert all(value != 0 for _path, value in writes)
 
 
-def test_valid_original_ownership_still_restores_normally(Plugin, reported_a8):
-    create, paths, ownership, _transaction, _writes = reported_a8
-    payload = {**REPORT['ownership'], 'snapshot': {
-        'msi-claw-a8-firmware/pl1': 15,
-        'msi-claw-a8-firmware/pl2': 18,
-        'msi-claw-a8-firmware/pl3': 22,
-    }}
-    ownership.write_text(json.dumps(payload))
-    plugin = _plugin(Plugin, create())
-    assert plugin._recover_tdp_runtime_transaction() is True
-    assert [int(p.read_text()) for p in paths] == [15, 18, 22]
-    assert not ownership.exists()
-
-
 def test_turning_control_off_puts_back_the_models_power_instead_of_the_zeros(Plugin, reported_a8):
     import asyncio
 
-    create, paths, ownership, _transaction, writes = reported_a8
-    ownership.unlink()
+    create, paths, _transaction, writes = reported_a8
     for path in paths:
         path.write_text('0')
     plugin = _plugin(Plugin, create())
@@ -135,6 +117,6 @@ def test_turning_control_off_puts_back_the_models_power_instead_of_the_zeros(Plu
     assert asyncio.run(plugin.set_tdp_control_enabled(False)) is False
     assert plugin._tdp_reason == 'control_disabled'
     assert [int(p.read_text()) for p in paths] == [17, 17, 17]
-    assert all(value for _path, value in writes) and not ownership.exists()
+    assert all(value for _path, value in writes)
     assert asyncio.run(plugin.set_tdp_control_enabled(True)) is True
     assert [int(p.read_text()) for p in paths] == [10, 10, 10]

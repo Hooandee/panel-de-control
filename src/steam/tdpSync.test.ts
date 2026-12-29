@@ -1326,4 +1326,51 @@ describe("what Steam or Panel tell late", () => {
     await settle();
     expect(mocks.restore).toHaveBeenLastCalledWith(false, 40);
   });
+
+  it("takes an edit even when Steam does not say what its slider shows at that moment", async () => {
+    await settle();
+    client.SetSetting = ((patched) => function (this: unknown, payload: string) {
+      const shown = steam;
+      steam = {};
+      patched.call(this, payload);
+      steam = shown;
+    })(client.SetSetting) as typeof client.SetSetting;
+    set(VALUE, 13);
+    await settle();
+    expect([panel.watts, steam[VALUE]]).toEqual([13, 13]);
+  });
+
+  it("does not write in a game's profile that comes up while Panel answers", async () => {
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(steam).toEqual({ [VALUE]: 40, [ENABLED]: true });
+    mocks.sync.mockImplementationOnce(async () => {
+      mocks.game.mockReturnValue({ appid: "42", liveAppid: 42 });
+      mocks.profile.mockReturnValue("game");
+      steam = { [VALUE]: 12, [ENABLED]: true };
+      return { ...panel };
+    });
+    await vi.advanceTimersByTimeAsync(950);
+    expect(steam[VALUE]).toBe(12);
+  });
+
+  it("does not put back an old limit when it could not be crossed out", async () => {
+    steam = { [VALUE]: 22, [ENABLED]: true };
+    await settle();
+    const setItem = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    panel = { ...panel, active: false, release: true };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam[VALUE]).toBe(22);
+    set(VALUE, 13);
+    await settle();
+    localStorage.setItem = setItem;
+    panel = { ...panel, active: true, release: false, watts: 17 };
+    mocks.listeners.get("pdc_tdp_choice")!();
+    await settle();
+    expect(steam[VALUE]).toBe(17);
+    stop();
+    await settle();
+    expect(steam[VALUE]).toBe(13);
+  });
 });

@@ -400,8 +400,8 @@ def test_a_mode_the_firmware_does_not_take_back_yet_is_still_owed(make_plugin, t
     profile = _mk_profile(root, cur="balanced")
     plugin, _ = make_plugin(_flat(17), on_ac=True)
     backend = plugin._tdp_backend = FirmwareAttrBackend(
-        "lenovo-wmi-other", FALLBACK, root=root, profile_name="lenovo-wmi-gamezone", restore_on_release=True,
-        relinquish_failed_restore=True, safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+        "lenovo-wmi-other", FALLBACK, root=root, profile_name="lenovo-wmi-gamezone",
+        safety_lock_path=str(tmp_path / "lock"),
     )
     asyncio.run(plugin.set_tdp_watts(12, "global"))
     write = backend._write

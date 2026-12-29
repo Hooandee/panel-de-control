@@ -56,4 +56,6 @@ def _isolated_steam_libraries(monkeypatch):
 @pytest.fixture(autouse=True)
 def _own_spare_power_record(monkeypatch, tmp_path_factory):
     # Outside tests it lives in the running system's memory, shared by every instance of the plugin.
-    monkeypatch.setattr("tdp_profiles.SPARE_PATH", str(tmp_path_factory.mktemp("run") / "power-owed.json"))
+    run = tmp_path_factory.mktemp("run")
+    for module in ("tdp_profiles", "settings_store"):
+        monkeypatch.setattr(f"{module}.SPARE_PATH", str(run / f"{module}.json"))

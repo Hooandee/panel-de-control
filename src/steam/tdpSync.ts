@@ -122,7 +122,8 @@ function owedLoan(owner: string, now: Slider, min: number, max: number): Slider 
 
 function dropLoan(owner: string): void {
   const { [owner]: _settled, ...others } = readLoans();
-  store(LOANS, others);
+  // Left there, it would go back over what is chosen from now on.
+  if (!store(LOANS, others)) localStorage.removeItem(LOANS);
 }
 
 /** It was this one's if its slider shows what was left there. */
@@ -419,9 +420,10 @@ export function startSteamTdpSync(): () => void {
       // While the limit is off Steam answers a new value with the machine's maximum: switch it on and let that land.
       await asPanelWrite(() => setEnabled(true));
       await pause(RAILS_SETTLE_MS);
+      const { active } = await getSteamTdpSync();
       // Steam keeps a value per profile: this one belongs to the one it was read for.
       if (!alive || edits.length || panel.appid !== runningAppid() || settingsOwner() !== shownOwner) return;
-      if (!(await getSteamTdpSync()).active) {
+      if (!active) {
         choice = true;
         schedule(CHOICE_SETTLE_MS);
         return;
@@ -442,7 +444,7 @@ export function startSteamTdpSync(): () => void {
       const [appid, owner] = [runningAppid(), settingsOwner()];
       const last = edits[edits.length - 1];
       const pending = last && sameScope(last, { appid, owner }) ? last : null;
-      const shown = pending?.shown ?? readSlider();
+      const shown = pending?.shown ?? readSlider() ?? seen;
       if (shown) {
         const { enabled, value } = shown;
         const gesture = change.field === VALUE_FIELD ? { value: change.value } : { enabled: change.value !== 0 };

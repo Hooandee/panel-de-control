@@ -534,7 +534,7 @@ class IntelRaplBackend(TDPBackend):
         rails = {}
         sustained = [self._read_int(self._pl1_path(directory)) for directory in self._pl1_dirs]
         boost = self._read_constraint_w(1)
-        self._note_partial_read(None in sustained)
+        self._note_partial_read(("pl1",) if None in sustained else ())
         if (applied := self._lowest_w(sustained)) is not None:
             rails["pl1"] = RailReading(applied, max_w=self._observe_battery_ceiling())
         if boost is not None:
@@ -615,8 +615,8 @@ class IntelRaplBackend(TDPBackend):
         captured = payload.get("pl1_uw")
         if isinstance(captured, dict) and not self._baseline_lock.signed:
             # Written by a version that could not tell a damaged value.
-            top = self._write_limits.max_ac_w * 1_000_000
-            captured = {name: min(int(value), top) for name, value in captured.items()}
+            low, top = self._write_limits.min_w * 1_000_000, self._write_limits.max_ac_w * 1_000_000
+            captured = {name: max(low, min(int(value), top)) for name, value in captured.items()}
         if captured is not None and not self.restore_limit_uw(captured):
             return False
         return self._baseline_lock.clear()

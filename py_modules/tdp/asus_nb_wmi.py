@@ -2,7 +2,6 @@ import os
 import time
 
 from tdp.backend import TDPBackend
-from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 import journal
 
@@ -33,7 +32,6 @@ class AsusNbWmiBackend(TDPBackend):
         self,
         fallback: TdpLimits,
         root: str = "/",
-        ownership_lock_path: str | None = None,
         write_max_ac: int | None = None,
         rail_floors: dict[str, int] | None = None,
         overshoot_guard: bool = False,
@@ -55,18 +53,6 @@ class AsusNbWmiBackend(TDPBackend):
         )
         self.supports_levels = len(self._rails) > 1
         self.auto_tdp_safe = self._auto_tdp_rails_ready()
-        self._ownership_lock = RuntimeSafetyLock(ownership_lock_path)
-        payload = self._ownership_lock.load_copy()
-        saved = payload.get("snapshot") if isinstance(payload, dict) else None
-        self._owned_snapshot = (
-            {rail: int(value) for rail, value in saved.items()}
-            if isinstance(saved, dict)
-            and set(saved) == set(self._rails)
-            and all(isinstance(value, int) and 0 < value <= 2 * fallback.max_ac_w for value in saved.values())
-            else None
-        )
-        self._ownership_recovery_pending = payload is not None
-        self._recovery_blocked = False
         self._selection_failure = {}
         self._giving_back = False
 
@@ -87,10 +73,6 @@ class AsusNbWmiBackend(TDPBackend):
                 for path in self._paths.values()
             )
         )
-
-    @property
-    def safety_locked(self) -> bool:
-        return self._recovery_blocked or self._ownership_recovery_pending
 
     def get_limits(self) -> TdpLimits:
         return self._fallback
@@ -113,8 +95,6 @@ class AsusNbWmiBackend(TDPBackend):
     def set_levels(self, pl1: int, pl2: int, pl3: int, ac: bool) -> TdpResult:
         if not self.supported:
             return TdpResult(pl1, None, False, f"{self.name} TDP path not present")
-        if self.safety_locked:
-            return TdpResult(pl1, self.read_applied(), False, "TDP recovery pending")
         requested = {"pl1": pl1, "pl2": pl2, "pl3": pl3}
         targets = {
             rail: int(requested[rail]) if self._giving_back else max(
@@ -126,40 +106,14 @@ class AsusNbWmiBackend(TDPBackend):
         before = self._read_snapshot()
         if before is None:
             return TdpResult(pl1, self.read_applied(), False, "TDP snapshot unavailable")
-        first_claim = self._owned_snapshot is None
-        if first_claim:
-            if self._unwritten(before):
-                before = {
-                    rail: max(self._rail_min(rail), min(self._fallback.default_w, self._rail_max(rail)))
-                    for rail in self._rails
-                }
-            payload = {
-                "state": "ownership_pending",
-                "snapshot": before,
+        if self._unwritten(before):
+            before = {
+                rail: max(self._rail_min(rail), min(self._fallback.default_w, self._rail_max(rail)))
+                for rail in self._rails
             }
-            if not self._ownership_lock.persist_payload(payload):
-                return TdpResult(
-                    pl1,
-                    self.read_applied(),
-                    False,
-                    "ownership safety lock unavailable; no writes performed",
-                )
-            self._owned_snapshot = before
-
         failure = self._write_and_verify(targets)
         if failure is not None:
             restored = self._restore(before)
-            if restored and first_claim:
-                if not self._ownership_lock.clear():
-                    self._recovery_blocked = True
-                    return TdpResult(
-                        pl1,
-                        self.read_applied(),
-                        False,
-                        f"write not confirmed: {failure}, recovery marker clear failed",
-                    )
-                self._owned_snapshot = None
-            self._recovery_blocked = not restored
             detail = f"write not confirmed: {failure}"
             detail += ", rolled back" if restored else ", rollback failed"
             return TdpResult(pl1, self.read_applied(), False, detail)
@@ -190,7 +144,7 @@ class AsusNbWmiBackend(TDPBackend):
         return self._read_rail(self._paths.get("pl1"))
 
     def machine_power_known(self) -> bool:
-        return self._owned_snapshot is not None or not self._unwritten(self._read_snapshot() or {})
+        return not self._unwritten(self._read_snapshot() or {})
 
     def _unwritten(self, rails) -> bool:
         return set(rails.values()) == {self._UNWRITTEN_W}
@@ -230,9 +184,6 @@ class AsusNbWmiBackend(TDPBackend):
         if not self.supported:
             self._selection_failure = {"unready_reason": "not_present"}
             return False
-        if self.safety_locked:
-            self._selection_failure = {"unready_reason": "ownership_recovery"}
-            return False
         unavailable = [
             f"{self.name}/{rail}=unavailable"
             for rail, path in self._paths.items()
@@ -249,57 +200,10 @@ class AsusNbWmiBackend(TDPBackend):
     def selection_diagnostics(self) -> dict:
         return dict(self._selection_failure)
 
-    def release(self) -> bool:
-        if self._owned_snapshot is None:
-            return not self.safety_locked
-        restored = self._restore(self._owned_snapshot)
-        self._recovery_blocked = not restored and self._ownership_recovery_pending
-        # Refused: Panel, which remembers that power too, tries again.
-        return self.disown() and restored
-
-    def disown(self) -> bool:
-        if self._recovery_blocked or (self._owned_snapshot is not None and not self._ownership_lock.clear()):
-            return False
-        self._owned_snapshot = None
-        self._ownership_recovery_pending = False
-        return True
-
-    def recover_runtime_transaction(self) -> dict:
-        if not self.safety_locked:
-            return {"ok": True, "detail": "no ASUS legacy recovery pending"}
-        if self._owned_snapshot is None:
-            return {"ok": False, "detail": "ASUS legacy recovery snapshot invalid"}
-        if not self._ownership_recovery_pending:
-            # A write failed and so did its way back: Panel is still in charge, and writes its power again.
-            self._recovery_blocked = False
-            return {"ok": True, "detail": "ASUS legacy writes allowed again"}
-        ok = self.release()
-        return {
-            "ok": ok,
-            "detail": (
-                "ASUS legacy ownership recovered"
-                if ok
-                else "ASUS legacy ownership recovery failed"
-            ),
-        }
-
-    def relinquish_ownership(self) -> dict:
-        if self._recovery_blocked:
-            return {"ok": False, "detail": "ASUS legacy recovery blocked"}
-        if not self._ownership_recovery_pending:
-            return {"ok": True, "detail": "no ASUS legacy ownership pending"}
-        if self._owned_snapshot is None:
-            return {"ok": False, "detail": "ASUS legacy recovery snapshot invalid"}
-        if not self.disown():
-            return {"ok": False, "detail": "ASUS legacy ownership marker clear failed"}
-        return {"ok": True, "detail": "ASUS legacy ownership relinquished"}
-
     def diagnostics(self) -> dict:
         diagnostics = {
             "rails": list(self._rails),
             "transactional": True,
-            "owns_state": self._owned_snapshot is not None,
-            "recovery_blocked": self.safety_locked,
             "kernel_power_limits_missing": self.kernel_power_limits_missing,
         }
         if self._rail_floors:

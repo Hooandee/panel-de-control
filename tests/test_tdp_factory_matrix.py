@@ -466,28 +466,6 @@ def _lenovo(root, key, product):
     return select_backend(_profile(key), root=root, ryzenadj_resolve=lambda: None, os_id="steamos")
 
 
-def test_go_s_83n6_release_hands_back_the_power_steamos_had(tmp_path):
-    root = str(tmp_path)
-    backend = _lenovo(root, "legion_go_s", "83N6")
-
-    assert backend.set_levels(10, 15, 20, ac=False).ok is True
-    assert _read_lenovo_rails(root) == (10, 15, 20)
-    assert backend.release() is True
-    assert _read_lenovo_rails(root) == (15, 15, 15)
-
-
-@pytest.mark.parametrize("key,product", [
-    ("legion_go_s", "83L3"), ("legion_go_2", "83N1"), ("legion_go", "83E1"),
-])
-def test_other_legions_hand_back_too(tmp_path, key, product):
-    root = str(tmp_path)
-    backend = _lenovo(root, key, product)
-
-    assert backend.set_levels(10, 15, 20, ac=False).ok is True
-    assert backend.release() is True
-    assert _read_lenovo_rails(root) == (15, 15, 15)
-
-
 def test_legion_go_2_83n0_keeps_its_own_firmware_handoff(tmp_path):
     root = str(tmp_path)
     backend = _lenovo(root, "legion_go_2", "83N0")
@@ -495,27 +473,6 @@ def test_legion_go_2_83n0_keeps_its_own_firmware_handoff(tmp_path):
     assert backend.set_levels(10, 10, 10, ac=False).ok is True
     assert backend.release() is True
     assert _read_lenovo_rails(root) == (10, 10, 10)
-
-
-def test_go_s_83n6_failed_hand_back_never_locks_tdp_or_rewrites(tmp_path, monkeypatch):
-    root = str(tmp_path)
-    backend = _lenovo(root, "legion_go_s", "83N6")
-    assert backend.set_levels(10, 15, 20, ac=False).ok is True
-    monkeypatch.setattr(
-        backend, "_rollback_transaction", lambda *a, **k: (False, ["pl1=ignored"]),
-    )
-
-    assert backend.release() is False
-    assert backend.safety_locked is False
-
-    writes = []
-    real_write = backend._write
-    monkeypatch.setattr(backend, "_write", lambda *a: writes.append(a) or real_write(*a))
-    assert backend.release() is True
-    assert writes == []
-
-    assert backend.set_levels(12, 15, 20, ac=False).ok is True
-    assert _read_lenovo_rails(root) == (12, 15, 20)
 
 
 def _mk_a8_report_firmware(root):

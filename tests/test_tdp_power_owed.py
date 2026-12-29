@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import json
 from pathlib import Path
 
@@ -386,29 +387,6 @@ def test_a_global_edit_in_steam_counts_even_if_the_game_gets_its_own_power_meanw
     assert hw.rails == _flat(12), result
 
 
-def test_a_cut_copy_of_the_drivers_limits_does_not_lose_the_machines_power(wmi, tmp_path, make_plugin, advance):  # noqa: F811
-    plugin, hw, charger = wmi
-    charger(True)
-    assert run(plugin.set_tdp_watts(12, "global"))["ok"]
-    assert hw() == [12, 12, 12]
-    path = tmp_path / "own"
-    path.write_bytes(path.read_bytes()[:20])
-    again, _ = make_plugin(_flat(12), on_ac=True)
-    again._tdp_backend = AsusNbWmiBackend(
-        plugin._tdp_backend.get_limits(),
-        root=str(tmp_path / "root"),
-        ownership_lock_path=str(path),
-    )
-    assert again._tdp_profiles.loan("charger")["own"] == [30, 30, 30]
-    run(again._recover_tdp_startup_state())
-    run(again._probe_tdp_backend(force=True))
-    run(again.set_tdp_control_enabled(False))
-    for _ in range(3):
-        advance(again, 20)
-        run(again._probe_tdp_backend(force=True))
-    assert hw() == [30, 30, 30]
-
-
 def test_the_claw_a8_gets_the_models_power_when_let_go_in_a_game(claw_a8, advance):  # noqa: F811
     plugin = claw_a8
     plugin._current_appid = "1"
@@ -512,7 +490,7 @@ def test_the_claw_a8_goes_on_after_a_cut_in_its_first_write(claw_a8, make_plugin
     plugin, _ = make_plugin({}, on_ac=True)
     again = plugin._tdp_backend = type(hw)(
         hw.get_limits(), root=str(tmp_path / "root"),
-        safety_lock_path=str(tmp_path / "lock"), ownership_lock_path=str(tmp_path / "owner"),
+        safety_lock_path=str(tmp_path / "lock"),
     )
     plugin._device = next(d for d in DEVICE_TABLE if d.key == "msi_claw_a8")
     plugin._tdp_external_owner = False
@@ -524,26 +502,6 @@ def test_the_claw_a8_goes_on_after_a_cut_in_its_first_write(claw_a8, make_plugin
         plugin._recover_tdp_runtime_transaction()
         advance(plugin, 5)
     assert again.read_applied() == 14, again.diagnostics()
-
-
-def test_an_older_copy_out_of_range_is_not_written_to_an_asus(wmi, tmp_path, monkeypatch):  # noqa: F811
-    plugin, hw, charger = wmi
-    charger(True)
-    hw(12)
-    path = tmp_path / "own"
-    path.write_text(json.dumps({"state": "ownership_pending", "snapshot": _flat(30)}).replace("30", "70", 1))
-    backend = plugin._tdp_backend = type(plugin._tdp_backend)(
-        TdpLimits(7, 17, 25, 30), root=str(tmp_path / "root"), ownership_lock_path=str(path),
-    )
-    write, sent = backend._write, []
-
-    def spy(node, watts):
-        sent.append(watts)
-        return write(node, watts) if watts <= 30 else False
-
-    monkeypatch.setattr(backend, "_write", spy)
-    plugin._recover_tdp_runtime_transaction()
-    assert 70 not in sent
 
 
 def test_half_a_row_of_the_table_is_not_a_limit(chip, monkeypatch, advance, tmp_path):  # noqa: F811
@@ -850,7 +808,7 @@ def test_a_power_chosen_after_a_refused_return_is_the_one_given_back_next(ally_o
 
 
 def test_a_mode_chosen_after_a_refused_return_is_the_one_given_back_next(lenovo, monkeypatch):  # noqa: F811
-    plugin, backend = lenovo("custom", custom=LenovoModes.WATTS["performance"], hands_back=False)
+    plugin, backend = lenovo("custom", custom=LenovoModes.WATTS["performance"])
     run(plugin.set_tdp_watts(9, "global"))
     with monkeypatch.context() as patch:
         patch.setattr(backend, "give_back_targets", lambda *_: TdpResult(None, None, False, "refused"))
@@ -949,3 +907,309 @@ def test_a_deck_starts_on_a_full_disk_with_a_copy_it_no_longer_needs(deck, monke
     plugin._tdp_guard_tick()
     assert json.loads((tmp_path / "state.json").read_text())["steamdeck_ppt_previous"] is None
     assert chip() == [8, 8]
+
+
+def _legion(product, key):
+    def build(root):
+        from test_tdp_factory_matrix import _lenovo, _read_lenovo_rails
+
+        return _lenovo(root, key, product), lambda: _read_lenovo_rails(root)
+    return build
+
+
+def _xbox_ally(root):
+    from test_tdp_xbox_ally_x_kernel_pending import (
+        _mk_amdgpu_ppt, _mk_armoury_without_limits, _mk_legacy, _mk_thermal_policy, _rc73ya, _select,
+    )
+
+    _rc73ya(root)
+    _mk_armoury_without_limits(root)
+    _mk_legacy(root)
+    _mk_thermal_policy(root, 0)
+    caps = _mk_amdgpu_ppt(root)
+    return _select(root, "rog_xbox_ally"), caps
+
+
+def _anatase(root):
+    from tdp.amd_dptc import AmdDptcBackend
+    from test_tdp_anatase_backends import LIMITS, RAILS, _fw_path, _mk_firmware, _mk_profile
+
+    _mk_firmware(root, "amd-dptc", {"pl1": 15, "pl2": 20, "pl3": 25})
+    mode = _mk_profile(root)
+    return AmdDptcBackend(LIMITS, root=root), lambda: [
+        Path(path).read_text().strip() for path in (mode, *(_fw_path(root, "amd-dptc", rail) for rail in RAILS))
+    ]
+
+
+@pytest.mark.parametrize("build", [
+    _legion("83N6", "legion_go_s"), _legion("83L3", "legion_go_s"), _legion("83N1", "legion_go_2"),
+    _legion("83N0", "legion_go_2"), _legion("83E1", "legion_go"), _xbox_ally, _anatase,
+], ids=["83N6", "83L3", "83N1", "83N0", "83E1", "xbox_ally", "anatase"])
+def test_each_driver_gets_back_the_power_it_had(make_plugin, tmp_path, advance, build):  # noqa: F811
+    backend, shown = build(str(tmp_path / "root"))
+    found = shown()
+    plugin, _ = make_plugin({}, on_ac=False)
+    plugin._tdp_backend = backend
+    plugin._tdp_external_owner = False
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    assert shown() != found
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert shown() == found
+
+
+@pytest.fixture
+def full_disk(monkeypatch):
+    def full(*_args):
+        raise OSError(28, "ENOSPC")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tdp_profiles.atomic_json_save", full)
+        patch.setattr("settings_store.atomic_json_save", full)
+        yield patch.undo
+
+
+def _reloaded(make_plugin, hw, advance):  # noqa: F811
+    plugin, hw = make_plugin(hw.rails, backend_cls=GoS)
+    _settle(plugin)
+    advance(plugin)
+    return plugin, hw
+
+
+def test_control_switched_off_with_a_full_disk_is_still_off_after_a_reload(make_plugin, advance, request):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    room = request.getfixturevalue("full_disk")
+    run(plugin.set_tdp_control_enabled(False))
+    assert hw.rails == FOUND
+    room()
+    hw.rails.update(_flat(13))
+    plugin, hw = _reloaded(make_plugin, hw, advance)
+    assert hw.rails == _flat(13) and not plugin._tdp_control_on()
+    Path(plugin._store._spare._path).unlink(missing_ok=True)  # as a reboot does
+    plugin, hw = _reloaded(make_plugin, hw, advance)
+    assert hw.rails == _flat(13) and not plugin._tdp_control_on()
+
+
+@pytest.mark.parametrize("reload_first", [True, False])
+def test_watts_chosen_with_a_full_disk_outlive_a_reload_and_a_reboot(make_plugin, advance, request, reload_first):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    room = request.getfixturevalue("full_disk")
+    with pytest.raises(OSError):
+        run(plugin.set_tdp_watts(13, "global"))
+    room()
+    if reload_first:
+        plugin, hw = _reloaded(make_plugin, hw, advance)
+        assert hw.rails == _flat(13)
+    advance(plugin)
+    Path(plugin._tdp_profiles._spare._path).unlink(missing_ok=True)
+    assert _reloaded(make_plugin, hw, advance)[1].rails == _flat(13)
+
+
+def test_a_damaged_spare_copy_counts_for_nothing(make_plugin, advance, request):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    room = request.getfixturevalue("full_disk")
+    with pytest.raises(OSError):
+        run(plugin.set_tdp_watts(13, "global"))
+    room()
+    spare = Path(plugin._tdp_profiles._spare._path)
+    spare.write_text(spare.read_text().replace("13", "31"))
+    assert _reloaded(make_plugin, hw, advance)[1].rails == _flat(10)
+
+
+def test_one_failed_read_of_the_settings_does_not_switch_control_on(make_plugin, monkeypatch, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    run(plugin.set_tdp_watts(10, "global"))
+    run(plugin.set_tdp_control_enabled(False))
+    hw.rails.update(_flat(13))
+    really_open, failed = open, []
+
+    def once(path, *args, **kwargs):
+        if str(path) == plugin._store._path and not failed:
+            failed.append(path)
+            raise OSError(5, "EIO")
+        return really_open(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", once)
+    again, hw = _reloaded(make_plugin, hw, advance)
+    assert failed and hw.rails == _flat(13) and not again._tdp_control_on()
+
+
+@pytest.mark.parametrize("moment, seen", [("before the write", False), ("with a limit on its way", True)])
+def test_an_ally_unplugged_while_panel_writes_keeps_its_battery_power(ally_own, monkeypatch, moment, seen):
+    if not seen:
+        ally_own.plugin._tdp_profiles._seen.pop("battery")
+    target, name = (ally_own.plugin, "_apply_tdp_targets") if moment == "before the write" else (ally_own.backend, "_write")
+    apply, unplugged = getattr(target, name), []
+
+    def unplug(*args, **kwargs):
+        if not unplugged:
+            unplugged.append(ally_own.charger(False, ticks=0))
+        return apply(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(target, name, unplug)
+        run(ally_own.plugin.set_tdp_watts(10, "global"))
+    ally_own.tick(8)
+    assert ally_own.rails() == (10,) * 3
+    run(ally_own.plugin.set_tdp_control_enabled(False))
+    ally_own.tick(40)
+    assert ally_own.rails() == OWN[False]
+
+
+def test_an_ally_on_anatase_unplugged_before_control_goes_off_keeps_its_battery_power(ally_own, tmp_path):
+    plugin = ally_own.plugin
+    plugin._device, plugin._os_id, plugin._tdp_external_owner = _p("rog_ally"), "anatase", False
+    plugin._tdp_backend = select_backend(
+        plugin._device, root=str(tmp_path / "root"), os_id="anatase", ryzenadj_resolve=lambda: None,
+    )
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    ally_own.charger(False, ticks=0)
+    run(plugin.set_tdp_control_enabled(False))
+    ally_own.tick(40)
+    assert ally_own.rails() == OWN[False]
+
+
+@pytest.mark.parametrize("failed_read", range(1, 8))
+def test_one_failed_read_of_a_lenovos_mode_does_not_lose_it(lenovo, monkeypatch, advance, failed_read):  # noqa: F811
+    plugin, hw = lenovo("balanced")
+    read, reads = hw.read_profile, itertools.count(1)
+    monkeypatch.setattr(hw, "read_profile", lambda: None if next(reads) == failed_read else read())
+    run(plugin.set_tdp_firmware_mode("performance"))
+    advance(plugin)
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert read() == "balanced"
+
+
+def test_watts_picked_in_panel_for_a_game_win_over_an_older_global_edit_in_steam(make_plugin, monkeypatch, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, backend_cls=GoS)
+    run(plugin.set_tdp_watts(18, "global"))
+    advance(plugin, 1)
+    plugin._set_current_appid("42")
+    run(plugin.adopt_steam_tdp(12, "42", True))
+    assert hw.rails == _flat(12)
+    advance(plugin, 5)
+    run(plugin.set_tdp_watts(21, "game", "42"))
+    run(plugin.adopt_steam_tdp(15, "42", False, 0.6))
+    advance(plugin)
+    assert hw.rails == _flat(21)
+    plugin._set_current_appid(None)
+    advance(plugin)
+    assert hw.rails == _flat(15)
+
+
+@pytest.mark.parametrize("wait", [4, 4.9])
+def test_steams_answer_at_the_very_end_is_undone(chip, monkeypatch, wait):  # noqa: F811
+    now = 1000.0
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    plugin, before = chip.plugin, dict(chip.watts)
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    assert run(plugin.get_steam_tdp_sync())["active"]
+    run(plugin.set_tdp_control_enabled(False))
+    run(plugin.prepare_steam_tdp_release(35, 10))
+    tick, answered = now + plugin._tdp_guard_delay(), now + wait
+    for asked in (now + 1, now + 3.5):
+        now = asked
+        run(plugin.restore_tdp_after_steam_sync(False, 35))
+    now = answered
+    chip.watts.update(stapm=35, slow=35, fast=35)
+    now = max(now, tick)
+    for _ in range(10):
+        plugin._tdp_guard_tick(now)
+        now += plugin._tdp_guard_delay()
+    assert chip.watts == before
+
+
+def test_a_limit_a_chip_never_tells_does_not_hide_a_failed_read_of_another(chip, monkeypatch, advance):  # noqa: F811
+    plugin = chip.plugin
+    monkeypatch.setattr(chip, "LABELS", {"STAPM LIMIT": "stapm", "PPT LIMIT FAST": "fast"})
+    plugin._seed_tdp_from_hardware()
+    _settle(plugin)
+    advance(plugin, 5)
+    listed, failed = chip.run, []
+
+    def short(argv, **kwargs):
+        result = listed(argv, **kwargs)
+        if "-i" in argv and not failed:
+            failed.append(argv)
+            result.stdout = result.stdout.splitlines()[0] + "\n"
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plugin._tdp_backend, "_runner", short)
+        run(plugin.set_tdp_watts(10, "global"))
+    advance(plugin)
+    assert failed and chip.watts["stapm"] == 10
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin)
+    assert chip.watts["fast"] == 28
+
+
+def test_watts_chosen_after_a_return_cut_at_its_end_stay(make_plugin, tmp_path, monkeypatch, advance):  # noqa: F811
+    root = str(tmp_path / "root")
+    _make_claw_dmi(root)
+    firmware = Path(_make_firmware(root, 22, 26))
+    _make_rapl(root, _MMIO, 22, 37)
+    _make_rapl(root, _MSR, 30, 37)
+    nodes = [firmware / name / "current_value" for name in ("ppt_pl1_spl", "ppt_pl2_sppt")]
+
+    def boot():
+        plugin, _ = make_plugin(_flat(30), on_ac=True)
+        plugin._tdp_backend, plugin._device = _select(root), _claw_profile()
+        run(plugin._recover_tdp_startup_state())
+        plugin._seed_tdp_from_hardware()
+        return plugin
+
+    def cut():
+        raise KeyboardInterrupt
+
+    plugin = boot()
+    assert run(plugin.set_tdp_watts(10, "global"))["ok"]
+    with monkeypatch.context() as patch:
+        patch.setattr(plugin._tdp_backend._manual._safety_lock, "clear", cut)
+        with pytest.raises(KeyboardInterrupt):
+            run(plugin.set_tdp_control_enabled(False))
+    assert [int(node.read_text()) for node in nodes] == [22, 26]
+    for node in nodes:
+        node.write_text("13")
+    plugin = boot()
+    plugin._restore_power_handoff()
+    advance(plugin)
+    assert [int(node.read_text()) for node in nodes] == [13, 13]
+
+
+def test_an_older_unfinished_write_out_of_range_never_reaches_a_claw_a8(claw_a8, tmp_path, monkeypatch):  # noqa: F811
+    path = tmp_path / "lock"
+    path.write_text(json.dumps({"state": "transaction_pending", "profile": None, "snapshot": {
+        "msi-claw-a8-firmware/pl1": 1, "msi-claw-a8-firmware/pl2": 18, "msi-claw-a8-firmware/pl3": 18,
+    }}))
+    hw = claw_a8._tdp_backend = type(claw_a8._tdp_backend)(
+        TdpLimits(8, 17, 30, 35), root=str(tmp_path / "root"), safety_lock_path=str(path),
+    )
+    write, sent = hw._write, []
+    monkeypatch.setattr(hw, "_write", lambda node, watts: sent.append(watts) or write(node, watts))
+    assert claw_a8._recover_tdp_runtime_transaction()
+    assert sent == [] and not path.exists()
+
+
+def test_an_older_baseline_below_the_range_is_raised_to_it(tmp_path):
+    zone = _mk_rapl(str(tmp_path), _MMIO, pl1_uw=12_000_000)
+    path = tmp_path / "baseline"
+    path.write_text(json.dumps({"state": "baseline", "pl1_uw": {Path(zone).name: 2_000_000}}))
+    IntelRaplBackend(_FALLBACK, root=str(tmp_path), baseline_path=str(path), sync_surfaces=True).release()
+    assert _read_uw(zone, 0) >= _FALLBACK.min_w * 1_000_000
+
+
+def test_a_maximum_picked_with_control_off_outlives_a_restart(make_plugin, advance):  # noqa: F811
+    plugin, hw = make_plugin(FOUND, on_ac=True, backend_cls=GoS)
+    assert run(plugin.set_tdp_watts(12, "global"))["ok"]
+    run(plugin.set_tdp_control_enabled(False))
+    advance(plugin, 3)
+    hw.rails.update(_flat(40))
+    advance(plugin, 3)
+    plugin, hw = make_plugin(hw.rails, on_ac=True, backend_cls=GoS)
+    advance(plugin)
+    assert hw.rails == _flat(40)

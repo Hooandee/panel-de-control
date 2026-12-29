@@ -77,7 +77,7 @@ def _select(root):
     )
 
 
-def test_auto_tdp_owns_firmware_and_both_rapl_surfaces(tmp_path):
+def test_auto_tdp_drives_firmware_and_both_rapl_surfaces(tmp_path):
     root = str(tmp_path)
     _make_claw_dmi(root)
     firmware = _make_firmware(root)
@@ -98,8 +98,6 @@ def test_auto_tdp_owns_firmware_and_both_rapl_surfaces(tmp_path):
     assert _read(os.path.join(msr, "constraint_1_power_limit_uw")) == 13_000_000
 
     assert backend.release() is True
-    assert _read(os.path.join(firmware, "ppt_pl1_spl/current_value")) == 17
-    assert _read(os.path.join(firmware, "ppt_pl2_sppt/current_value")) == 17
     assert _read(os.path.join(mmio, "constraint_0_power_limit_uw")) == 22_000_000
     assert _read(os.path.join(mmio, "constraint_1_power_limit_uw")) == 37_000_000
     assert _read(os.path.join(msr, "constraint_0_power_limit_uw")) == 30_000_000
