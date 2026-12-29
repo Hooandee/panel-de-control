@@ -3,6 +3,8 @@ from pathlib import Path
 
 from auto_tdp import decide
 from device_profiles import DEVICE_TABLE
+from display.gamescope import transform
+from display.night import is_night_active
 from fans.suggest import band, biased_curve, enough_data, suggest_curves
 from tdp.suggest import learned_band
 from telemetry.store import TelemetryStore
@@ -11,7 +13,9 @@ from telemetry.store import TelemetryStore
 FIXTURE_DIR = Path(__file__).parents[1] / "shared" / "fixtures"
 EXPECTED_FIXTURES = {
     "auto_tdp.json",
+    "color_look.json",
     "fan_suggestions.json",
+    "night_schedule.json",
     "tdp_learned_band.json",
     "telemetry_learning.json",
     "windows_tdp.json",
@@ -79,6 +83,13 @@ def _run_case(document, case, tmp_path):
             "aggregate": store.aggregate(inputs["appid"]),
             "temp_histogram": store.temp_histogram(inputs["appid"]),
         }
+
+    if operation == "display.color_look":
+        return [list(transform(*pixel, inputs["look"])) for pixel in inputs["pixels"]]
+
+    if operation == "display.night_active":
+        return is_night_active(
+            inputs["now"], inputs["enabled"], inputs["schedule_enabled"], inputs["start"], inputs["end"])
 
     if operation == "tdp.catalog_clamp":
         profile = next(item for item in DEVICE_TABLE if item.key == inputs["profile"])

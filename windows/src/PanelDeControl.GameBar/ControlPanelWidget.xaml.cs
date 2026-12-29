@@ -131,7 +131,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     }
     private bool steamHomeRefreshInProgress;
     private bool reloadGameOnRefresh;
-    private CancellationTokenSource? cpuDebounce;
+    private readonly DebouncedWrite cpuDebounce = new();
     private bool cpuRefreshInProgress;
     private bool cpuWritePending;
     private bool cpuReady;
@@ -143,8 +143,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private int[] shownRefreshRates = Array.Empty<int>();
     private readonly InventoryClient inventoryClient = new();
     private XboxGameBarWidget? gameBarWidget;
-    private CancellationTokenSource? volumeDebounce;
-    private CancellationTokenSource? brightnessDebounce;
+    private readonly DebouncedWrite volumeDebounce = new();
+    private readonly DebouncedWrite brightnessDebounce = new();
     private long refreshGeneration;
     private long volumeGeneration;
     private long muteGeneration;
@@ -171,7 +171,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private int tdpMinimumWatts;
     private int tdpMaximumWatts;
     private readonly TdpPresentationState tdpPresentation = new();
-    private CancellationTokenSource? tdpDebounce;
+    private readonly DebouncedWrite tdpDebounce = new();
     private static readonly TimeSpan TdpDebounceDelay = TimeSpan.FromMilliseconds(350);
     private bool? confirmedExperimentalTdpEnabled;
     private bool? lastObservedMuted;
@@ -837,13 +837,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         var percent = (int)Math.Round(args.NewValue);
         CpuMaximumStateValue.Text = $"{percent} %";
-        cpuDebounce?.Cancel();
-        var debounce = cpuDebounce = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(250), debounce.Token);
-        }
-        catch (TaskCanceledException)
+        if (!await cpuDebounce.SettleAsync(TimeSpan.FromMilliseconds(250)))
         {
             return;
         }
@@ -853,9 +847,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async Task WriteCpuAsync(Func<Task<CpuControlResponse>> write)
     {
-        if (cpuWritePending)
+        while (cpuWritePending)
         {
-            return;
+            await Task.Delay(50);
         }
 
         cpuWritePending = true;
@@ -1015,34 +1009,27 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         VolumeValue.Text = $"{Math.Round(args.NewValue):0} %";
         VolumeStatus.Text = Localized("StatusApplying");
 
-        volumeDebounce?.Cancel();
-        volumeDebounce?.Dispose();
-        var debounce = new CancellationTokenSource();
-        volumeDebounce = debounce;
         var generation = ++volumeGeneration;
         volumeWritePending = true;
 
         try
         {
-            await Task.Delay(
-                TimeSpan.FromMilliseconds(150),
-                debounce.Token);
+            if (!await volumeDebounce.SettleAsync(TimeSpan.FromMilliseconds(150)))
+            {
+                return;
+            }
+
             var response = await volumeClient.SetAsync(args.NewValue / 100);
             if (!disposed && generation == volumeGeneration)
             {
                 ApplyVolumeResponse(response);
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
         finally
         {
             if (generation == volumeGeneration)
             {
                 volumeWritePending = false;
-                volumeDebounce = null;
-                debounce.Dispose();
             }
         }
     }
@@ -1093,18 +1080,16 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         BrightnessStatus.Text = Localized("StatusApplying");
-        brightnessDebounce?.Cancel();
-        brightnessDebounce?.Dispose();
-        var debounce = new CancellationTokenSource();
-        brightnessDebounce = debounce;
         var generation = ++brightnessGeneration;
         brightnessWritePending = true;
 
         try
         {
-            await Task.Delay(
-                TimeSpan.FromMilliseconds(150),
-                debounce.Token);
+            if (!await brightnessDebounce.SettleAsync(TimeSpan.FromMilliseconds(150)))
+            {
+                return;
+            }
+
             var requestedPercentage = (int)Math.Round(args.NewValue);
             var response = await brightnessClient.SetAsync(requestedPercentage);
             if (!disposed && generation == brightnessGeneration)
@@ -1112,16 +1097,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 ApplyBrightnessResponse(response, writeAttempted: true);
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
         finally
         {
             if (generation == brightnessGeneration)
             {
                 brightnessWritePending = false;
-                brightnessDebounce = null;
-                debounce.Dispose();
             }
         }
     }
@@ -1170,20 +1150,23 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         var watts = (int)Math.Round(args.NewValue);
         tdpPresentation.Select(watts, tdpMinimumWatts, tdpMaximumWatts);
         UpdatePowerArc();
-        tdpDebounce?.Cancel();
-        var debounce = tdpDebounce = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(TdpDebounceDelay, debounce.Token);
-        }
-        catch (TaskCanceledException)
+        var allowed = !tdpConflict && ExperimentalTdpToggle.IsOn;
+        var selected = tdpPresentation.SelectedWatts;
+        if (!await tdpDebounce.SettleAsync(TdpDebounceDelay))
         {
             return;
         }
 
-        await ApplyTdpSelectionAsync(watts);
+        if (tdpReady)
+        {
+            await ApplyTdpSelectionAsync(watts);
+        }
+        else if (allowed)
+        {
+            // The panel closed while the slider settled: its controls are already reset, the choice still counts.
+            await tdpClient.SetAsync(selected);
+        }
     }
-
 
     private async void TdpPresetButton_Click(
         object sender,
@@ -3015,8 +2998,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         cpuRefreshInProgress = false;
         cpuWritePending = false;
         cpuGeneration++;
-        cpuDebounce?.Cancel();
-        cpuDebounce = null;
+        cpuDebounce.Flush();
         CancelPendingVolumeWrite();
         CancelPendingMuteWrite();
         CancelPendingBrightnessWrite();
@@ -3027,9 +3009,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     {
         volumeGeneration++;
         volumeWritePending = false;
-        volumeDebounce?.Cancel();
-        volumeDebounce?.Dispose();
-        volumeDebounce = null;
+        volumeDebounce.Flush();
     }
 
     private void CancelPendingMuteWrite()
@@ -3046,9 +3026,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         brightnessGeneration++;
         brightnessWritePending = false;
         brightnessReady = false;
-        brightnessDebounce?.Cancel();
-        brightnessDebounce?.Dispose();
-        brightnessDebounce = null;
+        brightnessDebounce.Flush();
         BrightnessSlider.IsEnabled = false;
         BrightnessValue.Text = "—";
         BrightnessStatus.Text = Localized("BrightnessChecking");
@@ -3062,9 +3040,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         tdpConflict = false;
         ExperimentalTdpToggle.IsEnabled = false;
         TdpSlider.IsEnabled = false;
-        tdpDebounce?.Cancel();
-        tdpDebounce?.Dispose();
-        tdpDebounce = null;
+        tdpDebounce.Flush();
         foreach (var button in TdpPresetButtons)
         {
             button.IsEnabled = false;
