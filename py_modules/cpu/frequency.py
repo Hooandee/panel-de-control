@@ -773,6 +773,9 @@ class LinuxCpuFrequency:
             if identity is None:
                 continue
             baseline = self._baseline[identity]
+            if baseline[1] == identity[-1] and self.boost_changes_frequency_bounds:
+                # Captured without a limit: with boost back on, the ceiling is higher.
+                baseline = (baseline[0], max(baseline[1], policy.hardware_max_khz))
             target = self._target_for(policy, baseline, snap=False)
             targets[policy.name] = target
             if not self._restore_pair(policy, target):
