@@ -61,6 +61,10 @@
       <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
     </Compile>
     <Compile Include="DisplayClient.cs" />
+    <Compile Include="ControlPanelWidget.Cleaner.cs">
+      <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="CleanerClient.cs" />
     <Compile Include="ControlPanelWidget.Updates.cs">
       <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
     </Compile>

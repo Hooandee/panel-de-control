@@ -1835,6 +1835,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         UpdateReportForm();
         LocalizeUpdates();
         BuildDisplayBlocks();
+        BuildCleanerBlock();
         var library = BlockLibrary.Children
             .OfType<FrameworkElement>()
             .Where(element => element.Tag is string)
@@ -2076,6 +2077,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (previous != next && next == "upscalers")
         {
             _ = upscalersView.RefreshAsync();
+        }
+        else if (previous != next && next == "cleaner")
+        {
+            _ = ScanCachesAsync();
         }
         else if (next == "settings")
         {

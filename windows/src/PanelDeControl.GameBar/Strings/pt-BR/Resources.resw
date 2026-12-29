@@ -357,8 +357,8 @@
   <data name="BlockHudOverlayDesc" xml:space="preserve"><value>FPS, temperaturas e consumo sobre o jogo.</value></data>
   <data name="BlockLaunchOptionsTitle" xml:space="preserve"><value>Parâmetros de inicialização</value></data>
   <data name="BlockLaunchOptionsDesc" xml:space="preserve"><value>Opções de inicialização por jogo.</value></data>
-  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Cache do Steam</value></data>
-  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Revisa e libera o cache de shaders.</value></data>
+  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Shader Cache</value></data>
+  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Os jogos o preenchem enquanto você joga. Se você limpar, ele é criado de novo e o próximo carregamento pode demorar mais.</value></data>
   <data name="BlockAccentTitle" xml:space="preserve"><value>Cor de destaque</value></data>
   <data name="BlockAccentDesc" xml:space="preserve"><value>A cor que acompanha toda a interface.</value></data>
   <data name="BlockDiagnosticsTitle" xml:space="preserve"><value>Diagnóstico</value></data>
@@ -721,4 +721,16 @@
   <data name="NightEarlier" xml:space="preserve"><value>{0}: mais cedo</value></data>
   <data name="NightLater" xml:space="preserve"><value>{0}: mais tarde</value></data>
   <data name="DisplayColorHeld" xml:space="preserve"><value>Outro app está com seu próprio filtro de cor. O seu volta quando ele for removido.</value></data>
+  <data name="CleanerClean" xml:space="preserve"><value>Limpar</value></data>
+  <data name="CleanerCleanName" xml:space="preserve"><value>Limpar {0}</value></data>
+  <data name="CleanerCleaning" xml:space="preserve"><value>Limpando…</value></data>
+  <data name="CleanerScanning" xml:space="preserve"><value>Calculando…</value></data>
+  <data name="CleanerDriver" xml:space="preserve"><value>Driver {0}, todos os jogos</value></data>
+  <data name="CleanerDirectX" xml:space="preserve"><value>DirectX, todos os jogos</value></data>
+  <data name="CleanerUnknownGame" xml:space="preserve"><value>Jogo que não está mais instalado</value></data>
+  <data name="CleanerEmpty" xml:space="preserve"><value>Não há nada para limpar.</value></data>
+  <data name="CleanerFreed" xml:space="preserve"><value>{0} liberados.</value></data>
+  <data name="CleanerKept" xml:space="preserve"><value>{0} liberados. Uma parte ainda está em uso por outro app.</value></data>
+  <data name="CleanerGameRunning" xml:space="preserve"><value>Feche o jogo para limpar.</value></data>
+  <data name="CleanerUnavailable" xml:space="preserve"><value>Não é possível verificar agora.</value></data>
 </root>

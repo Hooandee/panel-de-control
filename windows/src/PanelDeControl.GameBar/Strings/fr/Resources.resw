@@ -357,8 +357,8 @@
   <data name="BlockHudOverlayDesc" xml:space="preserve"><value>FPS, températures et consommation par-dessus le jeu.</value></data>
   <data name="BlockLaunchOptionsTitle" xml:space="preserve"><value>Options de lancement</value></data>
   <data name="BlockLaunchOptionsDesc" xml:space="preserve"><value>Options de démarrage par jeu.</value></data>
-  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Cache de Steam</value></data>
-  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Analyse et vide le cache des shaders.</value></data>
+  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Shader Cache</value></data>
+  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Les jeux le remplissent pendant que vous jouez. Si vous le nettoyez, il se recrée et le prochain chargement peut être plus long.</value></data>
   <data name="BlockAccentTitle" xml:space="preserve"><value>Couleur d'accent</value></data>
   <data name="BlockAccentDesc" xml:space="preserve"><value>La couleur qui habille toute l'interface.</value></data>
   <data name="BlockDiagnosticsTitle" xml:space="preserve"><value>Diagnostic</value></data>
@@ -721,4 +721,16 @@
   <data name="NightEarlier" xml:space="preserve"><value>{0} : plus tôt</value></data>
   <data name="NightLater" xml:space="preserve"><value>{0} : plus tard</value></data>
   <data name="DisplayColorHeld" xml:space="preserve"><value>Une autre application a mis son propre filtre de couleur. Le vôtre revient quand elle le retire.</value></data>
+  <data name="CleanerClean" xml:space="preserve"><value>Nettoyer</value></data>
+  <data name="CleanerCleanName" xml:space="preserve"><value>Nettoyer {0}</value></data>
+  <data name="CleanerCleaning" xml:space="preserve"><value>Nettoyage…</value></data>
+  <data name="CleanerScanning" xml:space="preserve"><value>Calcul en cours…</value></data>
+  <data name="CleanerDriver" xml:space="preserve"><value>Pilote {0}, tous les jeux</value></data>
+  <data name="CleanerDirectX" xml:space="preserve"><value>DirectX, tous les jeux</value></data>
+  <data name="CleanerUnknownGame" xml:space="preserve"><value>Jeu qui n'est plus installé</value></data>
+  <data name="CleanerEmpty" xml:space="preserve"><value>Il n'y a rien à nettoyer.</value></data>
+  <data name="CleanerFreed" xml:space="preserve"><value>{0} libérés.</value></data>
+  <data name="CleanerKept" xml:space="preserve"><value>{0} libérés. Une partie est encore utilisée par une autre application.</value></data>
+  <data name="CleanerGameRunning" xml:space="preserve"><value>Fermez le jeu pour nettoyer.</value></data>
+  <data name="CleanerUnavailable" xml:space="preserve"><value>Impossible de vérifier pour le moment.</value></data>
 </root>

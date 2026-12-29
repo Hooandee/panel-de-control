@@ -111,7 +111,7 @@ public static class SectionCatalog
         }),
         new SectionDefinition("cleaner", "Cleaner", 0xFF507E86, "", new[]
         {
-            new BlockDefinition("steamCache", "BlockSteamCache", ""),
+            new BlockDefinition("steamCache", "BlockSteamCache", "", implementedOnWindows: true),
         }),
         new SectionDefinition("themes", "Themes", 0xFF925783, "", new[]
         {

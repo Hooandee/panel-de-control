@@ -11,19 +11,23 @@ public sealed class WindowsPreviewTests
     {
         var visible = WindowsPreview.VisibleSections(SectionCatalog.All);
 
-        Assert.Equal(new[] { "power", "system", "display", "fans", "upscalers", "themes", "settings" }, visible.Select(section => section.Id));
+        Assert.Equal(new[] { "power", "system", "display", "fans", "upscalers", "cleaner", "themes", "settings" }, visible.Select(section => section.Id));
         Assert.All(visible, section => Assert.All(WindowsPreview.VisibleBlocks(section), block => Assert.Equal(BlockState.Available, block.State)));
         Assert.DoesNotContain(WindowsPreview.VisibleBlocks(SectionCatalog.Find("power")), block => block.Id == "autoTdp");
     }
 
     [Fact]
-    public void OnlyThemesUpscalersAndDisplayChangeTheMachineWhileDiagnosticsReportsAndUpdatesStayUsable()
+    public void PowerLimitsStayReadOnlyWhileTheCheckedControlsAreUsable()
     {
-        foreach (var id in new[] { "themes", "upscalers", "display" })
+        foreach (var id in new[] { "themes", "upscalers", "display", "system", "cleaner" })
         {
             var section = SectionCatalog.Find(id);
             Assert.All(section.Blocks, block => Assert.False(WindowsPreview.IsReadOnly(section, block)));
         }
+
+        var power = SectionCatalog.Find("power");
+        Assert.True(WindowsPreview.IsReadOnly(power, power.Blocks.Single(block => block.Id == "tdp")));
+        Assert.False(WindowsPreview.IsReadOnly(power, power.Blocks.Single(block => block.Id == "steamPerformance")));
 
         var settings = SectionCatalog.Find("settings");
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "diagnostics")));
@@ -31,9 +35,9 @@ public sealed class WindowsPreviewTests
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "updates")));
 
         Assert.All(
-            SectionCatalog.All.Where(section => section.Id is not ("themes" or "upscalers" or "display")),
+            SectionCatalog.All.Where(section => section.Id is not ("themes" or "upscalers" or "display" or "system" or "cleaner")),
             section => Assert.All(
-                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates" or "analytics")),
+                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates" or "analytics") && block.Id != "steamPerformance"),
                 block => Assert.True(WindowsPreview.IsReadOnly(section, block))));
     }
 }
