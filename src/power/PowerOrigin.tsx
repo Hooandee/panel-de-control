@@ -22,7 +22,7 @@ export const PowerOrigin: FC<{ kind: PowerKind; owner?: GamePowerOwnerState | nu
   const generalInherited = low && state.tabs[tab].everyone[kind].inherited;
   const follow = (keep: boolean) => () => {
     refocusWhenRemoved(line.current);
-    resetPowerBlock(kind);
+    resetPowerBlock(kind, scope ?? "global");
     return changePowerTabs(() => followPowerTab(tab, kind, scope ?? "global", game?.appid ?? null, keep));
   };
   let text = "";

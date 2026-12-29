@@ -3,16 +3,17 @@ import type { PowerKind } from "./tabsApi";
 
 const DELAY_MS = 200;
 
-const waiting = new Map<PowerKind, Set<() => void>>();
+type Scope = "global" | "game";
+const resets = new Map<PowerKind, Set<(scope: Scope) => void>>();
 
 /** Tells when a block goes back to someone else's values: an edit to it still waiting must not undo that. */
-export function onPowerReset(kind: PowerKind, drop: () => void): () => void {
-  const drops = waiting.get(kind) ?? new Set();
-  waiting.set(kind, drops.add(drop));
+export function onPowerReset(kind: PowerKind, drop: (scope: Scope) => void): () => void {
+  const drops = resets.get(kind) ?? new Set();
+  resets.set(kind, drops.add(drop));
   return () => { drops.delete(drop); };
 }
-export function resetPowerBlock(kind: PowerKind): void {
-  for (const drop of [...waiting.get(kind) ?? []]) drop();
+export function resetPowerBlock(kind: PowerKind, scope: Scope): void {
+  for (const drop of [...resets.get(kind) ?? []]) drop(scope);
 }
 
 /** Writes that wait for a drag to settle, one per control. */

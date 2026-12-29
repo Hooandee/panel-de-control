@@ -28,6 +28,8 @@ POWER_TABS_EVENT = "pdc_power_tabs"
 SCENARIO_CHECK_S = 10.0
 # How long the battery has to keep losing charge before a USB-C source stops counting as a charger.
 WEAK_SOURCE_S = 30.0
+# Below this a full battery is only idling, although the kernel says it discharges (32 mW on a ROG Ally X).
+REAL_DRAIN_W = 1.0
 KINDS = ("tdp", "cpu", "gpu", "fan", "fps")
 
 # Where each call carries its scope; the appid comes right after.
@@ -50,6 +52,7 @@ class PowerTabsRpc:
         self._power_events = PowerEventStore(os.path.join(folder, "power_event.json"))
         self._scenario_applied = self._ruling_scenario.current
         self._scenario_task = None
+        self._cpu_frequency_edits = {}
         self._scenario_ac = None
         self._has_battery = False
         self._battery_percent = None
@@ -67,7 +70,8 @@ class PowerTabsRpc:
         if read_mains_state() is True or not (read_on_ac() or read_usb_pd_power()):
             self._usb_charger, self._usb_weak, self._usb_draining_since = False, False, None
             return
-        draining, now = battery.get("status") == "Discharging", time.monotonic()
+        drain, now = battery.get("power_now_w"), time.monotonic()
+        draining = battery.get("status") == "Discharging" and (drain is None or abs(drain) >= REAL_DRAIN_W)
         since = self._usb_draining_since = (self._usb_draining_since or now) if draining else None
         # Once too weak, it stays out until unplugged, or the watts would go up and down with it.
         self._usb_weak = self._usb_weak or (since is not None and now - since >= WEAK_SOURCE_S)
@@ -190,10 +194,10 @@ class PowerTabsRpc:
             self._ruling_scenario.current != CHARGER or bool(self._scenario_ac) or read_on_ac()
         )
 
-    def _edits_charger_power(self, tab=None) -> bool:
+    def _edits_charger_power(self, on_ac, tab=None) -> bool:
         """The range for watts picked now, or in `tab`, which may no longer be the one that rules."""
         tab = tab or edited_tab()
-        return read_on_ac() if tab is None or not self._has_battery else self._charger_power(tab)
+        return on_ac if tab is None or not self._has_battery else self._charger_power(tab)
 
     # ---- edits --------------------------------------------------------------
 
@@ -238,8 +242,10 @@ class PowerTabsRpc:
         elif method == "set_active_cores":
             cpu.set_cores(scope, int(args[0]), appid=appid)
         elif method == "set_cpu_frequency":
+            self._note_cpu_frequency_edit(tab, scope, appid)
             cpu.set_frequency(scope, int(args[0]), int(args[1]), appid=appid)
         elif method == "set_cpu_frequency_auto":
+            self._note_cpu_frequency_edit(tab, scope, appid)
             cpu.set_frequency_auto(scope, appid=appid)
         elif method == "set_gpu_clock":
             gpu.set_clock(scope, True, args[0], args[1], appid=appid)
@@ -322,6 +328,8 @@ class PowerTabsRpc:
                 store.set_follow_global(appid, False)
         if kind == "tdp":
             self._picks_power_now(tab, scope, appid)
+        elif kind == "cpu":
+            self._note_cpu_frequency_edit(tab, scope, appid)
         await self._change_power(tab, change)
         self._announce_power_tabs()
         return await self.get_power_tabs()

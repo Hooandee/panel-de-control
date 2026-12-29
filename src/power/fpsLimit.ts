@@ -25,9 +25,15 @@ export async function chooseFps(tab: PowerTabId, fps: number, appid: string | nu
 
 const same = (one: SteamFps, other: SteamFps) => Object.keys(one).every((name) => one[name] === other[name]);
 
-/** Whether Steam still has what Panel put there: also halfway through a change, or when that change never landed. */
-const isPanels = (held: SteamFps, kept: SteamFpsBefore[string]) =>
-  Object.keys(held).every((name) => held[name] === kept.written[name] || (!!kept.from && held[name] === kept.from[name]));
+/**
+ * Whether Steam still has what Panel put there: also halfway through a change, or when that change never landed. The
+ * settings are written one by one in the order of `written`, so any other mix was chosen in Steam.
+ */
+const isPanels = (held: SteamFps, { written, from }: SteamFpsBefore[string]) => {
+  const names = Object.keys(written);
+  if (!from) return same(written, held);
+  return [...names, ""].some((_, landed) => names.every((name, at) => held[name] === (at < landed ? written : from)[name]));
+};
 
 /** The closest limit Steam offers that does not go above the one asked for. */
 export function offeredLimit(fps: number, options: number[]): number {
@@ -80,7 +86,7 @@ export function startFpsLimit(): () => void {
     const mine = !!known && isPanels(held, known);
     const goal = giveBack || state.fps.limit === null ? null : offeredLimit(state.fps.limit, limiter.options);
     // What was chosen in Steam since is not Panel's to undo.
-    const wanted: SteamFps = goal !== null ? { ...held, ...limiter.settingsFor(goal) } : mine ? known.before : held;
+    const wanted: SteamFps = goal !== null ? { ...limiter.settingsFor(goal), ...held, ...limiter.settingsFor(goal) } : mine ? known.before : held;
     const pending = Object.entries(wanted).filter(([name, value]) => held[name] !== value);
     const key = JSON.stringify([context, giveBack, goal, screen, choices]);
     if (key !== done) { done = key; tries = 0; }
@@ -102,6 +108,9 @@ export function startFpsLimit(): () => void {
     if (goal !== null && !(mine && known.from && same(wanted, known.written))) {
       // Without the previous one safe on the disk there would be nothing to give back.
       if (!await keep({ ...kept, [screen]: { before: mine ? known.before : held, written: wanted, from: held } })) return;
+    }
+    if (goal === null && mine && pending.length > 1 && !same(known.before, known.written)) {
+      if (!await keep({ ...kept, [screen]: { before: known.before, written: known.before, from: held } })) return;
     }
     tries += 1;
     await asPanelWrite(() => limiter.write(Object.fromEntries(pending), still));

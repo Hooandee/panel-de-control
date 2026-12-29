@@ -9212,14 +9212,16 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         if not self._gpu_level_available() or self._settings.get("eco_enabled"):
             return None
         stored = self._tdp_profiles.gpu_level(self._current_appid)
+        ceiling = None if auto_level is None else self._tdp_profiles.gpu_ceiling(self._current_appid)
         if stored is None:
-            return None
+            return ceiling if ceiling is not None and auto_level > ceiling else None
         if auto_level is not None:
             cpu_level = self._tdp_profiles.effective(self._current_appid)["pl1"]
             low, high = self._auto_effective_range(
                 self._current_appid, on_ac, self._tdp_observation,
             )
-            return max(int(low), min(int(auto_level) + stored - int(cpu_level), int(high)))
+            level = max(int(low), min(int(auto_level) + stored - int(cpu_level), int(high)))
+            return level if ceiling is None else min(level, ceiling)
         return max(int(limits.min_w), min(int(stored), int(active)))
 
     def _reported_gpu_level(self, appid):
@@ -14098,7 +14100,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            ruled = self._ruling_scenario.current, self._ruling_scenario.changes
+            ruled = self._cpu_frequency_moment(self._ruling_scenario.current, scope, appid)
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14128,7 +14130,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
-            ruled = self._ruling_scenario.current, self._ruling_scenario.changes
+            ruled = self._cpu_frequency_moment(self._ruling_scenario.current, scope, appid)
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14144,13 +14146,23 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             )
         return self._cpu_state()
 
+    def _cpu_frequency_moment(self, tab, scope, appid):
+        profile = tab, str(appid) if scope == "game" and appid is not None else None
+        return tab, self._ruling_scenario.changes, profile, self._cpu_frequency_edits.get(profile, 0)
+
+    def _note_cpu_frequency_edit(self, tab, scope, appid) -> None:
+        _tab, _changes, profile, edits = self._cpu_frequency_moment(tab, scope, appid)
+        self._cpu_frequency_edits[profile] = edits + 1
+
     async def _keep_cpu_frequency(self, ruled, result, previous_intent, previous_data, trigger, keep) -> None:
         """Kept once the processor takes it, or when the charger or the battery changed the tab meanwhile."""
-        tab, changes = ruled
+        tab, changes, profile, edits = ruled
         stale = result.generation != self._cpu_generation
         overtaken = stale and self._ruling_scenario.changes != changes
         if not result.ok and result.error_code != "stale_generation" or stale and not overtaken:
             return
+        if self._cpu_frequency_edits.get(profile, 0) != edits:
+            return  # picked again meanwhile, in a tab that no longer rules
         try:
             with viewing(tab):
                 keep()
@@ -17065,7 +17077,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         `tab`: the one the watts were picked in."""
         if self._game_power_write_allowed():
             self._exit_firmware_mode()  # moving the slider means "I want custom"
-        active = self._active_max(self._limits(), on_charger or self._edits_charger_power(tab))
+        active = self._active_max(self._limits(), on_charger or self._edits_charger_power(read_on_ac(), tab))
         self._tdp_profiles.set_pl1(scope, self._clamp_tdp_request(watts, active), appid=appid)
 
     def _manages_tdp_in_watts(self, *, later=False) -> bool:
@@ -17154,7 +17166,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         tab = self._ruling_scenario.at(moved_at)
         with viewing(tab):
             target = self._steam_edit_target(appid, game_only, past_the_game)
-        if self._tdp_chosen_since(moved_at, target):
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         # Edited in the global profile: the one the game got from Steam no longer counts.
         applies = None if game_only is False and store.steams_game_profile(appid) is not None else appid
@@ -17168,7 +17180,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             return await self._keep_steam_tdp_left_behind(watts, appid, game_only, moved_at)
         if self._game_power_owner_state()["owner"] != owner:
             return {"ok": False, "detail": "stale-context"}
-        if self._tdp_chosen_since(moved_at, target):
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         managed = managed and self._tdp_control_on() and not self._tdp_yielded
         game_only = game_only and appid is not None
@@ -17207,17 +17219,23 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
     def _note_tdp_choice(self, scope=None, appid=None, now=None) -> None:
         """Without a scope it counts for every profile."""
         profile = str(appid) if scope == "game" and appid is not None else scope
+        chosen = profile if profile is None else self._tdp_choice_key(profile)
         now = now or time.monotonic()
-        self._tdp_chosen_at = {**self._tdp_chosen_at, profile: now}
+        self._tdp_chosen_at = {**self._tdp_chosen_at, chosen: now}
         if profile not in (None, "global") and self._tdp_profiles.is_following_global(profile):
             self._tdp_own_since = {**self._tdp_own_since, profile: now}
         self._tdp_profiles.note_chosen_at(_current_boot_id(), self._tdp_chosen_at, self._tdp_own_since)
 
-    def _tdp_chosen_since(self, moment, target) -> bool:
-        return any(self._tdp_chosen_at.get(profile, 0.0) > moment for profile in (None, target or "global"))
+    def _tdp_choice_key(self, profile, tab=None) -> str:
+        return f"{profile}@{tab or edited_tab() or self._tdp_profiles.view()}"
+
+    def _tdp_chosen_since(self, moment, target, tab) -> bool:
+        keys = None, self._tdp_choice_key(target or "global", tab)
+        return any(self._tdp_chosen_at.get(key, 0.0) > moment for key in keys)
 
     def _leave_steams_game_profile(self, appid, moved_at) -> None:
-        self._tdp_profiles.leave_steams_game_profile(appid, keep=self._tdp_chosen_at.get(str(appid), 0.0) > moved_at)
+        chosen_at = self._tdp_chosen_at.get(self._tdp_choice_key(appid), 0.0)
+        self._tdp_profiles.leave_steams_game_profile(appid, keep=chosen_at > moved_at)
 
     def _steam_edit_target(self, appid, game_only, past_the_game):
         """The game whose profile an edit made in Steam belongs to, or None for the global one."""
@@ -17246,7 +17264,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         with viewing(tab):
             target = self._steam_edit_target(appid, game_only, steams)
             mirrors = target is None and store.mirrors_machine(None)
-        if self._tdp_chosen_since(moved_at, target):
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         if (
             self._reject_over_capped_tdp(watts) is not None
@@ -17470,7 +17488,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
             self._exit_firmware_mode()
         clamped = None
         if level is not None:
-            active = self._active_max(self._limits(), self._edits_charger_power())
+            active = self._active_max(self._limits(), self._edits_charger_power(read_on_ac()))
             clamped = self._clamp_tdp_request(level, active)
         self._tdp_profiles.set_gpu_level(resolved, clamped, appid=appid)
         decky.logger.info(
@@ -17674,7 +17692,7 @@ class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
         if self._game_power_write_allowed():
             self._exit_firmware_mode()
         limits = self._automatic_limits()
-        active = self._active_max(limits, self._edits_charger_power())
+        active = self._active_max(limits, self._edits_charger_power(read_on_ac()))
         requested = self._clamp_tdp_request(watts, active)
         self._note_tdp_choice(resolved, appid)
         self._tdp_profiles.apply_preset(resolved, requested, boost, appid=appid)

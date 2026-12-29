@@ -334,3 +334,19 @@ def test_which_tab_ruled_is_known_past_the_last_change(monkeypatch):
         clock[0] = moment
         ruling.update("all", {"enabled": False, "threshold": 50}, 80, charger)
     assert [ruling.at(moment) for moment in (90, 105, 115, 125)] == [CHARGER, CHARGER, BATTERY, CHARGER]
+
+
+def test_an_edit_stays_in_its_tab_when_the_charger_arrives_halfway(tmp_path):
+    ruling = RulingScenario()
+    store = power(tmp_path, ruling=ruling)
+    put(store, BATTERY, 12)
+    put(store, CHARGER, 22)
+    target = store._target
+
+    def plugged_in(*args):
+        ruling.current = CHARGER
+        return target(*args)
+    store._target = plugged_in
+    with editing(BATTERY):
+        store.set_pl1("global", 17)
+    assert watts(store)[:2] == (17, 22)

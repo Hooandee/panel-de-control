@@ -655,15 +655,21 @@ class ProfileStore(ScenarioProfileStore):
         """ARM GPU level set apart from the CPU level; None while the two are linked."""
         prof = self._effective_prof(appid)
         level = None if self._turbo_of(prof) else _gpu_level(prof.get("gpu_level"))
-        ceiling = self._battery_ceiling(appid)
+        ceiling = self.gpu_ceiling(appid)
         if ceiling is None:
             return level
+        if level is None:
+            return None if self.effective(appid)["pl1"] <= ceiling else ceiling
+        return min(level, ceiling)
+
+    def gpu_ceiling(self, appid):
+        """What the battery gives the ARM GPU, which low battery never goes above; None outside low battery."""
+        ceiling = self._battery_ceiling(appid)
+        if ceiling is None:
+            return None
         with viewing(BATTERY):
             allowed = self.gpu_level(appid)
-        if level is None:
-            linked = self.effective(appid)["pl1"]
-            return None if allowed is None or linked <= allowed else allowed
-        return min(level, ceiling["pl1"] if allowed is None else allowed)
+        return ceiling["pl1"] if allowed is None else allowed
 
     @stays_in_tab
     def set_gpu_level(self, scope, level, appid=None):

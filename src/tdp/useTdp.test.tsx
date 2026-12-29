@@ -274,7 +274,8 @@ describe("useTdp game context", () => {
     const { result } = renderHook(() => useTdp());
     await settle();
     act(() => result.current.onWatts(19));
-    act(() => resetPowerBlock("tdp"));
+    act(() => resetPowerBlock("tdp", "game"));
+    act(() => resetPowerBlock("tdp", "global"));
     await act(async () => vi.advanceTimersByTimeAsync(400));
     expect(mocks.setTdpWatts).not.toHaveBeenCalled();
   });

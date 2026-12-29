@@ -69,7 +69,7 @@ def stays_in_tab(setter):
     @functools.wraps(setter)
     def store(self, *args, **kwargs):
         tab = _edited.get()
-        if tab is None or tab == self.view():
+        if tab is None:
             return setter(self, *args, **kwargs)
         with viewing(tab):
             return setter(self, *args, **kwargs)

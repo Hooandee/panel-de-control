@@ -2,6 +2,7 @@ import { type CSSProperties, type FC, type ReactNode, useCallback, useMemo, useR
 
 import { Block, BLOCK_GAP } from "../customize/blocks";
 import { useI18n } from "../i18n";
+import { ensureDocumentStyle } from "../system/documentStyle";
 import { theme } from "../theme";
 import { LowBatteryCard } from "./LowBatteryCard";
 import { PowerPresence, type PowerPresent } from "./presence";
@@ -12,6 +13,10 @@ import { EVENT_MARGIN, eventOf, rgbOf, tabColor, tabName } from "./tabLook";
 
 /** Blocks whose values change with the charger and the battery. */
 const POWER_AWARE = new Set(["tdp", "tdpWatts", "autoTdp", "fpsLimit", "cpu", "gpu", "curve"]);
+
+const FRAME_STYLE_ID = "pdc-power-frame";
+// Steam's sliders are at least 270 px wide, more than what is left inside the frame.
+const FRAME_CSS = "[data-power-frame] div:has(> div > .SliderControlPanelGroup) { min-width: 0 !important; }";
 
 // A function: blocks.tsx, which owns the gap, loads this module first.
 const column = (): CSSProperties => ({ display: "flex", flexDirection: "column", gap: BLOCK_GAP });
@@ -52,8 +57,12 @@ const Frame: FC<{ target: PowerTarget; first: boolean; framed: boolean; children
   const { tab } = target;
   const color = framed && tab ? tabColor(tab) : null;
   const radius = theme.shape.container;
+  const styled = useCallback((frame: HTMLElement | null) => {
+    if (frame) ensureDocumentStyle(frame.ownerDocument, FRAME_STYLE_ID, FRAME_CSS);
+  }, []);
   return (
     <div
+      ref={styled}
       data-power-frame={color ? tab : undefined}
       style={color ? {
         boxSizing: "border-box", borderStyle: "solid", borderColor: color, borderWidth: first ? "0 2px 2px" : 2, overflow: "clip",

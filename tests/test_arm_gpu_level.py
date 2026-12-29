@@ -1,6 +1,7 @@
 import asyncio
 import os
 
+from power_scenarios import LOW_BATTERY, viewing
 from tdp.arm_levels import ArmPerformanceLevels
 from test_gpu_clock_rpc import _make_plugin
 from test_tdp_arm_levels import _caps, _thor
@@ -87,6 +88,18 @@ def test_auto_keeps_the_distance_between_cpu_and_gpu(tmp_path, monkeypatch):
     assert p._split_gpu_target(5, limits, 10) == 9
     assert p._split_gpu_target(8, limits, 10) == 10
     assert p._split_gpu_target(None, limits, 10) == 7
+
+
+def test_auto_in_low_battery_never_gives_the_gpu_more_than_the_battery_does(tmp_path, monkeypatch):
+    p, _ = _arm_plugin(tmp_path, monkeypatch)
+    p._tdp_profiles.set_pl1("global", 8)
+    p._tdp_profiles.set_gpu_level("global", 3)
+    with viewing(LOW_BATTERY):
+        p._tdp_profiles.set_pl1("global", 4)
+        p._tdp_profiles.set_auto_tdp("global", True)
+        for level in (7, None):
+            p._tdp_profiles.set_gpu_level("global", level)
+            assert p._split_gpu_target(8, p._limits(), 10) == 3
 
 
 def test_eco_never_splits_so_both_drop_to_the_floor(tmp_path, monkeypatch):

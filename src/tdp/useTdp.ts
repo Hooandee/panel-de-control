@@ -272,12 +272,13 @@ export function useTdp(): TdpControl {
     sendWaiting();
     refresh();
   }, [tab, sendWaiting, refresh]);
-  useEffect(() => onPowerReset("tdp", () => {
-    for (const sc of ["global", "game"] as const) slider.cancel(editKey(tab, appid ?? null, sc));
+  useEffect(() => onPowerReset("tdp", (sc) => {
+    slider.cancel(editKey(tab, appid ?? null, sc));
     if (commitTimerGpu.current) clearTimeout(commitTimerGpu.current);
     commitTimerGpu.current = null;
-    for (const draft of Object.values(autoDrafts.current)) if (draft.timer) clearTimeout(draft.timer);
-    autoDrafts.current = {};
+    const draft = autoDrafts.current[sc];
+    if (draft?.timer) clearTimeout(draft.timer);
+    delete autoDrafts.current[sc];
   }), [slider, tab, appid]);
   // Before the clean-up of the game below: closing the menu right after a change does not undo it.
   useEffect(() => {

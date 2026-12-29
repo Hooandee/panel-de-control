@@ -3,6 +3,7 @@ type Edit = {
   /** The tab, game and profile it was made in: only a later edit to the same one replaces it. */
   to: string;
   rail: Rail;
+  turn: number;
   timer?: ReturnType<typeof setTimeout>;
   write: () => Promise<unknown>;
   refresh?: () => void;
@@ -10,6 +11,11 @@ type Edit = {
 
 // Longer than any firmware write: past it the answer is lost and the queue must move on.
 const WRITE_TIMEOUT_MS = 30000;
+
+// The menu may close and open again while a write waits its turn, so what replaces it can be in another queue.
+let turns = 0;
+const replaced = new Map<string, number>();
+const isReplaced = ({ to, rail, turn }: Edit) => turn < (replaced.get(`${to}|${rail}`) ?? 0);
 
 // Firmware writes can outlast the debounce. Only replace edits to the same control and profile.
 export function sliderWrite() {
@@ -20,6 +26,7 @@ export function sliderWrite() {
     if (running) return;
     while (pending.length && pending[0].timer === undefined) {
       const edit = pending.shift()!;
+      if (isReplaced(edit)) continue;
       running = edit;
       await new Promise<void>((done) => {
         const lost = setTimeout(done, WRITE_TIMEOUT_MS);
@@ -37,6 +44,7 @@ export function sliderWrite() {
 
   function cancel(to: string, rail?: Rail) {
     const matches = (edit: Edit) => to === edit.to && (!rail || rail === edit.rail);
+    for (const each of rail ? [rail] : ["watts", "levels"]) replaced.set(`${to}|${each}`, ++turns);
     if (running && matches(running)) running.refresh = undefined;
     pending = pending.filter(edit => {
       if (!matches(edit)) return true;
@@ -47,8 +55,8 @@ export function sliderWrite() {
 
   return {
     schedule(to: string, rail: Rail, write: Edit["write"], refresh: () => void) {
-      const edit: Edit = { to, rail, write, refresh };
       cancel(to, rail);
+      const edit: Edit = { to, rail, turn: ++turns, write, refresh };
       pending.push(edit);
       edit.timer = setTimeout(() => {
         edit.timer = undefined;
@@ -70,7 +78,7 @@ export function sliderWrite() {
       pending = [];
       for (const edit of edits) {
         if (edit.timer !== undefined) clearTimeout(edit.timer);
-        else void edit.write().catch(() => {}).then(edit.refresh);
+        else if (!isReplaced(edit)) void edit.write().catch(() => {}).then(edit.refresh);
       }
     },
     get busy() { return !!running?.refresh || pending.length > 0; },

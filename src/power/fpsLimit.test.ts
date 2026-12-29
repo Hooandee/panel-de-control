@@ -144,6 +144,15 @@ describe("fps limit", () => {
     expect(mocks.held).toEqual({ fps: 45, free: false });
   });
 
+  it("tells what was picked in Steam from a change of its own that is halfway", async () => {
+    mocks.held = { free: true, fps: 60 };
+    choose(30); await settle();
+    Object.assign(mocks.held, { free: false, fps: 60 });
+    choose(null, false); await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mocks.held).toEqual({ free: false, fps: 60 });
+  });
+
   it("writes the same limit again when it is picked again", async () => {
     choose(30); await settle();
     await vi.advanceTimersByTimeAsync(2_000);

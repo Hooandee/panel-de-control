@@ -237,8 +237,14 @@ def test_a_usb_charger_the_firmware_denies_still_counts(tabs, monkeypatch):
     tabs.battery.update(percent=100, status="Not charging")
     run(tabs.plugin._follow_scenario())
     assert (tabs.plugin._ruling_scenario.current, tabs.rails()[0]) == ("charger", 22)
+    # A full battery that is not used says it discharges all the same.
+    tabs.battery.update(status="Discharging", power_now_w=0.032)
+    for _ in range(2):
+        run(tabs.plugin._follow_scenario())
+        tabs.tick(20)
+    assert tabs.plugin._ruling_scenario.current == "charger"
     # Too weak for what is asked: it stops counting, and does not come and go.
-    tabs.battery.update(status="Discharging")
+    tabs.battery.update(power_now_w=6.0)
     for _ in range(5):
         run(tabs.plugin._follow_scenario())
     assert tabs.plugin._ruling_scenario.current == "charger"
@@ -343,6 +349,36 @@ def test_a_cpu_window_overtaken_by_the_charger_is_kept_in_its_tab(tabs, monkeypa
         with viewing(tab):
             frequencies.append(plugin._cpu_profiles.effective(None)["frequency"]["manual"])
     assert (frequencies, applied) == ([True, False], [True])
+
+
+def test_a_cpu_window_picked_again_is_not_undone_by_an_earlier_one(tabs, monkeypatch):
+    plugin = tabs.plugin
+    tabs.plug(False)
+    plugin._cpu_profiles.set_frequency("global", 400000, 1600000)
+
+    async def overtaken(intent, trigger="rpc"):
+        result = SimpleNamespace(ok=True, error_code=None, generation=plugin._next_cpu_generation())
+        plugin._refresh_scenario(True)
+        plugin._next_cpu_generation()
+        await plugin.edit_power_tab("battery", "set_cpu_frequency", [400000, 1600000, "global"])
+        return result
+    monkeypatch.setattr(plugin, "_apply_cpu_awaited", overtaken)
+    monkeypatch.setattr(plugin, "_apply_cpu", lambda *args: None)
+    run(plugin.set_cpu_frequency(400000, 2200000))
+    with viewing("battery"):
+        assert plugin._cpu_profiles.effective(None)["frequency"]["max_khz"] == 1600000
+
+
+def test_a_choice_for_the_battery_does_not_discard_an_earlier_one_for_the_charger(tabs):
+    tabs.edit("battery", "set_tdp_watts", 12, "global")
+    tabs.edit("charger", "set_tdp_watts", 22, "global")
+    tabs.tick(2)
+    tabs.plug(False)
+    tabs.tick(1)
+    tabs.edit("battery", "set_tdp_watts", 13, "global")
+    tabs.tick(1)
+    assert run(tabs.plugin.adopt_steam_tdp(28, None, False, 5.0))["ok"]
+    assert kept(tabs) == (13, 28)
 
 
 def test_a_weak_usb_charger_is_noticed_without_a_mains_supply(tabs, monkeypatch):
