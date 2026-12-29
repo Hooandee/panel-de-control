@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 
 namespace PanelDeControl.Hardware.Hud;
@@ -8,7 +7,6 @@ namespace PanelDeControl.Hardware.Hud;
 /// M1 and M2 never reach XInput on the ROG Ally: with ASUS's default mapping both send the same vendor report,
 /// so they can only be told apart from the rest of the pad, not from each other.
 /// </summary>
-[SupportedOSPlatform("windows")]
 internal sealed class AllyMacroButtons
 {
     internal const string Name = "M1/M2";
