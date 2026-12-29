@@ -1,5 +1,5 @@
 import { builds } from "../../shared/upscalers/catalog.json";
-import { getUpscalerLaunchReceipt, getUpscalersGame, getUpscalersJob, installUpscaler, uninstallUpscaler, recordUpscalerArgs, type MakoProfile } from "../api";
+import { adoptForeignUpscaler, getUpscalerLaunchReceipt, getUpscalersGame, getUpscalersJob, installUpscaler, restoreForeignUpscaler, uninstallUpscaler, recordUpscalerArgs, type MakoProfile } from "../api";
 import { prepareScalerTransition, type ScalerTransition } from "./scalerTransition";
 import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
@@ -346,6 +346,18 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   return result.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
 }
 
+/** Sets aside, restorable, an OptiScaler another tool put over Panel's. Any other file left behind is the game's. */
+async function setAsideReplacedScaler(appid: string): Promise<boolean> {
+  try {
+    await adoptForeignUpscaler(appid);
+    return true;
+  } catch (error) {
+    const code = upscalerErrorCode(error);
+    if (code === "no_foreign") return false;
+    throw code === "foreign_helix" ? new Error("foreign") : error;
+  }
+}
+
 export async function saveExclusiveMakoProfile(game: JobGame, config: Partial<MakoProfile>, reclaim = false): Promise<void> {
   const { consent = analyticsConsent() } = game;
   if (!config.scaling_enabled) {
@@ -355,6 +367,7 @@ export async function saveExclusiveMakoProfile(game: JobGame, config: Partial<Ma
   const detail = await getUpscalersGame(game.appid);
   if (!detail.install && detail.analysis.foreign) throw new Error("foreign");
   const transition = await prepareScalerTransition({ ...game, consent }, "mako");
+  let setAside = false;
   try {
     // The transition already took HelixSR out.
     if (detail.install && (await getUpscalersGame(game.appid)).install) {
@@ -363,10 +376,13 @@ export async function saveExclusiveMakoProfile(game: JobGame, config: Partial<Ma
       trackJob(job, { ...game, consent });
       await completed;
       const result = await getUpscalersJob();
-      if (result?.id !== job.id || result.result?.kept?.length) throw new Error("foreign");
+      if (result?.id !== job.id) throw new Error("foreign");
+      if (result.result?.kept?.length) setAside = await setAsideReplacedScaler(game.appid);
     }
     await saveMakoProfile(game.appid, game.liveAppid, config, game.isNonSteam, { reclaim, consent });
   } catch (error) {
+    // Back first: the checkpoint only restores a game whose files are where it left them.
+    if (setAside) await restoreForeignUpscaler(game.appid).catch(() => undefined);
     await transition?.finish(false);
     throw transition?.previousRemoved ? new Error("transition_failed_clean") : error;
   }

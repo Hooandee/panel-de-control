@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getUpscalersGame: vi.fn(), getUpscalersJob: vi.fn(), installUpscaler: vi.fn(), uninstallUpscaler: vi.fn(),
   recordUpscalerArgs: vi.fn(), prepareScalerTransition: vi.fn(), saveMakoProfile: vi.fn(), applyManagedLaunch: vi.fn(), finish: vi.fn(),
+  adoptForeignUpscaler: vi.fn(), restoreForeignUpscaler: vi.fn(),
 }));
 vi.mock("../api", () => mocks);
 vi.mock("./scalerTransition", () => mocks);
@@ -48,12 +49,37 @@ it("restores the checkpoint when activation fails after uninstall", async () => 
   expect(await result).toBe("launch_failed");
   expect(mocks.finish).toHaveBeenCalledWith(false);
 });
-it("does not activate Mako over retained modified files", async () => {
+const uninstalledKeeping = async (kept: string[]) => {
   const result = saveExclusiveMakoProfile(game, { scaling_enabled: true }).catch(error => error.message);
   await vi.advanceTimersByTimeAsync(0);
-  job = { ...job, state: "done", result: { overrides: [], args: [], kept: ["dxgi.dll"] } };
+  job = { ...job, state: "done", result: { overrides: [], args: [], kept } };
   await vi.advanceTimersByTimeAsync(250);
-  expect(await result).toBe("foreign");
+  return result;
+};
+it("sets another tool's OptiScaler aside and activates Mako (PDC-UNBJ)", async () => {
+  mocks.adoptForeignUpscaler.mockResolvedValue({ moved: ["dxgi.dll"] });
+  expect(await uninstalledKeeping(["dxgi.dll"])).toBeUndefined();
+  expect(mocks.adoptForeignUpscaler).toHaveBeenCalledWith(game.appid);
+  expect(mocks.saveMakoProfile).toHaveBeenCalledOnce();
+  expect(mocks.finish).toHaveBeenCalledWith(true);
+});
+it("leaves a file that isn't an upscaler where it is and activates Mako", async () => {
+  mocks.adoptForeignUpscaler.mockRejectedValue(new Error("no_foreign"));
+  expect(await uninstalledKeeping(["dxgi.dll"])).toBeUndefined();
+  expect(mocks.saveMakoProfile).toHaveBeenCalledOnce();
+  expect(mocks.restoreForeignUpscaler).not.toHaveBeenCalled();
+});
+it("puts the other tool's OptiScaler back before undoing a failed activation", async () => {
+  mocks.adoptForeignUpscaler.mockResolvedValue({ moved: ["dxgi.dll"] });
+  mocks.restoreForeignUpscaler.mockResolvedValue({ restored: ["dxgi.dll"] });
+  mocks.saveMakoProfile.mockRejectedValue(new Error("launch_failed"));
+  expect(await uninstalledKeeping(["dxgi.dll"])).toBe("launch_failed");
+  expect(mocks.finish).toHaveBeenCalledWith(false);
+  expect(mocks.restoreForeignUpscaler.mock.invocationCallOrder[0]).toBeLessThan(mocks.finish.mock.invocationCallOrder[0]);
+});
+it("does not activate Mako when the other tool's setup can't be set aside", async () => {
+  mocks.adoptForeignUpscaler.mockRejectedValue(new Error("foreign_helix"));
+  expect(await uninstalledKeeping(["dxgi.dll"])).toBe("foreign");
   expect(mocks.saveMakoProfile).not.toHaveBeenCalled();
   expect(mocks.finish).toHaveBeenCalledWith(false);
 });

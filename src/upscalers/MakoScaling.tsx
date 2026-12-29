@@ -78,7 +78,8 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
       await load();
       if (alive.current) setSaved(true);
     } catch (caught) {
-      if (["transition_failed_clean", "transition_restore_failed"].includes(upscalerErrorCode(caught))) onChanged?.();
+      // A failed switch may have taken the upscaler out and put it back: the page shows what is there now.
+      onChanged?.();
       if (alive.current) {
         const key = `up.error.${upscalerErrorCode(caught)}`;
         setError(t(key) === key ? t("up.error.generic") : t(key));
