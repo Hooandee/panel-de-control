@@ -1,0 +1,135 @@
+using PanelDeControl.Core.Display;
+using PanelDeControl.Hardware.Display;
+using Xunit;
+
+namespace PanelDeControl.Hardware.Tests;
+
+public sealed class DisplayServiceTests : IDisposable
+{
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "pdc-display-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeEffect effect = new();
+    private readonly FakeHdr hdr = new();
+    private DateTime now = new(2030, 1, 1, 12, 0, 0);
+
+    private string StorePath => Path.Combine(folder, "settings.json");
+
+    [Fact]
+    public async Task AnUnsavedColorGoesBackByItselfAndCannotBeSavedLate()
+    {
+        var service = Create();
+        var shown = await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 0 } });
+        Assert.Equal(DisplayStatus.Applied, shown.Status);
+        Assert.Equal(15, shown.PreviewSeconds);
+
+        now += DisplayService.PreviewTime;
+        var late = await Send(service, new() { Command = DisplayCommand.SaveColor });
+
+        Assert.Equal("color_preview_expired", late.ErrorCode);
+        Assert.Equal(100, late.Color.Saturation);
+        await RunOnce(service);
+        Assert.Equal(1f, effect.Matrix[0], 3);
+    }
+
+    [Fact]
+    public async Task ASavedColorAndTheNightSurviveARestart()
+    {
+        var service = Create();
+        await Send(service, new() { Command = DisplayCommand.PreviewColor, Color = new() { Saturation = 140 } });
+        Assert.Null((await Send(service, new() { Command = DisplayCommand.SaveColor })).PreviewSeconds);
+        await Send(service, new() { Command = DisplayCommand.SetNight, Night = new() { Enabled = true, ScheduleEnabled = true, Warmth = 60 } });
+
+        effect.Matrix = new ColorLook().ToMatrix();
+        now = new DateTime(2030, 1, 1, 23, 0, 0);
+        var restarted = Create();
+        await RunOnce(restarted);
+
+        var state = await Send(restarted, new() { Command = DisplayCommand.Get });
+        Assert.Equal(140, state.Color.Saturation);
+        Assert.True(state.NightActive);
+        Assert.Equal(new ColorSettings { Saturation = 140, Temperature = 60 }.ToLook().ToMatrix(), effect.Matrix);
+    }
+
+    [Fact]
+    public async Task AColorFilterSetOutsideIsLeftAlone()
+    {
+        effect.Matrix = new ColorSettings { Saturation = 0 }.ToLook().ToMatrix();
+        await RunOnce(Create());
+        Assert.Equal(0, effect.Writes);
+    }
+
+    [Fact]
+    public async Task ABusySettingsFileIsNotTakenAsNoSettings()
+    {
+        await Send(Create(), new() { Command = DisplayCommand.SetNight, Night = new() { Enabled = true, Warmth = 70 } });
+        var service = Create();
+        using (File.Open(StorePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Send(service, new() { Command = DisplayCommand.Get });
+        }
+
+        Assert.Equal(70, (await Send(service, new() { Command = DisplayCommand.Get })).Night.Warmth);
+    }
+
+    [Theory]
+    [InlineData(true, DisplayStatus.Applied, null)]
+    [InlineData(false, DisplayStatus.Unverifiable, "hdr_not_confirmed")]
+    public async Task HdrIsOnlyAppliedWhenTheScreenReportsIt(bool obeys, DisplayStatus status, string? error)
+    {
+        hdr.Obeys = obeys;
+        var response = await Send(Create(), new() { Command = DisplayCommand.SetHdr, Screen = "a", Enabled = true });
+        Assert.Equal(status, response.Status);
+        Assert.Equal(error, response.ErrorCode);
+        Assert.Equal(obeys, response.Screens.Single().Enabled);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private DisplayService Create() => new(hdr, effect, StorePath, () => now, (_, _) => Task.CompletedTask);
+
+    private static Task<DisplayResponse> Send(DisplayService service, DisplayRequest request) => service.HandleAsync(request, CancellationToken.None);
+
+    private static async Task RunOnce(DisplayService service)
+    {
+        using var stop = new CancellationTokenSource();
+        var run = service.RunAsync(stop.Token);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    private sealed class FakeEffect : IScreenColorEffect
+    {
+        public float[] Matrix { get; set; } = new ColorLook().ToMatrix();
+
+        public int Writes { get; private set; }
+
+        public float[]? Read() => Matrix;
+
+        public bool Write(float[] matrix)
+        {
+            Writes++;
+            Matrix = matrix;
+            return true;
+        }
+    }
+
+    private sealed class FakeHdr : IHdrScreens
+    {
+        private bool enabled;
+
+        public bool Obeys { get; set; } = true;
+
+        public IReadOnlyList<HdrScreen> Read() => [new HdrScreen { Id = "a", Name = "Panel", Enabled = enabled }];
+
+        public bool Set(string id, bool value)
+        {
+            enabled = Obeys ? value : enabled;
+            return id == "a";
+        }
+    }
+}

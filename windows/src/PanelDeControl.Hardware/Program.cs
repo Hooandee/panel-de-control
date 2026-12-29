@@ -1,5 +1,6 @@
 using PanelDeControl.Core.FileSystem;
 using PanelDeControl.Core.Upscalers;
+using PanelDeControl.Hardware.Display;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
 using PanelDeControl.Hardware.Updates;
@@ -68,6 +69,13 @@ public static class Program
                 TdpControlPipeServer.PackagedPipeName,
                 new ServiceTdpClient(),
                 new PackagedWidgetClientValidator(),
+                PackageNamedPipeServerFactory.CreateControl);
+
+            using var screenColor = new MagnificationColorEffect();
+            var displayService = new DisplayService(new WindowsHdrScreens(), screenColor, Path.Combine(PanelData.Folder("display"), "settings.json"), () => DateTime.Now);
+            var displayServer = new DisplayPipeServer(
+                DisplayPipeServer.PackagedPipeName,
+                displayService,
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var steamDevTools = new SteamDevTools();
@@ -189,6 +197,8 @@ public static class Program
                 SuperviseAsync("brightness", () => brightnessServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("tdp", () => tdpServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("refresh", () => refreshServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("display", () => displayServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("display.keep", () => displayService.RunAsync(token), token),
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("updates", () => updatesServer.RunUntilCancelledAsync(token), token),
