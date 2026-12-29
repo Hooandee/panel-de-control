@@ -1,5 +1,7 @@
 using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
+using PanelDeControl.Hardware.Cleaner;
 using PanelDeControl.Hardware.Display;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
@@ -82,6 +84,15 @@ public static class Program
             using var themeChannel = new OfficialThemeCatalogSource();
             using var classTable = new ClassTableSource(ThemeLibrary.DefaultRoot);
             var steam = new SteamInstallation();
+            var cleanerServer = new CleanerPipeServer(
+                CleanerPipeServer.PackagedPipeName,
+                new CacheCleanerService(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
+                    () => SteamLibrary.LibraryPaths(PhysicalFileSystem.Instance, OperatingSystem.IsWindows() && steam.SteamPath is { } path ? [path] : []),
+                    PhysicalFileSystem.Instance,
+                    () => OperatingSystem.IsWindows() && steam.GameRunning),
+                PackageNamedPipeServerFactory.CreateControl);
             var gameMixer = new CoreAudioGameMixer();
             // Made here, under the Windows check: the analyzer does not carry it into the supervised lambdas.
             Func<IReadOnlyDictionary<int, ProcessEntry>> gameProcesses = gameMixer.Processes;
@@ -198,6 +209,7 @@ public static class Program
                 SuperviseAsync("tdp", () => tdpServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("refresh", () => refreshServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("display", () => displayServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("cleaner", () => cleanerServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("display.keep", () => displayService.RunAsync(token), token),
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
