@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parse,
   serialize,
+  shortcutLaunch,
   getEnv,
   setEnv,
   hasWrapper,
@@ -113,6 +114,14 @@ describe("serialize", () => {
     expect(serialize(parse("-novid"))).toBe("-novid");
   });
 
+  it("never leaves a shortcut starting with %command%", () => {
+    const heroic = 'run com.heroicgameslauncher.hgl --no-gui --no-sandbox "heroic://launch?appName=Calluna&runner=legendary"';
+    expect(shortcutLaunch(`%command% ${heroic}`)).toBe(heroic);
+    expect(shortcutLaunch("%command%")).toBe("");
+    for (const launch of [heroic, `A=1 %command% ${heroic}`, `mangohud %command% ${heroic}`, 'sh -c "%command%"']) {
+      expect(shortcutLaunch(launch)).toBe(launch);
+    }
+  });
   it("introduces %command% when an env is added to an args-only string", () => {
     let p = parse("-novid");
     p = setEnv(p, "DXVK_FRAME_RATE", "60");

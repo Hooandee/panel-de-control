@@ -142,7 +142,7 @@ describe("managed launch receipt", () => {
     expect(state.keys).toEqual(["ns:Game/generator", "ns:Game/generator"]);
     expect(writeLaunchOptions).toHaveBeenCalledWith(3000000001, state.launch, true, true);
     expect((await applyManagedLaunch("ns:Game", 3000000002, "mako", {}, { isNonSteam: true })).ok).toBe(true);
-    expect(state.launch).toBe("%command% -dx12");
+    expect(state.launch).toBe("-dx12");
   });
 
   it("preserves a user-edited value during uninstall", async () => {

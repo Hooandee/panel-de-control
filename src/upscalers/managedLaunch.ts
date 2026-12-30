@@ -1,6 +1,6 @@
 import { getMakoStatus, getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
-import { parse, serialize, unreadableCause } from "../launch/compose";
+import { parse, serialize, shortcutLaunch, unreadableCause } from "../launch/compose";
 import { launchAfterJob, type LaunchChange } from "./model";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
@@ -117,6 +117,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
       : generator ? planGenerators(details.launch, receipt, withPart(receipt, generator, part, options.refresh), launchAppid, options.restoreMissing)
       : transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
     if (!plan) return finish(false, "ambiguous", 0, unreadableCause(details.launch, launchAppid));
+    if (nonSteam) plan.value = shortcutLaunch(plan.value);
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
       ? preserved.env.filter((name) => !GE_OVERLAP_KEYS.some((key) => key === name))

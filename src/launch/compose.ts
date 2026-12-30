@@ -206,6 +206,12 @@ export function serialize(p: Parsed): string {
   return parts.join(" ");
 }
 
+/** Steam doesn't start a shortcut whose options begin with %command%; there it means the same as leaving it out. */
+export function shortcutLaunch(launch: string): string {
+  const { hasCommand, envs, wrappers } = parse(launch);
+  return hasCommand && !envs.length && !wrappers.length ? launch.replace(/^\s*%command%\s*/, "") : launch;
+}
+
 // ---- Immutable token primitives (the catalog composes with these) ----------
 
 export function getEnv(p: Parsed, name: string): string | null {
