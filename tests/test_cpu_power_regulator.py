@@ -1,4 +1,5 @@
 import os
+import signal
 import time
 
 import pytest
@@ -6,6 +7,8 @@ import pytest
 from cpu import power_regulator
 from cpu.frequency import select_cpu_frequency
 from cpu.power_regulator import CpuPowerRegulator
+from desktop.power import DesktopPowerCoordinator
+from gpu.power_cap import AmdGpuPowerCap
 
 TOP = 4_650_000
 
@@ -115,6 +118,8 @@ def test_the_watchdog_restores_the_clock_when_panel_is_killed(tmp_path):
     node = tmp_path / "scaling_max_freq"
     node.write_text("2000000\n")
     guard = power_regulator._spawn_watchdog([(str(node), TOP)])
+    time.sleep(0.2)
+    os.kill(guard.pid, signal.SIGTERM)
     guard.stdin.close()
     assert guard.wait(timeout=5) == 0
     assert node.read_text() == f"{TOP}\n"
@@ -126,3 +131,55 @@ def test_the_watchdog_restores_the_clock_when_panel_is_killed(tmp_path):
     guard.stdin.close()
     time.sleep(0.05)
     assert node.read_text() == "2000000\n"
+
+
+def test_through_panel_it_starts_free_holds_and_gives_the_clocks_back(rig):
+    cpu, regulator = rig
+    coordinator = DesktopPowerCoordinator(regulator, AmdGpuPowerCap(root=cpu.root))
+    assert coordinator.state()["cpu_w"] is None
+
+    assert coordinator.apply_custom(45, None)["targets"] == {"cpu": 45, "gpu": None}
+    _run(regulator)
+    assert coordinator.state()["cpu_w"] == 45
+    assert cpu.read() <= 45
+    assert coordinator.restore()["ok"] is True
+    assert cpu.caps() == {TOP}
+    assert coordinator.state()["cpu_w"] is None
+
+
+def test_a_kernel_that_applies_the_clock_late_is_waited_for(rig, monkeypatch):
+    cpu, regulator = rig
+    regulator.set_tdp(45, True)
+    _run(regulator)
+    queued = []
+    monkeypatch.setattr(power_regulator, "write_str", lambda *write: queued.append(write))
+
+    def land(_seconds):
+        for path, value in queued:
+            with open(path, "w") as node:
+                node.write(value)
+
+    regulator._sleep = land
+    assert regulator.restore_limit_uw(regulator.capture_limit_uw()) is True
+    assert (cpu.caps(), regulator.active) == ({TOP}, False)
+
+
+def test_a_killed_panel_does_not_take_its_own_cap_for_the_machines_clock(rig):
+    cpu, regulator = rig
+    saved = []
+
+    def panel(backend, state=None):
+        return DesktopPowerCoordinator(backend, AmdGpuPowerCap(root=cpu.root), persisted_state=state,
+                                       persist_state=saved.append, boot_id="b", device_key="steam_machine")
+
+    panel(regulator).apply_custom(25, None)
+    _run(regulator)
+    assert max(cpu.caps()) < TOP * 0.8
+
+    again = CpuPowerRegulator(cpu.root, meter=cpu, watchdog=lambda _pairs: Guard(), threaded=False)
+    coordinator = panel(again, saved[-1])
+    coordinator.apply_custom(80, None)
+    _run(again)
+    assert cpu.read() > 70
+    assert coordinator.restore()["ok"] is True
+    assert cpu.caps() == {TOP}

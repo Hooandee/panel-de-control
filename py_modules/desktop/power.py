@@ -184,6 +184,9 @@ class DesktopPowerCoordinator:
             self._durable_state_reason = "ownership_state_invalid"
             return
         self._set_baseline(baseline)
+        adopt = getattr(self._cpu, "adopt", None)
+        if callable(adopt) and self._cpu_owned and self._available("cpu"):
+            adopt(baseline.get("cpu_uw"))
 
     def _capture_baseline(self, components):
         """The machine's own values for `components`, on top of the ones already captured."""
@@ -195,7 +198,10 @@ class DesktopPowerCoordinator:
                 capture = getattr(self._gpu, "capture", None)
                 value = baseline["gpu_uw"] = capture() if callable(capture) else None
             else:
-                value = baseline["cpu_w"] = self._cpu.read_applied()
+                value = self._cpu.read_applied()
+                if value is None and getattr(self._cpu, "averaged", False):
+                    value = self._cpu_bounds()[1]  # nothing held yet: what is given back is the clock
+                baseline["cpu_w"] = value
                 baseline["cpu_method"] = getattr(self._cpu, "name", None)
                 capture = getattr(self._cpu, "capture_limit_uw", None)
                 if callable(capture):

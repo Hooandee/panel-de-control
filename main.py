@@ -3516,7 +3516,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         state = await self._offload_call(self._desktop_state)
         reader = getattr(self, "_power_reader", None)
         state["telemetry"] = (
-            await self._offload_call(lambda: reader.read_desktop(self._device.key))
+            await self._offload_call(lambda: reader.read_desktop(
+                "desktop_pc" if self._device.is_generic else self._device.key))
             if state["enabled"] and reader is not None else None
         )
         cpu_info = getattr(self, "_cpu_info", None)
@@ -16480,7 +16481,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 handoff,
             )
             return False
-        if not self._desktop_power.can_replace_cpu_backend():
+        if (self._desktop_power.cpu_backend is previous
+                and not self._desktop_power.can_replace_cpu_backend()):
             self._tdp_status = "unverifiable"
             self._tdp_reason = "desktop_power_owned"
             self._record_tdp_backend_transition(

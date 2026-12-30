@@ -5,6 +5,7 @@ import time
 import device_tree
 from power.drm_fdinfo import DrmFdinfoGpuBusy
 from power.intel import IntelGpuUtil
+from power.rapl import RaplPackagePower
 
 
 _REPROBE_S = 60.0
@@ -41,6 +42,7 @@ class PowerReader:
         self._amdgpu_hwmon = self._find_amdgpu_dir()
         self._gpu_busy_path = self._find_gpu_busy_path()
         self._intel_gpu = IntelGpuUtil(root=root)
+        self._desktop_cpu = RaplPackagePower(root, clock=clock)
         self._fdinfo_gpu = (
             DrmFdinfoGpuBusy(root=root)
             if glob.glob(os.path.join(root, "sys/class/devfreq/*.gpu"))
@@ -248,8 +250,8 @@ class PowerReader:
         return None if value is None else round(value / (1024 * 1024))
 
     def read_desktop(self, device_key=None):
-        """Explicit dual-domain snapshot; CPU package power remains unknown unless
-        the host exposes a trustworthy separate source (none is guessed here)."""
+        """Explicit dual-domain snapshot. CPU power is the package energy counter, or
+        unknown where the host has none."""
         if device_key not in (None, "steam_machine", "desktop_pc"):
             return {
                 "cpu_watts": None,
@@ -273,7 +275,7 @@ class PowerReader:
             else None
         )
         return {
-            "cpu_watts": None,
+            "cpu_watts": self._desktop_cpu.read(),
             "gpu_watts": self._read_watts_from(self._desktop_hwmon),
             "gpu_busy": self._read_gpu_busy_from(busy_path),
             "gpu_clock_mhz": self._hwmon_mhz("freq1_input"),

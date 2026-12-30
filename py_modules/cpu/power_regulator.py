@@ -6,6 +6,7 @@ import glob
 import os
 import subprocess
 import threading
+import time
 
 from power.rapl import RaplPackagePower
 from sysfs import can_write, read_int, read_str, write_str
@@ -23,10 +24,19 @@ _RISE_STEP = 1.05
 _FALL_STEP = 0.7
 _WRITE_STEP = 0.01
 _BLIND_TICKS = 5
-_AM4_TOP_W, _AM5_TOP_W = 142, 230
+_CONFIRM_TRIES, _CONFIRM_GAP_S = 20, 0.05
+# Highest stock package power of each desktop family. Processors with graphics inside need less.
+_TOP_W = {
+    **{("23", model): 142 for model in ("1", "8", "113")},
+    ("25", "33"): 142,
+    ("25", "97"): 230,
+    ("26", "68"): 230,
+}
+_OTHER_TOP_W, _INTEL_TOP_W = 90, 253
 
 # Outlives a killed Panel: its input closes with the process and it writes the clocks back.
-_WATCHDOG = 'cat >/dev/null; while [ "$#" -gt 1 ]; do echo "$2" >"$1"; shift 2; done'
+# Stopping Decky signals every process of the service, so those signals are ignored.
+_WATCHDOG = 'trap "" TERM INT HUP; cat >/dev/null; while [ "$#" -gt 1 ]; do echo "$2" >"$1"; shift 2; done'
 
 
 def _spawn_watchdog(pairs):
@@ -38,13 +48,14 @@ def _spawn_watchdog(pairs):
 
 
 def _socket_top_w(root) -> int:
-    family = next((line.partition(":")[2].strip() for line in (read_str(os.path.join(root, "proc/cpuinfo")) or "").splitlines()
-                   if line.startswith("cpu family")), "")
-    model = next((line.partition(":")[2].strip() for line in (read_str(os.path.join(root, "proc/cpuinfo")) or "").splitlines()
-                  if line.partition(":")[0].strip() == "model"), "")
-    if family == "26" or family == "25" and model.isdigit() and int(model) >= 0x60:
-        return _AM5_TOP_W
-    return _AM4_TOP_W
+    fields = {}
+    for line in (read_str(os.path.join(root, "proc/cpuinfo")) or "").splitlines():
+        key, _, value = line.partition(":")
+        fields.setdefault(key.strip(), value.strip())
+    chip = (fields.get("cpu family"), fields.get("model"))
+    if fields.get("vendor_id") == "GenuineIntel":
+        return _INTEL_TOP_W
+    return _TOP_W.get(chip, _OTHER_TOP_W)
 
 
 class CpuPowerRegulator(TDPBackend):
@@ -55,16 +66,18 @@ class CpuPowerRegulator(TDPBackend):
     blocks_fallback = False
 
     def __init__(self, root: str = "/", top_w: int | None = None, meter=None,
-                 watchdog=_spawn_watchdog, threaded: bool = True) -> None:
+                 watchdog=_spawn_watchdog, threaded: bool = True, sleep=time.sleep) -> None:
         self._root = root
         self._meter = meter or RaplPackagePower(root)
         self._spawn = watchdog
         self._threaded = threaded
+        self._sleep = sleep
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._thread = None
         self._guard = None
         self._base = {}
+        self._left_behind = None
         self._cap = None
         self._target = None
         self._blind = 0
@@ -119,9 +132,10 @@ class CpuPowerRegulator(TDPBackend):
             return TdpResult(target, None, False, "CPU power is not measurable here")
         with self._lock:
             if not self.active:
-                base = self._capture()
+                base = self._left_behind or self._capture()
                 if base is None:
                     return TdpResult(target, None, False, "CPU clock unreadable")
+                self._left_behind = None
                 self._base = base
                 self._cap = None
                 self._blind = 0
@@ -133,6 +147,13 @@ class CpuPowerRegulator(TDPBackend):
         self._start()
         return TdpResult(target, target, True, "")
 
+    def adopt(self, captured) -> None:
+        """The clocks written down by a Panel that was killed. The ones read now are its cap."""
+        tops = {os.path.basename(path): self._hardware(path) for path in self._paths()}
+        self._left_behind = {
+            name: None if value >= tops.get(name, 0) else value
+            for name, value in (captured or {}).items() if isinstance(value, int)} or None
+
     def capture_limit_uw(self) -> dict | None:
         with self._lock:
             base = self._base if self.active else self._capture()
@@ -143,9 +164,9 @@ class CpuPowerRegulator(TDPBackend):
 
     def restore_limit_uw(self, captured: dict) -> bool:
         with self._lock:
-            if not self.active and isinstance(captured, dict):
-                # Left behind by a Panel that was killed: only what it wrote down is known.
-                self._base = {name: value for name, value in captured.items() if isinstance(value, int)}
+            if not self.active:
+                self.adopt(captured)
+                self._base, self._left_behind = self._left_behind or {}, None
             ok = self._release()
         self._wake.set()
         return ok
@@ -157,15 +178,22 @@ class CpuPowerRegulator(TDPBackend):
             self._disarm()
         return ok
 
-    def _write_all(self, value_for) -> bool:
-        ok = True
+    def _write_all(self, value_for, confirm=True) -> bool:
+        wanted = {}
         for path in self._paths():
             value = max(value_for(path), read_int(os.path.join(path, "scaling_min_freq")) or 0)
+            wanted[self._node(path)] = value
             if read_int(self._node(path)) != value:
                 write_str(self._node(path), f"{value}\n")
-                # Drivers round to their own steps.
-                ok = abs((read_int(self._node(path)) or 0) - value) <= value * 0.03 and ok
-        return ok
+        if not confirm:
+            return True
+        # The kernel applies the new clock from a queue, late when every core is busy.
+        for _ in range(_CONFIRM_TRIES):
+            # Drivers round to their own steps.
+            if all(abs((read_int(node) or 0) - value) <= value * 0.03 for node, value in wanted.items()):
+                return True
+            self._sleep(_CONFIRM_GAP_S)
+        return False
 
     def _arm(self) -> bool:
         self._disarm()
@@ -236,7 +264,7 @@ class CpuPowerRegulator(TDPBackend):
             self.status = "floor" if wanted <= floor and watts > self._target else "holding"
             if self._cap is None or abs(wanted - cap) >= cap * _WRITE_STEP or wanted == top != cap:
                 self._cap = wanted
-            self._write_all(self._capped)
+            self._write_all(self._capped, confirm=False)
 
     def _start(self) -> None:
         if self._threaded and (self._thread is None or not self._thread.is_alive()):
