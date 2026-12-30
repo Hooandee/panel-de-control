@@ -40,7 +40,8 @@ it("records the Ally macro buttons apart and together with the gamepad", async (
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame));
   const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
   vi.stubGlobal("navigator", { getGamepads: () => [{ mapping: "standard", buttons }] });
-  readMacroButtons();
+  const recording = vi.fn();
+  readMacroButtons(recording);
   const tick = () => frames.shift()!(0);
   const key = (type: string, code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   const record = (code: string, x: boolean) => {
@@ -57,5 +58,9 @@ it("records the Ally macro buttons apart and together with the gamepad", async (
   await expect(record("F17", false)).resolves.toBe("Pad:M1");
   await shortcutPad.recordPad("stop");
   await expect(record("F18", true)).resolves.toBe("Pad:M2+X");
+  await shortcutPad.recordPad("stop");
+  expect(recording.mock.calls).toEqual([[true], [false], [true], [false]]);
+  vi.stubGlobal("navigator", { getGamepads: () => [] });
+  await expect(record("F17", false)).resolves.toBe("Pad:M1");
   vi.unstubAllGlobals();
 });

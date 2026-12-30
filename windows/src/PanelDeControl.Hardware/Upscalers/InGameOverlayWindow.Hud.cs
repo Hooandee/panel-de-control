@@ -36,6 +36,7 @@ public sealed partial class InGameOverlayWindow
         private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile IntPtr handle;
         private CoreWebView2Controller? controller;
+        private volatile bool recording;
         private bool visible;
         private bool initialized;
         private string? latest;
@@ -47,6 +48,7 @@ public sealed partial class InGameOverlayWindow
         private bool headerClicked;
 
         internal bool Editor => editor;
+        internal bool Recording => recording;
         internal IntPtr Target => target;
         internal Task Closed => closed.Task;
         internal Task Ready => ready.Task;
@@ -362,6 +364,9 @@ public sealed partial class InGameOverlayWindow
                     }
                     visible = true;
                     ready.TrySetResult();
+                    break;
+                case "recordShortcut" when editor:
+                    recording = data.GetProperty("active").GetBoolean();
                     break;
                 case "save" when editor:
                     Send(save(data));

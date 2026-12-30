@@ -33,7 +33,7 @@ type HostMessage =
   | { type: "snapshot"; snapshot: HudSnapshot; capabilities?: Capabilities }
   | { type: "dismiss" }
   | BackgroundResponse;
-type WebMessage = { type: "ready" | "painted" | "close" } | { type: "save"; requestId: number; settings: HudSettings } | BackgroundRequest;
+type WebMessage = { type: "ready" | "painted" | "close" } | { type: "recordShortcut"; active: boolean } | { type: "save"; requestId: number; settings: HudSettings } | BackgroundRequest;
 type WebView = {
   postMessage(message: WebMessage): void;
   addEventListener(type: "message", handler: (event: MessageEvent<HostMessage>) => void): void;
@@ -207,7 +207,7 @@ webview?.addEventListener("message", ({ data }) => {
       registerCatalog(HUD_EDITOR_STRINGS);
       installStyle();
       installBackgroundSource(post);
-      if (data.macroButtons) readMacroButtons();
+      if (data.macroButtons) readMacroButtons((active) => post({ type: "recordShortcut", active }));
       startInput(close);
     }
     ensureFonts(document);

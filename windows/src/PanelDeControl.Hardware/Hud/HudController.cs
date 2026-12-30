@@ -176,8 +176,9 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         while (!token.IsCancellationRequested)
         {
             var settings = store.Current;
-            // The editor can only tell M1 from M2 while both send their own key.
-            macroButtons.Keep(surface is { Editor: true } editor && !editor.Closed.IsCompleted
+            var editor = surface is { Editor: true } open && !open.Closed.IsCompleted ? open : null;
+            // Recording can only tell M1 from M2 while both send their own key.
+            macroButtons.Keep(editor?.Recording == true
                 ? MacroButton.M1 | MacroButton.M2 : AllyMacroButtons.In(settings.Shortcut), foregroundGame);
             if (input.Pressed(settings.Shortcut))
             {
@@ -196,7 +197,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
                     }
                 }
             }
-            await Task.Delay(settings.Shortcut is null ? 500 : 32, token);
+            await Task.Delay(settings.Shortcut is null && editor is null ? 500 : 32, token);
         }
     }
 

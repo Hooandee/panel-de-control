@@ -17,6 +17,12 @@ public static class Program
             return 1;
         }
 
+        if (args is ["--release-macro-buttons"])
+        {
+            new AllyMacroButtons().Release();
+            return 0;
+        }
+
         // The companion starts both at sign-in (themes) and from the widget; one copy owns the pipes.
         using var singleInstance = new Mutex(initiallyOwned: true, @"Local\PanelDeControl.Companion", out var ownsInstance);
         if (!ownsInstance)

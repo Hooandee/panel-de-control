@@ -90,8 +90,11 @@ let heldCount = 0;
 let startFrame = 0;
 const macroDown = new Set<string>();
 
-// The host makes the ROG Ally's M1 and M2 send F17 and F18 while the editor is open.
-export function readMacroButtons() {
+let macroRecording: ((active: boolean) => void) | undefined;
+
+// The host makes the ROG Ally's M1 and M2 send F17 and F18 while a shortcut is being recorded.
+export function readMacroButtons(onRecording: (active: boolean) => void) {
+  macroRecording = onRecording;
   const names: Record<string, string | undefined> = { F17: "M1", F18: "M2" };
   for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, (event) => {
     const name = names[event.code];
@@ -117,10 +120,13 @@ export const shortcutPad: PadInput = {
       finishRecording = null;
       bestChord = "";
       heldCount = 0;
+      macroDown.clear();
+      macroRecording?.(false);
       return null;
     }
     const pads = () => [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad?.mapping === "standard");
-    if (!pads().length) return "unavailable";
+    if (!pads().length && !macroRecording) return "unavailable";
+    macroRecording?.(true);
     return new Promise((resolve) => {
       finishRecording = resolve;
       let armed = false;

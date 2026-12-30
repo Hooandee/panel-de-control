@@ -14,8 +14,8 @@ public sealed class AllyMacroButtonsTests : IDisposable
     private AllyMacroButtons Create() => new(packet => { writes.Add(packet); return true; }, marker, () => now);
 
     [Theory]
-    [InlineData("Pad:M1+X", 0x30, 0x8F)]
-    [InlineData("Pad:M2", 0x8E, 0x28)]
+    [InlineData("Pad:M1+X", 0x8E, 0x28)]
+    [InlineData("Pad:M2", 0x30, 0x8F)]
     [InlineData("Pad:M1+M2", 0x30, 0x28)]
     [InlineData("Ctrl+F10", 0x8E, 0x8F)]
     public void OnlyTheShortcutButtonLosesTheAsusFunction(string shortcut, byte first, byte second)
@@ -56,6 +56,31 @@ public sealed class AllyMacroButtonsTests : IDisposable
 
         buttons.Release();
         Assert.Equal(AllyMacroButtons.Packet(MacroButton.None), writes[^1]);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public void RetriesWhenReapplyingFails()
+    {
+        bool? result = true;
+        var buttons = new AllyMacroButtons(packet => { writes.Add(packet); return result; }, marker, () => now);
+        buttons.Keep(MacroButton.M1, 0);
+        buttons.Keep(MacroButton.M1, 42);
+        result = null;
+        now = 2000;
+        buttons.Keep(MacroButton.M1, 42);
+        result = true;
+        now = 7000;
+        buttons.Keep(MacroButton.M1, 42);
+
+        Assert.Equal(3, writes.Count);
+    }
+
+    [Fact]
+    public void LeavesNoMarkerWithoutTheController()
+    {
+        new AllyMacroButtons(_ => null, marker, () => now).Keep(MacroButton.M1, 0);
+
         Assert.False(File.Exists(marker));
     }
 

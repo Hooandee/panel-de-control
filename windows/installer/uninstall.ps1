@@ -13,7 +13,16 @@ function Write-Step([string]$text) {
     "[$(Get-Date -Format o)] $text" | Out-File -FilePath $Log -Append -Encoding utf8
 }
 
+# The service would start the companion again.
+Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
 Get-Process -Name 'PanelDeControl.Hardware', 'PanelDeControl.GameBar' -ErrorAction SilentlyContinue | Stop-Process -Force
+$companion = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\PanelDeControlCompanion.exe'
+try {
+    $release = Start-Process $companion -ArgumentList '--release-macro-buttons' -WindowStyle Hidden -PassThru
+    if (-not $release.WaitForExit(10000)) { $release.Kill() }
+} catch {
+    Write-Step "macro buttons not released: $($_.Exception.Message)"
+}
 Get-AppxPackage -Name $packageName | ForEach-Object {
     Write-Step "removing $($_.PackageFullName)"
     Remove-AppxPackage -Package $_.PackageFullName -ErrorAction Continue
@@ -21,7 +30,6 @@ Get-AppxPackage -Name $packageName | ForEach-Object {
 
 $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($service) {
-    if ($service.Status -ne 'Stopped') { Stop-Service -Name $serviceName -Force -ErrorAction Continue }
     sc.exe delete $serviceName | Out-Null
     Write-Step 'service removed'
 }

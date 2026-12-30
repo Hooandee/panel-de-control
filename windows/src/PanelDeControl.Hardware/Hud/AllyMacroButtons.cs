@@ -70,9 +70,18 @@ internal sealed class AllyMacroButtons(Func<byte[], bool?> write, string marker,
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
                 File.WriteAllText(marker, "");
             }
-            if (write(Packet(wanted)) is not true)
+            var written = write(Packet(wanted));
+            if (written is not true)
             {
                 retryAt = now + RetryDelay;
+                if (written is null && applied == MacroButton.None)
+                {
+                    File.Delete(marker);
+                }
+                else
+                {
+                    applied = null;
+                }
                 return;
             }
             if (applied != wanted)
@@ -98,15 +107,16 @@ internal sealed class AllyMacroButtons(Func<byte[], bool?> write, string marker,
         Keep(MacroButton.None, 0);
     }
 
-    // Each button has a main and a secondary slot of 11 bytes; type 2 is a keyboard code. 8E and 8F are ASUS's modifiers.
+    // M2 comes first. Each button has a main and a secondary slot of 11 bytes; type 2 is a PS/2 set 2 code (28 is F17,
+    // 30 is F18). 8E and 8F are ASUS's modifiers.
     internal static byte[] Packet(MacroButton own)
     {
         var packet = new byte[64];
         ReadOnlySpan<byte> header = [0x5A, 0xD1, 0x02, 0x08, 0x2C];
         header.CopyTo(packet);
-        var m1 = own.HasFlag(MacroButton.M1) ? (byte)0x30 : (byte)0x8E;
-        var m2 = own.HasFlag(MacroButton.M2) ? (byte)0x28 : (byte)0x8F;
-        byte[] codes = [m1, m1, m2, m2];
+        var m2 = own.HasFlag(MacroButton.M2) ? (byte)0x30 : (byte)0x8E;
+        var m1 = own.HasFlag(MacroButton.M1) ? (byte)0x28 : (byte)0x8F;
+        byte[] codes = [m2, m2, m1, m1];
         for (var slot = 0; slot < codes.Length; slot++)
         {
             packet[5 + slot * 11] = 2;
