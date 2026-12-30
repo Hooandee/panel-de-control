@@ -1052,6 +1052,13 @@ def test_identity_falls_back_to_store_search_on_the_clean_name(tmp_path):
     assert result["steam_appid"] == 292030 and result["source"] == "store:shortcut"
 
 
+def test_identity_matches_a_game_sold_as_an_edition():
+    from upscalers.identify import best_match
+    items = [{"id": 3669870, "name": "CONTROL Resonant"}, {"id": 870780, "name": "CONTROL Ultimate Edition"},
+             {"id": 1759150, "name": "Space Control"}]
+    assert best_match("Control", items)["id"] == 870780
+
+
 def test_shortcut_identity_applies_the_steam_recipe(steam, fake_catalog, proc, monkeypatch):
     home, _ = steam
     folder = home / "Games/W3"

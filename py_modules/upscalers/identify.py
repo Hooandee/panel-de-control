@@ -30,6 +30,10 @@ _RELEASE_TAGS = re.compile(
     r"build\s*\d+|update\s*\d+|v\d+(?:[._]\d+)*[a-z]?|\d+(?:\.\d+){2,})\b",
     re.I,
 )
+_EDITION = re.compile(
+    r"\W+(?:(?:the\s+)?(?:ultimate|complete|definitive|enhanced|deluxe|gold|standard|legacy|game of the year)\s+edition|goty(?:\s+edition)?)\W*$",
+    re.I,
+)
 _SEPARATORS = re.compile(r"[_.\-+]+")
 _SPACES = re.compile(r"\s+")
 
@@ -103,7 +107,8 @@ def store_search(term: str, opener=urllib.request.urlopen) -> list[dict]:
 
 
 def best_match(term: str, items: list[dict]) -> dict | None:
-    scored = [(difflib.SequenceMatcher(None, _normal(term), _normal(i["name"])).ratio(), i) for i in items]
+    wanted = _normal(_EDITION.sub("", term))
+    scored = [(difflib.SequenceMatcher(None, wanted, _normal(_EDITION.sub("", i["name"]))).ratio(), i) for i in items]
     scored.sort(key=lambda pair: -pair[0])
     return scored[0][1] if scored and scored[0][0] >= MATCH_RATIO else None
 
