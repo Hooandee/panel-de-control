@@ -17,7 +17,7 @@ export type GeneratorParts = Partial<Record<GeneratorOwner, GeneratorPart>>;
 export interface LaunchOverlay {
   env?: Record<string, string>;
   wrappers?: string[];
-  /** Of one of Panel's generators: whether it makes frames or, Mako's scaling, only goes next to the one that does. */
+  /** False for Mako's scaling, which goes next to the generator that makes the frames. */
   generates?: boolean;
   /** Variables Panel's own replace, whoever wrote them; the previous value comes back with the receipt. */
   replaceEnv?: string[];

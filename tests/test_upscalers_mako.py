@@ -1330,7 +1330,7 @@ def test_mako5_process_sees_the_gpu_the_game_sees(setup, tmp_path):
         manager.install(SimpleNamespace(ensure=lambda *args: payload), line=5)
         def launch(config, **extra):
             return manager.set_game('42', 'Game', config, **extra)['env'].get('force_vk_vendor')
-        assert launch({'engine': 5}) is None and manager.generating5() == ['42']
+        assert launch({'engine': 5}) is None and manager.saved_for() == {'42': (False, True)}
         assert launch({'engine': 5}, masked=True) == '-1'
-        assert launch({'enabled': False, 'scaling_enabled': True}, masked=True) is None and manager.generating5() == []
+        assert launch({'enabled': False, 'scaling_enabled': True}, masked=True) is None and manager.saved_for() == {'42': (False, False)}
         assert launch({'enabled': True, 'scaling_enabled': False, 'engine': 4}, masked=True) is None

@@ -11,7 +11,8 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch, withLosslessLaunch } from "./losslessSwitch";
+import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch } from "./losslessSwitch";
+import { withLosslessLaunch } from "./losslessProfile";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
 import type { LsfgProfile, LsfgStatus, MakoProfile, MakoStatus } from "../api";
 
@@ -254,7 +255,7 @@ it("hides HDR in the games left washed out, retrying what Steam refused and neve
   await vi.advanceTimersByTimeAsync(60_000);
   await refreshed;
   expect(written()).toEqual(["1", "2", "1"]);
-  expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env, generates: true });
+  expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env });
   // lsfg-vk's own config may carry the user's edits: saving the profile would write it again.
   expect(api.setLsfgGame).not.toHaveBeenCalled();
 });
@@ -262,7 +263,7 @@ it("hides HDR in the games left washed out, retrying what Steam refused and neve
 it("clears the options of a game whose profile is gone, even next to parameters of the user", async () => {
   api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "3776406476": {} } }));
   await refreshLosslessLaunch(new AbortController().signal);
-  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {}, generates: true },
+  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {} },
     { isNonSteam: true, requireComplete: false, restoring: true, refresh: true });
 });
 
@@ -288,5 +289,5 @@ it("saves again the games on Mako whose launcher is gone, by the shortcut's own 
   const refreshed = refreshLosslessLaunch(new AbortController().signal);
   await vi.advanceTimersByTimeAsync(600_000);
   await refreshed;
-  expect(profiles.saveMakoProfile).toHaveBeenCalledExactlyOnceWith("3776406476", 3776406476, mako4, true, expect.objectContaining({ restoreMissing: true }));
+  expect(profiles.saveMakoProfile).toHaveBeenCalledExactlyOnceWith("3776406476", 3776406476, "stored", true, expect.objectContaining({ restoreMissing: true }));
 });

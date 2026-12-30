@@ -18,16 +18,14 @@ vi.mock("../launch/steamApi", () => ({
   writeLaunchOptions: vi.fn((_id: number, value: string) => { state.launch = value; return true; }),
 }));
 import { generatorLaunchBroken } from "./generatorLaunch";
-import { losslessLaunch } from "./losslessSwitch";
-import { makoLaunch } from "./makoProfile";
 import { applyManagedLaunch } from "./managedLaunch";
 
 const WRAPPER = "/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch";
 const ON = {
-  lsfg: losslessLaunch({ PDC_LOSSLESS: "1", LSFGVK_PROFILE: "pdc-1", ENABLE_GAMESCOPE_WSI: "1" }),
-  mako: makoLaunch({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: [WRAPPER] }),
+  lsfg: { env: { PDC_LOSSLESS: "1", LSFGVK_PROFILE: "pdc-1", ENABLE_GAMESCOPE_WSI: "1" } },
+  mako: { env: { MAKO_PROFILE: "pdc-1" }, wrappers: [WRAPPER] },
 };
-const OFF = { lsfg: losslessLaunch({}), mako: makoLaunch({ env: {}, wrappers: [] }) };
+const OFF = { lsfg: { env: {} }, mako: { env: {}, wrappers: [] } };
 type Owner = keyof typeof ON;
 const other = (owner: Owner): Owner => owner === "lsfg" ? "mako" : "lsfg";
 const set = (owner: Owner, on: boolean) => applyManagedLaunch("1", 1, owner, on ? ON[owner] : OFF[owner], on ? { requireComplete: true } : {});
@@ -98,7 +96,7 @@ it("takes over from the two records an earlier Panel kept, whichever of them was
 });
 
 it("runs Mako's scaling next to Lossless Scaling, and only one of them once both generate", async () => {
-  const scaling = makoLaunch({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: [WRAPPER] }, false);
+  const scaling = { env: { MAKO_PROFILE: "pdc-1" }, wrappers: [WRAPPER], generates: false };
   state.launch = "~/lsfg %command%";
   await applyManagedLaunch("1", 1, "mako", scaling, { requireComplete: true });
   expect(state.launch).toBe(`MAKO_PROFILE=pdc-1 ~/lsfg ${WRAPPER} %command%`);
@@ -116,7 +114,7 @@ it("brings a waiting generator's options up to date without taking the place of 
   state.launch = "%command%";
   await set("lsfg", true);
   await set("mako", true);
-  await applyManagedLaunch("1", 1, "lsfg", losslessLaunch({ ...ON.lsfg.env, ENABLE_GAMESCOPE_WSI: "0" }), { refresh: true });
+  await applyManagedLaunch("1", 1, "lsfg", { env: { ...ON.lsfg.env, ENABLE_GAMESCOPE_WSI: "0" } }, { refresh: true });
   expect(state.launch).toBe(`MAKO_PROFILE=pdc-1 ${WRAPPER} %command%`);
   await set("mako", false);
   expect(state.launch).toContain("ENABLE_GAMESCOPE_WSI=0");

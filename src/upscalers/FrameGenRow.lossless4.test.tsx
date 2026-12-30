@@ -244,13 +244,13 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   api.getMakoStatus.mockResolvedValue(mako());
   const view = render(<FrameGenRow {...props} gameRunning />);
   await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
-  expect(screen.queryByRole("button", { name: "up.lsfg.hdr" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "up.fg.hdr" })).toBeNull();
   view.unmount();
 
   api.getMakoStatus.mockResolvedValue(mako({ display_hdr: true }));
   api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: false }, running: true });
   render(<FrameGenRow {...props} gameRunning />);
-  fireEvent.click(await screen.findByRole("button", { name: "up.lsfg.hdr" }));
+  fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: false }));
   expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
 });

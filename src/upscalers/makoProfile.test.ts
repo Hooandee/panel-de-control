@@ -52,22 +52,12 @@ it("creates spatial-only profiles without accidentally enabling frame generation
   expect(api.setMakoGame).toHaveBeenCalledWith("1", { enabled: false, scaling_enabled: true, scaling_sharpness: 0.4 });
 });
 it.each([
-  ["turned off", { profiles: {}, broken: [] }, null],
-  ["already repaired", { profiles: { "1": previous }, broken: [] }, null],
-  ["changed", { profiles: { "1": { ...previous, multiplier: 2 } }, broken: ["1"] }, { ...previous, multiplier: 2 }],
-])("a repair never writes an old profile over a game %s meanwhile", async (_case, status, saved) => {
-  api.getMakoStatus.mockResolvedValue(status);
-  await saveMakoProfile("1", 1, previous as never, false, { refresh: true, restoreMissing: true, consent: null });
-  if (saved) expect(api.setMakoGame).toHaveBeenCalledExactlyOnceWith("1", saved);
-  else expect(api.setMakoGame).not.toHaveBeenCalled();
-});
-it.each([
   ["turned off", {}, null],
-  ["left without scaling or frames", { "1": { ...previous, enabled: false, scaling_enabled: false } }, null],
+  ["left without scaling or frames", { "1": { ...previous, enabled: false, scaling_enabled: false } }, { ...previous, enabled: false, scaling_enabled: false }],
   ["changed", { "1": { ...previous, multiplier: 2 } }, { ...previous, multiplier: 2 }],
 ])("putting the launch options back never turns on again a game %s meanwhile", async (_case, profiles, saved) => {
   api.getMakoStatus.mockResolvedValue({ profiles, broken: [] });
-  await saveMakoProfile("1", 1, previous as never, false, { repair: true, restoreMissing: true, consent: null });
+  await saveMakoProfile("1", 1, "stored", false, { restoreMissing: true, consent: null });
   if (saved) expect(api.setMakoGame).toHaveBeenCalledExactlyOnceWith("1", saved);
   else expect(api.setMakoGame).not.toHaveBeenCalled();
 });

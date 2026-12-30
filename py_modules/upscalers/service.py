@@ -302,8 +302,7 @@ class UpscalerService:
         self._fallbacks: dict[str, str] = {}
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
         self._lsfg_flatpaks_seen: set[str] = set()
-        self._mako_flatpaks: dict[str, bool] = {}
-        self._mako_masked: dict[str, tuple] = {}
+        self._mako_starts: dict[str, tuple] = {}
         self._mesa_masked: frozenset | None = None
         self.mako = mako.Mako(home, Path(state_dir))
         self._session_wall: dict[str, deque] = {}
@@ -4853,33 +4852,25 @@ class UpscalerService:
     def _mako_broken(self, status: dict) -> list[str]:
         """Games on Mako whose launch options can't work until saved again: files gone from this disk, or a Flatpak launcher
         an earlier Panel didn't know starts them. On Mako 5, also the ones Mesa hides the GPU's vendor from."""
-        broken = list(status.get("broken", []))
-        live = status.get("profile_games", {})
-        for key in self.mako.unbridged() if live else []:
+        broken, live = list(status.get("broken", [])), status.get("profile_games", {})
+        for key, (bridged, mako5) in self.mako.saved_for().items() if live else ():
             game = live.get(key)
-            if not game or key in broken or int(game) < games.STEAM_APPID_LIMIT:
+            if not game or key in broken:
                 continue
-            if game not in self._mako_flatpaks:
-                installed = self._find(game)
-                if installed is None:
-                    continue
-                self._mako_flatpaks[game] = bool(installed.flatpak)
-            if self._mako_flatpaks[game]:
-                broken.append(key)
-        for key in self.mako.generating5() if live and self.gpu == "intel" else []:
-            game = live.get(key)
-            written = self._launch_receipt(game, "mako")[1] if game and key not in broken else {}
-            if "MAKO_PROFILE" not in written:
+            unbridged = not bridged and int(game) >= games.STEAM_APPID_LIMIT
+            written = self._launch_receipt(game, "mako")[1] if mako5 and self.gpu == "intel" else {}
+            if not unbridged and "MAKO_PROFILE" not in written:
                 continue
             # Kept with the executable it was read for: one chosen meanwhile never gets the answer of another.
             chosen = (self.state["games"].get(game) or {}).get("exe")
-            known = self._mako_masked.get(game)
+            known = self._mako_starts.get(game)
             if known is None or known[0] != chosen:
                 installed = self._find(game)
                 if installed is None:
                     continue
-                known = self._mako_masked[game] = (chosen, self._mako_exe(game, installed)[1])
-            if known[1] != ("force_vk_vendor" in written):
+                known = self._mako_starts[game] = (chosen, bool(installed.flatpak), self.gpu == "intel" and self._mako_exe(game, installed)[1])
+            _, flatpak, masked = known
+            if unbridged and flatpak or "MAKO_PROFILE" in written and masked != ("force_vk_vendor" in written):
                 broken.append(key)
         return broken
 
@@ -4942,8 +4933,8 @@ class UpscalerService:
         if installed is None:
             raise UpscalerError("not_installed")
         exe, masked = self._mako_exe(appid, installed) if config is not None else (installed.exe, False)
-        self._mako_masked.pop(appid, None)
-        self._mako_flatpaks.pop(appid, None)
+        self._mako_starts.pop(appid, None)
+
         def save():
             return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe, flatpak=bool(installed.flatpak), live=appid, masked=masked)
         try:
@@ -4952,7 +4943,6 @@ class UpscalerService:
             except mako.MakoError as error:
                 if error.code not in ("mako_damaged", "mako_not_installed"):
                     raise
-                # Files of the engine went missing or changed on this disk: Panel puts them back and carries on.
                 profiles = self.mako.status()["profiles"]
                 engine = (config or {}).get("engine") or (profiles.get(self._launch_owner(appid, mako_profile=True)) or {}).get("engine", 4)
                 self.mako_install(5 if engine == 5 else 4, repair=True)

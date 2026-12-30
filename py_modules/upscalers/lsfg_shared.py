@@ -66,7 +66,6 @@ class SharedLayer:
             return False
 
     def _own_layer(self, data: dict) -> list[str]:
-        """The installed files that are still the ones Panel wrote."""
         return [relative for relative, digest in data["files"].items()
                 if (self.local / relative).is_file() and (not digest or sha256(self.local / relative) == digest)]
 
@@ -102,7 +101,6 @@ class SharedLayer:
                 self._safe_path((self.local / name).parent, self.home)
                 self._unlink(self.local / name)
             if users:
-                # From now on it is the user's, whole.
                 self._safe_path(self.shared_config.parent, self.home)
                 self._write_bytes(self.shared_config, (head + users).encode())
             elif self._shared_ours():
@@ -121,7 +119,6 @@ class SharedLayer:
             data.pop("shared_version", None)
             self._save(self._with_backups(data, self._backups(data)))
 
-    # ---- another tool's lsfg-vk --------------------------------------------------------------
     def _tracked(self) -> dict[str, Path]:
         paths = [] if self.arm else [self.local / name for name in LAYER_FILES]
         return {path.relative_to(self.home).as_posix(): path for path in (*paths, self.shared_config)}

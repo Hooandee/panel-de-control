@@ -681,13 +681,10 @@ class Mako:
         names = ['conf.toml', 'launcher.conf', *(['mako-launch'] if entry.get('heroic') or entry.get('lossless') else [])]
         return self._installed(state, self._engine_of(appid, entry), allow_missing_shaders=True) and all((folder / name).is_file() for name in names)
 
-    def unbridged(self):
-        """The games on Mako saved as if they weren't started by a Flatpak."""
-        return [key for key, entry in self._state()['profiles'].items() if isinstance(entry, dict) and not entry.get('heroic')]
-
-    def generating5(self):
-        """The games Mako 5 generates frames for."""
-        return [key for key, entry in self._state()['profiles'].items() if isinstance(entry, dict) and entry.get('engine') == 5 and entry.get('enabled', True)]
+    def saved_for(self):
+        """Whether each game was saved as started by a Flatpak, and whether Mako 5 generates its frames."""
+        return {key: (bool(entry.get('heroic')), entry.get('engine') == 5 and entry.get('enabled', True))
+                for key, entry in self._state()['profiles'].items() if isinstance(entry, dict)}
 
     def recover_engine(self):
         """An update cut short between its two moves leaves the engine only in its backup."""

@@ -3,7 +3,7 @@ import { GiPlasticDuck, GiSharkFin } from "react-icons/gi";
 import { LuLayers, LuSparkles, LuTriangleAlert } from "react-icons/lu";
 
 import {
-  refreshFrameGenEngine, type EngineUpdate, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgModel, type LsfgProfile, type LsfgStatus,
+  refreshFrameGenEngine, type EngineUpdate, getLsfgStatus, installLsfg, restoreForeignLsfg, type LsfgModel, type LsfgProfile, type LsfgStatus,
   getMakoRuntime, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
@@ -11,7 +11,7 @@ import { useI18n } from "../i18n";
 import { recordUiEvent } from "../system/uiEvents";
 import { theme } from "../theme";
 import { isLosslessBranch, readLosslessBranch, watchLosslessBranch, type LosslessBranch } from "./losslessBranch";
-import { LOSSLESS_BRANCH, MODEL, losslessLaunch, losslessProfile, mako4Profile, withLosslessLaunch, type LosslessVersion, type Migration } from "./losslessSwitch";
+import { LOSSLESS_BRANCH, MODEL, losslessProfile, mako4Profile, type LosslessVersion, type Migration } from "./losslessSwitch";
 import { currentSwitch, SWITCH_ERRORS, switchStepText, switchVersion as runSwitch, VERSION_NAMES, watchSwitch } from "./losslessSwitchRunner";
 import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
@@ -19,8 +19,8 @@ import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./
 import type { FgRoute } from "./types";
 
 import { needsGeneratorRepair } from "./generatorRepair";
-import { applyManagedLaunch } from "./managedLaunch";
-import { saveMakoProfile } from "./makoProfile";
+import { saveLosslessProfile } from "./losslessProfile";
+import { makoActive, saveMakoProfile } from "./makoProfile";
 import { analyticsConsent, type Consent } from "../system/productAnalytics";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
@@ -255,7 +255,7 @@ export const FrameGenRow: FC<{
         if (result.state !== "failed" || available || !installed) setMessage(engineMessage(result));
         if (result.state === "deferred") timer = setTimeout(refresh, 30000);
       } catch {
-        // Same: the button to update says what went wrong.
+        // The button to update says what went wrong.
       } finally {
         if (alive) setEnginePhase(null);
       }
@@ -272,22 +272,13 @@ export const FrameGenRow: FC<{
   }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, anrOffered]);
   useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
-  const saveLsfg = (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => withLosslessLaunch(appid, async () => {
-    const result = await setLsfgGame(appid, next);
-    let pending = false;
-    try {
-      const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", losslessLaunch(result.env), { isNonSteam, requireComplete: next !== null, consent, restoring });
-      pending = !!applied.pending;
-      if (!applied.ok) throw new Error("launch_failed");
-      window.dispatchEvent(new Event("pdc-lsfg-changed"));
-      if (applied.preserved.env.length || applied.preserved.wrappers.length) setMessage({ key: "up.launch.preserved" });
-      // lsfg-vk reloads its config live: only a game started without this profile has to restart.
-      else if (gameRunning && next && (!result.running || (next.hdr === false) !== (profile?.hdr === false))) setMessage({ key: "up.lsfg.restart" });
-    } catch (error) {
-      if (!pending || next === null) await setLsfgGame(appid, profile);
-      throw error;
-    }
-  });
+  const saveLsfg = async (next: Partial<LsfgProfile> | null, consent = analyticsConsent(), restoring = false) => {
+    const { running, preserved } = await saveLosslessProfile(appid, liveAppid, next, profile, isNonSteam, { consent, restoring });
+    window.dispatchEvent(new Event("pdc-lsfg-changed"));
+    if (preserved) setMessage({ key: "up.launch.preserved" });
+    // lsfg-vk reloads its config live: only a game started without this profile has to restart.
+    else if (gameRunning && next && (!running || (next.hdr === false) !== (profile?.hdr === false))) setMessage({ key: "up.lsfg.restart" });
+  };
 
   // Mako's scaling next to Lossless Scaling, saved by a Panel whose launch options made Mako shut Lossless Scaling out.
   const losslessShutOut = !!profile && !!mako?.lossless_blocked?.includes(appid);
@@ -354,26 +345,26 @@ export const FrameGenRow: FC<{
   const checkedLaunch = useRef<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const makoActive = !!storedMako && (storedMako.enabled !== false || !!storedMako.scaling_enabled);
+  const ownActive = makoActive(storedMako);
   useEffect(() => {
     const check = `${appid}:${losslessShutOut}`;
-    if (!(profile || makoActive) || !status || !mako || blocked || gameRunning || checkedLaunch.current === check) return;
+    if (!(profile || ownActive) || !status || !mako || blocked || gameRunning || checkedLaunch.current === check) return;
     checkedLaunch.current = check;
     const seen = actions.current;
     const broken = (owner: "lsfg" | "mako", active: boolean) => active && needsGeneratorRepair(appid, liveAppid, !!isNonSteam, owner).catch(() => false);
-    const filesGone = losslessShutOut || (makoActive && !!mako.broken?.includes(appid));
-    void Promise.all([broken("lsfg", !!profile), filesGone || broken("mako", makoActive)]).then(([lsfg, own]) => {
+    const filesGone = losslessShutOut || (ownActive && !!mako.broken?.includes(appid));
+    void Promise.all([broken("lsfg", !!profile), filesGone || broken("mako", ownActive)]).then(([lsfg, own]) => {
       // Whatever was pressed meanwhile already wrote its own launch options.
       if (!(lsfg || own) || !mounted.current || gameRunningNow.current || actions.current !== seen) return;
       recordUiEvent("upscalers", "generator_repair", { appid: liveAppid, lsfg, mako: own });
       return run(async () => {
         // Mako last: with both on it is the one the page shows.
         if (lsfg) await saveLsfg(profile, null);
-        const mended = own && await saveMakoProfile(appid, liveAppid, storedMako, isNonSteam, { repair: true, restoreMissing: true, consent: null });
+        const mended = own && makoActive(await saveMakoProfile(appid, liveAppid, "stored", isNonSteam, { restoreMissing: true, consent: null }));
         if (lsfg || mended) setMessage({ key: "up.launch.repaired" });
       });
     });
-  }, [profile, makoActive, status, mako, blocked, gameRunning, appid, liveAppid, isNonSteam, losslessShutOut]);
+  }, [profile, ownActive, status, mako, blocked, gameRunning, appid, liveAppid, isNonSteam, losslessShutOut]);
 
   const ensureMako = async (engine: 4 | 5) => {
     if (!(engine === 5 ? mako?.v5?.installed : mako?.installed)) setMako(await installMako(engine));
@@ -586,7 +577,7 @@ export const FrameGenRow: FC<{
             {/* LSFG 4.0 has no light variant. */}
             {!isLossless4 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />}
-            {(!!mako?.display_hdr || profile.hdr === false) && !status?.arm && <ListRow label={t("up.lsfg.hdr")} caption={t("up.lsfg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
+            {(!!mako?.display_hdr || profile.hdr === false) && !status?.arm && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, hdr: profile.hdr === false }))} />}
           </ListCard>
         )}

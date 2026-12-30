@@ -77,20 +77,19 @@ const SCRIPT_PARAMETER = /\s-c\s+(?:"[^"]*"|'[^']*')[^;&|]*%command%/;
 const MAKO_TRACE = /MAKO_\w+=\S*pdc-|\/panel-de-control\/mako\//;
 /** Only Panel's words go: what the user wrote in that same `env` stays. */
 const withoutInside = (launch: string, parts: GeneratorParts = {}) => launch.replace(INSIDE, (words) => {
-  const [, ...tokens] = words.trim().split(" ");
+  const inside = parse(`${words.trim().slice("env ".length)} %command%`);
+  const found = (name: string) => getEnv(inside, name);
   // Nothing of Panel's here: whatever looks alike is the user's.
-  if (!tokens.some((token) => token === "PDC_LOSSLESS=1" || isPanelWrapper(token) || PANEL_PROFILE.test(token.slice(token.indexOf("=") + 1)))) return words;
-  const values = new Map(tokens.filter((token) => token.includes("=")).map((token): [string, string] => [token.slice(0, token.indexOf("=")), token.slice(token.indexOf("=") + 1)]));
-  const written = Object.values(parts).flatMap((part) => [...Object.entries(part.env).map(([name, value]) => envToken(name, value)), ...part.wrappers]);
-  const kept = tokens.filter((token) => {
-    const name = token.slice(0, token.indexOf("="));
-    return !written.includes(token) && !(values.has(name) ? isPanelEnv(name, values.get(name)!, (other) => values.get(other) ?? null) : isPanelWrapper(token));
-  }).flatMap((token) => {
-    if (!token.startsWith(`${LAYER_LIST}=`) || !tokens.includes("PDC_LOSSLESS=1")) return [token];
-    const layers = token.slice(LAYER_LIST.length + 1).split(",").filter((layer) => !PANEL_VALUES[LAYER_LIST].test(layer));
-    return layers.length ? [envToken(LAYER_LIST, layers.join(","))] : [];
+  if (found("PDC_LOSSLESS") !== "1" && !inside.wrappers.some(isPanelWrapper) && !inside.envs.some(({ value }) => PANEL_PROFILE.test(value))) return words;
+  const written = Object.values(parts).flatMap((part) => Object.entries(part.env).map(([name, value]) => envToken(name, value)));
+  const envs = inside.envs.flatMap((entry) => {
+    if (written.includes(envToken(entry.name, entry.value)) || isPanelEnv(entry.name, entry.value, found)) return [];
+    if (entry.name !== LAYER_LIST || found("PDC_LOSSLESS") !== "1") return [entry];
+    const value = entry.value.split(",").filter((layer) => !PANEL_VALUES[LAYER_LIST].test(layer)).join(",");
+    return value ? [{ ...entry, value }] : [];
   });
-  return kept.join(" ") === tokens.join(" ") ? words : kept.length ? `env ${kept.join(" ")} ` : "";
+  const kept = [...envs.map(({ name, value }) => envToken(name, value)), ...inside.wrappers.filter((token) => !isPanelWrapper(token))];
+  return kept.length ? `env ${kept.join(" ")} ` : "";
 });
 
 /** Launch options that can't be taken apart (`sh -c "…"`, `cd …; …`) stay letter by letter: Panel's go through `env` next
@@ -146,8 +145,9 @@ export function mergedReceipts(launch: string, lsfg: LaunchReceipt | null, mako:
   const old = { lsfg: active(lsfg), mako: active(mako) };
   const both = [old.lsfg, old.mako].filter((receipt) => receipt !== null);
   if (!both.length) return null;
-  const unreadable = parse(launch, appid).malformed;
+  const written = parse(launch, appid);
   const original = parse(both.reduce((left, receipt) => planLaunchOverlay(left, {}, receipt, [], appid)?.value ?? left, launch), appid);
+  const known = written.malformed ? both[0].wrappers : { before: original.wrappers, applied: written.wrappers };
   const part = (receipt: LaunchReceipt, generates: boolean): GeneratorPart => ({
     env: Object.fromEntries(receipt.env.map(({ name, applied }) => [name, applied])), wrappers: receipt.wrappers.added, generates,
   });
@@ -156,8 +156,8 @@ export function mergedReceipts(launch: string, lsfg: LaunchReceipt | null, mako:
     ...(both.some((receipt) => receipt.pending) ? { pending: true } : {}),
     parts: { ...(old.lsfg ? { lsfg: part(old.lsfg, true) } : {}), ...(old.mako ? { mako: part(old.mako, makoGenerates && !old.lsfg) } : {}) },
     ...(old.lsfg || makoGenerates ? { generator: old.lsfg ? "lsfg" as const : "mako" as const } : {}),
-    env: [...new Map(both.flatMap((receipt) => receipt.env).map((entry) => [entry.name, { ...entry, before: unreadable ? entry.before : getEnv(original, entry.name) }])).values()],
-    wrappers: { before: unreadable ? both[0].wrappers.before : original.wrappers, applied: unreadable ? both[0].wrappers.applied : parse(launch, appid).wrappers, added: both.flatMap((receipt) => receipt.wrappers.added) },
+    env: [...new Map(both.flatMap((receipt) => receipt.env).map((entry) => [entry.name, { ...entry, before: written.malformed ? entry.before : getEnv(original, entry.name) }])).values()],
+    wrappers: { ...known, added: both.flatMap((receipt) => receipt.wrappers.added) },
   };
 }
 

@@ -1,5 +1,5 @@
 import {
-  getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine, setLsfgGame,
+  getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine,
   type LsfgModel, type LsfgProfile, type LsfgStatus, type MakoProfile,
 } from "../api";
 import type { Consent } from "../system/productAnalytics";
@@ -8,7 +8,7 @@ import { upscalerErrorCode } from "./errorCode";
 import { transitionFrameGen } from "./frameGenTransition";
 import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
-import type { LaunchOverlay } from "./launchOwnership";
+import { saveLosslessProfile, withLosslessLaunch } from "./losslessProfile";
 import { saveMakoProfile } from "./makoProfile";
 
 /**
@@ -56,31 +56,6 @@ export function losslessProfile(profile: MakoProfile, saved?: LsfgProfile | null
 
 /** A Mako 5 profile moved to Mako 4.6: mode, multiplier and flow stay; the light model takes Mako 4.6's default. */
 export const mako4Profile = (profile: MakoProfile): MakoProfile => ({ ...profile, enabled: true, engine: 4, lsfg4: false, performance: true });
-
-/** lsfg-vk's launch options. */
-export const losslessLaunch = (env: Record<string, string>): LaunchOverlay => ({ env, generates: true });
-
-const losslessQueues = new Map<string, Promise<unknown>>();
-/** One writer per game: a profile and its launch options go together, so nobody writes from an answer read before. */
-export function withLosslessLaunch<T>(appid: string, write: () => Promise<T>): Promise<T> {
-  const turn = (losslessQueues.get(appid) ?? Promise.resolve()).then(write);
-  losslessQueues.set(appid, turn.catch(() => undefined));
-  return turn;
-}
-
-/** Writes or clears a game's lsfg-vk profile and its launch options, undoing the profile if Steam keeps the old ones. */
-const saveLossless = (appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) => withLosslessLaunch(appid, async () => {
-  const result = await setLsfgGame(appid, next);
-  let pending = false;
-  try {
-    const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(result.env), { isNonSteam: isNonSteamId(appid), requireComplete: next !== null, consent, restoring });
-    pending = !!applied.pending;
-    if (!applied.ok) throw new Error("launch_failed");
-  } catch (error) {
-    if (!pending || next === null) await setLsfgGame(appid, previous);
-    throw error;
-  }
-});
 
 /**
  * Whether this machine runs `version` now. "unknown": the DLL check gave no answer (Mako 4.6), or lsfg-vk.dll is there
@@ -217,8 +192,9 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
     return true;
   }
   const previous = lsfg.profiles[appid] ?? null;
+  const saveLossless = async (next: Partial<LsfgProfile> | null, before: LsfgProfile | null, restoring = false) => { await saveLosslessProfile(appid, Number(appid), next, before, isNonSteamId(appid), { consent, restoring }); };
   await transitionFrameGen([
-    { apply: () => saveLossless(appid, { ...losslessProfile(profile, previous ?? lsfg.saved_profiles?.[appid]), model: MODEL.lsfg4 }, previous, consent), restore: () => saveLossless(appid, previous, null, consent, true) },
+    { apply: () => saveLossless({ ...losslessProfile(profile, previous ?? lsfg.saved_profiles?.[appid]), model: MODEL.lsfg4 }, previous), restore: () => saveLossless(previous, null, true) },
     { apply: () => saveMako({ ...profile, enabled: false }), restore: () => saveMako(profile, true) },
   ]);
   return true;
@@ -233,10 +209,10 @@ async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<
   if (!status) return false;
   let left = false;
   for (const key of status.broken ?? []) {
-    const appid = status.profile_games?.[key], profile = status.profiles[key];
-    if (!appid || !profile || done.has(`mako:${appid}`)) continue;
+    const appid = status.profile_games?.[key];
+    if (!appid || !status.profiles[key] || done.has(`mako:${appid}`)) continue;
     if (signal.aborted || gameRunning()) return false;
-    const ok = await saveMakoProfile(appid, Number(appid), profile, isNonSteamId(appid), { restoreMissing: true, refresh: true, consent: null }).then(() => true, () => false);
+    const ok = await saveMakoProfile(appid, Number(appid), "stored", isNonSteamId(appid), { restoreMissing: true, refresh: true, consent: null }).then(() => true, () => false);
     recordUiEvent("upscalers", "mako_launch_refreshed", { appid }, ok);
     if (ok) done.add(`mako:${appid}`); else left = true;
   }
@@ -244,8 +220,8 @@ async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<
 }
 
 /**
- * Brings the games an earlier Panel set up to what they need now: Panel's own layer, HDR hidden where it would look washed
- * out, and no options left in a game turned off. Waits while a game runs and tries again if Steam isn't ready.
+ * Brings the games an earlier Panel set up to what they need now, and leaves no options in a game turned off. Waits while
+ * a game runs and tries again if Steam isn't ready.
  */
 export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
   const done = new Set<string>();
@@ -268,7 +244,7 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
           const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
           const off = !Object.keys(env).length;
-          return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
+          return applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
         });
         if (signal.aborted) return;
         if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);

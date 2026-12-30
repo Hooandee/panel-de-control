@@ -278,12 +278,12 @@ it("shows the HDR option only while the screen in use has HDR", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...unset });
   api.getMakoStatus.mockResolvedValue({ ...makoReady, display_hdr: true, profiles: { "1": hdrProfile } });
   const { unmount } = render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
-  expect(await screen.findByText("up.mako.hdr")).toBeTruthy();
+  expect(await screen.findByText("up.fg.hdr")).toBeTruthy();
   unmount();
   api.getMakoStatus.mockResolvedValue({ ...makoReady, display_hdr: false, profiles: { "1": { ...hdrProfile, hdr: true } } });
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByText("up.lsfg.light");
-  expect(screen.queryByText("up.mako.hdr")).toBeNull();
+  expect(screen.queryByText("up.fg.hdr")).toBeNull();
 });
 it("rolls back Mako configuration when launch composition fails", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...unset });
@@ -697,10 +697,10 @@ describe("Mako restart notice", () => {
   it("shows a restart notice for HDR until the saved setting matches the launch profile", async () => {
     api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 5, fg_mode: "balanced", hdr: false } });
     await mountRunningMako();
-    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    fireEvent.click(screen.getByRole("button", { name: "up.fg.hdr" }));
     await settle();
     expect(screen.getByText("up.mako.restart")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    fireEvent.click(screen.getByRole("button", { name: "up.fg.hdr" }));
     await settle();
     expect(screen.queryByText("up.mako.restart")).toBeNull();
   });

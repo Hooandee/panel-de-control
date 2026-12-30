@@ -361,8 +361,7 @@ def test_mako5_launch_options_follow_whether_mesa_disguises_the_gpu(steam, fake_
     service = _service(steam, fake_catalog, proc)
     exe = service._mako_exe(APPID, service._find(APPID))[0].replace("\\", "/").rpartition("/")[2].casefold()
     service.mako = FakeMako()
-    service.mako.unbridged = lambda: []
-    service.mako.generating5 = lambda: [APPID]
+    service.mako.saved_for = lambda: {APPID: (False, True)}
     written = {"MAKO_PROFILE": f"pdc-{APPID}"}
     monkeypatch.setattr(service, "_launch_receipt", lambda appid, owner: ({}, written))
     monkeypatch.setattr(mako, "masked_games", lambda: frozenset({exe}))
@@ -384,8 +383,7 @@ def test_mako5_launch_options_follow_whether_mesa_disguises_the_gpu(steam, fake_
 def test_an_executable_chosen_while_mako_is_checked_does_not_keep_the_other_answer(steam, fake_catalog, proc, monkeypatch):
     service = _service(steam, fake_catalog, proc)
     service.gpu, service.mako = "intel", FakeMako()
-    service.mako.unbridged = lambda: []
-    service.mako.generating5 = lambda: [APPID]
+    service.mako.saved_for = lambda: {APPID: (False, True)}
     monkeypatch.setattr(service, "_launch_receipt", lambda appid, owner: ({}, {"MAKO_PROFILE": f"pdc-{APPID}"}))
     entry = service._game_state(APPID)
 

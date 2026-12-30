@@ -401,7 +401,6 @@ class Lsfg(SharedLayer):
         try:
             data = self._manifest()
             if (data.get("native") if self.arm else data["files"]) and not self.config_path.exists() and self._shared_ours():
-                # With whatever the user edited in it.
                 edited = self._read(self.shared_config)
                 if edited is not None and MARKER.encode() in edited:
                     self._write_bytes(self.config_path, edited)
@@ -470,9 +469,7 @@ class Lsfg(SharedLayer):
             digest = data["private"].get(name)
             if name.endswith(".json"):
                 manifest = json.loads(self._read(self.local / INSTALLED[name]) or b"{}")
-                library = "lib/" + Path(manifest["layer"]["library_path"]).name
-                source = next(key for key, target in INSTALLED.items() if Path(target).name == Path(library).name)
-                manifest["layer"]["library_path"] = str(files[source])
+                manifest["layer"]["library_path"] = str(files["lib/" + Path(manifest["layer"]["library_path"]).name])
                 put(path, json.dumps(manifest, indent=2).encode())
                 continue
             with contextlib.suppress(OSError):
@@ -521,7 +518,6 @@ class Lsfg(SharedLayer):
             left = self._manifest()
             kept = {key: left[key] for key in ("foreign_backup",) if key in left}
             self._save(kept)
-            # Games whose launch options still ask for a Panel profile that no longer exists.
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
 
     # ---- per-game profiles -------------------------------------------------------------------
@@ -589,8 +585,6 @@ class Lsfg(SharedLayer):
         config = shlex.quote(str(self._sandbox_config(app) if app else self.config_path))
         if self.arm:
             return {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid), "LSFG_CONFIG": config}
-        # Steam offers HDR to the game only while the screen shows it; without gamescope's layer it would look washed out,
-        # and turning that layer off is common advice for lsfg-vk.
         # Another tool's lsfg-vk, of either generation, loads in every game: two would both generate frames.
         display = LAUNCH_ENV if profile.get("hdr") is False else HDR_ENV
         return {**display, "PDC_LOSSLESS": "1", "DISABLE_LSFGVK": "1", "DISABLE_LSFG": "1",

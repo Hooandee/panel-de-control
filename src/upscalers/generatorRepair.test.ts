@@ -2,15 +2,13 @@ import { expect, it, vi } from "vitest";
 vi.mock("../api", () => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn() }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
 import { generatorLaunchBroken, planGenerators, withPart } from "./generatorLaunch";
-import { losslessLaunch } from "./losslessSwitch";
-import { makoLaunch } from "./makoProfile";
 
 const wrapper = "/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch";
 it.each([
-  ["lsfg", losslessLaunch({ PDC_LOSSLESS: "1", LSFGVK_PROFILE: "pdc-1", DXVK_HDR: "0" })],
-  ["mako", makoLaunch({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: [wrapper] })],
+  ["lsfg", { env: { PDC_LOSSLESS: "1", LSFGVK_PROFILE: "pdc-1", DXVK_HDR: "0" }, wrappers: [] }],
+  ["mako", { env: { MAKO_PROFILE: "pdc-1" }, wrappers: [wrapper] }],
 ] as const)("tells %s's launch options intact from overwritten, removed or shared with another tool", (owner, desired) => {
-  const part = { env: desired.env!, wrappers: desired.wrappers ?? [], generates: true };
+  const part = { env: desired.env, wrappers: [...desired.wrappers], generates: true };
   const { value, receipt } = planGenerators("MANGOHUD=1 %command% -dx11", null, withPart(null, owner, part))!;
   expect(generatorLaunchBroken(value, receipt, owner)).toBe(false);
   expect(generatorLaunchBroken(`${value} -other`, receipt, owner)).toBe(false);
