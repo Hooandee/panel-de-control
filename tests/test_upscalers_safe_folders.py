@@ -15,7 +15,11 @@ def test_only_roots_folders_towards_the_file_are_given_back_and_a_link_stops_it(
 
     class Root:
         def __init__(self, info):
-            self.st_uid, self.st_gid = 0, info.st_gid
+            self.info, self.st_uid = info, 0
+
+        def __getattr__(self, name):
+            return getattr(self.info, name)
+
     monkeypatch.setattr(safe_move.os, "fstat", lambda fd: Root(real(fd)))
     safe_move.own_folders(home / ".local/share/new/file", home)
     assert given == [(home / ".local").stat().st_ino, (home / ".local/share").stat().st_ino]
