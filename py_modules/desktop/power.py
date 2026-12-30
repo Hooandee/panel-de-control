@@ -36,10 +36,12 @@ def handoff_cpu_ceiling_w(state, boot_id=None) -> int | None:
     cpu_uw = baseline.get("cpu_uw")
     if not isinstance(cpu_uw, dict):
         return None
-    watts = [value // 1_000_000 for value in cpu_uw.values()
+    watts = {rail: value // 1_000_000 for rail, value in cpu_uw.items()
              if isinstance(value, int) and not isinstance(value, bool)
-             and 0 < value // 1_000_000 <= 500]
-    return min(watts) if watts else None
+             and 0 < value // 1_000_000 <= 2000}
+    if "stapm" in watts:
+        return max(watts["stapm"], watts.get("slow", 0))
+    return min(watts.values()) if watts else None
 
 
 class DesktopPowerCoordinator:
@@ -73,13 +75,14 @@ class DesktopPowerCoordinator:
         self._gpu_owned = False
         self._active = False
         self._mode = "free"
+        self._targets = {"cpu": None, "gpu": None}
         # Unknown desktops: ranges and presets come from what the CPU and GPU
         # firmware report, never from the Steam Machine's fixed watts.
         self._firmware_relative = bool(firmware_relative)
         self._load_persisted_state(persisted_state)
 
     def can_replace_cpu_backend(self) -> bool:
-        return not self._active
+        return not self._cpu_owned
 
     def replace_cpu_backend(self, backend) -> bool:
         if not self.can_replace_cpu_backend():
@@ -104,7 +107,7 @@ class DesktopPowerCoordinator:
     def _valid_baseline(cls, baseline):
         if not isinstance(baseline, dict) or not (
             {"cpu_w", "cpu_policy", "gpu_uw"} <= set(baseline)
-            <= {"cpu_w", "cpu_uw", "cpu_policy", "gpu_uw"}
+            <= {"cpu_w", "cpu_uw", "cpu_method", "cpu_policy", "gpu_uw"}
         ):
             return False
         cpu_uw = baseline.get("cpu_uw")
@@ -121,7 +124,8 @@ class DesktopPowerCoordinator:
             (cpu_w is None or cls._valid_positive_int(cpu_w))
             and (policy is None or isinstance(policy, str) and bool(policy.strip()))
             and (gpu_uw is None or cls._valid_positive_int(gpu_uw))
-            and any(value is not None for value in baseline.values())
+            and (baseline.get("cpu_method") is None or isinstance(baseline["cpu_method"], str))
+            and any(baseline[key] is not None for key in ("cpu_w", "cpu_policy", "gpu_uw"))
         )
 
     def _payload(self, baseline):
@@ -175,53 +179,52 @@ class DesktopPowerCoordinator:
             return
         self._set_baseline(baseline)
 
-    def _capture_baseline(self):
-        cpu_w = self._cpu.read_applied() if getattr(self._cpu, "supported", False) else None
-        policy = self._cpu_policy.state() if self._cpu_policy.supported else None
-        capture_gpu = getattr(self._gpu, "capture", None)
-        if self._gpu.supported:
-            gpu_uw = capture_gpu() if callable(capture_gpu) else None
-        else:
-            gpu_uw = None
-        baseline = {
-            "cpu_w": cpu_w,
-            "cpu_policy": policy,
-            "gpu_uw": gpu_uw,
-        }
-        capture_cpu = getattr(self._cpu, "capture_limit_uw", None)
-        if getattr(self._cpu, "supported", False) and callable(capture_cpu):
-            cpu_uw = capture_cpu()
-            if cpu_uw is None:
+    def _capture_baseline(self, components):
+        """The machine's own values for `components`, on top of the ones already captured."""
+        baseline = dict(self._baseline or {"cpu_w": None, "cpu_policy": None, "gpu_uw": None})
+        for component in components:
+            if component == "policy":
+                value = baseline["cpu_policy"] = self._cpu_policy.state()
+            elif component == "gpu":
+                capture = getattr(self._gpu, "capture", None)
+                value = baseline["gpu_uw"] = capture() if callable(capture) else None
+            else:
+                value = baseline["cpu_w"] = self._cpu.read_applied()
+                baseline["cpu_method"] = getattr(self._cpu, "name", None)
+                capture = getattr(self._cpu, "capture_limit_uw", None)
+                if callable(capture):
+                    raw = capture()
+                    if raw is None:
+                        return None
+                    baseline["cpu_uw"] = raw
+            if value is None:
                 return None
-            baseline["cpu_uw"] = cpu_uw
-        required_missing = (
-            getattr(self._cpu, "supported", False) and cpu_w is None
-            or self._cpu_policy.supported and policy is None
-            or self._gpu.supported and gpu_uw is None
-        )
-        return None if required_missing or not self._valid_baseline(baseline) else baseline
+        return baseline if self._valid_baseline(baseline) else None
 
-    def _ownership_surfaces_available(self) -> bool:
-        baseline = self._baseline or {}
-        return not (
-            baseline.get("cpu_w") is not None
-            and not getattr(self._cpu, "supported", False)
-            or baseline.get("cpu_policy") is not None
-            and not self._cpu_policy.supported
-            or baseline.get("gpu_uw") is not None
-            and not self._gpu.supported
-        )
+    def _available(self, component) -> bool:
+        if component == "policy":
+            return bool(self._cpu_policy.supported)
+        if component == "gpu":
+            return bool(self._gpu.supported)
+        method = (self._baseline or {}).get("cpu_method")
+        return bool(getattr(self._cpu, "supported", False)) and (
+            method is None or method == getattr(self._cpu, "name", None))
 
-    def _ensure_ownership(self):
+    def _owned(self) -> set:
+        return {name for name, owned in (
+            ("cpu", self._cpu_owned), ("policy", self._policy_owned), ("gpu", self._gpu_owned)) if owned}
+
+    def _ensure_ownership(self, components):
         if self._durable_state_reason == "ownership_state_invalid":
             return False, "desktop ownership state invalid"
         if callable(self._persist_state) and (not self._boot_id or not self._device_key):
             return False, "desktop ownership identity unavailable"
-        if self._baseline is not None:
-            if not self._ownership_surfaces_available():
-                return False, "desktop ownership surface unavailable"
+        if not all(self._available(component) for component in components):
+            return False, "desktop ownership surface unavailable"
+        missing = [component for component in components if component not in self._owned()]
+        if not missing:
             return True, None
-        baseline = self._capture_baseline()
+        baseline = self._capture_baseline(missing)
         if baseline is None:
             return False, "desktop baseline unavailable"
         if not self._persist_ownership(baseline):
@@ -292,119 +295,133 @@ class DesktopPowerCoordinator:
             return self.restore()
         values = self._presets(self._gpu.state()).get(mode)
         if values is None:
-            return {"ok": False, "mode": self._mode, "cpu_w": None, "gpu_w": None,
-                    "detail": "unknown desktop power mode"}
-        return self._apply_limits(*values, mode=mode)
+            return self._result(False, "unknown desktop power mode")
+        return self._apply_preset(*values, mode=mode)
 
-    def apply_custom(self, cpu_w: int, gpu_w: int) -> dict:
-        gpu_state = self._gpu.state()
-        cpu_min, cpu_max = self._cpu_bounds()
-        cpu_target = max(cpu_min, min(cpu_max, int(cpu_w)))
-        if (gpu_state["supported"]
-                and (gpu_state["min_w"] is None or gpu_state["max_w"] is None)):
-            return {"ok": False, "mode": self._mode, "cpu_w": None, "gpu_w": None,
-                    "detail": "GPU TGP bounds unavailable"}
-        gpu_target = (
-            max(gpu_state["min_w"], min(gpu_state["max_w"], int(gpu_w)))
-            if gpu_state["supported"] else int(gpu_w)
-        )
-        return self._apply_limits(cpu_target, gpu_target, mode="custom")
+    def apply_custom(self, cpu_w: int | None, gpu_w: int | None) -> dict:
+        """Set either limit on its own. None leaves that component exactly as it is, and
+        a component that fails never takes the other one down with it."""
+        wanted = []
+        if cpu_w is not None and getattr(self._cpu, "supported", False):
+            low, high = self._cpu_bounds()
+            wanted.append(("cpu", max(low, min(high, int(cpu_w)))))
+        if gpu_w is not None and self._gpu.supported:
+            gpu = self._gpu.state()
+            if gpu["min_w"] is None or gpu["max_w"] is None:
+                wanted.append(("gpu", None))
+            else:
+                wanted.append(("gpu", max(gpu["min_w"], min(gpu["max_w"], int(gpu_w)))))
+        if not wanted:
+            return self._result(False, "desktop power control unavailable")
+        failures = []
+        for component, target in wanted:
+            if target is None:
+                failures.append("GPU TGP bounds unavailable")
+                continue
+            owned, detail = self._ensure_ownership([component])
+            if owned:
+                owned, detail = self._write(component, target)
+                if not owned:
+                    detail = self._failure_detail(detail, self._restore_owned({component}))
+            if not owned:
+                failures.append(detail)
+        if self._active:
+            self._mode = "custom"
+        return self._result(not failures, "; ".join(failures) or "applied")
 
-    def _apply_limits(self, cpu_w: int, gpu_w: int, mode: str) -> dict:
-        cpu_supported = bool(getattr(self._cpu, "supported", False))
-        gpu_supported = bool(self._gpu.supported)
-        policy_supported = bool(self._cpu_policy.supported and mode in CPU_POLICIES)
-        if not cpu_supported and not gpu_supported and not policy_supported:
-            return {"ok": False, "mode": self._mode, "cpu_w": None, "gpu_w": None,
-                    "detail": "desktop power control unavailable"}
-        owned, ownership_detail = self._ensure_ownership()
-        if not owned:
-            return {"ok": False, "mode": self._mode, "cpu_w": None,
-                    "gpu_w": self._gpu.state()["current_w"] if gpu_supported else None,
-                    "detail": ownership_detail}
-        cpu_result = None
-        if cpu_supported:
-            self._active = True
-            self._mode = mode
-            cpu_result = self._cpu.set_tdp(int(cpu_w), True)
-            if not cpu_result.ok:
-                rollback = self._restore_owned()
-                return {"ok": False, "mode": self._mode, "cpu_w": cpu_result.applied_w,
-                        "gpu_w": self._gpu.state()["current_w"] if gpu_supported else None,
-                        "detail": self._failure_detail(cpu_result.detail, rollback)}
-        if policy_supported:
-            self._active = True
-            self._mode = mode
-        policy_result = self._cpu_policy.set(CPU_POLICIES[mode]) if policy_supported else {
-            "ok": True, "applied": None}
-        if not policy_result.get("ok"):
-            rollback = self._restore_owned()
-            return {"ok": False, "mode": self._mode,
-                    "cpu_w": cpu_result.applied_w if cpu_result is not None else None,
-                    "gpu_w": self._gpu.state()["current_w"] if gpu_supported else None,
-                    "detail": self._failure_detail(
-                        "CPU platform profile readback failed", rollback)}
-        if gpu_supported:
-            self._active = True
-            self._mode = mode
-        gpu_result = self._gpu.set_watts(int(gpu_w)) if gpu_supported else {
-            "ok": True, "applied_w": None, "detail": "GPU unavailable"}
-        if not gpu_result.get("ok"):
-            rollback = self._restore_owned()
-            return {"ok": False, "mode": self._mode,
-                    "cpu_w": self._cpu.read_applied() if cpu_supported else None,
-                    "gpu_w": self._gpu.state()["current_w"],
-                    "detail": self._failure_detail(
-                        gpu_result.get("detail", "GPU apply failed"), rollback)}
+    def _write(self, component, target) -> tuple[bool, str]:
         self._active = True
-        self._mode = mode
-        domains = "applied"
-        if not cpu_supported and policy_supported:
-            domains = "applied (CPU policy + GPU; CPU watts unavailable)"
-        elif not cpu_supported:
-            domains = "applied (GPU only; CPU watts unavailable)"
-        elif not gpu_supported:
-            domains = "applied (CPU only; GPU TGP unavailable)"
-        return {"ok": True, "mode": mode,
-                "cpu_w": cpu_result.applied_w if cpu_result is not None else None,
-                "gpu_w": gpu_result.get("applied_w"), "detail": domains}
+        if component == "policy":
+            result = self._cpu_policy.set(target)
+            return bool(result.get("ok")), "CPU platform profile readback failed"
+        if component == "cpu":
+            result = self._cpu.set_tdp(int(target), True)
+            ok, detail, applied = result.ok, result.detail, result.applied_w
+        else:
+            result = self._gpu.set_watts(int(target))
+            ok, detail, applied = result.get("ok"), result.get("detail", "GPU apply failed"), result.get("applied_w")
+        if ok:
+            self._targets[component] = target if applied is None else applied
+        return bool(ok), detail
+
+    def _result(self, ok, detail) -> dict:
+        return {
+            "ok": bool(ok), "mode": self._mode,
+            "cpu_w": self._cpu.read_applied() if getattr(self._cpu, "supported", False) else None,
+            "gpu_w": self._gpu.state()["current_w"],
+            "targets": dict(self._targets), "detail": detail,
+        }
+
+    def _apply_preset(self, cpu_w: int, gpu_w: int | None, mode: str) -> dict:
+        # The profile goes first: changing it can make the firmware rewrite the watts.
+        writes = [(component, target) for component, target in (
+            ("policy", CPU_POLICIES[mode]), ("cpu", cpu_w), ("gpu", gpu_w))
+            if self._available(component) or component in self._owned()]
+        if not writes:
+            return self._result(False, "desktop power control unavailable")
+        owned, detail = self._ensure_ownership([component for component, _ in writes])
+        if not owned:
+            return self._result(False, detail)
+        for component, target in writes:
+            self._mode = mode
+            ok, detail = (False, "GPU TGP bounds unavailable") if target is None else self._write(component, target)
+            if not ok:
+                rollback = self._restore_owned()
+                return self._result(False, self._failure_detail(detail, rollback))
+        applied = {component for component, _ in writes}
+        detail = "applied"
+        if "cpu" not in applied:
+            detail = ("applied (CPU policy + GPU; CPU watts unavailable)" if "policy" in applied
+                      else "applied (GPU only; CPU watts unavailable)")
+        elif "gpu" not in applied:
+            detail = "applied (CPU only; GPU TGP unavailable)"
+        return self._result(True, detail)
 
     @staticmethod
     def _failure_detail(detail: str, rollback: dict) -> str:
         return detail if rollback["ok"] else f"{detail}; rollback pending"
 
-    def _restore_owned(self) -> dict:
-        baseline = self._baseline or {}
-        gpu_ok = True
-        if self._gpu_owned:
-            gpu_result = self._gpu.restore(baseline.get("gpu_uw"))
-            gpu_ok = bool(gpu_result.get("ok"))
-
-        policy_ok = True
-        if self._policy_owned:
-            policy_result = self._cpu_policy.restore(baseline.get("cpu_policy"))
-            policy_ok = bool(policy_result.get("ok"))
-
-        cpu_ok = True
-        if self._cpu_owned:
-            cpu_w = baseline.get("cpu_w")
-            cpu_uw = baseline.get("cpu_uw")
-            restore_raw = getattr(self._cpu, "restore_limit_uw", None)
-            if cpu_uw is not None and callable(restore_raw):
-                cpu_ok = bool(restore_raw(cpu_uw))
-            else:
-                cpu_ok = cpu_w is not None and bool(
-                    self._cpu.set_tdp(int(cpu_w), True).ok)
-
-        hardware_ok = cpu_ok and policy_ok and gpu_ok
-        cleared = hardware_ok and self._persist_ownership(None)
+    def _restore_owned(self, components=None) -> dict:
+        """Give back the captured values. A component that does not take its own stays owned,
+        so the next attempt still knows what to write."""
+        baseline = dict(self._baseline or {})
+        pending = self._owned() & set(components or ("cpu", "policy", "gpu"))
+        done = {"cpu": True, "policy": True, "gpu": True}
+        if "gpu" in pending:
+            done["gpu"] = bool(self._gpu.restore(baseline.get("gpu_uw")).get("ok"))
+        if "policy" in pending:
+            done["policy"] = bool(self._cpu_policy.restore(baseline.get("cpu_policy")).get("ok"))
+        if "cpu" in pending:
+            done["cpu"] = self._available("cpu") and self._restore_cpu(baseline)
+        hardware_ok = all(done.values())
+        left = dict(baseline)
+        for component, keys in (("cpu", ("cpu_w", "cpu_uw", "cpu_method")),
+                                ("policy", ("cpu_policy",)), ("gpu", ("gpu_uw",))):
+            if component in pending and done[component]:
+                self._targets[component] = None
+                for key in keys:
+                    left[key] = None
+        left = {key: value for key, value in left.items()
+                if value is not None or key in ("cpu_w", "cpu_policy", "gpu_uw")}
+        if not any(value is not None for value in left.values()):
+            left = None
+        cleared = self._persist_ownership(left)
         if cleared:
-            self._set_baseline(None)
-            self._mode = "free"
-            self._durable_state_reason = None
-        return {"ok": cleared, "cpu_ok": cpu_ok,
-                "policy_ok": policy_ok, "gpu_ok": gpu_ok,
+            self._set_baseline(left)
+            if left is None:
+                self._mode = "free"
+                self._durable_state_reason = None
+        return {"ok": hardware_ok and cleared, "cpu_ok": done["cpu"],
+                "policy_ok": done["policy"], "gpu_ok": done["gpu"],
                 "ownership_ok": cleared if hardware_ok else None}
+
+    def _restore_cpu(self, baseline) -> bool:
+        raw = baseline.get("cpu_uw")
+        restore_raw = getattr(self._cpu, "restore_limit_uw", None)
+        if raw is not None and callable(restore_raw):
+            return bool(restore_raw(raw))
+        watts = baseline.get("cpu_w")
+        return watts is not None and bool(self._cpu.set_tdp(int(watts), True).ok)
 
     def restore(self) -> dict:
         if self._durable_state_reason == "ownership_state_invalid":

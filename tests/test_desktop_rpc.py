@@ -41,7 +41,8 @@ class Coordinator:
     def apply_custom(self, cpu, gpu):
         self.calls.append(("custom", cpu, gpu))
         self.mode = "custom"
-        return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu, "detail": "applied"}
+        return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu,
+                "targets": {"cpu": cpu, "gpu": gpu}, "detail": "applied"}
 
     def restore(self):
         self.calls.append(("restore",))
@@ -119,17 +120,13 @@ def test_custom_power_persists_independent_cpu_and_gpu_values():
     assert plugin._settings["desktop_power_mode"] == "custom"
 
 
-def test_gpu_only_custom_power_does_not_cast_unavailable_cpu_watts():
+def test_moving_one_limit_never_stores_a_number_for_the_other():
     plugin = _plugin()
+    plugin._settings.update(desktop_cpu_w=None, desktop_gpu_w=None)
 
-    def gpu_only(cpu, gpu):
-        return {"ok": True, "mode": "custom", "cpu_w": None,
-                "gpu_w": gpu, "detail": "GPU only"}
+    assert asyncio.run(plugin.set_desktop_power_limits(None, 72))["ok"] is True
 
-    plugin._desktop_power.apply_custom = gpu_only
-    result = asyncio.run(plugin.set_desktop_power_limits(23, 72))
-    assert result["ok"] is True
-    assert plugin._settings["desktop_cpu_w"] == 23
+    assert plugin._settings["desktop_cpu_w"] is None
     assert plugin._settings["desktop_gpu_w"] == 72
 
 

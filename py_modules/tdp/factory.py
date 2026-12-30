@@ -19,6 +19,8 @@ from device_quirks import (
 )
 from lifecycle import read_mains_state
 from tdp.amdgpu_ppt import AmdgpuPptBackend
+from tdp.desktop_ryzenadj import DesktopRyzenadjBackend
+from tdp.ryzen_smu import RyzenSmuBackend
 from tdp.alib import AlibBackend
 from tdp.amd_dptc import AmdDptcBackend
 from tdp.arm_levels import ArmPerformanceLevels
@@ -73,6 +75,7 @@ def mark_route_not_honored(device, backend_name, detail, root="/") -> bool:
 
 
 def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
+                desktop_hint_w=None, ryzenadj_resolve=None,
                 ryzenadj_unverified=None):
     """Ordered probe chain of backend factories (constructed lazily by the caller,
     so an early match costs no extra sysfs work). The detected family puts its
@@ -223,6 +226,13 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
             write_max_ac=charger_write_max(device),
         )
 
+    def ryzen_smu():
+        return RyzenSmuBackend(root=root, ceiling_hint_w=desktop_hint_w)
+
+    def desktop_ryzenadj():
+        kwargs = {"resolve": ryzenadj_resolve} if ryzenadj_resolve is not None else {}
+        return DesktopRyzenadjBackend(ceiling_hint_w=desktop_hint_w, **kwargs)
+
     def arm_levels():
         on_release = armada_os.reload_powerd if armada_os.powerd_present(root) else None
         return ArmPerformanceLevels(root=root, on_release=on_release)
@@ -245,9 +255,10 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
     if getattr(device, "arch", "x86") == "arm":
         return [arm_levels]
     if key == "desktop_pc":
-        # AMD desktop CPUs have no verifiable power path (ryzenadj reports success
-        # without readback, AMD RAPL can confirm a write it ignores).
-        return [intel] if desktop_cpu else []
+        # AMD RAPL can confirm a write it ignores, so it is never one of these.
+        if device.vendor == "intel":
+            return [intel] if desktop_cpu else []
+        return [ryzen_smu, desktop_ryzenadj]
     if key == "msi_claw_8_ex_ai_plus":
         # msi-wmi-platform echoes PL1/PL2 writes on this board while RAPL keeps the
         # firmware limits, so RAPL leads and firmware stays the fallback.
@@ -390,6 +401,8 @@ def select_backend(device, root="/", ryzenadj_resolve=None, os_id=None,
     not_honored_fallback = None
     for make in _candidates(device, fallback, root, ryzenadj, os_id,
                             desktop_cpu=desktop_limits is not None,
+                            desktop_hint_w=desktop_ceiling_hint_w,
+                            ryzenadj_resolve=ryzenadj_resolve,
                             ryzenadj_unverified=ryzenadj_unverified):
         candidate = make.__name__
         try:
