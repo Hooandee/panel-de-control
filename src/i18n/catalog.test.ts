@@ -246,7 +246,7 @@ describe("Every supported translation catalog", () => {
         "desktop.power.partial": "Es werden nur Regler angezeigt, deren Lese- und Schreibzugriffe das System bestätigt.",
         "desktop.fan.auto.note": "„Automatisch“ gibt diesen Lüfter an die zuvor zuständige Steuerung oder die Firmware zurück.",
         "desktop.fan.firmwareOnly": "Diese Firmware lehnt den manuellen Modus für den GPU-Lüfter ab. Er wird weiterhin überwacht und bleibt automatisch geregelt.",
-        "tdp.conflict.powerstation.disablePdc": "TDP im Kontrollzentrum deaktivieren",
+        "tdp.conflict.powerstation.disablePdc": "Steuerung an PowerStation übergeben",
       },
     });
   });
@@ -272,7 +272,6 @@ describe("Italian catalog", () => {
       "MangoHud",
       "GameMode",
       "PowerStation",
-      "SimpleDeckyTDP",
       "Colores",
     ];
 
@@ -306,7 +305,7 @@ describe("Italian catalog", () => {
   it("uses the reviewed Italian hardware-control labels", () => {
     expect(italianCatalog()).toMatchObject({
       "gpu.clock.manual": "Imposta la frequenza GPU",
-      "settings.tdpcontrol": "Controllo del TDP",
+      "settings.tdpcontrol": "Controlla il TDP con Pannello di controllo",
       "settings.cooler": "Sistema di raffreddamento esterno collegato",
       "settings.cooler.desc": "Attivalo solo se hai collegato il sistema di raffreddamento esterno o la batteria esterna: aumenta il limite TDP fino a {max} W. Non attivarlo senza il sistema di raffreddamento esterno, perché il dispositivo potrebbe surriscaldarsi.",
     });
@@ -346,7 +345,7 @@ describe("German catalog", () => {
     for (const term of [
       "TDP", "Auto-TDP", "FPS", "CPU", "GPU", "HDR", "RGB", "FSR", "XeSS",
       "RDNA", "Proton", "SteamOS", "Decky", "MangoHud", "GameMode", "PowerStation",
-      "SimpleDeckyTDP", "Colores",
+      "Colores",
     ]) {
       expect(values.some((value) => value.includes(term)), term).toBe(true);
     }
@@ -392,7 +391,7 @@ describe("Brazilian Portuguese catalog", () => {
       "settings.language": "Idioma",
       "tdp.inherit": "Usando a configuração global",
       "tdp.presets.add": "Adicionar predefinição",
-      "tdp.conflict.cede": "Passar o controle para o Painel de Controle",
+      "tdp.control.panel": "Controlar o TDP com o Painel de Controle",
     });
   });
 
@@ -401,7 +400,7 @@ describe("Brazilian Portuguese catalog", () => {
     for (const term of [
       "TDP", "Auto-TDP", "FPS", "CPU", "GPU", "HDR", "RGB", "FSR", "XeSS",
       "RDNA", "Proton", "SteamOS", "Decky", "MangoHud", "GameMode", "PowerStation",
-      "SimpleDeckyTDP", "Colores",
+      "Colores",
     ]) {
       expect(values.some((value) => value.includes(term)), term).toBe(true);
     }
@@ -446,7 +445,7 @@ describe("French catalog", () => {
       "nav.fans": "Ventilateurs",
       "settings.language": "Langue",
       "tdp.presets.add": "Ajouter un préréglage",
-      "tdp.conflict.cede": "Confier au Centre de contrôle",
+      "tdp.control.panel": "Contrôler le TDP avec le Centre de contrôle",
       "system.rgb.confirm.desc": "Colores va être téléchargé depuis GitHub puis installé. Continuer\u00a0?",
     });
   });
@@ -456,7 +455,7 @@ describe("French catalog", () => {
     for (const term of [
       "TDP", "Auto-TDP", "FPS", "CPU", "GPU", "HDR", "RGB", "FSR", "XeSS",
       "RDNA", "Proton", "SteamOS", "Decky", "MangoHud", "GameMode", "PowerStation",
-      "SimpleDeckyTDP", "Colores",
+      "Colores",
     ]) {
       expect(values.some((value) => value.includes(term)), term).toBe(true);
     }

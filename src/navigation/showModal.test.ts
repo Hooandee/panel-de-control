@@ -92,6 +92,29 @@ describe("showModal focus return", () => {
     }, 20));
   });
 
+  it("finds a control whose text changed inside the modal by its stable key", () => {
+    const keyed = (text: string, focused = true) => {
+      const control = panelControl("", focused);
+      control.removeAttribute("aria-label");
+      control.setAttribute("data-pdc-return-key", "theme-card-neon");
+      control.textContent = text;
+      return control;
+    };
+    keyed("Neon Activo");
+    setQamDocument(document);
+    decky.show.mockReturnValue({ Close: decky.close, Update: vi.fn() });
+
+    showModal("modal", window);
+    document.body.replaceChildren();
+    const remounted = keyed("Neon Instalado", false);
+    openedProps().fnOnClose();
+
+    return new Promise<void>((resolve) => setTimeout(() => {
+      expect(focus).toHaveBeenCalledWith(remounted);
+      resolve();
+    }, 20));
+  });
+
   it("stops returning focus once the user has moved within the panel", () => {
     const opener = panelControl("Glosario");
     setQamDocument(document);

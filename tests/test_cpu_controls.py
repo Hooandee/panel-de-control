@@ -1,3 +1,4 @@
+import errno
 import os
 
 from cpu.controls import CoreControl, SmtControl, select_boost
@@ -42,9 +43,28 @@ def test_smt_reads_and_toggles(tmp_path):
 
 def test_smt_notsupported(tmp_path):
     root = str(tmp_path)
-    _write(root, "sys/devices/system/cpu/smt/control", "notsupported")
+    for value in ("notsupported", "notimplemented", "forceoff"):
+        _write(root, "sys/devices/system/cpu/smt/control", value)
+        assert SmtControl(root=root).supported is False
+
+
+def test_controls_the_kernel_refuses_are_not_offered_under_a_fake_root(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    _make_cpu_tree(root, 4)
+    nodes = [
+        _write(root, "sys/devices/system/cpu/smt/control", "on"),
+        _write(root, "sys/devices/system/cpu/cpufreq/boost", "1"),
+    ]
+    nodes += [os.path.join(root, f"sys/devices/system/cpu/cpu{index}/online") for index in (1, 2, 3)]
+    for node in nodes:
+        os.chmod(node, 0o444)
+    monkeypatch.setattr(os, "access", lambda *_args, **_kwargs: True)
+
     smt = SmtControl(root=root)
     assert smt.supported is False
+    assert smt.enabled() is True
+    assert CoreControl(root=root).supported is False
+    assert select_boost(root=root).supported is False
 
 
 def test_smt_absent(tmp_path):
@@ -132,6 +152,8 @@ def test_core_control_onlines_offlined_cpus_at_init(tmp_path):
     assert cc.max_cores == 4
     for i in (2, 3, 4, 5, 6, 7):
         assert open(f"{root}/{base}/cpu{i}/online").read().strip() == "1"
+    cc.restore_offline()
+    assert cc.active() == 2
 
 
 def test_read_only_core_control_leaves_offline_cpus_alone(tmp_path):
@@ -231,3 +253,16 @@ def test_core_control_unsupported_single_core(tmp_path):
     cc = CoreControl(root=root)
     assert cc.supported is False  # nothing to toggle
     assert cc.set(1) is False
+
+
+def test_boost_busy_while_the_plugin_loads_is_still_offered(tmp_path, monkeypatch):
+    _write(str(tmp_path), "sys/devices/system/cpu/cpufreq/boost", "1")
+    opened = os.open
+
+    def busy(path, *args, **kwargs):
+        if str(path).endswith("cpufreq/boost"):
+            raise OSError(errno.EBUSY, "busy")
+        return opened(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", busy)
+    assert select_boost(root=str(tmp_path)).supported

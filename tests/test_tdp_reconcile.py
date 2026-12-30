@@ -493,7 +493,7 @@ def test_persistent_conflict_survives_sync_until_window_expires():
     )
     memory = ReconcileMemory(drift_times=(1.0, 10.0, 20.0))
     recent = decide(targets, obs(), memory, 21.0, 0)
-    expired = decide(targets, obs(), recent.memory, 51.0, 0)
+    expired = decide(targets, obs(), recent.memory, 81.0, 0)
     assert recent.conflict_persistent is True
     assert expired.conflict_persistent is False
 

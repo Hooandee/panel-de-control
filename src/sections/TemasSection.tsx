@@ -36,16 +36,26 @@ export function TemasSection() {
 
 function ThemeCards({ controller, cards }: { controller: ThemesController; cards: readonly ThemeCardModel[] }) {
   if (cards.length === 0) return null;
+  const inUse = cards.filter((card) => card.active);
+  const rest = cards.filter((card) => !card.active);
+  const item = (card: ThemeCardModel) => (
+    <ThemeCard
+      key={card.id}
+      card={card}
+      operation={controller.operation}
+      onOpen={() => openThemeDetailsModal(card.id, () => void controller.refresh())}
+    />
+  );
+  // One flat keyed list: a card that changes group keeps its node, and with it the controller's focus.
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-      {cards.map((card) => (
-        <ThemeCard
-          key={card.id}
-          card={card}
-          operation={controller.operation}
-          onOpen={() => openThemeDetailsModal(card.id, () => void controller.refresh())}
-        />
-      ))}
+      {[
+        ...inUse.map(item),
+        inUse.length > 0 && rest.length > 0
+          ? <div key="divider" role="separator" style={{ height: 1, margin: `${theme.space.xs}px 0`, background: theme.color.hairline }} />
+          : null,
+        ...rest.map(item),
+      ]}
     </div>
   );
 }

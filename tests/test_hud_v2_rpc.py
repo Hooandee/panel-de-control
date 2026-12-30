@@ -1,4 +1,5 @@
 import asyncio
+import time
 import types
 
 from hud_v2.rpc import HudV2Rpc, StreamUnsupported
@@ -346,3 +347,11 @@ def test_unload_cancels_the_thumbnail_warming(tmp_path):
         assert seen["cancel"].is_set() is True
 
     run(scenario())
+
+
+def test_support_state_keeps_the_last_measured_fps(tmp_path):
+    host = Host(tmp_path)
+    assert host._support_hud_v2_state()["lastFps"] is None
+    host._hud_v2_sampler = types.SimpleNamespace(measured={"appid": 7, "fps": 59.94, "at": time.monotonic() - 5})
+    last = host._support_hud_v2_state()["lastFps"]
+    assert last["appid"] == 7 and last["fps"] == 59.9 and 5 <= last["ageS"] < 60

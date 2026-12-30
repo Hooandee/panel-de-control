@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   setLowBatteryTdpHold: vi.fn(),
   setAutoTdp: vi.fn(),
   setAutoTdpConfig: vi.fn(),
+  setGpuLevel: vi.fn(async () => undefined),
   notifyLearningStatusChanged: vi.fn(),
 }));
 
@@ -58,6 +59,7 @@ vi.mock("../api", () => ({
   setTdpFirmwareMode: vi.fn(async () => TDP_STATE),
   setAutoTdp: mocks.setAutoTdp,
   setAutoTdpConfig: mocks.setAutoTdpConfig,
+  setGpuLevel: mocks.setGpuLevel,
   setSeenAutotdpNotice: vi.fn(async () => true),
   applyPowerPreset: vi.fn(async () => ({
     requested_w: 15,
@@ -221,6 +223,171 @@ describe("useTdp game context", () => {
     expect(result.current.tdp?.watts).toBe(15);
     await act(async () => vi.advanceTimersByTimeAsync(300));
     expect(mocks.setTdpWatts).not.toHaveBeenCalled();
+  });
+
+  it("keeps the last slider intent while a slow firmware write is in flight", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    for (const watts of [15, 16, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    expect(mocks.setTdpWatts).toHaveBeenCalledTimes(1);
+    expect(result.current.tdp?.global_watts).toBe(17);
+    finish();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([15, 17]);
+  });
+
+  it("delivers an already debounced edit on close without refreshing the closed panel", async () => {
+    const { result, unmount } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    for (const watts of [15, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    unmount();
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([15, 17]);
+    expect(mocks.getTdpState).not.toHaveBeenCalled();
+  });
+
+  it("sends an edit queued behind a slow write as soon as the game changes", async () => {
+    const { result, rerender } = renderHook(() => useTdp());
+    await settle();
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    for (const watts of [15, 17]) {
+      act(() => result.current.onWatts(watts));
+      await act(async () => vi.advanceTimersByTimeAsync(225));
+    }
+    runningGame = { appid: "200", liveAppid: 200, name: "Second" };
+    rerender();
+    await settle();
+    expect(mocks.setTdpWatts.mock.calls).toEqual([[15, "global", null, "100"], [17, "global", null, "100"]]);
+  });
+
+  it("reads the result of a slow write that lands after the game changes", async () => {
+    const { result, rerender } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    act(() => result.current.onWatts(17));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    runningGame = { appid: "200", liveAppid: 200, name: "Second" };
+    rerender();
+    await settle();
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.getTdpState).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the slider alive when a write never answers", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    act(() => result.current.onWatts(20));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    act(() => result.current.onWatts(10));
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    expect(mocks.setTdpWatts.mock.calls.map(([w]) => w)).toEqual([20, 10]);
+  });
+
+  it("keeps dragged boost levels when a watts-only preset or custom mode follows", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onSetLevels(4, 2));
+    act(() => result.current.onApplyPreset({ watts: 15, boost: null } as Parameters<typeof result.current.onApplyPreset>[0]));
+    act(() => result.current.onSetMode("custom"));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    expect(mocks.setTdpLevels).toHaveBeenCalledOnce();
+  });
+
+  it("reads the state again when a write answers after its time ran out", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: () => void;
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise<void>((done) => { finish = done; }));
+    act(() => result.current.onWatts(20));
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    mocks.getTdpState.mockClear();
+    finish();
+    await settle();
+    expect(mocks.getTdpState).toHaveBeenCalledOnce();
+  });
+
+  it("sends a GPU edit before leaving its profile", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onGpuLevel(6));
+    act(() => result.current.onScope("game"));
+    await act(async () => vi.advanceTimersByTimeAsync(225));
+    expect(mocks.setGpuLevel).toHaveBeenCalledExactlyOnceWith(6, "global", null, "100");
+  });
+
+  it("does not move the GPU slider back while its write waits", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: (state: typeof TDP_STATE) => void;
+    mocks.getTdpState.mockImplementationOnce(() => new Promise((done) => { finish = done; }));
+    act(() => result.current.refresh());
+    act(() => result.current.onGpuLevel(6));
+    finish(TDP_STATE);
+    await settle();
+    expect(result.current.tdp?.global_gpu_level).toBe(6);
+  });
+
+  it("asks again when an Auto edit outdates a refresh in flight", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let finish!: (state: typeof TDP_STATE) => void;
+    mocks.getTdpState.mockImplementationOnce(() => new Promise((done) => { finish = done; }));
+    act(() => result.current.refresh());
+    act(() => result.current.onAutoTargetFps(57));
+    mocks.getTdpState.mockResolvedValue({ ...TDP_STATE, on_ac: true });
+    finish({ ...TDP_STATE, on_ac: true });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(result.current.tdp?.on_ac).toBe(true);
+  });
+
+  it("does not reactivate custom boost after selecting stable", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onSetLevels(1, 2));
+    act(() => result.current.onSetMode("estable"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(mocks.setTdpLevels).not.toHaveBeenCalled();
+  });
+
+  it("preserves both edits when switching between global and game before debounce", async () => {
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(17));
+    act(() => result.current.onScope("game"));
+    act(() => result.current.onWatts(12));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(mocks.setTdpWatts.mock.calls).toEqual([[17, "global", null, "100"], [12, "game", "100", "100"]]);
+  });
+
+  it("shows the game profile created by editing inherited Auto settings", async () => {
+    mocks.setAutoTdpConfig.mockResolvedValueOnce({
+      ...TDP_STATE, follows_global: false, has_game_profile: true,
+      auto_config: { ...TDP_STATE.auto_config, target_fps: 57 },
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("game"));
+    act(() => result.current.onAutoTargetFps(57));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(result.current.tdp).toMatchObject({
+      follows_global: false, has_game_profile: true, auto_config: { target_fps: 57 },
+    });
   });
 
   it("switches views without writing profiles and routes explicit edits to the chosen scope", async () => {

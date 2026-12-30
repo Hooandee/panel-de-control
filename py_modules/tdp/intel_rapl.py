@@ -104,7 +104,7 @@ class IntelRaplBackend(TDPBackend):
         self._baseline_path = baseline_path
         self._baseline_lock = RuntimeSafetyLock(baseline_path)
         self._runtime_lock_payload = self._safety_lock.load_payload()
-        self._owned_payload = self._ownership_lock.load_payload()
+        self._owned_payload = self._ownership_lock.load_copy()
         self._owns_state = False
         self._ownership_recovery_pending = self._owned_payload is not None
         self._on_ac = None
@@ -189,7 +189,7 @@ class IntelRaplBackend(TDPBackend):
             return False, ["RAPL surfaces changed"]
         problems = []
         for label in self._ordered_labels(snapshot):
-            if not self._write(paths[label], int(snapshot[label])):
+            if not self._write_twice(paths[label], int(snapshot[label])):
                 problems.append(f"{label}=write-failed")
                 break
         for label, target in snapshot.items():
@@ -304,6 +304,11 @@ class IntelRaplBackend(TDPBackend):
                 return f.read().strip()
         except OSError:
             return None
+
+    def _write_twice(self, path, value) -> bool:
+        """The readback's tolerance would take a limit 1 W away, left by a write that was missed, for the new one."""
+        written = self._write(path, value)
+        return written if self._read_int(path) == value else self._write(path, value) or written
 
     def _write(self, path, value) -> bool:
         try:
@@ -467,7 +472,7 @@ class IntelRaplBackend(TDPBackend):
         # A BIOS-locked surface refuses the write but still counts: the package
         # obeys the lowest PL1, so with several surfaces success is judged on that
         # effective value. A single surface keeps requiring the write itself.
-        written = [self._write(self._pl1_path(directory), target * 1_000_000)
+        written = [self._write_twice(self._pl1_path(directory), target * 1_000_000)
                    for directory in self._pl1_dirs]
         applied = self.read_applied()
         # RAPL quantizes the limit to the package power-unit granularity, so the
@@ -482,9 +487,12 @@ class IntelRaplBackend(TDPBackend):
         return os.path.join(directory, "constraint_0_power_limit_uw")
 
     def read_applied(self) -> int | None:
-        values = [self._read_int(self._pl1_path(d)) for d in self._pl1_dirs]
-        values = [value for value in values if value is not None]
-        return round(min(values) / 1_000_000) if values else None
+        return self._lowest_w([self._read_int(self._pl1_path(d)) for d in self._pl1_dirs])
+
+    @staticmethod
+    def _lowest_w(limits_uw) -> int | None:
+        known = [value for value in limits_uw if value is not None]
+        return round(min(known) / 1_000_000) if known else None
 
     def capture_limit_uw(self) -> dict | None:
         """Every driven PL1 surface, verbatim, keyed by its powercap directory."""
@@ -529,11 +537,13 @@ class IntelRaplBackend(TDPBackend):
                 surfaces[surface] = rails
             return TdpObservation(readable=True, surfaces=surfaces)
         rails = {}
-        for rail, index in (("pl1", 0), ("pl2", 1)):
-            value = self.read_applied() if index == 0 else self._read_constraint_w(index)
-            if value is not None:
-                ceiling = self._observe_battery_ceiling() if index == 0 else None
-                rails[rail] = RailReading(value, max_w=ceiling)
+        sustained = [self._read_int(self._pl1_path(directory)) for directory in self._pl1_dirs]
+        boost = self._read_constraint_w(1)
+        self._note_partial_read(("pl1",) if None in sustained else ())
+        if (applied := self._lowest_w(sustained)) is not None:
+            rails["pl1"] = RailReading(applied, max_w=self._observe_battery_ceiling())
+        if boost is not None:
+            rails["pl2"] = RailReading(boost)
         return TdpObservation(
             readable=True,
             surfaces={self.name: rails} if rails else {},
@@ -595,7 +605,7 @@ class IntelRaplBackend(TDPBackend):
         return self._battery_ceiling_w
 
     def _capture_baseline(self) -> bool:
-        if self._baseline_path is None or self._baseline_lock.load_payload() is not None:
+        if self._baseline_path is None or self._baseline_lock.exists():
             return True
         captured = self.capture_limit_uw()
         return captured is not None and self._baseline_lock.persist_payload(
@@ -603,10 +613,14 @@ class IntelRaplBackend(TDPBackend):
         )
 
     def _restore_baseline(self) -> bool:
-        payload = self._baseline_lock.load_payload()
-        if payload is None:
-            return True
-        if not self.restore_limit_uw(payload.get("pl1_uw")):
+        # Panel remembers that power too, and gives it back when this copy is damaged.
+        captured = (self._baseline_lock.load_payload() or {}).get("pl1_uw")
+        low, top = self._write_limits.min_w * 1_000_000, self._write_limits.max_ac_w * 1_000_000
+        whole = isinstance(captured, dict) and all(
+            # A version that did not sign it could not tell a damaged value.
+            type(value) is int and (self._baseline_lock.signed or low <= value <= top) for value in captured.values()
+        )
+        if whole and not self.restore_limit_uw(captured):
             return False
         return self._baseline_lock.clear()
 
@@ -637,6 +651,16 @@ class IntelRaplBackend(TDPBackend):
         if self._owned_payload is None:
             return not self._ownership_recovery_pending
         return bool(self._restore_payload("ownership")["ok"])
+
+    def disown(self):
+        if self._runtime_lock_payload is not None or not self._baseline_lock.clear() or (
+            self._owned_payload is not None and not self._ownership_lock.clear()
+        ):
+            return False
+        self._owned_payload = None
+        self._owns_state = False
+        self._ownership_recovery_pending = False
+        return True
 
     def release(self):
         self._written_w = None

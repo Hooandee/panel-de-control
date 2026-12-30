@@ -2,7 +2,7 @@ import { getMakoStatus, getUpscalerLaunchReceipt, setMakoGame, setUpscalerLaunch
 import { getEnv, parse } from "../launch/compose";
 import type { LaunchReceipt } from "./launchOwnership";
 import { readAppDetails } from "../launch/steamApi";
-import { adoptedMakoReceipt, hasMakoLeftover, isMakoWrapper } from "./makoLeftover";
+import { adoptedMakoReceipt, hasMakoLeftover, isMakoWrapper, withoutOrphanMakoEnv } from "./makoLeftover";
 import { applyManagedLaunch } from "./managedLaunch";
 import { planLaunchOverlay, type LaunchOverlay } from "./launchOwnership";
 import { recordUiEvent } from "../system/uiEvents";
@@ -53,6 +53,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
     const status = await getMakoStatus(appid);
     const previous = status?.profiles[appid] ?? null;
     let dropped: LaunchReceipt | null = null;
+    let transform: ((launch: string) => string) | undefined;
     if (config) {
       stage = isNonSteam ? "shortcut" : "steam";
       const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
@@ -63,6 +64,10 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
       if (details && details.launchKnown !== false && receipt && (reclaim || !previous) && staleReceipt(details.launch, receipt, steamAppid)) {
         await setUpscalerLaunchReceipt(appid, "mako", EMPTY_RECEIPT);
         dropped = receipt;
+      }
+      const owner = dropped ? null : receipt;
+      if (details && withoutOrphanMakoEnv(details.launch, owner, steamAppid) !== details.launch) {
+        transform = (launch) => withoutOrphanMakoEnv(launch, owner, steamAppid);
       }
     }
     const patch = config?.scaling_enabled && !previous ? { enabled: false, ...config } : config;
@@ -77,7 +82,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
         await adoptOwnMako(appid, liveAppid, desired, expected, steamAppid);
       }
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, {
-        consent, restoring,
+        consent, restoring, ...(transform ? { transform } : {}),
         isNonSteam, requireComplete: result.profile !== null, restoreMissing: restoreMissing && config !== null && result.profile !== null,
       });
       pending = !!applied.pending;

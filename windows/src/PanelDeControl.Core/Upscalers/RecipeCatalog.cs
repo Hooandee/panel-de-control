@@ -166,7 +166,7 @@ public sealed class GameRecipe
 
 public sealed class GameConfigChange
 {
-    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null, IReadOnlyList<string>? unless = null)
+    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null, IReadOnlyList<string>? unless = null, bool persist = false)
     {
         File = file;
         Element = element;
@@ -174,6 +174,7 @@ public sealed class GameConfigChange
         Attribute = attribute;
         Off = off;
         Unless = unless ?? Array.Empty<string>();
+        Persist = persist;
     }
 
     /// <summary>Relative to the user's profile folder.</summary>
@@ -189,6 +190,9 @@ public sealed class GameConfigChange
     /// <summary>Only this current value is replaced; any other is a choice the user already made.</summary>
     public string? Off { get; }
     public IReadOnlyList<string> Unless { get; }
+
+    /// <summary>Linux only: add the INI key when it is missing and leave the file read-only.</summary>
+    public bool Persist { get; }
 }
 
 public sealed class GameConfigProfile
@@ -274,6 +278,7 @@ public sealed class RecipeCatalog
     private static readonly Regex AppIdPattern = new("^[1-9][0-9]{0,9}$", RegexOptions.CultureInvariant);
     private static readonly Regex GameBuildPattern = new("^[1-9][0-9]{0,19}$", RegexOptions.CultureInvariant);
     private static readonly Regex ArgumentPattern = new("^--?[A-Za-z0-9][A-Za-z0-9_=.-]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex ConfigKeyPattern = new(@"^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$", RegexOptions.CultureInvariant);
     private static readonly Regex IniKeyPattern = new(@"^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$", RegexOptions.CultureInvariant);
     private static readonly Regex InjectPattern = new(@"^[^/\\]+\.exe\z", RegexOptions.CultureInvariant);
     private static readonly Regex ProxyPattern = new(@"^[A-Za-z0-9_]+\.dll$", RegexOptions.CultureInvariant);
@@ -940,25 +945,28 @@ public sealed class RecipeCatalog
 
     private static GameConfigChange ReadConfigChange(DataValue value, string platform)
     {
-        var entry = Object(value, new[] { "file", "element", "value" }, new[] { "attribute", "off", "unless" });
+        var entry = Object(value, new[] { "file", "element", "value" }, new[] { "attribute", "off", "unless", "persist" });
         var file = SafePath(entry.Get("file")!);
         var key = entry.Get("element") is DataString { Value: var element } ? element : throw Error("invalid_game_config");
-        var ini = platform == "linux" && IniKeyPattern.IsMatch(key)
+        var ini = platform == "linux" && ConfigKeyPattern.IsMatch(key)
             && (file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".settings", StringComparison.OrdinalIgnoreCase));
         var rawAttribute = entry.Get("attribute");
         var attribute = (rawAttribute as DataString)?.Value;
         var off = entry.Get("off");
         var unless = entry.Get("unless");
         var alternatives = Strings(unless ?? EmptyArray, tag => Text(tag, 80), 8);
+        var rawPersist = entry.Get("persist");
+        var persist = rawPersist is DataBool { Value: true };
         if ((!WordPattern.IsMatch(key) && !ini)
             || (rawAttribute is not null && (ini || attribute is null || !WordPattern.IsMatch(attribute)))
             || (off is not null && attribute is null)
             || (unless is not null && off is null)
+            || (rawPersist is not null and not DataBool) || (persist && !ini)
             || alternatives.Any(tag => !WordPattern.IsMatch(tag) || tag == key))
         {
             throw Error("invalid_game_config");
         }
-        return new GameConfigChange(file, key, Text(entry.Get("value")!, 80), attribute, off is null ? null : Text(off, 80), alternatives);
+        return new GameConfigChange(file, key, Text(entry.Get("value")!, 80), attribute, off is null ? null : Text(off, 80), alternatives, persist);
     }
 
     private static GameConfigProfile ReadConfigProfile(DataValue value, IReadOnlyList<GameConfigChange> changes, string platform)

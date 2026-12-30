@@ -28,6 +28,7 @@ export function recordUiEvent(area: string, action: string, fields: Record<strin
   const key = `${area}:${action}`;
   if ((key === "upscalers:launch" && (!ok || fields.reason !== "restored"))
     || key === "display:adaptive_readback" || key === "hud:steam_overlay_level"
+    || key === "hud:fps_colors_readback"
     || (key === "upscalers:selector" && (!ok || (fields.compatibility === "ready" && fields.complete === true)))) {
     trackProductEvent(ok ? "operation_succeeded" : "operation_failed", key, consent);
   }

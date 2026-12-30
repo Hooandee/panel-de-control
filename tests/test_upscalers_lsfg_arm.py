@@ -105,7 +105,7 @@ def test_arm_failed_readoption_keeps_the_native_installation_retryable(tmp_path,
         with monkeypatch.context() as patch:
             def unavailable(*args):
                 raise OSError("disk error")
-            patch.setattr(lsfg.shutil, "move", unavailable)
+            patch.setattr(lsfg, "move_entry", unavailable)
             with pytest.raises(OSError, match="disk error"):
                 engine.adopt_foreign()
         assert not engine.status()["foreign_backup"]

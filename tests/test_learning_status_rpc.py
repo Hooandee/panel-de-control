@@ -110,3 +110,21 @@ def test_learning_status_telemetry_roundtrip(tmp_path, monkeypatch, enabled):
     asyncio.run(p.set_telemetry_enabled(enabled))
     st = asyncio.run(p.get_learning_status())
     assert st["telemetry_enabled"] is enabled
+
+
+def test_status_reads_the_firmware_off_the_event_loop(tmp_path, monkeypatch):
+    import threading
+
+    p = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    readers = []
+    p._tdp_backend.ready = lambda: readers.append(threading.get_ident()) or True
+
+    async def ask():
+        await p.get_learning_status()
+        await p.get_controller_conflict()
+        return threading.get_ident()
+
+    loop_thread = asyncio.run(ask())
+    assert len(readers) >= 2
+    assert loop_thread not in readers

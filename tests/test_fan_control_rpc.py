@@ -267,6 +267,12 @@ class TestFanCurveRpcNull:
         assert st["preset"] == "auto"
         assert {p["id"] for p in st["presets"]} == {"silent", "balanced", "performance"}
 
+    def test_state_reports_a_fan_table_locked_by_secure_boot(self, Plugin, monkeypatch):
+        main = importlib.import_module("main")
+        assert asyncio.run(Plugin().get_fan_curve_state())["kernel_locked"] is False
+        monkeypatch.setattr(main.legion_ec, "fan_table_locked", lambda: True)
+        assert asyncio.run(Plugin().get_fan_curve_state())["kernel_locked"] is True
+
     def test_set_preset_degrades_without_raising(self, Plugin):
         st = asyncio.run(Plugin().set_fan_preset("balanced", "global", None))
         assert st["supported"] is False

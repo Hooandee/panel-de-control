@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import sys
 import uuid
 from unittest.mock import AsyncMock, MagicMock
@@ -109,12 +110,12 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path, part
 def test_feature_measurements_are_bounded_and_keep_repeated_changes(tmp_path):
     send = AsyncMock()
     client = analytics.Analytics(tmp_path, send)
-    sample = {"previous": 12, "requested": 15, "observed": 14, "duration_ms": 8}
+    sample = {"previous": 12, "requested": 15, "observed": 14, "duration_ms": 8, "tdp_reason": "stale-generation"}
     asyncio.run(client.deliver([
         ["feature_result", "set_tdp_watts:mismatch", 5, sample],
         ["feature_result", "set_tdp_watts:mismatch", 0, sample],
         ["feature_result", "set_tdp_watts:confirmed", 0,
-         {"previous": True, "observed": 151, "requested": "private", "duration_ms": -1}],
+         {"previous": True, "observed": 151, "requested": "private", "duration_ms": -1, "tdp_reason": "private"}],
         ["feature_result", "set_cpu_boost:enable_confirmed", 0,
          {"requested": True, "previous": False, "observed": 1, "path": "private"}],
         ["feature_result", "set_audio_profile:returned", 0, {"previous": 1, "observed": 3}],
@@ -385,6 +386,26 @@ def test_tampered_active_context_never_reused(tmp_path, monkeypatch):
     client.close()
 
 
+def test_first_events_after_start_share_one_batch_with_the_active_theme(tmp_path, monkeypatch):
+    themes = {"installed_themes": ["hooandee-duo"], "active_themes": ["hooandee-duo"],
+              "active_theme_versions": ["hooandee-duo@0.10.0"], "themes_observed_at": "2026-12-24T17:57:05+00:00"}
+    monkeypatch.setattr(analytics, "_theme_context", lambda *_: dict(themes))
+
+    async def exercise():
+        now = time.time()
+        client = analytics.start(str(tmp_path), "", tmp_path)
+        client.sender.send = AsyncMock()
+        await client.deliver([["theme_area_used", "duo:home", 9000], ["theme_area_used", "duo:friends", 0]], now)
+        await client.sender.task
+        client.sender.send.assert_not_awaited()
+        batch, _ = client.sender.queue.next_delivery(now + 901)
+        assert batch["properties"]["active_theme_versions"] == ["hooandee-duo@0.10.0"]
+        assert [a["properties"]["theme_area"] for a in batch["properties"]["timeline"]] == ["duo:home", "duo:friends"]
+        client.close()
+
+    asyncio.run(exercise())
+
+
 def test_buffered_delivery_is_filtered_and_recovers_after_restart(tmp_path, monkeypatch):
     import analytics_queue
 
@@ -421,3 +442,9 @@ def test_buffered_delivery_is_filtered_and_recovers_after_restart(tmp_path, monk
         resumed.close()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("key", ("generic", "generic_arm", "desktop_pc"))
+def test_unknown_machines_are_counted_by_kind_instead_of_as_other(tmp_path, key):
+    client = analytics.Analytics(tmp_path, None, device=key)
+    assert client._properties["device_profile"] == key

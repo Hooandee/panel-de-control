@@ -375,6 +375,7 @@ class HudV2Rpc:
             perf = self._gamescope_perf.diagnostics()
         except Exception:  # noqa: BLE001
             perf = None
+        measured = self._hud_v2_sampler.measured if self._hud_v2_sampler else None
         return {
             "mode": settings.get("mode"),
             "enabled": settings.get("enabled"),
@@ -389,6 +390,11 @@ class HudV2Rpc:
             "stream": self._hud_v2_stream,
             "fpsSource": "gamescope" if self._hud_v2_has_gamescope() else "missing",
             "perf": perf,
+            "lastFps": {
+                "appid": measured["appid"],
+                "fps": round(measured["fps"], 1),
+                "ageS": round(time.monotonic() - measured["at"], 1),
+            } if measured else None,
             "screenshots": self._hud_v2_shots_count,
             "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
         }

@@ -20,6 +20,7 @@ import { steamOverlay } from "../mangohud/steamOverlay";
 import { FocusRoot } from "./FocusRoot";
 import { launchReportContext } from "../launch/reportContext";
 import { upscalersReportContext } from "../report/upscalersContext";
+import { qamWindowReport } from "../report/qamWindow";
 import { hudV2ReportContext } from "../report/hudContext";
 import { getHudRuntime } from "../hud/ui/useHudRuntime";
 import { HUD_HOST_ID } from "../hud/ui/shown";
@@ -202,6 +203,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
       themeSurface,
       adaptive,
     );
+    context.report_ui = { ...(context.report_ui as object), ...qamWindowReport(getQamDocument()) };
     if (selected.includes("upscalers")) context.upscalers = await upscalersReportContext();
     if (selected.includes("hud")) {
       const runtime = getHudRuntime();

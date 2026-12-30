@@ -9,6 +9,13 @@ _LEGACY_DOWN_GPU = 88
 _LEGACY_RECENT = 2
 _LEGACY_SLACK_HOLD = 6
 _LEGACY_DOWN_GAIN = 1 / 3.0
+_SLACK_DRAW_RATIO = 0.8
+_SLACK_DRAW_SAMPLES = 2
+_FPS_GAIN = 1.0
+_FPS_TOLERANCE = 2.0
+# gamescope publishes one average per this many repaints, not one per second.
+_SAMPLE_FRAMES = 300
+_SAMPLE_READ_LAG_S = 2.5
 
 
 def is_boosting(watts, pl1):
@@ -116,6 +123,9 @@ class AutoTdpController:
         self._stale_recovery_gpu = max(0.0, float(stale_recovery_gpu))
         self._recovery_interval_s = max(0.0, float(recovery_interval_s))
         self._stale_progress_s = max(0.0, float(stale_progress_s))
+        self._sample_due_s = _SAMPLE_READ_LAG_S + _SAMPLE_FRAMES / max(
+            1.0, self.target_fps - _FPS_TOLERANCE
+        )
         self._active_since = None
         self._stable_since = None
         self._qualification_since = None
@@ -129,11 +139,15 @@ class AutoTdpController:
         self._settle_samples = 0
         self._cooldown_until = 0.0
         self._probe_retry_at = 0.0
+        self._missed_w = None
+        self._missed_until = 0.0
         self._probe_from = None
         self._probe_baseline_fps = None
         self._pending_apply_from = None
         self._last_low_fps_at = None
         self._last_recovery_at = None
+        self._deficit_best_fps = None
+        self._slack_draw_samples = 0
         self._last_fresh_at = None
         self._stale_pending = False
         self._fps_window = deque(maxlen=32)
@@ -177,6 +191,8 @@ class AutoTdpController:
     def _clear_recovery_evidence(self):
         self._last_low_fps_at = None
         self._last_recovery_at = None
+        self._deficit_best_fps = None
+        self._slack_draw_samples = 0
 
     def _pause(self, reason, previous):
         self._reset_stability()
@@ -229,8 +245,28 @@ class AutoTdpController:
         self.setpoint = self._clamp(self.setpoint + 2)
         if self.setpoint == previous:
             return self._result("recovering", "at_maximum", previous)
+        if reason == "fps_below_target":
+            self._missed_w = previous
+            self._missed_until = now + self._failed_probe_retry_s
         self._pending_apply_from = previous
         return self._result("recovering", reason, previous)
+
+    def _power_is_not_limiting(self, draw_w):
+        """More watts cannot help a game that leaves its limit unused and did not speed up."""
+        slack = draw_w is not None and 0 < draw_w <= self.setpoint * _SLACK_DRAW_RATIO
+        self._slack_draw_samples = self._slack_draw_samples + 1 if slack else 0
+        best = self._deficit_best_fps
+        gained = best is None or self.fps > best + _FPS_GAIN
+        self._deficit_best_fps = self.fps if best is None else max(best, self.fps)
+        return not gained and self._slack_draw_samples >= _SLACK_DRAW_SAMPLES
+
+    def awaiting_sample(self):
+        return bool(
+            self.state != "paused"
+            and self._last_fresh_at is not None
+            and self._last_low_fps_at is None
+            and self._clock() - self._last_fresh_at <= self._sample_due_s
+        )
 
     def _has_recent_low_fps_evidence(self, signal_reason, gpu_busy, now):
         return bool(
@@ -247,11 +283,12 @@ class AutoTdpController:
             or now - self._last_recovery_at >= self._recovery_interval_s
         )
 
-    def _gpu_value(self, gpu_busy):
-        if gpu_busy is None:
+    @staticmethod
+    def _sensor_value(raw):
+        if raw is None:
             return None
         try:
-            value = float(gpu_busy)
+            value = float(raw)
         except (TypeError, ValueError, OverflowError):
             return None
         if not math.isfinite(value) or value < 0:
@@ -332,10 +369,10 @@ class AutoTdpController:
             self._gameplay_gpu_baseline * 0.9 + gpu_busy * 0.1
         )
 
-    def step(self, *, fps, signal_reason, gpu_busy=None):
+    def step(self, *, fps, signal_reason, gpu_busy=None, draw_w=None):
         previous = self.setpoint
         now = self._clock()
-        gpu = self._gpu_value(gpu_busy)
+        gpu = self._sensor_value(gpu_busy)
         try:
             self.fps = float(fps) if fps is not None else None
         except (TypeError, ValueError, OverflowError):
@@ -380,8 +417,12 @@ class AutoTdpController:
             self._clear_recovery_evidence()
             return self._restore_starting_tdp(previous, now)
 
-        if self.fps < self.target_fps - 2.0:
+        if self.fps < self.target_fps - _FPS_TOLERANCE:
             self._last_low_fps_at = now
+            unhelped = self._power_is_not_limiting(self._sensor_value(draw_w))
+            if unhelped and self._probe_from is None:
+                self._reset_stability()
+                return self._result("holding", "power_not_limiting", previous)
             return self._recover(previous, now)
 
         self._clear_recovery_evidence()
@@ -435,10 +476,10 @@ class AutoTdpController:
             return self._result("holding", "cooldown", previous)
 
         self._fps_window.append((now, min(self.fps, float(self.target_fps))))
-        window_s = (
-            max(self._stable_s, self._stale_progress_s)
-            if bridged_stale
-            else self._stable_s
+        window_s = max(
+            self._stable_s,
+            self._sample_due_s,
+            self._stale_progress_s if bridged_stale else 0.0,
         )
         while self._fps_window and now - self._fps_window[0][0] > window_s:
             self._fps_window.popleft()
@@ -464,6 +505,12 @@ class AutoTdpController:
         self._reset_stability()
         if self.setpoint <= self.min_w:
             return self._result("holding", "at_minimum", previous)
+        if (
+            self._missed_w is not None
+            and self.setpoint - 1 <= self._missed_w
+            and now < self._missed_until
+        ):
+            return self._result("holding", "cooldown", previous)
         self._probe_from = self.setpoint
         self._probe_baseline_fps = sum(values) / len(values)
         self.setpoint = self._clamp(self.setpoint - 1)

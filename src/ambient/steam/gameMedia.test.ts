@@ -26,6 +26,41 @@ describe("GameMediaDirector", () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
+  it("does not replace fresh media with a late failed lookup of the same game", async () => {
+    let finish!: (media: GameMedia) => void;
+    const lookup = vi.fn(async () => MEDIA).mockImplementationOnce(() => new Promise<GameMedia>(resolve => { finish = resolve; }));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    for (let i = 0; i < 3; i++) {
+      director.select(null);
+      director.select("1");
+      await vi.advanceTimersByTimeAsync(SETTLE_MS);
+      if (i === 1) finish({ trailer: null, theme: null, retry: true });
+    }
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    director.dispose();
+  });
+
+  it("uses the remaining cache lifetime instead of restarting a miss on selection", async () => {
+    const lookup = vi.fn(async (): Promise<GameMedia> => MEDIA).mockResolvedValueOnce({ trailer: null, theme: null, refreshAfterMs: 1000 });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 1000);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    director.dispose();
+  });
+
+  it("keeps the game's own art while settling on a previously selected title", async () => {
+    const director = new GameMediaDirector(async () => MEDIA, () => undefined);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    director.select("2");
+    director.select("1");
+    expect(director.pending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.appid).toBe("1");
+    director.dispose();
+  });
+
   it("remembers what each game had", async () => {
     const lookup = vi.fn(async () => MEDIA);
     const director = new GameMediaDirector(lookup, () => undefined);
@@ -34,6 +69,68 @@ describe("GameMediaDirector", () => {
       await vi.advanceTimersByTimeAsync(SETTLE_MS + 10);
     }
     expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries after a transient RPC failure without restarting Steam", async () => {
+    const lookup = vi.fn(async () => MEDIA).mockRejectedValueOnce(new Error("offline"));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()).toBeNull();
+    director.select(null);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+  });
+
+  it("rechecks an offline provider after a minute while the other resource plays", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => ({ ...MEDIA, theme })).mockResolvedValueOnce({ ...MEDIA, retry: true });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.dispose();
+  });
+
+  it("lets a missing trailer recover while the soundtrack is cached", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => MEDIA).mockResolvedValueOnce({ trailer: null, theme });
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("292030");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.select(null);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    director.select("292030");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+  });
+
+  it("keeps a playable trailer and retries a failed audio refresh while still selected", async () => {
+    const theme = { url: "https://example.org/song", artist: "", title: "" };
+    const lookup = vi.fn(async (): Promise<GameMedia> => ({ ...MEDIA, theme }))
+      .mockResolvedValueOnce(MEDIA)
+      .mockRejectedValueOnce(new Error("offline"));
+    const director = new GameMediaDirector(lookup, () => undefined);
+    director.select("275850");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 30 * 60_000);
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(director.current()?.media.theme).toEqual(theme);
+    director.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not spin when the backend answers with a refresh beyond the timer range", async () => {
+    const changed = vi.fn();
+    const director = new GameMediaDirector(async () => ({ ...MEDIA, refreshAfterMs: 60 * 86_400_000 }), changed);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 1000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    director.dispose();
   });
 
   it("looks up the neighbours only after the selected game settles, so moving next to it needs no lookup", async () => {

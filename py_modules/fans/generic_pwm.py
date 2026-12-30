@@ -16,6 +16,7 @@ import os
 import re
 
 from fans.control import _interp, _read, _read_int, _write, _SAFE_MAX_TEMP_FLOOR
+from fans.gpd_recovery import reads_garbage
 from fans.software_loop import _HWMON, SoftwareLoopBackend
 
 _THERMAL = "sys/class/thermal"
@@ -33,13 +34,14 @@ class GenericPwmFanBackend(SoftwareLoopBackend):
     name = "generic-pwm"
 
     def __init__(self, temp_fn=None, root: str = "/", min_duty: int = 0,
-                 spinning_only: bool = False) -> None:
+                 spinning_only: bool = False, forced_gpd_board: bool = False) -> None:
         self._orig_enable: dict[int, int] = {}
         self._fans: list[int] = []
         self._min_duty = max(0, min(255, int(min_duty)))
         # Desktop boards expose every header, connected or not; an idle tach at 0
         # can be an empty header or a semi-passive fan, and neither is taken.
         self._spinning_only = spinning_only
+        self._forced_gpd_board = forced_gpd_board
         super().__init__(temp_fn=temp_fn, root=root)
         self.firmware_auto = self._has_firmware_auto()
 
@@ -74,7 +76,7 @@ class GenericPwmFanBackend(SoftwareLoopBackend):
     def _find_chip(self):
         for d in sorted(glob.glob(os.path.join(self._root, _HWMON, "hwmon*"))):
             chip = _read(os.path.join(d, "name"))
-            if chip in GPU_DRIVER_CHIPS:
+            if chip in GPU_DRIVER_CHIPS or reads_garbage(d, self._forced_gpd_board):
                 continue
             fans = []
             for enable_path in sorted(glob.glob(os.path.join(d, "pwm[0-9]*_enable"))):

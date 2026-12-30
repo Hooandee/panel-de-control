@@ -295,11 +295,14 @@ export const ListRow: FC<{
   disabled?: boolean;
   first?: boolean;
   rowRef?: Ref<HTMLDivElement>;
-}> = ({ label, onPress, detail, caption, wrapTitle, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
+  /** Finds the row again after a dialog, for a row whose text the dialog changes. */
+  returnKey?: string;
+}> = ({ label, onPress, detail, caption, wrapTitle, on, chevron, danger, busy, spinner, disabled, first, rowRef, returnKey }) => {
   const press = onPress ? () => { if (!disabled && !busy) onPress(); } : undefined;
   return (
     <Focusable
       ref={rowRef}
+      data-pdc-return-key={returnKey}
       role={on === undefined ? undefined : "switch"}
       aria-checked={on}
       onActivate={press}

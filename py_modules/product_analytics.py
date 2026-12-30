@@ -130,6 +130,9 @@ def _measurements(rules: dict, feature: str, supplied: object) -> dict:
     if not isinstance(supplied, dict):
         return {}
     result = {}
+    reason = supplied.get("tdp_reason")
+    if feature in ("set_tdp_watts", "apply_power_preset") and reason in rules["tdp_reasons"]:
+        result["tdp_reason"] = reason
     duration = supplied.get("duration_ms")
     low, high = rules["duration_ms"]
     if type(duration) is int and low <= duration <= high:
@@ -148,7 +151,7 @@ class Analytics:
     def __init__(self, directory: Path, send, themes: Path | None = None, device: str | None = None,
                  running_version: str | None = None, first_start: bool = False):
         global _first_identity
-        from device_profiles import ARM_DEVICE_TABLE, DEVICE_TABLE
+        from device_profiles import ARM_DEVICE_TABLE, DESKTOP_PC, DEVICE_TABLE, GENERIC, GENERIC_ARM
 
         contract = analytics_contract()
         self._keys = contract["events"]
@@ -161,7 +164,8 @@ class Analytics:
             self._clean_start = first_start and identity == _first_identity
             _first_identity = None
         self.support_ref = _support_ref(identity)
-        profile = next((p for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE) if p.key == device), None)
+        profiles = (*DEVICE_TABLE, *ARM_DEVICE_TABLE, DESKTOP_PC, GENERIC, GENERIC_ARM)
+        profile = next((p for p in profiles if p.key == device), None)
         self._name = f"{profile.display_name if profile else 'Linux'} · {self.support_ref[4:12]}"
         self._themes = themes
         self._theme_properties = {}
@@ -343,6 +347,8 @@ class Analytics:
             self._refresh_at = received_at + (300 if snapshot else 15)
             if snapshot:
                 self._theme_properties = snapshot
+                # Nothing was known before the first look: the events waiting for it belong to these themes.
+                prior_themes = prior_themes or snapshot
         state = (self._session, {k: v for k, v in self._theme_properties.items() if k != "themes_observed_at"})
         if not batch and state != self._published:
             batch.append({

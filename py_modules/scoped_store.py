@@ -35,14 +35,16 @@ class ScopedProfileStore:
             prof["follow_global"] = True
         return prof
 
-    def _load(self):
+    def _read(self):
         try:
             with open(self._path) as f:
                 raw = json.load(f)
         except (OSError, ValueError):
             raw = {}
-        if not isinstance(raw, dict):
-            raw = {}
+        return raw if isinstance(raw, dict) else {}
+
+    def _load(self):
+        raw = self._read()
         glob = self._clean_global(raw.get("global"))
         games_raw = raw.get("games")
         if not isinstance(games_raw, dict):

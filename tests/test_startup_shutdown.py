@@ -37,3 +37,23 @@ def test_real_startup_errors_still_surface():
         asyncio.run(_plugin(False, RuntimeError("plugin_shutting_down"))._main())
     with pytest.raises(RuntimeError):
         asyncio.run(_plugin(True, RuntimeError("boom"))._main())
+
+
+def test_startup_retires_older_copies_before_touching_hardware(monkeypatch):
+    class HardwareReached(Exception):
+        pass
+
+    def hardware():
+        raise HardwareReached
+
+    roots = []
+    monkeypatch.setattr(main.self_updater, "retire_older_copies", lambda root: roots.append(root) or [])
+    plugin = main.Plugin.__new__(main.Plugin)
+    plugin._configured_analytics_token = lambda: None
+    plugin._start_journal = plugin._init = plugin._ensure_apply_executor = lambda: None
+    plugin._monitor_only_power_fans = hardware
+
+    with pytest.raises(HardwareReached):
+        asyncio.run(plugin._startup())
+
+    assert roots == [plugin._decky_plugins_root()]

@@ -84,82 +84,16 @@ def _plugin(Plugin, backend):
     return plugin
 
 
-def test_report_reinstall_restores_out_of_range_snapshot_and_resumes(Plugin, ally):
+def test_what_an_older_version_left_behind_does_not_block_or_reach_the_chip(Plugin, ally):
     _put(ally["ownership"], json.dumps(REPORT["ownership"]))
     backend = ally["create"]()
     plugin = _plugin(Plugin, backend)
-    assert backend.safety_locked is True
 
     assert plugin._recover_tdp_runtime_transaction() is True
-    assert not ally["ownership"].exists()
-    assert backend.safety_locked is False
+    assert ally["writes"] == []
     assert plugin._tdp_supported() is True
-    # Snapshot taken on AC (armoury defaults) restored on battery: closest accepted value.
-    assert ally["levels"](ally["primary"]) == REPORT["rail_max"]
-    assert ally["levels"](ally["legacy"]) == REPORT["legacy_levels"]
 
     requested = REPORT["requested"]
     result = backend.set_levels(requested["pl1"], requested["pl2"], requested["pl3"], ac=False)
     assert result.ok is True
     assert ally["levels"](ally["primary"]) == REPORT["current_levels"]
-
-
-def test_report_recovery_detail_names_the_clamped_rails(ally):
-    _put(ally["ownership"], json.dumps(REPORT["ownership"]))
-    backend = ally["create"]()
-
-    result = backend.recover_runtime_transaction()
-
-    assert result["ok"] is True
-    assert result["detail"] == (
-        "firmware ownership recovered; snapshot clamped to live bounds: "
-        "firmware-attr:asus-armoury/pl3=53->35, "
-        "firmware-attr:asus-armoury/pl2=43->30, "
-        "firmware-attr:asus-armoury/pl1=30->25"
-    )
-
-
-def test_first_claim_persists_a_snapshot_the_firmware_accepts_back(ally):
-    for rail, path in ally["primary"].items():
-        _put(path, REPORT["rail_max"][rail] + 10)
-    backend = ally["create"]()
-    requested = REPORT["requested"]
-
-    assert backend.set_levels(requested["pl1"], requested["pl2"], requested["pl3"], ac=False).ok
-    saved = json.loads(ally["ownership"].read_text())["snapshot"]
-    assert {
-        rail: saved[f"firmware-attr:asus-armoury/{rail}"] for rail in ATTRS
-    } == REPORT["rail_max"]
-    assert {
-        rail: saved[f"asus-nb-wmi/{rail}"] for rail in ATTRS
-    } == REPORT["legacy_levels"]
-
-    assert backend.release() is True
-    assert not ally["ownership"].exists()
-    assert ally["levels"](ally["primary"]) == REPORT["rail_max"]
-
-
-def test_snapshot_still_rejected_is_abandoned_and_control_resumes(Plugin, ally):
-    _put(ally["ownership"], json.dumps(REPORT["ownership"]))
-    backend = ally["create"]()
-    ally["rejected"].update(ally["primary"].values())
-    plugin = _plugin(Plugin, backend)
-
-    assert plugin._recover_tdp_runtime_transaction() is True
-    assert not ally["ownership"].exists()
-    assert backend.safety_locked is False
-    assert plugin._tdp_supported() is True
-
-    ally["rejected"].clear()
-    assert backend.set_levels(8, 8, 8, ac=False).ok is True
-    assert ally["levels"](ally["primary"]) == REPORT["current_levels"]
-
-
-def test_release_that_abandons_the_snapshot_is_not_reported_as_handed_back(ally):
-    backend = ally["create"]()
-    assert backend.set_levels(10, 15, 15, ac=False).ok
-    ally["rejected"].update(ally["primary"].values())
-
-    assert backend.release() is False
-    assert not ally["ownership"].exists()
-    assert backend.safety_locked is False

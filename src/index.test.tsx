@@ -59,6 +59,7 @@ vi.mock("./api", () => ({
   setThemeArtwork: vi.fn(async () => ({ ok: true })),
   pauseThemeGame: vi.fn(async () => false),
   resumeThemeGame: vi.fn(async () => {}),
+  holdThemeGames: vi.fn(async () => null),
   getThemeHltb: vi.fn(async () => ({ result: "not_found" })),
   getThemeProtonDb: vi.fn(async () => ({ result: "not_found" })),
   setDuoArtwork: vi.fn(async () => ({ ok: true })),
@@ -76,6 +77,7 @@ vi.mock("./api", () => ({
   recordThemeFailure: vi.fn(),
   recordUiEvent: vi.fn(async () => true),
   productAnalyticsEnabled: vi.fn(async () => false),
+  freezeLostCopies: vi.fn(async () => ({})),
   recordProductEvents: vi.fn(),
   beginThemeActivation: vi.fn(),
   checkThemeReleases: vi.fn(),
@@ -122,6 +124,7 @@ vi.mock("./tdp/gameWatcher", () => ({ startGameWatcher: persistentServices.start
 vi.mock("./accessories/gameArt", () => ({ startAccessoryArtWatcher: () => () => undefined }));
 vi.mock("./accessories/steamEvents", () => ({ startAccessorySteamEvents: () => () => undefined }));
 vi.mock("./accessories/editorRoute", () => ({ closeAccessoryEditor: () => undefined }));
+vi.mock("./steam/tdpSync", () => ({ startSteamTdpSync: () => () => {} }));
 vi.mock("./system/ecoAmbient", () => ({ startEcoAmbient: () => () => {} }));
 vi.mock("./system/valueToast", () => ({
   refreshValueToast: vi.fn(),

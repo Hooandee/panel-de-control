@@ -16,7 +16,7 @@ vi.mock("./jobRunner", () => ({
 }));
 vi.mock("./errorCode", () => ({ upscalerErrorCode: (error: Error) => error.message }));
 
-import { cancelPendingInstall, holdForRestart, pendingInstall, queueForGameExit, runPendingInstall, takePendingFailure } from "./pendingInstall";
+import { cancelPendingInstall, holdForRestart, pendingInstall, queueForGameExit, runPendingInstall, queueForWindowsVersion, setWindowsProbe, takePendingFailure, waitingForWindows } from "./pendingInstall";
 
 const game = { appid: "777", liveAppid: 777, isNonSteam: false };
 const other = { appid: "888", liveAppid: 888, isNonSteam: false };
@@ -95,4 +95,45 @@ it("a restart whose install fails because the game is still closing keeps the ch
   await expect(runPendingInstall("777")).rejects.toThrow("running");
   release();
   expect(pendingInstall("777")).toEqual(choice);
+});
+
+it("installs what the Windows build supports once Steam has it, without holding back other games", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 60_000);
+  state.running = null;
+  const answers = [{ state: "waiting" }, { state: "waiting" }, { state: "ready", choice: { ...choice as object, build: "fsr-4.1.2-beta" } }];
+  setWindowsProbe(vi.fn(async () => answers.shift() as never));
+  queueForWindowsVersion(game, choice);
+  queueForGameExit(other, choice);
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(state.installs).toEqual([choice]);
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(waitingForWindows("777")).toBe(true);
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(state.installs).toEqual([choice, { ...choice as object, build: "fsr-4.1.2-beta" }]);
+  expect(waitingForWindows("777")).toBe(false);
+});
+
+it("forgets the upscaler when the player goes back to the Linux version", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 200_000);
+  state.running = null;
+  setWindowsProbe(vi.fn(async () => ({ state: "over" as const, code: null })));
+  queueForWindowsVersion(game, choice);
+  await vi.advanceTimersByTimeAsync(4100);
+  expect(pendingInstall("777")).toBeNull();
+  expect(state.installs).toEqual([]);
+});
+
+it("stops waiting for a game without a usable executable, and says why", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 400_000);
+  state.running = null;
+  setWindowsProbe(vi.fn(async () => ({ state: "over" as const, code: "no_exe", unsure: true })));
+  queueForWindowsVersion(game, choice);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(waitingForWindows("777")).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(pendingInstall("777")).toBeNull();
+  expect(takePendingFailure("777")).toBe("no_exe");
 });

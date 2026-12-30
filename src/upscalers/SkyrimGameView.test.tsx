@@ -50,7 +50,7 @@ vi.mock("../components/sectionBack", () => ({ useSectionBack: () => true }));
 vi.mock("../tdp/useRunningGame", () => ({ useRunningGame: () => state.runningGame }));
 vi.mock("./gameHotkey", () => ({ pressUpscalerKeyInGame: vi.fn(async () => ({ pressed: "fps_style" })) }));
 vi.mock("../themes/useThemes", () => ({ useThemes: () => ({ cards: [], snapshot: { themes: [] } }) }));
-vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
+vi.mock("../launch/steamApi", () => ({ movedToWindows: vi.fn(() => false), readAppDetails: vi.fn(async () => ({ compatName: "", launch: "" })), writeLaunchOptions: vi.fn(() => true) }));
 vi.mock("../launch/useProtonCapabilities", () => ({ useProtonCapabilities: () => ({ status: "loading" }) }));
 vi.mock("./CompareView", () => ({ CompareView: () => null, isComparing: () => false }));
 vi.mock("./IdentityModal", () => ({ openIdentityModal: vi.fn() }));

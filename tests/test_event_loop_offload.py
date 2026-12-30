@@ -158,9 +158,20 @@ def _make_plugin(tmp_path, monkeypatch):
     from tdp.types import TdpLimits, TdpResult
 
     class _FakeBackend:
+        tells_power = withholds_reading = partial_read = False
+        told_rails = {}
         supported = True
         supports_levels = True
         name = "fake"
+
+        def factory_power(self):
+            return None
+
+        def machine_power_known(self):
+            return True
+
+        def read_profile(self):
+            return None
 
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=20)
@@ -538,7 +549,6 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     p._kiosk = p._remote_access = None
     events = []
     p._apply_executor = _RecordingExecutor()
-    p._restore_fans_safe = lambda: events.append("handoff")
     p._restore_color_safe = lambda: None
     p._restore_audio_safe = lambda: None
     p._restore_power_handoff = lambda: True
@@ -551,6 +561,12 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
     )
     started = threading.Event()
     release = threading.Event()
+
+    def handoff():
+        events.append("handoff")
+        release.set()
+
+    p._restore_fans_safe = handoff
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     p._theme_executor = executor
 
@@ -570,7 +586,6 @@ def test_shutdown_drains_and_recovers_active_theme_work_before_first_suspend(
             else pytest.fail("theme recovery used the wrong receipt store")
         ) or [],
     )
-    threading.Timer(0.02, release.set).start()
 
     shutdown = getattr(p, method)()
     with pytest.raises(StopIteration):
@@ -630,10 +645,10 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
         assert events == [
             "fans-handoff",
             "color-handoff",
-            "audio-handoff",
             "cpu-handoff",
             "gpu-handoff",
             "power-handoff",
+            "audio-handoff",
         ]
     finally:
         release.set()
@@ -641,17 +656,17 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
     assert events == [
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
         "late-write",
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
         "hdr-handoff",
     ]
     p._offload(lambda: events.append("post-unload-write"))
@@ -676,7 +691,7 @@ def test_unload_attempts_emergency_handoff_when_worker_never_completes(
 
     asyncio.run(p._unload())
 
-    assert events == ["fans", "color", "audio", "cpu", "gpu", "power"]
+    assert events == ["fans", "color", "cpu", "gpu", "power", "audio"]
     assert executor.submissions == 2
     assert executor.shutdown_calls == [(False, False)]
 
@@ -788,10 +803,10 @@ def test_unload_cancels_queued_mutation_and_handoffs_before_return(
     assert events == [
         "fans-handoff",
         "color-handoff",
-        "audio-handoff",
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "audio-handoff",
     ]
 
 
@@ -886,6 +901,8 @@ class _SlowBackend:
     """TDP backend whose set_levels lags — so a readback that races an offloaded
     apply is deterministic (reads the stale value if not awaited)."""
 
+    tells_power = withholds_reading = partial_read = False
+    told_rails = {}
     supported = True
     supports_levels = True
     blocking = True  # simulates the ryzenadj subprocess fallback (must run off-loop)
@@ -907,6 +924,15 @@ class _SlowBackend:
         time.sleep(0.05)
         self._applied = pl1
         return TdpResult(pl1, pl1, True, "")
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def read_applied(self):
         return self._applied
@@ -1072,6 +1098,7 @@ def test_set_current_game_state_reflects_the_offloaded_apply(tmp_path, monkeypat
 
 def test_tdp_guard_observes_and_writes_off_the_loop_thread(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._tdp_profiles.set_pl1("global", 20)
     observe_threads = []
     write_threads = []
 

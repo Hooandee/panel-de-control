@@ -48,6 +48,8 @@ export function buildFocusCss(): string {
   min-width: 0 !important;
   width: 100% !important;
 }
+/* The surface inherits this radius while its background fades after blur. */
+html:root #QuickAccess-Menu .${PDC_ROOT} .pdc-dashboard-card,
 html:root #QuickAccess-Menu .${PDC_ROOT} [data-pdc-focus-radius].gpfocus {
   border-radius: var(--pdc-focus-radius, 10px) !important;
 }

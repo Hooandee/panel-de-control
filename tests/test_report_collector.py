@@ -762,6 +762,15 @@ def test_build_bundle_marks_feature_without_changing_logs():
     assert feature["logs"] == bug["logs"] == logs
 
 
+def test_build_bundle_keeps_the_measured_window_and_drops_the_rest():
+    bundle = build_bundle(
+        app="panel-de-control", categories=["ui"], text="",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={"surface": "steam_qam", "width": 947, "height": True, "scale": 2.0299, "panel_width": "x", "url": "y", "title_padding": 0},
+    )
+    assert bundle["report_ui"] == {"surface": "steam_qam", "width": 947, "scale": 2.03, "title_padding": 0}
+
+
 def test_build_bundle_keeps_only_the_known_report_surface():
     bundle = build_bundle(
         app="panel-de-control",
@@ -881,6 +890,17 @@ def test_snapshot_keeps_amd_temperatures_per_card(tmp_path):
     assert [c["temperatures_mc"] for c in chips] == [
         {"edge": 48000}, {"edge": 53000, "junction": 76000, "mem": 72000},
     ]
+
+
+def test_snapshot_keeps_cpu_and_acpi_temperatures(tmp_path):
+    for idx, (name, values) in enumerate((("acpitz", [49000, 71000]), ("k10temp", [49125]))):
+        chip = tmp_path / "sys/class/hwmon" / f"hwmon{idx}"
+        _mk(str(chip / "name"), f"{name}\n")
+        for n, value in enumerate(values, 1):
+            _mk(str(chip / f"temp{n}_input"), str(value))
+    _mk(str(tmp_path / "sys/class/hwmon/hwmon1/temp1_label"), "Tctl\n")
+    chips = sysfs_snapshot(root=str(tmp_path))["hwmon"]
+    assert [c["temperatures_mc"] for c in chips] == [{"temp1": 49000, "temp2": 71000}, {"Tctl": 49125}]
 
 
 def test_sysfs_snapshot_captures_deck_ppt_values_and_permissions(tmp_path):
@@ -1249,6 +1269,16 @@ def test_decky_plugins_falls_back_to_folder_name_and_unknown_version(tmp_path):
     ]
 
 
+def test_decky_plugins_names_the_folder_of_a_second_copy(tmp_path):
+    _plugin(tmp_path, "Panel de Control", name="Panel de Control", version="0.108.0")
+    _plugin(tmp_path, "panel-de-control", name="Panel de Control", version="0.81.3")
+
+    assert decky_plugins(str(tmp_path))["plugins"] == [
+        {"name": "Panel de Control", "version": "0.108.0"},
+        {"name": "Panel de Control", "version": "0.81.3", "folder": "panel-de-control"},
+    ]
+
+
 def test_decky_plugins_skips_files_and_symlinks(tmp_path):
     real = _plugin(tmp_path / "elsewhere", "Real", name="Real", version="1")
     plugins = tmp_path / "plugins"
@@ -1536,14 +1566,37 @@ def test_kernel_logs_capture_suspend_cycles_wake_reason_and_inhibitors():
             return "Colores 0 root 1 systemd-inhibit sleep Stop lighting delay"
         if cmd == cmds["pm_wakeup_irq"]:
             return "9"
+        if cmd == cmds["power_button_daemon"]:
+            return "1855 Ss Wed Dec 23 11:50:04 2026 steamos-powerbuttond"
         return None
 
     out = kernel_logs(run)
+    assert "steamos-powerbuttond" in out["power_button_daemon"]
     assert "suspend entry" in out["sleep_kernel"]
     assert "/home/deck" not in out["sleep_kernel"]
     assert "Stop lighting" in out["sleep_inhibitors"]
     assert out["pm_wakeup_irq"] == "9"
     assert out["sleep_logind"] is None
+
+
+def test_kernel_logs_keep_the_suspends_of_older_boots():
+    cmd = {}
+
+    def run(args):
+        if "--since" in args:
+            cmd["args"] = args
+            return "2026-12-20T12:02:50 host kernel: PM: suspend entry (s2idle)"
+        return ""
+
+    out = kernel_logs(run)
+
+    pattern = re.compile(cmd["args"][cmd["args"].index("--grep") + 1])
+    for line in ("Linux version 7.2.15-valve", "PM: suspend entry (s2idle)", "PM: suspend exit",
+                 "Performing sleep operation 'suspend'...", "System returned from sleep operation 'suspend'."):
+        assert pattern.search(line)
+    assert not pattern.search("ACPI: PM: (supports S0 S4 S5)")
+    assert "-b" not in cmd["args"]
+    assert "suspend entry" in out["sleep_history"]
 
 
 def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):
@@ -1712,6 +1765,7 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     (tmp_path / "webhelper_js.txt").write_text(
         "[2026-12-17 12:00:00] SteamUI: INFO: [Cromo] launch type=shortcut from=home result=sent ms=452\n"
         "[Cromo] launch type=shortcut from=game result=no-actions ms=497 /home/deck/private\n"
+        "[Cromo] launch type=steam from=game result=focus-requested ms=3010\n"
         "[Cromo] launch type=shortcut from=game result=private ms=0\n"
         "[Cromo] title Secret\n", encoding="utf-8")
     lines = theme_diagnostic_lines(str(tmp_path))["lines"]
@@ -1719,6 +1773,30 @@ def test_cromo_launch_diagnostics_keep_only_structured_fields(tmp_path):
     assert [(line["theme"], line["detail"]) for line in lines] == [
         ("Cromo", "type=shortcut from=home result=sent ms=452"),
         ("Cromo", "type=shortcut from=game result=no-actions ms=497"),
+        ("Cromo", "type=steam from=game result=focus-requested ms=3010"),
+    ]
+
+
+def test_cromo_recovery_and_menu_timeline_excludes_private_data(tmp_path):
+    (tmp_path / "webhelper_js.previous.txt").write_text(
+        "[2026-12-20 11:43:28] [Cromo] home result=buffer-unavailable\n")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[Cromo] home result=recovered /home/deck/private\n"
+        "[Cromo] main-menu result=foreground appid=123\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203 private\n"
+        "[Cromo] qam viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203-private\n"
+        "[Cromo] lock-screen state=active scene=hidden private\n"
+        "[Cromo] lock-screen state=inactive scene=visible\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] home result=private\n")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert lines[0]["steam_time"] == "2026-12-20 11:43:28"
+    assert [(line["event"], line["detail"]) for line in lines] == [
+        ("home", "result=buffer-unavailable"), ("home", "result=recovered"),
+        ("main-menu", "result=foreground"),
+        ("qam", "viewport=947x534 sheet=455x509 panel=418 overflow=32 dpr=203"),
+        ("lock-screen", "state=active scene=hidden"),
+        ("lock-screen", "state=inactive scene=visible"),
     ]
 
 
@@ -1738,6 +1816,39 @@ def test_loop_runtime_timeline_survives_log_rotation_without_private_text(tmp_pa
         ("2026-12-20 11:43:30", "result=context-lost"),
         (None, "result=stopped"),
         (None, "result=failed"),
+    ]
+
+
+def test_cromo_main_menu_records_only_the_foreground_decision(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] main-menu result=foreground /home/deck/private\n"
+        "[Cromo] main-menu result=foreground-private\n"
+        "[Cromo] main-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert len(lines) == 1
+    assert lines[0]["steam_time"] == "2026-12-21 22:12:02"
+    assert lines[0]["event"] == "main-menu"
+    assert lines[0]["detail"] == "result=foreground"
+
+
+def test_cromo_records_the_startup_movie_and_failed_panel_glyphs(tmp_path):
+    (tmp_path / "webhelper_js.txt").write_text(
+        "[2026-12-21 22:12:02] SteamUI: INFO: [Cromo] startup-movie state=active /home/deck/private\n"
+        "[Cromo] startup-movie state=private\n"
+        "[Cromo] panel-glyph result=failed section=power\n"
+        "[Cromo] panel-glyph result=failed section=/home/deck/private\n"
+        "[Cromo] settings-choice state=moved\n"
+        "[Cromo] settings-choice state=applied movie=private\n"
+        "[Cromo] settings-choice state=private\n"
+        "[Cromo] collection-menu result=removed name=private\n"
+        "[Cromo] collection-menu result=private\n", encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [(line.get("steam_time"), line["event"], line["detail"]) for line in lines] == [
+        ("2026-12-21 22:12:02", "startup-movie", "state=active"),
+        (None, "panel-glyph", "result=failed section=power"),
+        (None, "settings-choice", "state=moved"),
+        (None, "settings-choice", "state=applied"),
+        (None, "collection-menu", "result=removed"),
     ]
 
 
@@ -1966,3 +2077,12 @@ def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     assert out["state"]["names"] == ["[serial].exe"]
     leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}
     assert "8C2AB9F01D" not in json.dumps(redact_obj(leaked))
+
+
+def test_theme_launch_tells_a_game_still_starting_from_one_running_or_closed_by_the_player(tmp_path):
+    results = ("requested", "sent", "starting", "running", "quit", "private")
+    (tmp_path / "webhelper_js.txt").write_text(
+        "".join(f"[Cromo] launch type=steam from=home result={result} ms=1229\n" for result in results), encoding="utf-8")
+    lines = theme_diagnostic_lines(str(tmp_path))["lines"]
+    assert [line["detail"] for line in lines] == [
+        f"type=steam from=home result={result} ms=1229" for result in results[:-1]]

@@ -15,12 +15,14 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import contextmanager
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
+from ambient.adapters.known_paths import download_folders
 from json_store import atomic_json_save
+from shared_reading import SharedReading
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, external_mods, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, mhgu_hd, mhgu_recomp, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -132,9 +134,9 @@ def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
         try:
             if not folder.is_dir() or folder.is_symlink():
                 continue
-            for cache in folder.rglob("*.cso"):
-                if cache.is_file() and not cache.is_symlink() and cache.relative_to(target).as_posix() not in placed:
-                    cache.unlink()
+            for shader in folder.rglob("*.cso"):
+                if shader.is_file() and not shader.is_symlink() and shader.relative_to(target).as_posix() not in placed:
+                    shader.unlink()
             for child in sorted((path for path in folder.rglob("*") if path.is_dir() and not path.is_symlink()),
                                 key=lambda path: len(path.parts), reverse=True):
                 if not any(child.iterdir()):
@@ -196,12 +198,31 @@ NATIVE_ANALYSIS = {
 }
 
 
+def _keep_component_attempt(restored: dict, current: dict) -> None:
+    """Keep the latest diagnostic without treating a rolled-back transition as installed."""
+    attempt = current.get("windows_components")
+    if attempt and attempt != restored.get("windows_components"):
+        restored["windows_components"] = {**attempt, "game_entry_restored": True}
+
+
+def _component_error(report: dict, error: prefix_dependencies.DependencyError | OSError) -> str:
+    code = getattr(error, "code", type(error).__name__)
+    report["error"] = code
+    if isinstance(error, prefix_dependencies.DependencyError) and error.detail:
+        report["detail"] = str(error.detail)[:300]
+    return code
+
+
 class UpscalerError(Exception):
     def __init__(self, code: str, detail: str = ""):
         super().__init__(code)
         self.code = code
         self.detail = detail
         self.lookup: dict | None = None
+
+
+def _external_mods_error(error: Exception) -> UpscalerError:
+    return UpscalerError("external_half_moved" if str(error) == "half_moved" else "external_failed")
 
 
 def panel_resolution(drm: str = "/sys/class/drm") -> list[int] | None:
@@ -279,6 +300,7 @@ class UpscalerService:
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
+        self.overview = SharedReading(self._read_overview)
         self.mark_delay = MARK_DELAY_S
         self._pending_marks: dict[str, threading.Timer] = {}
         self._engine_checks = {}
@@ -292,6 +314,7 @@ class UpscalerService:
         self.user_mods = user_mods.Store(Path(state_dir) / "user-mods")
         self.eclipse = eclipse.Store(Path(home) / ".local/share/panel-de-control/eclipse")
         self._eclipse_busy = False
+        self._mhgu_busy = False
         self._lock = threading.Lock()
         self._compat: dict[str, tuple[float, bool]] = {}
         self._job: dict | None = None
@@ -367,6 +390,8 @@ class UpscalerService:
                 event["lsfg_profiles"] = {"active": len(status["profiles"]), "saved": len(status["saved_profiles"])}
             except Exception:
                 event["lsfg_profiles"] = {"status": "unavailable"}
+            if state != "started" and self.lsfg.exchange:
+                event["lsfg_exchange"] = dict(self.lsfg.exchange)
         if action == "lsfg_game":
             try:
                 profile = self.lsfg.status().get("profiles", {}).get(str(appid))
@@ -403,7 +428,8 @@ class UpscalerService:
         recipe = recipes.recipe_for(str(appid)) if install.get("mod") else None
         return recipe.mod_frame_generation if recipe and install.get("mod") else None
 
-    def overview(self) -> dict:
+    def _read_overview(self) -> dict:
+        lines = cache(lambda: games.command_lines(self.proc))
         recovery = {}
         if self.state["games"]:
             recovery = self._reconcile_automatic()
@@ -415,10 +441,10 @@ class UpscalerService:
             if isinstance(install, dict):
                 installed = self._find(appid) if not restore and (install.get("game_build") or install.get("engine") == "dll") else None
                 status = self._status(install, entry, check_dll=False)
-                if installed and self._managed_dll_changed(appid, install, installed):
+                if installed and self._managed_dll_changed(appid, install, installed, lines):
                     status = "broken"
                 attempt = _repair_view(entry, install)
-                repair_build = self._auto_repair_build(appid, entry, installed) if status == "broken" and not restore else None
+                repair_build = self._auto_repair_build(appid, entry, installed, lines) if status == "broken" and not restore else None
                 correction = _correction_view(entry, install)
                 installs[appid] = {
                     "build": install.get("build"),
@@ -444,13 +470,14 @@ class UpscalerService:
             "builds": catalog.describe(self.gpu, self.device),
             "cached": [a.id for a in catalog.ASSETS.values() if self.cache.ready(a)],
             "installs": installs,
+            "mhgu_recomp": [appid for appid, entry in self.state["games"].items() if entry.get("mhgu_recomp")],
             "engines": self._engine_summaries(),
             "job": self.job(),
             "helixsr": {"downloaded": self.helix.ready()},
             "catalog_error": catalog.ERROR,
         }
 
-    def _auto_repair_build(self, appid: str, entry: dict, installed: games.Installed | None = None) -> str | None:
+    def _auto_repair_build(self, appid: str, entry: dict, installed: games.Installed | None = None, lines=lambda: None) -> str | None:
         job = self.job() or {}
         if job.get("state") == "running":
             return None
@@ -472,9 +499,9 @@ class UpscalerService:
                 or not isinstance(previous_build, str) or not previous_build.isdecimal() or not previous_build.lstrip("0")
                 or buildid.lstrip("0") == previous_build.lstrip("0") or buildid in entry.get("auto_repair_buildids", ())):
             return None
-        return None if games.running_under(installed.root, self.proc) else buildid
+        return None if games.running_under(installed.root, self.proc, lines()) else buildid
 
-    def _managed_dll_changed(self, appid: str, install: dict, installed: games.Installed) -> bool:
+    def _managed_dll_changed(self, appid: str, install: dict, installed: games.Installed, lines=lambda: None) -> bool:
         buildid = installed.build_id
         previous_build = install.get("game_build")
         direct_dll = install.get("engine") == "dll"
@@ -516,7 +543,7 @@ class UpscalerService:
         previous = self._steam_file_checks.get(appid)
         if previous is not None and previous[0] == key:
             return previous[1]
-        if games.running_under(installed.root, self.proc):
+        if games.running_under(installed.root, self.proc, lines()):
             return False
         try:
             changed = any(sha256(path) != digest for path, digest in candidates)
@@ -939,11 +966,16 @@ class UpscalerService:
         """What Mako and Lossless Scaling do per game, for the list: neither shows up as an install."""
         summaries: dict[str, dict] = {}
         try:
+            self._record_mako_games()
             mako_status = self.mako.status()
+            owners = mako_status.get("profile_games") or {}
             for key, profile in (mako_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
+                    key = owners.get(key, key)
                     engine = 5 if profile.get("engine") == 5 else 4
-                    multiplier = profile.get("multiplier") if type(profile.get("multiplier")) is int else None
+                    # Following a target FPS, Mako picks the multiplier itself: the saved one belongs to fixed mode.
+                    fixed = profile.get("mode") != "adaptive" and type(profile.get("multiplier")) is int
+                    multiplier = profile["multiplier"] if fixed else None
                     # Lossless Scaling 4 runs on Mako, but the user picked Lossless: it is listed as Lossless.
                     lsfg4 = engine == 5 and profile.get("lsfg4") is True and bool(profile.get("enabled"))
                     if lsfg4:
@@ -956,11 +988,15 @@ class UpscalerService:
             if self.logger:
                 self.logger.info(f"Mako summary unavailable: {type(error).__name__}")
         try:
-            for key, profile in (self.lsfg.status().get("profiles") or {}).items():
+            lsfg_status = self.lsfg.status()
+            # Without LSFG 4.0 in Steam's DLL, or on a layer older than 2.1, lsfg-vk runs 3.1 whatever the profile says.
+            runs_lsfg4 = bool(lsfg_status.get("lsfg4")) and lsfg.supports_model(lsfg_status.get("version"))
+            for key, profile in (lsfg_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
-                    # Lossless Scaling 4 wins over a leftover 3.1 profile (an uninstalled game a switch skipped).
+                    # Lossless Scaling 4 on Mako wins over a leftover lsfg-vk profile (an uninstalled game a switch skipped).
                     summaries.setdefault(str(key), {}).setdefault("lossless", {
-                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None})
+                        "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None,
+                        **({"generation": 4} if runs_lsfg4 and profile.get("model") == lsfg.LSFG4 else {})})
         except Exception as error:  # noqa: BLE001
             if self.logger:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
@@ -1005,7 +1041,7 @@ class UpscalerService:
                 result[installed.appid] = {"native": False, "inputs": [], "unavailable": installed.unavailable}
                 continue
             try:
-                stamp = installed.root.stat().st_mtime
+                stamp = (installed.root.stat().st_mtime, installed.native, installed.build_id)
             except OSError:
                 continue
             cached = self._compat.get(installed.appid)
@@ -1028,12 +1064,17 @@ class UpscalerService:
                     self.logger.info("Selector shortcuts not actionable: %s", dict(reasons))
         return result
 
+    def _in_use(self, installed: games.Installed | None, target: str) -> bool:
+        return games.running_under(installed.root if installed else games.install_root(Path(target)), self.proc)
+
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         entry = self.state["games"].get(appid) or {}
-        installed = games.find_installed(self.home, appid, lookup) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
-        if installed is not None or not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
-            return installed
         counts = Counter() if lookup is None else lookup
+        installed = games.find_installed(self.home, appid, counts) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
+        if installed is not None:
+            return installed
+        if not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
+            return self._locate_by_install(appid, entry, counts)
         root = Path(entry["manual_root"])
         selected = Path(entry["exe"])
         if selected.is_absolute() or self._manual_root_claimed(appid, root):
@@ -1044,6 +1085,30 @@ class UpscalerService:
             counts["found_manual"] += 1
             return recovered
         return None
+
+    def _locate_by_install(self, appid: str, entry: dict, counts: Counter) -> games.Installed | None:
+        """Steam still runs a game whose manifest it left damaged on disk. The folder where Panel
+        installed a scaler finds it again, so it can still be changed or removed."""
+        if not (counts["manifest_invalid"] or counts["manifest_unreadable"]):
+            return None
+        install = entry.get("install")
+        target, exe = (install.get("target"), install.get("exe")) if isinstance(install, dict) else (None, None)
+        if isinstance(target, str) and isinstance(exe, str):
+            root = next((folder for folder in (Path(target), *Path(target).parents)
+                         if folder.parent.name == "common" and folder.parent.parent.name == "steamapps"), None)
+            known = {"root": str(root), "exe": exe} if root else None
+        else:
+            known = entry.get("known_location")
+        if not isinstance(known, dict) or Path(known["exe"]).is_absolute() or self._manual_root_claimed(appid, Path(known["root"])):
+            return None
+        recovered = games.recover_install(self.home, appid, Path(known["root"]) / known["exe"], counts)
+        if recovered is None or str(recovered.root) != known["root"]:
+            return None
+        counts["found_install"] += 1
+        if entry.get("known_location") != known:
+            with self._state_lock:
+                entry["known_location"] = known
+        return recovered
 
     def _manual_root_claimed(self, appid: str, root: Path) -> bool:
         for other, entry in tuple(self.state["games"].items()):
@@ -1202,6 +1267,11 @@ class UpscalerService:
                          for key, solution in solutions.items()}
             if not install or (install.get("engine") or "optiscaler") == "optiscaler":
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
+        mhgu = mhgu_recomp.status(installed)
+        self._mhgu_mark(appid, mhgu)
+        if mhgu and mhgu["state"] not in ("linux_build", "no_game_files"):
+            self._mhgu_sweep(mhgu_recomp.folder(installed))
+            mhgu["hd"] = mhgu_hd.status(mhgu_recomp.folder(installed))
         return {
             **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
             "solution": selected, "solutions": solutions,
@@ -1227,11 +1297,13 @@ class UpscalerService:
             "recipe": recipes.applies(recipe),
             "recipe_info": recipe_info,
             "foreign_backup": {"at": entry["foreign_backup"]["at"]} if isinstance(entry.get("foreign_backup"), dict) else None,
+            "external_mods": None if installed.native else self._external_mods(appid, installed, analysis),
             "fg_note": recipe.fg_note if recipe else None,
             "fg_plan": None if installed.native else selected["fg_plan"],
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
             "eclipse": self.eclipse.status(installed),
+            "mhgu_recomp": mhgu,
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1295,7 +1367,9 @@ class UpscalerService:
             raise UpscalerError("mod_unreadable")
         return resolved
 
-    def set_eclipse(self, appid: str, path: str | None) -> dict:
+    def set_eclipse(self, appid: str, path: str | None, expected: str | None = None) -> dict:
+        if expected is not None and (not isinstance(expected, str) or not expected or path in (None, "download")):
+            raise UpscalerError("mod_download_changed")
         with self._lock:
             self._require_idle_locked()
             self._eclipse_busy = True
@@ -1310,8 +1384,13 @@ class UpscalerService:
             if appid in eclipse.STANDALONE and path is not None and (
                     self._game_state(appid).get("install") or self.scaler_transitions.pending(appid)):
                 raise UpscalerError("busy")
-            archive = path if path in (None, "download") else self._local_mod_file(path)
-            self.eclipse.change(installed, archive, self.home)
+            try:
+                archive = path if path in (None, "download") else self._local_mod_file(path)
+            except UpscalerError:
+                if expected is not None:
+                    raise UpscalerError("mod_download_changed") from None
+                raise
+            self.eclipse.change(installed, archive, self.home, expected)
             if appid == eclipse.DBSZ:
                 try:
                     self._sparking_settings(installed, path is not None)
@@ -1328,6 +1407,102 @@ class UpscalerService:
             with self._lock:
                 self._eclipse_busy = False
         return self.game(appid)
+
+    def set_mhgu_recomp(self, appid: str, quality: str | None) -> dict:
+        """FSR 4 in MHGU Recomp on (with that FSR quality) or off (None)."""
+        with self._lock:
+            self._require_idle_locked()
+            self._mhgu_busy = True
+        try:
+            installed = self._find(appid)
+            if mhgu_recomp.folder(installed) is None:
+                raise UpscalerError("not_installed")
+            try:
+                if quality is None:
+                    mhgu_recomp.disable(installed, self.proc, self.home)
+                else:
+                    mhgu_recomp.enable(installed, str(quality), self.cache, proc=self.proc, home=self.home)
+            finally:
+                self._mhgu_mark(appid, mhgu_recomp.status(installed))
+        except mhgu_recomp.RecompError as error:
+            if error.code == "game_running":
+                raise UpscalerError("game_running") from None
+            raise UpscalerError(f"mhgu_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_copy") from None
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
+        return self.game(appid)
+
+    def _download_folders(self) -> list[Path]:
+        home = Path(self.home)
+        named = [Path(folder) for folder in download_folders(self.home)]
+        return list(dict.fromkeys([*named, home / "Downloads", home / "Descargas", home / "Desktop", home / "Escritorio"]))
+
+    def _mhgu_sweep(self, root: Path) -> None:
+        """What a restart in the middle of an install left behind; never the staging of one that just began."""
+        with self._lock:
+            if self._mhgu_busy or (self._job and self._job.get("state") == "running"):
+                return
+        with ownership.as_owner(self.home):
+            ownership.sweep(root / mhgu_hd.MODS, mhgu_hd.STAGING, 60)
+            ownership.sweep(root / mhgu_recomp.MODULES, mhgu_recomp.STAGING, 60)
+
+    def mhgu_hd_candidates(self, appid: str) -> dict:
+        return {"candidates": mhgu_hd.candidates(self._download_folders())}
+
+    def mhgu_hd_install(self, appid: str, path: str) -> dict:
+        """PixelCover's HD pack into the port's mods, read from the download the user picked up."""
+        installed = self._find(appid)
+        root = mhgu_recomp.folder(installed)
+        if root is None:
+            raise UpscalerError("not_installed")
+        # Panel runs as root: only a file the watcher found among the user's downloads.
+        if path not in {candidate["path"] for candidate in mhgu_hd.candidates(self._download_folders())}:
+            raise UpscalerError("mhgu_hd_mismatch")
+        self._update_job(phase="extract")
+        try:
+            with ownership.as_owner(self.home):
+                mhgu_hd.install(root, Path(path), lambda done, total: self._update_job(done=done, total=total),
+                                self._cancel.is_set, self.proc)
+        except mhgu_hd.PackError as error:
+            if error.code in ("game_running", "cancelled"):
+                raise UpscalerError("running" if error.code == "game_running" else "cancelled") from None
+            raise UpscalerError("mhgu_link" if error.code == "link" else f"mhgu_hd_{error.code}") from None
+        except OSError:
+            raise UpscalerError("mhgu_hd_copy") from None
+        return self.game(appid)
+
+    def remove_mhgu_hd(self, appid: str) -> dict:
+        with self._lock:
+            self._require_idle_locked()
+            self._mhgu_busy = True
+        try:
+            root = mhgu_recomp.folder(self._find(appid))
+            if root is None:
+                raise UpscalerError("not_installed")
+            with ownership.as_owner(self.home):
+                mhgu_hd.remove(root, self.proc)
+        except mhgu_hd.PackError as error:
+            raise UpscalerError({"game_running": "running", "link": "mhgu_link"}.get(error.code, f"mhgu_hd_{error.code}")) from None
+        except OSError:
+            raise UpscalerError("mhgu_hd_copy") from None
+        finally:
+            with self._lock:
+                self._mhgu_busy = False
+        return self.game(appid)
+
+    def _mhgu_mark(self, appid: str, current: dict | None) -> None:
+        """The in-game pill finds the port among Panel's installs without reading shortcuts on every overview."""
+        on = bool(current and current["state"] in ("active", "changed"))
+        entry = self.state["games"].get(appid) or {}
+        if on != bool(entry.get("mhgu_recomp")):
+            if on:
+                self._game_state(appid)["mhgu_recomp"] = True
+            else:
+                entry.pop("mhgu_recomp", None)
+            self._save()
 
     def _sparking_settings(self, installed, active):
         entry = self._game_state(installed.appid)
@@ -1463,7 +1638,7 @@ class UpscalerService:
             self._image_lock.release()
 
     def _require_idle_locked(self) -> None:
-        if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
+        if self._eclipse_busy or self._mhgu_busy or (self._job and self._job.get("state") == "running"):
             raise UpscalerError("busy")
 
     def _idle(self) -> None:
@@ -1655,6 +1830,7 @@ class UpscalerService:
                     with self._state_lock:
                         restored = copy.deepcopy(checkpoint["entry"])
                         current = self.state["games"].get(appid, {})
+                        _keep_component_attempt(restored, current)
                         for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
                             if key in current:
                                 restored[key] = current[key]
@@ -1765,6 +1941,8 @@ class UpscalerService:
         if skyrim.applies_to(installed):
             self._rollback_skyrim(installed, restored)
         with self._state_lock:
+            current = self.state["games"].get(appid, {})
+            _keep_component_attempt(restored["entry"], current)
             self.state["games"][appid] = restored["entry"]
             self._save()
         if restored.get("recipe_dependencies"):
@@ -1842,10 +2020,7 @@ class UpscalerService:
             receipt = prefix_dependencies.prepare(self.home, installed, verbs, self.logger, self.proc, attempts,
                                                   cancelled=self._cancel.is_set)
         except (prefix_dependencies.DependencyError, OSError) as error:
-            code = getattr(error, "code", type(error).__name__)
-            report["error"] = code
-            if getattr(error, "detail", ""):
-                report["detail"] = str(error.detail)[:300]
+            code = _component_error(report, error)
             if code in ("running", "cancelled"):
                 raise UpscalerError(code) from None
             prefix_dependencies.abandon(self.home, installed, self.proc)
@@ -1870,8 +2045,11 @@ class UpscalerService:
             prefix_dependencies.publish(receipt, installed.root, self.proc)
             if checkpoint is None:
                 prefix_dependencies.finish(receipt, self.proc)
-        except prefix_dependencies.DependencyError as error:
-            raise UpscalerError(error.code) from None
+        except (prefix_dependencies.DependencyError, OSError) as error:
+            code = _component_error(report, error)
+            if isinstance(error, OSError):
+                raise
+            raise UpscalerError(code) from None
         return None
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:
@@ -2074,19 +2252,20 @@ class UpscalerService:
                 pinned_only.add(catalog.ANR_FG)
                 paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
                 _anr_sources(paths[catalog.ANR_FG], "")
-        try:
-            dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-        except auto_recipes.RecipeError as failure:
-            if isinstance(failure, auto_recipes.MissingRecipeFiles):
-                for asset_id, members in failure.members.items():
-                    self.cache.repair_missing_members(chosen[asset_id], members, self._cancel.is_set)
-            else:
-                pinned_only.update(asset.id for asset in auto_recipes.assets(automatic))
-                paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
+        # Newest release, then the catalog's own, then that one repaired.
+        for attempts_left in (2, 1, 0):
             try:
                 dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-            except auto_recipes.RecipeError as error:
-                raise UpscalerError(error.code) from None
+                break
+            except auto_recipes.RecipeError as failure:
+                missing = isinstance(failure, auto_recipes.MissingRecipeFiles)
+                outdated = (self._repair_recipe_files(failure.members, chosen, automatic) if missing and attempts_left
+                            else {asset.id for asset in auto_recipes.assets(automatic)} - pinned_only)
+                if not attempts_left or not (missing or outdated):
+                    raise UpscalerError(failure.code) from None
+            if outdated:
+                pinned_only |= outdated
+                paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
         provider_payload = {}
         if wants_helix_fg:
             try:
@@ -2578,7 +2757,9 @@ class UpscalerService:
         records = install.get("game_config")
         receipt = install.get(game_config.PROFILE_RECEIPT) or {}
         needs_profile = receipt.get("state") in ("missing", "write_failed")
-        if not (pending or isinstance(records, list) or needs_profile):
+        # Installs made before the recipe had settings only gain the ones the game would not write itself.
+        older = records is None and install.get("recipe_revision") is not None
+        if not (pending or isinstance(records, list) or needs_profile or older):
             return
         installed = self._find(appid) if not pending or not pending.get("path") else None
         if pending:
@@ -2593,9 +2774,10 @@ class UpscalerService:
         user = games.prefix_user(self.home, installed)
         if needs_profile and (profile := recipe.game_config_profile):
             install[game_config.PROFILE_RECEIPT] = game_config.apply_profile(user, recipe.game_config, profile)
-        elif isinstance(records, list) and not recipe.game_config_profile:
-            updated = game_config.refresh(user, records, recipe.game_config)
-            if updated is records:
+        elif (isinstance(records, list) or older) and not recipe.game_config_profile:
+            entries = [entry for entry in recipe.game_config if entry.persist or not older]
+            updated = game_config.refresh(user, records or [], entries)
+            if not entries or updated is records:
                 return
             install["game_config"] = updated
         else:
@@ -2778,6 +2960,27 @@ class UpscalerService:
                 offset += asset.size
                 self._update_job(done=offset)
         return paths, chosen
+
+    def _repair_recipe_files(self, missing: dict[str, set[str]], chosen: dict[str, catalog.Asset], automatic) -> set[str]:
+        """Restore recipe files lost from the cache; returns the assets whose newest release no longer ships them."""
+        pinned = {asset.id: asset.sha256 for asset in auto_recipes.assets(automatic)}
+        outdated = set()
+        for asset_id, members in missing.items():
+            asset, result = chosen[asset_id], "repaired"
+            try:
+                self.cache.repair_missing_members(asset, members, self._cancel.is_set)
+            except AssetError as error:
+                result = error.code
+                if asset.sha256 == pinned[asset_id] or error.code in ("cancelled", "no_space", "unsafe_archive"):
+                    raise
+                outdated.add(asset_id)
+            finally:
+                if self.logger:
+                    self.logger.warning(
+                        "Upscaler recipe files asset=%s release=%s missing=%s first=%s result=%s next=%s", asset_id,
+                        self.latest.version(asset) or "catalog", len(members), min(members), result,
+                        "catalog_release" if asset_id in outdated else "none")
+        return outdated
 
     def _component(self, asset: catalog.Asset, pinned_only: bool = False) -> dict:
         """Which release went in for a tracked tool: the newest (with its tag) or the catalog's, and why."""
@@ -3383,7 +3586,7 @@ class UpscalerService:
                         and all(key in ("fg", "optiscaler_release") or key in unchanged and value == unchanged[key]
                                 for key, value in choice.items()))
         if only_disable and not skyrim_fg_before:
-            if installed and games.running_under(installed.root, self.proc):
+            if self._in_use(installed, install["target"]):
                 raise UpscalerError("running")
             path = Path(install["target"]) / "OptiScaler.ini"
             try:
@@ -3423,7 +3626,7 @@ class UpscalerService:
             if requested_route == catalog.HELIXSR_FG_ROUTE and (
                     provider != requested_route or not helixsr_fg.ready(Path(install["target"]))):
                 raise UpscalerError("helixsr_fg_reinstall")
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, install["target"]):
             if skyrim_fg_after != skyrim_fg_before:
                 raise UpscalerError("running")
             result = self._configure_running(install, choice)
@@ -3570,7 +3773,7 @@ class UpscalerService:
         if isinstance(entry.get("install"), dict):
             raise UpscalerError("still_patched")
         installed = self._find(appid)
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, record["target"]):
             raise UpscalerError("running")
         target, backup = Path(record["target"]), Path(record["dir"])
         restored, skipped = [], []
@@ -3598,6 +3801,97 @@ class UpscalerService:
         entry.pop("foreign_backup", None)
         self._save()
         return {"restored": restored}
+
+    # ---- mods installed without Panel ------------------------------------------------------------
+    def _scan_external_mods(self, appid: str, installed: games.Installed, target: Path) -> list[dict]:
+        install = self._game_state(appid).get("install")
+        folders = dict.fromkeys([target, installed.root, *([Path(install["target"])] if isinstance(install, dict) and install.get("target") else [])])
+        owned = external_mods.owned_files(installed.root, folders, self.eclipse.directory / installed.appid / "receipt.json")
+        found = external_mods.scan(target, owned)
+        # Nothing is moved through a link, and a game moved to another disk can be one.
+        return [{**mod, "removable": False} for mod in found] if installed.root.is_symlink() else found
+
+    def _saved_external_mods(self, appid: str, installed: games.Installed, target: Path) -> list[dict]:
+        # The files decide: a removal cut short may have left a record without any, or lost the record.
+        records = {record.get("copy"): record for record in self._game_state(appid).get("external_backups", [])}
+        folder = target.relative_to(installed.root).as_posix()
+        found = [records.get(copy["copy"]) or {**copy, "target": folder} for copy in external_mods.copies(self.state_path.parent, appid)]
+        return sorted(found, key=lambda record: record["at"], reverse=True)
+
+    def _external_mods_locked(self, appid: str) -> bool:
+        # Panel's OptiScaler can be loading that ReShade or Luma; the DLL and Proton routes never do.
+        install = self._game_state(appid).get("install")
+        return isinstance(install, dict) and install.get("engine") not in ("dll", "proton")
+
+    def _external_mods(self, appid: str, installed: games.Installed, analysis: dict) -> dict | None:
+        if not analysis["target"]:
+            return None
+        try:
+            found = self._scan_external_mods(appid, installed, Path(analysis["target"]))
+        except (OSError, external_mods.ModsError) as error:
+            if self.logger:
+                self.logger.warning("Mods beside the game could not be read: appid=%s error=%s", appid, type(error).__name__)
+            found = []
+        saved = self._saved_external_mods(appid, installed, Path(analysis["target"]))
+        return {"found": [{key: mod[key] for key in ("id", "name", "removable")} for mod in found],
+                "saved": [{"id": record["id"], "copy": record["copy"], "name": external_mods.NAMES[record["id"]], "at": record["at"],
+                           "restorable": not installed.root.is_symlink()} for record in saved],
+                "locked": self._external_mods_locked(appid)}
+
+    def remove_external_mod(self, appid: str, mod_id: str) -> dict:
+        """Set aside a mod Panel didn't install. The copy is kept until it is put back."""
+        with self._manual_scaler_change(appid):
+            self._idle()
+            installed, _analysis, target = self._guard(appid, True)
+            if self._external_mods_locked(appid):
+                raise UpscalerError("external_locked")
+            try:
+                mod = next((mod for mod in self._scan_external_mods(appid, installed, target) if mod["id"] == mod_id and mod["removable"]), None)
+            except (OSError, external_mods.ModsError):
+                raise UpscalerError("external_failed") from None
+            if mod is None:
+                raise UpscalerError("external_missing")
+            entry, state_dir = self._game_state(appid), self.state_path.parent
+            name = f"{mod_id}-{time.time_ns()}"
+            try:
+                backup = external_mods.copy_folder(state_dir, appid, name)
+            except external_mods.ModsError:
+                raise UpscalerError("external_failed") from None
+            record = {"id": mod_id, "copy": name, "items": mod["items"], "target": target.relative_to(installed.root).as_posix(), "at": time.time()}
+            # Recorded before anything moves, so an interrupted removal can still be undone.
+            entry.setdefault("external_backups", []).append(record)
+            self._save()
+            try:
+                external_mods.set_aside(target, installed.root, backup, state_dir, mod["items"])
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath) as error:
+                if not external_mods.safe_move.exists(backup, state_dir):
+                    entry["external_backups"].remove(record)
+                    self._save()
+                raise _external_mods_error(error) from None
+            return {"id": mod_id, "removed": mod["items"]}
+
+    def restore_external_mod(self, appid: str, copy: str) -> dict:
+        with self._manual_scaler_change(appid):
+            self._idle()
+            installed, _analysis, target = self._guard(appid, True)
+            if self._external_mods_locked(appid):
+                raise UpscalerError("external_locked")
+            record = next((record for record in self._saved_external_mods(appid, installed, target) if record.get("copy") == copy), None)
+            if record is None:
+                raise UpscalerError("external_missing")
+            try:
+                state_dir = self.state_path.parent
+                backup = external_mods.copy_folder(state_dir, appid, copy)
+                kept = external_mods.put_back(backup, state_dir, installed.root / record["target"], installed.root, record["items"])
+            except (OSError, external_mods.ModsError, external_mods.safe_move.UnsafePath) as error:
+                raise _external_mods_error(error) from None
+            if kept:
+                # Something new sits where those files were: their copy stays.
+                raise UpscalerError("external_conflict")
+            entry = self._game_state(appid)
+            entry["external_backups"] = [other for other in entry.get("external_backups", []) if other is not record]
+            self._save()
+            return {"id": record["id"]}
 
     def _image_target(self, appid: str, writing: bool = False):
         installed = self._find(appid)
@@ -3771,7 +4065,7 @@ class UpscalerService:
         if not isinstance(install, dict):
             raise UpscalerError("not_patched")
         installed = self._find(appid)
-        if installed and games.running_under(installed.root, self.proc):
+        if self._in_use(installed, install["target"]):
             raise UpscalerError("running")
         self._update_job(phase="restore")
         if _is_helix(install) and installed is None:
@@ -4028,6 +4322,9 @@ class UpscalerService:
                 reader = logread.sparking_live if appid == eclipse.DBSZ else logread.dlss_iv_live
                 if observed := reader(game.root, since):
                     return observed
+        if (self.state["games"].get(appid) or {}).get("mhgu_recomp"):
+            if observed := mhgu_recomp.live(self._find(appid)):
+                return observed
         install = self._game_state(appid).get("install")
         if not isinstance(install, dict):
             return {"result": "not_patched"}
@@ -4155,6 +4452,8 @@ class UpscalerService:
     @staticmethod
     def _pinned_engine(engine, current):
         pinned = {"mako": (mako.VERSION, mako.ASSET), "mako5": (mako.VERSION5, mako.ASSET5)}.get(engine)
+        if engine == "lsfg" and catalog.LSFG_ARCHIVE in catalog.ASSETS:
+            pinned = (catalog.LSFG_ARCHIVE.removeprefix("lsfg-vk-"), catalog.ASSETS[catalog.LSFG_ARCHIVE])
         if pinned is None or engine_updates.version(pinned[0]) <= engine_updates.version(current):
             return None
         asset = pinned[1]
@@ -4295,9 +4594,31 @@ class UpscalerService:
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
             exe = games.analyze(installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)["exe"]
         try:
-            return self.lsfg.set_game(appid, installed.name, config, exe)
+            result = self.lsfg.set_game(appid, installed.name, config, exe)
         except lsfg.LsfgError as error:
             raise UpscalerError(error.code) from None
+        # lsfg-vk reloads its config live: only a game started without this profile needs a restart.
+        return {**result, "running": self._lsfg_profile_running(appid)} if result.get("env") else result
+
+    def _lsfg_profile_running(self, appid: str) -> bool:
+        """Whether a process of this user carries the game's lsfg-vk profile in its environment. Never on ARM: the
+        native v1 layer isn't known to reload its config live."""
+        if self.lsfg.arm:
+            return False
+        wanted = {f"LSFGVK_PROFILE={lsfg.profile_name(appid)}"}
+        try:
+            uid = Path(self.home).stat().st_uid
+            entries = list(Path(self.proc).iterdir())
+        except OSError:
+            return False
+        for process in entries:
+            try:
+                if process.name.isdecimal() and process.stat().st_uid == uid:
+                    if wanted & set(self._read_proc_text(process / "environ", 65536).split("\0")):
+                        return True
+            except OSError:
+                continue
+        return False
 
     @staticmethod
     def _shortcut_launch_identity(installed: games.Installed) -> str:
@@ -4358,7 +4679,8 @@ class UpscalerService:
         profiles = dict(status.get("profiles", {}))
         if key != appid and key in profiles:
             profiles[appid] = profiles.pop(key)
-        return {**status, "profiles": profiles}
+        blocked = [appid if owner == key else owner for owner in status.get("lossless_blocked", [])]
+        return {**status, "profiles": profiles, "lossless_blocked": blocked}
 
     def mako_install(self, line: int = 4, origin: dict | None = None) -> dict:
         """`origin`, when given, receives the installed build and where it came from."""
@@ -4508,6 +4830,9 @@ class UpscalerService:
                 installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
             if mismatch := _recipe_target_mismatch(installed.root, entry.get("install"), analysis, recipe):
                 report["target_mismatch"] = mismatch
+            if standalone := self.eclipse.status(installed):
+                report["standalone_mod"] = {"state": standalone["state"], "game_newer_than_tested": standalone["older"],
+                                            "tested_build": str(eclipse.CATALOG[appid]["build"])}
             automatic = None
             try:
                 automatic = auto_recipes.plan(recipe, installed)
@@ -4530,11 +4855,17 @@ class UpscalerService:
             if not installed.native:
                 progress["reading_step"] = "game_files"
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
+                report["external_mods"] = self._external_mods(appid, installed, analysis)
                 progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
                 if appid in ("1174180", "12210"):
                     progress["reading_step"] = "rockstar_launcher"
-                    report["rockstar_launcher"] = diagnostics.rockstar_launcher(games.prefix_user(self.home, installed))
+                    user = games.prefix_user(self.home, installed)
+                    report["rockstar_launcher"] = diagnostics.rockstar_launcher(user)
+                    report["rockstar_crash"] = diagnostics.rockstar_crash(user) if appid == "1174180" else None
+                    report["running"] = games.running_under(installed.root, self.proc)
+                if recipe and recipe.game_config:
+                    report["game_config_now"] = game_config.current(games.prefix_user(self.home, installed), recipe.game_config)
                 progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
         progress["reading_step"] = "recipe"

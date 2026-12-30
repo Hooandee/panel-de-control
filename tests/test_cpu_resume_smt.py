@@ -20,6 +20,10 @@ class _Smt(_FakeToggle):
 class _Guard:
     ready = False
     last_error = None
+    boost_off = None
+
+    def mark_boost_off(self, off):
+        self.boost_off = off
 
     def ensure(self):
         self.ready = True
@@ -49,7 +53,7 @@ async def _apply(plugin):
 @pytest.mark.parametrize('cores', [4, 8])
 def test_smt_off_installs_sleep_guard_even_with_all_physical_cores(tmp_path, monkeypatch, cores):
     plugin, _ = _plugin(tmp_path, monkeypatch, cores)
-    plugin._guard_sleep_with_cores_off()
+    plugin._guard_sleep_with_cpu_limited()
     assert plugin._sleep_core_guard.ready
 
 
@@ -230,3 +234,18 @@ def test_wake_during_frequency_apply_keeps_threads_online(tmp_path, monkeypatch,
     asyncio.run(_apply(plugin))
     assert smt.enabled() and plugin._cores.active() == 8
     assert smt.writes == [True]
+
+
+def test_boost_off_is_marked_for_sleep_until_it_is_back(tmp_path, monkeypatch):
+    plugin, _ = _plugin(tmp_path, monkeypatch, cores=8)
+    plugin._cpu_profiles.set_smt('global', True)
+
+    async def scenario():
+        plugin._cpu_profiles.set_boost('global', False)
+        await _apply(plugin)
+        assert plugin._sleep_core_guard.ready and plugin._sleep_core_guard.boost_off is True
+        plugin._cpu_profiles.set_boost('global', True)
+        await _apply(plugin)
+        assert plugin._sleep_core_guard.boost_off is False
+
+    asyncio.run(scenario())

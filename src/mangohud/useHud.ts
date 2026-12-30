@@ -12,6 +12,8 @@ import {
   setHudFollowGlobal,
 } from "../api";
 import { useMountedRef } from "../hooks/useMountedRef";
+import { analyticsConsent } from "../system/productAnalytics";
+import { recordUiEvent } from "../system/uiEvents";
 import { RunningGame, useRunningGame } from "../tdp/useRunningGame";
 import { useScopeSync } from "../useScopeSync";
 import { noteHudScope, syncSteamOverlayForGame } from "./hudGameSync";
@@ -112,6 +114,10 @@ export interface HudController {
   resolveConflict: (action: "keep_external" | "use_pdc") => void;
 }
 
+// The backend ignores an edit whose game changed meanwhile and answers with the profile now active.
+const answersTarget = (remote: HudState, target: HudTarget) =>
+  remote.appid === target.context && remote.followsGlobal === (target.scope === "global");
+
 const isApplyError = (status: HudState["applyStatus"]) =>
   status === "failed" || status === "conflict" || status === "ambiguous";
 
@@ -123,11 +129,13 @@ export function useHud(): HudController {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const mounted = useMountedRef();
   const stateRef = useRef<HudState | null>(null);
+  const savedColors = useRef<HudModel["colors"] | null>(null);
   const modelRef = useRef<HudModel | null>(null);
   const dirtyRef = useRef(false);
   const pendingRef = useRef(0);
   const revisionRef = useRef(0);
   const persistingRef = useRef(false);
+  const saveFailedRef = useRef(false);
   const queuedPersistRef = useRef<
     { model: HudModel; revision: number; target: HudTarget } | null
   >(null);
@@ -143,6 +151,7 @@ export function useHud(): HudController {
   const controlSignatureRef = useRef<string | null>(null);
 
   const accept = (remote: HudState) => {
+    savedColors.current = remote.model.colors;
     const signature = hudControlSignature(remote);
     stateRef.current = remote;
     modelRef.current = remote.model;
@@ -213,6 +222,9 @@ export function useHud(): HudController {
       pendingRef.current = Math.max(0, pendingRef.current - 1);
       commandPendingRef.current = false;
       commandInFlightRef.current = false;
+      if (mounted.current && revision !== revisionRef.current) {
+        setReloadStatus(status => status === "busy" ? "idle" : status);
+      }
       const queued = queuedPersistRef.current;
       queuedPersistRef.current = null;
       if (queued) persist(queued.model, queued.revision, queued.target);
@@ -251,17 +263,44 @@ export function useHud(): HudController {
       clearSaveFeedback();
       setSaveStatus("saving");
     }
+    const previous = savedColors.current;
+    const { fps, fpsLabel } = model.colors;
+    const checkFps = previous && (previous.fps !== fps || previous.fpsLabel !== fpsLabel);
+    const consent = analyticsConsent();
     const request = setHudConfig(model, target.scope, target.appid, target.context);
     void withHudTimeout(request)
       .then((remote) => {
+        let lost = false;
+        const answered = answersTarget(remote, target);
+        if (checkFps && answered) {
+          const actual = remote.model.colors;
+          lost = actual.fps !== fps || actual.fpsLabel !== fpsLabel;
+          recordUiEvent("hud", "fps_colors_readback", {
+            requested_split: fps !== fpsLabel,
+            returned_split: actual.fps !== actual.fpsLabel,
+            apply_status: remote.applyStatus,
+          }, !lost && !isApplyError(remote.applyStatus) && remote.applyStatus !== "unavailable", consent);
+        }
+        const failed = lost || isApplyError(remote.applyStatus);
+        // Resolving a conflict replaces its apply status, but not an edit that was never stored.
+        saveFailedRef.current = lost;
         if (!mounted.current || revision !== revisionRef.current) return;
         accept(remote);
-        setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
-        if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
+        setSaveStatus(failed ? "error" : answered ? "saved" : "idle");
+        if (!failed) scheduleSaveFeedbackReset();
       })
-      .catch(() => {
-        if (!mounted.current) return;
-        setSaveStatus("error");
+      .catch((error) => {
+        saveFailedRef.current = true;
+        if (checkFps) {
+          recordUiEvent("hud", "fps_colors_readback", {
+            requested_split: fps !== fpsLabel,
+            apply_status: error instanceof HudRpcTimeout ? "timeout" : "rejected",
+          }, false, consent);
+        }
+        // A timed-out RPC still blocks every queued save until it settles.
+        if (mounted.current && (revision === revisionRef.current || error instanceof HudRpcTimeout)) {
+          setSaveStatus("error");
+        }
       });
     void request
       .catch(() => {})
@@ -419,8 +458,9 @@ export function useHud(): HudController {
     const hadUnsavedModel = dirtyRef.current;
     clearDebounce();
     dirtyRef.current = false;
-    const revision = revisionRef.current + 1;
-    revisionRef.current = revision;
+    // Reload waits for the latest save; only invalidate an outstanding poll.
+    if (!persistingRef.current) revisionRef.current += 1;
+    const revision = revisionRef.current;
     if (hadUnsavedModel) persist(latest, revision, dirtyTargetRef.current);
     clearReloadFeedback();
     setReloadStatus("busy");
@@ -479,8 +519,10 @@ export function useHud(): HudController {
     const hadUnsavedModel = dirtyRef.current;
     clearDebounce();
     dirtyRef.current = false;
-    const revision = revisionRef.current + 1;
-    revisionRef.current = revision;
+    // Like reload, this waits for the latest save and must not hide its failure.
+    const saving = persistingRef.current || hadUnsavedModel;
+    if (!persistingRef.current) revisionRef.current += 1;
+    const revision = revisionRef.current;
     if (hadUnsavedModel) persist(latest, revision, dirtyTargetRef.current);
     clearSaveFeedback();
     setSaveStatus("saving");
@@ -490,8 +532,9 @@ export function useHud(): HudController {
       revision,
       (remote) => {
         accept(remote);
-        setSaveStatus(isApplyError(remote.applyStatus) ? "error" : "saved");
-        if (!isApplyError(remote.applyStatus)) scheduleSaveFeedbackReset();
+        const failed = isApplyError(remote.applyStatus) || (saving && saveFailedRef.current);
+        setSaveStatus(failed ? "error" : "saved");
+        if (!failed) scheduleSaveFeedbackReset();
       },
       () => setSaveStatus("error"),
     );

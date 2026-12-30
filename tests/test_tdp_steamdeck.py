@@ -284,6 +284,23 @@ def test_sysfs_bounds_are_intersected_with_the_known_safe_envelope(tmp_path):
     assert rejected.reason == "invalid_range"
 
 
+def test_restore_rejects_swapped_labels_without_writing(tmp_path, monkeypatch):
+    directory = _mk_hwmon(str(tmp_path), slow=25, fast=30, maxima=True)
+    backend = _backend(tmp_path)
+    snapshot = backend.capture_ppt()
+    assert backend.apply_ppt(15, 15).ok
+    _write(os.path.join(directory, "power1_label"), "fastPPT")
+    _write(os.path.join(directory, "power2_label"), "slowPPT")
+    writes = []
+    monkeypatch.setattr(deck_module, "write_str", lambda path, value: writes.append((path, value)))
+
+    restored = backend.restore_ppt(snapshot)
+
+    assert not restored.ok
+    assert restored.reason == "contradictory_labels"
+    assert writes == []
+
+
 def test_restore_accepts_zero_snapshot_after_capability_metadata_disappears(tmp_path):
     directory = _mk_hwmon(str(tmp_path), slow=0, fast=0, maxima=True)
     backend = _backend(tmp_path)
@@ -300,3 +317,44 @@ def test_restore_accepts_zero_snapshot_after_capability_metadata_disappears(tmp_
     assert restored.ok is True
     assert open(os.path.join(directory, "power1_cap")).read().strip() == "0"
     assert open(os.path.join(directory, "power2_cap")).read().strip() == "0"
+
+
+def _refuse_above(monkeypatch, watts):
+    real_write = deck_module.write_str
+    monkeypatch.setattr(
+        deck_module, "write_str",
+        lambda path, value: int(value) <= watts * 1_000_000 and real_write(path, value),
+    )
+
+
+def test_peaks_the_firmware_refuses_do_not_leave_the_last_games_watts(tmp_path, monkeypatch):
+    _mk_hwmon(str(tmp_path), slow=9, fast=9, maxima=True)
+    backend = _backend(tmp_path)
+    _refuse_above(monkeypatch, 15)
+
+    result = backend.apply_ppt(16, 20)
+
+    assert result.ok is False
+    assert backend.capture_ppt() == result.applied == {"slow": 15, "fast": 15}
+    assert backend.level_limits() == {"pl2": {"min": 3, "max": 15}, "pl3": {"min": 3, "max": 15}}
+    assert backend.apply_ppt(12, 15).ok is True
+
+
+def test_a_refused_peak_keeps_what_an_unlocked_deck_already_ran(tmp_path, monkeypatch):
+    _mk_hwmon(str(tmp_path), slow=22, fast=25, maxima=True)
+    backend = _backend(tmp_path)
+    _refuse_above(monkeypatch, 25)
+    assert backend.apply_ppt(9, 9).ok is True
+
+    backend.apply_ppt(24, 28)
+
+    assert backend.capture_ppt() == {"slow": 22, "fast": 25}
+
+
+def test_a_deck_that_refuses_every_write_does_not_lose_its_range(tmp_path, monkeypatch):
+    _mk_hwmon(str(tmp_path), slow=9, fast=9, maxima=True)
+    backend = _backend(tmp_path)
+    _refuse_above(monkeypatch, 0)
+
+    assert backend.apply_ppt(16, 20).ok is False
+    assert backend.level_limits()["pl3"]["max"] == 30

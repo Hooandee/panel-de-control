@@ -160,16 +160,16 @@ class TestIntelRapl:
             ownership_lock_path=str(ownership_lock),
         )
         real_write = backend._write
-        failed_once = False
+        refused = 0
 
-        def fail_legacy_pl2_once(path, value):
-            nonlocal failed_once
-            if path == os.path.join(legacy, "constraint_1_power_limit_uw") and not failed_once:
-                failed_once = True
+        def refuse_legacy_pl2(path, value):
+            nonlocal refused
+            if path == os.path.join(legacy, "constraint_1_power_limit_uw") and refused < 2:
+                refused += 1
                 return False
             return real_write(path, value)
 
-        monkeypatch.setattr(backend, "_write", fail_legacy_pl2_once)
+        monkeypatch.setattr(backend, "_write", refuse_legacy_pl2)
 
         result = backend.apply_auto_targets({"pl1": 18, "pl2": 18}, ac=True)
 

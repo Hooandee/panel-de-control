@@ -53,7 +53,9 @@ def _last_output(stream, home):
 def _execute(command, env, uid, gid, timeout, capture=False, ok_codes=(0,)):
     if os.geteuid() != 0 and os.geteuid() != uid:
         raise DependencyError('prefix_user_unavailable')
-    with tempfile.TemporaryFile() as errors:
+    # GE-Proton10-34 crashes in VC_redist (245) with an anonymous stderr.
+    # Keep the private file linked until the child exits, including on timeout.
+    with tempfile.NamedTemporaryFile() as errors:
         kwargs = {'env': env, 'stdin': subprocess.DEVNULL, 'stdout': subprocess.PIPE if capture else subprocess.DEVNULL,
                   'stderr': errors, 'start_new_session': True}
         if os.geteuid() == 0:

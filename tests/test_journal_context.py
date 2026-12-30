@@ -266,3 +266,12 @@ def test_sleep_telemetry_only_attributes_the_last_irq_and_residency_to_one_cycle
     after["counters"] = sleep_counters(str(tmp_path))
     row = sleep_interval(before, after)
     assert row["successes"] == 2 and row["hw_sleep_s"] is None and row["wakeup_irq"] is None
+
+
+def test_a_rival_is_found_however_many_plugins_there_are(tmp_path):
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    for index in range(70):
+        _plugin(plugins, f"a{index:02}", f"Plugin {index}")
+    _plugin(plugins, "z", "PowerTools")
+    assert plugin_inventory(str(plugins), str(tmp_path / "none"))[-1]["name"] == "PowerTools"

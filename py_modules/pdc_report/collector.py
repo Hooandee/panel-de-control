@@ -240,18 +240,39 @@ _LOOP_RUNTIME = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>runtime) "
     r'(?P<rest>result=(?:mounted|stopped|failed))(?=\s|"|$)'
 )
-_LOOP_HOME = re.compile(
-    r"\[(?P<theme>Loop)\] (?P<event>home) "
-    r'(?P<rest>result=(?:zero-size|flat|context-lost|recovered))(?=\s|"|$)'
+_THEME_HOME = re.compile(
+    r"\[(?P<theme>Loop|Cromo)\] (?P<event>home) "
+    r'(?P<rest>result=(?:zero-size|flat|context-lost|buffer-unavailable|allocation-failed|render-failed|recovered))(?=\s|"|$)'
+)
+_CROMO_MENU = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>main-menu) "
+    r'(?P<rest>result=(?:foreground|gamescope|unknown))(?=\s|"|$)'
+)
+_CROMO_QAM = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>qam) "
+    r"(?P<rest>viewport=[0-9]{1,5}x[0-9]{1,5} sheet=[0-9]{1,5}x[0-9]{1,5} "
+    r'panel=[0-9]{1,5} overflow=[0-9]{1,5} dpr=[0-9]{1,4})(?=\s|"|$)'
+)
+_CROMO_LOCK = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>lock-screen) "
+    r'(?P<rest>state=(?:active|inactive) scene=(?:hidden|visible))(?=\s|"|$)'
 )
 _LOOP_MENU = re.compile(
     r"\[(?P<theme>Loop)\] (?P<event>game-menu) "
     r'(?P<rest>result=(?:missing-component|missing-overview|missing-host|show-failed|requested))(?=\s|"|$)'
 )
+_CROMO_STATE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>startup-movie|panel-glyph) "
+    r'(?P<rest>state=(?:active|inactive)|result=failed section=[a-z0-9_-]{1,40})(?=\s|"|$)'
+)
+_CROMO_CHOICE = re.compile(
+    r"\[(?P<theme>Cromo)\] (?P<event>settings-choice|collection-menu) "
+    r'(?P<rest>state=(?:applied|moved|lost)|result=(?:opened|unavailable|removed|failed))(?=\s|"|$)'
+)
 _THEME_LAUNCH = re.compile(
     r"\[(?P<theme>Cromo|Duo|Blades|Vida|Loop|Plaza|Eclipse|Atlas)\] (?P<event>launch) "
     r"(?P<rest>type=(?:shortcut|steam) from=(?:home|game|library|menu|launcher) "
-    r"result=(?:requested|sent|running|window|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
+    r"result=(?:requested|sent|starting|running|quit|window|focus-requested|focus-failed|untracked|unconfirmed|window-unconfirmed|interrupted|changed-action|"
     r"rejected|no-actions|no-window|not-playable|no-handler|resolve-error) "
     r"ms=\d{1,10})\b"
 )
@@ -474,8 +495,10 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
         if text is None:
             continue
         for raw_line in text.splitlines():
-            match = (_THEME_LAUNCH.search(raw_line) or _LOOP_HOME.search(raw_line)
+            match = (_THEME_LAUNCH.search(raw_line) or _THEME_HOME.search(raw_line)
+                     or _CROMO_MENU.search(raw_line) or _CROMO_LOCK.search(raw_line) or _CROMO_QAM.search(raw_line)
                      or _LOOP_RUNTIME.search(raw_line) or _LOOP_MENU.search(raw_line)
+                     or _CROMO_STATE.search(raw_line) or _CROMO_CHOICE.search(raw_line)
                      or _THEME_LINE.search(raw_line))
             if not match:
                 continue
@@ -490,7 +513,7 @@ def theme_diagnostic_lines(log_dir, *, max_bytes: int = _MAX_THEME_LOG_BYTES) ->
                 "event": match.group("event"),
                 "detail": redact_text(" ".join(tokens), keep_serial_runs=True),
             }
-            if match.re is _THEME_LAUNCH or line["theme"] == "Loop":
+            if match.re is _THEME_LAUNCH or line["theme"] in ("Loop", "Cromo"):
                 stamp = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", raw_line)
                 if stamp:
                     try:
@@ -722,6 +745,14 @@ _KERNEL_CMDS = {
         "--grep", _SLEEP_KERNEL_GREP,
         "-n", "80", "--no-pager",
     ],
+    # Every boot's suspends, not only the last two: a boot that ends on an entry with no
+    # exit never came back, and by the time it is reported it is rarely the previous one.
+    "sleep_history": [
+        "/usr/bin/journalctl", "--since", "-10 days", "-o", "short-iso",
+        "-t", "kernel", "-t", "systemd-sleep",
+        "--grep", "^(Linux version |PM: suspend (entry|exit)|(Performing|System returned from) sleep operation)",
+        "-n", "160", "--no-pager",
+    ],
     "loader_lifecycle": [
         "/usr/bin/journalctl", "-b", "-u", "plugin_loader",
         "--grep", _LOADER_LIFECYCLE_GREP,
@@ -742,6 +773,9 @@ _KERNEL_CMDS = {
     "sleep_userspace": ["/usr/bin/journalctl", "-b", *_SLEEP_USERSPACE_ARGS],
     "previous_boot_sleep_userspace": ["/usr/bin/journalctl", "-b", "-1", *_SLEEP_USERSPACE_ARGS],
     "sleep_inhibitors": ["/usr/bin/systemd-inhibit", "--list", "--no-pager"],
+    # On SteamOS logind ignores the power key and this daemon hands the press to Steam. `ps -C`
+    # matches the kernel's 15-character process name.
+    "power_button_daemon": ["/usr/bin/ps", "-C", "steamos-powerbu", "-o", "pid,stat,lstart,args"],
     "pm_wakeup_irq": ["/usr/bin/cat", "/sys/power/pm_wakeup_irq"],
 }
 
@@ -931,6 +965,12 @@ def _snap_hwmon(root: str) -> list[dict]:
                     for n in (1, 2, 3)
                     if (label := read_str(os.path.join(chip, f"temp{n}_label")))
                     in ("edge", "junction", "mem")
+                }
+            elif entry["name"] in ("k10temp", "acpitz"):
+                entry["temperatures_mc"] = {
+                    read_str(os.path.join(chip, f"temp{n}_label")) or f"temp{n}": value
+                    for n in (1, 2, 3, 4)
+                    if (value := _read_int(os.path.join(chip, f"temp{n}_input"))) is not None
                 }
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
@@ -1603,15 +1643,20 @@ def steam_cleaner_snapshot(diagnostics) -> dict:
         if isinstance(diagnostics.get(key), dict):
             snapshot[key] = bounded(diagnostics[key])
     try:
-        while len(json.dumps(snapshot).encode("utf-8")) > 48_000:
-            candidates = [snapshot["events"]]
-            for key in ("proton", "media"):
-                if isinstance(snapshot.get(key), dict):
-                    candidates.append(snapshot[key]["events"])
-            longest = max(candidates, key=len)
-            if not longest:
+        lists = [snapshot["events"], *(snapshot[key]["events"] for key in ("proton", "media")
+                                       if isinstance(snapshot.get(key), dict))]
+        excess = len(json.dumps(snapshot)) - 48_000
+        dropped = [0] * len(lists)
+        while excess > 0:
+            longest = max(range(len(lists)), key=lambda index: len(lists[index]) - dropped[index])
+            left = len(lists[longest]) - dropped[longest]
+            if not left:
                 return {"error": "diagnostics_unavailable"}
-            longest.pop(0)
+            separator = 2 if left > 1 else 0
+            excess -= len(json.dumps(lists[longest][dropped[longest]])) + separator
+            dropped[longest] += 1
+        for events, count in zip(lists, dropped):
+            del events[:count]
     except (TypeError, ValueError):
         return {"error": "diagnostics_unavailable"}
     return snapshot
@@ -1700,6 +1745,14 @@ def capabilities_from(states: dict) -> dict:
     }
 
 
+def _report_window(report_ui: dict) -> dict:
+    return {
+        key: round(value, 3)
+        for key in ("width", "height", "scale", "panel_width", "title_padding")
+        if type(value := report_ui.get(key)) in (int, float) and 0 <= value < 100_000
+    }
+
+
 def build_bundle(
     *,
     app: str,
@@ -1729,7 +1782,7 @@ def build_bundle(
         "kind": "feature" if kind == "feature" else "bug",
         "categories": list(categories or []),
         "text": (text or "")[:_MAX_TEXT],
-        **({"report_ui": {"surface": report_surface}} if report_surface else {}),
+        **({"report_ui": {"surface": report_surface, **_report_window(report_ui)}} if report_surface else {}),
         "environment": environment or {},
         "capabilities": capabilities or {},
         "state": state or {},

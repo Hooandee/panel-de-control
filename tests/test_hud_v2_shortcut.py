@@ -27,9 +27,9 @@ def test_deck_records_after_confirm_release_and_toggles_once_per_chord():
 
 def test_legion_reports_separate_the_extra_buttons_and_ignore_other_reports():
     go = PadChord(None, _GO)
-    frame = bytearray(60)
-    frame[0] = 4
-    frame[2] = 0x74
+    # As an 83E1 sends it at rest.
+    frame = bytearray.fromhex("043c740100640464040101010202808a8080" + "00" * 6 + "02800000000080808080" + "00" * 30)
+    assert len(frame) == 64
     assert not list(go.matches(None, frame))
     frame[20] = 0x88
     assert not list(go.matches(None, frame))

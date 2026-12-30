@@ -138,6 +138,12 @@ it("reports Mako generation only with current confirmed applied FG evidence", as
     expect(result.current.makoMultiplier).toBeNull();
   }
 });
+it("does not present the saved multiplier as the running one when Mako follows a target FPS", async () => {
+  vi.mocked(getMakoRuntime).mockResolvedValue({ ...generating, applied: { frame_generation_enabled: true, adaptive: true, multiplier: 4 } });
+  const { result } = renderHook(() => useOverlayLive("1", false));
+  await act(async () => {});
+  expect(result.current.makoMultiplier).toBe("adaptive");
+});
 it("clears Mako FG on failure, stalled reads and game changes and ignores stale responses", async () => {
   const mako = vi.mocked(getMakoRuntime);
   mako.mockResolvedValue(generating);
@@ -225,4 +231,18 @@ it("labels frame generation Lossless Scaling 4 only while Mako really runs LSFG 
   vi.mocked(getMakoRuntime).mockResolvedValue({ ...running, applied: { ...running.applied, frame_generation_model: "mako-fg" } });
   await act(async () => vi.advanceTimersByTimeAsync(1500));
   expect(result.current.makoFgName).toBeUndefined();
+});
+
+it("asks nothing while the pill has nothing left to show, and keeps what it read", async () => {
+  const { result, rerender } = renderHook(({ reading }) => useOverlayLive("1", true, reading), { initialProps: { reading: true } });
+  await act(async () => {});
+  rerender({ reading: false });
+  await act(async () => {});
+  for (const call of [read, vi.mocked(getLsfgStatus), vi.mocked(getMakoRuntime)]) call.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  for (const call of [read, getLsfgStatus, getMakoRuntime]) expect(call).not.toHaveBeenCalled();
+  expect(result.current.live?.result).toBe("active");
+  rerender({ reading: true });
+  await act(async () => {});
+  expect(read).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,7 @@
 import functools
 import os
 import platform
+import re
 from dataclasses import dataclass
 
 # Decky runs under x86 emulation (FEX) on ARM handhelds, so platform.machine() and
@@ -12,14 +13,18 @@ _SOC = "sys/devices/soc0"
 _SOC_NAMES = {
     "qcom,sm8550": "Snapdragon 8 Gen 2",
     "qcom,qcs8550": "Snapdragon 8 Gen 2",
+    "qcom,kalamap": "Snapdragon 8 Gen 2",
     "qcom,sm8650": "Snapdragon 8 Gen 3",
     "qcom,sm8750": "Snapdragon 8 Elite",
+    "qcom,sunp": "Snapdragon 8 Elite",
     "qcom,sm8250": "Snapdragon 865",
     "qcom,sm8450": "Snapdragon 8 Gen 1",
     "qcom,sm8475": "Snapdragon 8+ Gen 1",
     "qcom,qcs6490": "Snapdragon 6490",
     "qcom,sm6115": "Snapdragon 662",
 }
+
+_REFERENCE_BOARD = re.compile(r"\b(HDK|QRD|MTP)\b")
 
 _VENDORS = {
     "qcom": "qualcomm",
@@ -63,6 +68,11 @@ def read_device_tree(root: str = "/") -> DeviceTree:
         item for item in raw.decode("utf-8", "replace").split("\0") if item
     )
     return DeviceTree(model=_read_text(os.path.join(root, _DT, "model")), compatible=compatible)
+
+
+def product_model(tree: DeviceTree) -> str | None:
+    """The device's own name: some ROMs keep Qualcomm's reference board there, shared by every brand."""
+    return None if _REFERENCE_BOARD.search(tree.model) else tree.model or None
 
 
 def soc_vendor(tree: DeviceTree) -> str | None:

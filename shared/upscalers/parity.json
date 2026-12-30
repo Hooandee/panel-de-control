@@ -11,6 +11,10 @@
       "windows": "pending",
       "note": "The Nexus profiles target the Steam/Proton version of each game."
     },
+    "set_upscaler_mhgu_recomp": {
+      "windows": "pending",
+      "note": "On Windows the AMD driver reports the GPU family itself, so the FSR 4 module needs no pdc-gpuinfo there."
+    },
     "get_upscalers_overview": {
       "windows": "partial",
       "op": "overview",
@@ -137,6 +141,14 @@
       "op": "restore_foreign",
       "note": "the backup record is recovered from its folder when Panel's state was wiped"
     },
+    "remove_external_upscaler_mod": {
+      "windows": "pending",
+      "note": "the game detail has no external_mods on Windows, so the page doesn't list them"
+    },
+    "restore_external_upscaler_mod": {
+      "windows": "pending",
+      "note": "as above"
+    },
     "get_upscaler_mod_candidates": {
       "windows": "done",
       "op": "mod_candidates",
@@ -200,6 +212,18 @@
     },
     "set_mako_game": {
       "windows": "not_applicable"
+    },
+    "get_upscaler_mhgu_hd_candidates": {
+      "windows": "pending",
+      "note": "On Windows the recomp runs natively; the HD pack card is not ported yet."
+    },
+    "install_upscaler_mhgu_hd": {
+      "windows": "pending",
+      "note": "On Windows the recomp runs natively; the HD pack card is not ported yet."
+    },
+    "remove_upscaler_mhgu_hd": {
+      "windows": "pending",
+      "note": "On Windows the recomp runs natively; the HD pack card is not ported yet."
     }
   },
   "features": {

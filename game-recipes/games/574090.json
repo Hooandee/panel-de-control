@@ -1,8 +1,8 @@
 {
   "name": "MOTHERGUNSHIP",
   "linux": {
-    "status": "tested",
-    "revision": 1,
+    "status": "untested",
+    "revision": 2,
     "conditions": {
       "engine": [
         "optiscaler"
@@ -26,6 +26,7 @@
     "source_urls": [
       "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
       "https://github.com/optiscaler/OptiScaler/wiki/Luma-Unreal-Engine-Luma-UE",
+      "https://github.com/Filoppi/Luma-Framework/wiki",
       "https://github.com/Winetricks/winetricks"
     ],
     "configuration": {
@@ -37,7 +38,22 @@
     "effective_api": "d3d11",
     "quality_owner": "game",
     "recommended_input": "dlss",
-    "recommended_build": "fsr-4.1.2-beta"
+    "recommended_build": "fsr-4.1.2-beta",
+    "game_config": [
+      {
+        "file": "AppData/Local/TowerOfGuns2/Saved/Config/WindowsNoEditor/Engine.ini",
+        "element": "SystemSettings.r.DefaultFeature.AntiAliasing",
+        "value": "2",
+        "persist": true
+      },
+      {
+        "file": "AppData/Local/TowerOfGuns2/Saved/Config/WindowsNoEditor/Engine.ini",
+        "element": "SystemSettings.r.PostProcessAAQuality",
+        "value": "4",
+        "persist": true
+      }
+    ],
+    "notes": "Luma takes over the game's temporal anti-aliasing, which this game does not use at that quality by itself. The game rewrites Engine.ini as it starts, so the file is left read-only."
   },
   "windows": {
     "status": "unknown"

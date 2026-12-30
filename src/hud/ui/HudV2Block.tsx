@@ -344,6 +344,11 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
           <NoticeRow tone="warn" action={{ label: t("hud2.useClassic"), onPress: onUseClassic }}>{t(drawable ? "hud2.noGlobals" : "hud2.noOverlay")}</NoticeRow>
         </PanelSectionRow>
       )}
+      {drawable && !globalsMissing && settings.enabled && !view.game && (
+        <PanelSectionRow>
+          <NoticeRow>{t("hud2.noGame")}</NoticeRow>
+        </PanelSectionRow>
+      )}
       {steamHudOn && (
         <PanelSectionRow>
           <NoticeRow tone="warn" action={{ label: t("hud2.hideSteamHud"), onPress: () => steamOverlay.ensureHudHidden().then(() => refreshSteam((n) => n + 1)) }}>{t("hud2.steamHudOn")}</NoticeRow>

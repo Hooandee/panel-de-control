@@ -493,10 +493,9 @@ def test_sanitize_is_noop_and_no_write_when_all_valid(tmp_path):
 
 
 def test_sanitize_raises_below_minimum(tmp_path):
-    # Corrupt low values (0) are floored to the device minimum too.
     path = str(tmp_path / "tdp_profiles.json")
     with open(path, "w") as f:
-        json.dump({"global": {"pl1": 0, "mode": "estable", "off2": 0, "off3": 0},
+        json.dump({"global": {"pl1": 3, "mode": "estable", "off2": 0, "off3": 0},
                    "games": {}}, f)
     s = ProfileStore(path, default_watts=15)
     assert s.sanitize(7, 35) is True
@@ -513,20 +512,19 @@ def test_existing_install_never_seeds(tmp_path):
     assert _store(tmp_path).seed_pending is False
 
 
-def test_seed_keeps_hardware_boost_and_clears_pending(tmp_path):
+def test_mirroring_keeps_hardware_boost_and_the_wait(tmp_path):
     s = _store(tmp_path)
-    s.seed_global(22, 22, 35)
+    s.mirror_machine_power(22, 22, 35)
     eff = s.effective(None)
     assert (eff["pl1"], eff["pl2"], eff["pl3"], eff["mode"]) == (22, 22, 35, "custom")
-    assert s.seed_pending is False
     reloaded = _store(tmp_path)
-    assert reloaded.seed_pending is False
+    assert reloaded.seed_pending is True
     assert reloaded.effective(None)["pl3"] == 35
 
 
 def test_seed_with_flat_hardware_stays_estable(tmp_path):
     s = _store(tmp_path)
-    s.seed_global(33, 33, 33)
+    s.mirror_machine_power(33, 33, 33)
     eff = s.effective(None)
     assert (eff["pl1"], eff["mode"]) == (33, "estable")
     assert s.auto_config(None)["initial_tdp"] == 33
@@ -534,7 +532,7 @@ def test_seed_with_flat_hardware_stays_estable(tmp_path):
 
 def test_seed_orders_rails_a_firmware_reports_out_of_order(tmp_path):
     s = _store(tmp_path)
-    s.seed_global(21, 17, 36)
+    s.mirror_machine_power(21, 17, 36)
     eff = s.effective(None)
     assert (eff["pl1"], eff["pl2"], eff["pl3"]) == (21, 21, 36)
 
@@ -551,5 +549,21 @@ def test_user_change_cancels_pending_seed(tmp_path):
     s.set_pl1("global", 10)
     assert s.seed_pending is False
     assert _store(tmp_path).seed_pending is False
-    s.seed_global(30, 30, 30)
+    s.mirror_machine_power(30, 30, 30)
     assert s.effective(None)["pl1"] == 10
+
+
+def test_the_first_watts_chosen_are_flat_whatever_boost_the_machine_ran(tmp_path):
+    s = _store(tmp_path)
+    s.mirror_machine_power(30, 43, 53)
+    s.set_pl1("global", 18)
+    eff = s.effective(None)
+    assert (eff["pl1"], eff["pl2"], eff["pl3"], eff["mode"]) == (18, 18, 18, "estable")
+
+
+def test_a_damaged_global_profile_keeps_the_games_ones(tmp_path):
+    path = tmp_path / "tdp_profiles.json"
+    path.write_text('{"global": {"pl1": 0}, "games": {"42": {"pl1": 11, "mode": "estable"}}}')
+    for _ in range(2):
+        store = ProfileStore(str(path), default_watts=15)
+        assert store.seed_pending and store.effective("42")["pl1"] == 11

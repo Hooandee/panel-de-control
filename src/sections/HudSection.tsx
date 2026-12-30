@@ -316,6 +316,12 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
       : Math.max(6, Math.round(m.fontSize * 0.55)),
   });
   const setColor = (key: ColorKey, hex: string) => patch({ colors: { ...m.colors, [key]: hex } });
+  const colorRow = (key: ColorKey) => (
+    <div key={key} style={{ display: "flex", alignItems: "center", gap: theme.space.sm }}>
+      <ColorPicker label={t(`hud.color.${key}`)} value={m.colors[key]} onChange={(hex) => setColor(key, hex)} />
+      <Note>{t(`hud.color.${key}`)}</Note>
+    </div>
+  );
 
   const rows = listRows(m.items);
   const activePreset = matchingPresetKey(m.items, presets);
@@ -461,12 +467,8 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
             onChange={(e) => patchItems(setMetricLabel(m.items, id, e.target.value))}
           />
         ) : null}
-        {colorKey ? (
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm }}>
-            <ColorPicker label={t(`hud.color.${colorKey}`)} value={m.colors[colorKey]} onChange={(hex) => setColor(colorKey, hex)} />
-            <Note>{t(`hud.color.${colorKey}`)}</Note>
-          </div>
-        ) : (
+        {id === "fps" && colorRow("fpsLabel")}
+        {colorKey ? colorRow(colorKey) : (
           <Note>{t("hud.elem.value.textColor")}</Note>
         )}
       </div>
@@ -876,12 +878,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.md }}>
           <Note>{t("hud.colors.hint")}</Note>
           <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0 }}>
-            {COLOR_KEYS.map((key) => (
-              <div key={key} style={{ display: "flex", alignItems: "center", gap: theme.space.sm }}>
-                <ColorPicker label={t(`hud.color.${key}`)} value={m.colors[key]} onChange={(hex) => setColor(key, hex)} />
-                <Note>{t(`hud.color.${key}`)}</Note>
-              </div>
-            ))}
+            {COLOR_KEYS.map(colorRow)}
           </div>
         </div>
       </HudDisclosure>

@@ -52,6 +52,12 @@ it("shows Sparking's FSR and live frame generation without OptiScaler", () => {
   expect(screen.getByText("FSR FG").parentElement?.textContent).toContain("up.overlay.generating");
 });
 
+it("names Mako without a multiplier when it follows a target FPS", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5.9", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: "adaptive" });
+  render(<InGameBadge />);
+  expect(screen.getByText("Mako 5.9").parentElement?.textContent).toContain("up.overlay.generating");
+});
+
 it("shows confirmed Mako generation without an OptiScaler install", () => {
   vi.mocked(useOverlayLive).mockReturnValue({ live: null, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: 2 });
   const { rerender } = render(<InGameBadge />);
@@ -163,6 +169,11 @@ it("does not present an unloaded scaler as working beside an active Lossless", (
   render(<InGameBadge />);
   expect(screen.getByText("Lossless Scaling ×2 · up.lsfg.flowScale 75 %")).toBeTruthy();
   expect(screen.queryByText("FSR 4.1.2")).toBeNull();
+});
+it("names Lossless Scaling 4 when the lsfg-vk profile runs LSFG 4.0", () => {
+  vi.mocked(useOverlayLive).mockReturnValue({ makoName: null, live: null, lossless: { name: "Game", multiplier: 3, flow_scale: 0.5, performance: false, model: "lsfg-4.0" }, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("Lossless Scaling 4 ×3 · up.lsfg.flowScale 50 %")).toBeTruthy();
 });
 
 

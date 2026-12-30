@@ -173,10 +173,11 @@ def test_grid_matches_the_web_layout_and_tiles_do_not_overlap():
             assert ra.x + ra.w <= rb.x or rb.x + rb.w <= ra.x or ra.y + ra.h <= rb.y or rb.y + rb.h <= ra.y, (a, b)
 
 
-@pytest.mark.parametrize("orientation", ["right", "left"])
+@pytest.mark.parametrize(("panel_w", "panel_h", "orientation"), [
+    (1080, 1240, "right"), (1080, 1240, "left"), (1280, 960, "normal"),
+])
 @pytest.mark.parametrize("point", [(0, 0), (620, 540), (100, 400), (612.5, 3.25)])
-def test_rotation_and_touch_mapping_are_inverse(point, orientation):
-    panel_w, panel_h = 1080, 1240
+def test_rotation_and_touch_mapping_are_inverse(point, panel_w, panel_h, orientation):
     xx, yx, xy, yy, x0, y0 = geometry.rotation(panel_w, panel_h, orientation)
     lx, ly = point
     px, py = xx * lx + xy * ly + x0, yx * lx + yy * ly + y0
@@ -205,8 +206,20 @@ def test_pocket_ds_panel_is_turned_the_other_way():
 
 @pytest.mark.parametrize("value", [None, "", "normal", "upside_down", "RIGHT"])
 def test_unknown_orientations_keep_the_thor_mapping(value):
-    assert geometry.panel_orientation(value) == "right"
-    assert geometry.panel_orientation("left") == "left"
+    assert geometry.panel_orientation(value, 1080, 1240) == "right"
+    assert geometry.panel_orientation("left", 1080, 1240) == "left"
+
+
+@pytest.mark.parametrize("main_screen", ["left", "right", "normal"])
+def test_a_landscape_bottom_panel_is_not_turned(main_screen):
+    # Retroid Pocket Duo: the main screen is turned, the 1280x960 bottom one is not.
+    orientation = geometry.panel_orientation(main_screen, 1280, 960)
+    xx, yx, xy, yy, x0, y0 = geometry.rotation(1280, 960, orientation)
+    assert yx == xy == 0.0
+    assert xx == pytest.approx(yy, rel=0.01)
+    assert (x0, y0) == (89.0, 0.0)
+    assert geometry.canvas_size(1280, 960, orientation) == (1102, 960)
+    assert geometry.canvas_size(1080, 1240, "right") == (1240, 1080)
 
 
 def test_fps_choices_match_the_web_kiosk():

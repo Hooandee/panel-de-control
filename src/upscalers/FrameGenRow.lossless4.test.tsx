@@ -33,15 +33,18 @@ vi.mock("./makoLeftover", async () => {
 import { FrameGenRow } from "./FrameGenRow";
 
 const props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd", onOptiscaler: vi.fn() };
-const lsfg = (profiles = {}) => ({ installed: true, foreign: false, lossless: true, dll: "/lossless/lsfg-vk.dll", profiles });
+const lsfg = (profiles = {}) => ({ installed: true, foreign: false, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lossless/lsfg-vk.dll", lsfg4: true, profiles });
+// Lossless Scaling 4 as an earlier Panel set it up, on Mako 5.9.
+const onMako = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
 const mako = (extra = {}) => ({ installed: true, ready: true, supported: true, reason: null, dll: true, foreign: false, version: "4.6.0", profiles: {},
   v5: { installed: true, ready: true, reason: null, version: "5.9.0" }, lsfg4_games: [], ...extra });
 
 beforeEach(() => {
-  api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "5.9.0" });
+  api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "2.1.0" });
   api.readAppDetails.mockResolvedValue({ launch: "" });
   api.getUpscalerLaunchReceipt.mockResolvedValue(null);
   api.managedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
+  api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
   flow.prepareVersion.mockResolvedValue(async () => {});
   flow.moveOtherGames.mockResolvedValue({ moved: 0, failed: 0, skipped: 0 });
   steam.branch = "lsfg-vk";
@@ -59,38 +62,39 @@ it("lists Mako 5.9, Lossless Scaling 4, Mako 4.6 Lossless and 3.1 in that order,
   expect(order.slice(1, 5)).toEqual(["mako5", "lsfg4", "mako", "lsfg"]);
   fireEvent.change(select, { target: { value: "lsfg4" } });
   expect(await screen.findByText("up.fg.new")).toBeTruthy();
-  expect(screen.queryByText(/up\.lsfg4\.(global|mako4|backGlobal)/)).toBeNull();
   expect(screen.getByRole("button", { name: "up.activate:Lossless Scaling 4" })).toBeTruthy();
   expect(flow.prepareVersion).not.toHaveBeenCalled();
 });
 
-it("is not offered without Lossless Scaling or off x86_64", async () => {
+it("is not offered without Lossless Scaling or on ARM, and needs no Mako", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...lsfg(), lossless: false, dll: null });
   api.getMakoStatus.mockResolvedValue(mako());
   const { unmount } = render(<FrameGenRow {...props} />);
   await screen.findByRole("combobox", { name: "up.fg.title" });
   expect(screen.queryByRole("option", { name: "Lossless Scaling 4" })).toBeNull();
   unmount();
+  api.getLsfgStatus.mockResolvedValue({ ...lsfg(), arm: true });
+  const arm = render(<FrameGenRow {...props} />);
+  await screen.findByRole("combobox", { name: "up.fg.title" });
+  expect(screen.queryByRole("option", { name: "Lossless Scaling 4" })).toBeNull();
+  arm.unmount();
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako({ supported: false }));
   render(<FrameGenRow {...props} />);
-  await screen.findByRole("combobox", { name: "up.fg.title" });
-  expect(screen.queryByRole("option", { name: "Lossless Scaling 4" })).toBeNull();
+  expect(await screen.findByRole("option", { name: "Lossless Scaling 4" })).toBeTruthy();
 });
 
-it("activates in one click: prepares, saves an LSFG 4.0 Mako profile, retires 3.1 here and moves the other games", async () => {
-  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { multiplier: 3, flow_scale: 0.5, performance: true } }));
+it("activates in one click on lsfg-vk with LSFG 4.0, keeping the game's 3.1 settings, and moves the other games", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 3, flow_scale: 0.5, performance: true, model: "lsfg-3.1" } }));
   api.getMakoStatus.mockResolvedValue(mako());
-  api.setMakoGame.mockResolvedValue({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/mako-launch"], profile: { engine: 5, lsfg4: true } });
-  api.setLsfgGame.mockResolvedValue({ env: {}, profile: null });
   flow.moveOtherGames.mockResolvedValue({ moved: 2, failed: 0, skipped: 0 });
   render(<FrameGenRow {...props} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
   fireEvent.click(await screen.findByRole("button", { name: "up.save:Lossless Scaling 4" }));
-  await waitFor(() => expect(flow.moveOtherGames).toHaveBeenCalledWith("lsfg4", "1", null));
+  await waitFor(() => expect(flow.moveOtherGames).toHaveBeenCalledWith("1", null));
   expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function));
-  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3, flow: "performance" }));
-  expect(api.setLsfgGame).toHaveBeenCalledWith("1", null);
+  expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.5, model: "lsfg-4.0" }));
+  expect(api.setMakoGame).not.toHaveBeenCalled();
   expect(props.onOptiscaler).toHaveBeenCalledWith("off", null);
   expect(await screen.findByText("up.switch.moved:2")).toBeTruthy();
 });
@@ -106,49 +110,35 @@ it("shows Steam's download as the button state and explains a timeout", async ()
   expect(await screen.findByRole("button", { name: "up.switch.download:Lossless Scaling 4" })).toBeTruthy();
   fail(new Error("lsfg4_timeout"));
   expect(await screen.findByText("up.switch.timeout")).toBeTruthy();
-  expect(api.setMakoGame).not.toHaveBeenCalled();
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
 });
 
-it("shows an active Lossless Scaling 4 game with Lossless controls, no MAKO FG modes", async () => {
-  steam.branch = "";
-  api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false } }, lsfg4_games: ["1"] }));
+it("shows an active Lossless Scaling 4 game with lsfg-vk's controls, without the light model 4.0 lacks", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" } }));
+  api.getMakoStatus.mockResolvedValue(mako());
   render(<FrameGenRow {...props} />);
   await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg4"));
   expect(screen.getByRole("combobox", { name: "up.lsfg.multiplier" })).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: "up.mako.fgMode" })).toBeNull();
   expect(screen.queryByText("up.lsfg.light")).toBeNull();
   expect(screen.getByRole("button", { name: "up.deactivate:Lossless Scaling 4" })).toBeTruthy();
 });
 
-it("going back to 3.1 moves the Lossless Scaling 4 games with it", async () => {
-  api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako({ lsfg4_games: ["20", "30"] }));
-  api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
-  flow.moveOtherGames.mockResolvedValue({ moved: 1, failed: 1, skipped: 0 });
+it("says when Steam's DLL lacks LSFG 4.0, so lsfg-vk runs 3.1 meanwhile", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...lsfg({ "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: false, model: "lsfg-4.0" } }), lsfg4: false });
+  api.getMakoStatus.mockResolvedValue(mako());
   render(<FrameGenRow {...props} />);
-  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
-  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
-  await waitFor(() => expect(flow.moveOtherGames).toHaveBeenCalledWith("lsfg3", "1", null));
-  expect(await screen.findByText("up.switch.someFailed:1")).toBeTruthy();
+  expect(await screen.findByText("up.lsfg4.waiting")).toBeTruthy();
 });
 
-it("says when Mako runs its own model because the DLL lacks LSFG 4.0, instead of asking for a restart", async () => {
-  steam.branch = "";
-  const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
-  api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
-  api.setMakoGame.mockResolvedValue({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/mako-launch"], profile: { ...active, multiplier: 3 } });
-  api.getMakoRuntime.mockResolvedValue({ observed: true, lsfg4_fallback: true, pending: {}, launched: { engine: 5, fg_mode: null, lsfg4: true },
-    requested: { frame_generation_model: "mako-fg", lsfg_model: "lsfg-4.0", multiplier: 3 }, applied: { frame_generation_model: "mako-fg", lsfg_model: "lsfg-4.0", multiplier: 3 } });
-  render(<FrameGenRow {...props} gameRunning />);
-  const multiplier = await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  fireEvent.change(multiplier, { target: { value: "3" } });
-  await vi.advanceTimersByTimeAsync(7000);
-  expect(await screen.findByText("up.lsfg4.fallback")).toBeTruthy();
-  expect(screen.queryByText("up.mako.restart")).toBeNull();
-  vi.useRealTimers();
+it("switches a game between both models on lsfg-vk without touching Mako", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 4, flow_scale: 0.75, performance: false, model: "lsfg-4.0" } }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.save:Lossless Scaling 3.1" }));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 4, model: "lsfg-3.1" })));
+  expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg3", "1", expect.any(Function));
+  expect(api.setMakoGame).not.toHaveBeenCalled();
 });
 
 it("activates Mako 4.6 Lossless in one click: the lsfg-vk branch, then this game, then the other games", async () => {
@@ -171,6 +161,7 @@ it("puts the branch back and moves no game when this one cannot be switched", as
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako());
   api.setMakoGame.mockRejectedValue(new Error("mako_conflict"));
+  api.setLsfgGame.mockRejectedValue(new Error("lsfg_conflict"));
   const rollback = vi.fn(async () => {});
   flow.prepareVersion.mockResolvedValue(rollback);
   render(<FrameGenRow {...props} />);
@@ -183,71 +174,50 @@ it("puts the branch back and moves no game when this one cannot be switched", as
   expect(flow.moveOtherGames).not.toHaveBeenCalled();
 });
 
-it("takes over another plugin's Mako setup with Lossless Scaling 4, not Mako 5", async () => {
-  const order: string[] = [];
-  const leftover = { leftover: true, clearable: true, clear: vi.fn(async () => { order.push("clear"); }) };
-  api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako());
-  api.setMakoGame.mockImplementation(async (_appid: string, config: unknown) => { order.push("save"); return { env: {}, wrappers: [], profile: config }; });
-  flow.prepareVersion.mockImplementation(async () => { order.push("prepare"); return async () => {}; });
-  makoLeftover.useMakoLeftover.mockReturnValue(leftover);
-  makoLeftover.showMakoLeftover.mockReturnValue(true);
-  render(<FrameGenRow {...props} />);
-  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
-  fireEvent.click(await screen.findByRole("button", { name: "up.mako.usePanel" }));
-  await waitFor(() => expect(api.setMakoGame).toHaveBeenCalled());
-  expect(order.slice(0, 3)).toEqual(["prepare", "clear", "save"]);
-  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true }));
-});
-
-it("says when games that aren't installed kept the other version", async () => {
+it("says when games that aren't installed kept Lossless Scaling 4 on Mako", async () => {
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako({ lsfg4_games: ["20", "30"] }));
-  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/mako-launch"], profile: { engine: 4 } });
   flow.moveOtherGames.mockResolvedValue({ moved: 1, failed: 0, skipped: 1 });
   render(<FrameGenRow {...props} />);
-  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Mako 4.6 Lossless" }));
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.activate:Lossless Scaling 3.1" }));
   expect(await screen.findByText("up.switch.skipped:1")).toBeTruthy();
 });
 
-it("a game saved for the branch Steam no longer has isn't shown as active: activating it switches the branch back", async () => {
+it("a game saved while Steam left lsfg-vk isn't shown as active: activating it switches the branch back", async () => {
   steam.branch = "";
   api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 3, flow_scale: 0.5, flow_manual: false, performance: true } }));
   api.getMakoStatus.mockResolvedValue(mako());
-  api.setLsfgGame.mockResolvedValue({ env: { LSFGVK_PROFILE: "pdc-1" }, profile: {} });
   render(<FrameGenRow {...props} />);
   await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg"));
   fireEvent.click(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 3.1" }));
   await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg3", "1", expect.any(Function)));
-  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.5 })));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.5, model: "lsfg-3.1" })));
 });
 
-it("the same for Lossless Scaling 4 saved while Steam is on lsfg-vk", async () => {
-  const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
-  api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
-  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/mako-launch"], profile: active });
-  render(<FrameGenRow {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 4" }));
-  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
-  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ engine: 5, lsfg4: true, multiplier: 3 }));
-});
-
-it("follows Steam's branch while open: a game moved by another switch shows its new state, not a stale one", async () => {
-  const active = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
+it("a game still on Lossless Scaling 4 through Mako offers to turn it back on, which moves it to lsfg-vk", async () => {
   steam.branch = "";
   api.getLsfgStatus.mockResolvedValue(lsfg());
-  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": active }, lsfg4_games: ["1"] }));
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "1": onMako }, lsfg4_games: ["1"] }));
+  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: [], profile: { ...onMako, enabled: false } });
   render(<FrameGenRow {...props} />);
-  expect(await screen.findByRole("button", { name: "up.deactivate:Lossless Scaling 4" })).toBeTruthy();
-  // Another page switched to 3.1: Steam on lsfg-vk and this game moved to 3.1.
-  steam.branch = "lsfg-vk";
-  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: true } }));
+  await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg4"));
+  expect(screen.queryByRole("combobox", { name: "up.mako.fgMode" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 4" }));
+  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", expect.objectContaining({ multiplier: 3, flow_scale: 0.75, model: "lsfg-4.0" })));
+  expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ enabled: false }));
+});
+
+it("follows Steam's branch while open: a game whose branch came back shows as active again", async () => {
+  steam.branch = "";
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { name: "pdc-1", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" } }));
   api.getMakoStatus.mockResolvedValue(mako());
+  render(<FrameGenRow {...props} />);
+  expect(await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling 4" })).toBeTruthy();
+  steam.branch = "lsfg-vk";
   steam.changed?.();
-  await waitFor(() => expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("lsfg"));
-  expect(await screen.findByRole("button", { name: "up.deactivate:Lossless Scaling 3.1" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "up.deactivate:Lossless Scaling 4" })).toBeTruthy();
 });
 
 it("another beta says nothing about which option runs, and Turn back on is disabled when it couldn't start", async () => {

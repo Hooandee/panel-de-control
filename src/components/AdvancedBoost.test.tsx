@@ -6,7 +6,7 @@ vi.mock("@decky/ui", () => ({
   Focusable: ({ children, onClick, style }: any) => (
     <button type="button" onClick={onClick} style={style}>{children}</button>
   ),
-  SliderField: () => <div />,
+  SliderField: ({ value, min }: any) => <div data-testid="rail" data-value={value} data-min={min} />,
 }));
 
 vi.mock("../i18n", () => ({
@@ -117,5 +117,25 @@ describe("AdvancedBoost Steam Deck BIOS notice", () => {
   it("stays silent on an overclocked Deck", () => {
     renderBoost({ pl1: 25, pl2: 29, pl3: 30 }, null);
     expect(screen.queryByText("tdp.deckPpt.biosRequired")).toBeNull();
+  });
+
+  // ROG Ally X on SteamOS: the firmware refuses less than 15 W on both boost rails (#1963).
+  it("shows the boost limits the device holds, not the lower ones it was asked for", () => {
+    render(
+      <AdvancedBoost
+        levels={{ pl1: 13, pl2: 13, pl3: 13 }}
+        mode="custom"
+        bounds={{ pl2: { min: 15, max: 36 }, pl3: { min: 15, max: 42 } }}
+        onSetMode={vi.fn()}
+        onSetLevels={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText("tdp.boost.title").closest("button")!);
+
+    expect(screen.getByText("SPPT 15 W")).toBeTruthy();
+    expect(screen.getByText("FPPT 15 W")).toBeTruthy();
+    for (const rail of screen.getAllByTestId("rail")) {
+      expect(rail.dataset).toMatchObject({ value: "15", min: "15" });
+    }
   });
 });

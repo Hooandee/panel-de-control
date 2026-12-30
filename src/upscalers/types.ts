@@ -24,10 +24,10 @@ export interface BuildInfo {
 
 export interface UpscalerJob {
   id: string;
-  kind: "install" | "uninstall";
+  kind: "install" | "uninstall" | "mhgu_hd";
   appid: string;
   state: "running" | "done" | "error";
-  phase: "prepare" | "resolve" | "dependencies" | "download" | "unpack" | "copy" | "restore" | "done";
+  phase: "prepare" | "resolve" | "dependencies" | "download" | "unpack" | "extract" | "copy" | "restore" | "done";
   detail?: string | null;
   done: number;
   total: number;
@@ -83,6 +83,8 @@ export interface AutoRepairAttempt {
 }
 
 export interface UpscalersOverview {
+  /** Games where Panel switched MHGU Recomp to FSR 4: the port has no OptiScaler install. */
+  mhgu_recomp?: string[];
   gpu: string;
   xemfg_available?: boolean;
   device?: string;
@@ -100,7 +102,7 @@ export interface UpscalersOverview {
   /** Mako and Lossless Scaling per game: they never show up as an install. */
   engines?: Record<string, {
     mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5; version?: string | null };
-    /** `generation` 4: Lossless Scaling 4 (LSFG 4.0 run by Mako); absent: Lossless Scaling 3.1 (lsfg-vk). */
+    /** `generation` 4: Lossless Scaling 4 (LSFG 4.0, on lsfg-vk or an older setup on Mako); absent: Lossless Scaling 3.1. */
     lossless?: { multiplier: number | null; generation?: 4 };
   }>;
   job: UpscalerJob | null;
@@ -229,6 +231,7 @@ export interface GameDetail {
   history: HistoryEntry[];
   recipe: boolean;
   foreign_backup?: { at: number } | null;
+  external_mods?: ExternalMods | null;
   recipe_info?: RecipeInfo | null;
   fg_note?: "reflexOff" | null;
   launcher?: "heroic" | "lutris" | "portproton" | null;
@@ -239,7 +242,37 @@ export interface GameDetail {
   mod?: GameMod | null;
   mod_download?: string | null;
   eclipse?: { url: string; state: "off" | "active" | "changed"; older: boolean; direct?: boolean } | null;
+  mhgu_recomp?: MhguRecompState | null;
 }
+
+export interface ExternalMods {
+  found: { id: string; name: string; removable: boolean }[];
+  /** Set aside earlier, newest first; their files can be put back. */
+  saved: { id: string; copy: string; name: string; at: number; restorable: boolean }[];
+  /** Panel's own injector is installed and may be loading them. */
+  locked: boolean;
+}
+
+export type MhguRecompState =
+  | { state: "linux_build" }
+  | {
+    state: "off" | "active" | "changed" | "no_game_files";
+    quality: Quality;
+    bundled: boolean;
+    verdict?: { state: "not_run" | "pending" | "active" | "fsr3" | "fsr_off"; version?: string; model?: string };
+    hd?: MhguHdPack;
+  };
+
+/** PixelCover's HD Pixel Pack in the port's mods: `log` is what the port logged since Panel put it there. */
+export interface MhguHdPack {
+  state: "off" | "installed" | "changed";
+  page: string;
+  download_size: number;
+  size: number;
+  log?: "loaded" | "not_loaded" | "not_run";
+}
+
+export type MhguRecompWindows = Exclude<MhguRecompState, { state: "linux_build" }>;
 
 export interface VerifyResult {
   result: UpscalerStatus;

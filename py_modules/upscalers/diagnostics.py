@@ -957,6 +957,7 @@ def windows_components(record) -> dict | None:
                  **({"detail": str(item["detail"])[:300]} if item.get("detail") else {})}
                 for item in record.get("attempts", [])[:8] if isinstance(item, dict)]
     return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts,
+            **({"game_entry_restored": True} if record.get("game_entry_restored") is True else {}),
             **({"detail": str(record["detail"])[:300]} if record.get("detail") else {}),
             **({"msvcp140": str(record["msvcp140"])[:40]} if record.get("msvcp140") else {})}
 
@@ -1006,6 +1007,27 @@ def rockstar_launcher(user: Path | None) -> dict | None:
         if stage := stages.get(line.partition(b"[gamelaunch] ")[2]):
             return {"stage": stage, "modified": stat.st_mtime}
     return {"stage": "unknown", "modified": stat.st_mtime}
+
+
+def rockstar_crash(user: Path | None) -> dict | None:
+    """When the game last crashed and how often. The dump itself holds process memory and is never read."""
+    if user is None:
+        return None
+    reports = user / "AppData/Local/Rockstar Games/Red Dead Redemption 2/CrashLogs/reports"
+    stamps = []
+    try:
+        if not reports.resolve().is_relative_to(user.resolve()):
+            return None
+    except (OSError, RuntimeError):
+        return None
+    for dump in _entries(reports, 256):
+        try:
+            if dump.suffix == ".dmp" and not dump.is_symlink():
+                stamps.append(dump.stat().st_mtime)
+        except OSError:
+            continue
+    recent = [stamp for stamp in stamps if time.time() - stamp <= _CRASH_MAX_AGE_S]
+    return {"at": round(max(recent)), "recent": len(recent)} if recent else None
 
 
 def game_crash(home: str, appid: str) -> dict | None:

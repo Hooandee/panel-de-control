@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using PanelDeControl.Core.FileSystem;
 using PanelDeControl.Core.Reports;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Reports;
@@ -118,6 +119,26 @@ public sealed class UpscalersReportTests : IDisposable
         Assert.Equal(20, journal.Count);
         Assert.Equal(10, journal[0]!["at"]!.GetValue<double>());
         Assert.Equal(29, journal[^1]!["at"]!.GetValue<double>());
+    }
+
+    [Fact]
+    public void AnEmptyGameListSaysWhichStepFoundNothing()
+    {
+        var steam = Path.Combine(root, "Hooandee", "Steam");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps", "common"));
+        File.WriteAllText(Path.Combine(steam, "steamapps", "appmanifest_292030.acf"),
+            "\"AppState\" { \"appid\" \"292030\" \"installdir\" \"Gone\" }");
+        JsonNode Read(Func<SteamLibraryCensus> census) =>
+            UpscalersReportSection.Build(store, null, null, library: census)["library"]!;
+
+        var noSteam = Read(new SteamGames(PhysicalFileSystem.Instance, Array.Empty<string>).Census);
+        var folderGone = Read(new SteamGames(PhysicalFileSystem.Instance, () => new[] { steam }).Census);
+        var refused = Read(() => throw new UnauthorizedAccessException(steam));
+
+        Assert.Equal((0, 0), (noSteam["roots"]!.GetValue<int>(), noSteam["listed"]!.GetValue<int>()));
+        Assert.Equal((1, 1, 1, 0), (folderGone["roots"]!.GetValue<int>(), folderGone["libraries"]!.GetValue<int>(),
+            folderGone["manifests"]!.GetValue<int>(), folderGone["installed"]!.GetValue<int>()));
+        Assert.Equal("{\"error\":\"UnauthorizedAccessException\"}", refused.ToJsonString());
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from device_profiles import DESKTOP_PC, DEVICE_TABLE, GENERIC
 from tdp.extra_range import extra_tdp_max_ac, is_strix_halo
 
@@ -28,3 +30,9 @@ def test_no_extra_on_intel_steam_hardware_or_desktops():
                 "steam_deck_oled", "steam_machine"):
         assert extra_tdp_max_ac(_profile(key)) is None
     assert extra_tdp_max_ac(DESKTOP_PC) is None
+
+
+def test_strix_halo_is_recognised_from_the_uppercase_name_the_kernel_reports():
+    unknown = replace(GENERIC, chip="AMD RYZEN AI MAX+ 388 w/ Radeon 8060S")
+    assert extra_tdp_max_ac(unknown) == 120
+    assert extra_tdp_max_ac(_profile("gpd_win_max_3")) == 110  # what its fan module is rated for

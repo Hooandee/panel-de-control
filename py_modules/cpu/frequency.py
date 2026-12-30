@@ -7,7 +7,7 @@ import re
 import time
 
 import device_tree
-from sysfs import read_int, read_str, write_str
+from sysfs import can_write, read_int, read_str, write_str
 
 
 _CPUFREQ = "sys/devices/system/cpu/cpufreq"
@@ -773,6 +773,9 @@ class LinuxCpuFrequency:
             if identity is None:
                 continue
             baseline = self._baseline[identity]
+            if baseline[1] == identity[-1] and self.boost_changes_frequency_bounds:
+                # Captured without a limit: with boost back on, the ceiling is higher.
+                baseline = (baseline[0], max(baseline[1], policy.hardware_max_khz))
             target = self._target_for(policy, baseline, snap=False)
             targets[policy.name] = target
             if not self._restore_pair(policy, target):
@@ -920,7 +923,7 @@ def _discover_policies(root):
         }
         if any(value is None for value in values.values()):
             return None, "incomplete_policy"
-        if not all(os.access(node, os.W_OK) for node in scaling_paths):
+        if not all(can_write(node) for node in scaling_paths):
             return None, "unwritable_policy"
         if (
             values["hardware_min"] > values["hardware_max"]

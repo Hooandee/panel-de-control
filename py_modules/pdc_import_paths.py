@@ -55,3 +55,6 @@ def prefer_plugin_modules(local_modules: str, paths: list, modules: dict) -> lis
 
 
 prefer_plugin_modules(os.path.dirname(os.path.abspath(__file__)), sys.path, sys.modules)
+# Decky is a frozen program, and those never store compiled Python: every start would compile all of Panel again.
+if getattr(sys, "frozen", False):
+    sys.dont_write_bytecode = False

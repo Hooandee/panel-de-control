@@ -16,6 +16,7 @@ PRISTINE_DIRNAME = "theme-class-pristine"
 MARKER_FILENAME = "theme-class-map.json"
 _STAGING_PREFIX = ".staging-"
 _META = ".pristine.json"
+_CSS_LOADER_TABLE = "css_translations.json"
 _MAX_CSS_BYTES = 8 * 1024 * 1024
 
 
@@ -71,7 +72,14 @@ def _write_like(path: Path, text: str) -> None:
         raise
 
 
-def translate_tree(tree: Path, pristine: Path) -> int:
+def classic_names(themes_root: Path, receipts_path: Path) -> dict[str, str] | None:
+    """The class names to write for the Steam last seen: None unless it is a webpack build."""
+    if not _read_marker(marker_path(receipts_path)).get("classic"):
+        return None
+    return steam_class_map.classic_names(themes_root / _CSS_LOADER_TABLE)
+
+
+def translate_tree(tree: Path, pristine: Path, classic: dict[str, str] | None = None) -> int:
     """Copies every stylesheet to `pristine` untouched, then rewrites the translated ones in place.
 
     Either the whole tree ends up translated with its pristine copy, or it is left original.
@@ -84,7 +92,7 @@ def translate_tree(tree: Path, pristine: Path) -> int:
         target = pristine / path.relative_to(tree)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(original, encoding="utf-8", newline="")
-        entries.append((path, original, steam_class_map.translate_css(original)))
+        entries.append((path, original, steam_class_map.translate_css(original, classic=classic)))
     rewritten: list[tuple[Path, str]] = []
     try:
         for path, original, translated in entries:
@@ -152,7 +160,9 @@ def _write_marker(path: Path, data: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
-def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None) -> bool:
+def _retranslate_theme(
+    directory: Path, pristine_dir: Path, version: str | None, classic: dict[str, str] | None,
+) -> bool:
     """Rewrites the theme's stylesheets from its pristine copy; false when no safe original exists."""
     meta = _read_marker(pristine_dir / _META)
     pristine_ready = pristine_dir.is_dir() and meta.get("version") == version
@@ -178,7 +188,7 @@ def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None)
             seeded = True
         if original is None:
             continue
-        translated = steam_class_map.translate_css(original)
+        translated = steam_class_map.translate_css(original, classic=classic)
         if _read_css(path) != translated:
             _write_like(path, translated)
             changed = True
@@ -188,8 +198,8 @@ def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None)
     return changed
 
 
-def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
-    """Re-translates Panel-installed themes when the shipped map changed; returns the names rewritten.
+def retranslate_installed(themes_root: Path, receipts_path: Path, bundler: str | None = None) -> list[str]:
+    """Re-translates Panel-installed themes when the shipped map or Steam's bundler changed; returns the names rewritten.
 
     Themes Panel did not install are never touched.
     """
@@ -197,12 +207,15 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
     marker = marker_path(receipts_path)
     current = steam_class_map.fingerprint()
     state = _read_marker(marker)
+    was_classic = state.get("classic") is True
+    classic = bundler == "webpack" if bundler in ("webpack", "vite") else was_classic
     pending = [name for name in state.get("pendingReload", []) if isinstance(name, str)]
     if store.is_dir():
         for stale in store.glob(f"{_STAGING_PREFIX}*"):
             shutil.rmtree(stale, ignore_errors=True)
-    if current is None or state.get("fingerprint") == current:
+    if current is None or (state.get("fingerprint") == current and classic == was_classic):
         return []
+    names = steam_class_map.classic_names(themes_root / _CSS_LOADER_TABLE) if classic else None
     rewritten: list[str] = []
     failed = False
     try:
@@ -214,7 +227,7 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
         if not directory.is_dir() or not _is_panel_theme(directory):
             continue
         try:
-            if _retranslate_theme(directory, store / directory.name, _installed_version(directory)):
+            if _retranslate_theme(directory, store / directory.name, _installed_version(directory), names):
                 rewritten.append(directory.name)
         except OSError as error:
             _LOG.warning("Theme class re-translation failed for %s (%s)", directory.name, error)
@@ -226,6 +239,7 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
                 shutil.rmtree(entry, ignore_errors=True)
     _write_marker(marker, {
         "fingerprint": state.get("fingerprint") if failed else current,
+        "classic": was_classic if failed else classic,
         "pendingReload": sorted(set(pending) | set(rewritten)),
     })
     return rewritten

@@ -7,6 +7,8 @@ import json
 import sys
 import threading
 import types
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -31,6 +33,9 @@ class _FakeGpuClock:
         self._auto = True
         self._cur = (200, 2700)
         return True
+
+    def is_automatic(self):
+        return self._auto
 
     def capture_state(self):
         return {"auto": self._auto, "window": self._cur}
@@ -107,6 +112,17 @@ def _make_plugin(tmp_path, monkeypatch, gpu=None):
         supported = True
         supports_levels = False
         name = "fake"
+        tells_power = withholds_reading = partial_read = False
+        told_rails = {}
+
+        def factory_power(self):
+            return None
+
+        def machine_power_known(self):
+            return True
+
+        def read_profile(self):
+            return None
 
         def get_limits(self):
             return TdpLimits(min_w=5, default_w=15, max_w=20, max_ac_w=60)
@@ -140,6 +156,13 @@ def _make_plugin(tmp_path, monkeypatch, gpu=None):
 
     monkeypatch.setattr(main.Plugin, "_init", patched_init)
     return main.Plugin(), fake_gpu
+
+
+async def _restore_undone(p, now):
+    await p._restore_undone_choices(now)
+    # The write runs on the apply executor and reports back on this loop.
+    await asyncio.wrap_future(p._ensure_apply_executor().submit(lambda: None))
+    await asyncio.sleep(0)
 
 
 def test_get_gpu_clock_shape(tmp_path, monkeypatch):
@@ -281,6 +304,28 @@ def test_set_gpu_clock_pins_and_persists(tmp_path, monkeypatch):
     p2._init()
     p2._apply_gpu_clock()
     assert gpu2.get() == (1200, 2400)
+
+
+@pytest.mark.report(607)
+def test_gpu_clock_released_by_the_system_is_fixed_again(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1200, 2400))
+    restored = 0
+    for tick in range(0, 1800, 2):
+        gpu.set_auto()
+        asyncio.run(_restore_undone(p, 100.0 + tick))
+        restored += gpu.get() == (1200, 2400)
+        if tick == 0:
+            assert restored == 1
+    assert 5 <= restored <= 15
+
+
+def test_gpu_clock_fixed_by_someone_else_is_respected(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1200, 2400))
+    gpu.set(1600, 1600)
+    asyncio.run(_restore_undone(p, 100.0))
+    assert gpu.get() == (1600, 1600)
 
 
 def test_manual_gpu_ownership_marker_survives_restart_until_handoff(
@@ -432,6 +477,24 @@ def test_game_change_from_owned_manual_profile_releases_gpu_to_auto(
 
     assert gpu._auto is True
     assert gpu.get() == gpu.get_range()
+
+
+def test_leaving_a_game_releases_its_window_even_with_an_older_release_waiting(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1_200, 2_400))
+    queued = []
+    p._offload = lambda work, done=None: queued.append((work, done))
+    clock = {"manual": False, "min": None, "max": None}
+    p._gpu_profiles.clock = lambda _appid: dict(clock)
+    p._apply_gpu_clock()
+    clock.update(manual=True, min=1_000, max=1_500)
+    p._apply_gpu_clock()
+    clock.update(manual=False, min=None, max=None)
+    p._apply_gpu_clock()
+    for work, done in queued:
+        work()
+        done()
+    assert gpu._auto is True
 
 
 def test_game_change_to_auto_queues_release_behind_manual_reapply(
@@ -969,3 +1032,33 @@ def test_turning_power_control_off_reapplies_manual_cpu_and_gpu_on_arm(tmp_path,
     asyncio.run(p.set_tdp_control_enabled(False))
 
     assert calls == ["cpu", "gpu"]
+
+
+def test_the_next_games_window_wins_over_a_release_still_waiting(tmp_path, monkeypatch):
+    plugin, gpu = _make_plugin(tmp_path, monkeypatch)
+
+    async def change_game_twice():
+        await plugin.set_gpu_clock(1200, 2400)
+        window = dict(plugin._gpu_profiles.clock(None))
+        profile = {"manual": False, "min": None, "max": None}
+        monkeypatch.setattr(plugin._gpu_profiles, "clock", lambda appid=None: profile)
+        busy = threading.Event()
+        plugin._ensure_apply_executor().submit(busy.wait)
+        plugin._apply_gpu_clock()
+        profile = window
+        plugin._apply_gpu_clock()
+        busy.set()
+        await asyncio.wrap_future(plugin._ensure_apply_executor().submit(lambda: None))
+
+    asyncio.run(change_game_twice())
+    assert gpu.get() == (1200, 2400)
+
+
+def test_a_clock_that_stays_manual_is_still_owed_after_automatic_is_refused(tmp_path, monkeypatch):
+    p, gpu = _make_plugin(tmp_path, monkeypatch)
+    asyncio.run(p.set_gpu_clock(1000, 1500))
+    monkeypatch.setattr(gpu, "set_auto", lambda: False)
+    monkeypatch.setattr(gpu, "is_automatic", lambda: False, raising=False)
+    p._settings["gpu_handoff_pending"] = False
+    asyncio.run(p.set_gpu_clock_auto())
+    assert p._settings["gpu_handoff_pending"] is True

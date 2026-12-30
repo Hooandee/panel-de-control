@@ -528,6 +528,18 @@ def test_fps_is_a_solid_colour_not_a_gradient():
     assert "fps_color=12ab34,12ab34,12ab34" in lines
     assert "fps_color_change=1" in lines
     assert "fps_color_change=0" not in lines
+    assert "engine_color=12ab34" in lines
+
+
+def test_horizontal_fps_label_and_number_survive_profile_reload_independently():
+    model = coerce_model({
+        "enabled": True, "layout": "horizontal", "compact": True,
+        "items": _metrics("fps", "gpu", "gpu_temp", "cpu", "ram", "battery"),
+        "colors": {"fps": "00ff00", "fpsLabel": "ff00ff"},
+    })
+    lines = _section(build_presets_conf(model), 2)
+    assert "engine_color=ff00ff" in lines
+    assert "fps_color=00ff00,00ff00,00ff00" in lines
 
 
 def test_frametime_background_and_outline_colours_emitted():

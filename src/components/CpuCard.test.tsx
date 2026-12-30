@@ -72,6 +72,11 @@ describe("CpuCard observed topology", () => {
     expect(screen.getByText("3 núcleos · 4 hilos")).toBeTruthy();
   });
 
+  it("shows the known maximum when the chip publishes no base frequency", () => {
+    renderCpu({ ...state, max_khz: 4_320_000 });
+    expect(screen.getByText("4.3 GHz")).toBeTruthy();
+  });
+
   it("shows the known thread count when physical topology is unavailable", () => {
     renderCpu({ ...state, cores: null, active_cores: null, core_threads: null });
     expect(screen.getByText("— núcleos · 4 hilos")).toBeTruthy();

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findModuleExport } from "@decky/ui";
+import { findModuleExport, findVar } from "@decky/ui";
 
-vi.mock("@decky/ui", () => ({ findModuleExport: vi.fn() }));
+vi.mock("@decky/ui", () => ({ findModuleExport: vi.fn(), findVar: vi.fn() }));
 
 import { SteamOverlayController } from "./steamOverlay";
 
 afterEach(() => {
   vi.mocked(findModuleExport).mockReset();
+  vi.mocked(findVar).mockReset();
   delete (window as Window & { SystemPerfStore?: unknown }).SystemPerfStore;
   delete (window as Window & { webpackChunksteamui?: unknown }).webpackChunksteamui;
 });
@@ -159,6 +160,31 @@ describe("SteamOverlayController", () => {
       raw_level: 1,
       last_activation: { outcome: "confirmed" },
     });
+  });
+
+  it("switches the HUD off before Steam's own performance menu has ever opened", async () => {
+    const perf = store(undefined);
+    perf.SetPerfOverlayLevel.mockImplementation((level: number) => {
+      perf.msgSettingsGlobal!.perf_overlay_level = level;
+    });
+    class ScopedPerfStore {
+      static Get() {
+        return perf;
+      }
+
+      SetPerfOverlayLevel() {}
+    }
+    vi.mocked(findVar).mockImplementation(
+      (match: (candidate: unknown) => boolean) => (match(ScopedPerfStore) ? ScopedPerfStore : undefined),
+    );
+    const controller = new SteamOverlayController(undefined, async () => {
+      perf.msgSettingsGlobal ??= store(1).msgSettingsGlobal;
+    });
+
+    const result = await controller.ensureHudHidden();
+
+    expect(perf.SetPerfOverlayLevel).toHaveBeenCalledWith(0);
+    expect(result.last_deactivation).toEqual({ outcome: "confirmed", before_level: 1, observed_level: 0 });
   });
 
   it("prefers Steam's live runtime store over Decky's stale module snapshot", async () => {

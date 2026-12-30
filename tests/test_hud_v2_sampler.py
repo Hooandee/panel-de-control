@@ -183,3 +183,14 @@ def test_frame_generation_pieces_stay_empty_without_a_generator():
     sampler = HudSampler(perf, app_id=lambda: 7, read_sensors=lambda wanted: {}, clock=lambda: 100.0, read_framegen=lambda app: None)
     snap = sampler.snapshot({"fps", "fg_mult", "fg_base"})
     assert snap["values"]["fg_mult"] is None and snap["values"]["fg_base"] is None and "framegen" not in snap
+
+
+def test_last_measured_fps_survives_after_the_game_is_gone():
+    perf = FakePerf()
+    perf.frames, perf.newest = [(9.9, 16_666_667)] * 30, 9.9
+    sampler, app, now = make(perf, now=[10.0])
+    assert sampler.measured is None
+    sampler.snapshot({"fps"})
+    app[0], now[0] = None, 20.0
+    assert sampler.snapshot({"fps"})["values"]["fps"] is None
+    assert sampler.measured["appid"] == 7 and round(sampler.measured["fps"]) == 60 and sampler.measured["at"] == 10.0

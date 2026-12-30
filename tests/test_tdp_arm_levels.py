@@ -63,6 +63,14 @@ def test_levels_are_one_to_ten_and_report_unit(tmp_path):
     assert (limits.min_w, limits.max_w, limits.max_ac_w) == (1, 10, 10)
 
 
+def test_levels_the_kernel_refuses_are_not_offered_under_a_fake_root(tmp_path, monkeypatch):
+    root = _thor(tmp_path)
+    os.chmod(os.path.join(root, "sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"), 0o444)
+    monkeypatch.setattr(os, "access", lambda *_args, **_kwargs: True)
+
+    assert ArmPerformanceLevels(root=root).supported is False
+
+
 def test_top_level_removes_every_ceiling_including_boost(tmp_path):
     root = _thor(tmp_path)
     result = ArmPerformanceLevels(root=root).set_tdp(10, ac=False)

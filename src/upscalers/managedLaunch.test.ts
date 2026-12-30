@@ -6,6 +6,8 @@ import report from "../../tests/fixtures/issue_1641_mako.json";
 
 const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
 const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock("../system/productAnalytics", () => ({ analyticsConsent: () => null, trackProductEvent: track }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
   setEclipseMod: vi.fn(async (_id, path) => ({ eclipse: { state: path ? "active" : "off" } })),
@@ -85,6 +87,13 @@ describe("managed launch receipt", () => {
     state.failWrite = false;
     await recoverEclipse("1790600", "off");
     expect(state.launch).toBe("-windowed");
+  });
+
+  it("reports a single RAR failure when launch sync rolls back the installation", async () => {
+    state.launch = 'WINEDLLOVERRIDES="dxgi=b" %command%';
+    await expect(changeEclipse("1790600", "/downloads/DBSZ.rar")).rejects.toThrow();
+    expect(setEclipseMod).toHaveBeenLastCalledWith("1790600", null);
+    expect(track).toHaveBeenCalledExactlyOnceWith("operation_failed", "upscalers:eclipse_rar", null);
   });
 
   it("backs out a conflicting activation without touching the user's launch", async () => {
@@ -179,6 +188,9 @@ describe("managed launch receipt", () => {
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     state.launch = 'sh -c "%command%"';
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
+    expect(mako.recordUiEvent).toHaveBeenCalledWith(
+      "upscalers", "launch", expect.objectContaining({ reason: "ambiguous", cause: "embedded_command" }), false, null,
+    );
     vi.mocked(getUpscalerLaunchReceipt).mockRejectedValueOnce(new Error("private detail"));
     expect((await applyManagedLaunch("1", 1, "mako", {})).ok).toBe(false);
     expect(writeLaunchOptions).not.toHaveBeenCalled();
@@ -299,6 +311,7 @@ it("keeps recoverable ownership when Steam writes but every readback is unavaila
     expect(result.ok).toBe(false);
     expect(state.launch).toBe("MAKO_CONFIG=custom mako-run --custom %command% -dx12");
     expect(writeLaunchOptions).not.toHaveBeenCalled();
+    expect(mako.recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch", expect.objectContaining({ reason: "external_parameters", kept: "MAKO_CONFIG" }), false, null);
   });
 
   it("can retry removal when Steam ignored the first write", async () => {

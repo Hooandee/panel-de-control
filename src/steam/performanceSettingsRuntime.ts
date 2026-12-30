@@ -1,3 +1,4 @@
+import { findModuleExport } from "@decky/ui";
 import { currentSteamRuntime, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { readRunningGame } from "../tdp/runningGame";
 import type { PerformanceSettingsDeps } from "./performanceSettings";
@@ -5,6 +6,7 @@ import type { PerformanceSettingsDeps } from "./performanceSettings";
 interface QueryClientView {
   getQueryData: (key: string[]) => unknown;
   fetchQuery?: (options: { queryKey: string[]; queryFn: () => Promise<unknown>; retry: false }) => Promise<unknown>;
+  getQueryCache?: () => { subscribe?: (listener: (event?: { type?: string; query?: { queryKey?: unknown[] } }) => void) => () => void };
 }
 interface DisplayView {
   current_mode_id?: number;
@@ -104,9 +106,18 @@ function hydrate(client: QueryClientView, key: string[]): void {
     .finally(() => { state.pending.delete(id); });
 }
 
+let viteClient: QueryClientView | null = null;
+/** Current Steam clients have no webpack table, but Decky still lists their loaded modules. */
+function loadedQueryClient(): QueryClientView | null {
+  viteClient ??= (findModuleExport((value) => (
+    !!value && typeof value === "object" && typeof value.getQueryData === "function" && typeof value.getQueryCache === "function"
+  )) as QueryClientView | undefined) ?? null;
+  return viteClient;
+}
+
 function queryClient(): QueryClientView | null {
   const runtime = currentSteamRuntime();
-  if (!runtime?.m) return null;
+  if (!runtime?.m) return loadedQueryClient();
   if (cachedClient?.runtime === runtime) return cachedClient.client;
   const candidates = new Set<QueryClientView>();
   for (const value of exportsMatching(["ReactQueryDevtools", "offlineFirst"])) {
@@ -131,6 +142,15 @@ function readQuery<T>(key: string[]): T | null {
   catch { return null; }
 }
 
+/** Tells when Steam loads what the machine supports. Null when this client cannot tell. */
+export function subscribeSteamOsState(listener: () => void): (() => void) | null {
+  try {
+    return queryClient()?.getQueryCache?.().subscribe?.((event) => {
+      if (event?.type === "updated" && event.query?.queryKey?.[0] === "SteamOSService") listener();
+    }) ?? null;
+  } catch { return null; }
+}
+
 function settingsStore(): SettingsView | null {
   const store = (window as unknown as { settingsStore?: SettingsView }).settingsStore;
   return typeof store?.GetClientSetting === "function" ? store : null;
@@ -142,6 +162,9 @@ export async function activeDisplayResolution(): Promise<[number, number] | null
   const mode = display?.modes?.find(item => item.id === display.current_mode_id);
   return mode && mode.width > 0 && mode.height > 0 ? [mode.width, mode.height] : null;
 }
+
+/** What the machine supports, for clients where it cannot be asked for: Steam drops it while none of its pages shows it. */
+let steamOsState: Record<string, unknown> | null = null;
 
 export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
   return {
@@ -167,6 +190,11 @@ export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
       };
     },
     gamescope: () => readQuery(["GamescopeService", "State"]),
-    steamOs: () => readQuery(["SteamOSService", "State", "Manager"]),
+    steamOs: () => {
+      const state = readQuery<Record<string, unknown>>(["SteamOSService", "State", "Manager"]);
+      if (cachedClient) return state;
+      steamOsState = state ?? steamOsState;
+      return steamOsState;
+    },
   };
 }

@@ -12,7 +12,15 @@ export function runSteamPerformanceTransaction<T>(operation: () => Promise<T>): 
   return next;
 }
 
-interface PowerSettingsStore {
+let panelWrites = 0;
+/** Marks what `write` sends to Steam's settings as Panel's, so it is not read as the user moving Steam's slider. */
+export function asPanelWrite<T>(write: () => T): T {
+  panelWrites += 1;
+  try { return write(); } finally { panelWrites -= 1; }
+}
+export function panelIsWriting(): boolean { return panelWrites > 0; }
+
+export interface PowerSettingsStore {
   GetClientSetting: (name: string) => [unknown, (value: number | boolean) => unknown];
 }
 
@@ -42,11 +50,11 @@ async function reapplyPowerSettings(stableAppid: string | null, liveAppid: numbe
     if (enabled && (!validValue || typeof setValue !== "function")) continue;
     if (validValue && typeof setValue === "function") {
       if (!sameContext()) return requested;
-      await setValue(value);
+      await asPanelWrite(() => setValue(value));
       requested = true;
     }
     if (!sameContext()) return requested;
-    await setEnabled(enabled);
+    await asPanelWrite(() => setEnabled(enabled));
     requested = true;
   }
   if (requested) recordSteamPerformanceDiagnostic("control", { status: "steam_power_reapply_requested" });
@@ -78,7 +86,7 @@ export async function reapplyResetPowerSettings(stableAppid: string | null, live
   if (!setters.length) return false;
   for (const setEnabled of setters) {
     if (!sameContext()) return false;
-    await setEnabled(false);
+    await asPanelWrite(() => setEnabled(false));
   }
   if (!sameContext()) return false;
   recordSteamPerformanceDiagnostic("control", { status: "steam_power_reset_requested" });

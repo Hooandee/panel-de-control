@@ -41,6 +41,15 @@ def test_adreno_devfreq_reports_its_table_range_in_mhz(tmp_path):
     assert clock.get() == (220, 680)
 
 
+def test_window_the_kernel_refuses_is_not_offered_under_a_fake_root(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    base = _adreno(root)
+    os.chmod(os.path.join(root, base, "max_freq"), 0o444)
+    monkeypatch.setattr(os, "access", lambda *_args, **_kwargs: True)
+
+    assert DevfreqGpuClock(root).supported is False
+
+
 def test_manual_window_snaps_to_table_and_reads_back(tmp_path):
     root = str(tmp_path)
     base = _adreno(root)

@@ -38,6 +38,7 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  holdThemeGames,
   getSteamClassMap,
   getThemeClassMapReload,
   getThemeHltb,
@@ -49,6 +50,7 @@ import {
   recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
+  freezeLostCopies,
   rollbackThemeInstall,
   settleThemeActivation,
 } from "./api";
@@ -65,13 +67,15 @@ import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents
 import { startProductAnalytics, trackProductEvent } from "./system/productAnalytics";
 import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
+import { startSteamTdpSync } from "./steam/tdpSync";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
-import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { resumePendingInstalls, setWindowsProbe, stopPendingInstalls } from "./upscalers/pendingInstall";
+import { windowsState } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
@@ -91,7 +95,7 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
-import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { detectBundler, getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
 import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
@@ -117,6 +121,7 @@ import { getThemesClient } from "./themes/useThemes";
 import { configureThemeExtensionRpcHost } from "./themes/themeExtensionClient";
 import { createThemeStorage } from "./themes/runtime/themeStorage";
 import { createThemeGamesAccess } from "./themes/runtime/gamesAccess";
+import { createThemeUsage } from "./themes/runtime/themeUsage";
 import { themeActionsChannel } from "./themes/runtime/themeActions";
 import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
@@ -128,7 +133,7 @@ const PluginTitle: FC = () => {
     // A theme switched later repaints the menu: the bar follows it.
     return keepTitleBarSolid(title.current, staticClasses?.Title);
   }, []);
-  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+  return <div ref={title} data-pdc-title="" className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
 
 const ControlCenterContent: FC = () => (
@@ -172,6 +177,7 @@ function themeDocument(): Document | null {
 
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
+  void freezeLostCopies().catch(() => undefined);
   const deckyHost = window;
   const releaseCssLoaderHost = configureDeckyCssLoaderHost(deckyHost);
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
@@ -184,7 +190,7 @@ export default definePlugin(() => {
     acknowledge: acknowledgeThemeInstallRollback,
   });
   const releaseClassMapReloadHost = configureClassMapReloadHost({
-    pending: getThemeClassMapReload,
+    pending: () => getThemeClassMapReload(detectBundler(globalThis)),
     acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
@@ -297,8 +303,10 @@ export default definePlugin(() => {
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
   void resumeGeInstall();
+  setWindowsProbe(windowsState);
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
+  const stopSteamTdpSync = startSteamTdpSync();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
   const stopQamDocumentActivity = startQamDocumentActivity();
   const stopEcoAmbient = startEcoAmbient();
@@ -322,7 +330,7 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const layout = watchThemeLayout(themeDocument, (code, data) => {
-    queueUiEvent("themes", code, data, code !== "theme_viewport_gap");
+    queueUiEvent("themes", code, data, code !== "theme_viewport_gap" && code !== "theme_native_page_covered");
     trackProductEvent("health_signal", code);
   });
   const stopThemesRuntime = startThemesRuntime({
@@ -377,7 +385,8 @@ export default definePlugin(() => {
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
-    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
+    usage: createThemeUsage(),
+    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, hold: holdThemeGames, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
     subscribeRefreshMoments: listener => subscribeThemeRefreshMoments(() => {
       layout.schedule();
@@ -405,6 +414,10 @@ export default definePlugin(() => {
     notify: (title, body) => toaster.toast({ title, body }),
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
+    backgroundHealth: code => {
+      queueUiEvent("ambient", code, {}, code === "ambient_host_recovered");
+      trackProductEvent("health_signal", code);
+    },
   });
   const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
@@ -422,6 +435,7 @@ export default definePlugin(() => {
     icon: <LuSlidersVertical />,
     onDismount() {
       dismounted = true;
+      stopPendingInstalls();
       stopAdoptingActivePlugin();
       cancelHydrationRetry();
       standardLifecycle.abort();
@@ -431,6 +445,7 @@ export default definePlugin(() => {
       stopSteamOverlayActivity();
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
+      stopSteamTdpSync();
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();

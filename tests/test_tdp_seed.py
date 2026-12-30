@@ -6,17 +6,17 @@ import types
 
 import pytest
 
+from tdp.backend import TDPBackend
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 
-class ReadableBackend:
+class ReadableBackend(TDPBackend):
     supported = True
     supports_levels = True
     name = "firmware-attr:lenovo-wmi-other"
     unit = "W"
     readback = True
     primary_rail = "pl1"
-    seeds_from_readback = True
 
     def __init__(self, rails):
         self.rails = dict(rails)
@@ -38,6 +38,9 @@ class ReadableBackend:
     def set_levels(self, pl1, pl2, pl3, ac):
         self.writes.append((pl1, pl2, pl3))
         return TdpResult(pl1, pl1, True, "")
+
+    def set_tdp(self, watts, ac):
+        return self.set_levels(watts, watts, watts, ac)
 
     def read_applied(self):
         return self.rails.get(self.primary_rail)
@@ -99,7 +102,6 @@ def test_fresh_install_adopts_steamos_flat_power(make_plugin):
     plugin, _ = make_plugin({"pl1": 33, "pl2": 33, "pl3": 33})
     plugin._seed_tdp_from_hardware()
     assert _rails(plugin) == (33, 33, 33, "estable")
-    assert plugin._tdp_profiles.seed_pending is False
 
 
 def test_fresh_install_keeps_firmware_boost_within_rail_limits(make_plugin):
@@ -116,14 +118,6 @@ def test_seed_waits_on_low_battery_where_firmware_caps_power(make_plugin):
     assert _rails(plugin) == before
 
 
-def test_seed_waits_for_battery_because_charger_power_is_not_the_battery_profile(make_plugin):
-    plugin, _ = make_plugin({"pl1": 38, "pl2": 38, "pl3": 38}, on_ac=True)
-    before = _rails(plugin)
-    plugin._seed_tdp_from_hardware()
-    assert _rails(plugin) == before
-    assert plugin._tdp_profiles.seed_pending is True
-
-
 def test_seed_waits_while_the_firmware_keeps_its_low_battery_cap_until_reboot(make_plugin, monkeypatch):
     import main
     plugin, _ = make_plugin({"pl1": 15, "pl2": 15, "pl3": 20}, battery=60)
@@ -133,16 +127,6 @@ def test_seed_waits_while_the_firmware_keeps_its_low_battery_cap_until_reboot(ma
     plugin._seed_tdp_from_hardware()
     assert _rails(plugin) == before
     assert plugin._tdp_profiles.seed_pending is True
-
-
-def test_unvalidated_route_keeps_the_previous_default(make_plugin):
-    class Unvalidated(ReadableBackend):
-        seeds_from_readback = False
-
-    plugin, _ = make_plugin({"pl1": 30, "pl2": 30, "pl3": 30}, backend_cls=Unvalidated)
-    before = _rails(plugin)
-    plugin._seed_tdp_from_hardware()
-    assert _rails(plugin) == before
 
 
 def test_seed_uses_primary_rail_when_backend_has_no_pl1(make_plugin):

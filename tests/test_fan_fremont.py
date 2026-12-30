@@ -4,7 +4,7 @@ import os
 from device_profiles import DEVICE_TABLE
 from fans.control import select_fan_backend
 from fans.fremont import FremontFanBackend
-from fans.hwmon import FanReader
+from fans.hwmon import FanReader, extract_apu_shared_temps
 
 
 CURVE = [(40, 0), (50, 30), (60, 60), (70, 95), (80, 135), (85, 175), (90, 215), (95, 255)]
@@ -185,3 +185,35 @@ def test_non_desktop_monitor_does_not_publish_desktop_layout_metadata(tmp_path):
     state = FanReader(root=str(tmp_path), desktop=False, device_key="steam_machine").read()
     assert "desktop" not in state
     assert all("channel" not in fan for fan in state["fans"])
+
+
+def _machine_under_gpu_load(root, tctl=True):
+    """Readings taken together on a Steam Machine with the GPU busy and the CPU idle."""
+    _machine(root)
+    acpi = os.path.join(root, "sys/class/hwmon/hwmon3")
+    _write(acpi, "temp1_input", 49_000)
+    _write(acpi, "temp2_input", 71_000)
+    gpu = os.path.join(root, "sys/class/hwmon/hwmon7")
+    for channel, value in ((1, 60_000), (2, 71_000), (3, 64_000)):
+        _write(gpu, f"temp{channel}_input", value)
+    if tctl:
+        cpu = os.path.join(root, "sys/class/hwmon/hwmon4")
+        os.makedirs(cpu)
+        _write(cpu, "name", "k10temp")
+        _write(cpu, "temp1_label", "Tctl")
+        _write(cpu, "temp1_input", 49_125)
+
+
+def test_cpu_temperature_is_tctl_and_never_the_gpu_acpi_zone(tmp_path):
+    _machine_under_gpu_load(str(tmp_path))
+    reader = FanReader(root=str(tmp_path), desktop=True, device_key="steam_machine")
+    assert extract_apu_shared_temps(reader.read()) == (49.1, 60.0)
+    assert reader.driving_temps() == (49.1, 60.0)
+    assert reader.cpu_temp_sources() == ["k10temp Tctl"]
+
+
+def test_cpu_temperature_falls_back_to_the_cpu_acpi_zone_without_tctl(tmp_path):
+    _machine_under_gpu_load(str(tmp_path), tctl=False)
+    reader = FanReader(root=str(tmp_path), desktop=True, device_key="steam_machine")
+    assert extract_apu_shared_temps(reader.read()) == (49.0, 60.0)
+    assert reader.cpu_temp_sources() == ["acpitz 1"]

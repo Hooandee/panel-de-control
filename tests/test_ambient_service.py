@@ -1,8 +1,11 @@
+import io
 import json
+import time
 import urllib.request
 
 import pytest
 
+from ambient.adapters.game_media import MediaLookupUnavailable, game_trailer
 from ambient.service import AmbientService
 
 
@@ -277,16 +280,65 @@ def test_game_media_is_looked_up_once_and_remembered(service, monkeypatch):
     monkeypatch.setattr("ambient.service.game_theme", lambda name: None)
     first = service.game_media("10", "Game", now=1000)
     again = service.game_media("10", "Game", now=2000)
+    assert first.pop("refreshAfterMs") == 1800000
+    assert again.pop("refreshAfterMs") == 800000
     assert first == again == {"trailer": {"url": "https://video.akamai.steamstatic.com/a.m3u8"}, "theme": None}
     assert calls == ["10"]
     service.game_media("10", "Game", now=1000 + 8 * 24 * 3600)
     assert calls == ["10", "10"]
 
 
+def test_late_prefetch_cannot_replace_newer_media(service, monkeypatch):
+    trailer = {"url": "new"}
+    def late(_):
+        monkeypatch.setattr("ambient.service.game_trailer", lambda _: trailer)
+        service.game_media("10", "Game", now=1001)
+        return None
+
+    monkeypatch.setattr("ambient.service.game_trailer", late)
+    monkeypatch.setattr("ambient.service.game_theme", lambda _: None)
+    service.game_media("10", "Game", now=1000)
+    assert service.game_media("10", "Game", now=1002)["trailer"] == trailer
+
+
+def test_missing_trailer_does_not_inherit_the_soundtracks_weeklong_cache(service, monkeypatch):
+    trailer = {"url": "https://video.akamai.steamstatic.com/a.m3u8"}
+    theme = {"url": "https://example.org/track"}
+    replies = iter([None, trailer])
+    monkeypatch.setattr("ambient.service.game_trailer", lambda appid: next(replies))
+    monkeypatch.setattr("ambient.service.game_theme", lambda name: theme)
+    assert service.game_media("292030", "Game", now=1000)["trailer"] is None
+    assert service.game_media("292030", "Game", now=1010)["trailer"] is None
+    assert service.game_media("292030", "Game", now=2799)["refreshAfterMs"] == 1000
+    assert service.game_media("292030", "Game", now=2800) == {"trailer": trailer, "theme": theme, "refreshAfterMs": (7 * 86400 - 1800) * 1000}
+    assert any(event["kind"] == "game_media" and "trailer=missing" in event["detail"]
+               for event in service.diagnostics()["events"])
+
+
+def test_offline_soundtrack_recovers_without_discarding_the_trailer(service, monkeypatch):
+    trailer = {"url": "https://video.akamai.steamstatic.com/a.m3u8"}
+    theme = {"url": "https://example.org/song"}
+    monkeypatch.setattr("ambient.service.game_trailer", lambda appid: trailer)
+    monkeypatch.setattr("ambient.adapters.game_media._fetch_json", lambda *_: None)
+    assert service.game_media("275850", "Game", now=1000) == {"trailer": trailer, "theme": None, "retry": True}
+    assert "theme=unavailable" in service.diagnostics()["events"][-1]["detail"]
+    monkeypatch.setattr("ambient.service.game_theme", lambda name: theme)
+    assert service.game_media("275850", "Game", now=1060) == {"trailer": trailer, "theme": theme, "refreshAfterMs": (7 * 86400 - 60) * 1000}
+    assert "trailer=found:cached theme=found" in service.diagnostics()["events"][-1]["detail"]
+
+
+@pytest.mark.parametrize("reply", [{"error": "rate limited"}, {"results": "invalid"}])
+def test_provider_errors_are_not_cached_as_misses(service, monkeypatch, reply):
+    monkeypatch.setattr("ambient.adapters.game_media._fetch_json", lambda *_: reply)
+    assert service.game_media("10", "Game", now=1000)["retry"]
+    monkeypatch.setattr("ambient.service.game_theme", lambda _: {"url": "https://example.org/song"})
+    assert service.game_media("10", "Game", now=1060)["theme"]
+
+
 def test_shortcuts_never_ask_the_store(service, monkeypatch):
     monkeypatch.setattr("ambient.service.game_trailer", lambda appid: pytest.fail("store asked for a shortcut"))
     monkeypatch.setattr("ambient.service.game_theme", lambda name: None)
-    assert service.game_media("3141592653", "Emulator", store=False) == {"trailer": None, "theme": None}
+    assert service.game_media("3141592653", "Emulator", store=False) == {"trailer": None, "theme": None, "refreshAfterMs": 1800000}
 
 
 
@@ -411,3 +463,29 @@ def test_inspect_link_reads_only_the_head_and_says_list_stream_or_unknown(tmp_pa
     assert service.diagnostics()["events"][-1]["detail"] == "inspect:OSError"
     assert service.inspect_link("https://shoutcast.test/x.m3u") == {"kind": "unknown"}
     service.close()
+
+
+def test_store_answer_without_videos_is_a_remembered_miss():
+    assert game_trailer("10", lambda *_: io.BytesIO(b'{"10":{"success":true,"data":[]}}')) is None
+
+
+def test_media_cached_under_a_future_clock_is_looked_up_again(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr("ambient.service.game_trailer", lambda appid: calls.append(appid))
+    monkeypatch.setattr("ambient.service.game_theme", lambda name: None)
+    real = time.time
+    monkeypatch.setattr("ambient.service.time.time", lambda: real() + 90 * 86_400)
+    service.game_media("10", "Game")
+    monkeypatch.setattr("ambient.service.time.time", real)
+    assert service.game_media("10", "Game")["refreshAfterMs"] <= 30 * 86_400_000
+    assert calls == ["10", "10"]
+
+
+def test_repeated_media_lookups_do_not_flood_the_report_history(service, monkeypatch):
+    def offline(_arg):
+        raise MediaLookupUnavailable
+    monkeypatch.setattr("ambient.service.game_trailer", offline)
+    monkeypatch.setattr("ambient.service.game_theme", offline)
+    for _ in range(5):
+        service.game_media("10", "Game")
+    assert sum(event["kind"] == "game_media" for event in service.diagnostics()["events"]) == 1

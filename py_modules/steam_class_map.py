@@ -20,6 +20,8 @@ _BETA_CLASS = re.compile(r"\.(_?(?:\\3[0-9] |[A-Za-z0-9_-])[A-Za-z0-9_-]{10}-)(?
 _CLASS_TOKEN = re.compile(r"\.(-?[A-Za-z_][A-Za-z0-9_-]*)")
 # Changing how selectors are written must re-translate installed themes, like a new map does.
 _OUTPUT_FORMAT = b"selector-per-build"
+_VITE_CLASS = re.compile(r"_?[A-Za-z0-9_-]{11}-")
+_CLASSIC_CLASS = re.compile(r"_?[A-Za-z0-9_-]{18,22}")
 
 _cache: dict[str, Any] = {}
 
@@ -71,6 +73,34 @@ def describe(path: Path | None = None) -> dict[str, Any]:
         "beta_clstamp": loaded["beta"].get("clstamp"),
         "fingerprint": (loaded["fingerprint"] or "")[:16] or None,
     }
+
+
+def classic_names(css_loader_table: Path | None = None, path: Path | None = None) -> dict[str, str]:
+    """Every known spelling of a class to the name webpack builds of Steam use for it.
+
+    CSS Loader's own table fills in the classes the shipped map lacks: each entry lists a class from oldest to newest.
+    """
+    names: dict[str, str] = {}
+    try:
+        published = json.loads(css_loader_table.read_text(encoding="utf-8")) if css_loader_table else {}
+    except (OSError, ValueError):
+        published = {}
+    for spellings in published.values() if isinstance(published, dict) else ():
+        if not isinstance(spellings, list) or not all(isinstance(name, str) for name in spellings):
+            continue
+        classic = [name for name in spellings if not _VITE_CLASS.fullmatch(name)]
+        if classic and _CLASSIC_CLASS.fullmatch(classic[-1]):
+            names.update(dict.fromkeys(classic, classic[-1]))
+    loaded = load_map(path)
+    by_beta: dict[str, str] = {}
+    for stable, beta in loaded["keys"].items():
+        by_beta.setdefault(beta, stable)
+    for name, beta in loaded["table"].items():
+        if name in loaded["keys"]:
+            names[name] = name
+        elif beta in by_beta:
+            names[name] = by_beta[beta]
+    return names
 
 
 def css_escape_ident(value: str) -> str:
@@ -149,12 +179,40 @@ def _attribute_beta(operator: str, value: str, loaded: dict[str, Any]) -> str | 
     return memo[value]
 
 
-def _translate_attribute(text: str, loaded: dict[str, Any]) -> str | None:
-    match = _CLASS_ATTR.match(text[1:-1]) if text.endswith("]") else None
-    if not match:
+# CSS Loader renames every class it knows to its newest spelling, which webpack builds of Steam do not have. It only
+# reads `.name` and double-quoted attributes, so the classic names travel in single-quoted ones.
+def _classic_selector(token: str, beta: str | None, classic: dict[str, str]) -> str | None:
+    name = classic.get(token)
+    if name is None:
         return None
-    operator = match.group(1)
-    value = next(group for group in match.groups()[1:] if group is not None)
+    options = [f"[class~='{option}']" for option in dict.fromkeys((name, token))]
+    if beta is not None and beta != token:
+        options.append(f".{css_escape_ident(beta)}")
+    return f":is({','.join(options)})"
+
+
+def _attribute_match(text: str) -> tuple[str, str] | None:
+    match = _CLASS_ATTR.match(text[1:-1]) if text.endswith("]") else None
+    return (match.group(1), next(group for group in match.groups()[1:] if group is not None)) if match else None
+
+
+def _classic_attribute(text: str, loaded: dict[str, Any], classic: dict[str, str]) -> str | None:
+    found = _attribute_match(text)
+    if not found or found[1] not in classic:
+        return None
+    operator, value = found
+    options = [f"[class{operator}'{option}']" for option in dict.fromkeys((classic[value], value))]
+    beta = _attribute_beta(operator, value, loaded)
+    if beta is not None and beta != value:
+        options.append(f'[class*="{beta}"]')
+    return f":is({','.join(options)})"
+
+
+def _translate_attribute(text: str, loaded: dict[str, Any]) -> str | None:
+    found = _attribute_match(text)
+    if not found:
+        return None
+    operator, value = found
     beta = _attribute_beta(operator, value, loaded)
     if beta is None or beta == value:
         return None
@@ -162,7 +220,7 @@ def _translate_attribute(text: str, loaded: dict[str, Any]) -> str | None:
     return f'[class*="{escaped}"]'
 
 
-def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
+def _translate_prelude(prelude: str, loaded: dict[str, Any], classic: dict[str, str] | None = None) -> str:
     """Writes each selector once per Steam build instead of pairing classes in :is().
 
     Blink cannot index a rule whose subject is :is(.a,.b): it tries it against every element.
@@ -227,7 +285,12 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
                 else:
                     end += 1
             end = min(end + 1, size)
-            emit(prelude[index:end], _translate_attribute(prelude[index:end], loaded))
+            attribute = prelude[index:end]
+            classic_selector = _classic_attribute(attribute, loaded, classic) if classic else None
+            if classic_selector is not None:
+                emit(classic_selector)
+            else:
+                emit(attribute, _translate_attribute(attribute, loaded))
             index = end
         elif char == "." and index + 1 < size:
             end = index + 1
@@ -237,8 +300,11 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
                 end += 2 if prelude[end] == "\\" else 1
             token = prelude[index + 1:end]
             name = table.get(token)
-            other = f".{css_escape_ident(name)}" if name is not None and name != token else None
-            emit(prelude[index:end], other)
+            classic_selector = _classic_selector(token, name, classic) if classic else None
+            if classic_selector is not None:
+                emit(classic_selector)
+            else:
+                emit(prelude[index:end], f".{css_escape_ident(name)}" if name is not None and name != token else None)
             index = end
         elif char == "," and not negated and not at_rule:
             close()
@@ -255,7 +321,8 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
     return ",".join(selectors)
 
 
-def translate_css(text: str, path: Path | None = None) -> str:
+def translate_css(text: str, path: Path | None = None, classic: dict[str, str] | None = None) -> str:
+    """`classic` (see `classic_names`) writes the stylesheet for webpack builds of Steam."""
     loaded = load_map(path)
     if not loaded["table"] or not text:
         return text
@@ -275,7 +342,7 @@ def translate_css(text: str, path: Path | None = None) -> str:
             index = _skip_url(text, index)
         elif char in "{;}":
             segment = text[start:index]
-            out.append(_translate_prelude(segment, loaded) if char == "{" else segment)
+            out.append(_translate_prelude(segment, loaded, classic) if char == "{" else segment)
             out.append(char)
             index += 1
             start = index
@@ -290,6 +357,8 @@ def looks_translated(text: str, path: Path | None = None) -> bool:
 
     An author may write a renamed class by hand; a few of them do not make a translated sheet.
     """
+    if ":is([class~='" in text:
+        return True
     table = load_map(path)["table"]
     known = sum(match.group(1) in table for match in _CLASS_TOKEN.finditer(text))
     renamed = sum(match.group(1) not in table for match in _BETA_CLASS.finditer(text))

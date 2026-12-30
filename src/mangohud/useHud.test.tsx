@@ -23,6 +23,8 @@ import {
 import { syncSteamOverlayForGame } from "./hudGameSync";
 import { DEFAULT_MODEL, HudState } from "./model";
 import { useHud, useHudValues } from "./useHud";
+import { setUiEventSink } from "../system/uiEvents";
+import { startProductAnalytics, type ProductEvent } from "../system/productAnalytics";
 
 const state = (
   model = DEFAULT_MODEL,
@@ -53,11 +55,77 @@ async function renderHud() {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 describe("useHud coordination", () => {
+  it("does not confirm a save that merged the requested FPS colors", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(result.current.saveStatus).toBe("error");
+  });
+
+  it("does not claim a save the backend dropped because the game changed", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce(state(DEFAULT_MODEL, { appid: "123", followsGlobal: true }));
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(result.current.saveStatus).toBe("idle");
+  });
+
+  it("keeps a failed save visible when resolving a conflict finishes after it", async () => {
+    const { result } = await renderHud();
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise.then(() => { throw new Error("disk"); }));
+    vi.mocked(resolveHudConflict).mockResolvedValue(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    act(() => result.current.resolveConflict("use_pdc"));
+    pending.resolve(state());
+    await settle();
+    await settle();
+    expect(resolveHudConflict).toHaveBeenCalledOnce();
+    expect(result.current.saveStatus).toBe("error");
+  });
+
+  it("confirms a resolved conflict after an edit that was stored during it", async () => {
+    const { result } = await renderHud();
+    vi.mocked(setHudConfig).mockResolvedValueOnce({ ...state(), applyStatus: "conflict" });
+    vi.mocked(resolveHudConflict).mockResolvedValue(state());
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 40 }));
+    act(() => result.current.resolveConflict("use_pdc"));
+    await settle();
+    await settle();
+    expect(resolveHudConflict).toHaveBeenCalled();
+    expect(result.current.saveStatus).toBe("saved");
+  });
+
+  it.each(["mismatch", "rejection"])("records a late FPS %s without marking the new edit as failed", async failure => {
+    const journal = vi.fn();
+    setUiEventSink(journal);
+    try {
+      const { result } = await renderHud();
+      const pending = deferred<HudState>();
+      vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise.then(remote => {
+        if (failure === "rejection") throw new Error("failed");
+        return remote;
+      }));
+      act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+      act(() => result.current.setModel(DEFAULT_MODEL));
+      pending.resolve(state());
+      await settle();
+      expect(result.current.saveStatus).not.toBe("error");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+      expect(journal).toHaveBeenCalledExactlyOnceWith("hud", "fps_colors_readback", expect.any(String), false);
+      expect(result.current.saveStatus).not.toBe("error");
+    } finally { setUiEventSink(null); }
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     vi.mocked(getHudState).mockResolvedValue(state());
@@ -87,6 +155,28 @@ describe("useHud coordination", () => {
     expect(setHudConfig).toHaveBeenCalledTimes(1);
     expect(setHudConfig).toHaveBeenCalledWith(latest, "global", null, null);
     expect(result.current.state?.model).toEqual(latest);
+  });
+
+  it("reports a collapsed FPS palette once without disclosing colours", async () => {
+    const sent: ProductEvent[] = [];
+    const journal = vi.fn();
+    setUiEventSink(journal);
+    const stop = startProductAnalytics(async () => true, async batch => { sent.push(...batch); return "queued"; });
+    try {
+      const { result, unmount } = await renderHud();
+      vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+      for (const fpsLabel of ["ff00aa", "ff00ff"]) {
+        act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel } }));
+      }
+      unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(18000); });
+      expect(journal).toHaveBeenCalledExactlyOnceWith("hud", "fps_colors_readback",
+        JSON.stringify({ requested_split: true, returned_split: false, apply_status: "disabled" }), false);
+      expect(sent.map(([name, value]) => [name, value])).toEqual([["operation_failed", "hud:fps_colors_readback"]]);
+    } finally {
+      stop();
+      setUiEventSink(null);
+    }
   });
 
   it("keeps one request in flight and replaces the queued model with the latest edit", async () => {
@@ -240,6 +330,43 @@ describe("useHud coordination", () => {
     expect(reloadHud).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["rejection", "mismatch"])("keeps a save %s visible after a successful reload", async failure => {
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise);
+    const { result } = await renderHud();
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+    act(() => vi.advanceTimersByTime(750));
+    expect(setHudConfig).toHaveBeenCalledOnce();
+    act(() => result.current.reload());
+    if (failure === "rejection") pending.reject(new Error("failed"));
+    else pending.resolve(state());
+    await settle();
+
+    expect(result.current.reloadStatus).toBe("ok");
+    expect(result.current.state?.model).toEqual(DEFAULT_MODEL);
+    expect(result.current.saveStatus).toBe("error");
+  });
+
+  it("preserves a newer edit when a save fails during reload", async () => {
+    const pending = deferred<HudState>();
+    vi.mocked(setHudConfig).mockReturnValueOnce(pending.promise);
+    const { result } = await renderHud();
+    act(() => result.current.setModel({ ...DEFAULT_MODEL, fontSize: 30 }));
+    act(() => vi.advanceTimersByTime(750));
+    act(() => result.current.reload());
+    const latest = { ...DEFAULT_MODEL, fontSize: 44 };
+    act(() => result.current.setModel(latest));
+    pending.reject(new Error("failed"));
+    await settle();
+
+    expect(result.current.state?.model).toEqual(latest);
+    expect(result.current.saveStatus).toBe("idle");
+    expect(result.current.reloadStatus).toBe("idle");
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(setHudConfig).toHaveBeenLastCalledWith(latest, "global", null, null);
+    expect(result.current.saveStatus).toBe("saved");
+  });
+
   it("waits for the latest persistence before reloading MangoHud", async () => {
     const saveRequest = deferred<HudState>();
     vi.mocked(setHudConfig).mockReturnValueOnce(saveRequest.promise);
@@ -258,6 +385,7 @@ describe("useHud coordination", () => {
     await settle();
 
     expect(reloadHud).toHaveBeenCalledTimes(1);
+    expect(result.current.saveStatus).toBe("saved");
   });
 
   it("drains a queued save before acquiring the manual command slot", async () => {
@@ -278,9 +406,11 @@ describe("useHud coordination", () => {
     await settle();
     act(() => result.current.reload());
 
-    firstRequest.resolve(state(first));
+    firstRequest.resolve({ ...state(first), applyStatus: "failed" });
     await settle();
 
+    expect(result.current.saveStatus).toBe("saving");
+    expect(result.current.state?.model).toEqual(latest);
     expect(setHudConfig).toHaveBeenCalledTimes(2);
     expect(setHudConfig).toHaveBeenLastCalledWith(latest, "global", null, null);
     expect(reloadHud).not.toHaveBeenCalled();
@@ -289,6 +419,7 @@ describe("useHud coordination", () => {
     await settle();
 
     expect(reloadHud).toHaveBeenCalledTimes(1);
+    expect(result.current.saveStatus).toBe("saved");
   });
 
   it("waits for the latest persistence before resolving an ownership conflict", async () => {
@@ -418,6 +549,23 @@ describe("useHud coordination", () => {
 
   describe("per-game scope", () => {
     const game = { appid: "ns:cube a", liveAppid: 777, name: "Cube A" };
+
+    it("does not compare a closing game's colours against the global HUD", async () => {
+      running.game = game;
+      vi.mocked(getHudState).mockResolvedValue(state(DEFAULT_MODEL, { appid: game.appid, followsGlobal: false }));
+      vi.mocked(setHudConfig).mockResolvedValueOnce(state());
+      const journal = vi.fn();
+      setUiEventSink(journal);
+      try {
+        const { result } = await renderHud();
+        act(() => result.current.setModel({ ...DEFAULT_MODEL, colors: { ...DEFAULT_MODEL.colors, fpsLabel: "ff00ff" } }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+        expect(setHudConfig).toHaveBeenCalledOnce();
+        expect(journal).not.toHaveBeenCalled();
+      } finally {
+        setUiEventSink(null);
+      }
+    });
 
     it("shows the global tab for a game that follows global and edits go to global", async () => {
       running.game = game;

@@ -207,7 +207,7 @@ def test_desktop_gpu_power_cap_uses_the_driver_bounds(tmp_path):
         assert handle.read() == "263000000"
 
 
-def test_onexplayer_3_rapl_write_reaches_45_w_only_on_ac(tmp_path):
+def test_onexplayer_3_rapl_write_reaches_40_w_only_on_ac(tmp_path):
     from device_profiles import DEVICE_TABLE
     rapl = _rapl(str(tmp_path), pl1_w=25)
     oxp3 = next(p for p in DEVICE_TABLE if p.key == "onexplayer_3")
@@ -217,7 +217,7 @@ def test_onexplayer_3_rapl_write_reaches_45_w_only_on_ac(tmp_path):
     assert backend.get_limits().max_ac_w == 35
     backend.set_tdp(60, True)
     with open(path) as handle:
-        assert int(handle.read()) == 45_000_000
+        assert int(handle.read()) == 40_000_000
     backend.set_tdp(60, False)
     with open(path) as handle:
         assert int(handle.read()) == 35_000_000

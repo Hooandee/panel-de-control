@@ -77,152 +77,6 @@ def test_backend_contract_has_safe_default_release():
     assert NullBackend("absent").release() is True
 
 
-def _anatase_asus_backend(root):
-    return FirmwareAttrBackend(
-        "asus-armoury",
-        LIMITS,
-        root=root,
-        safety_lock_path=os.path.join(root, "run/pdc/asus-transaction.lock"),
-        restore_on_release=True,
-        ownership_lock_path=os.path.join(root, "run/pdc/asus-ownership.lock"),
-    )
-
-
-def test_anatase_asus_armoury_releases_both_surfaces_exactly(tmp_path):
-    root = str(tmp_path)
-    primary = {"pl1": 15, "pl2": 20, "pl3": 25}
-    legacy = {"pl1": 5, "pl2": 5, "pl3": 5}
-    _mk_firmware(root, "asus-armoury", primary)
-    _mk_asus_legacy(root, legacy)
-    backend = _anatase_asus_backend(root)
-
-    result = backend.set_levels(10, 12, 14, ac=True)
-
-    assert result.ok is True
-    assert backend.release() is True
-    assert {
-        rail: int(_read(_fw_path(root, "asus-armoury", rail)))
-        for rail in RAILS
-    } == primary
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == legacy
-
-
-def test_anatase_asus_armoury_recovers_owned_surfaces_after_restart(tmp_path):
-    root = str(tmp_path)
-    primary = {"pl1": 15, "pl2": 20, "pl3": 25}
-    legacy = {"pl1": 5, "pl2": 5, "pl3": 5}
-    _mk_firmware(root, "asus-armoury", primary)
-    _mk_asus_legacy(root, legacy)
-
-    first = _anatase_asus_backend(root)
-    assert first.set_levels(10, 12, 14, ac=True).ok is True
-
-    restarted = _anatase_asus_backend(root)
-    assert restarted.safety_locked is True
-    blocked = restarted.set_levels(11, 13, 15, ac=True)
-    assert blocked.ok is False
-    assert blocked.detail == "firmware ownership recovery pending"
-    assert restarted.recover_runtime_transaction()["ok"] is True
-    assert {
-        rail: int(_read(_fw_path(root, "asus-armoury", rail)))
-        for rail in RAILS
-    } == primary
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == legacy
-
-
-def test_anatase_asus_relinquishes_stale_ownership_without_sysfs_writes(
-    tmp_path,
-    monkeypatch,
-):
-    root = str(tmp_path)
-    _mk_firmware(root, "asus-armoury")
-    _mk_asus_legacy(root)
-    first = _anatase_asus_backend(root)
-    assert first.set_levels(10, 15, 15, ac=True).ok is True
-    hhd_values = {"pl1": 18, "pl2": 23, "pl3": 29}
-    for rail, value in hhd_values.items():
-        _write(_fw_path(root, "asus-armoury", rail), value)
-        _write(_legacy_path(root, rail), value)
-
-    restarted = _anatase_asus_backend(root)
-    monkeypatch.setattr(
-        restarted,
-        "_write",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("unexpected write")),
-    )
-
-    assert restarted.relinquish_ownership()["ok"] is True
-    assert restarted.safety_locked is False
-    assert {
-        rail: int(_read(_fw_path(root, "asus-armoury", rail)))
-        for rail in RAILS
-    } == hhd_values
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == hhd_values
-
-
-def test_anatase_asus_does_not_relinquish_ownership_during_partial_transaction(
-    tmp_path,
-):
-    root = str(tmp_path)
-    _mk_firmware(root, "asus-armoury")
-    _mk_asus_legacy(root)
-    first = _anatase_asus_backend(root)
-    assert first.set_levels(10, 15, 15, ac=True).ok is True
-    first._runtime_lock_payload = {"state": "write_pending"}
-    first._write_circuit_open = "write_pending"
-
-    result = first.relinquish_ownership()
-
-    assert result == {
-        "ok": False,
-        "detail": "firmware transaction recovery pending",
-    }
-    assert first.safety_locked is True
-
-
-def test_anatase_asus_release_drains_transaction_before_ownership(
-    tmp_path,
-    monkeypatch,
-):
-    root = str(tmp_path)
-    primary = {"pl1": 15, "pl2": 20, "pl3": 25}
-    legacy = {"pl1": 5, "pl2": 5, "pl3": 5}
-    _mk_firmware(root, "asus-armoury", primary)
-    _mk_asus_legacy(root, legacy)
-    backend = _anatase_asus_backend(root)
-    transaction_path = os.path.join(root, "run/pdc/asus-transaction.lock")
-    ownership_path = os.path.join(root, "run/pdc/asus-ownership.lock")
-    clear = backend._safety_lock.clear
-    monkeypatch.setattr(backend._safety_lock, "clear", lambda: False)
-
-    result = backend.set_levels(10, 12, 14, ac=True)
-
-    assert result.ok is False
-    assert os.path.exists(transaction_path)
-    assert os.path.exists(ownership_path)
-    monkeypatch.setattr(backend._safety_lock, "clear", clear)
-    assert backend.release() is True
-    assert not os.path.exists(transaction_path)
-    assert not os.path.exists(ownership_path)
-    assert {
-        rail: int(_read(_fw_path(root, "asus-armoury", rail)))
-        for rail in RAILS
-    } == primary
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == legacy
-
-
 def test_asus_legacy_requires_pl1_and_uses_only_present_rails(tmp_path):
     root = str(tmp_path)
     backend = AsusNbWmiBackend(LIMITS, root=root)
@@ -240,7 +94,7 @@ def test_asus_legacy_requires_pl1_and_uses_only_present_rails(tmp_path):
     }
 
 
-def test_asus_legacy_writes_highest_rail_first_and_releases_snapshot(
+def test_asus_legacy_writes_highest_rail_first(
     tmp_path,
     monkeypatch,
 ):
@@ -265,65 +119,6 @@ def test_asus_legacy_writes_highest_rail_first_and_releases_snapshot(
         "ppt_pl2_sppt",
         "ppt_pl1_spl",
     ]
-    assert backend.release() is True
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == original
-
-
-def test_asus_legacy_recovers_owned_rails_after_restart(tmp_path):
-    root = str(tmp_path)
-    original = {"pl1": 15, "pl2": 20, "pl3": 25}
-    _mk_asus_legacy(root, original)
-    lock_path = os.path.join(root, "run/pdc/asus-legacy-ownership.lock")
-    first = AsusNbWmiBackend(LIMITS, root=root, ownership_lock_path=lock_path)
-
-    assert first.set_levels(10, 12, 14, ac=True).ok is True
-
-    restarted = AsusNbWmiBackend(
-        LIMITS,
-        root=root,
-        ownership_lock_path=lock_path,
-    )
-    assert restarted.safety_locked is True
-    assert restarted.recover_runtime_transaction()["ok"] is True
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == original
-
-
-def test_asus_legacy_relinquishes_stale_ownership_without_sysfs_writes(
-    tmp_path,
-    monkeypatch,
-):
-    root = str(tmp_path)
-    _mk_asus_legacy(root)
-    lock_path = os.path.join(root, "run/pdc/asus-legacy-ownership.lock")
-    first = AsusNbWmiBackend(LIMITS, root=root, ownership_lock_path=lock_path)
-    assert first.set_levels(10, 15, 15, ac=True).ok is True
-    hhd_values = {"pl1": 18, "pl2": 23, "pl3": 29}
-    for rail, value in hhd_values.items():
-        _write(_legacy_path(root, rail), value)
-
-    restarted = AsusNbWmiBackend(
-        LIMITS,
-        root=root,
-        ownership_lock_path=lock_path,
-    )
-    monkeypatch.setattr(
-        restarted,
-        "_write",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("unexpected write")),
-    )
-
-    assert restarted.relinquish_ownership()["ok"] is True
-    assert restarted.safety_locked is False
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == hhd_values
 
 
 def test_asus_legacy_rolls_back_every_rail_after_partial_failure(
@@ -390,24 +185,6 @@ def test_asus_legacy_attempts_all_restores_when_one_rollback_write_fails(
     assert "rollback failed" in result.detail
     assert _read(_legacy_path(root, "pl1")) == "15"
     assert _read(_legacy_path(root, "pl3")) == "25"
-    writes = []
-    monkeypatch.setattr(
-        backend,
-        "_write",
-        lambda path, value: writes.append((path, value)) or real_write(path, value),
-    )
-
-    blocked = backend.set_levels(11, 13, 15, ac=True)
-
-    assert blocked.ok is False
-    assert blocked.detail == "TDP recovery pending"
-    assert writes == []
-    monkeypatch.setattr(backend, "_write", real_write)
-    assert backend.release() is True
-    assert {
-        rail: int(_read(_legacy_path(root, rail)))
-        for rail in RAILS
-    } == original
 
 
 def test_amd_dptc_requires_matching_profile_custom_and_pl1(tmp_path):
@@ -451,7 +228,7 @@ def test_amd_dptc_does_not_resolve_relative_attributes_without_provider(
     assert backend.supported is False
 
 
-def test_amd_dptc_uses_live_bounds_and_restores_profile_and_rails(tmp_path):
+def test_amd_dptc_uses_live_bounds_in_custom_mode(tmp_path):
     root = str(tmp_path)
     original = {"pl1": 15, "pl2": 20, "pl3": 25}
     _mk_firmware(root, "amd-dptc-0", original)
@@ -469,43 +246,6 @@ def test_amd_dptc_uses_live_bounds_and_restores_profile_and_rails(tmp_path):
 
     assert result.ok is True
     assert _read(profile_path) == "custom"
-    assert backend.release() is True
-    assert _read(profile_path) == "balanced"
-    assert {
-        rail: int(_read(_fw_path(root, "amd-dptc-0", rail)))
-        for rail in RAILS
-    } == original
-
-
-def test_amd_dptc_recovers_owned_profile_and_rails_after_restart(tmp_path):
-    root = str(tmp_path)
-    original = {"pl1": 15, "pl2": 20, "pl3": 25}
-    _mk_firmware(root, "amd-dptc", original)
-    profile_path = _mk_profile(root)
-    transaction = os.path.join(root, "run/pdc/dptc-transaction.lock")
-    ownership = os.path.join(root, "run/pdc/dptc-ownership.lock")
-    first = AmdDptcBackend(
-        LIMITS,
-        root=root,
-        safety_lock_path=transaction,
-        ownership_lock_path=ownership,
-    )
-
-    assert first.set_levels(10, 12, 14, ac=True).ok is True
-
-    restarted = AmdDptcBackend(
-        LIMITS,
-        root=root,
-        safety_lock_path=transaction,
-        ownership_lock_path=ownership,
-    )
-    assert restarted.safety_locked is True
-    assert restarted.recover_runtime_transaction()["ok"] is True
-    assert _read(profile_path) == "balanced"
-    assert {
-        rail: int(_read(_fw_path(root, "amd-dptc", rail)))
-        for rail in RAILS
-    } == original
 
 
 def test_amd_dptc_rolls_back_profile_and_rails_on_readback_mismatch(
@@ -614,51 +354,6 @@ def test_msi_a8_requires_exact_board_and_complete_native_abi(tmp_path):
     exact = MsiClawA8FirmwareBackend(LIMITS, root=root)
     assert exact.supported is True
     assert exact.name == "msi-claw-a8-firmware"
-
-
-def test_msi_a8_transaction_releases_snapshot(tmp_path):
-    root = str(tmp_path)
-    original = {"pl1": 15, "pl2": 20, "pl3": 25}
-    _mk_firmware(root, "msi-wmi-platform", original)
-    _mk_dmi(root, "MS-1T8K")
-    backend = MsiClawA8FirmwareBackend(LIMITS, root=root)
-
-    assert backend.set_levels(10, 12, 14, ac=True).ok is True
-    assert backend.release() is True
-    assert {
-        rail: int(_read(_fw_path(root, "msi-wmi-platform", rail)))
-        for rail in RAILS
-    } == original
-
-
-def test_msi_a8_recovers_owned_rails_after_restart(tmp_path):
-    root = str(tmp_path)
-    original = {"pl1": 15, "pl2": 20, "pl3": 25}
-    _mk_firmware(root, "msi-wmi-platform", original)
-    _mk_dmi(root, "MS-1T8K")
-    transaction = os.path.join(root, "run/pdc/msi-a8-transaction.lock")
-    ownership = os.path.join(root, "run/pdc/msi-a8-ownership.lock")
-    first = MsiClawA8FirmwareBackend(
-        LIMITS,
-        root=root,
-        safety_lock_path=transaction,
-        ownership_lock_path=ownership,
-    )
-
-    assert first.set_levels(10, 12, 14, ac=True).ok is True
-
-    restarted = MsiClawA8FirmwareBackend(
-        LIMITS,
-        root=root,
-        safety_lock_path=transaction,
-        ownership_lock_path=ownership,
-    )
-    assert restarted.safety_locked is True
-    assert restarted.recover_runtime_transaction()["ok"] is True
-    assert {
-        rail: int(_read(_fw_path(root, "msi-wmi-platform", rail)))
-        for rail in RAILS
-    } == original
 
 
 def test_msi_a8_uses_native_per_rail_ceilings(tmp_path):

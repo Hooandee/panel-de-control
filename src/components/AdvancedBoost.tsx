@@ -37,6 +37,10 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
 
   const off2 = offsetOf(levels.pl2, levels.pl1);
   const off3 = offsetOf(levels.pl3, levels.pl2);
+  // A chip without the slow rail must not leave a hidden floor under the fast one.
+  const fastBase = bounds.pl2 ? levels.pl2 : levels.pl1;
+  const heldPl2 = Math.max(levels.pl2, bounds.pl2?.min ?? 0);
+  const heldPl3 = Math.max(levels.pl3, bounds.pl3?.min ?? 0);
 
   const modeColor =
     mode === "estable" ? theme.color.ok : mode === "auto" ? theme.color.accent : theme.color.warn;
@@ -157,8 +161,8 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
             display: "flex", justifyContent: "space-between",
             fontSize: "var(--pdc-boost-caption, 12px)", color: theme.color.textMuted, marginTop: theme.space.md,
           }}>
-            <span>{isDeckPpt ? "SlowPPT" : "SPPT"} {levels.pl2} W</span>
-            <span>{isDeckPpt ? "FastPPT" : "FPPT"} {levels.pl3} W</span>
+            <span>{isDeckPpt ? "SlowPPT" : "SPPT"} {heldPl2} W</span>
+            <span>{isDeckPpt ? "FastPPT" : "FPPT"} {heldPl3} W</span>
           </div>
 
           {isDeckPpt && mode !== "estable" && ppt && (
@@ -178,8 +182,8 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
 
           {mode === "custom" && (
             <>
-              {bounds.pl2 && railRow(isDeckPpt ? "SlowPPT" : t("tdp.level.slow"), levels.pl2, levels.pl1, bounds.pl2, (v) => onSetLevels(Math.max(0, v - levels.pl1), off3))}
-              {bounds.pl3 && railRow(isDeckPpt ? "FastPPT" : t("tdp.level.fast"), levels.pl3, levels.pl2, bounds.pl3, (v) => onSetLevels(off2, Math.max(0, v - levels.pl2)))}
+              {bounds.pl2 && railRow(isDeckPpt ? "SlowPPT" : t("tdp.level.slow"), levels.pl2, Math.max(levels.pl1, bounds.pl2.min), bounds.pl2, (v) => onSetLevels(Math.max(0, v - levels.pl1), off3))}
+              {bounds.pl3 && railRow(isDeckPpt ? "FastPPT" : t("tdp.level.fast"), levels.pl3, Math.max(fastBase, bounds.pl3.min), bounds.pl3, (v) => onSetLevels(bounds.pl2 ? off2 : 0, Math.max(0, v - fastBase)))}
             </>
           )}
         </>

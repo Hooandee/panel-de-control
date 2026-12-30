@@ -213,6 +213,10 @@ public static class GameFiles
         List<Exception>? failed = null)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
+        if (IsLink(meta) || IsLink(Path.Combine(meta, "backup")))
+        {
+            throw new UpscalerException("unsafe_folder");
+        }
         var manifest = ReadManifest(target);
         if (manifest is null)
         {
@@ -233,6 +237,7 @@ public static class GameFiles
         // One file that will not come out must not leave the game's backed-up originals out of it: each step is best
         // effort and a failure counts as kept, so the manifest stays for another attempt.
         var kept = new List<string>();
+        var errors = failed ?? new List<Exception>();
         UpscalerException? refused = null;
         foreach (var pair in manifest.Files)
         {
@@ -250,7 +255,7 @@ public static class GameFiles
             catch (Exception error)
             {
                 kept.Add(pair.Key);
-                failed?.Add(error);
+                errors.Add(error);
             }
         }
         if (manifest.Engine != "dll")
@@ -341,7 +346,7 @@ public static class GameFiles
             }
             catch (Exception error)
             {
-                failed?.Add(error);
+                errors.Add(error);
                 if (!kept.Contains(relative))
                 {
                     kept.Add(relative);
@@ -380,7 +385,62 @@ public static class GameFiles
         {
             DeleteTree(meta);
         }
+        else if (final && errors.Count == 0 && refused is null)
+        {
+            // A file the game or another tool replaced is theirs now: only an error leaves something for a final removal to retry.
+            SetOriginalsAside(meta);
+        }
         return kept;
+    }
+
+    /// <summary>Whether Panel's folder belongs to an install or an interrupted one, not just to originals set aside.</summary>
+    public static bool HoldsInstall(string target)
+    {
+        var meta = Path.Combine(target, GameManifest.Folder);
+        return Exists(Path.Combine(meta, GameManifest.FileName)) || Exists(Path.Combine(meta, HelixMarker))
+            || Exists(Path.Combine(meta, "backup"));
+    }
+
+    /// <summary>
+    /// Ends an install whose files were replaced since. The game's own copies stay recoverable by hand, under a name
+    /// that the next install does not put back over the files that replaced Panel's.
+    /// </summary>
+    private static void SetOriginalsAside(string meta)
+    {
+        try
+        {
+            var backup = Path.Combine(meta, "backup");
+            var originals = Path.Combine(meta, "originals");
+            if (Directory.Exists(backup) && !IsLink(backup))
+            {
+                if (IsLink(originals))
+                {
+                    Directory.Delete(originals, false);
+                }
+                DeleteTree(originals);
+                Directory.Move(backup, originals);
+            }
+            foreach (var entry in Directory.GetFileSystemEntries(meta))
+            {
+                if (Directory.Exists(entry))
+                {
+                    if (IsLink(entry))
+                    {
+                        Directory.Delete(entry, false);
+                    }
+                    else if (!GameManifest.PathComparer.Equals(Path.GetFileName(entry), "originals"))
+                    {
+                        DeleteTree(entry);
+                    }
+                    continue;
+                }
+                Writable(entry);
+                File.Delete(entry);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static bool IsReframeworkName(string relative) => GameManifest.PathComparer.Equals(relative, ReframeworkConfig.FileName);
@@ -592,8 +652,9 @@ public static class GameFiles
             return true;
         }
         var saved = Join(Path.Combine(meta, "backup"), pair.Key);
-        if (pair.Value is null && manifest.Backups.Contains(pair.Key) && !Exists(saved))
+        if (manifest.Backups.Contains(pair.Key) && !Exists(saved) && (pair.Value is null || Sha256(path) != pair.Value))
         {
+            // An earlier attempt already gave the game its original back.
             return true;
         }
         var seeded = Seeded.Contains(pair.Key);

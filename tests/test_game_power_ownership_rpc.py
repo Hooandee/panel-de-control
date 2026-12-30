@@ -625,3 +625,52 @@ def test_saved_game_choices_do_not_gate_unsupported_platform(Plugin):
     plugin._power_ownership = PowerOwnershipStore(plugin._power_ownership._path)
     assert not plugin._game_power_ownership_supported()
     assert plugin._game_power_write_allowed()
+
+
+@pytest.mark.parametrize("window, lifted", [((400, 900), True), ((200, 1600), False)])
+def test_unloading_in_a_game_steam_manages_lifts_only_panels_gpu_window(Plugin, window, lifted):
+    plugin = owned_plugin(Plugin)
+    plugin._gpu_profiles.set_clock("global", True, 400, 900)
+    plugin._settings["gpu_handoff_pending"] = True
+    calls = []
+    plugin._gpu_clock.get = lambda: window
+    plugin._gpu_clock.set_auto = lambda: calls.append("auto") or True
+    assert plugin._release_gpu_clock_sync("unload") is True
+    assert bool(calls) is lifted
+    assert plugin._settings["gpu_handoff_pending"] is False
+
+
+def test_a_games_own_gpu_window_is_lifted_once_steam_takes_that_game(Plugin):
+    plugin = owned_plugin(Plugin)
+    hardware = {"window": (400, 1600)}
+    plugin._gpu_clock.get = lambda: hardware["window"]
+    plugin._gpu_clock.set = lambda lo, hi: hardware.update(window=(lo, hi)) or True
+    plugin._gpu_clock.set_auto = lambda: hardware.update(window=(200, 1600)) or True
+    plugin._power_ownership.observe("42", "inactive")
+    asyncio.run(plugin.set_gpu_clock(800, 800, "game", "42", "42"))
+    plugin._power_ownership.observe("42", "active")
+    assert plugin._release_gpu_clock_sync("unload") is True
+    assert hardware["window"] == (200, 1600)
+
+
+def test_letting_go_in_a_game_steam_manages_keeps_steams_rails(Plugin):
+    plugin = owned_plugin(Plugin)
+    plugin._settings["steamdeck_ppt_previous"] = {"slow": 15, "fast": 15}
+    plugin._tdp_backend.restore_ppt = lambda _marker: pytest.fail("written over Steam's")
+    assert plugin._restore_power_handoff() is True
+    assert plugin._settings["steamdeck_ppt_previous"] is None
+
+
+def test_a_refused_gpu_window_does_not_hide_the_one_panel_left(Plugin):
+    plugin = owned_plugin(Plugin)
+    hardware = {"window": (200, 1600), "accepts": True}
+    plugin._gpu_clock.get = lambda: hardware["window"]
+    plugin._gpu_clock.set = lambda lo, hi: hardware["accepts"] and (hardware.update(window=(lo, hi)) or True)
+    plugin._gpu_clock.set_auto = lambda: hardware.update(window=(200, 1600)) or True
+    plugin._power_ownership.observe("42", "inactive")
+    plugin._run_gpu_clock({"mode": "manual", "min_mhz": 400, "max_mhz": 900})
+    hardware["accepts"] = False
+    plugin._run_gpu_clock({"mode": "manual", "min_mhz": 800, "max_mhz": 800})
+    plugin._power_ownership.observe("42", "active")
+    assert plugin._release_gpu_clock_sync("unload") is True
+    assert hardware["window"] == (200, 1600)

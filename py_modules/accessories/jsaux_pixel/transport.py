@@ -26,6 +26,11 @@ def _default_lock() -> Path:
     return (base if base.is_dir() else Path(tempfile.gettempdir())) / "pdc-jsaux-pixel.lock"
 
 
+def discard_lock() -> None:
+    """For a holder that is frozen for good: it keeps the old file and the next open makes a new one."""
+    _default_lock().unlink(missing_ok=True)
+
+
 class Transport:
     """Root ignores TIOCEXCL, so a lock file also keeps a second Panel instance off the port."""
 

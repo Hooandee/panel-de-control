@@ -1,14 +1,17 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getMhguHdCandidates, getUpscalerModCandidates, getUpscalerUserFileCandidates, getUpscalersGame, installMhguHd } from "../api";
 import { changeEclipse } from "./eclipseLaunch";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
+import { trackJob, type JobGame } from "./jobRunner";
 import { holdPage } from "./pageMemory";
 import type { GameDetail, UserFile } from "./types";
 
 const POLL_MS = 3000;
 const LIMIT_MS = 15 * 60 * 1000;
+// 1.8 GB on a slow connection, and the console may sleep halfway.
+const HD_LIMIT_MS = 12 * 60 * 60 * 1000;
 
 export type UserFileWatchEvent =
   | { type: "watching"; appid: string; dependency: string }
@@ -17,10 +20,13 @@ export type UserFileWatchEvent =
   | { type: "adopted"; appid: string; dependency: string; detail: GameDetail }
   | { type: "failed"; appid: string; dependency: string; code: string; path?: string };
 
+/** Downloads that start their own change: the upscaler's import follow-up never runs after them. */
+const OWN_JOB = new Set(["eclipse", "mhgu_hd"]);
+
 /** Mods have no fixed content to check: a new archive counts once its size holds still between two looks. */
 export const MOD_WATCH = "mod";
 
-interface Found { path: string; size?: number; modified?: string }
+interface Found { path: string; size?: number; modified?: string; identity?: string }
 export type AfterImport = (detail: GameDetail) => void;
 
 // Steam may rename a completed duplicate back over the original path.
@@ -32,6 +38,7 @@ interface Watch {
   known: Set<string>;
   sizes: Map<string, number>;
   until: number;
+  expired: string;
   timer: ReturnType<typeof setInterval>;
   busy: boolean;
   list: () => Promise<Found[]>;
@@ -45,22 +52,59 @@ const reinstall = new Set<string>();
 const listeners = new Set<(event: UserFileWatchEvent) => void>();
 
 export function updateImportAction(appid: string, ready: AfterImport, modRequired: boolean) {
-  if (watch?.appid === appid && watch.dependency !== "eclipse") {
+  if (watch?.appid === appid && !OWN_JOB.has(watch.dependency)) {
     watch.ready = watch.dependency === MOD_WATCH && !modRequired ? undefined : ready;
   }
 }
 
 // Steam's browser closes the QAM and unmounts the cards: how a wait failed has to outlive them.
-const failures = new Map<string, string>();
+// The download that waited for a running game stays retryable while another one is watched for.
+const failures = new Map<string, { code: string | null; download?: Found }>();
 
-export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`) ?? null;
+const watchKey = ({ appid, dependency }: { appid: string; dependency: string | null }) => `${appid}:${dependency}`;
+
+export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`)?.code ?? null;
+
+export const canRetryEclipse = (appid: string) => !!failures.get(`${appid}:eclipse`)?.download;
+
+export async function retryEclipse(appid: string): Promise<GameDetail | null> {
+  const key = `${appid}:eclipse`;
+  const file = failures.get(key)?.download;
+  if (!file?.identity) return null;
+  const { candidates } = await getUpscalerModCandidates(appid);
+  if (failures.get(key)?.download !== file) return null;
+  const changed = () => {
+    failures.delete(key);
+    recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "download_changed" }, false);
+    return null;
+  };
+  if (!candidates.some(candidate => fileKey(candidate) === fileKey(file) && candidate.size === file.size
+    && candidate.identity === file.identity)) return changed();
+  recordUiEvent("upscalers", "file_watch", { appid, dependency: "eclipse", event: "retry" });
+  try {
+    const detail = await changeEclipse(appid, file.path, file.identity);
+    if (failures.get(key)?.download === file) failures.delete(key);
+    return detail;
+  } catch (error) {
+    const code = upscalerErrorCode(error);
+    if (failures.get(key)?.download === file) {
+      if (code === "mod_download_changed") return changed();
+      emit({ type: "failed", appid, dependency: "eclipse", code }, code === "game_running" || code === "busy" ? file : undefined);
+    }
+    throw error;
+  }
+}
 
 export const forgetWatchFailure = (appid: string, dependency: string): void => { failures.delete(`${appid}:${dependency}`); };
 
-function emit(event: UserFileWatchEvent): void {
-  const key = `${event.appid}:${event.dependency}`;
-  if (event.type === "failed") failures.set(key, event.code);
-  else if (event.type === "watching" || event.type === "adopted") failures.delete(key);
+function emit(event: UserFileWatchEvent, download?: Found): void {
+  const key = watchKey(event);
+  if (event.type === "failed") failures.set(key, { code: event.code, download });
+  else if (event.type === "watching") {
+    const kept = failures.get(key)?.download;
+    if (kept) failures.set(key, { code: null, download: kept });
+    else failures.delete(key);
+  } else if (event.type === "adopted") failures.delete(key);
   // Never the file's path.
   recordUiEvent("upscalers", "file_watch", { appid: event.appid, dependency: event.dependency, event: event.type,
     ...(event.type === "failed" ? { code: event.code } : {}) }, event.type !== "failed");
@@ -104,7 +148,7 @@ async function tick(): Promise<void> {
   if (!current || current.busy) return;
   if (Date.now() > current.until) {
     stop();
-    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: "watch_expired" });
+    emit({ type: "failed", appid: current.appid, dependency: current.dependency, code: current.expired }, failures.get(watchKey(current))?.download);
     return;
   }
   current.busy = true;
@@ -128,7 +172,8 @@ async function tick(): Promise<void> {
       const code = upscalerErrorCode(error);
       if (watch !== current || code === "busy") return;
       stop();
-      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path });
+      const retryable = current.dependency === "eclipse" && code === "game_running" && fresh.identity && fresh.modified && fresh.size;
+      emit({ type: "failed", appid: current.appid, dependency: current.dependency, code, path: fresh.path }, retryable ? fresh : failures.get(watchKey(current))?.download);
       return;
     }
     if (watch !== current) {
@@ -137,7 +182,7 @@ async function tick(): Promise<void> {
     }
     stop();
     current.ready?.(detail);
-    if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
+    if (detail.install && !OWN_JOB.has(current.dependency)) reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
     /* the next tick tries again */
@@ -147,18 +192,19 @@ async function tick(): Promise<void> {
 }
 
 /** Opens the file's download page in Steam's browser and picks the archive up as soon as it lands in Downloads. */
-async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport): Promise<void> {
+async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"], ready?: AfterImport,
+  limit = { ms: LIMIT_MS, expired: "watch_expired" }): Promise<void> {
   cancelUserFileWatch();
   const press = generation;
   let known: Set<string>;
   try {
     known = new Set((await list()).map(fileKey));
   } catch (error) {
-    if (press === generation) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) });
+    if (press === generation) emit({ type: "failed", appid, dependency, code: upscalerErrorCode(error) }, failures.get(watchKey({ appid, dependency }))?.download);
     return;
   }
   if (press !== generation) return;
-  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
+  watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + limit.ms, expired: limit.expired, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt, ready };
   emit({ type: "watching", appid, dependency });
   // Steam's browser closes the QAM: the game page comes back with the panel.
   holdPage();
@@ -186,4 +232,24 @@ export function downloadEclipse(appid: string, url: string): Promise<void> {
       ? nexus.test(candidate.filename)
       : candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === filename),
     (path) => changeEclipse(appid, path));
+}
+
+/** The HD pack's page: once its ZIP or installer is in Downloads, the backend unpacks it as a job with progress. */
+export const MHGU_HD_WATCH = "mhgu_hd";
+
+export function downloadMhguHd(game: JobGame, url: string): Promise<void> {
+  return startWatch(game.appid, MHGU_HD_WATCH, url,
+    async () => (await getMhguHdCandidates(game.appid)).candidates,
+    async (path) => {
+      trackJob(await installMhguHd(game.appid, path), game);
+      return getUpscalersGame(game.appid);
+    }, undefined, { ms: HD_LIMIT_MS, expired: "mhgu_hd_expired" });
+}
+
+/** A pack already in Downloads needs no page. */
+export async function installFoundMhguHd(game: JobGame): Promise<boolean> {
+  const [found] = (await getMhguHdCandidates(game.appid)).candidates;
+  if (!found) return false;
+  trackJob(await installMhguHd(game.appid, found.path), game);
+  return true;
 }

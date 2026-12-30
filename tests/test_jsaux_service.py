@@ -417,6 +417,31 @@ def test_suspend_can_leave_the_pet_asleep_instead(rig):
     assert len(panel.uploads()) == 3
 
 
+@pytest.mark.parametrize("dark", (True, False))
+def test_the_panel_goes_dark_only_when_the_machine_shuts_down(rig, dark):
+    panel, _, _, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.set_on_suspend("pet")
+    svc.tick()
+    svc.stop(dark=dark)
+    off = codec.frame(1, codec.Cmd.POWER, b"\x00")
+    assert (panel.commands(codec.Cmd.POWER)[-1] == off) is dark
+    again = make()
+    again.tick()
+    assert panel.commands(codec.Cmd.POWER)[-1] == codec.frame(1, codec.Cmd.POWER, b"\x01")
+
+
+def test_an_unplugged_panel_does_not_break_the_shutdown(rig):
+    panel, _, _, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.tick()
+    panel.fail_after = len(panel.sent)
+    svc.stop(dark=True)
+    assert svc.state()["present"] is False
+
+
 def test_suspend_choice_is_validated_and_kept(rig):
     _, _, _, make = rig
     svc = make()

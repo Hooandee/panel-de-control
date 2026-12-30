@@ -10,9 +10,14 @@ from tdp.types import TdpLimits, TdpResult
 
 
 class FakeBackend:
+    tells_power = withholds_reading = False  # reads nothing until it is written to
+    told_rails = {}
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"
+    machine_power_known = staticmethod(lambda *_: True)
+    factory_power = staticmethod(lambda *_: None)
 
     def __init__(self):
         self._applied = None

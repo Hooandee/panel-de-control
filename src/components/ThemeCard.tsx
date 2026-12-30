@@ -148,6 +148,7 @@ export function ThemeCard({ card, operation, onOpen }: Props) {
       data-testid={`theme-card-${card.id}`}
       data-pdc-part="surface-action"
       data-pdc-focus-radius="true"
+      data-pdc-return-key={`theme-card-${card.id}`}
       role="button"
       aria-labelledby={`${nameId} ${statusId}`}
       aria-describedby={descriptionId}

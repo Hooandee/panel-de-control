@@ -94,7 +94,7 @@ def _emulate_amd_sysfs(
         if path.endswith("power_dpm_force_performance_level"):
             state["level"] = value
             return True
-        if value == fail_command:
+        if value == fail_command or state["level"] != "manual":
             return False
         if value.startswith("s 0 "):
             state["pending"][0] = int(value.split()[-1])
@@ -171,6 +171,17 @@ def test_amd_set_auto_releases(tmp_path, monkeypatch):
     assert g.set_auto() is True
     assert state["level"] == "auto"
     assert state["window"] == state["default_window"]
+
+
+def test_amd_set_auto_succeeds_when_the_system_already_released_it(tmp_path, monkeypatch):
+    root = _amd_tree(str(tmp_path))
+    state = _emulate_amd_sysfs(monkeypatch)
+    backend = AmdGpuClock(root=root)
+    assert backend.set(1_200, 2_400) is True
+    state["level"] = "auto"
+
+    assert backend.set_auto() is True
+    assert (state["level"], state["window"]) == ("auto", (200, 2_700))
 
 
 def test_amd_restores_captured_external_manual_mode_and_window(
@@ -261,11 +272,7 @@ def test_amd_missing_frequency_readback_unsupported(tmp_path):
 
 def test_amd_unwritable_surface_unsupported(tmp_path, monkeypatch):
     root = _amd_tree(str(tmp_path))
-    monkeypatch.setattr(
-        clock_module.os,
-        "access",
-        lambda path, mode: not path.endswith("pp_od_clk_voltage"),
-    )
+    monkeypatch.setattr(clock_module, "can_write", lambda path: not path.endswith("pp_od_clk_voltage"))
 
     assert AmdGpuClock(root=root).supported is False
 
@@ -603,3 +610,20 @@ def test_ps5_auto_switches_to_simple_ondemand_when_offered(tmp_path):
     assert select_gpu_clock(Ps5(), root=root).set_auto() is True
     with open(os.path.join(node, "governor")) as handle:
         assert handle.read() == "simple_ondemand"
+
+
+def test_amd_set_auto_tries_again_when_the_driver_was_busy(tmp_path, monkeypatch):
+    state = _emulate_amd_sysfs(monkeypatch)
+    backend = AmdGpuClock(root=_amd_tree(str(tmp_path)))
+    assert backend.set(1_200, 2_400) is True
+    write, refused = clock_module.write_str, []
+
+    def busy_once(path, value):
+        if value == "auto" and not refused:
+            refused.append(value)
+            return False
+        return write(path, value)
+
+    monkeypatch.setattr(clock_module, "write_str", busy_once)
+    assert backend.set_auto() is True
+    assert refused and state["level"] == "auto"

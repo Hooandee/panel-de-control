@@ -20,6 +20,7 @@ import {
 } from "./navigationAccess";
 import type { ThemeStorageProvider } from "./themeStorage";
 import type { ThemeExtensionGamesAccess } from "./gamesAccess";
+import type { ThemeUsageProvider } from "./themeUsage";
 import type { ThemeActionsProvider } from "./themeActions";
 import type { ThemeOptionsWriter } from "./themeOptions";
 
@@ -177,6 +178,7 @@ interface ThemesRuntimeOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  usage?: ThemeUsageProvider;
   device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
@@ -214,6 +216,7 @@ export function startThemesRuntime({
   ambient,
   storage,
   games,
+  usage,
   device,
   groups,
   actions,
@@ -241,6 +244,7 @@ export function startThemesRuntime({
       ambient,
       storage,
       games,
+      usage,
       device,
       groups,
       actions,

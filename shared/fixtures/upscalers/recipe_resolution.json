@@ -156,7 +156,8 @@
      "5",
      null,
      null,
-     []
+     [],
+     false
     ],
     [
      "Documents/The Witcher 3/dx12user.settings",
@@ -164,7 +165,8 @@
      "false",
      null,
      null,
-     []
+     [],
+     false
     ]
    ],
    "game_config_profile": {
@@ -1273,7 +1275,8 @@
      "kSettingAPI_DX12",
      null,
      null,
-     []
+     [],
+     false
     ],
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -1284,7 +1287,8 @@
      [
       "dlssIndex",
       "xessIndex"
-     ]
+     ],
+     false
     ]
    ],
    "legacy_ffx_swap": true,
@@ -1337,7 +1341,8 @@
      "kSettingAPI_DX12",
      null,
      null,
-     []
+     [],
+     false
     ],
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
@@ -1348,7 +1353,8 @@
      [
       "dlssIndex",
       "xessIndex"
-     ]
+     ],
+     false
     ]
    ],
    "legacy_ffx_swap": true,
@@ -3086,7 +3092,8 @@
      "5",
      null,
      null,
-     []
+     [],
+     false
     ],
     [
      "Documents/The Witcher 3/dx12user.settings",
@@ -3094,7 +3101,8 @@
      "false",
      null,
      null,
-     []
+     [],
+     false
     ]
    ],
    "game_config_profile": {

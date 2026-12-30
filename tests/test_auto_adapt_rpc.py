@@ -17,9 +17,21 @@ from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 
 
 class FakeBackend:
+    tells_power = withholds_reading = False  # reads nothing until it is written to
+    told_rails = {}
+    can_hold = staticmethod(lambda rails: True)
     supported = True
     supports_levels = True
     name = "fake"
+
+    def factory_power(self):
+        return None
+
+    def machine_power_known(self):
+        return True
+
+    def read_profile(self):
+        return None
 
     def __init__(self):
         self._applied = None
@@ -273,7 +285,7 @@ def test_signal_loss_during_protected_cooldown_reapplies_last_stable_tdp(
     p._tdp_profiles.set_pl1("game", 20, appid="g")
     reads = [
         {"fps": 40, "gpu_busy": 80, "watts": 18} for _ in range(8)
-    ] + [{"reason": "fps_stale", "gpu_busy": 0, "watts": 0}]
+    ] + [{"reason": "fps_stale", "gpu_busy": 0, "watts": 0}] * 3
 
     _run_loop_ticks(p, reads, monkeypatch)
 
@@ -521,6 +533,7 @@ def test_queued_ac_command_is_rejected_if_unplugged_during_worker_readback(
     p = Plugin()
     p._init()
     p._set_current_appid("42")
+    p._tdp_profiles.set_pl1("global", 20)
     command = p._capture_tdp_command("auto-step", on_ac=True)
     original_observe = p._observe_tdp_sync
     writes = []
@@ -989,6 +1002,84 @@ def test_auto_tick_recovers_from_a_fragmented_gamescope_fifo(Plugin, tmp_path):
         writer.join(timeout=1)
 
 
+def _run_averaged_fps(p, monkeypatch, fps_values, *, duration, target, initial, tick=2.12):
+    """gamescope publishes one FPS average per 300 repaints, so samples get sparser
+    as the frame rate drops."""
+    main = sys.modules["main"]
+    now = 0.0
+    original_controller = main.auto_tdp.AutoTdpController
+    monkeypatch.setattr(
+        main.auto_tdp,
+        "AutoTdpController",
+        lambda *args, **kwargs: original_controller(*args, clock=lambda: now, **kwargs),
+    )
+    p._init()
+    p._current_appid = "g"
+    p._tdp_profiles.set_pl1("game", initial, appid="g")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="g")
+    p._tdp_profiles.set_auto_config("game", target, initial, appid="g")
+    p._power_reader.read = lambda: {"watts": 14.0, "gpu_busy": 70.0}
+    stats = GamescopeStats(clock=lambda: now)
+    stats.start = lambda: None
+    p._gamescope_stats = stats
+    p._reset_auto_session("test")
+
+    samples = iter(fps_values)
+    fps = next(samples)
+    next_sample = 300 / fps
+    seen = []
+    while now < duration:
+        now += tick
+        while fps is not None and next_sample <= now:
+            stats._apply_line(f"fps={fps}")
+            stats._apply_line("focus=g")
+            stats._fps_at = stats._unread_sample_at = next_sample
+            fps = next(samples, None)
+            if fps is not None:
+                next_sample += 300 / fps
+        seen.append((round(now, 2), dict(asyncio.run(p._auto_tick()))))
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("target", "fps_values"),
+    [(45, (44.997749, 45.004501)), (40, (40.0, 39.99)), (30, (30.0, 29.99))],
+)
+@pytest.mark.report(1469)
+def test_auto_lowers_tdp_when_the_target_is_met_below_sixty_fps(
+    Plugin, monkeypatch, target, fps_values
+):
+    p = Plugin()
+
+    seen = _run_averaged_fps(
+        p, monkeypatch, fps_values * 40, duration=200, target=target, initial=17,
+    )
+
+    first_sample = 300 / fps_values[0] + 2.12
+    assert not [
+        (at, status["reason"])
+        for at, status in seen
+        if at > first_sample and status["reason"] == "fps_stale"
+    ]
+    assert p._auto_setpoint <= 15
+    assert p._tdp_backend._applied == p._auto_setpoint
+
+
+def test_auto_still_rolls_back_a_probe_when_the_next_average_is_overdue(
+    Plugin, monkeypatch
+):
+    p = Plugin()
+
+    seen = _run_averaged_fps(
+        p, monkeypatch, (44.997749, 45.004501) * 3 + (10.0,),
+        duration=60, target=45, initial=17,
+    )
+
+    assert "probe_down" in [status["reason"] for _at, status in seen]
+    assert seen[-1][1]["reason"] == "fps_stale"
+    assert p._auto_setpoint == 17
+
+
 @pytest.mark.parametrize("gate", ["auto", "safe", "control", "eco", "module", "firmware", "owner"])
 def test_grid_floor_requires_global_auto_and_all_control_gates(Plugin, monkeypatch, gate):
     p = Plugin()
@@ -1079,6 +1170,21 @@ def test_grid_auto_range_edit_applies_while_menu_is_open(Plugin):
     asyncio.run(p.set_auto_tdp_config(40, 5, "global", None, None, None, 10))
     assert p._tdp_backend._levels == (10, 10, 10)
     assert p._auto_controller is None
+
+
+def test_game_auto_disable_restores_manual_while_menu_is_open(Plugin):
+    p = Plugin()
+    p._init()
+    p._tdp_profiles.set_levels("game", 5, 8, 12, appid="42")
+    p._tdp_profiles.set_auto_config("game", 40, 5, appid="42")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="42")
+    asyncio.run(p.set_current_game("42"))
+    asyncio.run(p.set_ui_active(True))
+    assert p._tdp_backend._levels == (15, 15, 15)
+
+    asyncio.run(p.set_auto_tdp(False, "game", "42", "42"))
+
+    assert p._tdp_backend._levels == (5, 8, 12)
 
 
 def test_grid_auto_disable_restores_manual_while_menu_is_open(Plugin):
@@ -1621,3 +1727,17 @@ def test_learned_band_never_suggests_the_extra_range(Plugin):
 
     assert learned["ceil"] == 18
     assert learned["floor"] <= 18
+
+
+def test_auto_only_compares_the_setpoint_with_the_apu_draw_in_watts(Plugin):
+    p = Plugin()
+    p._tdp_backend = types.SimpleNamespace(unit="W")
+    p._power_reader = types.SimpleNamespace(apu_power_source=lambda: True)
+    assert p._auto_draw_w({"watts": 13.9}) == 13.9
+
+    p._power_reader.apu_power_source = lambda: False
+    assert p._auto_draw_w({"watts": 13.9}) is None
+
+    p._power_reader.apu_power_source = lambda: True
+    p._tdp_backend.unit = "level"
+    assert p._auto_draw_w({"watts": 13.9}) is None

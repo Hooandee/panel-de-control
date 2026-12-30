@@ -46,7 +46,7 @@ const TdpCoreBlock: FC = () => {
       onApplyPreset={c.onApplyPreset}
       consoleManaged={consoleManaged}
       steamControlled={c.steamOsManagerActive}
-      onReleaseControl={c.steamOsManagerActive && !c.monitorOnly ? () => void c.onReleaseControl() : undefined}
+      onReleaseControl={!c.monitorOnly ? () => void c.onReleaseControl() : undefined}
     />
   );
 };

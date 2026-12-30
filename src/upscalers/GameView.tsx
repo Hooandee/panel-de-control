@@ -19,7 +19,7 @@ import { useI18n } from "../i18n";
 import type { GameEntry } from "../launch/steamApi";
 import { activeDisplayResolution } from "../steam/performanceSettingsRuntime";
 import { hasMakoLeftover } from "./makoLeftover";
-import { assignedProton, changeTestedProton, readAppDetails } from "../launch/steamApi";
+import { assignedProton, changeTestedProton, movedToWindows, readAppDetails, type AppDetails } from "../launch/steamApi";
 import { getEnv, parse } from "../launch/compose";
 import { CATALOG, pillVisible } from "../launch/catalog";
 import type { GpuGen } from "../launch/proton";
@@ -42,7 +42,8 @@ import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
 import { restartGame } from "./restartGame";
-import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall, queueForGameExit, runPendingInstall, takePendingFailure } from "./pendingInstall";
+import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall, queueForGameExit, runPendingInstall, takePendingFailure, waitingForWindows } from "./pendingInstall";
+import { backToLinux, moveToWindows } from "./windowsVersion";
 import { showModal } from "../navigation/showModal";
 import type { GeUpgrade } from "./launchOwnership";
 import { holdPage, onDraft, showGame, writeDraft, type PageDraft } from "./pageMemory";
@@ -56,8 +57,10 @@ import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameC
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { EclipseMod } from "./EclipseMod";
+import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
 import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
+import { ExternalMods } from "./ExternalMods";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -100,16 +103,26 @@ export const GameView: FC<{
   const themes = useThemes();
   const duo = themes.cards.some((card) => card.id === "hooandee-duo" && card.active)
     || themes.snapshot.themes.some((theme) => theme.name === "Hooandee Duo" && theme.enabled);
-  const [detail, setDetail] = useState<GameDetail | null>(null);
+  const [loaded, setDetail] = useState<GameDetail | null>(null);
+  const [waitingWindows, setWaitingWindows] = useState(() => waitingForWindows(appid));
+  const [leavingWindows, setLeavingWindows] = useState(false);
+  // While Steam swaps one build for the other, the folder says nothing useful about what the game supports.
+  const swapping = waitingWindows || leavingWindows;
+  const detail = useMemo(() => loaded && swapping ? { ...loaded, native: true } : loaded, [loaded, swapping]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(draft?.advanced ?? false);
   const [choice, setChoice] = useState<UpscalerChoice>(() => pendingInstall(appid) ?? readInstallRequest(appid) ?? draft?.choice ?? defaultChoice(overview.preferred));
   const [queued, setQueued] = useState(() => pendingInstall(appid));
-  useEffect(() => onPendingInstalls(() => {
-    setQueued(pendingInstall(appid));
-    const failed = takePendingFailure(appid);
-    if (failed) setMessage(errorText(t, failed));
-  }), [appid]);
+  useEffect(() => {
+    const refresh = () => {
+      setQueued(pendingInstall(appid));
+      setWaitingWindows(waitingForWindows(appid));
+      const failed = takePendingFailure(appid);
+      if (failed) setMessage(errorText(t, failed));
+    };
+    refresh();
+    return onPendingInstalls(refresh);
+  }, [appid]);
   const [pendingModel, setPendingModel] = useState(false);
   const [switchingScaler, setSwitchingScaler] = useState(() => scalerSwitching(appid));
   useEffect(() => {
@@ -232,6 +245,13 @@ export const GameView: FC<{
   const [compat, setCompat] = useState<string | null>(null);
   const [compatPriority, setCompatPriority] = useState<number>();
   const [protonBusy, setProtonBusy] = useState(false);
+  const [steamDetails, setSteamDetails] = useState<AppDetails | null>(null);
+  const [windowsRefused, setWindowsRefused] = useState(false);
+  useEffect(() => {
+    if (!waitingWindows) return;
+    const timer = setInterval(() => { void readAppDetails(game.liveAppid).then((details) => { if (mounted.current) setSteamDetails(details); }); }, 5000);
+    return () => { clearInterval(timer); void load(); };
+  }, [waitingWindows, game.liveAppid]);
   const [launchTools, setLaunchTools] = useState<{ appid: number; names: string[] } | null>(null);
   useEffect(() => {
     let generation = 0;
@@ -240,6 +260,7 @@ export const GameView: FC<{
       void readAppDetails(game.liveAppid).then((details) => {
         if (current !== generation) return;
         const launch = details?.launch ?? "";
+        setSteamDetails(details);
         setCompat(details?.compatName ?? "");
         setCompatPriority(details?.compatPriority);
         setReshadeRedirected(!!getEnv(parse(launch, steamAppid), "RESHADE_BASE_PATH_OVERRIDE"));
@@ -290,6 +311,15 @@ export const GameView: FC<{
   }, [gameRunning, appid]);
   const mounted = useRef(true);
   const height = lastOutputHeight(detail?.history ?? []);
+  const steamBusy = leavingWindows || !!loaded?.updating;
+  useEffect(() => {
+    if (leavingWindows && loaded?.native) setLeavingWindows(false);
+  }, [leavingWindows, loaded]);
+  useEffect(() => {
+    if (!steamBusy || waitingWindows) return;
+    const timer = setInterval(() => { void load(true); }, 5000);
+    return () => clearInterval(timer);
+  }, [steamBusy, waitingWindows, appid]);
   const backOverride = useMemo(() => ({ label: t("up.back"), onBack }), [t, onBack]);
   const borrowedBack = useSectionBack(backOverride);
 
@@ -345,9 +375,15 @@ export const GameView: FC<{
     return () => clearTimeout(slow);
   }, [load]);
 
+  const shownJob = useRef<string | null>(null);
   useEffect(() => onJobUpdate(({ job: next, finished, notice }) => {
     if (next.appid !== appid || !mounted.current) return;
     setJob(next);
+    if (!next.automatic && shownJob.current !== next.id) {
+      // Cards that start their own job don't go through start(): what the last one said no longer applies.
+      shownJob.current = next.id;
+      setMessage(null);
+    }
     if (!finished) return;
     if (next.automatic) {
       void load(true);
@@ -404,7 +440,7 @@ export const GameView: FC<{
   const missingMod = !!detail?.recipe_info?.page && !!detail.recipe_info.needs.includes("mod") && !detail.recipe_info.user_files?.length && !detail.mod
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
-  const awaitingExit = !!queued && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
+  const awaitingExit = !!queued && !waitingWindows && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
     && !!queued.vulkan_native === nativeVulkan
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
   const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
@@ -644,6 +680,39 @@ export const GameView: FC<{
     if (install) changeChoice(restoredChoice(install.build, install.options, builds, preferred));
   };
 
+  const scalerName = badgeLabel(selected, choice.model, choice.build).full;
+  const noWindows = !!steamDetails?.platforms && !steamDetails.platforms.includes("windows");
+  const windowsOffer = !!detail?.native && !detail.shortcut && !waitingWindows && !windowsRefused
+    && !!detail.recipe_info?.inputs?.length && !detail.recipe_info.broken && !!selected?.available && !!steamDetails?.platforms?.includes("windows");
+  const askWindows = () => {
+    holdPage();
+    showModal(
+      <ConfirmModal
+        strTitle={t("up.windows.title")}
+        strDescription={t("up.windows.body", {
+          size: steamDetails?.downloadBytes ? t("up.windows.size", { gb: Math.max(1, Math.round(steamDetails.downloadBytes / 1e9)) }) : "",
+          name: scalerName,
+        })}
+        strOKButtonText={t("up.windows.ok")}
+        strCancelButtonText={t("up.bulk.cancel")}
+        onOK={async () => {
+          const ok = await moveToWindows({ ...jobGame, consent: analyticsConsent() }, defaultChoice(choice.build));
+          if (!mounted.current) return;
+          setWindowsRefused(!ok);
+          if (ok) setLeavingWindows(false);
+        }}
+      />,
+      window,
+    );
+  };
+  const returnToLinux = async () => {
+    const ok = await backToLinux(jobGame);
+    if (!mounted.current) return;
+    setLeavingWindows(ok);
+    if (!ok) setMessage(t("up.windows.back.failed"));
+    void load();
+  };
+
   const askRestart = () => {
     trace("restart_prompt");
     holdPage();
@@ -825,12 +894,16 @@ export const GameView: FC<{
   ].filter((line): line is string => !!line);
 
   const standalone = detail?.eclipse && detail.eclipse.state !== "off" ? standaloneName(appid) : null;
+  // MHGU Recomp draws its own FSR inside the executable: Panel only switches it to FSR 4, OptiScaler has no hook there.
+  const recomp = detail?.mhgu_recomp && detail.mhgu_recomp.state !== "linux_build" ? detail.mhgu_recomp : null;
+  const recompLine = recomp ? mhguStatusLine(recomp, t) : null;
+  const ownRecipe = !!standalone || !!recomp;
   const modState = detail && !detail.native && !detail.updating ? detail.eclipse?.state ?? "off" : null;
   useEffect(() => {
     if (!modState || running || gameRunning || foreignBusy) return;
     void recoverEclipse(appid, modState).catch(() => setMessage(t("up.error.mod_launch_conflict")));
   }, [appid, modState, running, gameRunning, foreignBusy, t]);
-  const subtitle = !detail || standalone ? null
+  const subtitle = !detail || ownRecipe ? null
     : detail.native ? null
     : playing ? t("up.sub.playing")
     : install ? (fallback?.observed ?? runs)
@@ -852,12 +925,30 @@ export const GameView: FC<{
 
       {detail ? (
         <div style={{ ...theme.card, padding: `${theme.space.md}px`, display: "flex", flexDirection: "column", gap: 6 }}>
-          {standalone ? (
+          {recompLine ? (
+            <StatusLine icon={<StatusIcon status={recompLine.ok ? "active" : null} />} title={recompLine.title} sub={recompLine.sub} tone={recompLine.tone} />
+          ) : standalone ? (
             <StatusLine title={detail.eclipse?.state === "changed" ? t("up.eclipse.changed") : t("up.state.installed", { name: standalone })} />
           ) : spatialInstalled && (spatial || !install) ? (
             <StatusLine title={t("up.state.installed", { name: "Mako" })} />
           ) : detail.native ? (
-            <StatusLine title={t("up.native.title")} sub={t("up.native")} />
+            waitingWindows ? (
+              <>
+                <StatusLine icon={<Spinner size={14} />} title={t("up.windows.waiting")} sub={t("up.windows.waiting.sub")} />
+                {!!steamDetails?.updateError && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.windows.stuck")}</Notice>}
+                <Row><ActionButton label={t("up.bulk.cancel")} onPress={() => void returnToLinux()} /></Row>
+              </>
+            ) : windowsOffer ? (
+              <>
+                <StatusLine title={t("up.native.title")} sub={t("up.windows.offer", { name: scalerName })} />
+                <Row><ActionButton primary label={t("up.activate", { name: scalerName })} disabled={running || gameRunning || !!detail.updating} onPress={askWindows} /></Row>
+              </>
+            ) : (
+              <>
+                <StatusLine tone="warn" icon={<LuTriangleAlert size={16} />} title={t("up.native.title")} sub={detail.mhgu_recomp?.state === "linux_build" ? t("up.mhgu.linux")
+                  : windowsRefused ? t("up.windows.manual") : noWindows ? t("up.native") : t("up.native.how")} />
+              </>
+            )
           ) : playing ? (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.md }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
@@ -910,7 +1001,9 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          {!standalone && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
+          {!detail.native && !install && movedToWindows(game.liveAppid, compat ?? "") && <ListRow label={t("up.windows.back")} chevron
+            disabled={running || gameRunning || !!detail.updating} onPress={() => void returnToLinux()} />}
+          {!ownRecipe && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
           {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={next => {
             setDetail(next);
@@ -921,20 +1014,22 @@ export const GameView: FC<{
             <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy} ready={finishImport}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
           )}
-          {!standalone && modCard && (
+          {recomp && <MhguRecomp key={appid} game={{ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }} mod={recomp} onDetail={(next) => { setDetail(next); void onChanged(); }}
+            disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
+          {!ownRecipe && modCard && (
             <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
               name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
               onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
               ready={detail.recipe_info?.needs.includes("mod") ? finishImport : undefined} onApply={install ? reinstall : undefined} />
           )}
-          {(detail.native || externalHelix) && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
+          {(detail.native || externalHelix) && !recomp && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
           {wikiUpdating && (
             <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <Spinner size={10} /> {t("up.wiki.updating")}
             </span>
           )}
           {detail.launcher && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`up.launcher.${detail.launcher}`)}</span>}
-          {detail.shortcut && !detail.native && (
+          {detail.shortcut && !detail.native && !recomp && (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <span style={{ flex: 1 }}>
                 {detail.identity?.steam_appid
@@ -964,7 +1059,7 @@ export const GameView: FC<{
       )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}
 
-      {!standalone && <>
+      {!ownRecipe && <>
       {detail && !detail.native && (
         <>
           {detail.analysis.foreign && detail.analysis.foreign_identity?.engine !== "helixsr" && !install && (
@@ -1020,7 +1115,7 @@ export const GameView: FC<{
           />
           {/* Ratio override off: the game's preset and OptiScaler's menu set the size. Not under REFramework's PureDark path. */}
           {qualityMode.mode === "panel" && !detail.recipe_info?.quality_on_exit && <ListCard>
-            <ListRow first label={t("up.quality.useGame")} caption={t("up.quality.useGameCaption")} on={choice.quality === null}
+            <ListRow first label={t("up.quality.useGame")} caption={t(choice.quality === null ? "up.quality.useGameCaption" : "up.quality.panelCaption")} on={choice.quality === null}
               onPress={() => changeChoice({ ...choice, quality: choice.quality === null ? panelQuality.current : null })} />
           </ListCard>}
         </>
@@ -1104,7 +1199,7 @@ export const GameView: FC<{
       )}
 
       </>}
-      {detail && (!standalone || appid === "12210") && (
+      {detail && !recomp && (!standalone || appid === "12210") && (
         <FrameGenRow duo={duo} disabled={running || foreignBusy}
           onApplyOptiscaler={(fg, route, consent) => applyFrameGeneration(fg, route, undefined, consent)} optiscalerDisabled={blocked || !!standalone}
           appid={appid}
@@ -1187,6 +1282,11 @@ export const GameView: FC<{
             </>
           )}
         />
+      )}
+
+      {detail?.external_mods && (
+        <ExternalMods appid={appid} mods={detail.external_mods} disabled={running || foreignBusy || gameRunning || !!detail.updating}
+          errorText={(code) => errorText(t, code)} onChanged={async () => { await load(); onChanged(); }} />
       )}
 
       {running && job && <JobProgress job={job} />}

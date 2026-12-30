@@ -10,6 +10,8 @@ import {
   hasArg,
   addArg,
   removeArg,
+  SKSE_WRAPPER,
+  unreadableCause,
 } from "./compose";
 
 describe("parse", () => {
@@ -47,6 +49,47 @@ describe("parse", () => {
   it("flags multiple %command% as malformed", () => {
     const p = parse("%command% %command%");
     expect(p.malformed).toBe(true);
+  });
+
+  it.each([
+    '"/roms/ps3/Ratchet & Clank.iso"',
+    "-g '/roms/ps2/Tom & Jerry; War.iso'",
+    '%command% -L "Z:\\roms\\Rock & Roll (USA) <v2>.iso"',
+  ])("adds a wrapper around arguments whose quotes hold a shell symbol: %s", (launch) => {
+    const args = launch.replace("%command% ", "");
+    expect(serialize(addWrapper(parse(launch), "mako-run"))).toBe(`mako-run %command% ${args}`);
+  });
+
+  it.each([
+    "/roms/Ratchet & Clank.iso",
+    '"/roms/$(id).iso"',
+    '"/roms/`id`.iso"',
+    '"/roms/$HOME.iso"',
+    '"/roms/a.iso" && rm x',
+    '"/roms/a"&"b.iso"',
+    'bash -c "one && two" %command%',
+    '%command% \\"a&b"c"',
+    "%command% 'Z:\\roms\\' & 'b''",
+  ])("still refuses arguments the shell would act on: %s", (launch) => {
+    expect(parse(launch).malformed).toBe(true);
+  });
+
+  it.each([
+    ['"/roms/open', "open_quote"],
+    ["%command%\n-x", "line_break"],
+    ["%command% %command%", "several_commands"],
+    ['sh -c "%command%"', "embedded_command"],
+    ["/roms/Ratchet & Clank.iso", "symbol_in_arguments"],
+    ["cd /x; %command%", "symbol_before_command"],
+    ["A=1 A=2 %command%", "repeated_variable"],
+  ])("names why %s cannot be edited", (launch, cause) => {
+    expect(unreadableCause(launch)).toBe(cause);
+  });
+
+  it("does not blame the Skyrim wrapper for another problem", () => {
+    const launch = `A=1 A=2 ${SKSE_WRAPPER} %command%`;
+    expect(parse(launch, "489830").malformed).toBe(false);
+    expect(unreadableCause(launch, "489830")).toBe("repeated_variable");
   });
 
   it("treats shell line breaks as malformed", () => {
