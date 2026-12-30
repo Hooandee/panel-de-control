@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.121.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.120.0...panel-de-control-v0.121.0) (2026-12-30)
+
+
+### Features
+
+* **windows:** bring the performance HUD, its editor and shortcuts to Windows ([#2049](https://github.com/Hooandee/panel-de-control/issues/2049)) ([0e10722](https://github.com/Hooandee/panel-de-control/commit/0e107222642413112d40c1c51b3b3a4914e50be5))
+
+
+### Bug Fixes
+
+* **upscalers:** make every frame generator work with HDR and never leave a game stuck ([#2037](https://github.com/Hooandee/panel-de-control/issues/2037)) ([55dc0f4](https://github.com/Hooandee/panel-de-control/commit/55dc0f4ccc76d7b207300f93cec5a708f1411333))
+
 ## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
 
 ### Español
