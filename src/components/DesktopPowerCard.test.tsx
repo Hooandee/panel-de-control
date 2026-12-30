@@ -1,15 +1,19 @@
 // @vitest-environment happy-dom
 import { HTMLAttributes, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, onActivate, noFocusRing: _noFocusRing, ...props }: { children?: ReactNode; onActivate?: () => void; noFocusRing?: boolean } & HTMLAttributes<HTMLDivElement>) => (
     <div data-focusable={onActivate ? "true" : undefined} {...props}>{children}</div>
   ),
   PanelSectionRow: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  SliderField: () => <div role="slider" />,
+  SliderField: ({ tooltip, onChange }: { tooltip: string; onChange: (value: number) => void }) => (
+    <button role="slider" aria-label={tooltip} aria-valuenow={0} onClick={() => onChange(65)} />
+  ),
 }));
+
+const mocks = vi.hoisted(() => ({ applyLimits: vi.fn(), power: {} as Record<string, unknown> }));
 
 vi.mock("../desktop/useDesktop", () => ({
   useDesktopState: () => ({
@@ -31,6 +35,7 @@ vi.mock("../desktop/useDesktop", () => ({
         gpu_min_w: 55,
         gpu_max_w: 110,
         presets: {},
+        ...mocks.power,
       },
       telemetry: {
         cpu_watts: null,
@@ -44,7 +49,7 @@ vi.mock("../desktop/useDesktop", () => ({
       cpu: null,
     },
     applyMode: vi.fn(),
-    applyLimits: vi.fn(),
+    applyLimits: mocks.applyLimits,
   }),
 }));
 
@@ -64,7 +69,7 @@ vi.mock("../i18n", () => ({
 import { DesktopPowerCard } from "./DesktopPowerCard";
 
 describe("DesktopPowerCard desktop hierarchy", () => {
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.useRealTimers(); mocks.power = {}; mocks.applyLimits.mockClear(); });
 
   it("keeps CPU policy outside the narrow hero and after the power slider", () => {
     render(<DesktopPowerCard />);
@@ -108,5 +113,27 @@ describe("DesktopPowerCard desktop hierarchy", () => {
     expect(gpuDraw.style.justifyContent).toBe("flex-start");
     expect(gpuDraw.style.gap).toBe("2px");
     expect(gpuDraw.style.boxSizing).toBe("border-box");
+  });
+
+  it("sends only the limit that was moved", () => {
+    vi.useFakeTimers();
+    mocks.power = { cpu_supported: true, cpu_w: 88, cpu_min_w: 30, cpu_max_w: 88 };
+    render(<DesktopPowerCard />);
+
+    fireEvent.click(screen.getByRole("slider", { name: "desktop.cpu.limit" }));
+    vi.advanceTimersByTime(300);
+    expect(mocks.applyLimits).toHaveBeenLastCalledWith(65, null);
+    fireEvent.click(screen.getByRole("slider", { name: "Límite gráfico" }));
+    vi.advanceTimersByTime(300);
+    expect(mocks.applyLimits).toHaveBeenLastCalledWith(null, 65);
+  });
+
+  it("says why a component has no control and leads with the one that has it", () => {
+    mocks.power = { cpu_supported: true, cpu_w: 45, cpu_min_w: 8, cpu_max_w: 54, gpu_supported: false, gpu_w: null, gpu_min_w: null, gpu_max_w: null, gpu_reason: "shared" };
+    render(<DesktopPowerCard />);
+
+    expect(screen.getByTestId("desktop-power-dial-value").textContent).toBe("45W");
+    expect(screen.getByTestId("desktop-gpu-note").textContent).toBe("desktop.gpu.reason.shared");
+    expect(screen.queryByTestId("desktop-cpu-note")).toBeNull();
   });
 });

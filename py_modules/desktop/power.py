@@ -39,6 +39,8 @@ def handoff_cpu_ceiling_w(state, boot_id=None) -> int | None:
     watts = {rail: value // 1_000_000 for rail, value in cpu_uw.items()
              if isinstance(value, int) and not isinstance(value, bool)
              and 0 < value // 1_000_000 <= 2000}
+    if baseline.get("cpu_method") == "cpu-regulator":
+        return None  # clocks, not watts
     if "stapm" in watts:
         return max(watts["stapm"], watts.get("slow", 0))
     return min(watts.values()) if watts else None
@@ -270,6 +272,9 @@ class DesktopPowerCoordinator:
                 or gpu["supported"]
             ),
             "cpu_supported": bool(getattr(self._cpu, "supported", False)),
+            "cpu_averaged": bool(getattr(self._cpu, "averaged", False)),
+            "cpu_status": getattr(self._cpu, "status", None),
+            "gpu_reason": None if gpu["supported"] else getattr(self._gpu, "reason", None) or "unavailable",
             "cpu_policy_supported": bool(self._cpu_policy.supported),
             "cpu_policy": self._cpu_policy.state(),
             "gpu_supported": bool(gpu["supported"]),
@@ -282,7 +287,8 @@ class DesktopPowerCoordinator:
             "gpu_max_w": gpu["max_w"],
             "presets": {
                 key: {
-                    "cpu_w": cpu if getattr(self._cpu, "supported", False) else None,
+                    "cpu_w": cpu if getattr(self._cpu, "supported", False)
+                    and not getattr(self._cpu, "averaged", False) else None,
                     "cpu_policy": CPU_POLICIES[key] if self._cpu_policy.supported else None,
                     "gpu_w": gpu_w if gpu["supported"] else None,
                 }
@@ -354,9 +360,14 @@ class DesktopPowerCoordinator:
 
     def _apply_preset(self, cpu_w: int, gpu_w: int | None, mode: str) -> dict:
         # The profile goes first: changing it can make the firmware rewrite the watts.
+        # A measured average is only held when asked for by hand; a mode lets go of it.
+        averaged = getattr(self._cpu, "averaged", False)
+        if averaged and self._cpu_owned and not self._restore_owned({"cpu"})["ok"]:
+            return self._result(False, "desktop power restore failed")
         writes = [(component, target) for component, target in (
             ("policy", CPU_POLICIES[mode]), ("cpu", cpu_w), ("gpu", gpu_w))
-            if self._available(component) or component in self._owned()]
+            if (self._available(component) or component in self._owned())
+            and not (component == "cpu" and averaged)]
         if not writes:
             return self._result(False, "desktop power control unavailable")
         owned, detail = self._ensure_ownership([component for component, _ in writes])

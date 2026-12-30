@@ -141,10 +141,26 @@ class AmdGpuPowerCap:
                 "detail": "restored" if ok else "power cap restore mismatch"}
 
 
+def _shares_cpu_power(root: str) -> bool:
+    for hwmon in glob.glob(os.path.join(root, "sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(hwmon, "name")) as handle:
+                amd = handle.read().strip() == "amdgpu"
+        except OSError:
+            continue
+        if amd and (_integrated(hwmon) or not any(
+                os.path.exists(os.path.join(hwmon, leaf)) for leaf in ("power1_cap", "fan1_input"))):
+            return True
+    return False
+
+
 def select_gpu_power_cap(device_key: str | None, root: str = "/"):
     """The graphics card's own limit, whoever makes it."""
     amd = AmdGpuPowerCap(root=root, device_key=device_key)
     if amd.supported or device_key != "desktop_pc":
         return amd
     nvidia = NvidiaPowerCap(root=root)
-    return nvidia if nvidia.present else amd
+    if nvidia.present:
+        return nvidia
+    amd.reason = "shared" if _shares_cpu_power(root) else "unavailable"
+    return amd

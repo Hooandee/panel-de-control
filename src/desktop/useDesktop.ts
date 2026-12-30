@@ -94,7 +94,7 @@ export function useDesktopState(poll = false) {
       .then(refreshAfterWrite)
       .catch(() => publish({ state: snapshot.state, error: true }));
   }, []);
-  const applyLimits = useCallback((cpu: number, gpu: number) => {
+  const applyLimits = useCallback((cpu: number | null, gpu: number | null) => {
     setDesktopPowerLimits(cpu, gpu)
       .then(refreshAfterWrite)
       .catch(() => publish({ state: snapshot.state, error: true }));

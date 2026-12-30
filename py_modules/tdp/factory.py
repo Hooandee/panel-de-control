@@ -18,6 +18,7 @@ from device_quirks import (
     asus_legacy_overshoot_guard,
 )
 from lifecycle import read_mains_state
+from cpu.power_regulator import CpuPowerRegulator
 from tdp.amdgpu_ppt import AmdgpuPptBackend
 from tdp.desktop_ryzenadj import DesktopRyzenadjBackend
 from tdp.ryzen_smu import RyzenSmuBackend
@@ -233,6 +234,9 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         kwargs = {"resolve": ryzenadj_resolve} if ryzenadj_resolve is not None else {}
         return DesktopRyzenadjBackend(ceiling_hint_w=desktop_hint_w, **kwargs)
 
+    def cpu_regulator():
+        return CpuPowerRegulator(root=root)
+
     def arm_levels():
         on_release = armada_os.reload_powerd if armada_os.powerd_present(root) else None
         return ArmPerformanceLevels(root=root, on_release=on_release)
@@ -257,8 +261,8 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
     if key == "desktop_pc":
         # AMD RAPL can confirm a write it ignores, so it is never one of these.
         if device.vendor == "intel":
-            return [intel] if desktop_cpu else []
-        return [ryzen_smu, desktop_ryzenadj]
+            return [intel, cpu_regulator] if desktop_cpu else [cpu_regulator]
+        return [ryzen_smu, desktop_ryzenadj, cpu_regulator]
     if key == "msi_claw_8_ex_ai_plus":
         # msi-wmi-platform echoes PL1/PL2 writes on this board while RAPL keeps the
         # firmware limits, so RAPL leads and firmware stays the fallback.

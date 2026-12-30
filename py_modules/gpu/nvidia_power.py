@@ -97,7 +97,7 @@ class NvidiaPowerCap:
         if None in (reading["current"], reading["min"], reading["max"]):
             self.reason = "range_not_reported"
             return None
-        self._known = reading
+        self._known, self.reason = reading, None
         return reading
 
     @property
@@ -107,6 +107,8 @@ class NvidiaPowerCap:
     def state(self) -> dict:
         reading = self._known if self.supported else None
         if reading is None or not self.supported:
+            if self._known is None and self._binary and self.asleep():
+                self.reason = "asleep"
             return {"supported": False, "current_w": None, "min_w": None, "max_w": None, "default_w": None}
         default = reading["default"]
         return {

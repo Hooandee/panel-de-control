@@ -202,6 +202,10 @@ export interface DesktopTelemetry {
 export interface DesktopPowerState {
   supported: boolean;
   cpu_supported: boolean;
+  /** Held on average by the clock: this CPU has no limit of its own that can be written. */
+  cpu_averaged?: boolean;
+  cpu_status?: string | null;
+  gpu_reason?: "shared" | "asleep" | "driver_refuses" | string | null;
   cpu_policy_supported: boolean;
   cpu_policy: string | null;
   gpu_supported: boolean;
@@ -239,7 +243,7 @@ export const getDesktopState = callable<[], DesktopState>("get_desktop_state");
 export const retryDesktopMigration = callable<[], DesktopState>("retry_desktop_migration");
 export const setDesktopModeEnabled = callable<[enabled: boolean], DesktopState>("set_desktop_mode_enabled");
 export const setDesktopPowerMode = callable<[mode: DesktopPowerMode], DesktopApplyResult>("set_desktop_power_mode");
-export const setDesktopPowerLimits = callable<[cpuW: number, gpuW: number], DesktopApplyResult>("set_desktop_power_limits");
+export const setDesktopPowerLimits = callable<[cpuW: number | null, gpuW: number | null], DesktopApplyResult>("set_desktop_power_limits");
 
 // Generic (unrecognised) or experimental (recognised, unconfirmed): both drive the
 // header badge and the Ajustes note.

@@ -172,6 +172,7 @@ from cpu.controls import CoreControl, SmtControl, select_boost
 from cpu.gpd_win5 import GpdWin5Cores, GpdWin5Coordinator, select_core_control
 from cpu.coordinator import CpuCoordinator, CpuCoordinatorResult
 from cpu.frequency import NullCpuFrequency, select_cpu_frequency
+from cpu.power_regulator import CpuPowerRegulator
 from cpu.profiles import CpuProfileStore
 from cpu.sleep_guard import SleepCoreGuard
 from telemetry.store import TelemetryStore
@@ -1158,6 +1159,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             CoreControl(read_only=True) if self._monitor_only_power_fans() else select_core_control()
         )
         self._cpu_frequency = self._build_cpu_frequency_control()
+        self._link_cpu_regulator()
         self._cpu_coordinator = self._make_cpu_coordinator()
         self._cpu_generation = 0
         self._cpu_last_result = None
@@ -11983,6 +11985,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             persist_state=self._persist_cpu_frequency_state,
         )
 
+    def _link_cpu_regulator(self) -> None:
+        # Both move scaling_max_freq, so the user's clock range has to know about the cap.
+        backend = getattr(self, "_tdp_backend", None)
+        control = getattr(self, "_cpu_frequency", None)
+        if getattr(control, "supported", False):
+            control.regulator = backend if isinstance(backend, CpuPowerRegulator) else None
+
     def _persist_cpu_frequency_state(self, state) -> None:
         previous = copy.deepcopy(self._settings.get("cpu_frequency_handoff"))
         self._settings["cpu_frequency_handoff"] = copy.deepcopy(state)
@@ -12029,6 +12038,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 recovered = None
             if recovered is not None and recovered.supported:
                 self._cpu_frequency = recovered
+                self._link_cpu_regulator()
                 self._cpu_recovery_reapply_pending = True
         coordinator = getattr(self, "_cpu_coordinator", None)
         controls = (self._cores, self._smt, self._boost, self._cpu_frequency)
@@ -16519,6 +16529,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "error": selection_error,
             },)
         self._desktop_power.replace_cpu_backend(replacement)
+        self._link_cpu_regulator()
         self._tdp_backend = replacement
         self._reset_power_values_on_unit_change()
         self._tdp_observation = TdpObservation(

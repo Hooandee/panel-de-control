@@ -19,6 +19,14 @@ const ICONS: Record<Exclude<DesktopPowerMode, "custom">, ReactNode> = {
   performance: <LuZap size={13} />,
 };
 
+const GPU_REASONS: Record<string, string> = {
+  shared: "desktop.gpu.reason.shared",
+  asleep: "desktop.gpu.reason.asleep",
+  driver_refuses: "desktop.gpu.reason.driver",
+};
+
+const noteStyle: CSSProperties = { padding: "0 4px", fontSize: 10, lineHeight: 1.35, color: theme.color.textMuted };
+
 const metricGrid: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
@@ -86,11 +94,13 @@ export const DesktopPowerCard: FC = () => {
   const [cpu, setCpu] = useState(23);
   const [gpu, setGpu] = useState(80);
   const commit = useRef<number | null>(null);
+  const moved = useRef<{ cpu: number | null; gpu: number | null }>({ cpu: null, gpu: null });
 
   useEffect(() => {
-    if (power?.cpu_w != null) setCpu(power.cpu_w);
+    // A regulated CPU that is free has no limit to show: the slider rests at its top.
+    if (power) setCpu(power.cpu_w ?? power.cpu_max_w);
     if (power?.gpu_w != null) setGpu(power.gpu_w);
-  }, [power?.cpu_w, power?.gpu_w]);
+  }, [power?.cpu_w, power?.cpu_max_w, power?.gpu_w]);
   useEffect(() => () => { if (commit.current != null) window.clearTimeout(commit.current); }, []);
 
   if (control.error) return <DesktopPowerRecoveryCard kind="unavailable" onRetry={control.refresh} />;
@@ -99,10 +109,22 @@ export const DesktopPowerCard: FC = () => {
   }
   if (!state?.enabled) return null;
 
-  const queue = (nextCpu: number, nextGpu: number) => {
+  // Only what was moved is sent: the other component stays as the system has it.
+  const queue = (component: "cpu" | "gpu", value: number) => {
+    moved.current[component] = value;
     if (commit.current != null) window.clearTimeout(commit.current);
-    commit.current = window.setTimeout(() => control.applyLimits(nextCpu, nextGpu), 250);
+    commit.current = window.setTimeout(() => {
+      const { cpu: nextCpu, gpu: nextGpu } = moved.current;
+      moved.current = { cpu: null, gpu: null };
+      control.applyLimits(nextCpu, nextGpu);
+    }, 250);
   };
+  const cpuInHero = !power?.gpu_supported && Boolean(power?.cpu_supported);
+  const cpuNote = !power?.cpu_supported ? t("desktop.cpu.reason")
+    : power.cpu_status === "floor" ? t("desktop.cpu.floor")
+    : power.cpu_averaged ? t("desktop.cpu.averaged") : null;
+  const gpuNote = power?.gpu_supported ? null
+    : t(GPU_REASONS[power?.gpu_reason ?? ""] ?? "desktop.gpu.reason.unavailable");
   const telemetry = state.telemetry;
   const gpuRange = power?.gpu_min_w != null && power.gpu_max_w != null;
   const unavailable = t("desktop.metric.unavailable");
@@ -136,11 +158,15 @@ export const DesktopPowerCard: FC = () => {
         </Focusable>
 
         <div data-testid="desktop-power-hero" style={{ display: "grid", gridTemplateColumns: "124px minmax(0, 1fr)", alignItems: "center", gap: theme.space.md, padding: theme.space.sm, borderRadius: theme.shape.container, background: `radial-gradient(100% 100% at 0% 50%, rgba(${theme.color.accentRgb},0.08), transparent 62%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
-          <DesktopPowerDial value={power?.gpu_supported ? gpu : (power?.gpu_w ?? null)} min={power?.gpu_min_w ?? null} max={power?.gpu_max_w ?? null}
-            label={t("desktop.gpu.limit")} unavailable={unavailable} />
+          {cpuInHero
+            ? <DesktopPowerDial value={cpu} min={power!.cpu_min_w} max={power!.cpu_max_w}
+                label={t("desktop.cpu.hero")} unavailable={unavailable} />
+            : <DesktopPowerDial value={power?.gpu_supported ? gpu : (power?.gpu_w ?? null)} min={power?.gpu_min_w ?? null} max={power?.gpu_max_w ?? null}
+                label={t("desktop.gpu.limit")} unavailable={unavailable} />}
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: theme.space.xs }}>
-            <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.15, color: theme.color.textPrimary }}>{t("desktop.power.available")}</span>
-            {gpuRange && <span style={{ fontSize: 10, lineHeight: 1.35, color: theme.color.textMuted }}>{t("desktop.power.range", { min: power!.gpu_min_w!, max: power!.gpu_max_w! })}</span>}
+            <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.15, color: theme.color.textPrimary }}>{t(cpuInHero ? "desktop.cpu.hero" : "desktop.power.available")}</span>
+            {cpuInHero && <span style={noteStyle}>{t("desktop.power.range", { min: power!.cpu_min_w, max: power!.cpu_max_w })}</span>}
+            {!cpuInHero && gpuRange && <span style={{ fontSize: 10, lineHeight: 1.35, color: theme.color.textMuted }}>{t("desktop.power.range", { min: power!.gpu_min_w!, max: power!.gpu_max_w! })}</span>}
           </div>
         </div>
 
@@ -150,7 +176,7 @@ export const DesktopPowerCard: FC = () => {
             value={gpu}
             min={power.gpu_min_w!}
             max={power.gpu_max_w!}
-            onChange={(value) => { setGpu(value); queue(cpu, value); }}
+            onChange={(value) => { setGpu(value); queue("gpu", value); }}
           />
         )}
         {power?.cpu_supported && (
@@ -159,9 +185,11 @@ export const DesktopPowerCard: FC = () => {
             value={cpu}
             min={power.cpu_min_w}
             max={power.cpu_max_w}
-            onChange={(value) => { setCpu(value); queue(value, gpu); }}
+            onChange={(value) => { setCpu(value); queue("cpu", value); }}
           />
         )}
+        {gpuNote && <span data-testid="desktop-gpu-note" style={noteStyle}>{gpuNote}</span>}
+        {cpuNote && <span data-testid="desktop-cpu-note" style={noteStyle}>{cpuNote}</span>}
         {policy && (
           <span data-testid="desktop-cpu-policy" style={{ minWidth: 0, padding: "0 4px", color: theme.color.textMuted, fontSize: 10, fontWeight: 600, lineHeight: 1.35, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             CPU · {policy}
@@ -176,6 +204,10 @@ export const DesktopPowerCard: FC = () => {
           noFocusRing
           style={metricGrid}
         >
+          {telemetry?.cpu_watts != null && (
+            <Metric wide testId="desktop-metric-cpu-draw" label={t("desktop.cpu.draw")}
+              value={metricText(telemetry.cpu_watts, "W", unavailable)} />
+          )}
           <Metric testId="desktop-metric-gpu-draw" label={t("desktop.gpu.draw")}
             value={metricText(telemetry?.gpu_watts ?? null, "W", unavailable)} />
           <Metric label={t("desktop.gpu.clock")}
