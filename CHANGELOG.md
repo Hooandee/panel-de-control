@@ -23,7 +23,6 @@
 * Cambiar de escalador ya no se detiene si otra herramienta sustituyó los archivos. El OptiScaler que hubiera se guarda con sus ajustes y puedes volver a ponerlo.
 * Panel de Control ya no pide montar un disco por bibliotecas de Steam antiguas y vacías.
 * Panel de Control reconoce más casos en los que OptiScaler falla y pasa a usar FSR 2, y así puede corregirlos.
-* Los reportes incluyen más datos de los juegos abiertos desde Heroic, Lutris y otros launchers.
 
 ### English
 
@@ -46,7 +45,6 @@
 * Switching upscalers no longer stops if another tool replaced the files. Any OptiScaler that was there is saved with its settings and you can put it back.
 * Panel de Control no longer asks you to mount a drive because of old, empty Steam libraries.
 * Panel de Control recognizes more cases where OptiScaler fails and falls back to FSR 2, so it can correct them.
-* Reports include more data about games opened from Heroic, Lutris and other launchers.
 
 ### Italiano
 
@@ -69,7 +67,6 @@
 * Cambiare upscaler non si interrompe più se un altro strumento ha sostituito i file. L'OptiScaler che c'era viene salvato con le sue impostazioni e puoi rimetterlo.
 * Panel de Control non chiede più di montare un disco per vecchie librerie di Steam vuote.
 * Panel de Control riconosce più casi in cui OptiScaler fallisce e passa a FSR 2, così può correggerli.
-* Le segnalazioni includono più dati sui giochi aperti da Heroic, Lutris e altri launcher.
 
 ### Deutsch
 
@@ -92,7 +89,6 @@
 * Der Wechsel des Upscalers bricht nicht mehr ab, wenn ein anderes Tool die Dateien ersetzt hat. Ein vorhandenes OptiScaler wird mit seinen Einstellungen gesichert und du kannst es wiederherstellen.
 * Panel de Control fordert dich wegen alter, leerer Steam-Bibliotheken nicht mehr auf, ein Laufwerk einzuhängen.
 * Panel de Control erkennt mehr Fälle, in denen OptiScaler scheitert und auf FSR 2 zurückfällt, und kann sie so korrigieren.
-* Berichte enthalten mehr Daten zu Spielen, die über Heroic, Lutris und andere Launcher geöffnet wurden.
 
 ### Português (Brasil)
 
@@ -115,7 +111,6 @@
 * Trocar de upscaler não para mais se outra ferramenta substituiu os arquivos. O OptiScaler que estava lá é guardado com seus ajustes e você pode colocá-lo de volta.
 * O Panel de Control não pede mais para montar um disco por causa de bibliotecas da Steam antigas e vazias.
 * O Panel de Control reconhece mais casos em que o OptiScaler falha e passa a usar FSR 2, e assim pode corrigi-los.
-* Os relatórios incluem mais dados dos jogos abertos pelo Heroic, pelo Lutris e por outros launchers.
 
 ### Français
 
@@ -138,7 +133,6 @@
 * Changer d'upscaler ne s'arrête plus si un autre outil a remplacé les fichiers. L'OptiScaler déjà présent est sauvegardé avec ses réglages et vous pouvez le remettre.
 * Panel de Control ne demande plus de monter un disque à cause d'anciennes bibliothèques Steam vides.
 * Panel de Control reconnaît plus de cas où OptiScaler échoue et passe à FSR 2, et peut ainsi les corriger.
-* Les rapports contiennent plus de données sur les jeux ouverts depuis Heroic, Lutris et d'autres launchers.
 
 ## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
 
