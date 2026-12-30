@@ -482,25 +482,24 @@ def _failing(at, error):
     return patch.object(lsfg_shared, 'move_entry', side_effect=fail)
 
 
-# Panel's four layer files and its config go out, then the other tool's five come in.
-@pytest.mark.parametrize('failing', range(1, 11))
+@pytest.mark.parametrize('failing', range(1, 6))
 def test_a_failed_return_leaves_panels_install_working(clean, failing):
     engine, panel = clean
     write(engine, {**layer(b'theirs'), CONFIG: OLD})
     set_aside(engine)
     older_panel(engine, panel)
-    before, status, backups = at_home(engine), engine.status(), copies(engine)
+    backups = copies(engine)
     with _failing(failing, OSError('disk full')), pytest.raises(OSError, match='disk full'):
         engine.restore_foreign()
     assert engine.exchange['state'] == 'undone'
-    assert at_home(engine) == before and engine.status() == status and copies(engine) == backups
+    status = engine.status()
+    assert at_home(engine) == {} and copies(engine) == backups
     assert status['installed'] and '10' in status['profiles']
     assert '10' in engine.restore_foreign()['profiles']
     assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD} and copies(engine) == []
-    assert not list(engine.manifest_path.parent.glob('lsfg-panel*'))
 
 
-@pytest.mark.parametrize('cut', range(1, 11))
+@pytest.mark.parametrize('cut', range(1, 6))
 def test_a_switch_cut_short_is_finished_by_the_next_one(clean, cut):
     class Cut(BaseException):
         pass
@@ -513,4 +512,15 @@ def test_a_switch_cut_short_is_finished_by_the_next_one(clean, cut):
         engine.restore_foreign()
     assert '10' in engine.restore_foreign()['profiles']
     assert at_home(engine) == {**layer(b'theirs'), CONFIG: OLD} and copies(engine) == []
-    assert not list(engine.manifest_path.parent.glob('lsfg-panel*'))
+
+
+def test_giving_files_back_keeps_the_games_the_user_added_to_panels_config(clean):
+    engine, panel = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    set_aside(engine)
+    older_panel(engine, panel)
+    mine = b'[[profile]]\nname = "mine"\nmultiplier = 3\n'
+    engine.shared_config.write_bytes(engine.shared_config.read_bytes() + mine)
+    engine.restore_foreign()
+    assert at_home(engine)[CONFIG] == OLD
+    assert any(mine in path.read_bytes() for path in engine.manifest_path.parent.glob('lsfg-foreign*/' + CONFIG))

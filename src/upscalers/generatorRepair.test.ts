@@ -20,3 +20,17 @@ it.each([
   expect(generatorLaunchBroken('sh -c "%command%"', receipt, owner)).toBe(true);
   expect(generatorLaunchBroken('sh -c "%command%" %command%', receipt, owner)).toBe(false);
 });
+
+it("shows HDR again when the record of a game that hid it is gone", () => {
+  const part = { env: { PDC_LOSSLESS: "1", LSFGVK_PROFILE: "pdc-1" }, wrappers: [], generates: true };
+  const next = withPart(null, "lsfg", part);
+  expect(planGenerators("PDC_LOSSLESS=1 LSFGVK_PROFILE=pdc-1 DXVK_HDR=0 %command%", null, next)!.value).not.toContain("DXVK_HDR");
+  expect(planGenerators("DXVK_HDR=0 %command%", null, next)!.value).toContain("DXVK_HDR=0");
+});
+
+it("takes its options out of a script even next to a word of the user it can't read", () => {
+  const next = withPart(null, "mako", { env: { MAKO_PROFILE: "pdc-1" }, wrappers: [wrapper], generates: true });
+  const on = planGenerators('bash -c "cd /x; %command%"', null, next)!;
+  const edited = on.value.replace("env ", "env FOO=${FOO:-bar} ");
+  expect(planGenerators(edited, on.receipt, withPart(on.receipt, "mako", null))!.value).toBe('bash -c "cd /x; env FOO=${FOO:-bar} %command%"');
+});

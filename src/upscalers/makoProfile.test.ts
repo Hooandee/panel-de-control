@@ -61,3 +61,8 @@ it.each([
   if (saved) expect(api.setMakoGame).toHaveBeenCalledExactlyOnceWith("1", saved);
   else expect(api.setMakoGame).not.toHaveBeenCalled();
 });
+it("a repair in the background leaves alone a game already working by then", async () => {
+  api.getMakoStatus.mockResolvedValue({ profiles: { "1": previous }, broken: [] });
+  await saveMakoProfile("1", 1, "stored", false, { refresh: true, consent: null });
+  expect(api.setMakoGame).not.toHaveBeenCalled();
+});

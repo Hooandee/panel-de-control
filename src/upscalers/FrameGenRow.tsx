@@ -18,7 +18,7 @@ import { ActionButton, Label, ListCard, ListRow, Note, Notice, PickerButton, Row
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
 import type { FgRoute } from "./types";
 
-import { needsGeneratorRepair } from "./generatorRepair";
+import { generatorInUse, needsGeneratorRepair } from "./generatorRepair";
 import { saveLosslessProfile } from "./losslessProfile";
 import { makoActive, saveMakoProfile } from "./makoProfile";
 import { analyticsConsent, type Consent } from "../system/productAnalytics";
@@ -353,18 +353,23 @@ export const FrameGenRow: FC<{
     const seen = actions.current;
     const broken = (owner: "lsfg" | "mako", active: boolean) => active && needsGeneratorRepair(appid, liveAppid, !!isNonSteam, owner).catch(() => false);
     const filesGone = losslessShutOut || (ownActive && !!mako.broken?.includes(appid));
-    void Promise.all([broken("lsfg", !!profile), filesGone || broken("mako", ownActive)]).then(([lsfg, own]) => {
+    const both = profile && makoProfile ? generatorInUse(appid, liveAppid, !!isNonSteam).catch(() => null) : null;
+    void Promise.all([both, broken("lsfg", !!profile), filesGone || broken("mako", ownActive)]).then(([inUse, lsfg, own]) => {
       // Whatever was pressed meanwhile already wrote its own launch options.
-      if (!(lsfg || own) || !mounted.current || gameRunningNow.current || actions.current !== seen) return;
+      if (!(inUse || lsfg || own) || !mounted.current || gameRunningNow.current || actions.current !== seen) return;
+      if (inUse) {
+        // A switch cut short left both on: the one the game starts with stays.
+        checkedLaunch.current = null;
+        return run(() => inUse === "lsfg" ? saveMako(null, false, null) : saveLsfg(null, null));
+      }
       recordUiEvent("upscalers", "generator_repair", { appid: liveAppid, lsfg, mako: own });
       return run(async () => {
-        // Mako last: with both on it is the one the page shows.
         if (lsfg) await saveLsfg(profile, null);
         const mended = own && makoActive(await saveMakoProfile(appid, liveAppid, "stored", isNonSteam, { restoreMissing: true, consent: null }));
         if (lsfg || mended) setMessage({ key: "up.launch.repaired" });
       });
     });
-  }, [profile, ownActive, status, mako, blocked, gameRunning, appid, liveAppid, isNonSteam, losslessShutOut]);
+  }, [profile, makoProfile, ownActive, status, mako, blocked, gameRunning, appid, liveAppid, isNonSteam, losslessShutOut]);
 
   const ensureMako = async (engine: 4 | 5) => {
     if (!(engine === 5 ? mako?.v5?.installed : mako?.installed)) setMako(await installMako(engine));

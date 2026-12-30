@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
-const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn() }));
+const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn(), generatorInUse: vi.fn() }));
 vi.mock("./generatorRepair", () => repair);
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: ({ label, value, min, max, step, disabled, onChange }: any) => <input type="range" aria-label={label} value={value} min={min} max={max} step={step} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /> }));
@@ -27,6 +27,7 @@ import { readFrameGenContext } from "./frameGenContext";
 const unset = { installed: false, lossless: true, dll: "/lossless/lsfg-vk.dll", profiles: {}, foreign_backup: false };
 beforeEach(() => {
   repair.needsGeneratorRepair.mockResolvedValue(false);
+  repair.generatorInUse.mockResolvedValue(null);
   api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "4.6.0" });
   api.getMakoStatus.mockResolvedValue(null);
   api.readAppDetails.mockResolvedValue({ launch: "" });
@@ -888,4 +889,12 @@ it("leaves the launch options alone when something was pressed while they were b
   await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledTimes(1));
   await act(async () => answer(true));
   expect(api.managedLaunch).toHaveBeenCalledTimes(1);
+});
+
+it.each([["lsfg", "setMakoGame", { enabled: false }], ["mako", "setLsfgGame", null]] as const)("finishes a switch cut short with both generators on, keeping %s", async (inUse, off, value) => {
+  repair.generatorInUse.mockResolvedValue(inUse);
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, profiles: { "1": { enabled: true, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true } } });
+  withLsfg(lsfgProfile({}));
+  await waitFor(() => expect(api[off]).toHaveBeenCalledWith("1", value));
+  expect(api[off === "setMakoGame" ? "setLsfgGame" : "setMakoGame"]).not.toHaveBeenCalled();
 });

@@ -897,14 +897,14 @@ class Mako:
                             LOG.warning('MAKO action=update code=config_%s appid=%s', 'modified' if config.exists() else 'missing', appid)
                             continue
                         self._validate(config.read_text(), prefix=staging)
+                for name in payload:
+                    ownership.own_with_parents(self.home, staging / name)
                 if before_commit:
                     before_commit()
                 if upgrading or orphan:
                     prefix.rename(backup)
                 staging.rename(prefix)
                 published = True
-                for name in payload:
-                    ownership.own_with_parents(self.home, prefix / name)
                 record.update(files=files, version=version, asset_sha256=asset.sha256)
                 self._event(state, 'update' if upgrading else 'install')
                 self._persist_files({}, state)
@@ -1085,7 +1085,7 @@ class Mako:
                 if options is None:
                     changes = {}
                     # Turning a game off never depends on what is in its folder: an edited profile keeps the edits.
-                    if not path.parent.is_symlink() and path.is_file() and path.stat().st_size <= MAX_JSON and (text := _bounded(path, MAX_JSON)) is not None:
+                    if not path.parent.is_symlink() and path.is_file() and path.stat().st_size <= MAX_JSON and (text := _bounded(path, MAX_JSON)) is not None and '\ufffd' not in text:
                         content = text.replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
                     # An edited profile keeps Panel's last hash, so turning the game on again sets the edit aside.

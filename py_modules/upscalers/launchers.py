@@ -60,7 +60,7 @@ def identify(exe: str, launch_options: str) -> tuple[str, str, str | None] | Non
     return None
 
 
-_FLATPAK_RUN = re.compile(r"""\bflatpak["']?\s+(?:-\S+\s+)*run\s+(?:["']?-\S+\s+)*["']?([A-Za-z_][\w-]*(?:\.[\w-]+){2,})""")
+_FLATPAK_RUN = re.compile(r"""\bflatpak["']?\s+(?:-\S+\s+)*run\s+(?:["']?-\S+\s+(?:["']?[^\s"'.-][^\s"'.]*["']?\s+)?)*["']?([A-Za-z_][\w-]*(?:\.[\w-]+){2,})""")
 _FLATPAK_EXPORT = re.compile(r"/flatpak/exports/bin/([A-Za-z_][\w-]*(?:\.[\w-]+){2,})")
 
 
@@ -251,7 +251,7 @@ def _write_text(path: Path, text: str) -> None:
     ownership.own_like_ancestor(path)
 
 
-def _heroic_write(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> dict:
+def _heroic_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
     try:
         data = json.loads(game.config.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -272,11 +272,10 @@ def _heroic_write(game: LauncherGame, dlls: list[str], remove: bool, before: dic
     else:
         env = [e for e in env if e is not current]
     settings["enviromentOptions"] = env
-    _write_text(game.config, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    return found
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n", found
 
 
-def _lutris_write(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> dict:
+def _lutris_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
     """Adds or drops `dll: n,b` lines under `wine:` → `overrides:`, leaving everything else as is."""
     lines = game.config.read_text(encoding="utf-8").splitlines()
     wine = next((i for i, line in enumerate(lines) if line.rstrip() == "wine:"), None)
@@ -303,20 +302,19 @@ def _lutris_write(game: LauncherGame, dlls: list[str], remove: bool, before: dic
     lines[overrides + 1:block_end] = block
     if not block:
         del lines[overrides]
-    _write_text(game.config, "\n".join(lines) + "\n")
-    return found
+    return "\n".join(lines) + "\n", found
 
 
 _PPDB_OVERRIDES = re.compile(r'^export WINEDLLOVERRIDES="(.*)"[ \t]*$', re.M)
 
 
-def _portproton_write(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> dict:
+def _portproton_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
     """Sets `export WINEDLLOVERRIDES="…"` in the game's .ppdb, the way PortProton's own settings window does."""
     try:
         text = game.config.read_text(encoding="utf-8")
     except FileNotFoundError:
         if remove:
-            return {}
+            return "", {}
         target = _portproton_target(Path(game.key))
         exe = (game.root / game.exe) if game.exe else None
         database = target[1] / "portwine_db" if target and target[1] else None
@@ -334,13 +332,19 @@ def _portproton_write(game: LauncherGame, dlls: list[str], remove: bool, before:
             text = text.replace("\n\n", "\n")
     elif value:
         text = text.rstrip("\n") + "\n" + line + "\n"
-    _write_text(game.config, text if text.endswith("\n") else text + "\n")
-    return found
+    return text if text.endswith("\n") else text + "\n", found
+
+
+def plan_overrides(game: LauncherGame, dlls: list[str], remove: bool = False, before: dict | None = None) -> tuple[str, dict]:
+    """The launcher's config with the overrides in or out, and the mode each DLL had, to be given back as `before`."""
+    return {"heroic": _heroic_plan, "lutris": _lutris_plan, "portproton": _portproton_plan}[game.launcher](game, dlls, remove, before)
 
 
 def set_overrides(game: LauncherGame, dlls: list[str], remove: bool = False, before: dict | None = None) -> dict:
-    """Returns the mode each DLL had, to be given back as `before` when they are removed."""
-    return {"heroic": _heroic_write, "lutris": _lutris_write, "portproton": _portproton_write}[game.launcher](game, dlls, remove, before)
+    text, found = plan_overrides(game, dlls, remove, before)
+    if text:
+        _write_text(game.config, text)
+    return found
 
 
 UNIFIDECK_MAP = ".local/share/unifideck/games.map"

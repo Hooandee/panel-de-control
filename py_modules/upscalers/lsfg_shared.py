@@ -4,7 +4,6 @@ Panel used to install there too and other tools wrote over it. Its own layer liv
 here is retiring what an earlier Panel wrote and giving back the files it had set aside from another tool.
 """
 
-import contextlib
 import os
 import re
 import stat
@@ -12,7 +11,7 @@ import time
 from pathlib import Path
 
 from .assets import sha256
-from .safe_move import UnsafePath, check_move, exists, files_under, move_entry, prune, remove, same_file
+from .safe_move import UnsafePath, check_move, exists, move_entry, prune, remove, same_file
 
 LAYER_FILES = (
     "lib/liblsfg-vk-layer.so",
@@ -29,9 +28,6 @@ SHARED_CONFIG = ".config/lsfg-vk/conf.toml"
 MARKER = "# Managed by Panel de Control"
 # Another tool's files, next to the manifest; one numbered folder per set.
 BACKUP_DIR = "lsfg-foreign"
-# Where an earlier Panel's config and layer wait while another tool's come back; never one of the copies.
-PANEL_CONFIG = "lsfg-panel.toml"
-PANEL_LAYER = "lsfg-panel-layer"
 
 
 class LsfgError(Exception):
@@ -82,6 +78,19 @@ class SharedLayer:
         head, *rows = re.split(r"(?m)^(?=[ \t]*\[\[[ \t]*[\"']?(?:profile|game)[\"']?[ \t]*\]\])", text)
         return head, "".join(row for row in rows if not re.search(r"""(?m)^[ \t]*[\"']?(?:name|exe)[\"']?[ \t]*=[ \t]*["']pdc-(?:\d+|none)["']""", row))
 
+    def _take_out(self, layer) -> None:
+        """Panel's `layer` files and its part of the shared config; the games the user added there stay, as theirs."""
+        for name in layer:
+            self._safe_path((self.local / name).parent, self.home)
+            self._unlink(self.local / name)
+        if self._shared_ours():
+            head, users = self._user_part()
+            self._safe_path(self.shared_config.parent, self.home)
+            if users:
+                self._write_bytes(self.shared_config, (head + users).encode())
+            else:
+                self._unlink(self.shared_config)
+
     def shared_left(self) -> bool:
         """Whether an earlier Panel's install is still in the shared place."""
         with self._lock:
@@ -95,17 +104,8 @@ class SharedLayer:
             backups = self._backups(data)
             layer = {_home_item(name) for name in LAYER_FILES}
             # Another tool's config with no layer of its own to come back runs on Panel's: the files become that tool's.
-            head, users = self._user_part() if self._shared_ours() else ("", "")
-            adopted = (users or self._foreign_config()) and not any(layer.intersection(row["items"]) for row in backups)
-            for name in () if adopted else self._own_layer(data):
-                self._safe_path((self.local / name).parent, self.home)
-                self._unlink(self.local / name)
-            if users:
-                self._safe_path(self.shared_config.parent, self.home)
-                self._write_bytes(self.shared_config, (head + users).encode())
-            elif self._shared_ours():
-                self._safe_path(self.shared_config.parent, self.home)
-                self._unlink(self.shared_config)
+            adopted = (self._foreign_config() or self._shared_ours() and self._user_part()[1]) and not any(layer.intersection(row["items"]) for row in backups)
+            self._take_out(() if adopted else self._own_layer(data))
             moves = []
             for group in (layer, {SHARED_CONFIG}):
                 row = next((row for row in backups if group.intersection(row["items"])), None)
@@ -202,7 +202,7 @@ class SharedLayer:
             raise
         self.exchange["state"] = "done"
 
-    def _return_plan(self, data: dict, leaving: list[str]) -> dict:
+    def _return_plan(self, data: dict) -> dict:
         """What comes back and what it replaces. The first copy goes first; what neither it nor the home has comes from
         the last copy set aside with it. The layer's files only make sense together: they come from one copy, and
         replace every one in place."""
@@ -210,14 +210,9 @@ class SharedLayer:
         root = self.manifest_path.parent
         aside = self._new_backup_dir()
         recorded = self._recorded(data)
-        own = {_home_item(name) for name in leaving}
-        present = [item for item, path in self._tracked().items() if item not in own and os.path.lexists(path)]
+        present = [item for item, path in self._tracked().items() if os.path.lexists(path)]
         plan = {"same": [], "returned": [], "set_aside": [], "backups": backups, "aside": aside, "moves": []}
         out, back = plan["moves"], []
-        out += [(self.local / name, root / PANEL_LAYER / name) for name in leaving]
-        if SHARED_CONFIG in present and not self._foreign_config():
-            present.remove(SHARED_CONFIG)
-            out.append((self.shared_config, root / PANEL_CONFIG))
         for group in ([item for item in self._tracked() if item != SHARED_CONFIG], [SHARED_CONFIG]):
             here = [item for item in present if item in group]
             rows = [row for row in backups if any(item in group for item in row["items"])]
@@ -255,39 +250,26 @@ class SharedLayer:
             data = self._manifest()
             if not self._backups(data):
                 raise LsfgError("lsfg_no_backup")
-            return self._bring_back(data, {**data, "files": {}}, self._own_layer(data))
-
-    def _bring_back(self, data: dict, remaining: dict, leaving: list[str]) -> dict:
-        """Swap what is in place, `leaving` included, for the first copy. `remaining` is the manifest once it is done."""
-        plan = self._return_plan(data, leaving)
-        root = self.manifest_path.parent
-        replaced = [{"dir": str(plan["aside"]), "items": plan["set_aside"], "at": time.time()}] if plan["set_aside"] else []
-        self._drop_panel_files(root)
-        # Panel's files stay on record until they are gone: cut short, none of them passes for another tool's.
-        pending = self._with_backups({**remaining, "files": data["files"]}, [*plan["backups"], *replaced])
-        self._exchange("restore", data, pending, plan["moves"], returned=plan["returned"], set_aside=plan["set_aside"])
-        try:
-            for path in plan["same"]:
-                remove(path, root)
-            # The other tool is already back: what can't be deleted now goes with the next return.
-            with contextlib.suppress(OSError):
-                self._drop_panel_files(root)
-        except UnsafePath:
-            raise LsfgError("lsfg_conflict") from None
-        for row in plan["backups"]:
-            prune(Path(row["dir"]), root)
-        self._save(self._with_backups(remaining, self._backups(pending)))
-        return self.status()
-
-    @staticmethod
-    def _drop_panel_files(root: Path) -> None:
-        layer = root / PANEL_LAYER
-        if exists(root / PANEL_CONFIG, root):
-            remove(root / PANEL_CONFIG, root)
-        if exists(layer, root):
-            for name in files_under(layer, root) or ():
-                remove(layer / name, root)
-            prune(layer, root)
+            self._check_moves("restore", self._return_plan(data)["moves"])
+            self._sync()  # games an earlier Panel set up get the private layer before the shared one goes
+            data = self._manifest()
+            self._take_out(self._own_layer(data))
+            data["files"] = {}
+            self._save(data)
+            plan = self._return_plan(data)
+            root = self.manifest_path.parent
+            replaced = [{"dir": str(plan["aside"]), "items": plan["set_aside"], "at": time.time()}] if plan["set_aside"] else []
+            pending = self._with_backups(data, [*plan["backups"], *replaced])
+            self._exchange("restore", data, pending, plan["moves"], returned=plan["returned"], set_aside=plan["set_aside"])
+            try:
+                for path in plan["same"]:
+                    remove(path, root)
+            except UnsafePath:
+                raise LsfgError("lsfg_conflict") from None
+            for row in plan["backups"]:
+                prune(Path(row["dir"]), root)
+            self._save(self._with_backups(data, self._backups(pending)))
+            return self.status()
 
     def _foreign_files(self) -> dict:
         tracked = self._tracked()

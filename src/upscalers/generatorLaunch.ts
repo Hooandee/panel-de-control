@@ -77,19 +77,20 @@ const SCRIPT_PARAMETER = /\s-c\s+(?:"[^"]*"|'[^']*')[^;&|]*%command%/;
 const MAKO_TRACE = /MAKO_\w+=\S*pdc-|\/panel-de-control\/mako\//;
 /** Only Panel's words go: what the user wrote in that same `env` stays. */
 const withoutInside = (launch: string, parts: GeneratorParts = {}) => launch.replace(INSIDE, (words) => {
-  const inside = parse(`${words.trim().slice("env ".length)} %command%`);
-  const found = (name: string) => getEnv(inside, name);
+  const [, ...tokens] = words.trim().split(" ");
   // Nothing of Panel's here: whatever looks alike is the user's.
-  if (found("PDC_LOSSLESS") !== "1" && !inside.wrappers.some(isPanelWrapper) && !inside.envs.some(({ value }) => PANEL_PROFILE.test(value))) return words;
-  const written = Object.values(parts).flatMap((part) => Object.entries(part.env).map(([name, value]) => envToken(name, value)));
-  const envs = inside.envs.flatMap((entry) => {
-    if (written.includes(envToken(entry.name, entry.value)) || isPanelEnv(entry.name, entry.value, found)) return [];
-    if (entry.name !== LAYER_LIST || found("PDC_LOSSLESS") !== "1") return [entry];
-    const value = entry.value.split(",").filter((layer) => !PANEL_VALUES[LAYER_LIST].test(layer)).join(",");
-    return value ? [{ ...entry, value }] : [];
+  if (!tokens.some((token) => token === "PDC_LOSSLESS=1" || isPanelWrapper(token) || PANEL_PROFILE.test(token.slice(token.indexOf("=") + 1)))) return words;
+  const values = new Map(tokens.filter((token) => token.includes("=")).map((token): [string, string] => [token.slice(0, token.indexOf("=")), token.slice(token.indexOf("=") + 1)]));
+  const written = Object.values(parts).flatMap((part) => [...Object.entries(part.env).map(([name, value]) => envToken(name, value)), ...part.wrappers]);
+  const kept = tokens.filter((token) => {
+    const name = token.slice(0, token.indexOf("="));
+    return !written.includes(token) && !(values.has(name) ? isPanelEnv(name, values.get(name)!, (other) => values.get(other) ?? null) : isPanelWrapper(token));
+  }).flatMap((token) => {
+    if (!token.startsWith(`${LAYER_LIST}=`) || !tokens.includes("PDC_LOSSLESS=1")) return [token];
+    const layers = token.slice(LAYER_LIST.length + 1).split(",").filter((layer) => !PANEL_VALUES[LAYER_LIST].test(layer));
+    return layers.length ? [envToken(LAYER_LIST, layers.join(","))] : [];
   });
-  const kept = [...envs.map(({ name, value }) => envToken(name, value)), ...inside.wrappers.filter((token) => !isPanelWrapper(token))];
-  return kept.length ? `env ${kept.join(" ")} ` : "";
+  return kept.join(" ") === tokens.join(" ") ? words : kept.length ? `env ${kept.join(" ")} ` : "";
 });
 
 /** Launch options that can't be taken apart (`sh -c "…"`, `cd …; …`) stay letter by letter: Panel's go through `env` next
@@ -123,8 +124,12 @@ function planUnreadable(launch: string, receipt: LaunchReceipt | null, next: Pic
 export function planGenerators(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
   const parts = next.parts ?? {};
   // With a receipt of what it wrote around the command, Panel wrote nothing inside.
-  const launch = receipt?.env.length || receipt?.wrappers.added.length ? written : withoutInside(written, receipt?.parts);
-  if (parse(launch, appid).malformed) return planUnreadable(launch, receipt, next, appid);
+  const recorded = !!(receipt?.env.length || receipt?.wrappers.added.length);
+  const outside = recorded ? written : withoutInside(written, receipt?.parts);
+  const parsed = parse(outside, appid);
+  if (parsed.malformed) return planUnreadable(outside, receipt, next, appid);
+  const bare = recorded ? parsed : withoutLeftovers(withoutLeftovers(parsed, "lsfg"), "mako");
+  const launch = bare.envs.length !== parsed.envs.length || bare.wrappers.length !== parsed.wrappers.length ? serialize(bare) : outside;
   const plan = planLaunchOverlay(launch, overlayOf(running(parts, next.generator)), receipt, [], appid, restoreMissing);
   if (!plan) return null;
   const read = parse(plan.value, appid);

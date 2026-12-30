@@ -250,6 +250,7 @@ def test_a_change_in_another_launchers_game_goes_back_whole(steam, fake_catalog,
         overrides.difference_update(dlls) if remove else overrides.update(dlls)
         return {}
     monkeypatch.setattr(launchers, 'find', lambda *_args: None if gone else object())
+    monkeypatch.setattr(launchers, 'plan_overrides', lambda *_args: ('', {}))
     monkeypatch.setattr(launchers, 'set_overrides', write)
     service.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
     assert overrides
@@ -796,3 +797,15 @@ def test_a_config_already_in_the_new_library_is_kept(steam, fake_catalog, proc, 
     service.begin_scaler_transition(APPID)
     service.finish_scaler_transition(APPID, token, True)
     assert (moved / target / 'OptiScaler.ini').read_text() == '[Theirs]\n'
+
+
+def test_the_modes_a_launcher_had_are_on_record_before_its_config_changes(steam, fake_catalog, proc, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    installed = replace(service._find(APPID), launcher=('heroic', 'Quail', 'legendary'))
+    monkeypatch.setattr(service, '_find', lambda _appid: installed)
+    monkeypatch.setattr(launchers, 'find', lambda *_args: object())
+    monkeypatch.setattr(launchers, 'plan_overrides', lambda *_args: ('', {'dxgi': 'b'}))
+    seen = []
+    monkeypatch.setattr(launchers, 'set_overrides', lambda *_args, **_kwargs: seen.append(json.loads(service.state_path.read_text())['games'][APPID]['install']['launcher_before']))
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
+    assert seen == [{'dxgi': 'b'}]

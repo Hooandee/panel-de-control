@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), setUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), confirmLsfgClear: vi.fn() }));
-const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn() }));
+const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn(), generatorInUse: vi.fn() }));
 vi.mock("./generatorRepair", () => repair);
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: () => null }));
@@ -36,6 +36,7 @@ const mako = (extra = {}) => ({ installed: true, ready: true, supported: true, r
 
 beforeEach(() => {
   repair.needsGeneratorRepair.mockResolvedValue(false);
+  repair.generatorInUse.mockResolvedValue(null);
   api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "2.1.0" });
   api.readAppDetails.mockResolvedValue({ launch: "" });
   api.getUpscalerLaunchReceipt.mockResolvedValue(null);

@@ -27,7 +27,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, wanted: 
     const status = await getMakoStatus(appid);
     const previous = status?.profiles[appid] ?? null;
     const config = wanted === "stored" ? previous : wanted;
-    if (wanted === "stored" && !previous) return null;
+    if (wanted === "stored" && (!previous || (refresh && !status.broken?.includes(appid)))) return null;
     if (config && !previous) {
       stage = isNonSteam ? "shortcut" : "steam";
       if (!await readAppDetails(liveAppid)) throw new Error("launch_failed");
