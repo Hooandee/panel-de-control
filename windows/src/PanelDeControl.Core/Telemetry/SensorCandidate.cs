@@ -21,6 +21,7 @@ public enum SensorKind
     Capacity,
     Cycles,
     Health,
+    Bytes,
 }
 
 public sealed class SensorCandidate

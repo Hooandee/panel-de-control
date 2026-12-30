@@ -18,7 +18,7 @@ export class HudStream {
   private watched: string | null = null;
   private playtime: { appid: number; minutes: number | null } | null = null;
 
-  constructor(private readonly port: StreamPort, private readonly readPlaytime: PlaytimeReader = () => null) {}
+  constructor(private readonly port: StreamPort, private readonly readPlaytime?: PlaytimeReader) {}
 
   start(): void {
     if (this.unlisten) return;
@@ -63,9 +63,9 @@ export class HudStream {
 
   /** `appid` is Steam's live id of the game, which gamescope also uses for non-Steam shortcuts. */
   async watch(visible: boolean, metrics: MetricId[], appid: number | null = null): Promise<void> {
-    const wanted = visible && appid !== null && metrics.includes("playtime");
+    const wanted = this.readPlaytime && visible && appid !== null && metrics.includes("playtime");
     if (!wanted) this.playtime = null;
-    else if (this.playtime?.appid !== appid) this.playtime = { appid, minutes: this.readPlaytime(appid) };
+    else if (this.playtime?.appid !== appid) this.playtime = { appid, minutes: this.readPlaytime?.(appid) ?? null };
     // The total is built on the session the backend measures, so it is asked for even when no piece shows it.
     const sorted = visible ? [...new Set(wanted ? [...metrics, "session" as MetricId] : metrics)].sort() : [];
     const live = visible ? appid : null;

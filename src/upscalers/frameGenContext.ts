@@ -7,7 +7,6 @@ export interface FrameGenSnapshot {
   available: string | null;
   phase: "checking" | "updating" | null;
   message: string | null;
-  foreign_notice: boolean;
   anr_offered: boolean;
 }
 

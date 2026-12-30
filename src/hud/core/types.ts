@@ -114,7 +114,7 @@ export interface HudSnapshot {
   framegen?: { model: string };
   values: Partial<Record<MetricId, number | null>>;
   series: { frametime: number[]; fps: number[] };
-  sources: { fps: "gamescope" | "missing" };
+  sources: { fps: "gamescope" | "etw" | "missing" };
 }
 
 export type Capabilities = Partial<Record<MetricId, boolean>>;
@@ -122,5 +122,5 @@ export type Capabilities = Partial<Record<MetricId, boolean>>;
 export interface HudState {
   settings: HudSettings;
   capabilities: Capabilities;
-  fpsSource: "gamescope" | "missing";
+  fpsSource: HudSnapshot["sources"]["fps"];
 }

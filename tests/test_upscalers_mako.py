@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import time
 import subprocess
 import tarfile
@@ -90,26 +91,27 @@ def test_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog
 
 
 @pytest.mark.parametrize('modified_name', ['conf.toml', 'launcher.conf'])
-def test_re4_does_not_replace_a_modified_owned_profile(setup, caplog, modified_name):
+def test_a_profile_someone_edited_is_kept_beside_the_new_one(setup, caplog, modified_name):
     manager, cache, _, _ = setup
     manager.install(cache)
     result = manager.set_game('2050650', 'Resident Evil 4', {})
-    (Path(result['env']['MAKO_CONFIG']).parent / modified_name).write_text('external edit')
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.set_game('2050650', 'Resident Evil 4', {'engine': 4})
+    edited = Path(result['env']['MAKO_CONFIG']).parent / modified_name
+    edited.write_text('external edit')
+    assert manager.set_game('2050650', 'Resident Evil 4', {'engine': 4, 'multiplier': 3})['profile']['multiplier'] == 3
+    assert edited.with_name(modified_name + '.before-panel').read_text() == 'external edit'
+    assert 'external edit' not in edited.read_text()
     assert f'file={modified_name} reason=modified' in caplog.text
     assert not (manager.config_root / '2050650-panel').exists()
 
 
-def test_re4_alternate_slot_will_not_take_a_second_foreign_profile(setup, caplog):
+def test_re4_alternate_slot_keeps_a_copy_of_a_second_foreign_profile(setup, caplog):
     manager, cache, _, _ = setup
     manager.install(cache)
     original = write(manager.config_root / '2050650' / 'conf.toml', b'first foreign profile')
     alternate = write(manager.config_root / '2050650-panel' / 'launcher.conf', b'second foreign profile')
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert manager.set_game('2050650', 'Resident Evil 4', {})['profile']['enabled'] is True
     assert original.read_bytes() == b'first foreign profile'
-    assert alternate.read_bytes() == b'second foreign profile'
+    assert alternate.with_name('launcher.conf.before-panel').read_bytes() == b'second foreign profile'
     assert 'file=launcher.conf reason=unowned' in caplog.text
 
 
@@ -143,7 +145,7 @@ def test_re4_isolates_a_foreign_symlink_without_following_it(setup, monkeypatch,
     assert (target.read_bytes() if target.is_file() else None) == before
 
 
-def test_re4_rejects_symlink_in_shared_root_or_owned_profile(setup, tmp_path):
+def test_re4_never_writes_through_a_symlink(setup, tmp_path):
     manager, cache, _, _ = setup
     manager.install(cache)
     external = tmp_path / 'external'
@@ -159,21 +161,21 @@ def test_re4_rejects_symlink_in_shared_root_or_owned_profile(setup, tmp_path):
     original = owned.read_bytes()
     owned.unlink()
     owned.symlink_to(write(external / 'config', b'foreign edit'))
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert manager.set_game('2050650', 'Resident Evil 4', {})['profile']['enabled'] is True
+    assert not owned.is_symlink() and owned.read_bytes() == original
     assert (external / 'config').read_bytes() == b'foreign edit'
     assert original != b'foreign edit'
 
 
-def test_re4_rejects_symlink_in_alternate_slot(setup, tmp_path):
+def test_re4_moves_a_symlink_in_the_alternate_slot_out_of_the_way(setup, tmp_path):
     manager, cache, _, _ = setup
     manager.install(cache)
     write(manager.config_root / '2050650/conf.toml', b'first foreign profile')
     external = tmp_path / 'external'
     write(external / 'conf.toml', b'second foreign profile')
     (manager.config_root / '2050650-panel').symlink_to(external, target_is_directory=True)
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert manager.set_game('2050650', 'Resident Evil 4', {})['profile']['enabled'] is True
+    assert not (manager.config_root / '2050650-panel').is_symlink()
     assert (external / 'conf.toml').read_bytes() == b'second foreign profile'
 
 
@@ -225,15 +227,15 @@ def test_inspection_failure_keeps_previous_and_retry_works(setup, monkeypatch):
     assert 'private path' not in json.dumps(manager.report())
 
 
-def test_remove_only_owned_config_and_reject_external_changes(setup):
+def test_turning_off_a_profile_someone_edited_keeps_the_edits(setup):
     manager, cache, _, _ = setup
     manager.install(cache)
     result = manager.set_game('123', 'game', {})
     path = Path(result['env']['MAKO_CONFIG'])
-    path.write_text('foreign edit')
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.set_game('123', 'game', None)
-    assert path.read_text() == 'foreign edit'
+    path.write_text('frame_generation_enabled = true\nforeign = 1\n')
+    assert manager.set_game('123', 'game', None)['env'] == {}
+    assert path.read_text() == 'frame_generation_enabled = false\nforeign = 1\n'
+    assert manager.status()['profiles'] == {}
 
 
 def test_remove_and_reapply_does_not_require_dll(setup):
@@ -528,7 +530,7 @@ def test_heroic_flatpak_only_exposes_this_profile_and_engine(setup, tmp_path, mo
     payload = tmp_path / 'mako5.tar.xz'
     with patch.object(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(payload.read_bytes()).hexdigest())):
         manager.install(SimpleNamespace(ensure=lambda *args: payload), line=5)
-        result = manager.set_game('2627674104', 'GTA V', {'engine': 5}, heroic=True)
+        result = manager.set_game('2627674104', 'GTA V', {'engine': 5}, flatpak=True)
     profile = Path(result['env']['MAKO_CONFIG']).parent
     monkeypatch.undo()
     command = ['/usr/bin/flatpak', 'run', '--branch=stable', 'com.heroicgameslauncher.hgl', 'heroic://launch/game name']
@@ -539,7 +541,32 @@ def test_heroic_flatpak_only_exposes_this_profile_and_engine(setup, tmp_path, mo
         f'--filesystem={profile}/runtime-state:create', *command[2:]]
     assert arguments(command[:2] + ['--branch', 'stable'] + command[3:])[2:5] == arguments(command)[2:5]
     assert arguments(['/var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl', 'game'])[2:5] == arguments(command)[2:5]
-    for args in (['/opt/Heroic', 'game'], ['flatpak', 'run', 'org.other.App', 'com.heroicgameslauncher.hgl']):
+    lutris = ['flatpak', 'run', '--env', 'A=1', 'net.lutris.Lutris', 'lutris:rungameid/1']
+    assert arguments(lutris) == ['flatpak', 'run', *arguments(command)[2:5], *lutris[2:]]
+    # Steam starts a shortcut through its own launchers.
+    steam = ['/home/deck/steam-launch-wrapper', '--oom-score-adjust', '900', '--', '/home/deck/reaper', 'SteamLaunch', 'AppId=2627674104', '--']
+    assert arguments([*steam, *command]) == [*steam, *arguments(command)]
+    assert arguments([*steam, '/var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl', 'game'])[-1] == 'game'
+    assert arguments(['/bin/flatpak', '--user', *command[1:]])[:4] == ['/bin/flatpak', '--user', 'run', arguments(command)[2]]
+    # A script that starts the Flatpak by itself finds Panel's first.
+    monkeypatch.setenv('XDG_RUNTIME_DIR', str(tmp_path / 'run'))
+    assert arguments([*steam, '/home/deck/game.sh']) == [*steam, '/home/deck/game.sh']
+    shim = tmp_path / 'run/pdc-flatpak' / profile.name / 'flatpak'
+    assert shim.resolve() == Path(result['wrappers'][0]).resolve()
+    shown = subprocess.check_output(['bash', '-c', 'exec() { printf "%s\\n" "$@"; exit; }; BASH_ARGV0=$0; . "$0" run net.lutris.Lutris x', str(shim)], text=True).splitlines()
+    assert shown == ['/usr/bin/flatpak', 'run', *arguments(command)[2:5], 'net.lutris.Lutris', 'x']
+    theirs = tmp_path / 'theirs'
+    theirs.write_text('greeting=hi\n')
+    script = tmp_path / 'game.sh'
+    script.write_text('#!/bin/bash\n/usr/bin/flatpak run net.lutris.Lutris "$greeting x"\n')
+    launched = tmp_path / 'mako-launch-env'
+    subprocess.run(['bash', '-c', 'exec() { printf "%s" "$BASH_ENV" > "$OUT"; exit; }; . "$0" "$1"', result['wrappers'][0], str(script)],
+                   env={**os.environ, 'BASH_ENV': str(theirs), 'OUT': str(launched)}, check=True)
+    functions = Path(launched.read_text())
+    shown = subprocess.check_output(['bash', '-c', '. "$0"; declare -f /usr/bin/flatpak; echo "$greeting"', str(functions)],
+                                    env={**os.environ, 'PDC_BASH_ENV': str(theirs), 'BASH_ENV': ''}, text=True)
+    assert str(shim) in shown and shown.endswith('hi\n')
+    for args in (['/opt/Heroic', 'game'], ['flatpak', 'list'], [*steam, '/opt/Heroic', 'game']):
         assert arguments(args) == args
     assert manager.set_game('2627674104', 'GTA V', None)['previous_launch']['wrappers'] == result['wrappers']
 
@@ -729,14 +756,14 @@ def test_install_replaces_prefix_left_without_install_record(setup, line, monkey
     assert not [path for path in prefix.parent.iterdir() if path.name.startswith('.mako-')]
 
 
-def test_install_still_refuses_symlinked_prefix(setup, tmp_path):
+def test_install_replaces_a_symlinked_prefix_without_following_it(setup, tmp_path):
     manager, cache, _, _ = setup
     elsewhere = tmp_path / 'elsewhere'
     elsewhere.mkdir()
     manager.prefix.parent.mkdir(parents=True)
     manager.prefix.symlink_to(elsewhere)
-    with pytest.raises(mako.MakoError, match='mako_conflict'):
-        manager.install(cache)
+    assert manager.install(cache)['installed'] is True
+    assert not manager.prefix.is_symlink()
     assert list(elsewhere.iterdir()) == []
 
 
@@ -1255,3 +1282,55 @@ def test_lossless4_edits_keep_working_when_steam_reverted_the_branch(setup, monk
     assert not any('--lsfg-model' in call for call in calls)
     with pytest.raises(mako.MakoError, match='mako_lsfg4_unavailable'):
         manager.set_game('10', 'Other', {'engine': 5, 'lsfg4': True})
+
+
+def test_an_edited_profile_survives_turning_the_game_off_and_on_and_every_later_copy(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    conf = Path(manager.set_game('123', 'Game', {'multiplier': 3})['env']['MAKO_CONFIG'])
+    conf.write_text(conf.read_text() + '# first\n')
+    manager.set_game('123', 'Game', None)
+    manager.set_game('123', 'Game', {'multiplier': 2})
+    assert 'first' not in conf.read_text()
+    conf.write_text('second')
+    manager.set_game('123', 'Game', {'multiplier': 4})
+    copies = [path.read_text() for path in conf.parent.iterdir() if '.before-panel' in path.name]
+    assert len(copies) == 2 and any('first' in text for text in copies) and 'second' in copies
+
+
+DRIRC = '''<driconf>
+  <device driver="anv">
+    <application name="Witcher3" executable="witcher3.exe"><option name="force_vk_vendor" value="-1"/></application>
+    <!-- <application name="Old" executable="old.exe"><option name="force_vk_vendor" value="-1"/></application> -->
+    <application name="Other" executable="other.exe"><option name="anv_assume_full_subgroups" value="16"/></application>
+  </device>
+  <device driver="nvk"><application name="NMS" executable="NMS.exe"><option name="force_vk_vendor" value="-1"/></application></device>
+</driconf>'''
+
+
+def test_only_the_games_mesa_disguises_on_intel_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(mako, 'DRIRC', str(tmp_path))
+    assert mako.masked_games() == frozenset()
+    (tmp_path / '00-mesa-defaults.conf').write_text(DRIRC)
+    (tmp_path / '01-broken.conf').write_text('<driconf>')
+    assert mako.masked_games() == {'witcher3.exe'}
+
+
+def test_mako5_process_sees_the_gpu_the_game_sees(setup, tmp_path):
+    from unittest.mock import patch
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    payload = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(payload, 'w:xz') as archive:
+        for name in mako.PAYLOAD5:
+            info = tarfile.TarInfo('./' + name)
+            info.size = 17
+            archive.addfile(info, io.BytesIO(b'#!/bin/sh\nexit 0\n'))
+    with patch.object(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(payload.read_bytes()).hexdigest())):
+        manager.install(SimpleNamespace(ensure=lambda *args: payload), line=5)
+        def launch(config, **extra):
+            return manager.set_game('42', 'Game', config, **extra)['env'].get('force_vk_vendor')
+        assert launch({'engine': 5}) is None and manager.saved_for() == {'42': (False, True)}
+        assert launch({'engine': 5}, masked=True) == '-1'
+        assert launch({'enabled': False, 'scaling_enabled': True}, masked=True) is None and manager.saved_for() == {'42': (False, False)}
+        assert launch({'enabled': True, 'scaling_enabled': False, 'engine': 4}, masked=True) is None

@@ -10,7 +10,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -76,6 +76,8 @@ class Installed:
     # Why a shortcut is listed by Steam but has no game Panel can work on (a store game not installed).
     unavailable: str | None = None
     manual_location: bool = False
+    # The Flatpak a shortcut starts: its sandbox hides the home, Panel's Vulkan layer included.
+    flatpak: str | None = None
 
 
 def steam_roots(home: str) -> list[Path]:
@@ -242,8 +244,16 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
         yield path, "steam"
 
 
-def _offline_libraries(home: str) -> list[dict]:
-    """Why each indexed library is out of reach and how many of the games Steam lists there are nowhere else. No paths."""
+def _installed_in(library: Path, appid: str) -> bool:
+    try:
+        return _selector_manifest(str(library / f"steamapps/appmanifest_{appid}.acf"), appid) is None
+    except (OSError, ValueError):
+        return False
+
+
+def _offline_libraries(home: str, among: set[Path] | None = None) -> list[dict]:
+    """Why each indexed library (only those in `among`) is out of reach and how many of the games Steam lists there are
+    nowhere else. No paths."""
     offline, seen = [], set()
     available = library_paths(home)
     for root in steam_roots(home):
@@ -255,6 +265,8 @@ def _offline_libraries(home: str) -> list[dict]:
             path = _library_path(entry.get("path")) if key.isdecimal() and isinstance(entry, dict) else None
             if path is None or (real := _real(path)) in seen or real in available:
                 continue
+            if among is not None and real not in among:
+                continue
             seen.add(real)
             try:
                 os.stat(real)
@@ -264,22 +276,23 @@ def _offline_libraries(home: str) -> list[dict]:
             except OSError as error:
                 reason = errno.errorcode.get(error.errno, "unreadable")
             apps = entry.get("apps")
-            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else []
+            listed = [appid for appid in apps if appid.isdecimal()] if isinstance(apps, dict) else None
             offline.append({
                 "reason": reason,
                 "removable": path.is_relative_to("/run/media"),
                 "mounted": any(parent != Path("/") and os.path.ismount(parent) for parent in (real, *real.parents)
                                if str(parent).startswith(MOUNT_ROOTS)),
-                "games_listed": len(listed),
-                "games_only_here": sum(not any((library / f"steamapps/appmanifest_{appid}.acf").is_file()
-                                               for library in available) for appid in listed),
+                "games_listed": None if listed is None else len(listed),
+                "games_only_here": None if listed is None else sum(not any(_installed_in(library, appid) for library in available) for appid in listed),
             })
-    return offline[:8]
+    return offline
 
 
-def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
+def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None,
+                         missing: set[Path] | None = None) -> Iterator[tuple[Path, str]]:
+    """The libraries within reach; `missing` collects the others."""
     seen = set()
-    missing = set()
+    missing = set() if missing is None else missing
     for path, source in _library_candidates(home, counts, live_folders):
         real = _real(path)
         if real in seen or real in missing:
@@ -314,7 +327,7 @@ def library_summary(home: str) -> dict:
     counts = Counter()
     sources = dict(_available_libraries(home, counts))
     offline = _offline_libraries(home) if counts["unavailable_library"] else []
-    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline} if offline else {})}
+    return {**counts, "sources": dict(Counter(sources.values())), **({"offline": offline[:8]} if offline else {})}
 
 
 def update_state(flags: int | None) -> str | None:
@@ -422,8 +435,27 @@ def _shortcut_index(path: Path) -> dict[str, list[dict]]:
         return index
 
 
+def shortcut_launch_options(home: str, appid: str) -> str | None:
+    """The launch options Steam has saved for a non-Steam shortcut."""
+    for root in steam_roots(home):
+        for path in sorted((root / "userdata").glob("*/config/shortcuts.vdf")):
+            try:
+                entries = _shortcut_index(path).get(appid)
+            except (OSError, ValueError, UnicodeError):
+                continue
+            if entries:
+                return str(entries[0].get("launchoptions") or "")
+    return None
+
+
 def find_shortcut(home: str, appid: str) -> Installed | None:
     """A non-Steam shortcut: any executable added to Steam, wherever it came from."""
+    found: list[str] = []
+    installed = _find_shortcut(home, appid, found)
+    return replace(installed, flatpak=launchers.flatpak_app(*found)) if installed and found else installed
+
+
+def _find_shortcut(home: str, appid: str, found: list[str]) -> Installed | None:
     for root in steam_roots(home):
         try:
             profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
@@ -438,6 +470,7 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
             for entry in entries:
+                found[:] = [_unquote(entry.get("exe")), str(entry.get("launchoptions") or "")]
                 launched = from_launcher(home, appid, _unquote(entry.get("exe")), str(entry.get("launchoptions") or ""))
                 if launched:
                     return launched
@@ -462,6 +495,11 @@ def from_hint(appid: str, hint: dict | None, home: str = "") -> Installed | None
     """A shortcut described by Steam's own app details, for when shortcuts.vdf does not list it."""
     if not isinstance(hint, dict):
         return None
+    installed = _from_hint(appid, hint, home)
+    return replace(installed, flatpak=launchers.flatpak_app(_unquote(hint.get("exe")), str(hint.get("opts") or ""))) if installed else None
+
+
+def _from_hint(appid: str, hint: dict, home: str) -> Installed | None:
     if home:
         launched = from_launcher(home, appid, _unquote(hint.get("exe")), str(hint.get("opts") or ""))
         if launched:
@@ -589,14 +627,18 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     deadline = time.monotonic() + 3.0
     complete = True
     remaining = 1024
+    missing: set[Path] = set()
 
     def result(done: bool) -> dict:
-        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us.
-        unavailable = counts["unavailable_library"]
+        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us. Steam keeps
+        # listing them, so an entry without any that is only there is a leftover the user has nothing to mount for.
+        unavailable = len(missing)
+        if unavailable:
+            unavailable -= sum(library["games_only_here"] == 0 for library in _offline_libraries(home, missing))
         return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
                 **({"unavailable_libraries": unavailable} if unavailable else {})}
 
-    for library, _ in _available_libraries(home, counts, live_folders):
+    for library, _ in _available_libraries(home, counts, live_folders, missing):
         try:
             with os.scandir(library / "steamapps") as entries:
                 for entry in entries:
@@ -1204,7 +1246,10 @@ def foreign_identity(target: Path) -> dict:
 
 
 def foreign_items(target: Path) -> list[str]:
-    items = [name for name in FOREIGN_ITEMS if (target / name).exists()]
+    # One entry each: where case doesn't count (exFAT cards), two spellings are the same folder.
+    present = {(info.st_dev, info.st_ino): name for name in FOREIGN_ITEMS if (target / name).exists()
+               for info in [(target / name).stat()]}
+    items = list(present.values())
     return items + [name for name in PROXY_NAMES if (target / name).is_file() and is_optiscaler(target / name)]
 
 

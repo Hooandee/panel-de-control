@@ -44,6 +44,8 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
     next.shape = shape;
     const { label: _label, unit: _unit, colorRule: _rule, grid: _grid, scrim: _scrim, ...look } = donor.style;
     const style: PieceStyle = { ...look, label: piece.style.label, unit: piece.style.unit };
+    // A tape is ten em tall, so borrowing a label's font size can push it off the canvas.
+    if (layout.mode === "free" && shape === "tape" && donor.shape !== "tape") style.size = piece.style.size;
     if (piece.kind === "metric" && donor.style.colorRule && donor.metric === piece.metric) style.colorRule = cloneColorRule(donor.style.colorRule);
     // A skin keeps the piece's warnings; its resting colour becomes the style's ink.
     else if (keepFlow && piece.style.colorRule) style.colorRule = { stops: piece.style.colorRule.stops.map((stop) => ({ ...stop, color: sameColor(stop.color, piece.style.color) ? look.color ?? stop.color : stop.color })) };

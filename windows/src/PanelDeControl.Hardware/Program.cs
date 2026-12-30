@@ -3,6 +3,7 @@ using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Cleaner;
 using PanelDeControl.Hardware.Display;
+using PanelDeControl.Hardware.Hud;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
 using PanelDeControl.Hardware.Updates;
@@ -17,6 +18,12 @@ public static class Program
         if (!OperatingSystem.IsWindows())
         {
             return 1;
+        }
+
+        if (args is ["--release-macro-buttons"])
+        {
+            new AllyMacroButtons().Release();
+            return 0;
         }
 
         // The companion starts both at sign-in (themes) and from the widget; one copy owns the pipes.
@@ -156,15 +163,24 @@ public static class Program
                 upscalerService,
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
+            Func<IReadOnlyDictionary<string, string>> installedRoots = () => upscalerStore.InstalledAppIds
+                .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
+                    ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
+                .Where(game => game.Root is not null)
+                .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal);
+            var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
+                new HudGameReader(upscalerGames, steamRoots),
+                new HudFrameGen(upscalerStore, installedRoots, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
+                    InGameBadgeService.ProcessStart),
+                new HudBackgrounds(upscalerGames, steamRootList, steamRoots.ActiveProfile),
+                () => focusReturner.GameBarOpen);
+            Func<CancellationToken, Task> runHud = hud.RunAsync;
+            Func<CancellationToken, Task> serveHud = hud.ServeAsync;
             using var inGameOverlay = new InGameOverlayWindow();
             var inGameBadge = new InGameBadgeService(
                 upscalerStore,
                 upscalerData,
-                () => upscalerStore.InstalledAppIds
-                    .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
-                        ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
-                    .Where(game => game.Root is not null)
-                    .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal),
+                installedRoots,
                 inGameOverlay,
                 ForegroundProcessReader.Read,
                 new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider));
@@ -203,6 +219,8 @@ public static class Program
             using var brokerLifetime = new CancellationTokenSource();
             var token = brokerLifetime.Token;
             await Task.WhenAll(
+                SuperviseAsync("hud", () => runHud(token), token),
+                SuperviseAsync("hud.pipe", () => serveHud(token), token),
                 SuperviseAsync("snapshot", () => snapshotServer.RunAsync(token), token),
                 SuperviseAsync("volume", () => volumeServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("brightness", () => brightnessServer.RunUntilCancelledAsync(token), token),

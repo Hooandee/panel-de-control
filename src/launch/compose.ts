@@ -84,8 +84,12 @@ const SHELL_OPS_RE = /[;&|`<>$]|\$\(/;
 /** A token whose symbols are all quoted or escaped as sh reads them, such as "Ratchet & Clank.iso". */
 const LITERAL_TOKEN_RE = /^(?:'[^']*'|"(?:[^"`$\\]|\\.)*"|\\.|[^'"\\;&|`<>$])*$/;
 
+/** `$HOME` or `${XDG_DATA_HOME}`: the shell expands it wherever the token ends up. */
+const VARIABLE_RE = /\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})/g;
+
 function hasShellOperators(tokens: string[], argsFrom: number): boolean {
-  return tokens.some((token, index) => {
+  return tokens.some((written, index) => {
+    const token = index < argsFrom ? written.replace(VARIABLE_RE, "") : written;
     if (index >= argsFrom) return SHELL_OPS_RE.test(token) && !LITERAL_TOKEN_RE.test(token);
     const wine = /^WINEDLLOVERRIDES=(["'])[a-zA-Z0-9_.*=,;\s-]*\1$/.test(token);
     return SHELL_OPS_RE.test(wine ? token.replace(/;/g, "") : token);
@@ -118,6 +122,17 @@ export function unreadableCause(launch: string, appid?: string): string {
   }
   const names = parsed.envs.map((entry) => entry.name);
   return new Set(names).size !== names.length ? "repeated_variable" : "other";
+}
+
+/** The launch options with these exact words changed, for a string parse() refuses; null when one of them isn't there once. */
+export function replaceWords(launch: string, words: [word: string, next: string][]): string | null {
+  let rest = launch;
+  for (const [word, next] of words) {
+    const parts = rest.split(new RegExp(`(?<=^|\\s)${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s+|$)`));
+    if (parts.length !== 2) return null;
+    rest = parts.join(next && parts[1] ? `${next} ` : next);
+  }
+  return rest;
 }
 
 export function parse(str: string, appid?: string): Parsed {
@@ -189,6 +204,20 @@ export function serialize(p: Parsed): string {
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);
   return parts.join(" ");
+}
+
+/** How launch options are put together, with none of their text, for the diary. */
+export function launchShape(launch: string, appid?: string): string {
+  if (!launch.trim()) return "empty";
+  const parsed = parse(launch, appid);
+  if (parsed.malformed) return unreadableCause(launch, appid);
+  const command = !parsed.hasCommand ? "no_command" : shortcutLaunch(launch) !== launch ? "command_first" : "command";
+  return `${command} env=${parsed.envs.length} wrappers=${parsed.wrappers.length} args=${parsed.suffix.length}`;
+}
+
+/** Steam doesn't start a shortcut whose options begin with %command%; there it means the same as leaving it out. */
+export function shortcutLaunch(launch: string): string {
+  return launch.replace(/^\s*%command%(?:\s+|$)/, "");
 }
 
 // ---- Immutable token primitives (the catalog composes with these) ----------

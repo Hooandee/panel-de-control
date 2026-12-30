@@ -471,7 +471,8 @@ _LAUNCH_WRAPPERS = {'mako': 'mako', 'mako-run': 'mako', 'mako-launch': 'mako', '
 
 
 _LAUNCH_FG_ENV = {
-    'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch',
+    'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch', 'DISABLE_LSFG': 'switch', 'PDC_LOSSLESS': 'switch', 'DXVK_HDR': 'switch', 'PROTON_ENABLE_HDR': 'switch',
+    'VK_LOADER_LAYERS_ENABLE': 'switch', 'MESA_VK_WSI_PRESENT_MODE': 'switch', 'force_vk_vendor': 'switch',
     'LSFGVK_PROFILE': 'profile', 'MAKO_PROFILE': 'profile',
     'LSFGVK_CONFIG': 'path', 'MAKO_CONFIG': 'path', 'MAKO_LAUNCH_CONFIG': 'path',
     'ENABLE_VKBASALT': 'switch', 'VKBASALT_CONFIG_FILE': 'path', 'VKBASALT_CONFIG_RELOAD': 'switch',
@@ -482,7 +483,7 @@ _GE_PROTON_UPGRADES = {'PROTON_FSR4_UPGRADE', 'PROTON_MLFG_UPGRADE', 'PROTON_STR
 
 
 def launch_diagnostics(value) -> dict:
-    result = {'command_placeholder': False, 'render_flags': [], 'wrappers': [],
+    result = {'command_placeholder': False, 'command_first': False, 'render_flags': [], 'wrappers': [],
               'dll_overrides': [], 'omitted_count': 0, 'reshade_redirected': False, 'framegen_env': {}}
     if not isinstance(value, str):
         return result
@@ -491,6 +492,7 @@ def launch_diagnostics(value) -> dict:
     except ValueError:
         result['omitted_count'] = 1
         return result
+    result['command_first'] = tokens[:1] == ['%command%']
     for token in tokens:
         name, assignment, assigned = token.partition('=')
         if assignment and name in _GE_PROTON_UPGRADES:
@@ -599,6 +601,9 @@ def _steam_config(home: str, appid: str) -> dict:
                     result["launch_diagnostics"] = launch_diagnostics(app["launchoptions"])
             except (OSError, ValueError, AttributeError):
                 continue
+    shortcut = games.shortcut_launch_options(home, appid)
+    if shortcut is not None:
+        result["launch_diagnostics"] = launch_diagnostics(shortcut)
     return result
 
 

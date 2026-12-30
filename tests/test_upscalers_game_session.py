@@ -337,7 +337,7 @@ def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued()
     cursors, queued, records = iter([1, 2, 3, 4]), [], []
     sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, probe=lambda a: {}, emit=records.append,
                             submit=queued.append, submit_later=lambda d, j: None,
-                            log_cursor=lambda: next(cursors),
+                            log_cursor=lambda live: next(cursors),
                             log_window=lambda a, start, end: {'appid': a, 'start': start, 'end': end})
     sessions.transition(None, '1551360', launch=True)
     sessions.transition('1551360', None)
@@ -347,6 +347,29 @@ def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued()
         job()
     assert [record['lsfg_log'] for record in records] == [
         {'appid': '1551360', 'start': 1, 'end': 2}, {'appid': '1551360', 'start': 3, 'end': 4}]
+
+
+def test_a_shortcut_is_looked_up_under_the_appid_steam_runs_it_with():
+    records, asked = [], []
+    sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, emit=records.append, submit=lambda job: job(),
+                            probe=lambda a: asked.append(a) or {"reaper": True, "processes": 2, "names": ["heroic"]},
+                            submit_later=later, resolve=lambda a: "3776406476",
+                            log_cursor=lambda live: asked.append(live) or 1, log_window=lambda live, start, end: {"appid": live})
+    sessions.transition(None, "ns:control", launch=True)
+    sessions.transition("ns:control", None)
+    assert set(asked) == {"3776406476"}
+    assert records[0]["appid"] == "ns:control" and records[0]["lsfg_log"] == {"appid": "3776406476"}
+    assert records[0]["process"] == [{"at": "finish", "reaper": True, "processes": 2, "names": [], "shortcut_names": ["heroic"]}]
+
+
+def test_a_shortcut_running_before_the_service_is_ready_is_found_later():
+    records, ready = [], []
+    sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, emit=records.append, submit=lambda job: job(),
+                            probe=lambda a: {"appid": a}, submit_later=later, resolve=lambda a: "3776406476" if ready else a)
+    sessions.transition(None, "ns:control")
+    ready.append(True)
+    sessions.transition("ns:control", None)
+    assert records[0]["process"] == [{"at": "finish", "appid": "3776406476"}]
 
 
 def test_the_last_process_sample_before_the_game_ends_is_kept():

@@ -1,13 +1,16 @@
 import {
-  getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine, setLsfgGame,
+  getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine,
   type LsfgModel, type LsfgProfile, type LsfgStatus, type MakoProfile,
 } from "../api";
+import { shortcutLaunch } from "../launch/compose";
+import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { transitionFrameGen } from "./frameGenTransition";
 import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
+import { saveLosslessProfile, withLosslessLaunch } from "./losslessProfile";
 import { saveMakoProfile } from "./makoProfile";
 
 /**
@@ -56,20 +59,6 @@ export function losslessProfile(profile: MakoProfile, saved?: LsfgProfile | null
 /** A Mako 5 profile moved to Mako 4.6: mode, multiplier and flow stay; the light model takes Mako 4.6's default. */
 export const mako4Profile = (profile: MakoProfile): MakoProfile => ({ ...profile, enabled: true, engine: 4, lsfg4: false, performance: true });
 
-/** Writes or clears a game's lsfg-vk profile and its launch options, undoing the profile if Steam keeps the old ones. */
-async function saveLossless(appid: string, next: Partial<LsfgProfile> | null, previous: LsfgProfile | null, consent: Consent, restoring = false) {
-  const result = await setLsfgGame(appid, next);
-  let pending = false;
-  try {
-    const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", { env: result.env }, { isNonSteam: isNonSteamId(appid), requireComplete: next !== null, consent, restoring });
-    pending = !!applied.pending;
-    if (!applied.ok) throw new Error("launch_failed");
-  } catch (error) {
-    if (!pending || next === null) await setLsfgGame(appid, previous);
-    throw error;
-  }
-}
-
 /**
  * Whether this machine runs `version` now. "unknown": the DLL check gave no answer (Mako 4.6), or lsfg-vk.dll is there
  * without LSFG 4.0, which lsfg-vk then replaces with 3.1.
@@ -90,8 +79,6 @@ async function readiness(version: LosslessVersion, appid: string): Promise<"read
  */
 async function prepareLsfg(model: boolean, onPhase: (phase: SwitchPhase) => void): Promise<boolean> {
   const lsfg = await getLsfgStatus();
-  // Another tool's lsfg-vk is left alone: Panel can't set up its games on top of it.
-  if (lsfg.foreign) throw new Error("lsfg_foreign");
   if (!lsfg.installed) { onPhase("engine"); await installLsfg(); }
   if (lsfg.arm) return false;
   if (!model || lsfgSupportsModel((await getLsfgStatus()).version)) return true;
@@ -207,11 +194,89 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
     return true;
   }
   const previous = lsfg.profiles[appid] ?? null;
+  const saveLossless = async (next: Partial<LsfgProfile> | null, before: LsfgProfile | null, restoring = false) => { await saveLosslessProfile(appid, Number(appid), next, before, isNonSteamId(appid), { consent, restoring }); };
   await transitionFrameGen([
-    { apply: () => saveLossless(appid, { ...losslessProfile(profile, previous ?? lsfg.saved_profiles?.[appid]), model: MODEL.lsfg4 }, previous, consent), restore: () => saveLossless(appid, previous, null, consent, true) },
+    { apply: () => saveLossless({ ...losslessProfile(profile, previous ?? lsfg.saved_profiles?.[appid]), model: MODEL.lsfg4 }, previous), restore: () => saveLossless(previous, null, true) },
     { apply: () => saveMako({ ...profile, enabled: false }), restore: () => saveMako(profile, true) },
   ]);
   return true;
+}
+
+const REFRESH_MS = 60_000;
+const REFRESH_TRIES = 5;
+
+/** An earlier Panel left shortcuts starting with %command% after turning a generator off, and Steam doesn't start them. */
+async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<boolean> {
+  let left = false;
+  for (const appid of appids.filter(isNonSteamId)) {
+    await withLosslessLaunch(appid, async () => {
+      const details = await readAppDetails(Number(appid)).catch(() => null);
+      if (signal.aborted || gameRunning() || !details || details.launchKnown === false) { left = true; return; }
+      const launch = shortcutLaunch(details.launch);
+      if (launch === details.launch) return;
+      const ok = writeLaunchOptions(Number(appid), launch, true, true);
+      recordUiEvent("upscalers", "shortcut_unblocked", { appid }, ok);
+      if (!ok) left = true;
+    });
+  }
+  return !left;
+}
+
+/** Games on Mako whose launch options point to files that are gone: without their launcher they don't even start. */
+async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<boolean> {
+  const status = await getMakoStatus().catch(() => null);
+  if (!status) return false;
+  let left = !await unblockShortcuts(Object.keys(status.profiles), signal);
+  for (const key of status.broken ?? []) {
+    const appid = status.profile_games?.[key];
+    if (!appid || !status.profiles[key] || done.has(`mako:${appid}`)) continue;
+    if (signal.aborted || gameRunning()) return false;
+    const ok = await saveMakoProfile(appid, Number(appid), "stored", isNonSteamId(appid), { restoreMissing: true, refresh: true, consent: null }).then(() => true, () => false);
+    recordUiEvent("upscalers", "mako_launch_refreshed", { appid }, ok);
+    if (ok) done.add(`mako:${appid}`); else left = true;
+  }
+  return !left;
+}
+
+/**
+ * Brings the games an earlier Panel set up to what they need now, and leaves no options in a game turned off. Waits while
+ * a game runs and tries again if Steam isn't ready.
+ */
+export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
+  const done = new Set<string>();
+  for (let tries = 0; tries < REFRESH_TRIES && !signal.aborted;) {
+    if (!gameRunning()) {
+      tries++;
+      let status = await getLsfgStatus().catch(() => null);
+      let left = !status || !await unblockShortcuts(Object.keys(status.saved_profiles ?? {}), signal);
+      if (status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
+        // Another tool took the shared layer an earlier Panel used: its games get Panel's own.
+        const repaired = await installLsfg().then((next) => next.installed, () => false);
+        recordUiEvent("upscalers", "lsfg_repaired", { games: Object.keys(status.profiles).length }, repaired);
+        status = repaired ? await getLsfgStatus().catch(() => null) : status;
+        left = !repaired || !status;
+      }
+      for (const appid of Object.keys(status?.outdated_launch ?? {})) {
+        if (done.has(appid)) continue;
+        // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
+        const result = await withLosslessLaunch(appid, async () => {
+          const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
+          if (!env || signal.aborted || gameRunning()) return null;
+          const off = !Object.keys(env).length;
+          return applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
+        });
+        if (signal.aborted) return;
+        if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);
+        if (result?.ok) done.add(appid); else left = true;
+      }
+      if (await repairMakoGames(signal, done) && !left) return;
+    }
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, REFRESH_MS);
+      signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+  }
 }
 
 /** Where the games on Lossless Scaling 4 through Mako go: lsfg-vk, or Mako 4.6 when Panel's lsfg-vk can't run it. */
@@ -233,7 +298,7 @@ async function migrationTarget(): Promise<"lsfg4" | "mako4" | null> {
 
 /**
  * Moves every other game set up with Lossless Scaling 4 on Mako 5.9 to lsfg-vk's, which reads the branch Steam is now
- * on; when Panel's lsfg-vk can't (another tool's layer, an update that can't run now), to Mako 4.6 Lossless, which reads
+ * on; when Panel's lsfg-vk can't (an update that can't run now), to Mako 4.6 Lossless, which reads
  * it too. A game that isn't installed keeps its profile and counts as skipped, not failed; its page offers to move it.
  */
 export async function moveOtherGames(current: string, consent: Consent): Promise<Migration> {

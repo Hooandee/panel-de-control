@@ -1,5 +1,5 @@
 import { FC, useRef } from "react";
-import { LuLayoutTemplate, LuPalette, LuRotateCcw } from "react-icons/lu";
+import { LuShare2, LuLayoutTemplate, LuPalette, LuRotateCcw } from "react-icons/lu";
 
 import { ChoiceRows, InspectorGroup, ListRow, MenuRow, RowList, Stepper } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -33,7 +33,8 @@ export const DesignTab: FC<{
   onGap: (gap: number) => void;
   onRate: (rateHz: number) => void;
   onRestart: () => void;
-}> = ({ layout, capabilities, rateHz, scaleBase, onMode, onTemplate, onScale, onResetSizes, onAccent, onGap, onRate, onRestart }) => {
+  onShare: () => void;
+}> = ({ layout, capabilities, rateHz, scaleBase, onMode, onTemplate, onScale, onResetSizes, onAccent, onGap, onRate, onRestart, onShare }) => {
   const { t, lang } = useI18n();
   const detected = accentOf(layout) ?? undefined;
   // What the picker last painted: while it slides, the design's own accent can read as another color.
@@ -53,6 +54,7 @@ export const DesignTab: FC<{
           options={GALLERY_IDS.map((id) => ({ value: id, label: t(`hud2.design.${id}`),
             preview: <TemplateThumb layout={applyTemplateStyle(layout, id)} width={STYLE_PREVIEW.width} height={STYLE_PREVIEW.height} capabilities={capabilities} locale={lang} padding={2} maxScale={6} boost={3} /> }))} />
         <ListRow label={t("hud2.editor.design.restart")} note={t("hud2.editor.design.restartNote")} leading={<LuLayoutTemplate />} onPick={onRestart} />
+        <ListRow label={t("hud2.editor.share.title")} leading={<LuShare2 />} onPick={onShare} />
       </RowList>
 
       {accent && <ColorChoice label={t("hud2.editor.design.accent")} value={accent} picked={accent} onPick={(color) => paint(color, false)} onSlide={(color) => paint(color, true)} />}

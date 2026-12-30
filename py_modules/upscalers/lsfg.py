@@ -1,16 +1,17 @@
 """lsfg-vk: Lossless Scaling's frame generation as a Vulkan layer, for any game.
 
-The layer is implicit: once installed it loads everywhere and only acts when a profile is picked,
-by `LSFGVK_PROFILE` (the profile's name, which Panel puts in the game's launch options) or by
-`active_in`, which matches binary, .exe or process names, never a Steam appid. It needs `lsfg-vk.dll` from the
-user's own copy of Lossless Scaling on Steam (branch `lsfg-vk`); upstream only searches the main
-library, so Panel always writes the path it found. Panel owns the layer files it installed and the
-config file it wrote, and leaves another tool's install or config alone.
+Panel runs its own copy: another name for the layer, its own folder and its own config, loaded only in the games Panel
+launches with it. Other tools install lsfg-vk in one shared place and write over each other; nothing they add, change or
+remove there reaches Panel's games, and `DISABLE_LSFGVK` keeps their layer out of them. Everything in Panel's folder is
+Panel's, so whatever is missing or damaged is simply written again.
 
-Since 2.1.0 a profile picks its model: LSFG 4.0 when that DLL carries its shaders, or LSFG 3.1.
+It needs `lsfg-vk.dll` from the user's own copy of Lossless Scaling on Steam (branch `lsfg-vk`); upstream only searches
+the main library, so Panel always writes the path it found. Since 2.1.0 a profile picks its model: LSFG 4.0 when that
+DLL carries its shaders, or LSFG 3.1. On ARM64 the layer is the user's own v1 build, with Panel's config.
 """
 
 import contextlib
+import hashlib
 import json
 import math
 import os
@@ -25,25 +26,13 @@ import tomllib
 from pathlib import Path
 
 import device_tree
-from . import games, ownership
-from .assets import sha256
+from . import games, ownership, safe_move
 from .lsfg_logs import RuntimeLog
-from .safe_move import UnsafePath, check_move, exists, files_under, move_entry, prune, remove, same_file
+from .lsfg_shared import LAYER_FILES, MARKER, NATIVE_LAYER_FILES, SHARED_CONFIG, LsfgError, SharedLayer
 
 LOSSLESS_APPID = "993090"
 DLL_NAME = "lsfg-vk.dll"
-# ARM64 has no downloadable build: Panel only drives a native v1 layer the user already installed.
 NATIVE_DLL_NAME = "Lossless.dll"
-NATIVE_LAYER_FILES = (
-    "lib/liblsfg-vk.so",
-    "share/vulkan/implicit_layer.d/VkLayer_LS_frame_generation.json",
-)
-LAYER_FILES = (
-    "lib/liblsfg-vk-layer.so",
-    "lib/liblsfg-vk-layer.x86.so",
-    "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.json",
-    "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.x86.json",
-)
 LSFG4 = "lsfg-4.0"
 LSFG3 = "lsfg-3.1"
 # 2.0 rejects any key it doesn't know, `model` included; profiles saved before it ran LSFG 3.1.
@@ -52,13 +41,13 @@ MODEL_MIN = (2, 1, 0)
 LSFG4_RESOURCES = frozenset(range(101, 164))
 # lsfg-vk.dll is a few MiB; anything far bigger isn't it, and the whole file is read.
 DLL_MAX_BYTES = 64 * 1024 * 1024
-CONFIG = ".config/lsfg-vk/conf.toml"
-MARKER = "# Managed by Panel de Control"
-# Another tool's files, next to the manifest; one numbered folder per set.
-BACKUP_DIR = "lsfg-foreign"
-# Where Panel's own config and layer wait while another tool's come back; never one of the copies.
-PANEL_CONFIG = "lsfg-panel.toml"
-PANEL_LAYER = "lsfg-panel-layer"
+# Panel's own folder, under ~/.local, and the names its layer goes by.
+PRIVATE = "share/panel-de-control/lsfg-vk"
+CONFIG = f".local/{PRIVATE}/conf.toml"
+LAYER_NAME = "VK_LAYER_PDC_lossless"
+# Where each file of the lsfg-vk archive goes. The loader only looks for manifests in its own folder.
+INSTALLED = {name: f"{PRIVATE}/{Path(name).name}" if name.startswith("lib/")
+             else name.replace("VkLayer_LSFGVK_frame_generation", "VkLayer_PDC_lossless") for name in LAYER_FILES}
 MULTIPLIERS = (2, 3, 4, 5, 6)
 # lsfg-vk rejects a flow_scale outside 0.25-1.0 (lsfg-vk-config/src/config.cpp); its own default is 1.0.
 FLOW_SCALE_MIN = 0.25
@@ -70,15 +59,15 @@ FLOW_PRESETS = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest":
 # lsfg-vk rejects a config without any [[profile]] and then fails every present (the game freezes).
 PLACEHOLDER = "pdc-none"
 PAUSED_LIMIT = 50
-# Gamescope's own WSI layer and lsfg-vk fight over the swapchain inside a gamescope session.
-LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0"}
-NATIVE_LAUNCH_ENV = {**LAUNCH_ENV, "DXVK_HDR": "0"}
-
-
-class LsfgError(Exception):
-    def __init__(self, code: str):
-        super().__init__(code)
-        self.code = code
+SAVED_LIMIT = 200
+# Without gamescope's WSI layer nothing tells gamescope a frame is HDR. Steam still offers HDR to the game on an HDR
+# screen (DXVK_HDR=1), whose frames would then show washed out: the two always go together.
+LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0"}
+# NonSteamLaunchers writes ENABLE_GAMESCOPE_WSI=0 inside GE-Proton, after the launch options. Vulkan's loader takes this one first.
+# With gamescope's layer, Mesa 26 drops every generated frame unless they are shown in turn.
+HDR_ENV = {"ENABLE_GAMESCOPE_WSI": "1", "MESA_VK_WSI_PRESENT_MODE": "fifo",
+           "VK_LOADER_LAYERS_ENABLE": "VK_LAYER_FROG_gamescope_wsi_x86_64,VK_LAYER_FROG_gamescope_wsi_x86,VK_LAYER_FROG_gamescope_wsi"}
+DISPLAY_ENV = LAUNCH_ENV.keys() | HDR_ENV.keys()
 
 
 def find_dll(home: str, name: str = DLL_NAME) -> Path | None:
@@ -157,11 +146,7 @@ def lossless_installed(home: str) -> bool:
     return any((library / f"steamapps/appmanifest_{LOSSLESS_APPID}.acf").is_file() for library in games.library_paths(home))
 
 
-def _home_item(name: str) -> str:
-    return (Path(".local") / name).as_posix()
-
-
-class Lsfg:
+class Lsfg(SharedLayer):
     def __init__(self, home: str, state_dir: Path, arm: bool | None = None):
         self.arm = device_tree.is_arm() if arm is None else arm
         self._lock = threading.RLock()
@@ -169,21 +154,28 @@ class Lsfg:
         self.local = self.home / ".local"
         self.manifest_path = Path(state_dir) / "lsfg.json"
         self.config_path = self.home / CONFIG
+        self.shared_config = self.home / SHARED_CONFIG
         self.runtime_log = RuntimeLog(self.home)
+        self.sandbox_logs: dict[str, RuntimeLog] = {}
         self._closed = False
-        self._config_synced = False
         self.installation: dict = {}
         self.exchange: dict = {}
         self._digests: dict = {}
+        self.sandbox_errors: dict[str, str] = {}
 
     # ---- state -------------------------------------------------------------------------------
     def _manifest(self) -> dict:
         try:
             data = json.loads(self.manifest_path.read_text())
         except (OSError, ValueError):
-            return {"files": {}, "profiles": {}}
-        data.setdefault("files", {})
-        data.setdefault("profiles", {})
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        # `files` is what an earlier Panel installed in the shared place, `private` Panel's own layer.
+        for key in ("files", "profiles", "private", "flatpaks"):
+            if not isinstance(data.get(key), dict):
+                data[key] = {}
+        data["profiles"] = {appid: profile for appid, profile in data["profiles"].items() if isinstance(profile, dict)}
         for profile in data["profiles"].values():
             preset = profile.get("flow")
             profile.setdefault("flow_scale", FLOW_PRESETS.get(preset, FLOW_SCALE_DEFAULT))
@@ -193,88 +185,47 @@ class Lsfg:
             profile["flow"] = _nearest_preset(profile["flow_scale"])
         return data
 
-    def _own(self, path: Path) -> None:
-        """Files in the user's home, and the folders made for them, stay the user's: Decky runs this as root."""
-        ownership.own_with_parents(self.home, path)
-
-    def _save(self, data: dict, publish=None) -> None:
-        self._write_bytes(self.manifest_path, json.dumps(data, indent=1).encode(), publish)
+    def _save(self, data: dict) -> None:
+        self._write_bytes(self.manifest_path, json.dumps(data, indent=1).encode())
 
     def native_layer(self) -> bool:
         return all((self.local / f).is_file() for f in NATIVE_LAYER_FILES)
 
     def _ours(self) -> bool:
+        """Whether Panel's layer is whole: every file there, exactly as Panel wrote it."""
+        data = self._manifest()
         if self.arm:
-            return bool(self._manifest().get("native")) and self.native_layer()
-        files = self._manifest()["files"]
-        return all(f in files and (self.local / f).is_file() for f in LAYER_FILES)
-
-    def _foreign(self) -> bool:
-        """Another tool's layer or config: Panel reads it but never writes over it."""
-        layer = not self.arm and self._foreign_layer()
+            return bool(data.get("native")) and self.native_layer()
         try:
-            return layer or self._foreign_config()
+            return all(self._pristine(self.local / target, data["private"].get(name)) for name, target in INSTALLED.items())
         except OSError:
-            return layer
-
-    def _foreign_layer(self) -> bool:
-        """Any layer file Panel didn't write, or that changed since."""
-        files = self._manifest()["files"]
-        for name in LAYER_FILES:
-            if name in files and not files[name]:
-                continue  # recorded without a hash: nothing to compare it with
-            try:
-                if os.path.lexists(self.local / name) and not self._pristine(self.local / name, files.get(name)):
-                    return True
-            except OSError:
-                continue
-        return False
-
-    def _pristine(self, path: Path, digest: str | None) -> bool:
-        """Whether `path` is the file with that hash. Read once per file version: every status asks."""
-        info = path.lstat()
-        if not digest or not stat.S_ISREG(info.st_mode):
-            return False
-        version = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-        known = self._digests.get(path)
-        if known is None or known[0] != version:
-            known = self._digests[path] = version, sha256(path)
-        return known[1] == digest
-
-    def _foreign_config(self) -> bool:
-        if not self.config_path.is_file():
-            return self.config_path.exists() or self.config_path.is_symlink()
-        try:
-            with self.config_path.open(encoding="utf-8", errors="replace") as config:
-                return config.readline().rstrip("\r\n") != MARKER
-        except FileNotFoundError:
             return False
 
     def status(self) -> dict:
         with self._lock:
-            self._sync_config()
+            self._sync()
             self._watch_log()
             dll = find_dll(str(self.home), NATIVE_DLL_NAME if self.arm else DLL_NAME)
-            installed = self._ours() and (self.arm or self.config_path.is_file())
+            installed = self._ours()
             data = self._manifest()
             return {
                 "arm": self.arm,
                 "unavailable": "lsfg_arm_no_layer" if self.arm and not self.native_layer() else None,
                 "installed": installed,
                 "version": data.get("version") if installed else None,
-                "foreign": self._foreign(),
                 "lossless": lossless_installed(str(self.home)),
                 "dll": str(dll) if dll else None,
                 # Off ARM only: the native v1 layer has no LSFG 4.0.
                 "lsfg4": not self.arm and has_lsfg4(dll),
                 "profiles": data["profiles"],
                 "saved_profiles": data.get("saved_profiles", {}),
+                "paused": data.get("paused", []),
                 "foreign_backup": bool(self._backups(data)),
                 "pending_clear": data.get("pending_clear", []),
             }
 
     def _watch_log(self):
-        if self._closed or self.arm or self._foreign() or not self.config_path.is_file():
+        if self._closed or self.arm or not self.config_path.is_file():
             return
         try:
             config = tomllib.loads(self.config_path.read_text())
@@ -285,13 +236,24 @@ class Lsfg:
         except (OSError, ValueError):
             pass
 
+    def log_for(self, appid: str) -> RuntimeLog:
+        """The log the game's layer writes: a Flatpak's sandbox only reaches its own."""
+        app = self._manifest()["flatpaks"].get(appid)
+        return self._sandbox_log(app) if app else self.runtime_log
+
+    def _sandbox_log(self, app: str) -> RuntimeLog:
+        return self.sandbox_logs.setdefault(app, RuntimeLog(self.home, path=self._sandbox_config(app).with_name("runtime.log")))
+
     def report(self) -> dict:
         with self._lock:
-            return {**self.status(), "installation": self.installation, "foreign_files": self._foreign_files(), "runtime_log": self.runtime_log.report()}
+            flatpaks = sorted(set(self._manifest()["flatpaks"].values()))
+            return {**self.status(), "installation": self.installation, "flatpaks": flatpaks, "flatpak_errors": self.sandbox_errors, "foreign_files": self._foreign_files(),
+                    "runtime_log": self.runtime_log.report(), "flatpak_logs": {app: self._sandbox_log(app).report() for app in flatpaks}}
 
     def close(self):
         self._closed = True
-        self.runtime_log.close()
+        for log in (self.runtime_log, *self.sandbox_logs.values()):
+            log.close()
 
     # ---- layer -------------------------------------------------------------------------------
     def _safe_path(self, path: Path, root: Path) -> None:
@@ -305,564 +267,292 @@ class Lsfg:
                 break
             current = current.parent
 
-    def _check_write_path(self, path: Path) -> None:
-        root = self.manifest_path.parent if path == self.manifest_path else self.home
-        self._safe_path(path, root)
+    def _read(self, path: Path) -> bytes | None:
+        """A regular file's content, or None. In the user's home it is read with the user's permissions: any folder
+        there can become a link at any moment."""
+        with ownership.as_owner(None if path == self.manifest_path else self.home):
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError:
+                return None
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                os.close(fd)
+                return None
+            with os.fdopen(fd, "rb") as handle:
+                return handle.read()
 
-    def _write_bytes(self, path: Path, content: bytes, publish=None) -> None:
-        staged = self._stage_bytes(path, content)
+    def _write_bytes(self, path: Path, content: bytes) -> None:
+        """Replace `path` whole or not at all. Whatever took its name gives way; its folder is never a link."""
+        if path == self.manifest_path:
+            self._safe_path(path.parent, path.parent)
+            self._replace(path, content)
+            return
+        self._safe_path(path.parent, self.home)
         try:
-            (publish or os.replace)(staged, path)
-        finally:
-            staged.unlink(missing_ok=True)
+            with ownership.as_owner(self.home):
+                self._replace(path, content)
+        except PermissionError:
+            try:
+                safe_move.own_folders(path, self.home)
+            except safe_move.UnsafePath:
+                raise LsfgError("lsfg_conflict") from None
+            with ownership.as_owner(self.home):
+                self._replace(path, content)
 
-    def _stage_bytes(self, path: Path, content: bytes) -> Path:
-        self._check_write_path(path)
+    @staticmethod
+    def _replace(path: Path, content: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".lsfg-", dir=path.parent)
         staged = Path(name)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(content)
-            staged.chmod(0o644)
-            if self.home in path.parents:
-                self._own(staged)
-            return staged
-        except Exception:
+                os.fchmod(handle.fileno(), 0o644)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if path.is_dir() and not path.is_symlink():
+                path.rename(path.with_name(f"{path.name}.before-panel-{time.time_ns()}"))
+            os.replace(staged, path)
+        finally:
             staged.unlink(missing_ok=True)
-            raise
 
-    def _installation_files(self, data: dict, archive: dict) -> dict:
-        files = self.installation["files"]
-        for relative, expected in archive.items():
-            target = self.local / relative
-            try:
-                self._safe_path(target, self.home)
-            except LsfgError:
-                files[relative] = "unsafe_path"
-                raise
-            recorded = data["files"].get(relative)
-            if not target.exists():
-                files[relative] = "missing_owned" if recorded else "missing"
-            elif not target.is_file():
-                files[relative] = "not_regular"
-                raise LsfgError("lsfg_conflict")
-            else:
-                digest = sha256(target)
-                if recorded and digest == recorded:
-                    files[relative] = "owned"
-                elif digest == expected:
-                    files[relative] = "matches_archive"
-                elif recorded:
-                    files[relative] = "owned_modified"
-                    raise LsfgError("lsfg_conflict")
-                else:
-                    files[relative] = "untracked_mismatch"
-                    raise LsfgError("lsfg_foreign" if self._foreign() else "lsfg_conflict")
-        return files.copy()
-
-    def _check_config(self) -> bool:
-        self._safe_path(self.config_path, self.home)
-        if self._foreign_config():
-            raise LsfgError("lsfg_foreign")
-        return self.config_path.is_file()
+    def _unlink(self, path: Path) -> None:
+        with ownership.as_owner(None if path == self.manifest_path else self.home):
+            path.unlink(missing_ok=True)
 
     def install_native(self) -> dict:
-        """ARM64: adopt the user's own v1 layer without touching it; only Panel's config is written."""
+        """ARM64: drive the user's own v1 layer without touching it; only Panel's config is written."""
         with self._lock:
             if not self.arm or not self.native_layer():
                 raise LsfgError("lsfg_arm_no_layer")
             data = self._manifest()
-            self._safe_path(self.manifest_path, self.manifest_path.parent)
-            preserve_config = self._check_config() and bool(data.get("native"))
             data.update(native=True, version="native-v1")
             try:
                 self._save(data)
-                if not preserve_config:
-                    self._write_config(data)
+                self._sync()
             except OSError as error:
                 raise LsfgError("lsfg_write_failed") from error
             return self.status()
 
-    @staticmethod
-    def _identity(path: Path) -> tuple | None:
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
-            return None
-        return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns
+    def _payload(self, unpacked: Path) -> dict[str, bytes]:
+        """What Panel installs from an lsfg-vk archive: its libraries, and its manifests under Panel's name."""
+        contents = {}
+        for name in LAYER_FILES:
+            source = unpacked / name
+            self._safe_path(source, unpacked)
+            content = self._read(source) if unpacked == self.local else source.read_bytes() if source.is_file() else None
+            if content is None:
+                raise LsfgError("lsfg_archive")
+            if name.endswith(".json"):
+                try:
+                    manifest = json.loads(content)
+                    layer = manifest["layer"]
+                    library = self.local / INSTALLED["lib/" + Path(layer["library_path"]).name]
+                except (ValueError, KeyError, TypeError):
+                    raise LsfgError("lsfg_archive") from None
+                layer.update(name=LAYER_NAME, library_path=str(library), enable_environment={"PDC_LOSSLESS": "1"},
+                             disable_environment={"PDC_LOSSLESS_OFF": "1"})
+                content = json.dumps(manifest, indent=2).encode()
+            contents[name] = content
+        return contents
 
-    @staticmethod
-    def _displace(path: Path, *, keep_original: bool = False) -> Path:
-        fd, name = tempfile.mkstemp(prefix=".lsfg-recovery-", dir=path.parent)
-        os.close(fd)
-        moved = Path(name)
-        try:
-            if keep_original:
-                moved.unlink()
-                os.link(path, moved, follow_symlinks=False)
-            else:
-                os.replace(path, moved)
-        except OSError:
-            moved.unlink(missing_ok=True)
-            raise
-        return moved
-
-    def _rollback(self, published: dict, displaced: dict) -> bool:
-        failed = False
-        for path in reversed(displaced | published):
+    def install(self, unpacked: Path, version: str, before_commit=None) -> dict:
+        """Panel's layer from an unpacked archive, over whatever is in its folder. A failure puts back what was there."""
+        if self.arm:
+            raise LsfgError("lsfg_arm_no_layer")
+        with self._lock:
+            attempt = self.installation = {"state": "checking", "step": "archive", "files": {}}
+            before: dict[Path, bytes | None] = {}
             try:
-                self._check_write_path(path)
-                current = self._identity(path)
-                if path == self.manifest_path and path in displaced:
-                    backup = displaced[path]
-                    if current is None or current == published.get(path):
-                        os.replace(backup, path)
-                    elif current == self._identity(backup):
-                        backup.unlink()
-                    else:
-                        failed = True
-                    continue
-                if current is not None and current == published.get(path):
-                    moved = self._displace(path)
-                    if self._identity(moved) == current:
-                        moved.unlink()
-                    else:
-                        # Keep a concurrent replacement even if it arrived just before the rename.
-                        os.link(moved, path, follow_symlinks=False)
-                        moved.unlink()
-                if path in displaced:
-                    os.link(displaced[path], path, follow_symlinks=False)
-                    displaced[path].unlink()
-                elif self._identity(path) is not None:
-                    failed = True
+                contents = self._payload(unpacked)
+                if before_commit is not None:
+                    before_commit()
+                attempt["step"] = "layer"
+                data = self._manifest()
+                targets = {name: self.local / target for name, target in INSTALLED.items()}
+                for path in (*targets.values(), self.config_path, self.manifest_path):
+                    before[path] = self._read(path)
+                for name, path in targets.items():
+                    attempt["files"][name] = "kept" if before[path] == contents[name] else "replaced" if before[path] is not None else "created"
+                    if before[path] != contents[name]:
+                        self._write_bytes(path, contents[name])
+                attempt["step"] = "manifest"
+                data.update(private={name: hashlib.sha256(content).hexdigest() for name, content in contents.items()}, version=version)
+                self._save(data)
+                attempt["step"] = "config"
+                if self._config_outdated(data):
+                    self._write_config(data)
+                attempt.update(state="done", step="complete")
+            except Exception as error:
+                failed = self._put_back(before)
+                code = ("lsfg_restore_failed" if failed else "lsfg_write_failed" if isinstance(error, OSError)
+                        else getattr(error, "code", type(error).__name__))
+                attempt.update(state="rollback_failed" if failed else "rolled_back" if before else "blocked", error=code)
+                if failed or isinstance(error, OSError):
+                    raise LsfgError(code) from error
+                raise
+            return self.status()
+
+    def _put_back(self, before: dict[Path, bytes | None]) -> bool:
+        failed = False
+        for path, content in before.items():
+            try:
+                if content is None:
+                    self._unlink(path)
+                elif self._read(path) != content:
+                    self._write_bytes(path, content)
             except (OSError, LsfgError):
                 failed = True
         return failed
 
-    def repair_config(self) -> dict | None:
-        with self._lock:
-            if not self.arm and not self.config_path.exists() and self._ours():
-                return self.install(None, None)
-        return None
-
-    def install(self, unpacked: Path | None, version: str | None, before_commit=None) -> dict:
-        if self.arm:
-            raise LsfgError("lsfg_arm_no_layer")
-        with self._lock:
-            attempt = self.installation = {"state": "checking", "step": "config", "files": {}}
-            staged = {}
-            published = {}
-            displaced = {}
-            known = {}
-
-            def publish(source: Path, target: Path) -> None:
-                relative = target.relative_to(self.local).as_posix() if self.local in target.parents else None
-                try:
-                    self._check_write_path(target)
-                except LsfgError:
-                    if relative:
-                        attempt["files"][relative] = "unsafe_path"
-                    raise
-                replace_manifest = target == self.manifest_path and target in known
-                if target in known:
-                    old = displaced[target] = self._displace(target, keep_original=replace_manifest)
-                    if not stat.S_ISREG(old.lstat().st_mode) or sha256(old) != known[target]:
-                        if relative:
-                            attempt["files"][relative] = "owned_modified"
-                        raise LsfgError("lsfg_conflict")
-                identity = self._identity(source)
-                try:
-                    if replace_manifest:
-                        os.replace(source, target)
-                    else:
-                        os.link(source, target)
-                except FileExistsError:
-                    if relative:
-                        attempt["files"][relative] = "appeared"
-                    raise LsfgError("lsfg_conflict") from None
-                published[target] = identity
-
-            try:
-                preserve_config = self._check_config()
-                attempt["config"] = "present" if preserve_config else "missing"
-                attempt["step"] = "manifest"
-                self._safe_path(self.manifest_path, self.manifest_path.parent)
-                if self.manifest_path.is_file():
-                    known[self.manifest_path] = sha256(self.manifest_path)
-                data = self._manifest()
-                had_installation = bool(data["files"] or data["profiles"])
-                attempt["step"] = "archive"
-                recorded = data["files"]
-                if unpacked is None:
-                    files = {relative: recorded[relative] for relative in LAYER_FILES}
-                else:
-                    files = {}
-                    for relative in LAYER_FILES:
-                        source = unpacked / relative
-                        self._safe_path(source, unpacked)
-                        if not source.is_file():
-                            raise LsfgError("lsfg_archive")
-                        files[relative] = sha256(source)
-                attempt["step"] = "layer"
-                plan = self._installation_files(data, files)
-                for relative, state in plan.items():
-                    if state == "matches_archive" or (state == "owned" and files[relative] == recorded[relative]):
-                        continue
-                    if unpacked is None:
-                        raise LsfgError("lsfg_conflict")
-                    target = self.local / relative
-                    staged[relative] = self._stage_bytes(target, (unpacked / relative).read_bytes())
-                    if files[relative] != sha256(staged[relative]):
-                        raise LsfgError("lsfg_archive")
-                if before_commit is not None:
-                    before_commit()
-                attempt["step"] = "publish"
-                for relative, source in staged.items():
-                    target = self.local / relative
-                    if plan[relative] == "owned":
-                        known[target] = data["files"][relative]
-                    publish(source, target)
-                if unpacked is not None:
-                    data.update(files=files, version=version)
-                    self._save(data, publish)
-                # 2.1 runs LSFG 4.0 for a profile that names no model: the 3.1 ones get theirs.
-                upgraded = preserve_config and self._config_outdated(data)
-                if not preserve_config or upgraded:
-                    if preserve_config:
-                        known[self.config_path] = sha256(self.config_path)
-                    attempt["step"] = "publish_config"
-                    self._write_config(data, publish)
-                    attempt["config"] = "upgraded" if preserve_config else "recreated" if had_installation else "created"
-                attempt["step"] = "verify"
-                if not self._check_config():
-                    attempt["config"] = "missing"
-                    raise LsfgError("lsfg_conflict")
-                for relative, expected in files.items():
-                    target = self.local / relative
-                    self._safe_path(target, self.home)
-                    if not target.is_file() or sha256(target) != expected:
-                        attempt["files"][relative] = "changed_during_install"
-                        raise LsfgError("lsfg_conflict")
-                attempt.update(state="done", step="complete", config_preserved=preserve_config and not upgraded,
-                               retained=sorted(files.keys() - staged.keys()))
-            except Exception as error:
-                failed = self._rollback(published, displaced)
-                code = ("lsfg_restore_failed" if failed else "lsfg_write_failed" if isinstance(error, OSError)
-                        else getattr(error, "code", type(error).__name__))
-                attempt.update(state="rollback_failed" if failed else "rolled_back" if published or displaced else "blocked",
-                               error=code)
-                if failed or isinstance(error, OSError):
-                    raise LsfgError(code) from error
-                raise
-            else:
-                for path in displaced.values():
-                    path.unlink(missing_ok=True)
-            finally:
-                for path in staged.values():
-                    path.unlink(missing_ok=True)
-            return self.status()
-
-    def uninstall(self, *, preserve_profiles=False) -> dict:
-        with self._lock:
-            data = self._manifest()
-            installed = bool(data["files"] or data.get("native"))
-            if not installed and not (preserve_profiles and (data["profiles"] or data.get("paused"))):
-                return self.status()
-            for relative in self._own_layer(data):
-                (self.local / relative).unlink()
-            if installed and self.config_path.is_file() and not self._foreign_config():
-                self.config_path.unlink()
-            self._save(self._uninstalled(data, preserve_profiles))
-            # Games whose launch options still ask for a Panel profile that no longer exists.
-            return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
-
-    def _own_layer(self, data: dict) -> list[str]:
-        """The installed files that are still the ones Panel wrote."""
-        return [relative for relative, digest in data["files"].items()
-                if (self.local / relative).is_file() and (not digest or sha256(self.local / relative) == digest)]
-
-    @staticmethod
-    def _uninstalled(data: dict, preserve_profiles: bool) -> dict:
-        kept = data.get("foreign_backup")
-        remaining = {"files": {}, "profiles": {}, **({"foreign_backup": kept} if kept else {})}
-        if preserve_profiles:
-            # Steam launch options are cleared. Keep preferences separate from active profiles.
-            remaining["saved_profiles"] = {**data.get("saved_profiles", {}), **data["profiles"]}
-            remaining["pending_clear"] = sorted({*data["profiles"], *data.get("paused", []), *data.get("pending_clear", [])})
-        return remaining
-
-    # ---- another tool's lsfg-vk --------------------------------------------------------------
-    def _tracked(self) -> dict[str, Path]:
-        paths = [] if self.arm else [self.local / name for name in LAYER_FILES]
-        return {path.relative_to(self.home).as_posix(): path for path in (*paths, self.config_path)}
-
-    @staticmethod
-    def _recorded(data: dict) -> dict[str, dict]:
-        record = data.get("foreign_backup") or {}
-        rows = [record, *record.get("older", [])] if record else []
-        return {Path(str(row.get("dir"))).name: row for row in rows}
-
-    def _backups(self, data: dict) -> list[dict]:
-        """The copies set aside that are still on disk, the one to go back to first. Folders the manifest lost come last.
-
-        The manifest only gives the order: the folders are always Panel's own next to it, and the items the tracked files."""
-        root = self.manifest_path.parent
-        rows = self._recorded(data)
-        names = [*rows, *sorted(path.name for path in root.glob(BACKUP_DIR + "*"))]
-        stored = []
-        for name in dict.fromkeys(names):
-            if not re.fullmatch(re.escape(BACKUP_DIR) + r"(-\d+)?", name):
-                continue
-            at = rows.get(name, {}).get("at")
-            stored.append({"dir": str(root / name), "items": [item for item in self._tracked() if exists(root / name / item, root)],
-                           "at": at if type(at) in (int, float) else 0})
-        return [row for row in stored if row["items"]]
-
-    @staticmethod
-    def _with_backups(data: dict, backups: list[dict]) -> dict:
-        data = {key: value for key, value in data.items() if key != "foreign_backup"}
-        if backups:
-            first, *older = backups
-            data["foreign_backup"] = {**first, **({"older": older} if older else {})}
-        return data
-
-    def _new_backup_dir(self) -> Path:
-        index = 1
-        while True:
-            path = self.manifest_path.parent / (BACKUP_DIR if index == 1 else f"{BACKUP_DIR}-{index}")
-            if not path.is_symlink() and not any(os.path.lexists(path / item) for item in self._tracked()):
-                return path
-            index += 1
-
-    def _ends(self, source: Path, target: Path) -> tuple[Path, Path, Path, Path]:
-        state = self.manifest_path.parent
-        return (source, state if state in source.parents else self.home, target, state if state in target.parents else self.home)
-
-    def _move(self, source: Path, target: Path) -> None:
-        source, source_root, target, target_root = self._ends(source, target)
+    def _sync(self) -> None:
+        """Leave Panel's install as it should be, from what is on this disk: an earlier Panel's layer moves to its own
+        folder and a config that is missing, damaged or out of date is written again. One that is fine stays byte for byte."""
+        if self._closed:
+            return
         try:
-            move_entry(source, source_root, target, target_root, target_root == self.home)
-        except UnsafePath:
-            raise LsfgError("lsfg_conflict") from None
-
-    def _check_moves(self, action: str, moves: list[tuple[Path, Path]], **items) -> None:
-        self.exchange = {"action": action, "state": "refused", **items}
-        try:
-            for move in moves:
-                check_move(*self._ends(*move))
-        except UnsafePath:
-            raise LsfgError("lsfg_conflict") from None
-
-    def _exchange(self, action: str, data: dict, pending: dict, moves: list[tuple[Path, Path]], **items) -> None:
-        self._check_moves(action, moves, **items)
-        self.exchange["state"] = "started"
-        # Both places are on record before the first move, so an interrupted one loses track of nothing.
-        self._save(pending)
-        done = []
-        try:
-            for source, target in moves:
-                self._move(source, target)
-                done.append((source, target))
-        except (OSError, LsfgError) as error:
-            try:
-                for source, target in reversed(done):
-                    self._move(target, source)
-            except (OSError, LsfgError):
-                self.exchange["state"] = "incomplete"
-                raise LsfgError("lsfg_restore_failed") from error
-            self.exchange["state"] = "undone"
-            self._save(data)
-            raise
-        self.exchange["state"] = "done"
-
-    def adopt_foreign(self) -> dict:
-        """Set another tool's layer and config aside, restorable, so Panel's own can go in."""
-        with self._lock:
-            self.exchange = {}
-            if not self._foreign():
-                raise LsfgError("lsfg_not_foreign")
             data = self._manifest()
-            paths = {item: path for item, path in self._tracked().items()
-                     if os.path.lexists(path) and not self._panels(item, data)}
-            items = list(paths)
-            backup = self._new_backup_dir()
-            retained = {name: digest for name, digest in data["files"].items()
-                        if _home_item(name) not in items}
-            backups = self._backups(data)
-            added = {"dir": str(backup), "items": items, "at": time.time()}
-            pending = self._with_backups({**data, "files": retained}, [added, *backups])
-            pending.pop("native", None)
-            self._exchange("adopt", data, pending, [(path, backup / item) for item, path in paths.items()],
-                           returned=[], set_aside=items)
-            self._drop_repeated(pending, added, backups)
-            return self.status()
-
-    def _panels(self, item: str, data: dict) -> bool:
-        if item == CONFIG:
-            return not self._foreign_config()
-        return self._pristine(self.home / item, data["files"].get(Path(item).relative_to(".local").as_posix()))
-
-    def _drop_repeated(self, data: dict, added: dict, backups: list[dict]) -> None:
-        """Forget the earlier copies that hold exactly what `added` does. The adoption is already done: a failure keeps them."""
-        root = self.manifest_path.parent
-        folder = Path(added["dir"])
-        try:
-            for row in backups:
-                other = Path(row["dir"])
-                if row["items"] != added["items"] or not all(same_file(folder / item, root, other / item, root) for item in added["items"]):
-                    continue
-                for item in row["items"]:
-                    remove(other / item, root)
-                prune(other, root)
-            self._save(self._with_backups(data, self._backups(data)))
-        except (OSError, UnsafePath, LsfgError):
-            pass
-
-    def switch_to_foreign(self) -> dict:
-        with self._lock:
-            self.exchange = {}
-            data = self._manifest()
-            if not self._backups(data):
-                if data.get("pending_clear"):
-                    return {**self.status(), "cleared": data["pending_clear"]}
-                raise LsfgError("lsfg_no_backup")
-            remaining = self._uninstalled(data, preserve_profiles=True)
-            return {**self._bring_back(data, remaining, self._own_layer(data)), "cleared": remaining["pending_clear"]}
-
-    def confirm_clear(self, appid: str) -> None:
-        with self._lock:
-            data = self._manifest()
-            if appid in data.get("pending_clear", []):
-                data["pending_clear"].remove(appid)
+            if (data.get("native") if self.arm else data["files"]) and not self.config_path.exists() and self._shared_ours():
+                edited = self._read(self.shared_config)
+                if edited is not None and MARKER.encode() in edited:
+                    self._write_bytes(self.config_path, edited)
+            if not self.arm and not data["private"] and data["files"] and len(self._own_layer(data)) == len(LAYER_FILES):
+                self.install(self.local, data.get("version") or "")
+                data = {**self._manifest(), "shared_version": data.get("version")}
                 self._save(data)
+            if (data.get("native") if self.arm else data["private"]) and self._config_outdated(data):
+                self._write_config(data)
+            else:
+                self._write_sandboxes(data)
+        except (OSError, LsfgError):
+            pass  # tried again on the next read
 
-    def _return_plan(self, data: dict, leaving: list[str]) -> dict:
-        """What comes back and what it replaces. The first copy goes first; what neither it nor the home has comes from
-        the last copy set aside with it. The layer's files only make sense together: they come from one copy, and
-        replace every one in place."""
-        backups = self._backups(data)
-        root = self.manifest_path.parent
-        aside = self._new_backup_dir()
-        recorded = self._recorded(data)
-        own = {_home_item(name) for name in leaving}
-        present = [item for item, path in self._tracked().items() if item not in own and os.path.lexists(path)]
-        plan = {"same": [], "returned": [], "set_aside": [], "backups": backups, "aside": aside, "moves": []}
-        out, back = plan["moves"], []
-        out += [(self.local / name, root / PANEL_LAYER / name) for name in leaving]
-        if CONFIG in present and not self._foreign_config():
-            present.remove(CONFIG)
-            out.append((self.config_path, root / PANEL_CONFIG))
-        for group in ([item for item in self._tracked() if item != CONFIG], [CONFIG]):
-            here = [item for item in present if item in group]
-            rows = [row for row in backups if any(item in group for item in row["items"])]
-            if not rows:
-                continue
-
-            def came_back(row):
-                """Files an interrupted return had already moved out of this copy."""
-                listed = recorded.get(Path(row["dir"]).name, {}).get("items") or []
-                return [item for item in here if item in listed and item not in row["items"]]
-
-            row = next((row for row in rows if came_back(row)), rows[0] if rows[0] is backups[0] else None)
-            if row is None:
-                if here:
-                    continue
-                row = max(rows, key=lambda row: row["at"])
-            moved = came_back(row)
-            replaced = [item for item in here if item not in moved]
-            items = [item for item in row["items"] if item in group]
-            folder = Path(row["dir"])
-            plan["returned"] += items
-            if items == replaced and all(same_file(folder / item, root, self.home / item, self.home) for item in items):
-                plan["same"] += [folder / item for item in items]
-                continue
-            plan["set_aside"] += replaced
-            out += [(self.home / item, aside / item) for item in replaced]
-            back += [(folder / item, self.home / item) for item in items]
-        out += back
-        return plan
-
-    def restore_foreign(self) -> dict:
-        """Put the first copy back. Files written since take its place in the backup, last in line."""
+    # ---- Flatpak launchers -------------------------------------------------------------------
+    def set_flatpak(self, appid: str, app: str | None) -> None:
+        """Which Flatpak starts the game, if any. Its sandbox hides Panel's layer: it gets its own copy."""
         with self._lock:
-            self.exchange = {}
             data = self._manifest()
-            if not self._backups(data):
-                raise LsfgError("lsfg_no_backup")
-            if self._ours():
-                raise LsfgError("lsfg_installed")
-            return self._bring_back(data, data, [])
+            if self.arm or data["flatpaks"].get(appid) == app:
+                return
+            data["flatpaks"].pop(appid, None)
+            if app:
+                data["flatpaks"][appid] = app
+            self._save(data)
 
-    def _bring_back(self, data: dict, remaining: dict, leaving: list[str]) -> dict:
-        """Swap what is in place, `leaving` included, for the first copy. `remaining` is the manifest once it is done."""
-        plan = self._return_plan(data, leaving)
-        root = self.manifest_path.parent
-        replaced = [{"dir": str(plan["aside"]), "items": plan["set_aside"], "at": time.time()}] if plan["set_aside"] else []
-        self._drop_panel_files(root)
-        # Panel's files stay on record until they are gone: cut short, none of them passes for another tool's.
-        pending = self._with_backups({**remaining, "files": data["files"]}, [*plan["backups"], *replaced])
-        self._exchange("restore", data, pending, plan["moves"], returned=plan["returned"], set_aside=plan["set_aside"])
-        try:
-            for path in plan["same"]:
-                remove(path, root)
-            # The other tool is already back: what can't be deleted now goes with the next return.
-            with contextlib.suppress(OSError):
-                self._drop_panel_files(root)
-        except UnsafePath:
-            raise LsfgError("lsfg_conflict") from None
-        for row in plan["backups"]:
-            prune(Path(row["dir"]), root)
-        self._save(self._with_backups(remaining, self._backups(pending)))
-        return self.status()
+    def _sandbox(self, app: str) -> Path:
+        """The Flatpak's XDG_DATA_HOME, where its Vulkan loader looks for layers without any extra permission."""
+        return self.home / ".var/app" / app / "data"
 
-    @staticmethod
-    def _drop_panel_files(root: Path) -> None:
-        layer = root / PANEL_LAYER
-        if exists(root / PANEL_CONFIG, root):
-            remove(root / PANEL_CONFIG, root)
-        if exists(layer, root):
-            for name in files_under(layer, root) or ():
-                remove(layer / name, root)
-            prune(layer, root)
+    def _sandbox_files(self, app: str) -> dict[str, Path]:
+        return {name: self._sandbox(app) / Path(target).relative_to("share") for name, target in INSTALLED.items()}
 
-    def _foreign_files(self) -> dict:
-        tracked = self._tracked()
-        others = {} if self.arm else {_home_item(name): self.local / name for name in NATIVE_LAYER_FILES}
-        owned = {_home_item(name): digest for name, digest in self._manifest()["files"].items()}
-        present = {}
-        for item, path in {**tracked, **others}.items():
+    def _sandbox_config(self, app: str) -> Path:
+        return self._sandbox(app) / Path(PRIVATE).relative_to("share") / "conf.toml"
+
+    def _sandbox_dll(self, app: str) -> Path:
+        return self._sandbox_config(app).with_name(DLL_NAME)
+
+    def _write_sandboxes(self, data: dict) -> None:
+        self.sandbox_errors = {}
+        if self.arm or not data["flatpaks"]:
+            return
+        whole = self._ours()
+        for app in sorted(set(data["flatpaks"].values())):
             try:
-                info = path.lstat()
-                row = present[item] = {"uid": info.st_uid, "size": info.st_size, "modified": info.st_mtime}
-                if not stat.S_ISREG(info.st_mode):
-                    row["kind"] = "symlink" if stat.S_ISLNK(info.st_mode) else "other"
-                elif path == self.config_path:
-                    with path.open("rb") as config:
-                        head = config.read(4096)
-                    row["writer"] = "panel" if head.startswith(MARKER.encode()) else "decky-lsfg-vk" if b"decky-lsfg-vk" in head else "unknown"
-                elif item in tracked:
-                    row["writer"] = "panel" if sha256(path) == owned.get(item) else "unknown"
-            except FileNotFoundError:
+                if not whole:
+                    raise LsfgError("lsfg_missing")
+                self._write_sandbox(app, data)
+            except (OSError, LsfgError, ValueError, LookupError, TypeError) as error:
+                self.sandbox_errors[app] = getattr(error, "code", type(error).__name__)
+
+    def _write_sandbox(self, app: str, data: dict) -> None:
+        root = self._sandbox(app).parent
+        real = root.resolve()  # the user may keep the app's data in another drive
+
+        def put(path, content):
+            # The app can change anything in there: a link of its own must not take Panel out of its folder.
+            self._safe_path(real / path.relative_to(root).parent, real)
+            if self._read(path) != content:
+                with ownership.as_owner(self.home):
+                    self._replace(path, content)
+
+        files = self._sandbox_files(app)
+        for name, path in files.items():
+            digest = data["private"].get(name)
+            if name.endswith(".json"):
+                manifest = json.loads(self._read(self.local / INSTALLED[name]) or b"{}")
+                manifest["layer"]["library_path"] = str(files["lib/" + Path(manifest["layer"]["library_path"]).name])
+                put(path, json.dumps(manifest, indent=2).encode())
                 continue
-            except OSError as error:
-                present[item] = {"error": type(error).__name__}
-        return {"present": present, "backups": [
-            {"items": row["items"], "clashing": [item for item in row["items"] if os.path.lexists(self.home / item)]}
-            for row in self._backups(self._manifest())]}
+            with contextlib.suppress(OSError):
+                if self._pristine(path, digest):
+                    continue
+            put(path, self._read(self.local / INSTALLED[name]) or b"")
+        log = self._sandbox_log(app)
+        logged = not self._closed and log.prepare()
+        if logged:
+            log.start()
+        config = [f"log_file = {_toml(str(log.path))}\n".encode() if line.startswith(b"log_file") else line
+                  for line in (self._read(self.config_path) or b"").splitlines(True)
+                  if logged or not line.startswith((b"log_file", b"log_level"))]
+        # Not every Flatpak sees Steam's library.
+        dll, copy = find_dll(str(self.home)), self._sandbox_dll(app)
+        if dll:
+            # As the user: a link among their files must not lend root's permission to read.
+            with ownership.as_owner(self.home), dll.open("rb") as handle:
+                source = os.fstat(handle.fileno())
+                if not stat.S_ISREG(source.st_mode) or source.st_size > DLL_MAX_BYTES:
+                    raise LsfgError("lsfg_dll")
+                try:
+                    current = copy.stat()
+                    same = (current.st_size, current.st_mtime_ns) == (source.st_size, source.st_mtime_ns)
+                except OSError:
+                    same = False
+                content = None if same else handle.read(DLL_MAX_BYTES)
+            if content is not None:
+                put(copy, content)
+                with ownership.as_owner(self.home):
+                    os.utime(copy, ns=(source.st_mtime_ns, source.st_mtime_ns), follow_symlinks=False)
+            config = [f"dll = {_toml(str(copy))}\n".encode() if line.startswith(b"dll = ") else line for line in config]
+        put(self._sandbox_config(app), b"".join(config))
+
+    def uninstall(self) -> dict:
+        with self._lock:
+            data = self._manifest()
+            if not (data["files"] or data["private"] or data.get("native")):
+                return self.status()
+            for path in (*(self.local / target for target in INSTALLED.values()), self.config_path):
+                self._safe_path(path.parent, self.home)
+                if path.is_file() or path.is_symlink():
+                    self._unlink(path)
+            for app in set(data["flatpaks"].values()):
+                for path in (*self._sandbox_files(app).values(), self._sandbox_config(app), self._sandbox_dll(app), self._sandbox_log(app).path):
+                    with contextlib.suppress(OSError, LsfgError):
+                        root = self._sandbox(app).parent
+                        self._safe_path(root.resolve() / path.relative_to(root).parent, root.resolve())
+                        self._unlink(path)
+            self.retire_shared()
+            left = self._manifest()
+            kept = {key: left[key] for key in ("foreign_backup",) if key in left}
+            self._save(kept)
+            return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
 
     # ---- per-game profiles -------------------------------------------------------------------
     def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None) -> dict:
         """Returns the environment the game's launch options must carry (empty when it is off)."""
         with self._lock:
-            if not self._ours():
+            # Turning a game off never needs the layer: refusing it would leave Panel's launch options behind.
+            if config is not None and not self._ours():
                 raise LsfgError("lsfg_missing")
             data = self._manifest()
             paused = [a for a in data.get("paused", []) if a != appid]
             if config is None:
                 # A running game still asks for its profile by name: keep it, generating nothing.
-                if data["profiles"].pop(appid, None) is not None:
+                turned_off = data["profiles"].pop(appid, None)
+                if turned_off is not None:
                     paused.append(appid)
+                    saved = {key: value for key, value in data.get("saved_profiles", {}).items() if key != appid}
+                    data["saved_profiles"] = dict([*saved.items(), (appid, turned_off)][-SAVED_LIMIT:])
             else:
                 multiplier = int(config.get("multiplier", 2))
                 flow_scale = _flow_scale(config)
@@ -883,6 +573,7 @@ class Lsfg:
                     "performance": bool(config.get("performance", True)),
                     # Without one a profile is LSFG 3.1, as every profile saved before lsfg-vk 2.1.
                     **({"model": LSFG4} if model == LSFG4 else {}),
+                    **({"hdr": False} if config.get("hdr") is False and not self.arm else {}),
                     "exe": Path(exe).name if exe else None,
                 }
                 if appid in data.get("saved_profiles", {}):
@@ -890,54 +581,69 @@ class Lsfg:
                 if appid in data.get("pending_clear", []):
                     data["pending_clear"].remove(appid)
             data["paused"] = paused[-PAUSED_LIMIT:]
-            self._save(data)
-            self._write_config(data)
-            if appid not in data["profiles"]:
-                env = {}
-            elif self.arm:
-                env = {**NATIVE_LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid),
-                       "LSFG_CONFIG": shlex.quote(str(self.config_path))}
-            else:
-                env = {**LAUNCH_ENV, "LSFGVK_PROFILE": profile_name(appid),
-                       "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
+            before = self._read(self.manifest_path)
+            try:
+                self._save(data)
+                if data.get("native") if self.arm else data["private"]:
+                    self._write_config(data)
+                if config is not None and data["flatpaks"].get(appid) in self.sandbox_errors:
+                    raise LsfgError("lsfg_write_failed")
+            except (OSError, LsfgError) as error:
+                # Saved without its config the game would show as on and generate nothing. Off only needs to be saved.
+                if config is not None or appid in self._manifest()["profiles"]:
+                    self._put_back({self.manifest_path: before})
+                    raise LsfgError(getattr(error, "code", "lsfg_write_failed")) from error
+            profile = data["profiles"].get(appid)
+            env = self.launch_env(appid, profile) if profile else {}
             return {"env": env, "profile": data["profiles"].get(appid)}
 
-    def _config_outdated(self, data: dict) -> bool:
-        """Whether Panel's config has to be written again: it isn't valid TOML (an earlier Panel let a line break in a
-        game's name through), or lsfg-vk ≥ 2.1 would run LSFG 4.0 for a 3.1 profile because it names no model."""
-        try:
-            written = {row.get("name"): row for row in tomllib.loads(self.config_path.read_text(encoding="utf-8")).get("profile", [])
-                       if isinstance(row, dict)}
-        except ValueError:
-            return True
-        if not supports_model(data.get("version")):
-            return False
-        return any(written.get(profile_name(appid), {}).get("model") != LSFG3
-                   for appid, profile in data["profiles"].items() if profile.get("model") != LSFG4)
-
-    def _sync_config(self) -> None:
-        """Once per session: a layer an earlier Panel updated to 2.1 kept a config without models, so its 3.1 games ran
-        LSFG 4.0. Only then, or when it isn't valid TOML, is Panel's config written again from its profiles; otherwise
-        it stays byte for byte. A failed check is retried on the next read."""
-        if self._config_synced or self._closed:
-            return
-        try:
-            if self._ours() and not self._foreign() and self.config_path.is_file():
-                data = self._manifest()
-                if self._config_outdated(data):
-                    self._write_config(data)
-            self._config_synced = True
-        except (OSError, LsfgError):
-            pass
-
-    def _write_config(self, data: dict, publish=None) -> None:
-        if publish is None and self._foreign_config():
-            raise LsfgError("lsfg_foreign")
+    def launch_env(self, appid: str, profile: dict) -> dict:
+        app = self._manifest()["flatpaks"].get(appid)
+        config = shlex.quote(str(self._sandbox_config(app) if app else self.config_path))
         if self.arm:
-            return self._write_native_config(data)
-        self._write_bytes(self.config_path, self._render_config(data), publish)
-        if publish is None:
-            self._watch_log()
+            return {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid), "LSFG_CONFIG": config}
+        # Another tool's lsfg-vk, of either generation, loads in every game: two would both generate frames.
+        display = LAUNCH_ENV if profile.get("hdr") is False else HDR_ENV
+        return {**display, "PDC_LOSSLESS": "1", "DISABLE_LSFGVK": "1", "DISABLE_LSFG": "1",
+                "LSFGVK_PROFILE": profile_name(appid), "LSFGVK_CONFIG": config}
+
+    def _config_outdated(self, data: dict) -> bool:
+        """Whether Panel's config has to be written again: missing, cut short, pointing at a Lossless Scaling that is no
+        longer there, or with one of Panel's games missing or set to something else. What the user changed in the rest stays."""
+        def parse(content: bytes) -> tuple[dict, str | None]:
+            config = tomllib.loads(content.decode())
+            rows = config.get("game" if self.arm else "profile", [])
+            return {row["exe" if self.arm else "name"]: row for row in rows}, config.get("global", {}).get("dll")
+
+        content = self._read(self.config_path)
+        if content is None:
+            return True
+        try:
+            written, configured = parse(content)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return True
+        try:
+            wanted, dll = parse(self._render_native_config(data) if self.arm else self._render_config(data))
+        except KeyError:
+            return False  # a profile that can't be written: trying again would fail the same
+        if dll and configured != dll:
+            return True
+        # LSFG 4.0 is the layer's default: naming another model is what would change it.
+        return any(written.get(name, {}).get(key) != value for name, row in wanted.items()
+                   for key, value in {**({} if self.arm else {"model": None}), **row}.items())
+
+    def _write_config(self, data: dict) -> None:
+        content = self._render_native_config(data) if self.arm else self._render_config(data)
+        self._write_bytes(self.config_path, content)
+        # A game still launched with an earlier Panel's options reads the shared config, and takes changes live.
+        if self._shared_ours() and (self.arm or data.get("shared_version") == data.get("version")):
+            try:
+                users = self._user_part()[1]
+                self._write_bytes(self.shared_config, content + (f"\n{users}".encode() if users else b""))
+            except (OSError, LsfgError):
+                pass
+        self._write_sandboxes(data)
+        self._watch_log()
 
     def _render_config(self, data: dict) -> bytes:
         dll = find_dll(str(self.home))
@@ -969,7 +675,7 @@ class Lsfg:
             ]
         return ("\n".join(lines) + "\n").encode(errors="replace")
 
-    def _write_native_config(self, data: dict) -> None:
+    def _render_native_config(self, data: dict) -> bytes:
         dll = find_dll(str(self.home), NATIVE_DLL_NAME)
         lines = [MARKER, "version = 1", "", "[global]"]
         if dll:
@@ -982,7 +688,7 @@ class Lsfg:
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
-        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(errors="replace"))
+        return ("\n".join(lines) + "\n").encode(errors="replace")
 
 
 def profile_name(appid: str) -> str:

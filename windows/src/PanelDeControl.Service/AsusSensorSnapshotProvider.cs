@@ -25,6 +25,8 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
     private readonly TimeSpan localTimeout;
     private readonly Probe<HardwareSnapshot> baseline;
     private readonly Probe<DeviceIdentity> identityProbe;
+    private readonly Probe<RyzenPowerLimits?>? powerLimits;
+    private readonly Probe<int?>? appliedTdp;
     private readonly Probe<uint?>[] probes;
     private DeviceIdentity? cachedIdentity;
 
@@ -34,7 +36,9 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
         IAsusSensorTransport transport,
         IClock clock,
         TimeSpan? asusTimeout = null,
-        TimeSpan? localTimeout = null)
+        TimeSpan? localTimeout = null,
+        Func<RyzenPowerLimits?>? readPowerLimits = null,
+        Func<int?>? readTdp = null)
     {
         this.clock = clock;
         this.local = local;
@@ -52,6 +56,8 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
 
         baseline = new Probe<HardwareSnapshot>(local.Capture, "lhm");
         identityProbe = new Probe<DeviceIdentity>(identity.Read, "identity");
+        powerLimits = readPowerLimits is null ? null : new Probe<RyzenPowerLimits?>(readPowerLimits, "smu");
+        appliedTdp = readTdp is null ? null : new Probe<int?>(readTdp, "tdp");
         probes = Sensors
             .Select(sensor => new Probe<uint?>(() => transport.Read(sensor.Register), "asus"))
             .ToArray();
@@ -69,6 +75,7 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
             }
 
             baseline.Start();
+            appliedTdp?.Start();
             foreach (var probe in probes)
             {
                 probe.Start();
@@ -83,6 +90,18 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
             for (var index = 0; index < Sensors.Length; index++)
             {
                 Merge(readings, Sensors[index], asusResults[index]);
+            }
+
+            if (appliedTdp?.Finish(Remaining(started, asusTimeout)).Value is int watts)
+            {
+                readings.Add(TelemetryReading.Available("tdp.applied", "TDP", watts, "W", Source));
+            }
+            if (localResult.Value is not null && powerLimits?.Poll(clock.UtcNow) is { } limits)
+            {
+                const string source = "pawnio/ryzen-smu/pm-table";
+                readings.Add(TelemetryReading.Available("cpu.stapm_limit", "STAPM", limits.Stapm, "W", source));
+                readings.Add(TelemetryReading.Available("cpu.ppt_fast_limit", "PPT rápido", limits.Fast, "W", source));
+                readings.Add(TelemetryReading.Available("cpu.ppt_slow_limit", "PPT lento", limits.Slow, "W", source));
             }
 
             return new HardwareSnapshot(clock.UtcNow, snapshot.DeviceModel, readings, snapshot.DeviceMaxWatts);
@@ -212,6 +231,7 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
         private readonly string name;
         private Task<Result<T>>? task;
         private bool busy;
+        private DateTimeOffset? pendingSince;
 
         public Probe(Func<T> read, string name)
         {
@@ -221,6 +241,21 @@ public sealed class AsusSensorSnapshotProvider : IHardwareSnapshotProvider
 
         public T? CompletedValue =>
             task is { IsCompletedSuccessfully: true } ? task.Result.Value : default;
+
+        public T? Poll(DateTimeOffset now)
+        {
+            if (pendingSince is { } since)
+            {
+                if (task is { IsCompleted: false }) return default;
+                pendingSince = null;
+                if (now >= since && now - since <= TimeSpan.FromSeconds(2)) return CompletedValue;
+            }
+
+            Start();
+            if (task!.Wait(TimeSpan.FromMilliseconds(75))) return CompletedValue;
+            pendingSince = now;
+            return default;
+        }
 
         public void Start()
         {

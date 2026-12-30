@@ -211,6 +211,7 @@ def test_launcher_scan_is_skipped_when_the_report_budget_is_spent(tmp_path):
 
 
 def test_report_shows_the_lossless_files_another_tool_left(plugin, monkeypatch, tmp_path):
+    from test_upscalers_lsfg_foreign import set_aside
     from test_steam_cleaner_rpc import stub_other_report_sources
     from upscalers.service import UpscalerService
 
@@ -219,10 +220,10 @@ def test_report_shows_the_lossless_files_another_tool_left(plugin, monkeypatch, 
     service = UpscalerService(str(home), str(tmp_path / "state"), "rdna3")
     monkeypatch.setattr(plugin, "_upscalers", lambda: service)
     monkeypatch.setattr(plugin, "_init", lambda: None)
-    config = service.lsfg.config_path
+    config = service.lsfg.shared_config
     config.parent.mkdir(parents=True)
     config.write_text('# decky-lsfg-vk\ndll = "/home/private-user/Lossless.dll"\n')
-    service.lsfg.adopt_foreign()
+    set_aside(service.lsfg)
     config.write_text('# decky-lsfg-vk again\ndll = "/home/private-user/Lossless.dll"\n')
     asyncio.run(plugin.restore_foreign_lsfg())
     bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))

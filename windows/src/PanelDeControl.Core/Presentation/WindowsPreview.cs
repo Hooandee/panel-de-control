@@ -15,7 +15,7 @@ public static class WindowsPreview
     // Upscalers only write to game folders the user owns and only after its own experimental switch.
     private static readonly HashSet<string> InteractiveSections = new() { "themes", "upscalers", "display", "system", "cleaner" };
 
-    private static readonly HashSet<string> InteractiveBlocks = new() { "power.steamPerformance", "settings.diagnostics", "settings.reports", "settings.updates", "settings.analytics" };
+    private static readonly HashSet<string> InteractiveBlocks = new() { "power.steamPerformance", "settings.diagnostics", "settings.reports", "settings.updates", "settings.analytics", "hud.overlay" };
 
     public static IReadOnlyList<BlockDefinition> VisibleBlocks(SectionDefinition section) =>
         section.Blocks.Where(block => block.State == BlockState.Available).ToArray();

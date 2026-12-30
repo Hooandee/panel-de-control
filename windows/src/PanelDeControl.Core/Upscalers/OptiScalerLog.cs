@@ -180,6 +180,8 @@ public static class OptiScalerLog
     private static readonly Regex Clock = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options);
     private static readonly Regex ErrorLine = new(@"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?", Options);
     private static readonly Regex OldFsr = new(@"^(?:FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?)\z", Options);
+    // OptiScaler 0.9 names the scaler it falls back to by its ini id and never logs its version.
+    private static readonly Regex OldFsrId = new(@"^fsr2(\d)(?:_12)?\z", Options);
     private static readonly Regex AnrPacing = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\] \[info\] pacing: [0-9]+ real frames .*?evaluates ours ([0-9]+)", Options | RegexOptions.Multiline);
     private static readonly Regex AnrLine = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options | RegexOptions.Multiline);
     private static readonly Regex FsrFamily = ProviderFamily("fsr");
@@ -386,7 +388,8 @@ public static class OptiScalerLog
         }
 
         var old = OldFsr.Match(report.UpscalerReady ?? string.Empty);
-        var fsr2 = old.Groups[2].Success ? old.Groups[2].Value : null;
+        var oldId = OldFsrId.Match((report.Upscaler ?? string.Empty).Trim());
+        var fsr2 = old.Groups[2].Success ? old.Groups[2].Value : oldId.Success ? oldId.Groups[1].Value : null;
         if (fsr2 is null && !report.TextureFailure)
         {
             return null;

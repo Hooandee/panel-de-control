@@ -41,7 +41,9 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
+Source: "{#Payload}\*"; Excludes: "PawnIO_setup.exe"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
+Source: "{#Payload}\PawnIO_setup.exe"; DestDir: "{tmp}\payload"; Flags: deleteafterinstall
+Source: "PawnIO.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "install.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "uninstall.ps1"; DestDir: "{app}"
 Source: "PanelDeControl.ico"; DestDir: "{app}"
@@ -55,12 +57,22 @@ es.FinishedLabel=Panel de Control ya está instalado. Ábrelo con Xbox Game Bar 
 en.FinishedLabel=Panel de Control is installed. Open it from Xbox Game Bar (Win+G), under Widgets, or from the Start menu.
 
 [CustomMessages]
-es.Installing=Instalando el widget y el servicio…
-en.Installing=Installing the widget and the service…
+es.Installing=Instalando el widget, el servicio y PawnIO para los sensores…
+en.Installing=Installing the widget, the service, and PawnIO for sensors…
 es.InstallFailed=No se pudo terminar la instalación. El registro está en:%n%n%1
 en.InstallFailed=Setup could not finish. The log is at:%n%n%1
+es.PawnIoUnavailable=Panel de Control está instalado. Windows no pudo preparar PawnIO para los sensores del procesador. Registro: %1
+en.PawnIoUnavailable=Panel de Control is installed. Windows could not set up PawnIO for processor sensors. Log: %1
 
 [Code]
+var
+  PawnIoNeedsRestart: Boolean;
+
+function NeedRestart(): Boolean;
+begin
+  Result := PawnIoNeedsRestart;
+end;
+
 // Activation through the shell: a packaged app never inherits Setup's elevation.
 procedure RelaunchApp;
 var
@@ -85,8 +97,17 @@ begin
   if not Exec('powershell.exe',
       '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\install.ps1') +
       '" -Payload "' + ExpandConstant('{tmp}\payload') + '" -Log "' + LogPath + '"',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
-    MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK)
-  else
-    RelaunchApp;
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    ResultCode := 1;
+
+  if (ResultCode <> 0) and (ResultCode <> 2) and (ResultCode <> 3010) then
+  begin
+    MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK);
+    Exit;
+  end;
+
+  PawnIoNeedsRestart := ResultCode = 3010;
+  if ResultCode = 2 then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('PawnIoUnavailable'), [LogPath]), mbInformation, MB_OK, IDOK);
+  RelaunchApp;
 end;

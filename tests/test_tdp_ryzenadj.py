@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,15 @@ INFO_OUTPUT = """\
 | STAPM VALUE         |    3.500 |                  |
 | PPT LIMIT FAST      |   15.000 | fast-limit       |
 """
+
+
+def test_hud_uses_the_same_limits_as_ryzenadj():
+    fixture = Path(__file__).resolve().parents[1] / "shared/contracts/hud/fixtures/ryzen-power.json"
+    case = json.loads(fixture.read_text(encoding="utf-8"))
+    labels = ("STAPM LIMIT", "STAPM VALUE", "PPT LIMIT FAST", "PPT VALUE FAST", "PPT LIMIT SLOW", "PPT VALUE SLOW")
+    output = "\n".join(f"| {label} | {value:.3f} |" for label, value in zip(labels, case["fields"], strict=True))
+    assert ryzenadj._parse_snapshot(output) == case["limits"]
+    assert ryzenadj._parse_stapm(output) == case["limits"]["stapm"]
 
 
 class FakeRun:

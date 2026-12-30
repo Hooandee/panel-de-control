@@ -353,6 +353,10 @@
   <data name="BlockControllerSettingsDesc" xml:space="preserve"><value>Empfindlichkeit, Totzonen und Vibration.</value></data>
   <data name="BlockMagicModulesTitle" xml:space="preserve"><value>Magic Modules</value></data>
   <data name="BlockMagicModulesDesc" xml:space="preserve"><value>Wechselmodule von AYANEO.</value></data>
+  <data name="HudToggle.AutomationProperties.Name" xml:space="preserve"><value>HUD im Spiel anzeigen</value></data>
+  <data name="HudEdit.Content" xml:space="preserve"><value>HUD-Editor öffnen</value></data>
+  <data name="HudUnavailable" xml:space="preserve"><value>Das HUD ist nicht verfügbar.</value></data>
+  <data name="HudCommandFailed" xml:space="preserve"><value>Die HUD-Aktion ist fehlgeschlagen.</value></data>
   <data name="BlockHudOverlayTitle" xml:space="preserve"><value>HUD im Spiel</value></data>
   <data name="BlockHudOverlayDesc" xml:space="preserve"><value>FPS, Temperaturen und Verbrauch über dem Spiel.</value></data>
   <data name="BlockLaunchOptionsTitle" xml:space="preserve"><value>Startoptionen</value></data>

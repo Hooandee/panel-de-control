@@ -82,6 +82,9 @@ public sealed class TdpControlService : ITdpControlEndpoint
     /// <summary>A change stopped halfway, and until another one is seen complete nobody knows what the limits are.</summary>
     private bool halfWritten;
 
+    /// <summary>The last change that read back whole. Once it stops matching it is gone until the next change.</summary>
+    private int? appliedWatts;
+
     public TdpControlService(
         IDeviceIdentityReader identityReader,
         IAcPowerSource powerSource,
@@ -128,6 +131,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
             experimentalEnabled = false;
             writtenWatts = null;
             halfWritten = false;
+            appliedWatts = null;
             return ReadAvailableState(manufacturerRecoveryUnverified: true);
         }
     }
@@ -179,6 +183,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
             writtenWatts = target.TargetWatts;
             var wasHalfWritten = halfWritten;
             halfWritten = true;
+            appliedWatts = null;
             for (var index = 0; index < Registers.Length; index++)
             {
                 if (powerSource.Read() != power)
@@ -248,6 +253,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
             }
 
             halfWritten = false;
+            appliedWatts = target.TargetWatts;
             return TdpControlResponse.Applied(
                 experimentalEnabled,
                 target.RequestedWatts,
@@ -257,6 +263,22 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 target.MaximumWatts,
                 profile.Limits.TdpPresets,
                 target.ExternalPower);
+        }
+    }
+
+    internal int? ReadAppliedWatts()
+    {
+        lock (gate)
+        {
+            if (appliedWatts is not int watts)
+            {
+                return null;
+            }
+            if (Registers.Any(register => transport.Read(register) != AsusTdpReadResult.Value(watts)))
+            {
+                appliedWatts = null;
+            }
+            return appliedWatts;
         }
     }
 

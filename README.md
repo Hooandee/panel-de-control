@@ -124,8 +124,9 @@ esos ajustes hasta que confirmes un reemplazo. Retirar el escalador recupera los
 sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
+En una pantalla HDR, los juegos conservan su HDR con cualquier generador de frames. Si prefieres SDR, apaga «HDR» en la ficha del juego.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
-Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
+Panel usa su propia copia de Lossless Scaling y no toca la configuración de otras herramientas. También funciona con juegos de Heroic y Lutris. Si otra herramienta cambia las opciones de lanzamiento, Panel las repone al abrir la ficha del juego.
 
 En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story Time Stranger para FSR 4.1.2 en las versiones compatibles. En Digimon, cambia la calidad con **Inicio → DigimonDLSS → Mode**. En Elden Ring, importa el archivo de [ERSS 6.2.0](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) para usar FSR y generación de frames sin conexión. Abre sus ajustes con **F1**.
 
@@ -222,6 +223,12 @@ pantalla y el modo nocturno. En Sistema y Potencia cambias volumen, brillo, boos
 procesador y los hercios. Limpieza vacía las cachés de shaders del driver, de DirectX y de Steam. El resto de
 secciones enseña lo que lee tu equipo y se irá abriendo poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+El instalador incluye PawnIO para leer los sensores del procesador.
+
+En **HUD**, activa la superposición y abre el editor para elegir una plantilla, cambiar el estilo
+o crear tu propio diseño. Puedes ocultarla durante la partida con un atajo de teclado o mando.
+Los FPS, el tiempo de fotograma y el 1 % bajo proceden de las presentaciones DXGI del juego.
+Usa el modo ventana sin bordes para ver el HUD a pantalla completa.
 
 En **Ajustes → Actualizaciones** puedes consultar las novedades e instalar la última versión sin
 perder tus ajustes. La búsqueda diaria es opcional. Tú decides cuándo instalar.
