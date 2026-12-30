@@ -63,7 +63,7 @@ export const MakoControls: FC<{
       onCommit={flow_scale => change({ ...profile, flow_scale })} />}
     {!mako5 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={disabled}
       onPress={() => change({ ...profile, performance: !profile.performance })} />}
-    {showHdr && <ListRow label={t("up.mako.hdr")} caption={t("up.mako.hdrHint")} on={!!profile.hdr} disabled={disabled}
+    {showHdr && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={!!profile.hdr} disabled={disabled}
       onPress={() => change({ ...profile, hdr: !profile.hdr })} />}
     {mako5 && shadersSupported && <>
       <ListRow label={t("up.mako.shaders")} caption={t(shaderInstallBlocked ? "up.mako.shadersCloseGame" : "up.mako.shadersHint")}

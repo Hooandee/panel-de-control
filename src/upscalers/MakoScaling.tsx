@@ -4,8 +4,6 @@ import { getMakoStatus, installMako, refreshFrameGenEngine, type EngineUpdate, t
 import { ContainedSlider } from "../components/ContainedSlider";
 import { useI18n } from "../i18n";
 import { saveExclusiveMakoProfile } from "./jobRunner";
-import { useMakoLeftover } from "./makoLeftover";
-import { MakoForeignNotice } from "./MakoForeignNotice";
 import { ActionButton, ListCard, Note, Notice, Row, Spinner } from "./parts";
 import { upscalerErrorCode } from "./errorCode";
 
@@ -56,9 +54,7 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
   }, [appid]);
   const profile = status?.profiles[appid];
   const active = !!profile?.scaling_enabled;
-  const makoLeftover = useMakoLeftover(appid, liveAppid, !!isNonSteam);
-  const leftover = !profile && makoLeftover.leftover;
-  const blocked = disabled || gameRunning || busy || !status || !status.supported || leftover || mixed || status.reason === "mako_identity_ambiguous";
+  const blocked = disabled || gameRunning || busy || !status || !status.supported || mixed;
   const save = async (enabled: boolean) => {
     if (blocked) return;
     setBusy(true); setError(null); setSaved(false); setEngineNotice(null);
@@ -78,7 +74,8 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
       await load();
       if (alive.current) setSaved(true);
     } catch (caught) {
-      if (["transition_failed_clean", "transition_restore_failed"].includes(upscalerErrorCode(caught))) onChanged?.();
+      // A failed switch may have taken the upscaler out and put it back: the page shows what is there now.
+      onChanged?.();
       if (alive.current) {
         const key = `up.error.${upscalerErrorCode(caught)}`;
         setError(t(key) === key ? t("up.error.generic") : t(key));
@@ -95,11 +92,6 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
     <Note>{t("up.mako.scaling.hint")}</Note>
     {mixed && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.scaling.mixed")}</Notice>}
     {status && !status.supported && <Note>{t("up.mako.unsupported")}</Note>}
-    {leftover && <>
-      <MakoForeignNotice hdr={status?.foreign_hdr} />
-      {makoLeftover.clearable && <Row><ActionButton label={t("up.mako.leftover.clear")} disabled={disabled || gameRunning} onPress={() => { setError(null); void makoLeftover.clear().catch(() => { if (alive.current) setError(t("up.lsfg.launchFailed")); }); }} /></Row>}
-    </>}
-    {status?.reason === "mako_identity_ambiguous" && <Note>{t("up.mako.identity")}</Note>}
     {gameRunning && <Note>{t("up.error.running")}</Note>}
     {busy && <Note><Spinner size={12} /> {t("up.activating")}</Note>}
     {!active && testedResolution && <Note>{t("up.input.activate", { input: testedResolution })}</Note>}

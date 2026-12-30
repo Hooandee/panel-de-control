@@ -8,6 +8,7 @@ import type { JobGame } from "./jobRunner";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
 import { analyticsConsent } from "../system/productAnalytics";
+import { upscalerErrorCode } from "./errorCode";
 
 const switching = new Set<string>();
 export const scalerSwitching = (appid: string) => switching.has(appid);
@@ -22,6 +23,16 @@ export function lockScalerSwitch(appid: string): () => void {
 export interface ScalerTransition { finish: (success: boolean) => Promise<void>; previousRemoved: boolean; detach?: () => void }
 type AutomaticTransition = { repairToken?: string; correctionToken?: string; recoveryToken?: string };
 
+/** A change that was left halfway is undone first; then what was asked for goes ahead, without asking for it twice. */
+export async function afterRecovery<T>(change: (again: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await change(false);
+  } catch (error) {
+    if (upscalerErrorCode(error) !== "transition_recovered") throw error;
+    return change(true);
+  }
+}
+
 export async function prepareScalerTransition(game: JobGame, direction: "mako" | "installed", required = false, geProtected = false, automatic?: AutomaticTransition): Promise<ScalerTransition | null> {
   const release = lockScalerSwitch(game.appid);
   const { consent = analyticsConsent() } = game;
@@ -31,12 +42,18 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
   let previousRemoved = false;
   let priorGe: LaunchReceipt["env"] = [];
   let guarded = geProtected;
-  const rollback = async () => {
+  const rollback = async (recovering = false) => {
+    const report = (stage: string) => recordUiEvent("upscalers", "scaler_transition_restore", { appid: game.appid, stage }, false);
     const failed = (stage: string) => {
-      recordUiEvent("upscalers", "scaler_transition_restore", { appid: game.appid, stage }, false);
+      report(stage);
       throw new Error("transition_restore_failed");
     };
     const restore = await rpc(finishScalerTransition(game.appid, token!, true)).catch(() => failed("checkpoint"));
+    // The game's files changed meanwhile, so the new upscaler stayed: its launch options stay with it.
+    if (restore?.kept_current) {
+      await rpc(finishScalerTransition(game.appid, token!, false)).catch(() => failed("finalize"));
+      return;
+    }
     if (restore || guarded || priorGe.length) {
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));
@@ -49,10 +66,13 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
         ...(guarded || priorGe.length ? { rollbackGe: { prior: priorGe, launchUnchanged: !restore } } : {}),
         ...(restore ? { transform: (value: string) => launchAfterJob(value, { ...restore, env: undefined }, "install", appid)?.value ?? null } : {}),
       }).catch(() => failed("launch"));
-      if (!launch.ok) failed("launch");
+      // Options only the user can edit stay as they are; holding the game's files for them would block every later change.
+      if (!launch.ok) launch.settled ? report("launch") : failed("launch");
     }
     if (!automatic && (!guarded || previous?.scaling_enabled)) {
-      await rpc(saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam, { consent, restoring: true })).catch(() => failed("mako"));
+      await rpc(saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam, { consent, restoring: true }))
+        // On a second attempt the files win: Mako can be turned on again from its own page.
+        .catch(() => recovering ? report("mako") : failed("mako"));
     }
     await rpc(finishScalerTransition(game.appid, token!, false)).catch(() => failed("finalize"));
   };
@@ -72,7 +92,7 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
     priorGe = checkpoint.launch_receipt?.env.filter(({ name }) => GE_OVERLAP_KEYS.some((key) => key === name)
       || name === "FSR4_UPGRADE" || name === "PROTON_FSR4_RDNA3_UPGRADE") ?? [];
     if (checkpoint.recovery) {
-      await rollback();
+      await rollback(true);
       token = null;
       throw new Error("transition_recovered");
     }

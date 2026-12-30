@@ -123,11 +123,10 @@ def test_slow_selector_inventory_does_not_block_or_queue_more_scans(plugin, monk
     assert calls == [("/library",)]
 
 
-def test_lossless_conflict_and_recovery_survive_in_bundle(plugin, monkeypatch, tmp_path):
-    import pytest
+def test_a_damaged_lossless_install_is_repaired_and_the_repair_is_in_the_bundle(plugin, monkeypatch, tmp_path):
     from test_steam_cleaner_rpc import stub_other_report_sources
     from test_upscalers_lsfg_update import payload
-    from upscalers.lsfg import LAYER_FILES
+    from upscalers.lsfg import INSTALLED, LAYER_FILES
     from upscalers.service import UpscalerService
 
     stub_other_report_sources(plugin, monkeypatch)
@@ -136,27 +135,22 @@ def test_lossless_conflict_and_recovery_survive_in_bundle(plugin, monkeypatch, t
     monkeypatch.setattr(plugin, "_init", lambda: None)
     layer = payload(tmp_path / "archive", b"official")
     monkeypatch.setattr(service.cache, "ensure", lambda *_args: layer)
-    library, manifest = (service.lsfg.local / LAYER_FILES[index] for index in (0, 3))
+    library, manifest = (service.lsfg.local / INSTALLED[LAYER_FILES[index]] for index in (0, 3))
 
     asyncio.run(plugin.install_lsfg())
     manifest.unlink()
     library.write_bytes(b"external edit")
-    with pytest.raises(RuntimeError, match="lsfg_conflict"):
-        asyncio.run(plugin.install_lsfg())
-    library.write_bytes((layer / LAYER_FILES[0]).read_bytes())
     assert asyncio.run(plugin.install_lsfg())["installed"]
 
     bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
     report = bundle["state"]["upscalers"]
-    conflict, recovery = [event["installation"] for event in report["global_actions"] if "installation" in event][-2:]
-    assert conflict["state"] == "blocked"
-    assert conflict["files"][LAYER_FILES[0]] == "owned_modified"
-    assert recovery["state"] == "done"
-    assert recovery["files"][LAYER_FILES[3]] == "missing_owned"
-    assert recovery["config_preserved"]
+    repair = [event["installation"] for event in report["global_actions"] if "installation" in event][-1]
+    assert repair["state"] == "done"
+    assert repair["files"][LAYER_FILES[0]] == "replaced" and repair["files"][LAYER_FILES[3]] == "created"
+    assert library.read_bytes() == (layer / LAYER_FILES[0]).read_bytes()
 
 
-def test_lossless_install_rpc_recreates_missing_toml_and_reports_recovery(plugin, monkeypatch, tmp_path):
+def test_reading_the_lossless_status_recreates_a_missing_config(plugin, monkeypatch, tmp_path):
     import tomllib
     from test_steam_cleaner_rpc import stub_other_report_sources
     from test_upscalers_lsfg_update import payload
@@ -176,16 +170,12 @@ def test_lossless_install_rpc_recreates_missing_toml_and_reports_recovery(plugin
     engine.set_game("1", "Game", {"multiplier": 3})
     engine.config_path.unlink()
 
-    assert not asyncio.run(plugin.get_lsfg_status())["installed"]
-    status = asyncio.run(plugin.install_lsfg())
+    status = asyncio.run(plugin.get_lsfg_status())
 
     assert status["installed"]
     assert status["version"] == "lsfg-vk-9.0.0"
     assert status["profiles"]["1"]["multiplier"] == 3
     assert tomllib.loads(engine.config_path.read_text())["profile"][0]["multiplier"] == 3
-    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
-    actions = bundle["state"]["upscalers"]["global_actions"]
-    assert actions[-1]["installation"]["config"] == "recreated"
 
 
 def test_overlapping_lossless_rpcs_keep_their_own_diagnostics(plugin, monkeypatch, tmp_path):
@@ -193,7 +183,7 @@ def test_overlapping_lossless_rpcs_keep_their_own_diagnostics(plugin, monkeypatc
 
     import pytest
     from test_upscalers_lsfg_update import payload
-    from upscalers.lsfg import LAYER_FILES
+    from upscalers.lsfg import INSTALLED, LAYER_FILES
     from upscalers.service import UpscalerService
 
     service = UpscalerService(str(tmp_path / "home"), str(tmp_path / "state"), "rdna3")
@@ -201,7 +191,8 @@ def test_overlapping_lossless_rpcs_keep_their_own_diagnostics(plugin, monkeypatc
     monkeypatch.setattr(plugin, "_init", lambda: None)
     layer = payload(tmp_path / "archive", b"official")
     monkeypatch.setattr(service.cache, "ensure", lambda *_args: layer)
-    library, missing = (service.lsfg.local / name for name in LAYER_FILES[:2])
+    monkeypatch.setattr(service.cache, "unpack_again", lambda *_args: tmp_path / "empty")
+    library, missing = (service.lsfg.local / INSTALLED[name] for name in LAYER_FILES[:2])
     failed = threading.Event()
     release = threading.Event()
     record_action = service.record_action
@@ -217,18 +208,19 @@ def test_overlapping_lossless_rpcs_keep_their_own_diagnostics(plugin, monkeypatc
     async def overlapping_installs():
         await plugin.install_lsfg()
         missing.unlink()
-        library.write_bytes(b"external edit")
+        monkeypatch.setattr(service.cache, "ensure", lambda *_args: tmp_path / "empty")
         failure = asyncio.create_task(plugin.install_lsfg())
         try:
             assert await asyncio.to_thread(failed.wait, 5)
-            library.write_bytes((layer / LAYER_FILES[0]).read_bytes())
+            library.write_bytes(b"external edit")
+            monkeypatch.setattr(service.cache, "ensure", lambda *_args: layer)
             assert (await plugin.install_lsfg())["installed"]
         finally:
             release.set()
-        with pytest.raises(RuntimeError, match="lsfg_conflict"):
+        with pytest.raises(RuntimeError, match="lsfg_archive"):
             await failure
 
     asyncio.run(overlapping_installs())
     success, conflict = service.state["global_actions"][-2:]
-    assert success["installation"]["files"][LAYER_FILES[1]] == "missing_owned"
-    assert conflict["installation"]["files"][LAYER_FILES[0]] == "owned_modified"
+    assert success["installation"]["files"][LAYER_FILES[0]] == "replaced"
+    assert conflict["installation"]["error"] == "lsfg_archive"

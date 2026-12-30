@@ -60,6 +60,32 @@ def identify(exe: str, launch_options: str) -> tuple[str, str, str | None] | Non
     return None
 
 
+# `flatpak run` options whose value is the next word.
+FLATPAK_VALUE_OPTIONS = (
+    "--branch", "--arch", "--command", "--cwd", "--commit", "--runtime", "--runtime-version", "--env", "--unset-env",
+    "--filesystem", "--nofilesystem", "--installation", "--share", "--unshare", "--socket", "--nosocket", "--device", "--nodevice",
+    "--allow", "--disallow", "--persist", "--talk-name", "--own-name", "--no-talk-name", "--system-talk-name", "--system-own-name",
+    "--system-no-talk-name",
+)
+_FLATPAK_RUN = re.compile(r"""\bflatpak["']?\s+(?:-\S+\s+)*run\s+(?:["']?(?:(?:""" + "|".join(FLATPAK_VALUE_OPTIONS)
+                          + r""")["']?\s+\S+|-\S+)\s+)*["']?([A-Za-z_][\w-]*(?:\.[\w-]+){2,})""")
+_FLATPAK_EXPORT = re.compile(r"/flatpak/exports/bin/([A-Za-z_][\w-]*(?:\.[\w-]+){2,})")
+
+
+def flatpak_app(exe: str, launch_options: str) -> str | None:
+    """The Flatpak a Steam shortcut starts, straight or through the script a launcher wrote for it."""
+    # With %command% Steam runs the shortcut's own program there: `VAR=1 %command% run com.example.App`.
+    text = launch_options.replace("%command%", exe) if "%command%" in launch_options else f"{exe} {launch_options}"
+    script = Path(exe.strip().strip('"'))
+    try:
+        if script.suffix.lower() in (".sh", ".desktop") and script.is_file() and script.stat().st_size <= 64 * 1024:
+            text += "\n" + script.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        pass
+    match = _FLATPAK_RUN.search(text) or _FLATPAK_EXPORT.search(text)
+    return match.group(1) if match else None
+
+
 def _json(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8", errors="replace"))
@@ -196,36 +222,68 @@ def find(home: str, launcher: str, key: str, runner: str | None = None) -> Launc
     return None
 
 
+OVERRIDE = "n,b"
+
+
 # ---- overrides --------------------------------------------------------------------------------
 
-def _merge(existing: str, dlls: list[str], remove: bool) -> str:
-    kept = []
+def _merge(existing: str, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
+    """The overrides with Panel's in or out, and the mode each of `dlls` had. What the user had comes back on removal."""
+    kept, found = [], dict.fromkeys(dlls)
     for part in (p for p in existing.split(";") if p.strip()) if existing else ():
         names, separator, mode = part.partition("=")
-        others = [name.strip() for name in names.split(",") if name.strip() not in dlls]
+        others = []
+        for name in (name.strip() for name in names.split(",")):
+            if name in found:
+                found[name] = mode.strip()
+            else:
+                others.append(name)
         if others:
             kept.append(",".join(others) + separator + mode)
-    if not remove:
-        kept.append(f"{','.join(dlls)}=n,b")
-    return ";".join(kept)
+    if remove:
+        kept += [f"{dll}={mode}" for dll, mode in _returning(found, before).items()]
+    else:
+        kept.append(f"{','.join(dlls)}={OVERRIDE}")
+    return ";".join(kept), found
 
 
-def _heroic_write(game: LauncherGame, dlls: list[str], remove: bool) -> None:
-    data = _json(game.config) or {}
-    settings = data.setdefault(game.key, {})
-    env = [e for e in settings.get("enviromentOptions") or [] if isinstance(e, dict)]
-    current = next((e for e in env if e.get("key") == ENV_KEY), None)
-    value = _merge(str(current.get("value", "")) if current else "", dlls, remove)
-    env = [e for e in env if e.get("key") != ENV_KEY]
-    if value:
-        env.append({"key": ENV_KEY, "value": value})
+def _returning(found: dict, before: dict | None) -> dict:
+    """What each DLL goes back to: the mode it had before Panel, or the one the user gave it since."""
+    back = {dll: mode if mode is not None and mode.strip("'\"") != OVERRIDE else (before or {}).get(dll) for dll, mode in found.items()}
+    return {dll: mode for dll, mode in back.items() if mode is not None}
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ownership.replace_bytes(path, text.encode("utf-8"))
+    ownership.own_like_ancestor(path)
+
+
+def _heroic_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
+    try:
+        data = json.loads(game.config.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {}
+    except ValueError as error:
+        raise OSError("unreadable launcher config") from error
+    settings = data.setdefault(game.key, {}) if isinstance(data, dict) else None
+    if not isinstance(settings, dict) or not isinstance(settings.get("enviromentOptions") or [], list):
+        raise OSError("unreadable launcher config")
+    env = settings.get("enviromentOptions") or []
+    # Heroic takes the last one: any other stays as the user left it.
+    current = next((e for e in reversed(env) if isinstance(e, dict) and e.get("key") == ENV_KEY), None)
+    value, found = _merge(str(current.get("value", "")) if current else "", dlls, remove, before)
+    if current is None:
+        env = [*env, {"key": ENV_KEY, "value": value}] if value else env
+    elif value:
+        current["value"] = value
+    else:
+        env = [e for e in env if e is not current]
     settings["enviromentOptions"] = env
-    game.config.parent.mkdir(parents=True, exist_ok=True)
-    game.config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    ownership.own_like_ancestor(game.config)
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n", found
 
 
-def _lutris_write(game: LauncherGame, dlls: list[str], remove: bool) -> None:
+def _lutris_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
     """Adds or drops `dll: n,b` lines under `wine:` → `overrides:`, leaving everything else as is."""
     lines = game.config.read_text(encoding="utf-8").splitlines()
     wine = next((i for i, line in enumerate(lines) if line.rstrip() == "wine:"), None)
@@ -240,26 +298,31 @@ def _lutris_write(game: LauncherGame, dlls: list[str], remove: bool) -> None:
     block_end = overrides + 1
     while block_end < end and lines[block_end].startswith("    "):
         block_end += 1
-    block = [line for line in lines[overrides + 1:block_end] if line.strip().split(":", 1)[0].strip("'\"") not in dlls]
-    if not remove:
-        block += [f"    {dll}: n,b" for dll in dlls]
+    block, found = [], dict.fromkeys(dlls)
+    for line in lines[overrides + 1:block_end]:
+        name, _, mode = line.strip().partition(":")
+        name = name.strip("'\"")
+        if name in found:
+            found[name] = mode.strip()
+        else:
+            block.append(line)
+    block += [f"    {dll}: {mode}" for dll, mode in (_returning(found, before) if remove else dict.fromkeys(dlls, OVERRIDE)).items()]
     lines[overrides + 1:block_end] = block
     if not block:
         del lines[overrides]
-    game.config.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ownership.own_like_ancestor(game.config)
+    return "\n".join(lines) + "\n", found
 
 
 _PPDB_OVERRIDES = re.compile(r'^export WINEDLLOVERRIDES="(.*)"[ \t]*$', re.M)
 
 
-def _portproton_write(game: LauncherGame, dlls: list[str], remove: bool) -> None:
+def _portproton_plan(game: LauncherGame, dlls: list[str], remove: bool, before: dict | None) -> tuple[str, dict]:
     """Sets `export WINEDLLOVERRIDES="…"` in the game's .ppdb, the way PortProton's own settings window does."""
     try:
         text = game.config.read_text(encoding="utf-8")
     except FileNotFoundError:
         if remove:
-            return
+            return "", {}
         target = _portproton_target(Path(game.key))
         exe = (game.root / game.exe) if game.exe else None
         database = target[1] / "portwine_db" if target and target[1] else None
@@ -269,7 +332,7 @@ def _portproton_write(game: LauncherGame, dlls: list[str], remove: bool) -> None
         # PortProton takes an existing .ppdb as it is, so its own profile for the game has to be the starting point.
         text = known.read_text(encoding="utf-8", errors="replace") if known else f"#!/usr/bin/env bash\n#{exe.stem if exe else game.name}.exe\n#Rating=1-5\n"
     current = _PPDB_OVERRIDES.search(text)
-    value = _merge(current.group(1) if current else "", dlls, remove)
+    value, found = _merge(current.group(1) if current else "", dlls, remove, before)
     line = f'export WINEDLLOVERRIDES="{value}"'
     if current:
         text = text[:current.start()] + (line if value else "") + text[current.end():]
@@ -277,12 +340,19 @@ def _portproton_write(game: LauncherGame, dlls: list[str], remove: bool) -> None
             text = text.replace("\n\n", "\n")
     elif value:
         text = text.rstrip("\n") + "\n" + line + "\n"
-    game.config.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
-    ownership.own_like_ancestor(game.config)
+    return text if text.endswith("\n") else text + "\n", found
 
 
-def set_overrides(game: LauncherGame, dlls: list[str], remove: bool = False) -> None:
-    {"heroic": _heroic_write, "lutris": _lutris_write, "portproton": _portproton_write}[game.launcher](game, dlls, remove)
+def plan_overrides(game: LauncherGame, dlls: list[str], remove: bool = False, before: dict | None = None) -> tuple[str, dict]:
+    """The launcher's config with the overrides in or out, and the mode each DLL had, to be given back as `before`."""
+    return {"heroic": _heroic_plan, "lutris": _lutris_plan, "portproton": _portproton_plan}[game.launcher](game, dlls, remove, before)
+
+
+def set_overrides(game: LauncherGame, dlls: list[str], remove: bool = False, before: dict | None = None) -> dict:
+    text, found = plan_overrides(game, dlls, remove, before)
+    if text:
+        _write_text(game.config, text)
+    return found
 
 
 UNIFIDECK_MAP = ".local/share/unifideck/games.map"

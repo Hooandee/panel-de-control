@@ -14,9 +14,9 @@ _SECRET = re.compile(r"(?i)\b(token|password|secret|authorization|api[_-]?key)\s
 
 
 class RuntimeLog:
-    def __init__(self, home: Path, interval: float = INTERVAL):
+    def __init__(self, home: Path, interval: float = INTERVAL, path: Path | None = None):
         self.home = home
-        self.path = home / '.local/state/panel-de-control/lsfg-vk/runtime.log'
+        self.path = path or home / '.local/state/panel-de-control/lsfg-vk/runtime.log'
         self.interval = interval
         self._lock = threading.RLock()
         self._stop = threading.Event()

@@ -3,7 +3,7 @@ import { toaster } from "@decky/api";
 
 import { bumpLaunchUsage, getLaunchUsage } from "../api";
 import { translate } from "../i18n";
-import { Parsed, parse } from "./compose";
+import { Parsed, parse, shortcutLaunch } from "./compose";
 import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, updateSelection } from "./catalog";
 import { pendingSave } from "./editorSave";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
@@ -112,7 +112,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   // a missing/throwing setter surfaces as "error", never a fake "Saved".
   useEffect(() => {
     // Recomputed every render so the unmount flush never writes a stale value.
-    pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview });
+    pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview: game.isNonSteam ? shortcutLaunch(preview) : preview });
     if (pending.current === null) {
       setStatus((current) => current === "saving" ? null : current);
       return;

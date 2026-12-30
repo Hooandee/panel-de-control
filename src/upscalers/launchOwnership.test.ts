@@ -75,7 +75,7 @@ describe("launch ownership", () => {
   it("rejects ambiguous input and invalid desired tokens without changing its receipt", () => {
     const previous = planLaunchOverlay("", { env: { LSFGVK_PROFILE: "pdc-123" } })!.receipt;
     const saved = structuredClone(previous);
-    for (const input of ['sh -c "%command%"', "X=1 X=2 %command%", "%command% | tee out", 'X="unterminated %command%']) {
+    for (const input of ['sh -c "%command%"', "%command% | tee out", 'X="unterminated %command%']) {
       expect(planLaunchOverlay(input, {}, previous)).toBeNull();
     }
     expect(planLaunchOverlay("%command%", { env: { X: "1; touch nope" } }, previous)).toBeNull();

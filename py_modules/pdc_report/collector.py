@@ -68,7 +68,8 @@ _CONTROLLER_ENUM_PATHS = frozenset({
 })
 # A bare process name such as PlayRDR2.exe can look like a serial.
 _PROCESS_NAME_PATHS = frozenset(
-    ("journal", entries, key, "names") for entries in ("recent", "older") for key in ("process", "process_last")
+    ("journal", entries, key, names) for entries in ("recent", "older") for key in ("process", "process_last")
+    for names in ("names", "shortcut_names")
 )
 _PROCESS_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,32}")
 # Identifiers that can appear inside free text (log lines, dmesg/journal output).
