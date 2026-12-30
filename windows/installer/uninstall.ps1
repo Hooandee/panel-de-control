@@ -20,7 +20,7 @@ Get-Process -Name 'PanelDeControl.Hardware', 'PanelDeControl.GameBar' -ErrorActi
 $releaseTask = 'PanelDeControlReleaseButtons'
 try {
     $action = New-ScheduledTaskAction -Execute (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\PanelDeControlCompanion.exe') -Argument '--release-macro-buttons'
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $releaseTask -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName $releaseTask -ErrorAction Stop
