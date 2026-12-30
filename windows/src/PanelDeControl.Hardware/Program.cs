@@ -150,9 +150,10 @@ public static class Program
                 .Where(game => game.Root is not null)
                 .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal);
             var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
-                new HudGameReader(upscalerGames, steam),
+                new HudGameReader(upscalerGames, steamRoots),
                 new HudFrameGen(upscalerStore, installedRoots, new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider),
                     InGameBadgeService.ProcessStart),
+                new HudBackgrounds(upscalerGames, steamRootList, steamRoots.ActiveProfile),
                 () => focusReturner.GameBarOpen);
             Func<CancellationToken, Task> runHud = hud.RunAsync;
             Func<CancellationToken, Task> serveHud = hud.ServeAsync;

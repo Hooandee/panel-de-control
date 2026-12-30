@@ -17,7 +17,7 @@ public enum SteamUpdateState
 public sealed class SteamApp
 {
     public SteamApp(string appId, string name, string root, long stateFlags, string? buildId, string? shortcutExe = null,
-        bool isXbox = false, bool isProtected = false)
+        bool isXbox = false, bool isProtected = false, long lastPlayed = 0)
     {
         AppId = appId;
         Name = name;
@@ -27,6 +27,7 @@ public sealed class SteamApp
         ShortcutExe = shortcutExe;
         IsXbox = isXbox;
         IsProtected = isProtected;
+        LastPlayed = lastPlayed;
     }
 
     public string AppId { get; }
@@ -47,6 +48,9 @@ public sealed class SteamApp
     public bool IsXbox { get; }
 
     public bool IsProtected { get; }
+
+    /// <summary>Unix seconds; 0 when Steam does not say.</summary>
+    public long LastPlayed { get; }
 
     public SteamUpdateState? UpdateState => SteamLibrary.UpdateState(StateFlags);
 }
@@ -113,7 +117,8 @@ public static class SteamLibrary
             var flags = state.GetString("stateflags") is { } text && PythonText.TryParseInteger(text, out var parsed) ? parsed : 0;
             var buildId = state.GetString("buildid") is { } build && PythonText.IsDecimal(build) ? build : null;
             var name = state.GetString("name") is { Length: > 0 } title ? title : appId;
-            return new SteamApp(appId, name, root, flags, buildId);
+            var lastPlayed = state.GetString("lastplayed") is { } played && PythonText.TryParseInteger(played, out var seconds) ? seconds : 0;
+            return new SteamApp(appId, name, root, flags, buildId, lastPlayed: lastPlayed);
         }
 
         return null;

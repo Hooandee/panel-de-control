@@ -13,7 +13,7 @@ namespace PanelDeControl.Hardware.Hud;
 internal sealed record HudGame(IntPtr Window, int Pid, string Image, uint? AppId, int? PlayedMinutes);
 
 [SupportedOSPlatform("windows")]
-internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
+internal sealed class HudGameReader(SteamGames games, SteamRootSource steam)
 {
     private HudGame? cached;
     private IntPtr rejected;
@@ -107,12 +107,11 @@ internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
 
     private int? PlayedMinutes(uint id)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
-        if (key?.GetValue("ActiveUser") is not int user || user == 0 || steam.SteamPath is not { } root)
+        if (steam.ActiveProfile() is not { } profile || steam.Roots() is not [var root, ..])
         {
             return null;
         }
-        var path = Path.Combine(root, "userdata", ((uint)user).ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
+        var path = Path.Combine(root, "userdata", profile, "config", "localconfig.vdf");
         var minutes = ValveTextVdf.TryRead(PhysicalFileSystem.Instance, path)?
             .GetObject("userlocalconfigstore")?.GetObject("software")?.GetObject("valve")?.GetObject("steam")?
             .GetObject("apps")?.GetObject(id.ToString(CultureInfo.InvariantCulture))?.GetString("playtime");

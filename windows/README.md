@@ -12,11 +12,10 @@ potencia limitado a la ROG Xbox Ally X.
 - Interfaz en español, inglés, alemán, italiano y portugués de Brasil, según el
   idioma de Windows. Si no hay traducción, se muestra en inglés.
 - Batería y estado de alimentación mediante la API de energía de Windows.
-- Carga, temperatura, frecuencias y potencia según los sensores disponibles.
+- Carga, temperatura y potencia según los sensores disponibles.
   El instalador incluye PawnIO para que el servicio pueda leer el procesador.
   La RAM en uso procede de Windows y la VRAM dedicada del adaptador que
-  expone LibreHardwareMonitor. El presupuesto DXGI del proceso se conserva
-  por separado para diagnóstico.
+  expone LibreHardwareMonitor.
 - El servicio obtiene el tiempo entre presentaciones DXGI del proceso de juego
   mediante ETW mientras el HUD está suscrito. No cuenta fotogramas mostrados
   por el monitor. Los sensores se actualizan por separado una vez por segundo.

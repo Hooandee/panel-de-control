@@ -21,7 +21,6 @@ public enum SensorKind
     Capacity,
     Cycles,
     Health,
-    Clock,
     Bytes,
 }
 

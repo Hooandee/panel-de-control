@@ -104,7 +104,7 @@ public static class CoverFiles
         return (folder, files);
     }
 
-    private static byte[]? Read(IReadOnlyFileSystem fileSystem, string path)
+    internal static byte[]? Read(IReadOnlyFileSystem fileSystem, string path)
     {
         if (fileSystem.Length(path) is not { } length || length <= 0 || length > MaximumSourceBytes)
         {

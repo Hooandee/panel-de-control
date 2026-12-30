@@ -43,7 +43,6 @@ public static class LibreHardwareCandidateMapper
             "Level" => SensorKind.Level,
             "Power" => SensorKind.Power,
             "Fan" => SensorKind.Fan,
-            "Clock" => SensorKind.Clock,
             "SmallData" when hardwareKind == HardwareKind.Gpu => SensorKind.Bytes,
             _ => SensorKind.Unknown,
         };

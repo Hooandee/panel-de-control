@@ -20,7 +20,7 @@ public sealed partial class InGameOverlayWindow
     private static extern bool GetClientRect(IntPtr window, out Rect rect);
 
     internal sealed class HudSurface(bool editor, IntPtr target, IntPtr game, Func<bool> gameBarOpen,
-        Func<object> initialize, Func<JsonElement, object> save) : IDisposable
+        Func<object> initialize, Func<JsonElement, object> save, Func<JsonElement, object> background) : IDisposable
     {
         private const string HudClass = "PanelDeControl.Hud";
         private const string Page = "https://hud.panel.invalid/hud.html";
@@ -30,8 +30,6 @@ public sealed partial class InGameOverlayWindow
         private static readonly WndProc Callback = Handle;
         [ThreadStatic] private static HudSurface? active;
         private readonly ConcurrentQueue<Action> queue = new();
-        private readonly SemaphoreSlim backgroundQueue = new(1, 1);
-        private Hud.HudBackgrounds? backgrounds;
         private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile IntPtr handle;
@@ -372,7 +370,8 @@ public sealed partial class InGameOverlayWindow
                     Send(save(data));
                     break;
                 case "backgroundCatalog" or "backgroundImage" when editor:
-                    _ = RespondAsync(data.Clone());
+                    var request = data.Clone();
+                    _ = Task.Run(() => SendBackground(request));
                     break;
                 case "close" when editor:
                     Close();
@@ -380,23 +379,15 @@ public sealed partial class InGameOverlayWindow
             }
         }
 
-        private async Task RespondAsync(JsonElement request)
+        private void SendBackground(JsonElement request)
         {
-            await backgroundQueue.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (!Closed.IsCompleted)
-                {
-                    Send(await Task.Run(() => (backgrounds ??= new Hud.HudBackgrounds()).Respond(request)).ConfigureAwait(false));
-                }
+                Send(background(request));
             }
             catch (Exception ex)
             {
                 CompanionLog.Write("hud.background", ex.GetType().Name);
-            }
-            finally
-            {
-                backgroundQueue.Release();
             }
         }
 

@@ -12,7 +12,7 @@ namespace PanelDeControl.Hardware.Hud;
 
 [SupportedOSPlatform("windows")]
 internal sealed class HudController(HudSettingsStore store, HudGameReader games, HudFrameGen frameGen,
-    Func<bool> gameBarOpen)
+    HudBackgrounds backgrounds, Func<bool> gameBarOpen)
 {
     private readonly HudInput input = new();
     private readonly AllyMacroButtons macroButtons = new();
@@ -128,7 +128,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         var view = new HudSurface(editor, window, games.RunningGame?.Window ?? IntPtr.Zero, gameBarOpen,
             () => new { type = "init", mode = editor ? "editor" : "overlay", settings = store.Current.Json, locale,
                 macroButtons = editor && AllyMacroButtons.Present() },
-            Save);
+            Save, backgrounds.Respond);
         surface = view;
         view.Start();
         return view;

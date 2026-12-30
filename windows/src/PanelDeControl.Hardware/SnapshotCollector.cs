@@ -36,10 +36,6 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
             new[] { "GPU Core", "GPU Hot Spot" }),
         new("cpu.package_power", "Potencia del paquete CPU", "W", HardwareKind.Cpu, SensorKind.Power,
             new[] { "CPU Package", "Package" }),
-        new("cpu.clock", "Frecuencia de CPU", "MHz", HardwareKind.Cpu, SensorKind.Clock,
-            new[] { "Cores (Average)", "Cores (Average Effective)" }),
-        new("gpu.clock", "Frecuencia de GPU", "MHz", HardwareKind.Gpu, SensorKind.Clock,
-            new[] { "GPU Core" }),
         new("battery.temperature", "Temperatura de batería", "°C", HardwareKind.Battery, SensorKind.Temperature,
             new[] { "Battery Temperature" }),
     };
@@ -92,7 +88,6 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         var readings = new List<TelemetryReading>();
         readings.AddRange(ReadPower());
         readings.AddRange(WindowsMemoryReader.ReadRam());
-        readings.AddRange(DxgiProcessMemoryReader.Read());
         readings.AddRange(ReadHardware(identity.IsRecognized));
 
         return new HardwareSnapshot(clock.UtcNow, identity.DisplayName, readings, identity.Profile?.Limits.TdpMaxCharger);
@@ -193,10 +188,6 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
                 definition.HardwareKind,
                 definition.SensorKind,
                 definition.PreferredNames);
-            if (selected is null && definition.Id == "cpu.clock")
-            {
-                return CpuCoreClock(candidates);
-            }
             if (selected is not null)
             {
                 return TelemetryReading.Available(
@@ -219,24 +210,6 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
                 ReadingStatus.Unavailable,
                 onlyImplausible ? "sensor_implausible" : "sensor_not_found");
         }).Concat(WindowsMemoryReader.ReadVram(candidates));
-    }
-
-    private static TelemetryReading CpuCoreClock(IEnumerable<SensorCandidate> candidates)
-    {
-        var coreClocks = candidates.Where(candidate =>
-            candidate.HardwareKind == HardwareKind.Cpu &&
-            candidate.SensorKind == SensorKind.Clock &&
-            (candidate.Name == "CPU Core" ||
-                candidate.Name.StartsWith("CPU Core #", StringComparison.Ordinal) ||
-                candidate.Name.StartsWith("P-Core #", StringComparison.Ordinal) ||
-                candidate.Name.StartsWith("E-Core #", StringComparison.Ordinal) ||
-                (candidate.Name.StartsWith("Core #", StringComparison.Ordinal) &&
-                    !candidate.Name.EndsWith(" (Effective)", StringComparison.Ordinal))) &&
-            SensorPlausibility.IsPlausible(SensorKind.Clock, candidate.Value)).ToArray();
-        return coreClocks.Length > 0
-            ? TelemetryReading.Available("cpu.clock", "Frecuencia de CPU",
-                coreClocks.Average(candidate => candidate.Value!.Value), "MHz", "librehardwaremonitor/core-clock-average")
-            : TelemetryReading.Unavailable("cpu.clock", "Frecuencia de CPU", "MHz", ReadingStatus.Unavailable, "sensor_not_found");
     }
 
     private string? MissingTemperatureAccess()

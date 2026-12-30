@@ -13,8 +13,6 @@ public sealed class ServiceBackedSnapshotProvider : IHardwareSnapshotProvider
         "cpu.load",
         "gpu.load",
         "cpu.package_power",
-        "cpu.clock",
-        "gpu.clock",
         "battery.temperature",
         "vram.used",
         "vram.total",
@@ -134,7 +132,6 @@ public sealed class ServiceBackedSnapshotProvider : IHardwareSnapshotProvider
                 : reading.Id switch
                 {
                     "cpu.package_power" => SensorKind.Power,
-                    "cpu.clock" or "gpu.clock" => SensorKind.Clock,
                     "vram.used" or "vram.total" => SensorKind.Bytes,
                     "fan.cpu.rpm" or "fan.gpu.rpm" => SensorKind.Fan,
                     _ => SensorKind.Load,

@@ -48,7 +48,7 @@ export function installBackgroundSource(transport: (request: BackgroundRequest) 
   let catalog: Promise<Catalog> | undefined;
   post = transport;
   const loadCatalog = () => (catalog ??= request({ type: "backgroundCatalog", requestId: ++nextId }).then((response) => {
-    if (response?.type !== "backgroundCatalog" || !Array.isArray(response.shots) || !Array.isArray(response.games)) {
+    if (response?.type !== "backgroundCatalog") {
       catalog = undefined;
       return { shots: [], games: [] };
     }
@@ -63,7 +63,7 @@ export function installBackgroundSource(transport: (request: BackgroundRequest) 
     image: async (kind, id, width) => {
       await loadCatalog();
       const result = await request({ type: "backgroundImage", requestId: ++nextId, kind, id, width });
-      return result?.type === "backgroundImage" && result.url && result.url.length <= 350_000 && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(result.url) ? result.url : null;
+      return result?.type === "backgroundImage" ? result.url : null;
     },
     gameName: (appid) => names.get(appid) ?? "",
   });
