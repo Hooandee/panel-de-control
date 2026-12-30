@@ -81,11 +81,12 @@ public sealed class InGameFacts
     public bool InstalledDll => Engine == "dll";
 }
 
-/// <summary>The badge's words in the six languages the product ships.</summary>
+/// <summary>The badge's words in the seven languages the product ships.</summary>
 public sealed class InGameText
 {
     private static readonly Dictionary<string, string[]> Table = new(StringComparer.Ordinal)
     {
+        ["zh"] = new[] { "{0} 在此游戏中不可用 · 正在使用 {1}", "{0} 在此游戏中不可用", "正在生成帧", "已暂停", "已配置", "{1} 已启用 · {0} 配置" },
         ["es"] = new[] { "{0} no disponible en este juego · usando {1}", "{0} no disponible en este juego", "Generando frames", "Pausado", "Configurado", "{1} activo · perfil {0}" },
         ["en"] = new[] { "{0} not available in this game · using {1}", "{0} not available in this game", "Generating frames", "Paused", "Configured", "{1} active · {0} profile" },
         ["de"] = new[] { "{0} in diesem Spiel nicht verfügbar · nutzt {1}", "{0} in diesem Spiel nicht verfügbar", "Frames werden generiert", "Pausiert", "Konfiguriert", "{1} aktiv · Profil {0}" },

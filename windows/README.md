@@ -9,8 +9,9 @@ potencia limitado a la ROG Xbox Ally X.
 
 - Identificación del modelo con el mismo catálogo que la versión de Linux
   (`shared/devices/catalog.json`), a partir de fabricante, modelo y placa.
-- Interfaz en español, inglés, alemán, italiano y portugués de Brasil, según el
-  idioma de Windows. Si no hay traducción, se muestra en inglés.
+- Interfaz en español, inglés, alemán, italiano, portugués de Brasil, francés y
+  chino simplificado, según el idioma de Windows. Si no hay traducción, se
+  muestra en inglés.
 - Batería y estado de alimentación mediante la API de energía de Windows.
 - Carga y temperatura de CPU/GPU cuando LibreHardwareMonitor publica un sensor
   compatible con un valor posible. Las temperaturas necesitan el driver PawnIO

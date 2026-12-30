@@ -8,10 +8,12 @@ export function formatGhz(khz: number | null): string {
   return `${(khz / 1_000_000).toFixed(1)} GHz`;
 }
 
+const DECIMAL_COMMA_LANGS: readonly Lang[] = ["es", "it", "de", "pt-BR", "fr"];
+
 export function formatCpuFrequency(khz: number | null, locale: Lang): string {
   if (khz === null || !isFinite(khz) || khz <= 0) return "—";
   const value = (khz / 1_000_000).toFixed(2);
-  return `${locale === "en" ? value : value.replace(".", ",")} GHz`;
+  return `${DECIMAL_COMMA_LANGS.includes(locale) ? value.replace(".", ",") : value} GHz`;
 }
 
 export function clampCpuWindow(

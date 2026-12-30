@@ -43,6 +43,7 @@ public static class ReleaseNotes
         ["Neuigkeiten"] = "de",
         ["Novidades em português (Brasil)"] = "pt-BR",
         ["Nouveautés"] = "fr",
+        ["新内容"] = "zh-CN",
     };
 
     private static readonly Regex LanguageHeading = new(@"^###\s+(.+?)\s*$", RegexOptions.CultureInvariant);
@@ -52,7 +53,14 @@ public static class ReleaseNotes
 
     public static string? LanguageFor(string? tag)
     {
-        var primary = tag?.Split('-')[0].ToLowerInvariant();
+        var normalized = (tag ?? string.Empty).Replace('_', '-').ToLowerInvariant();
+        var primary = normalized.Split('-')[0];
+        if (primary == "zh")
+        {
+            return normalized.StartsWith("zh-tw") || normalized.StartsWith("zh-hk")
+                || normalized.StartsWith("zh-mo") || normalized.StartsWith("zh-hant")
+                ? null : "zh-CN";
+        }
         return primary switch
         {
             "es" or "en" or "it" or "de" or "fr" => primary,

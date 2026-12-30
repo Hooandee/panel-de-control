@@ -77,6 +77,18 @@ def test_malformed_entries_and_unknown_languages_are_dropped_without_blocking_th
     assert theme_packages.list_theme_extensions(*paths(tmp_path))[0]["catalogId"] == THEME_ID
 
 
+def test_serves_simplified_chinese_patch_labels(tmp_path):
+    labels = {
+        "Posición de la parrilla": {
+            "name": {"en": "Grid position", "zh-CN": "网格位置"},
+            "values": {"Alta": {"en": "Top", "zh-CN": "顶部"}},
+        },
+    }
+    themes = install(tmp_path, labels)
+
+    assert theme_packages.theme_patch_labels(themes, THEME_ID, THEME_NAME) == labels
+
+
 def test_serves_the_extra_group_and_drops_groups_it_does_not_know(tmp_path):
     themes = install(tmp_path, {
         "Oscuridad del fondo": {"name": {"en": "Background darkness"}, "group": "extra"},

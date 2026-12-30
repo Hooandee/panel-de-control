@@ -9,8 +9,8 @@ describe("custom HUD copy", () => {
   const languages = Object.keys(HUD_V2_STRINGS) as (keyof typeof HUD_V2_STRINGS)[];
   const keys = Object.keys(HUD_V2_STRINGS.es).sort();
 
-  it("covers the six languages with the same keys", () => {
-    expect(languages.sort()).toEqual(["de", "en", "es", "fr", "it", "pt-BR"]);
+  it("covers the seven languages with the same keys", () => {
+    expect(languages.sort()).toEqual(["de", "en", "es", "fr", "it", "pt-BR", "zh-CN"]);
     for (const lang of languages) expect(Object.keys(HUD_V2_STRINGS[lang]).sort()).toEqual(keys);
   });
 });

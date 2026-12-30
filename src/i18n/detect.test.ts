@@ -43,8 +43,23 @@ describe("steamLangToLang (seed the default from Steam's UI language)", () => {
     expect(steamLangToLang("fr")).toBe("fr");
   });
 
-  it("maps any other language to es (our default)", () => {
-    expect(steamLangToLang("schinese")).toBe("es");
+  it("maps Simplified Chinese identifiers to zh-CN", () => {
+    expect(steamLangToLang("schinese")).toBe("zh-CN");
+    expect(steamLangToLang("SChinese")).toBe("zh-CN");
+    expect(steamLangToLang("zh-CN")).toBe("zh-CN");
+    expect(steamLangToLang("zh_CN")).toBe("zh-CN");
+    expect(steamLangToLang("zh-Hans")).toBe("zh-CN");
+    expect(steamLangToLang("zh")).toBe("zh-CN");
+    expect(steamLangToLang("chinese")).toBe("zh-CN");
+    expect(steamLangToLang("Simplified Chinese")).toBe("zh-CN");
+  });
+
+  it("maps Traditional Chinese and other languages to es (our default)", () => {
+    expect(steamLangToLang("tchinese")).toBe("es");
+    expect(steamLangToLang("zh-TW")).toBe("es");
+    expect(steamLangToLang("zh-Hant")).toBe("es");
+    expect(steamLangToLang("japanese")).toBe("es");
+    expect(steamLangToLang("koreana")).toBe("es");
   });
 
   it("degrades to es for null/blank/garbage", () => {

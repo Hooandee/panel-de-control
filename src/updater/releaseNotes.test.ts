@@ -84,6 +84,20 @@ describe("releaseNotesForLanguage", () => {
     );
   });
 
+  it("selects Simplified Chinese notes without falling back to English", () => {
+    const notes = [
+      "## v0.114.1",
+      "### What's new",
+      "- English change",
+      "### 新内容",
+      "- 中文更新说明",
+    ].join("\n");
+
+    expect(releaseNotesForLanguage(notes, "zh-CN")).toBe(
+      "## v0.114.1\n- 中文更新说明",
+    );
+  });
+
   it("stops at the next heading even when its language is unknown", () => {
     const notes = [
       "## v0.36.0",

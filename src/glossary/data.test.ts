@@ -38,6 +38,10 @@ describe("glossary data", () => {
     const frenchNames = terms.map((t) => t.termFr);
     expect(frenchNames.every(Boolean)).toBe(true);
     expect(new Set(frenchNames).size).toBe(frenchNames.length);
+
+    const chineseNames = terms.map((t) => t.termZhCN);
+    expect(chineseNames.every(Boolean)).toBe(true);
+    expect(new Set(chineseNames).size).toBe(chineseNames.length);
   });
 
   it("has non-empty text in every language for each category title", () => {
@@ -48,6 +52,7 @@ describe("glossary data", () => {
       expect(c.de.trim()).not.toBe("");
       expect(c.ptBR.trim()).not.toBe("");
       expect(c.fr.trim()).not.toBe("");
+      expect(c.zhCN.trim()).not.toBe("");
     }
   });
 
@@ -60,6 +65,8 @@ describe("glossary data", () => {
       expect(t.de.trim()).not.toBe("");
       expect(t.ptBR.trim()).not.toBe("");
       expect(t.fr.trim()).not.toBe("");
+      expect(t.termZhCN?.trim()).toBeTruthy();
+      expect(t.zhCN?.trim()).toBeTruthy();
     }
   });
 
@@ -132,17 +139,41 @@ describe("glossary data", () => {
     expect(terms.find((term) => term.id === "battery-health")?.termFr).toBe("Santé de la batterie");
     expect(terms.find((term) => term.id === "fan-curve")?.termFr).toBe("Courbe de ventilation");
   });
+
+  it("uses natural Simplified Chinese terminology for generated frames and battery health", () => {
+    expect(terms.find((term) => term.id === "frame-gen")).toMatchObject({
+      termZhCN: "帧生成",
+    });
+    expect(terms.find((term) => term.id === "battery-health")?.termZhCN).toBe("电池健康度");
+    expect(terms.find((term) => term.id === "charge-limit")?.termZhCN).toBe("充电上限");
+    expect(terms.find((term) => term.id === "fan-curve")?.termZhCN).toBe("风扇曲线");
+    expect(terms.find((term) => term.id === "qam")?.termZhCN).toBe("快速访问菜单 (QAM)");
+  });
+
+  it("does not use em dashes in Simplified Chinese text", () => {
+    const chinese = CATEGORIES.flatMap((category) => [
+      category.zhCN,
+      ...category.terms.flatMap((term) => [term.termZhCN ?? "", term.zhCN ?? ""]),
+    ]);
+
+    expect(chinese.some((value) => value.includes("—"))).toBe(false);
+  });
 });
 
 describe("pick", () => {
   it("returns the matching language", () => {
-    const entry = { es: "hola", en: "hi", it: "ciao", de: "hallo", ptBR: "olá", fr: "salut" };
+    const entry = { es: "hola", en: "hi", it: "ciao", de: "hallo", ptBR: "olá", fr: "salut", zhCN: "你好" };
     expect(pick(entry, "es")).toBe("hola");
     expect(pick(entry, "en")).toBe("hi");
     expect(pick(entry, "it")).toBe("ciao");
     expect(pick(entry, "de")).toBe("hallo");
     expect(pick(entry, "pt-BR")).toBe("olá");
     expect(pick(entry, "fr")).toBe("salut");
+    expect(pick(entry, "zh-CN")).toBe("你好");
+  });
+
+  it("falls back to English when a Simplified Chinese entry is missing", () => {
+    expect(pick({ es: "hola", en: "hi", it: "ciao", de: "hallo", ptBR: "olá", fr: "salut" }, "zh-CN")).toBe("hi");
   });
 
   it("uses the Italian display term without changing Spanish or English", () => {

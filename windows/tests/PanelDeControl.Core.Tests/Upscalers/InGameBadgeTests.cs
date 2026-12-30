@@ -156,6 +156,8 @@ public sealed class InGameBadgeTests : IDisposable
     [InlineData("fr-FR", "En pause")]
     [InlineData("it", "In pausa")]
     [InlineData("pt-BR", "Pausado")]
+    [InlineData("zh-CN", "已暂停")]
+    [InlineData("zh-Hans", "已暂停")]
     [InlineData("ja-JP", "Paused")]
     [InlineData(null, "Paused")]
     public void TextsFollowTheLanguage(string? language, string paused)

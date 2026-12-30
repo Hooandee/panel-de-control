@@ -14,6 +14,7 @@ _LANGUAGE_BLOCKS = {
     "### Deutsch": "DE",
     "### Português (Brasil)": "PT-BR",
     "### Français": "FR",
+    "### 简体中文": "ZH-CN",
 }
 _HEADINGS = {
     "ES": "### Novedades",
@@ -22,6 +23,7 @@ _HEADINGS = {
     "DE": "### Neuigkeiten",
     "PT-BR": "### Novidades em português (Brasil)",
     "FR": "### Nouveautés",
+    "ZH-CN": "### 新内容",
 }
 _TRANSLATIONS = {
     "ES": ("Spanish", "### Español"),
@@ -29,6 +31,7 @@ _TRANSLATIONS = {
     "DE": ("German", "### Deutsch"),
     "PT-BR": ("Brazilian Portuguese", "### Português (Brasil)"),
     "FR": ("French", "### Français"),
+    "ZH-CN": ("Simplified Chinese", "### 简体中文"),
 }
 _LANGUAGES = tuple(_HEADINGS)
 
@@ -94,7 +97,7 @@ def main():
         if error:
             print(f"::error::{error}")
             return 1
-        print("CHANGELOG top section includes all six languages.")
+        print("CHANGELOG top section includes all seven languages.")
         return 0
 
     if mode == "--release-body":
