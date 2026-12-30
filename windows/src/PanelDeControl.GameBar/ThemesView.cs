@@ -199,6 +199,7 @@ public sealed class ThemesView : UserControl
     private static readonly Dictionary<string, (string File, double Ratio)> Covers = new(StringComparer.Ordinal)
     {
         ["Hooandee Blades"] = ("blades-cover.jpg", 457.0 / 960),
+        ["Hooandee Crossbar"] = ("crossbar-cover.jpg", 308.0 / 1280),
         ["Hooandee Duo"] = ("duo-cover.jpg", 340.0 / 960),
         ["Hooandee Eclipse"] = ("eclipse-cover.jpg", 240.0 / 960),
         ["Hooandee Gallery"] = ("hooandee-cover.jpg", 240.0 / 960),

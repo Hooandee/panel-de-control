@@ -139,6 +139,9 @@
     <Content Include="..\..\..\src\assets\blades-cover.jpg">
       <Link>Assets\ThemeCovers\blades-cover.jpg</Link>
     </Content>
+    <Content Include="..\..\..\src\assets\crossbar-cover.jpg">
+      <Link>Assets\ThemeCovers\crossbar-cover.jpg</Link>
+    </Content>
     <Content Include="..\..\..\src\assets\duo-cover.jpg">
       <Link>Assets\ThemeCovers\duo-cover.jpg</Link>
     </Content>

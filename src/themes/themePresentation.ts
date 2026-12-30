@@ -1,5 +1,6 @@
 import bladesCover from "../assets/blades-cover.jpg";
 import cromoCover from "../assets/cromo-cover.jpg";
+import crossbarCover from "../assets/crossbar-cover.jpg";
 import dekoCover from "../assets/deko-cover.jpg";
 import duoCover from "../assets/duo-cover.jpg";
 import eclipseCover from "../assets/eclipse-cover.jpg";
@@ -48,6 +49,27 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Blättere auf der Startseite durch deine Spielecover. Drücke A zum Spielen oder Installieren und X für Errungenschaften, Screenshots und Spielaktivitäten.",
       "pt-BR": "Navegue pelas capas na tela inicial. Pressione A para jogar ou instalar e X para ver conquistas, capturas de tela e atividades do jogo.",
       fr: "Parcourez les jaquettes sur l’accueil. Appuyez sur A pour jouer ou installer et sur X pour voir les succès, les captures d’écran et l’activité du jeu.",
+    },
+  },
+  "hooandee-crossbar": {
+    cssLoaderName: "Hooandee Crossbar",
+    cover: crossbarCover,
+    previewFraming: "fit-height",
+    tagline: {
+      es: "Un launcher con todo el espíritu de PS3",
+      en: "A launcher with all the spirit of the PS3",
+      it: "Un launcher con tutto lo spirito di PS3",
+      de: "Ein Launcher mit dem Geist der PS3",
+      "pt-BR": "Um launcher com todo o espírito do PS3",
+      fr: "Un launcher avec tout l'esprit de la PS3",
+    },
+    description: {
+      es: "Tus juegos, amigos, música y capturas en una cruz de categorías, con una cinta de luz detrás que cambia con el mes y la hora.",
+      en: "Your games, friends, music and captures on a cross of categories, with a ribbon of light behind that changes with the month and the hour.",
+      it: "I tuoi giochi, amici, musica e catture in una croce di categorie, con un nastro di luce sullo sfondo che cambia con il mese e l'ora.",
+      de: "Deine Spiele, Freunde, Musik und Aufnahmen in einem Kreuz aus Kategorien, dahinter ein Lichtband, das sich mit Monat und Uhrzeit verändert.",
+      "pt-BR": "Seus jogos, amigos, músicas e capturas em uma cruz de categorias, com uma faixa de luz ao fundo que muda com o mês e a hora.",
+      fr: "Vos jeux, amis, musiques et captures dans une croix de catégories, avec un ruban de lumière en arrière-plan qui change selon le mois et l'heure.",
     },
   },
   "hooandee-blades": {
