@@ -1,11 +1,13 @@
 import copy
 import json
+import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from test_upscalers import APPID, _service, _write, dll_catalog, fake_catalog, proc, steam
-from upscalers import games
+from upscalers import games, launchers
 from upscalers.scaler_transition import TransitionError
 from upscalers.service import UpscalerError
 
@@ -149,13 +151,13 @@ def test_manifest_path_traversal_rejected(steam, fake_catalog, proc, name):
         service.begin_scaler_transition(APPID)
 
 
-def test_foreign_and_running_games_rejected(steam, fake_catalog, proc, monkeypatch):
+def test_helixsr_of_its_own_manager_and_running_games_rejected(steam, fake_catalog, proc, monkeypatch):
     service = _service(steam, fake_catalog, proc)
     target = steam[1] / 'bin/x64_dx12'
-    _write(target / 'OptiScaler.ini', b'foreign')
+    _write(target / 'helixsr-install.json', b'{}')
     with pytest.raises(UpscalerError, match='foreign'):
         service.begin_scaler_transition(APPID)
-    (target / 'OptiScaler.ini').unlink()
+    (target / 'helixsr-install.json').unlink()
     monkeypatch.setattr(games, 'running_under', lambda *args: True)
     with pytest.raises(UpscalerError, match='running'):
         service.begin_scaler_transition(APPID)
@@ -186,9 +188,11 @@ def test_symlink_added_after_removal_is_not_followed(steam, fake_catalog, proc, 
     service.uninstall(APPID)
     external = _write(tmp_path / 'external', b'keep')
     (target / 'dxgi.dll').symlink_to(external)
-    with pytest.raises(UpscalerError, match='transition_unsafe_path'):
-        service.finish_scaler_transition(APPID, checkpoint['token'], True)
+    service.finish_scaler_transition(APPID, checkpoint['token'], True)
+    service.finish_scaler_transition(APPID, checkpoint['token'], False)
     assert external.read_bytes() == b'keep'
+    assert (target / 'dxgi.dll').is_symlink()
+    assert service.scaler_transitions.pending(APPID) is None
 
 
 def test_partial_restore_failure_keeps_recoverable_checkpoint(steam, fake_catalog, proc, monkeypatch):
@@ -215,12 +219,52 @@ def test_partial_restore_failure_keeps_recoverable_checkpoint(steam, fake_catalo
     service.finish_scaler_transition(APPID, checkpoint['token'], False)
 
 
-def test_unsupported_install_is_not_touched(steam, fake_catalog, proc):
+@pytest.mark.parametrize('undo', (True, False))
+def test_fsr4_through_proton_gives_way_and_comes_back(steam, fake_catalog, proc, undo):
     service = _service(steam, fake_catalog, proc)
-    service._game_state(APPID)['install'] = {'engine': 'proton', 'target': str(steam[1])}
-    with pytest.raises(UpscalerError, match='transition_unsupported'):
-        service.begin_scaler_transition(APPID)
-    assert service.state['games'][APPID]['install']['engine'] == 'proton'
+    before = files(steam[1])
+    entry = service._game_state(APPID)
+    entry['install'] = {'build': 'proton-fsr4', 'engine': 'proton', 'env': 'PROTON_FSR4_UPGRADE', 'proxy': None,
+                        'target': str(steam[1]), 'args': [], 'added_args': [], 'native_dlls': [], 'installed_at': 1.0}
+    prior = copy.deepcopy(entry['install'])
+    checkpoint = service.begin_scaler_transition(APPID)
+    assert checkpoint['restore'] == {'overrides': [], 'args': [], 'env': {'PROTON_FSR4_UPGRADE': '1'}}
+    service.uninstall(APPID)
+    result = service.finish_scaler_transition(APPID, checkpoint['token'], undo)
+    if undo:
+        assert result['env'] == {'PROTON_FSR4_UPGRADE': '1'}
+        service.finish_scaler_transition(APPID, checkpoint['token'], False)
+    assert service.state['games'][APPID]['install'] == (prior if undo else None)
+    assert files(steam[1]) == before
+    assert service.scaler_transitions.pending(APPID) is None
+
+
+@pytest.mark.parametrize('missing', (False, True))
+def test_a_change_in_another_launchers_game_goes_back_whole(steam, fake_catalog, proc, monkeypatch, missing):
+    service = _service(steam, fake_catalog, proc)
+    installed = replace(service._find(APPID), launcher=('heroic', 'Quail', 'legendary'))
+    monkeypatch.setattr(service, '_find', lambda _appid: installed)
+    overrides, gone = set(), []
+
+    def write(_game, dlls, remove=False, before=None):
+        overrides.difference_update(dlls) if remove else overrides.update(dlls)
+        return {}
+    monkeypatch.setattr(launchers, 'find', lambda *_args: None if gone else object())
+    monkeypatch.setattr(launchers, 'set_overrides', write)
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
+    assert overrides
+    before, applied = files(steam[1]), set(overrides)
+    checkpoint = service.begin_scaler_transition(APPID)
+    assert checkpoint['restore'] is None
+    service.uninstall(APPID)
+    assert not overrides
+    gone[:] = [True] * missing
+    # Steam's launch options were never used here: the page has nothing to put back in them.
+    assert service.finish_scaler_transition(APPID, checkpoint['token'], True) is None
+    assert files(steam[1]) == before
+    assert overrides == (set() if missing else applied)
+    service.finish_scaler_transition(APPID, checkpoint['token'], False)
+    assert service.scaler_transitions.pending(APPID) is None
 
 
 def test_recovery_preserves_original_mako_profile_and_waits_for_job(steam, fake_catalog, proc, monkeypatch):
@@ -331,15 +375,14 @@ def test_pending_restore_never_replaces_external_bytes_at_that_path(steam, fake_
         cut.setattr(scaler_transition.os, 'replace', stop_after_replace)
         with pytest.raises(Interrupted):
             service.finish_scaler_transition(APPID, token, True)
-    original_backup = files(service.scaler_transitions._folder(APPID) / 'files')
     external = _write(target / 'winmm.dll', b'external update')
 
     restarted = _service(steam, fake_catalog, proc)
-    with pytest.raises(UpscalerError, match='transition_conflict'):
-        restarted.finish_scaler_transition(APPID, token, True)
+    restarted.finish_scaler_transition(APPID, token, True)
+    restarted.finish_scaler_transition(APPID, token, False)
     assert external.read_bytes() == b'external update'
-    assert files(restarted.scaler_transitions._folder(APPID) / 'files') == original_backup
-    assert restarted.state['games'][APPID]['install']['proxy'] == 'dxgi.dll'
+    assert restarted.state['games'][APPID]['install']['proxy'] == 'winmm.dll'
+    assert restarted.scaler_transitions.pending(APPID) is None
 
 
 GE = {'live_appid': int(APPID), 'non_steam': False}
@@ -539,11 +582,217 @@ def test_an_adoption_that_moved_nothing_keeps_the_earlier_copy(steam, fake_catal
         raise OSError('busy')
 
     with monkeypatch.context() as broken:
-        broken.setattr(module.shutil, 'move', refuse)
-        with pytest.raises(OSError):
+        broken.setattr(module.external_mods, 'move', refuse)
+        with pytest.raises(UpscalerError, match='external_failed'):
             service.adopt_foreign(APPID)
     service.adopt_foreign(APPID)
     service.restore_foreign(APPID)
     (target / 'dxgi.dll').unlink()
     service.restore_foreign(APPID)
     assert (target / 'dxgi.dll').read_bytes() == b'MZ OptiScaler first'
+
+
+def _checkpoint(service, content):
+    path = service.scaler_transitions._folder(APPID) / 'checkpoint.json'
+    path.write_bytes(content)
+
+
+def _remove_record(service, target):
+    (target / games.MANIFEST_DIR / 'manifest.json').unlink()
+
+
+LEFTOVERS = {
+    'nothing': lambda service, target: None,
+    'checkpoint_cut': lambda service, target: _checkpoint(service, b'{"appid": "2'),
+    'checkpoint_binary': lambda service, target: _checkpoint(service, b'\xff\xfe'),
+    'checkpoint_wrong_shape': lambda service, target: _checkpoint(service, b'[]'),
+    'checkpoint_of_another_game': lambda service, target: _checkpoint(service, json.dumps({'appid': '1', 'token': 'x', 'root': '/', 'files': {}, 'directories': {}, 'entry': {}, 'metadata': []}).encode()),
+    'copies_deleted': lambda service, target: shutil.rmtree(service.scaler_transitions._folder(APPID) / 'files'),
+    'file_replaced': lambda service, target: _write(target / 'dxgi.dll', b'another tool'),
+    'file_deleted': lambda service, target: (target / 'dxgi.dll').unlink(),
+    'record_deleted': _remove_record,
+    'record_cut': lambda service, target: _write(target / games.MANIFEST_DIR / 'manifest.json', b'{"files": {'),
+}
+
+
+@pytest.mark.parametrize('ge', [None, GE])
+@pytest.mark.parametrize('leftover', LEFTOVERS)
+def test_a_change_left_half_done_never_stops_the_next_one(steam, fake_catalog, proc, leftover, ge):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target'])
+    service.begin_scaler_transition(APPID, ge)
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'performance'})
+    LEFTOVERS[leftover](service, target)
+
+    restarted = _service(steam, fake_catalog, proc)
+    checkpoint = restarted.begin_scaler_transition(APPID, ge)
+    if checkpoint['recovery']:
+        restarted.finish_scaler_transition(APPID, checkpoint['token'], True)
+        restarted.finish_scaler_transition(APPID, checkpoint['token'], False)
+        checkpoint = restarted.begin_scaler_transition(APPID, ge)
+    assert checkpoint['recovery'] is False
+    restarted.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
+    restarted.finish_scaler_transition(APPID, checkpoint['token'], False)
+    assert restarted.scaler_transitions.pending(APPID) is None
+    assert restarted.game(APPID)['install']['status'] != 'broken'
+
+
+@pytest.mark.parametrize('leftover', ['file_replaced', 'file_deleted', 'record_deleted', 'record_cut'])
+def test_a_change_starts_over_whatever_is_left_of_the_previous_install(steam, fake_catalog, proc, leftover):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    LEFTOVERS[leftover](service, Path(service.state['games'][APPID]['install']['target']))
+    checkpoint = service.begin_scaler_transition(APPID)
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'performance'})
+    service.finish_scaler_transition(APPID, checkpoint['token'], False)
+    assert service.game(APPID)['install']['status'] != 'broken'
+
+
+def test_a_game_moved_to_another_library_halfway_is_still_restored(steam, fake_catalog, proc, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    before = files(steam[1])
+    token = service.begin_scaler_transition(APPID)['token']
+    service.uninstall(APPID)
+    moved = steam[1].with_name('Moved')
+    found = replace(service._find(APPID), root=moved)
+    steam[1].rename(moved)
+    monkeypatch.setattr(service, '_find', lambda *args, **kwargs: found)
+    assert service.begin_scaler_transition(APPID)['token'] == token
+    service.finish_scaler_transition(APPID, token, True)
+    assert files(moved) == before
+
+
+def _another_tools(target):
+    _write(target / 'dxgi.dll', b'MZ...OptiScaler build...')
+    _write(target / 'OptiScaler.ini', '[FSR]\n')
+
+
+def test_another_tools_optiscaler_gives_way_in_one_step_and_comes_back_if_it_fails(steam, fake_catalog, proc, monkeypatch):
+    target = steam[1] / 'bin/x64_dx12'
+    _another_tools(target)
+    before = files(steam[1])
+    service = _service(steam, fake_catalog, proc)
+    with monkeypatch.context() as broken:
+        broken.setattr(games, 'analyze', _fail_after_adoption(service, games.analyze))
+        with pytest.raises(UpscalerError, match='disk_full'):
+            service.install(APPID, {'build': 'fsr-test'})
+    assert files(steam[1]) == before
+    service.install(APPID, {'build': 'fsr-test'})
+    assert service.game(APPID)['install']['status'] != 'broken' and service.game(APPID)['foreign_backup']
+    service.uninstall(APPID)
+    service.restore_foreign(APPID)
+    assert files(steam[1]) == before
+
+
+def _fail_after_adoption(service, analyze):
+    def wrapped(*args, **kwargs):
+        if service._foreign_at(APPID):
+            raise UpscalerError('disk_full')
+        return analyze(*args, **kwargs)
+    return wrapped
+
+
+def test_undoing_the_change_puts_another_tools_optiscaler_back(steam, fake_catalog, proc):
+    _another_tools(steam[1] / 'bin/x64_dx12')
+    before = files(steam[1])
+    service = _service(steam, fake_catalog, proc)
+    token = service.begin_scaler_transition(APPID)['token']
+    service.install(APPID, {'build': 'fsr-test'})
+    for _ in range(2):
+        service.finish_scaler_transition(APPID, token, True)
+        assert files(steam[1]) == before
+    service.finish_scaler_transition(APPID, token, False)
+    assert service.game(APPID)['foreign_backup'] is None
+
+
+def test_a_stray_file_beside_the_checkpoints_does_not_stop_installs(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    _write(service.scaler_transitions.directory / 'stray', b'x')
+    service.install(APPID, {'build': 'fsr-test'})
+    assert service.state['games'][APPID]['install']
+
+
+@pytest.mark.parametrize('content', [b'{"appid": "2', b'[]'])
+def test_an_unreadable_checkpoint_keeps_the_games_own_files(steam, fake_catalog, proc, content):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    for _ in range(5):
+        service.begin_scaler_transition(APPID)
+        copies = files(service.scaler_transitions._folder(APPID) / 'files')
+        _checkpoint(service, content)
+        service = _service(steam, fake_catalog, proc)
+        assert service.scaler_transitions.pending(APPID) is None
+    kept = sorted(service.scaler_transitions.directory.glob('.unreadable-*'))
+    assert copies and len(kept) == 5 and all(files(folder / 'files') == copies for folder in kept)
+
+
+def test_a_game_moved_halfway_can_still_be_changed_and_removed(steam, fake_catalog, proc, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    before = files(steam[1])
+    service.install(APPID, {'build': 'fsr-test'})
+    token = service.begin_scaler_transition(APPID)['token']
+    moved = steam[1].with_name('Moved')
+    found = replace(service._find(APPID), root=moved)
+    steam[1].rename(moved)
+    monkeypatch.setattr(service, '_find', lambda *args, **kwargs: found)
+    service.begin_scaler_transition(APPID)
+    assert Path(service.state['games'][APPID]['install']['target']).is_relative_to(moved)
+    service.finish_scaler_transition(APPID, token, True)
+    service.finish_scaler_transition(APPID, token, False)
+    assert Path(service.state['games'][APPID]['install']['target']).is_relative_to(moved)
+    service.uninstall(APPID)
+    assert files(moved) == before
+
+
+def test_an_adoption_cut_by_a_power_loss_comes_back_whole(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import service as module
+
+    target = steam[1] / 'bin/x64_dx12'
+    _another_tools(target)
+    before = files(steam[1])
+    service, move, calls = _service(steam, fake_catalog, proc), module.external_mods.move, []
+
+    def cut(*args):
+        if calls:
+            raise KeyboardInterrupt
+        calls.append(args)
+        return move(*args)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(module.external_mods, 'move', cut)
+        with pytest.raises(KeyboardInterrupt):
+            service.adopt_foreign(APPID)
+    assert files(steam[1]) != before
+    restarted = _service(steam, fake_catalog, proc)
+    restarted.restore_foreign(APPID)
+    assert files(steam[1]) == before
+
+
+def test_a_damaged_copy_does_not_stop_the_rollback(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    token = service.begin_scaler_transition(APPID)['token']
+    service.uninstall(APPID)
+    for saved in (service.scaler_transitions._folder(APPID) / 'files').iterdir():
+        saved.write_bytes(b'damaged')
+    service.finish_scaler_transition(APPID, token, True)
+    service.finish_scaler_transition(APPID, token, False)
+    assert service.scaler_transitions.pending(APPID) is None
+    assert not any(content == b'damaged' for content in files(steam[1]).values())
+
+
+def test_a_config_already_in_the_new_library_is_kept(steam, fake_catalog, proc, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    token = service.begin_scaler_transition(APPID)['token']
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.state['games'][APPID]['install']['target']).relative_to(steam[1])
+    moved = steam[1].with_name('Moved')
+    found = replace(service._find(APPID), root=moved)
+    steam[1].rename(moved)
+    _write(moved / target / 'OptiScaler.ini', '[Theirs]\n')
+    monkeypatch.setattr(service, '_find', lambda *args, **kwargs: found)
+    service.begin_scaler_transition(APPID)
+    service.finish_scaler_transition(APPID, token, True)
+    assert (moved / target / 'OptiScaler.ini').read_text() == '[Theirs]\n'

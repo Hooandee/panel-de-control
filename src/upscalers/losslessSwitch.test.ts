@@ -19,7 +19,7 @@ const mako = (extra: Partial<MakoStatus> = {}): MakoStatus => ({
   installed: true, ready: true, supported: true, reason: null, dll: true, foreign: false, version: "4.6.0", profiles: {}, ...extra,
 });
 const lsfg = (extra: Partial<LsfgStatus> = {}): LsfgStatus => ({
-  installed: true, foreign: false, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lsfg-vk.dll", lsfg4: true, profiles: {}, ...extra,
+  installed: true, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lsfg-vk.dll", lsfg4: true, profiles: {}, ...extra,
 });
 const mako4: MakoProfile = { engine: 4, enabled: true, mode: "adaptive", multiplier: 3, target_fps: 85, max_multiplier: 3, flow: "quality", performance: true };
 // Lossless Scaling 4 as an earlier Panel set it up, on Mako 5.9.
@@ -93,10 +93,7 @@ it("Mako 4.6: installs it, switches to lsfg-vk and waits until it reads the DLL"
   expect([...new Set(phases)]).toEqual(["engine", "branch", "download"]);
 });
 
-it("Lossless Scaling 3.1: installs lsfg-vk when missing, refuses another tool's, needs no update, and with its DLL there switches nothing", async () => {
-  api.getLsfgStatus.mockResolvedValueOnce(lsfg({ installed: false, foreign: true }));
-  await expect(prepareVersion("lsfg3", "1", () => {})).rejects.toThrow("lsfg_foreign");
-  expect(api.installLsfg).not.toHaveBeenCalled();
+it("Lossless Scaling 3.1: installs lsfg-vk when missing, needs no update, and with its DLL there switches nothing", async () => {
   branch.readLosslessBranch.mockResolvedValue({ selected: "lsfg-vk", available: true, supported: true });
   api.getLsfgStatus.mockResolvedValueOnce(lsfg({ installed: false })).mockResolvedValue(lsfg({ version: "lsfg-vk-2.0.0", lsfg4: false }));
   await prepareVersion("lsfg3", "1", () => {});
@@ -218,7 +215,8 @@ it("moves the games on Lossless Scaling 4 through Mako to lsfg-vk's, shortcuts i
 
 it("moves them to Mako 4.6 Lossless, which reads the same branch, when Panel's lsfg-vk can't take them", async () => {
   api.getMakoStatus.mockImplementation(async (appid?: string) => mako({ lsfg4_games: ["40"], profiles: appid ? { [appid]: onMako } : {} }));
-  api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ version: "lsfg-vk-2.0.0" }));
+  api.refreshFrameGenEngine.mockResolvedValue({ state: "deferred" });
   await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 1, failed: 0, skipped: 0, to: "mako4" });
   expect(api.setLsfgGame).not.toHaveBeenCalled();
   expect(profiles.saveMakoProfile).toHaveBeenCalledWith("40", 40, expect.objectContaining({ engine: 4, lsfg4: false, multiplier: 3 }), false, { consent: null, restoring: false });
@@ -226,7 +224,8 @@ it("moves them to Mako 4.6 Lossless, which reads the same branch, when Panel's l
 
 it("leaves those games alone when neither lsfg-vk nor Mako 4.6 can run them", async () => {
   api.getMakoStatus.mockResolvedValue(mako({ supported: false, lsfg4_games: ["40"] }));
-  api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ version: "lsfg-vk-2.0.0" }));
+  api.refreshFrameGenEngine.mockResolvedValue({ state: "deferred" });
   await expect(moveOtherGames("1", null)).resolves.toEqual({ moved: 0, failed: 1, skipped: 0 });
   expect(profiles.saveMakoProfile).not.toHaveBeenCalled();
 });
@@ -255,16 +254,16 @@ it("hides HDR in the games left washed out, retrying what Steam refused and neve
   await vi.advanceTimersByTimeAsync(60_000);
   await refreshed;
   expect(written()).toEqual(["1", "2", "1"]);
-  expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env, replaceEnv: ["DXVK_HDR"] });
+  expect(launch.applyManagedLaunch.mock.calls[0][3]).toEqual({ env, generates: true });
   // lsfg-vk's own config may carry the user's edits: saving the profile would write it again.
   expect(api.setLsfgGame).not.toHaveBeenCalled();
 });
 
 it("clears the options of a game whose profile is gone, even next to parameters of the user", async () => {
-  api.getLsfgStatus.mockResolvedValue(lsfg({ foreign: true, outdated_launch: { "3776406476": {} } }));
+  api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "3776406476": {} } }));
   await refreshLosslessLaunch(new AbortController().signal);
-  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {}, replaceEnv: ["DXVK_HDR"] },
-    { isNonSteam: true, requireComplete: false, restoring: true });
+  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {}, generates: true },
+    { isNonSteam: true, requireComplete: false, restoring: true, refresh: true });
 });
 
 it("never writes an old answer over a change the user makes meanwhile", async () => {
@@ -282,4 +281,12 @@ it("never writes an old answer over a change the user makes meanwhile", async ()
   answer(lsfg({ outdated_launch: { "1": old } }));
   await Promise.all([refreshed, manual]);
   expect(order).toEqual(["refresh", "user"]);
+});
+
+it("saves again the games on Mako whose launcher is gone, by the shortcut's own id, and only once", async () => {
+  api.getMakoStatus.mockResolvedValue(mako({ broken: ["12345678901234567890"], profile_games: { "12345678901234567890": "3776406476" }, profiles: { "12345678901234567890": mako4 } }));
+  const refreshed = refreshLosslessLaunch(new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(600_000);
+  await refreshed;
+  expect(profiles.saveMakoProfile).toHaveBeenCalledExactlyOnceWith("3776406476", 3776406476, mako4, true, expect.objectContaining({ restoreMissing: true }));
 });

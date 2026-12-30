@@ -54,6 +54,7 @@ vi.mock("./components/ThemeHealth", () => ({ openThemeHealthModal: vi.fn() }));
 vi.mock("./api", () => ({
   getUpscalersJob: vi.fn(async () => null),
   getLsfgStatus: vi.fn(async () => null),
+  getMakoStatus: vi.fn(async () => null),
   getUpscalersOverview: vi.fn(async () => ({ installs: {}, job: null })),
   getDuoArtwork: vi.fn(async () => ({})),
   getThemeArtwork: vi.fn(async () => ({})),

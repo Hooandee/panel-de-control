@@ -141,3 +141,14 @@ it("leaves the launch options and Mako with the new upscaler when the rollback h
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
   expect(scalerSwitching("1")).toBe(false);
 });
+
+it.each([
+  ["launch options only the user can edit", () => vi.mocked(applyManagedLaunch).mockResolvedValue({ ok: false, settled: true, preserved: { env: [], wrappers: [] } })],
+  ["a Mako profile that can't come back", () => vi.mocked(saveMakoProfile).mockRejectedValue(new Error("launch_failed"))],
+])("lets the game go after an interrupted change despite %s", async (_name, broken) => {
+  broken();
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", recovery: true, previous_mako: previous });
+  api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: [] }).mockResolvedValue(null);
+  await expect(prepareScalerTransition(game, "mako")).rejects.toThrow("transition_recovered");
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+});

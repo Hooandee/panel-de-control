@@ -13,7 +13,7 @@ export const SWITCH_ERRORS: Record<string, string> = {
   lsfg_branch_failed: "up.switch.branchFailed", lsfg_branch_timeout: "up.switch.branchFailed", lsfg_branch_update_failed: "up.switch.branchFailed",
   lsfg_branch_unsupported: "up.switch.branchFailed", mako_arch: "up.mako.unsupported",
   lsfg4_engine_deferred: "up.engine.gameRunning", lsfg4_game_running: "up.engine.gameRunning", lsfg4_engine_failed: "up.engine.updateFailed",
-  mako_update: "up.engine.updateFailed", lsfg_update: "up.engine.updateFailed", lsfg_foreign: "up.lsfg.foreign",
+  mako_update: "up.engine.updateFailed", lsfg_update: "up.engine.updateFailed",
 };
 
 /** The button text for a switch's step, wherever it shows. */

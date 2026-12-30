@@ -96,46 +96,18 @@ def test_arm_uninstall_removes_the_config_but_never_the_native_layer(tmp_path):
         engine.close()
 
 
-def test_arm_failed_readoption_keeps_the_native_installation_retryable(tmp_path, monkeypatch):
+def test_arm_never_touches_the_users_own_config(tmp_path):
     home, engine = arm_engine(tmp_path)
     try:
         native_layer(home)
-        engine.install_native()
-        engine.config_path.write_bytes(b"version = 1\n# external\n")
-        with monkeypatch.context() as patch:
-            def unavailable(*args):
-                raise OSError("disk error")
-            patch.setattr(lsfg, "move_entry", unavailable)
-            with pytest.raises(OSError, match="disk error"):
-                engine.adopt_foreign()
-        assert not engine.status()["foreign_backup"]
-        assert engine.status()["installed"]
-        assert engine.adopt_foreign()["foreign_backup"]
-        assert engine.install_native()["installed"]
-        engine.switch_to_foreign()
-        assert engine.config_path.read_bytes() == b"version = 1\n# external\n"
-    finally:
-        engine.close()
-
-
-def test_arm_leaves_the_users_own_config_alone_until_adopted(tmp_path):
-    home, engine = arm_engine(tmp_path)
-    try:
-        native_layer(home)
-        engine.config_path.parent.mkdir(parents=True)
+        engine.shared_config.parent.mkdir(parents=True)
         original = b'version = 1\n[global]\ndll = "/x/Lossless.dll"\n'
-        engine.config_path.write_bytes(original)
-        assert engine.status()["foreign"] is True
-        with pytest.raises(LsfgError) as error:
-            engine.install_native()
-        assert error.value.code == "lsfg_foreign"
-        assert engine.config_path.read_bytes() == original
-        engine.adopt_foreign()
-        assert (home / ".local/lib/liblsfg-vk.so").is_file()
+        engine.shared_config.write_bytes(original)
         assert engine.install_native()["installed"]
+        engine.set_game(DAVE, "Dave", {"multiplier": 2})
         engine.uninstall()
-        engine.restore_foreign()
-        assert engine.config_path.read_bytes() == original
+        assert engine.shared_config.read_bytes() == original
+        assert (home / ".local/lib/liblsfg-vk.so").is_file()
     finally:
         engine.close()
 

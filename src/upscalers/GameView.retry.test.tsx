@@ -13,7 +13,6 @@ vi.mock("./scalerTransition", async (importOriginal) => ({
 vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: [] })),
   addUpscalerMod: vi.fn(),
-  adoptForeignUpscaler: vi.fn(),
   restoreForeignUpscaler: vi.fn(),
   getUpscalerLaunchReceipt: vi.fn(async () => null),
   removeUpscalerMod: vi.fn(),
@@ -84,9 +83,10 @@ import { GameView } from "./GameView";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
-import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
+import { installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { assignedProton, movedToWindows, readAppDetails, setWindowsVersion } from "../launch/steamApi";
+import { cancelPendingInstall, pendingInstall } from "./pendingInstall";
 import { releasePage, showGame } from "./pageMemory";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -197,7 +197,6 @@ it("keeps the external Helix page free of replacement and inactive installation 
     foreign_identity: { engine: "helixsr", variant: "dlss" } }, history: [], install: null };
   await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 781 }} />); });
   expect(screen.queryByTestId("selected-build")).toBeNull();
-  expect(screen.queryByText("up.foreign.adopt")).toBeNull();
   expect(screen.queryByText("up.activate")).toBeNull();
   expect(screen.queryByText("up.section.quality")).toBeNull();
   expect(screen.getByText("HelixSR DLSS")).toBeTruthy();
@@ -677,7 +676,6 @@ it.each([
   vi.mocked(setEclipseMod).mockResolvedValueOnce({ ...detail, eclipse: { ...detail.eclipse, state: "off" } } as unknown as GameDetail);
   render(<GameView {...props} game={{ ...game, liveAppid }} />);
   const remove = await screen.findByText(`up.deactivate: ${name}`);
-  expect(screen.queryByText("up.foreign.adopt")).toBeNull();
   expect(screen.queryByText(/up.state.working/)).toBeNull();
   fireEvent.click(remove);
   expect(await screen.findByText(`up.activate: ${name}`)).toBeTruthy();
@@ -844,45 +842,36 @@ it("refreshes the launch mix after Lossless is enabled or disabled with the game
   }
 });
 
-it("asks about GE ownership before moving another installation and leaves it in place on cancel", async () => {
+it("asks about GE ownership before replacing another installation and leaves it in place on cancel", async () => {
   state.job = null;
   state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null };
   await act(async () => { render(<GameView {...props} />); });
   vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "PROTON_FSR4_UPGRADE=1 %command%", compatName: "", compatDisplay: "" });
-  await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
   const calls = vi.mocked(showModal).mock.calls;
   const modal = calls[calls.length - 1]?.[0] as React.ReactElement<{ onCancel: () => void }>;
   expect(modal).toBeTruthy();
   await act(async () => modal.props.onCancel());
-  expect(adoptForeignUpscaler).not.toHaveBeenCalled();
   expect(installUpscaler).not.toHaveBeenCalled();
 });
 
-it.each([
-  [false, "", "skyrim_dependencies"],
-  [true, "%command% && custom", "mod_launch_conflict"],
-])("restores Skyrim's external scaler when starting the replacement fails with %s, %s, %s", async (ready, launch, error) => {
+it("replaces another tool's OptiScaler with the same button as any other game", async () => {
   state.job = null;
-  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null,
-    skyrim_upscaling: { install_ready: ready }, recipe_info: { needs: [], mod_launch_exe: "skse64_loader.exe" } };
-  state.t = (key) => key === `up.error.${error}` ? error : key;
-  const skyrim = { ...game, liveAppid: 489830, name: "Skyrim Special Edition" };
-  const details = vi.mocked(readAppDetails);
-  vi.mocked(adoptForeignUpscaler).mockImplementationOnce(async () => {
-    details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
-    return { moved: ["dxgi.dll"] };
-  });
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null };
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
+  expect(installUpscaler).toHaveBeenCalledWith("777", expect.anything());
+});
 
-  try {
-    await act(async () => { render(<GameView {...props} game={skyrim} />); });
-    await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
-    expect(screen.getByText(error)).toBeTruthy();
-    expect(adoptForeignUpscaler).toHaveBeenCalledWith("489830");
-    expect(restoreForeignUpscaler).toHaveBeenCalledWith("489830");
-    expect(installUpscaler).not.toHaveBeenCalled();
-  } finally {
-    details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
-  }
+it("waits for the game to finish closing instead of refusing", async () => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [] }, history: [], install: null };
+  vi.mocked(installUpscaler).mockRejectedValueOnce(new Error("running"));
+  await act(async () => { render(<GameView {...props} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
+  expect(pendingInstall("777")).toBeTruthy();
+  expect(screen.queryByText(/up\.error\./)).toBeNull();
+  cancelPendingInstall("777");
 });
 
 it("drops the last job's error when a card starts its own job", async () => {

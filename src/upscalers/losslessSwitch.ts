@@ -8,6 +8,7 @@ import { upscalerErrorCode } from "./errorCode";
 import { transitionFrameGen } from "./frameGenTransition";
 import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
 import { applyManagedLaunch } from "./managedLaunch";
+import type { LaunchOverlay } from "./launchOwnership";
 import { saveMakoProfile } from "./makoProfile";
 
 /**
@@ -56,8 +57,8 @@ export function losslessProfile(profile: MakoProfile, saved?: LsfgProfile | null
 /** A Mako 5 profile moved to Mako 4.6: mode, multiplier and flow stay; the light model takes Mako 4.6's default. */
 export const mako4Profile = (profile: MakoProfile): MakoProfile => ({ ...profile, enabled: true, engine: 4, lsfg4: false, performance: true });
 
-/** lsfg-vk's launch options. A `DXVK_HDR` the user wrote gives way while Panel's applies and comes back after it. */
-export const losslessLaunch = (env: Record<string, string>) => ({ env, replaceEnv: ["DXVK_HDR"] });
+/** lsfg-vk's launch options. */
+export const losslessLaunch = (env: Record<string, string>): LaunchOverlay => ({ env, generates: true });
 
 const losslessQueues = new Map<string, Promise<unknown>>();
 /** One writer per game: a profile and its launch options go together, so nobody writes from an answer read before. */
@@ -101,8 +102,6 @@ async function readiness(version: LosslessVersion, appid: string): Promise<"read
  */
 async function prepareLsfg(model: boolean, onPhase: (phase: SwitchPhase) => void): Promise<boolean> {
   const lsfg = await getLsfgStatus();
-  // Another tool's lsfg-vk is left alone: Panel can't set up its games on top of it.
-  if (lsfg.foreign) throw new Error("lsfg_foreign");
   if (!lsfg.installed) { onPhase("engine"); await installLsfg(); }
   if (lsfg.arm) return false;
   if (!model || lsfgSupportsModel((await getLsfgStatus()).version)) return true;
@@ -228,17 +227,40 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
 const REFRESH_MS = 60_000;
 const REFRESH_TRIES = 5;
 
+/** Games on Mako whose launch options point to files that are gone: without their launcher they don't even start. */
+async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<boolean> {
+  const status = await getMakoStatus().catch(() => null);
+  if (!status) return false;
+  let left = false;
+  for (const key of status.broken ?? []) {
+    const appid = status.profile_games?.[key], profile = status.profiles[key];
+    if (!appid || !profile || done.has(`mako:${appid}`)) continue;
+    if (signal.aborted || gameRunning()) return false;
+    const ok = await saveMakoProfile(appid, Number(appid), profile, isNonSteamId(appid), { restoreMissing: true, refresh: true, consent: null }).then(() => true, () => false);
+    recordUiEvent("upscalers", "mako_launch_refreshed", { appid }, ok);
+    if (ok) done.add(`mako:${appid}`); else left = true;
+  }
+  return !left;
+}
+
 /**
- * Hides HDR in the launch options of the games an earlier Panel set up without it, which look washed out on an HDR
- * screen, and clears those of a game turned off that still ask for its profile. Only Steam's launch options change. Waits while a game runs and tries again if Steam isn't ready.
+ * Brings the games an earlier Panel set up to what they need now: Panel's own layer, HDR hidden where it would look washed
+ * out, and no options left in a game turned off. Waits while a game runs and tries again if Steam isn't ready.
  */
 export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> {
   const done = new Set<string>();
   for (let tries = 0; tries < REFRESH_TRIES && !signal.aborted;) {
     if (!gameRunning()) {
       tries++;
-      const status = await getLsfgStatus().catch(() => null);
+      let status = await getLsfgStatus().catch(() => null);
       let left = !status;
+      if (status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
+        // Another tool took the shared layer an earlier Panel used: its games get Panel's own.
+        const repaired = await installLsfg().then((next) => next.installed, () => false);
+        recordUiEvent("upscalers", "lsfg_repaired", { games: Object.keys(status.profiles).length }, repaired);
+        status = repaired ? await getLsfgStatus().catch(() => null) : status;
+        left = !repaired || !status;
+      }
       for (const appid of Object.keys(status?.outdated_launch ?? {})) {
         if (done.has(appid)) continue;
         // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
@@ -246,14 +268,15 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
           const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
           const off = !Object.keys(env).length;
-          return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off });
+          return applyManagedLaunch(appid, Number(appid), "lsfg", losslessLaunch(env), { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
         });
         if (signal.aborted) return;
         if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);
         if (result?.ok) done.add(appid); else left = true;
       }
-      if (!left) return;
+      if (await repairMakoGames(signal, done) && !left) return;
     }
+    if (signal.aborted) return;
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, REFRESH_MS);
       signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
@@ -280,7 +303,7 @@ async function migrationTarget(): Promise<"lsfg4" | "mako4" | null> {
 
 /**
  * Moves every other game set up with Lossless Scaling 4 on Mako 5.9 to lsfg-vk's, which reads the branch Steam is now
- * on; when Panel's lsfg-vk can't (another tool's layer, an update that can't run now), to Mako 4.6 Lossless, which reads
+ * on; when Panel's lsfg-vk can't (an update that can't run now), to Mako 4.6 Lossless, which reads
  * it too. A game that isn't installed keeps its profile and counts as skipped, not failed; its page offers to move it.
  */
 export async function moveOtherGames(current: string, consent: Consent): Promise<Migration> {

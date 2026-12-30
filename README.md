@@ -124,9 +124,9 @@ esos ajustes hasta que confirmes un reemplazo. Retirar el escalador recupera los
 sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
-Con Lossless Scaling los juegos se ven en SDR para que los colores sean correctos. En una pantalla HDR, activa «HDR» en la ficha del juego para conservarlo.
+En una pantalla HDR, los juegos conservan su HDR con cualquier generador de frames. Si prefieres SDR, apaga «HDR» en la ficha del juego.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
-Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
+Panel usa su propia copia de Lossless Scaling y no toca la configuración de otras herramientas. También funciona con juegos de Heroic y Lutris. Si otra herramienta cambia las opciones de lanzamiento, Panel las repone al abrir la ficha del juego.
 
 En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story Time Stranger para FSR 4.1.2 en las versiones compatibles. En Digimon, cambia la calidad con **Inicio → DigimonDLSS → Mode**. En Elden Ring, importa el archivo de [ERSS 6.2.0](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) para usar FSR y generación de frames sin conexión. Abre sus ajustes con **F1**.
 

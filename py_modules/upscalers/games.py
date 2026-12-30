@@ -10,7 +10,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -76,6 +76,8 @@ class Installed:
     # Why a shortcut is listed by Steam but has no game Panel can work on (a store game not installed).
     unavailable: str | None = None
     manual_location: bool = False
+    # The Flatpak a shortcut starts: its sandbox hides the home, Panel's Vulkan layer included.
+    flatpak: str | None = None
 
 
 def steam_roots(home: str) -> list[Path]:
@@ -435,6 +437,12 @@ def _shortcut_index(path: Path) -> dict[str, list[dict]]:
 
 def find_shortcut(home: str, appid: str) -> Installed | None:
     """A non-Steam shortcut: any executable added to Steam, wherever it came from."""
+    found: list[str] = []
+    installed = _find_shortcut(home, appid, found)
+    return replace(installed, flatpak=launchers.flatpak_app(*found)) if installed and found else installed
+
+
+def _find_shortcut(home: str, appid: str, found: list[str]) -> Installed | None:
     for root in steam_roots(home):
         try:
             profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
@@ -449,6 +457,7 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
             for entry in entries:
+                found[:] = [_unquote(entry.get("exe")), str(entry.get("launchoptions") or "")]
                 launched = from_launcher(home, appid, _unquote(entry.get("exe")), str(entry.get("launchoptions") or ""))
                 if launched:
                     return launched
@@ -473,6 +482,11 @@ def from_hint(appid: str, hint: dict | None, home: str = "") -> Installed | None
     """A shortcut described by Steam's own app details, for when shortcuts.vdf does not list it."""
     if not isinstance(hint, dict):
         return None
+    installed = _from_hint(appid, hint, home)
+    return replace(installed, flatpak=launchers.flatpak_app(_unquote(hint.get("exe")), str(hint.get("opts") or ""))) if installed else None
+
+
+def _from_hint(appid: str, hint: dict, home: str) -> Installed | None:
     if home:
         launched = from_launcher(home, appid, _unquote(hint.get("exe")), str(hint.get("opts") or ""))
         if launched:
@@ -1219,7 +1233,10 @@ def foreign_identity(target: Path) -> dict:
 
 
 def foreign_items(target: Path) -> list[str]:
-    items = [name for name in FOREIGN_ITEMS if (target / name).exists()]
+    # One entry each: where case doesn't count (exFAT cards), two spellings are the same folder.
+    present = {(info.st_dev, info.st_ino): name for name in FOREIGN_ITEMS if (target / name).exists()
+               for info in [(target / name).stat()]}
+    items = list(present.values())
     return items + [name for name in PROXY_NAMES if (target / name).is_file() and is_optiscaler(target / name)]
 
 

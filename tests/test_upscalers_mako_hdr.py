@@ -79,7 +79,7 @@ def test_half_finished_migration_only_updates_the_hash(setup):
     assert manager.set_game("123", "game", {"multiplier": 3})["profile"]["multiplier"] == 3
 
 
-def test_hand_edited_launcher_is_never_overwritten(setup):
+def test_hand_edited_launcher_only_gives_way_to_a_new_save(setup):
     manager, cache, _, _ = setup
     manager.install(cache)
     launcher = legacy_profile(manager)
@@ -87,9 +87,8 @@ def test_hand_edited_launcher_is_never_overwritten(setup):
     assert manager.migrate_launchers() == 0
     assert launcher.read_text() == "version=1\ndisable_hdr_exposure=0\n"
     assert manager.launcher_summary()["edited"] == 1
-    with pytest.raises(mako.MakoError, match="mako_conflict"):
-        manager.set_game("123", "game", {"multiplier": 4})
-    assert launcher.read_text() == "version=1\ndisable_hdr_exposure=0\n"
+    assert manager.set_game("123", "game", {"multiplier": 4})["profile"]["multiplier"] == 4
+    assert launcher.with_name("launcher.conf.before-panel").read_text() == "version=1\ndisable_hdr_exposure=0\n"
 
 
 def test_foreign_hdr_from_the_official_wrapper(setup):
@@ -300,3 +299,45 @@ def test_console_state_reads_the_allowed_hdr_exposure(setup):
     path = console(manager, POLICY.replace("hdr_exposure=disabled", "hdr_exposure=allowed"), SDR)
     os.utime(path, (epoch("2026-12-01 23:07:57"),) * 2)
     assert manager.console_state(epoch("2026-12-01 23:07:50"))["hdr_exposure"] == "allowed"
+
+
+@pytest.mark.parametrize("before, screen, config, expected", [
+    (None, True, {}, True),
+    (None, False, {}, False),
+    (None, True, {"hdr": False}, False),
+    # Set up on a screen without HDR, where the choice is not even shown.
+    (False, True, {}, True),
+    # Turned off by hand on an HDR screen.
+    (True, True, {}, False),
+])
+def test_hdr_shows_from_the_start_on_an_hdr_screen_unless_it_was_turned_off(setup, monkeypatch, before, screen, config, expected):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    if before is not None:
+        monkeypatch.setattr(manager, "_display_hdr", lambda fresh=False: before)
+        manager.set_game("123", "game", {"hdr": False})
+        manager.set_game("123", "game", None)
+    monkeypatch.setattr(manager, "_display_hdr", lambda fresh=False: screen)
+    assert manager.set_game("123", "game", config)["profile"]["hdr"] is expected
+
+
+def test_hdr_turned_off_by_hand_stays_off_after_playing_on_another_screen(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    for screen, config in ((True, {"multiplier": 2}), (True, {"hdr": False}), (False, {"multiplier": 3, "hdr": False}), (True, {"enabled": False})):
+        monkeypatch.setattr(manager, "_display_hdr", lambda fresh=False, value=screen: value)
+        manager.set_game("123", "Game", config)
+    assert manager.set_game("123", "Game", {"multiplier": 2})["profile"]["hdr"] is False
+
+
+def test_hdr_shows_when_a_game_set_up_without_it_moves_to_an_hdr_screen(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    shown = None
+    for screen, expected in ((False, False), (True, True)):
+        monkeypatch.setattr(manager, "_display_hdr", lambda fresh=False, value=screen: value)
+        # The page sends back what it shows, whether anybody chose it or not.
+        shown = manager.set_game("123", "Game", {**(shown or {}), "multiplier": 3})["profile"]
+        assert shown["hdr"] is expected
+    assert manager.set_game("123", "Game", {**shown, "hdr": False})["profile"]["hdr"] is False
+    assert manager.set_game("123", "Game", {"multiplier": 2})["profile"]["hdr"] is False

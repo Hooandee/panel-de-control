@@ -103,3 +103,15 @@ def test_pending_intent_survives_restart_without_raw_launch(tmp_path, pending):
 def test_pending_state_must_be_boolean(tmp_path, pending):
     with pytest.raises(ValueError, match="launch_receipt_invalid"):
         LaunchReceipts(tmp_path).set("42", "mako", {**receipt(), "pending": pending})
+
+
+def test_the_generators_share_one_record(tmp_path):
+    store = LaunchReceipts(tmp_path)
+    part = {"env": {"LSFGVK_PROFILE": "pdc-42"}, "wrappers": [], "generates": True}
+    shared = {**receipt(), "parts": {"lsfg": part, "mako": {**part, "generates": False}}, "generator": "lsfg"}
+    store.set("42", "generator", shared)
+    assert store.get("42", "generator") == shared
+    for wrong in ({"parts": {"other": part}}, {"parts": {"lsfg": {**part, "env": {"A B": "1"}}}}, {"parts": {"lsfg": part}, "generator": "mako"},
+                  {"parts": {"lsfg": {**part, "generates": 1}}}, {"parts": []}, {"generator": "lsfg"}):
+        with pytest.raises(ValueError):
+            store.set("42", "generator", {**receipt(), **wrong})

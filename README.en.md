@@ -127,9 +127,9 @@ replaced if you have left them unchanged.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
-With Lossless Scaling, games run in SDR so their colors stay right. On an HDR screen, turn on “HDR” on the game's page to keep it.
+On an HDR screen, games keep their HDR with any frame generator. If you prefer SDR, turn off “HDR” on the game's page.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
-If you switch back to another tool's configuration, Panel saves your Lossless Scaling settings and restores them as you reactivate each game.
+Panel uses its own copy of Lossless Scaling and leaves other tools' configuration alone. It also works with Heroic and Lutris games. If another tool changes the launch options, Panel puts them back when you open the game's page.
 
 On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Monster Hunter: World and Digimon Story Time Stranger. In Digimon, change quality with **Home → DigimonDLSS → Mode**. In Elden Ring, import the [ERSS 6.2.0 archive](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) to use FSR and frame generation offline. Press **F1** to open its settings.
 
