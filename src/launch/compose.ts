@@ -211,14 +211,13 @@ export function launchShape(launch: string, appid?: string): string {
   if (!launch.trim()) return "empty";
   const parsed = parse(launch, appid);
   if (parsed.malformed) return unreadableCause(launch, appid);
-  const command = !parsed.hasCommand ? "no_command" : parsed.envs.length || parsed.wrappers.length ? "command" : "command_first";
+  const command = !parsed.hasCommand ? "no_command" : shortcutLaunch(launch) !== launch ? "command_first" : "command";
   return `${command} env=${parsed.envs.length} wrappers=${parsed.wrappers.length} args=${parsed.suffix.length}`;
 }
 
 /** Steam doesn't start a shortcut whose options begin with %command%; there it means the same as leaving it out. */
 export function shortcutLaunch(launch: string): string {
-  const { hasCommand, envs, wrappers } = parse(launch);
-  return hasCommand && !envs.length && !wrappers.length ? launch.replace(/^\s*%command%\s*/, "") : launch;
+  return launch.replace(/^\s*%command%(?:\s+|$)/, "");
 }
 
 // ---- Immutable token primitives (the catalog composes with these) ----------

@@ -1059,6 +1059,13 @@ def test_identity_matches_a_game_sold_as_an_edition():
     assert best_match("Control", items)["id"] == 870780
 
 
+@pytest.mark.parametrize("name", ["Metro Exodus", "Metro Exodus Enhanced Edition"])
+def test_identity_tells_a_game_from_the_edition_sold_apart(name):
+    from upscalers.identify import best_match
+    items = [{"id": 1, "name": "Metro Exodus Enhanced Edition"}, {"id": 2, "name": "Metro Exodus"}]
+    assert best_match(name, items)["name"] == best_match(name, items[::-1])["name"] == name
+
+
 def test_an_old_store_match_is_looked_up_again_without_losing_it_offline(steam, fake_catalog, proc):
     home, _ = steam
     exe = _write(home / "Games/Control/Control.exe", b"MZ" + b"\0" * 64)

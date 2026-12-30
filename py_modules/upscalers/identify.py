@@ -108,10 +108,13 @@ def store_search(term: str, opener=urllib.request.urlopen) -> list[dict]:
 
 
 def best_match(term: str, items: list[dict]) -> dict | None:
-    wanted = _normal(_EDITION.sub("", term))
-    scored = [(difflib.SequenceMatcher(None, wanted, _normal(_EDITION.sub("", i["name"]))).ratio(), i) for i in items]
-    scored.sort(key=lambda pair: -pair[0])
-    return scored[0][1] if scored and scored[0][0] >= MATCH_RATIO else None
+    def alike(one: str, other: str) -> float:
+        return difflib.SequenceMatcher(None, _normal(one), _normal(other)).ratio()
+
+    # The full name decides between a game and an edition the store sells apart.
+    scored = [(alike(_EDITION.sub("", term), _EDITION.sub("", i["name"])), alike(term, i["name"]), i) for i in items]
+    best = max(scored, key=lambda match: match[:2], default=None)
+    return best[2] if best and best[0] >= MATCH_RATIO else None
 
 
 def identify(shortcut_name: str | None, root: Path, exe: Path | None, search=store_search) -> dict:

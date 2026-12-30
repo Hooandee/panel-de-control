@@ -119,6 +119,8 @@ describe("serialize", () => {
     const heroic = 'run com.heroicgameslauncher.hgl --no-gui --no-sandbox "heroic://launch?appName=Calluna&runner=legendary"';
     expect(shortcutLaunch(`%command% ${heroic}`)).toBe(heroic);
     expect(shortcutLaunch("%command%")).toBe("");
+    expect(shortcutLaunch("%command% --path $HOME/x")).toBe("--path $HOME/x");
+    expect(shortcutLaunch("%command% epic:abc FOO=1")).toBe("epic:abc FOO=1");
     for (const launch of [heroic, `A=1 %command% ${heroic}`, `mangohud %command% ${heroic}`, 'sh -c "%command%"']) {
       expect(shortcutLaunch(launch)).toBe(launch);
     }

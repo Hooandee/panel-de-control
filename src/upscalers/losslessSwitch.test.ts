@@ -7,6 +7,8 @@ const branch = vi.hoisted(() => ({ readLosslessBranch: vi.fn(), switchLosslessBr
 vi.mock("./losslessBranch", async () => ({ ...(await vi.importActual<object>("./losslessBranch")), ...branch }));
 const launch = vi.hoisted(() => ({ applyManagedLaunch: vi.fn() }));
 vi.mock("./managedLaunch", () => launch);
+const steam = vi.hoisted(() => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
+vi.mock("../launch/steamApi", () => steam);
 const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
@@ -37,6 +39,7 @@ beforeEach(() => {
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako());
   profiles.saveMakoProfile.mockResolvedValue(null);
+  steam.readAppDetails.mockResolvedValue({ launch: "" });
 });
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
 
@@ -265,6 +268,16 @@ it("clears the options of a game whose profile is gone, even next to parameters 
   await refreshLosslessLaunch(new AbortController().signal);
   expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {} },
     { isNonSteam: true, requireComplete: false, restoring: true, refresh: true });
+});
+
+it("lets the shortcuts an earlier Panel left without starting start again, and touches no other", async () => {
+  const options: Record<number, string> = { 3776406476: "%command% run com.heroicgameslauncher.hgl", 3888026043: "%command% -dx12", 3000000001: "A=1 %command% run app", 292030: "%command% -novid" };
+  steam.readAppDetails.mockImplementation(async (appid: number) => ({ launch: options[appid] }));
+  steam.writeLaunchOptions.mockReturnValue(true);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ saved_profiles: Object.fromEntries(["3776406476", "3000000001", "292030"].map((appid) => [appid, { name: `pdc-${appid}`, multiplier: 2, flow_scale: 1, performance: false }])) }));
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "3888026043": { ...mako4, enabled: false } } }));
+  await refreshLosslessLaunch(new AbortController().signal);
+  expect(steam.writeLaunchOptions.mock.calls).toEqual([[3776406476, "run com.heroicgameslauncher.hgl", true, true], [3888026043, "-dx12", true, true]]);
 });
 
 it("never writes an old answer over a change the user makes meanwhile", async () => {

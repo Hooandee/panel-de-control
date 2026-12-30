@@ -2,6 +2,8 @@ import {
   getLsfgStatus, getMakoStatus, installLsfg, installMako, refreshFrameGenEngine,
   type LsfgModel, type LsfgProfile, type LsfgStatus, type MakoProfile,
 } from "../api";
+import { shortcutLaunch } from "../launch/compose";
+import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
@@ -203,11 +205,28 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
 const REFRESH_MS = 60_000;
 const REFRESH_TRIES = 5;
 
+/** An earlier Panel left shortcuts starting with %command% after turning a generator off, and Steam doesn't start them. */
+async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<boolean> {
+  let left = false;
+  for (const appid of appids.filter(isNonSteamId)) {
+    await withLosslessLaunch(appid, async () => {
+      const details = await readAppDetails(Number(appid)).catch(() => null);
+      if (signal.aborted || gameRunning() || !details || details.launchKnown === false) { left = true; return; }
+      const launch = shortcutLaunch(details.launch);
+      if (launch === details.launch) return;
+      const ok = writeLaunchOptions(Number(appid), launch, true, true);
+      recordUiEvent("upscalers", "shortcut_unblocked", { appid }, ok);
+      if (!ok) left = true;
+    });
+  }
+  return !left;
+}
+
 /** Games on Mako whose launch options point to files that are gone: without their launcher they don't even start. */
 async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<boolean> {
   const status = await getMakoStatus().catch(() => null);
   if (!status) return false;
-  let left = false;
+  let left = !await unblockShortcuts(Object.keys(status.profiles), signal);
   for (const key of status.broken ?? []) {
     const appid = status.profile_games?.[key];
     if (!appid || !status.profiles[key] || done.has(`mako:${appid}`)) continue;
@@ -229,7 +248,7 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
     if (!gameRunning()) {
       tries++;
       let status = await getLsfgStatus().catch(() => null);
-      let left = !status;
+      let left = !status || !await unblockShortcuts(Object.keys(status.saved_profiles ?? {}), signal);
       if (status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
         // Another tool took the shared layer an earlier Panel used: its games get Panel's own.
         const repaired = await installLsfg().then((next) => next.installed, () => false);
