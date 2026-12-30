@@ -1,4 +1,4 @@
-import { FC, ReactNode, useMemo, useState } from "react";
+import { FC, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { theme } from "../../../theme";
@@ -20,6 +20,3 @@ export const ShapePreview: FC<{ piece: HudPiece; shape: Shape; capabilities: Cap
 
 /** The leading zone of a design-tab row, one box for template previews and icons so every name starts at the same x. */
 export const LEAD = { width: theme.ev.px(56), height: theme.ev.px(30) };
-export const Lead: FC<{ children: ReactNode }> = ({ children }) => (
-  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: LEAD.width, height: LEAD.height, fontSize: theme.ev.px(16) }}>{children}</span>
-);
