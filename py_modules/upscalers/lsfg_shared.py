@@ -74,7 +74,10 @@ class SharedLayer:
 
     def _user_part(self) -> tuple[str, str]:
         """The shared config an earlier Panel wrote without that Panel's games: its start, and the games the user added."""
-        text = (self._read(self.shared_config) or b"").decode(errors="replace").removeprefix(MARKER).lstrip("\r\n")
+        content = self._read(self.shared_config)
+        if content is None:
+            raise LsfgError("lsfg_conflict")
+        text = content.decode(errors="replace").removeprefix(MARKER).lstrip("\r\n")
         head, *rows = re.split(r"(?m)^(?=[ \t]*\[\[[ \t]*[\"']?(?:profile|game)[\"']?[ \t]*\]\])", text)
         return head, "".join(row for row in rows if not re.search(r"""(?m)^[ \t]*[\"']?(?:name|exe)[\"']?[ \t]*=[ \t]*["']pdc-(?:\d+|none)["']""", row))
 
@@ -253,6 +256,8 @@ class SharedLayer:
             self._check_moves("restore", self._return_plan(data)["moves"])
             self._sync()  # games an earlier Panel set up get the private layer before the shared one goes
             data = self._manifest()
+            if not self.arm and not data["private"] and len(self._own_layer(data)) == len(LAYER_FILES):
+                raise LsfgError("lsfg_restore_failed")
             self._take_out(self._own_layer(data))
             data["files"] = {}
             self._save(data)

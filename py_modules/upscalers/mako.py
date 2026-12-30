@@ -22,7 +22,7 @@ from pathlib import Path
 from controllers.detect import clean_env, resolve_bin
 from user_session import spawn_for_home, x11_displays
 
-from . import games, ownership
+from . import games, launchers, ownership
 from .assets import sha256
 from .catalog import Asset
 
@@ -166,7 +166,7 @@ for ((at = 0; at < ${{#command[@]}}; at++)); do
     for arg in "${{command[@]:run+1}}"; do
         if ((value)); then value=0; continue; fi
         case "$arg" in
-            --branch|--arch|--command|--cwd|--commit|--runtime|--runtime-version|--env|--unset-env|--filesystem|--nofilesystem|--installation|--share|--unshare|--socket|--nosocket|--device|--nodevice|--allow|--disallow|--persist|--talk-name|--own-name|--no-talk-name|--system-talk-name|--system-own-name|--system-no-talk-name) value=1 ;;
+            {'|'.join(launchers.FLATPAK_VALUE_OPTIONS)}) value=1 ;;
             -*) ;;
             *) app="$arg"; break ;;
         esac

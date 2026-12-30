@@ -353,13 +353,12 @@ export const FrameGenRow: FC<{
     const seen = actions.current;
     const broken = (owner: "lsfg" | "mako", active: boolean) => active && needsGeneratorRepair(appid, liveAppid, !!isNonSteam, owner).catch(() => false);
     const filesGone = losslessShutOut || (ownActive && !!mako.broken?.includes(appid));
-    const both = profile && makoProfile ? generatorInUse(appid, liveAppid, !!isNonSteam).catch(() => null) : null;
+    const both = profile && makoProfile ? generatorInUse(liveAppid).catch(() => null) : null;
     void Promise.all([both, broken("lsfg", !!profile), filesGone || broken("mako", ownActive)]).then(([inUse, lsfg, own]) => {
       // Whatever was pressed meanwhile already wrote its own launch options.
       if (!(inUse || lsfg || own) || !mounted.current || gameRunningNow.current || actions.current !== seen) return;
       if (inUse) {
         // A switch cut short left both on: the one the game starts with stays.
-        checkedLaunch.current = null;
         return run(() => inUse === "lsfg" ? saveMako(null, false, null) : saveLsfg(null, null));
       }
       recordUiEvent("upscalers", "generator_repair", { appid: liveAppid, lsfg, mako: own });

@@ -898,3 +898,13 @@ it.each([["lsfg", "setMakoGame", { enabled: false }], ["mako", "setLsfgGame", nu
   await waitFor(() => expect(api[off]).toHaveBeenCalledWith("1", value));
   expect(api[off === "setMakoGame" ? "setLsfgGame" : "setMakoGame"]).not.toHaveBeenCalled();
 });
+
+it("tries only once to finish a switch cut short when it can't be finished", async () => {
+  repair.generatorInUse.mockResolvedValue("lsfg");
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, profiles: { "1": { enabled: true, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true } } });
+  api.setMakoGame.mockRejectedValue(new Error("mako_write_failed"));
+  withLsfg(lsfgProfile({}));
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(api.setMakoGame).toHaveBeenCalledOnce();
+});

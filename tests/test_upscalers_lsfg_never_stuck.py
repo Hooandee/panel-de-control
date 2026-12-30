@@ -263,6 +263,7 @@ HEROIC = "com.heroicgameslauncher.hgl"
     ('"flatpak"', f'run {HEROIC} --no-gui "heroic://launch?appName=Quail&runner=legendary"', HEROIC),
     ("/usr/bin/flatpak", "run --branch=stable --arch=x86_64 --command=lutris net.lutris.Lutris lutris:rungameid/1", "net.lutris.Lutris"),
     ("/usr/bin/flatpak", "run --branch stable --command lutris net.lutris.Lutris lutris:rungameid/1", "net.lutris.Lutris"),
+    ("/usr/bin/flatpak", "run --talk-name org.freedesktop.Notifications --filesystem /home/deck/.local/share net.lutris.Lutris", "net.lutris.Lutris"),
     (f"/var/lib/flatpak/exports/bin/{HEROIC}", "x", HEROIC),
     ("/usr/bin/flatpak", f'PDC_LOSSLESS=1 DXVK_HDR=0 %command% run {HEROIC} --no-gui "heroic://launch"', HEROIC),
     ("/usr/bin/heroic", '"heroic://launch/gog/1"', None),

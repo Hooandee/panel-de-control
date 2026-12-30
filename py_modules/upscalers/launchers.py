@@ -60,7 +60,15 @@ def identify(exe: str, launch_options: str) -> tuple[str, str, str | None] | Non
     return None
 
 
-_FLATPAK_RUN = re.compile(r"""\bflatpak["']?\s+(?:-\S+\s+)*run\s+(?:["']?-\S+\s+(?:["']?[^\s"'.-][^\s"'.]*["']?\s+)?)*["']?([A-Za-z_][\w-]*(?:\.[\w-]+){2,})""")
+# `flatpak run` options whose value is the next word.
+FLATPAK_VALUE_OPTIONS = (
+    "--branch", "--arch", "--command", "--cwd", "--commit", "--runtime", "--runtime-version", "--env", "--unset-env",
+    "--filesystem", "--nofilesystem", "--installation", "--share", "--unshare", "--socket", "--nosocket", "--device", "--nodevice",
+    "--allow", "--disallow", "--persist", "--talk-name", "--own-name", "--no-talk-name", "--system-talk-name", "--system-own-name",
+    "--system-no-talk-name",
+)
+_FLATPAK_RUN = re.compile(r"""\bflatpak["']?\s+(?:-\S+\s+)*run\s+(?:["']?(?:(?:""" + "|".join(FLATPAK_VALUE_OPTIONS)
+                          + r""")["']?\s+\S+|-\S+)\s+)*["']?([A-Za-z_][\w-]*(?:\.[\w-]+){2,})""")
 _FLATPAK_EXPORT = re.compile(r"/flatpak/exports/bin/([A-Za-z_][\w-]*(?:\.[\w-]+){2,})")
 
 

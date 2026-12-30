@@ -524,3 +524,14 @@ def test_giving_files_back_keeps_the_games_the_user_added_to_panels_config(clean
     engine.restore_foreign()
     assert at_home(engine)[CONFIG] == OLD
     assert any(mine in path.read_bytes() for path in engine.manifest_path.parent.glob('lsfg-foreign*/' + CONFIG))
+
+
+def test_the_shared_layer_stays_while_the_private_one_cannot_be_written(clean):
+    engine, panel = clean
+    write(engine, {**layer(b'theirs'), CONFIG: OLD})
+    set_aside(engine)
+    older_panel(engine, panel)
+    before = at_home(engine)
+    with patch.object(engine, '_sync'), pytest.raises(lsfg.LsfgError, match='lsfg_restore_failed'):
+        engine.restore_foreign()
+    assert at_home(engine) == before

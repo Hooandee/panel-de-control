@@ -26,6 +26,7 @@ it("shows HDR again when the record of a game that hid it is gone", () => {
   const next = withPart(null, "lsfg", part);
   expect(planGenerators("PDC_LOSSLESS=1 LSFGVK_PROFILE=pdc-1 DXVK_HDR=0 %command%", null, next)!.value).not.toContain("DXVK_HDR");
   expect(planGenerators("DXVK_HDR=0 %command%", null, next)!.value).toContain("DXVK_HDR=0");
+  expect(planGenerators("DXVK_HDR=1 PDC_LOSSLESS=1 LSFGVK_PROFILE=pdc-1 %command%", null, next)!.value).toContain("DXVK_HDR=1");
 });
 
 it("takes its options out of a script even next to a word of the user it can't read", () => {

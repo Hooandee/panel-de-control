@@ -84,7 +84,7 @@ const withoutInside = (launch: string, parts: GeneratorParts = {}) => launch.rep
   const written = Object.values(parts).flatMap((part) => [...Object.entries(part.env).map(([name, value]) => envToken(name, value)), ...part.wrappers]);
   const kept = tokens.filter((token) => {
     const name = token.slice(0, token.indexOf("="));
-    return !written.includes(token) && !(values.has(name) ? isPanelEnv(name, values.get(name)!, (other) => values.get(other) ?? null) : isPanelWrapper(token));
+    return !written.includes(token) && !(values.has(name) ? isPanelEnv(name, token.slice(name.length + 1), (other) => values.get(other) ?? null) : isPanelWrapper(token));
   }).flatMap((token) => {
     if (!token.startsWith(`${LAYER_LIST}=`) || !tokens.includes("PDC_LOSSLESS=1")) return [token];
     const layers = token.slice(LAYER_LIST.length + 1).split(",").filter((layer) => !PANEL_VALUES[LAYER_LIST].test(layer));
@@ -128,8 +128,9 @@ export function planGenerators(written: string, receipt: LaunchReceipt | null, n
   const outside = recorded ? written : withoutInside(written, receipt?.parts);
   const parsed = parse(outside, appid);
   if (parsed.malformed) return planUnreadable(outside, receipt, next, appid);
-  const bare = recorded ? parsed : withoutLeftovers(withoutLeftovers(parsed, "lsfg"), "mako");
-  const launch = bare.envs.length !== parsed.envs.length || bare.wrappers.length !== parsed.wrappers.length ? serialize(bare) : outside;
+  // Next to a profile of Panel's without a record, this one is Panel's too: left there, HDR would stay off.
+  const hidesHdr = !recorded && getEnv(parsed, "DXVK_HDR") === "0" && PANEL_PROFILE.test(unquote(getEnv(parsed, "LSFGVK_PROFILE") ?? ""));
+  const launch = hidesHdr ? serialize(setEnv(parsed, "DXVK_HDR", null)) : outside;
   const plan = planLaunchOverlay(launch, overlayOf(running(parts, next.generator)), receipt, [], appid, restoreMissing);
   if (!plan) return null;
   const read = parse(plan.value, appid);

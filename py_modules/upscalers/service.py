@@ -4234,16 +4234,19 @@ class UpscalerService:
         if game is None:
             raise UpscalerError("launcher_missing")
         dlls = [o.split("=", 1)[0] for o in _overrides(install)]
+        first = not remove and "launcher_before" not in install
+        install["launcher"] = list(installed.launcher)
         try:
-            if not remove and "launcher_before" not in install:
+            if first:
                 with ownership.as_owner(self.home):
                     install["launcher_before"] = launchers.plan_overrides(game, dlls)[1]
                 self._save()
             with ownership.as_owner(self.home):
-                launchers.set_overrides(game, dlls, remove=remove, before=install.get("launcher_before"))
+                before = launchers.set_overrides(game, dlls, remove=remove, before=install.get("launcher_before"))
+            if first:
+                install["launcher_before"] = before
         except OSError:
             raise UpscalerError("launcher_write") from None
-        install["launcher"] = list(installed.launcher)
 
     def _rollback_launcher(self, installed: games.Installed, current: dict | None, previous: dict | None) -> None:
         for install, remove in ((current, True), (previous, False)):
