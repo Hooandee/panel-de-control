@@ -529,7 +529,7 @@ def test_refuses_running_updating_foreign_and_unavailable(steam, fake_catalog, p
         service.install(APPID, {"build": "fsr-test"})
     (proc / "4242/cmdline").unlink()
 
-    _write(game / "bin/x64_dx12/OptiScaler.ini", "foreign")
+    _write(game / "bin/x64_dx12/helixsr-install.json", "{}")
     with pytest.raises(UpscalerError, match="foreign"):
         service.install(APPID, {"build": "fsr-test"})
 
@@ -1052,6 +1052,43 @@ def test_identity_falls_back_to_store_search_on_the_clean_name(tmp_path):
     assert result["steam_appid"] == 292030 and result["source"] == "store:shortcut"
 
 
+def test_identity_matches_a_game_sold_as_an_edition():
+    from upscalers.identify import best_match
+    items = [{"id": 3669870, "name": "CONTROL Resonant"}, {"id": 870780, "name": "CONTROL Ultimate Edition"},
+             {"id": 1759150, "name": "Space Control"}]
+    assert best_match("Control", items)["id"] == 870780
+
+
+@pytest.mark.parametrize("name", ["Metro Exodus", "Metro Exodus Enhanced Edition"])
+def test_identity_tells_a_game_from_the_edition_sold_apart(name):
+    from upscalers.identify import best_match
+    items = [{"id": 1, "name": "Metro Exodus Enhanced Edition"}, {"id": 2, "name": "Metro Exodus"}]
+    assert best_match(name, items)["name"] == best_match(name, items[::-1])["name"] == name
+
+
+def test_an_old_store_match_is_looked_up_again_without_losing_it_offline(steam, fake_catalog, proc):
+    home, _ = steam
+    exe = _write(home / "Games/Control/Control.exe", b"MZ" + b"\0" * 64)
+    _write(home / ".local/share/Steam/userdata/123/config/shortcuts.vdf", _shortcuts_vdf([
+        {"appid": 3000000001, "name": "Control", "exe": f'"{exe}"', "start": f'"{exe.parent}"'},
+    ]))
+    service = _service(steam, fake_catalog, proc)
+    old = {"steam_appid": 1759150, "name": "Space Control", "source": "store:shortcut", "query": "Control"}
+    service.state["games"]["3000000001"] = {"identity": dict(old)}
+    asked = []
+    service.search = lambda term: asked.append(term) or []
+    assert service.game("3000000001")["identity"] == old
+    assert service.game("3000000001")["identity"] == old and len(asked) == 1
+
+    service = _service(steam, fake_catalog, proc)
+    service.state["games"]["3000000001"] = {"identity": dict(old)}
+    service.search = lambda term: [{"id": 870780, "name": "CONTROL Ultimate Edition"}]
+    assert service.game("3000000001")["identity"]["steam_appid"] == 870780
+    chosen = {"steam_appid": 1759150, "name": "Space Control", "source": "user"}
+    service.state["games"]["3000000001"]["identity"] = chosen
+    assert service.game("3000000001")["identity"] == chosen
+
+
 def test_shortcut_identity_applies_the_steam_recipe(steam, fake_catalog, proc, monkeypatch):
     home, _ = steam
     folder = home / "Games/W3"
@@ -1418,6 +1455,56 @@ def test_lutris_game_gets_wine_overrides_in_its_yaml(tmp_path):
     assert "overrides" not in yml.read_text() and "version: ge-proton" in yml.read_text()
 
 
+@pytest.mark.parametrize("theirs", ["dxgi=n;winmm=n,b", "winmm=n,b;dxgi,version=b"])
+def test_a_launchers_own_overrides_come_back_as_they_were(tmp_path, theirs):
+    path = _write(tmp_path / "Quail.json", json.dumps({"Quail": {"other": 1, "enviromentOptions": [{"key": "WINEDLLOVERRIDES", "value": theirs}]}}))
+    game = launchers.LauncherGame("heroic", "Quail", "Quail", tmp_path, "Quail.exe", False, path)
+
+    def modes():
+        value = json.loads(path.read_text())["Quail"]["enviromentOptions"][0]["value"]
+        return {name: mode for part in value.split(";") for names, mode in [part.split("=")] for name in names.split(",")}
+
+    original = modes()
+    before = launchers.set_overrides(game, ["dxgi"])
+    assert modes() == {**original, "dxgi": "n,b"}
+    launchers.set_overrides(game, ["dxgi"])
+    launchers.set_overrides(game, ["dxgi"], remove=True, before=before)
+    assert modes() == original and json.loads(path.read_text())["Quail"]["other"] == 1
+
+
+def test_every_override_the_user_wrote_twice_or_with_a_comment_stays(tmp_path):
+    entries = [{"key": "WINEDLLOVERRIDES", "value": "dinput8=n"}, {"key": "A", "value": "1"}, {"key": "WINEDLLOVERRIDES", "value": "dxgi=b"}]
+    path = _write(tmp_path / "Quail.json", json.dumps({"Quail": {"enviromentOptions": entries}}))
+    game = launchers.LauncherGame("heroic", "Quail", "Quail", tmp_path, "Quail.exe", False, path)
+    before = launchers.set_overrides(game, ["dxgi"])
+    launchers.set_overrides(game, ["dxgi"], remove=True, before=before)
+    assert json.loads(path.read_text())["Quail"]["enviromentOptions"] == entries
+    text = "wine:\n  overrides:\n    dxgi: 'disabled' # mine\n    winmm: n\n"
+    path = _write(tmp_path / "quail.yml", text)
+    game = launchers.LauncherGame("lutris", "1", "Quail", tmp_path, "Quail.exe", False, path)
+    before = launchers.set_overrides(game, ["dxgi"])
+    launchers.set_overrides(game, ["dxgi"], remove=True, before=before)
+    assert sorted(path.read_text().splitlines()) == sorted(text.splitlines())
+
+
+@pytest.mark.parametrize("content", ["{", "[]", '{"Quail": {"enviromentOptions": "x"}}'])
+def test_an_unreadable_heroic_config_is_never_replaced(tmp_path, content):
+    path = _write(tmp_path / "Quail.json", content)
+    game = launchers.LauncherGame("heroic", "Quail", "Quail", tmp_path, "Quail.exe", False, path)
+    with pytest.raises(OSError):
+        launchers.set_overrides(game, ["dxgi"])
+    assert path.read_text() == content
+
+
+def test_a_finished_job_can_still_be_read_after_another_one_starts(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    first = service.begin("uninstall", APPID)
+    service._update_job(state="done", result={"kept": []})
+    second = service.begin("uninstall", APPID)
+    assert service.job(first)["state"] == "done" and service.job()["id"] == second
+    assert service.job("unknown") is None
+
+
 def test_heroic_shortcut_installs_with_overrides_in_heroic(steam, fake_catalog, proc):
     home, _ = steam
     game = home / "Games/Heroic/Quail"
@@ -1445,8 +1532,8 @@ def test_heroic_shortcut_installs_with_overrides_in_heroic(steam, fake_catalog, 
 
 
 def _lsfg_bundle(root):
-    for relative in lsfg.LAYER_FILES:
-        _write(root / relative, relative.encode())
+    from test_upscalers_lsfg_update import payload
+    payload(root, b"official")
     _write(root / "bin/lsfg-vk-ui", b"ui")
     return root
 
@@ -1462,7 +1549,8 @@ def test_lsfg_installs_the_layer_and_writes_per_game_profiles(steam, tmp_path):
     assert not (home / ".local/bin/lsfg-vk-ui").exists()
     result = tool.set_game("123", "Game", {"multiplier": 3, "flow": "performance", "performance": True},
                            exe="bin/Game.exe")
-    assert result["env"] == {"ENABLE_GAMESCOPE_WSI": "0", "LSFGVK_PROFILE": "pdc-123",
+    assert result["env"] == {**lsfg.HDR_ENV, "PDC_LOSSLESS": "1", "DISABLE_LSFGVK": "1",
+                             "DISABLE_LSFG": "1", "LSFGVK_PROFILE": "pdc-123",
                              "LSFGVK_CONFIG": shlex.quote(str(home / lsfg.CONFIG))}
     config = (home / lsfg.CONFIG).read_text()
     import tomllib
@@ -1476,7 +1564,7 @@ def test_lsfg_installs_the_layer_and_writes_per_game_profiles(steam, tmp_path):
     with pytest.raises(lsfg.LsfgError, match="lsfg_invalid"):
         tool.set_game("123", "Game", {"multiplier": 7})
     assert tool.uninstall()["cleared"] == ["123"]
-    assert not (home / ".local" / lsfg.LAYER_FILES[0]).exists() and not (home / lsfg.CONFIG).exists()
+    assert not (home / ".local" / lsfg.INSTALLED[lsfg.LAYER_FILES[0]]).exists() and not (home / lsfg.CONFIG).exists()
 
 
 def _lsfg_tool(steam, tmp_path):
@@ -1535,7 +1623,6 @@ def test_lsfg_models_need_2_1_and_an_upgrade_keeps_existing_games_on_3_1(steam, 
     with pytest.raises(lsfg.LsfgError, match="lsfg_update"):
         tool.set_game("2", "New", {"multiplier": 3, "model": lsfg.LSFG4})
     tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
-    assert tool.installation["config"] == "upgraded"
     # 2.1 would otherwise move saved games to LSFG 4.0 by itself.
     assert tomllib.loads((home / lsfg.CONFIG).read_text())["profile"][0]["model"] == lsfg.LSFG3
     tool.set_game("2", "New", {"multiplier": 3, "performance": True, "model": lsfg.LSFG4})
@@ -1552,6 +1639,9 @@ def test_lsfg_profile_running_reads_the_game_process_environment(steam, fake_cat
     assert not service._lsfg_profile_running("123")
     _write(proc / "4242/environ", b"HOME=/home/deck\0LSFGVK_PROFILE=pdc-1234\0")
     _write(proc / "4243/environ", b"HOME=/home/deck\0LSFGVK_PROFILE=pdc-123\0ENABLE_GAMESCOPE_WSI=0\0")
+    # Started by an earlier Panel: it reads the shared config, which changes made now don't reach.
+    assert not service._lsfg_profile_running("123")
+    _write(proc / "4243/environ", b"HOME=/home/deck\0PDC_LOSSLESS=1\0LSFGVK_PROFILE=pdc-123\0")
     _write(proc / "self/environ", b"LSFGVK_PROFILE=pdc-9\0")
     assert service._lsfg_profile_running("123")
     # Another game's profile, or a non-numeric entry, doesn't count.
@@ -1701,18 +1791,6 @@ def test_lsfg_flow_scale_reads_a_profile_saved_with_a_preset(steam, tmp_path):
     import tomllib
     scales = {p["name"]: p["flow_scale"] for p in tomllib.loads((home / lsfg.CONFIG).read_text())["profile"]}
     assert scales == {"pdc-1": 1.0, "pdc-2": 0.75}
-
-
-def test_lsfg_never_writes_over_another_tools_setup(steam, tmp_path):
-    home, _ = steam
-    _write(home / lsfg.CONFIG, "version = 2\n[global]\nallow_fp16 = true\n")
-    tool = lsfg.Lsfg(str(home), tmp_path / "state")
-    assert tool.status()["foreign"]
-    with pytest.raises(lsfg.LsfgError, match="lsfg_foreign"):
-        tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
-    assert (home / lsfg.CONFIG).read_text().startswith("version = 2")
-    with pytest.raises(lsfg.LsfgError, match="lsfg_missing"):
-        tool.set_game("123", "Game", {"multiplier": 2})
 
 
 class FakeHelix:
@@ -2129,26 +2207,6 @@ def test_helixsr_manager_install_is_preserved_until_full_adoption_supported(stea
     assert (target / "amd_fidelityfx_upscaler_dx12.original.dll").read_bytes() == b"game fsr"
     assert (target / "helixsr-install.json").read_text() == marker
     assert not service._game_state(APPID).get("foreign_backup")
-
-
-def test_lsfg_from_another_tool_is_set_aside_then_restored(steam, tmp_path):
-    home, _ = steam
-    for relative in lsfg.LAYER_FILES:
-        _write(home / ".local" / relative, b"theirs")
-    _write(home / lsfg.CONFIG, "version = 2\n[[profile]]\nname = \"Bloodborne\"\n")
-    tool = lsfg.Lsfg(str(home), tmp_path / "state")
-    assert tool.status()["foreign"]
-    tool.adopt_foreign()
-    assert not tool.status()["foreign"] and tool.status()["foreign_backup"]
-    assert not (home / lsfg.CONFIG).exists()
-    tool.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
-    with pytest.raises(lsfg.LsfgError, match="lsfg_installed"):
-        tool.restore_foreign()
-    tool.uninstall()
-    tool.restore_foreign()
-    assert (home / lsfg.CONFIG).read_text().startswith("version = 2")
-    assert (home / ".local" / lsfg.LAYER_FILES[0]).read_bytes() == b"theirs"
-    assert not tool.status()["foreign_backup"]
 
 
 def test_a_game_without_a_bundled_recipe_uses_the_live_wiki_by_name(steam, fake_catalog, proc, monkeypatch):
@@ -2644,24 +2702,6 @@ def test_generation_follows_the_archive_the_install_used():
 
     assert _generation({"build": "xess"}) == 9
     assert _generation({"build": "xess", "archive": catalog.OPTISCALER_BETA}) == 10
-
-
-def test_restoring_another_tools_lsfg_never_drops_a_file_that_came_back(steam, tmp_path):
-    home, _ = steam
-    for relative in lsfg.LAYER_FILES:
-        _write(home / ".local" / relative, b"theirs")
-    _write(home / lsfg.CONFIG, "version = 2\n")
-    tool = lsfg.Lsfg(str(home), tmp_path / "state")
-    tool.adopt_foreign()
-    _write(home / lsfg.CONFIG, "version = 3\n")
-    tool.restore_foreign()
-    assert (home / lsfg.CONFIG).read_text() == "version = 2\n"
-    assert all((home / ".local" / relative).read_bytes() == b"theirs" for relative in lsfg.LAYER_FILES)
-    assert tool.status()["foreign_backup"]
-    (home / lsfg.CONFIG).unlink()
-    tool.restore_foreign()
-    assert (home / lsfg.CONFIG).read_text() == "version = 3\n"
-    assert not tool.status()["foreign_backup"]
 
 
 @pytest.mark.parametrize("build, dx11, vulkan", [("fsr-3.1", "fsr31", "fsr31"), ("xess", "xess_12", "xess")])

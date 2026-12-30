@@ -1575,7 +1575,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         actions = {"configure", "set_identity", "set_exe", "record_added_args", "refresh_wiki", "set_ini",
-                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "set_mhgu_recomp", "remove_mhgu_hd", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
+                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "set_mhgu_recomp", "remove_mhgu_hd", "lsfg_install", "lsfg_restore_foreign",
                    "adopt_foreign", "restore_foreign", "remove_external_mod", "restore_external_mod", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
@@ -1618,7 +1618,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if method in ("mako_install", "mako5_install"):
                 return service.mako_install(5 if method == "mako5_install" else 4, origin)
             operation = getattr(service, method)
-            if method in ("lsfg_install", "lsfg_adopt_foreign"):
+            if method == "lsfg_install":
                 return operation(*args, origin=origin)
             return operation(*args)
 
@@ -1857,18 +1857,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         _upscalers_journal("INFO", "lsfg_install", installed=result.get("installed"), dll=bool(result.get("dll")))
         return result
 
-    async def adopt_foreign_lsfg(self) -> dict:
-        result = await self._upscalers_call("lsfg_adopt_foreign")
-        _upscalers_journal("INFO", "lsfg_adopt_foreign", installed=result.get("installed"), backup=result.get("foreign_backup"))
-        return result
-
     async def restore_foreign_lsfg(self) -> dict:
         result = await self._upscalers_call("lsfg_restore_foreign")
-        _upscalers_journal("INFO", "lsfg_restore_foreign", foreign=result.get("foreign"), backup=result.get("foreign_backup"))
+        _upscalers_journal("INFO", "lsfg_restore_foreign", backup=result.get("foreign_backup"))
         return result
-
-    async def confirm_lsfg_clear(self, appid: str) -> bool:
-        return await self._upscalers_call("lsfg_confirm_clear", str(appid))
 
     async def adopt_foreign_upscaler(self, appid: str) -> dict:
         result = await self._upscalers_call("adopt_foreign", str(appid))
@@ -1924,9 +1916,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         _upscalers_journal("INFO", "key", appid=str(appid), action=str(action))
         return result
 
-    async def get_upscalers_job(self) -> dict | None:
+    async def get_upscalers_job(self, job_id: str | None = None) -> dict | None:
         service = getattr(self, "_upscaler_service", None)
-        return service.job() if service is not None else None
+        return service.job(job_id) if service is not None else None
 
     async def cancel_upscalers_job(self) -> dict | None:
         service = getattr(self, "_upscaler_service", None)
@@ -13003,7 +12995,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     lsfg = service.lsfg.status()
                     profile = (lsfg.get("profiles") or {}).get(str(app))
                     # Only Panel's own lsfg-vk with its DLL there (Steam on the lsfg-vk branch) generates for the profile.
-                    if lsfg.get("installed") and not lsfg.get("foreign") and lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
+                    if lsfg.get("installed") and lsfg.get("dll") and isinstance(profile, dict) and type(profile.get("multiplier")) is int:
                         # LSFG 4.0 needs lsfg-vk 2.1 and a DLL that carries it; otherwise lsfg-vk falls back to 3.1.
                         lsfg4 = profile.get("model") == "lsfg-4.0" and lsfg.get("lsfg4") and lsfg_supports_model(lsfg.get("version"))
                         result = {"model": "LSFG 4.0" if lsfg4 else "LSFG 3.1", "multiplier": profile["multiplier"]}
@@ -13912,7 +13904,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
             on_start=service_call("session_started", None),
             on_launch=service_call("session_launch_config", None),
-            log_cursor=service_call("session_lsfg_cursor", None),
+            resolve=service_call("session_live_appid", None), log_cursor=service_call("session_lsfg_cursor", None),
             log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker
         return tracker

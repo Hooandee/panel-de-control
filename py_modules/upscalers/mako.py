@@ -1,7 +1,9 @@
 """Private per-game MAKO renderer configuration and verified runtime installation."""
 
 import fcntl
+import contextlib
 import hashlib
+import html
 import json
 import logging
 import math
@@ -20,10 +22,11 @@ from pathlib import Path
 from controllers.detect import clean_env, resolve_bin
 from user_session import spawn_for_home, x11_displays
 
-from . import games, ownership
+from . import games, launchers, ownership
 from .assets import sha256
 from .catalog import Asset
 
+DRIRC = "/usr/share/drirc.d"
 VERSION = "4.6.0"
 # Existing Steam launch receipts reference this slot; upgrades must preserve its path.
 INSTALL_SLOT = "4.6.0"
@@ -45,6 +48,7 @@ SHADER_MIN = (5, 5, 0)
 LSFG4_MIN = (5, 9, 0)
 LSFG4_MODEL = "lsfg-4.0"
 LSFG4_NEGATIVE_S = 20
+KEPT_COPIES = 3
 # mako-cli takes a few seconds, far longer on a machine busy running a game.
 LSFG4_INSPECT_S = 45
 PAYLOAD5_LEGACY = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
@@ -119,7 +123,7 @@ def _inspect_dll(cli, dll, home, *model):
 
 def _renderer_version(value):
     if not isinstance(value, str) or not re.fullmatch(r'\d{1,6}\.\d{1,6}\.\d{1,6}', value):
-        raise MakoError('mako_conflict')
+        return 0, 0, 0
     return tuple(map(int, value.split('.')))
 
 
@@ -127,50 +131,84 @@ def line_version(status, line):
     return (status.get('v5') or {}).get('version') if line == 5 else status.get('version')
 
 
-def _heroic_launcher(prefix, profile):
-    """Grant only the direct Heroic Flatpak invocation access, never a global override."""
-    return f'''#!/bin/bash
-engine={shlex.quote(str(prefix))}
-profile={shlex.quote(str(profile))}
-if [[ $1 == "$HOME/.local/share/flatpak/exports/bin/com.heroicgameslauncher.hgl" || \
-      $1 == /var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl ]]; then
-    set -- /usr/bin/flatpak run --branch=stable --arch=x86_64 com.heroicgameslauncher.hgl "${{@:2}}"
-fi
-if [[ ($1 == /usr/bin/flatpak || $1 == flatpak) && $2 == run ]]; then
-    value=0
-    for arg in "${{@:3}}"; do
-        if ((value)); then value=0; continue; fi
-        case "$arg" in
-            --branch|--arch|--command|--env|--filesystem|--installation) value=1; continue ;;
-            --*=*|--file-forwarding|--user|--system|--devel|-d|--die-with-parent) continue ;;
-            com.heroicgameslauncher.hgl)
-                set -- "$1" run "--filesystem=$engine:ro" "--filesystem=$profile:ro" \\
-                    "--filesystem=$profile/runtime-state:create" "${{@:3}}" ;;
-        esac
-        break
-    done
-fi
-exec "$engine/bin/mako-launch" "$@"
-'''
+def _bridge(prefix, profile, lossless):
+    """The launcher of a game mako-launch can't start by itself.
 
-
-def _lossless_launcher(prefix):
-    """Mako scaling only, with lsfg-vk generating frames when the game's launch options carry its profile.
-
-    mako-launch turns lsfg-vk off and leaves Mako's as the only implicit layer directory, so this script runs again
-    after it to put lsfg-vk back, listed first. Any missing piece launches with Mako alone.
+    A Flatpak (Heroic, Lutris) doesn't see Panel's engine nor the game's profile: only this launch gets access to them,
+    never a global override. `lossless`: Mako only scales and lsfg-vk generates frames when the launch options carry its
+    profile. mako-launch leaves its own as the only implicit layer directory, so this script runs again after it to list
+    lsfg-vk's first. Any missing piece launches with Mako alone.
     """
     return f'''#!/bin/bash
 engine={shlex.quote(str(prefix))}
+profile={shlex.quote(str(profile))}
 if [[ $1 == --pdc-lossless ]]; then
     export VK_IMPLICIT_LAYER_PATH="$2${{VK_IMPLICIT_LAYER_PATH:+:$VK_IMPLICIT_LAYER_PATH}}"
     exec "${{@:3}}"
 fi
-manifests="$HOME/.local/share/vulkan/implicit_layer.d"
+shim=
+[[ ${{0##*/}} == flatpak ]] && shim=1
+app=
+command=("$@")
+[[ -n $shim ]] && command=(/usr/bin/flatpak "$@")
+# Steam puts its own launchers first, so the Flatpak is somewhere after them.
+for ((at = 0; at < ${{#command[@]}}; at++)); do
+    case "${{command[at]}}" in
+        */flatpak/exports/bin/*)
+            command=("${{command[@]:0:at}}" /usr/bin/flatpak run "${{command[at]##*/}}" "${{command[@]:at+1}}") ;;
+        flatpak|*/flatpak) ;;
+        *) continue ;;
+    esac
+    run=$((at + 1))
+    while [[ ${{command[run]:-}} == -* ]]; do ((run++)); done
+    [[ ${{command[run]:-}} == run ]] || continue
+    value=0
+    for arg in "${{command[@]:run+1}}"; do
+        if ((value)); then value=0; continue; fi
+        case "$arg" in
+            {'|'.join(launchers.FLATPAK_VALUE_OPTIONS)}) value=1 ;;
+            -*) ;;
+            *) app="$arg"; break ;;
+        esac
+    done
+    [[ -n $app ]] && set -- "${{command[@]:0:run+1}}" "--filesystem=$engine:ro" "--filesystem=$profile:ro" \
+        "--filesystem=$profile/runtime-state:create" "${{command[@]:run+1}}"
+    break
+done
+if [[ -n $shim ]]; then
+    export BASH_ENV="${{PDC_BASH_ENV:-}}"
+    unset PDC_BASH_ENV
+    layers="$HOME/.var/app/$app/data/vulkan/implicit_layer.d"
+    if [[ -n $app && -n ${{PDC_LOSSLESS:-}} && -n ${{VK_IMPLICIT_LAYER_PATH:-}} && -f $layers/VkLayer_PDC_lossless.json ]]; then
+        export VK_IMPLICIT_LAYER_PATH="$layers:$VK_IMPLICIT_LAYER_PATH"
+    fi
+    [[ -n $app ]] && exec "$@"
+    exec "${{command[@]}}"
+fi
+# A shortcut can be a script that starts the Flatpak itself: it finds this one first.
+if [[ -z $app && -n ${{XDG_RUNTIME_DIR:-}} ]]; then
+    shims="$XDG_RUNTIME_DIR/pdc-flatpak/${{profile##*/}}"
+    if mkdir -p "$shims" && ln -sfn "$(realpath "$0")" "$shims/flatpak"; then
+        export PATH="$shims:$PATH"
+        # And when it writes the whole path, bash runs a function of that name before the program.
+        printf '/usr/bin/flatpak() {{ %q "$@"; }}\\n/bin/flatpak() {{ %q "$@"; }}\\n[[ ! -f ${{PDC_BASH_ENV:-}} ]] || . "$PDC_BASH_ENV"\\n' \
+            "$shims/flatpak" "$shims/flatpak" > "$shims/env" && export PDC_BASH_ENV="${{BASH_ENV:-}}" BASH_ENV="$shims/env"
+    fi
+fi
+lossless={int(lossless)}
 layers="${{XDG_RUNTIME_DIR:-}}/pdc-lossless-layer"
-if [[ -n ${{LSFGVK_PROFILE:-}} && -n ${{XDG_RUNTIME_DIR:-}} ]] && mkdir -p "$layers"; then
+if ((lossless)) && [[ -n $app && -n ${{PDC_LOSSLESS:-}} ]]; then
+    layers="$HOME/.var/app/$app/data/vulkan/implicit_layer.d"
+    if [[ -f $layers/VkLayer_PDC_lossless.json ]]; then
+        export MAKO_ALLOW_COMPETING_LAYERS=1
+        exec "$engine/bin/mako-launch" "$0" --pdc-lossless "$layers" "$@"
+    fi
+elif ((lossless)) && [[ -n ${{LSFGVK_PROFILE:-}} && -n ${{XDG_RUNTIME_DIR:-}} ]] && mkdir -p "$layers"; then
+    manifests="$HOME/.local/share/vulkan/implicit_layer.d"
     ready=1
-    for name in VkLayer_LSFGVK_frame_generation.json VkLayer_LSFGVK_frame_generation.x86.json; do
+    name=VkLayer_LSFGVK_frame_generation
+    [[ -n ${{PDC_LOSSLESS:-}} ]] && name=VkLayer_PDC_lossless
+    for name in "$name.json" "$name.x86.json"; do
         sed "s|\\"\\.\\./\\.\\./\\.\\./lib/|\\"$HOME/.local/lib/|" "$manifests/$name" > "$layers/$name" || ready=0
     done
     if ((ready)); then
@@ -251,6 +289,30 @@ def display_hdr(home):
         if 'GAMESCOPE_DISPLAY_SUPPORTS_HDR' in values:
             return values['GAMESCOPE_DISPLAY_SUPPORTS_HDR'] == '1' and values.get('GAMESCOPE_DISPLAY_HDR_ENABLED') == '1'
     return False
+
+
+def masked_games():
+    """The executables Mesa hides an Intel GPU's vendor from. Mako 5 generates in a process of its own, which Mesa doesn't
+    recognize as the game: it sees the real vendor, finds "no matching GPU" and gives up."""
+    def attribute(tag, name):
+        found = re.search(rf'\b{name}\s*=\s*"([^"]*)"', tag)
+        return html.unescape(found[1]) if found else ''
+
+    names = set()
+    for path in Path(DRIRC).glob('*.conf'):
+        try:
+            content = re.sub(r'<!--.*?-->', '', path.read_text(encoding='utf-8', errors='replace'), flags=re.S)
+        except OSError:
+            continue
+        driver = exe = ''
+        for tag in re.findall(r'<(?:device|application|option)\b[^>]*>', content):
+            if tag.startswith('<device'):
+                driver, exe = attribute(tag, 'driver'), ''
+            elif tag.startswith('<application'):
+                exe = attribute(tag, 'executable').casefold()
+            elif driver == 'anv' and attribute(tag, 'name') == 'force_vk_vendor' and attribute(tag, 'value') == '-1':
+                names.add(exe)
+    return frozenset(names - {''})
 
 
 def _appid(value):
@@ -341,20 +403,60 @@ class Mako:
     def _profile_dir(self, appid, entry=None):
         return self.config_root / (appid + '-panel' if isinstance(entry, dict) and entry.get('slot') == 'panel' else appid)
 
-    def _profile_conflict(self, appid, path, reason):
-        LOG.warning('MAKO action=conflict appid=%s file=%s reason=%s', appid, path.name, reason)
-        raise MakoError('mako_conflict')
+    @staticmethod
+    def _set_aside(path):
+        """Moves what someone else left where Panel writes to a copy beside it; a link is moved, never followed."""
+        copy = path.with_name(path.name + '.before-panel')
+        if os.path.lexists(copy):
+            copy = path.with_name(f'{path.name}.before-panel-{time.time_ns()}')
+        os.replace(path, copy)
+        for old in sorted(path.parent.glob(f'{path.name}.before-panel-*'))[:-KEPT_COPIES]:
+            with contextlib.suppress(OSError):
+                shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
+        return copy
+
+    def _in_the_way(self, appid, folder, files):
+        """What has to be set aside before Panel writes its profile again: anything that is not the file it wrote."""
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            found = [(folder, 'symlink' if folder.is_symlink() else 'not_a_folder')]
+        else:
+            found = []
+            for path, digest in files:
+                if path.is_symlink():
+                    found.append((path, 'symlink'))
+                elif path.exists() and (not path.is_file() or path.stat().st_size > MAX_JSON or not digest or sha256(path) != digest):
+                    found.append((path, 'modified' if digest else 'unowned'))
+        for path, reason in found:
+            LOG.warning('MAKO action=set_aside appid=%s file=%s reason=%s', appid, path.name, reason)
+        return [path for path, _ in found]
 
     def _save(self, state):
         self._write(self.manifest_path, json.dumps(state, separators=(',', ':')))
 
-    def _persist_files(self, changes, state):
+    def _persist_files(self, changes, state, aside=()):
+        moved = []
+        try:
+            for path in aside:
+                moved.append((path, self._set_aside(path)))
+            self._replace_files(changes, state)
+        except (OSError, MakoError) as error:
+            for path, copy in reversed(moved):
+                try:
+                    if path.is_dir() and not path.is_symlink():
+                        path.rmdir()  # the folder made in its place, already emptied
+                    os.replace(copy, path)
+                except OSError:
+                    raise MakoError('mako_restore_failed') from error
+            raise
+
+    def _replace_files(self, changes, state):
         previous = {}
         for path in (*changes, self.manifest_path):
             self._safe(path)
-            if path.exists() and path.stat().st_size > MAX_JSON:
-                raise MakoError('mako_conflict')
-            previous[path] = path.read_text() if path.exists() else None
+            try:
+                previous[path] = path.read_text() if path.exists() else None
+            except UnicodeDecodeError:
+                previous[path] = None
         try:
             for path, content in changes.items():
                 if content is None:
@@ -500,7 +602,8 @@ class Mako:
             # Scaling-only games saved by an earlier Panel, whose launch options shut lsfg-vk out until saved again.
             lossless_blocked = [key for key, value in profiles.items() if value['scaling_enabled'] and not value['enabled']
                                 and 'lossless' not in state['profiles'][key]]
-            result = {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
+            broken = [key for key in profiles if not self._launchable(state, key, state['profiles'][key])]
+            result = {'broken': broken, 'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
                       'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                       'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                       'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
@@ -539,10 +642,7 @@ class Mako:
             return status(False, 'mako_arch')
         if version is None:
             return status(False, 'mako_not_installed')
-        try:
-            if _renderer_version(version) < LSFG4_MIN:
-                return status(False, 'mako_update')
-        except MakoError:
+        if _renderer_version(version) < LSFG4_MIN:
             return status(False, 'mako_update')
         if dll is None:
             return status(False, 'mako_dll_missing')
@@ -575,6 +675,35 @@ class Mako:
         content = _bounded(self.home / '.config/mako-render/launcher.conf')
         return 'launcher_conf' if content is not None and _launcher_exposes_hdr(content) else None
 
+    def _launchable(self, state, appid, entry):
+        """Whether everything the game's launch options point to is there: without its launcher the game doesn't start."""
+        folder = self._profile_dir(appid, entry)
+        names = ['conf.toml', 'launcher.conf', *(['mako-launch'] if entry.get('heroic') or entry.get('lossless') else [])]
+        return self._installed(state, self._engine_of(appid, entry), allow_missing_shaders=True) and all((folder / name).is_file() for name in names)
+
+    def saved_for(self):
+        """Whether each game was saved as started by a Flatpak, and whether Mako 5 generates its frames."""
+        return {key: (bool(entry.get('heroic')), entry.get('engine') == 5 and entry.get('enabled', True))
+                for key, entry in self._state()['profiles'].items() if isinstance(entry, dict)}
+
+    def recover_engine(self):
+        """An update cut short between its two moves leaves the engine only in its backup."""
+        with self._lock:
+            state = self._state()
+            for line in (4, 5):
+                record, prefix, payload, _ = self._line(state, line)
+                files = record.get('files')
+                if os.path.lexists(prefix) or not isinstance(files, dict) or not files or not prefix.parent.is_dir():
+                    continue
+                for backup in prefix.parent.glob('.mako-*-previous'):
+                    try:
+                        if not backup.is_symlink() and all(sha256(backup / name) == digest for name, digest in files.items()):
+                            backup.rename(prefix)
+                            LOG.warning('MAKO action=recover_engine line=%s', line)
+                            break
+                    except OSError:
+                        continue
+
     def _launcher_paths(self, state):
         owned = {**(state.get('paused') if isinstance(state.get('paused'), dict) else {}), **state['profiles']}
         return [(appid, entry) for appid, entry in list(owned.items())[:256]
@@ -594,7 +723,7 @@ class Mako:
                 'configured_on_hdr_screen': sum(entry.get('screen_hdr') is True for entry in profiles)}
 
     def migrate_launchers(self):
-        """Rewrites launcher.conf files that are still Panel's untouched legacy content; a hand-edited file stays as it is."""
+        """Rewrites the launcher files an earlier Panel wrote and nobody touched; a hand-edited one stays as it is."""
         with self._lock:
             state = self._state()
             legacy = hashlib.sha256(LAUNCHER_LEGACY.encode()).hexdigest()
@@ -602,6 +731,18 @@ class Mako:
             changes = {}
             updated = False
             for appid, entry in self._launcher_paths(state):
+                bridge = self._profile_dir(appid, entry) / 'mako-launch'
+                if (entry.get('lossless') or entry.get('heroic')) and entry.get('bridge_hash'):
+                    script = _bridge(self.prefix5 if self._engine_of(appid, entry) == 5 else self.prefix, bridge.parent, bool(entry.get('lossless')))
+                    digest = hashlib.sha256(script.encode()).hexdigest()
+                    try:
+                        self._safe(bridge)
+                        if digest != entry['bridge_hash'] and bridge.is_file() and sha256(bridge) == entry['bridge_hash']:
+                            changes[bridge] = script
+                            entry['bridge_hash'] = digest
+                            updated = True
+                    except (OSError, MakoError):
+                        pass
                 path = self._profile_dir(appid, entry) / 'launcher.conf'
                 try:
                     self._safe(path)
@@ -685,7 +826,7 @@ class Mako:
         with self._lock:
             state = self._state()
             record, _, _, default_version = self._line(state, line)
-            if self._installed(state, line) and satisfied(state, record, default_version):
+            if self._installed(state, line) and not self._damaged(state, line) and satisfied(state, record, default_version):
                 return self.status()
         # Downloading outside the lock keeps status reads (the UI, support snapshots) answering meanwhile.
         archive = cache.ensure(asset, progress, cancelled)
@@ -697,22 +838,20 @@ class Mako:
             upgrading = self._installed(state, line, allow_missing_shaders=True)
             if require_installed and not upgrading:
                 raise MakoError('mako_not_installed')
+            if upgrading and self._damaged(state, line):
+                upgrading = False
             if upgrading:
-                self._verify_install(state, line, allow_missing_shaders=True)
                 # Only a named version replaces an installed line: a plain install racing an update never downgrades it.
                 if satisfied(state, record, default_version):
                     return self.status()
             version = version or default_version
             if line == 5 and _renderer_version(version) < SHADER_MIN:
                 payload = PAYLOAD5_LEGACY
-            self._safe(prefix)
-            # A prefix with no valid install record is a leftover of an interrupted install or of wiped plugin data:
-            # it lives in Panel's own namespace, so it is replaced instead of refusing every later install.
-            orphan = False
-            if prefix.exists() and not upgrading:
-                if record.get('files'):
-                    raise MakoError('mako_conflict')
-                orphan = True
+            self._safe(prefix.parent)
+            # Whatever is there without being a whole install (interrupted, damaged, files missing) lives in Panel's own
+            # namespace, so it is replaced instead of refusing every later install.
+            orphan = os.path.lexists(prefix) and not upgrading
+            if orphan:
                 LOG.warning('MAKO action=install code=orphan_prefix line=%s', line)
             prefix.parent.mkdir(parents=True, exist_ok=True)
             staging = Path(tempfile.mkdtemp(prefix='.mako-', dir=prefix.parent))
@@ -750,25 +889,22 @@ class Mako:
                             self._inspect(state, self._dll(), prefix=staging)
                     for appid, profile in mine.items():
                         if not isinstance(profile, dict) or not re.fullmatch(r'[0-9]{1,20}', appid):
-                            raise MakoError('mako_conflict')
-                        config = self._profile_dir(appid, profile) / 'conf.toml'
-                        self._safe(config)
-                        if not config.exists():
-                            LOG.warning('MAKO action=update code=config_missing appid=%s', appid)
                             continue
-                        if config.stat().st_size > MAX_JSON:
-                            self._profile_conflict(appid, config, 'oversize')
-                        if sha256(config) != profile.get('hash'):
-                            self._profile_conflict(appid, config, 'modified')
+                        config = self._profile_dir(appid, profile) / 'conf.toml'
+                        # Only what Panel wrote says whether the new version reads it: anything else is written again
+                        # the next time the game is saved.
+                        if config.is_symlink() or not config.is_file() or sha256(config) != profile.get('hash'):
+                            LOG.warning('MAKO action=update code=config_%s appid=%s', 'modified' if config.exists() else 'missing', appid)
+                            continue
                         self._validate(config.read_text(), prefix=staging)
+                for name in payload:
+                    ownership.own_with_parents(self.home, staging / name)
                 if before_commit:
                     before_commit()
                 if upgrading or orphan:
                     prefix.rename(backup)
                 staging.rename(prefix)
                 published = True
-                for name in payload:
-                    ownership.own_with_parents(self.home, prefix / name)
                 record.update(files=files, version=version, asset_sha256=asset.sha256)
                 self._event(state, 'update' if upgrading else 'install')
                 self._persist_files({}, state)
@@ -777,7 +913,7 @@ class Mako:
                 try:
                     if published:
                         prefix.rename(staging)
-                    if backup.exists():
+                    if os.path.lexists(backup):
                         backup.rename(prefix)
                 except OSError as restore_error:
                     LOG.error('MAKO action=install code=mako_restore_failed')
@@ -791,9 +927,9 @@ class Mako:
                         shutil.rmtree(staging)
                     except OSError:
                         LOG.warning("MAKO action=install code=staging_cleanup_failed")
-                if backup.exists() and committed:
+                if os.path.lexists(backup) and committed:
                     try:
-                        shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
+                        shutil.rmtree(backup) if backup.is_dir() and not backup.is_symlink() else backup.unlink()
                     except OSError:
                         LOG.warning("MAKO action=update code=backup_cleanup_failed")
             if line == 5:
@@ -816,6 +952,13 @@ class Mako:
         except OSError:
             LOG.warning('MAKO action=prepare_fg code=spawn_failed')
 
+    def _damaged(self, state, line):
+        try:
+            self._verify_install(state, line, allow_missing_shaders=True)
+            return False
+        except (OSError, MakoError):
+            return True
+
     def _verify_install(self, state, line=4, *, allow_missing_shaders=False):
         if not self._installed(state, line, allow_missing_shaders=allow_missing_shaders):
             raise MakoError('mako_not_installed')
@@ -827,7 +970,7 @@ class Mako:
             if allow_missing_shaders and line == 5 and name in SHADER_PAYLOAD and not (prefix / name).exists():
                 continue
             if sha256(prefix / name) != record['files'][name]:
-                raise MakoError('mako_conflict')
+                raise MakoError('mako_damaged')
 
     def _inspect(self, state, dll, *, prefix=None):
         if dll is None:
@@ -863,16 +1006,18 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
-    def _launch_overlay(self, appid, path, engine, shaders, bridged=False):
+    def _launch_overlay(self, appid, path, engine, shaders, bridged=False, masked=False):
         prefix = self.prefix5 if engine == 5 else self.prefix
         env = {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
                'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))}
         if shaders:
             env.update(ENABLE_VKBASALT='1', VKBASALT_CONFIG_FILE=str(path.with_name('vkBasalt.conf')), VKBASALT_CONFIG_RELOAD='1')
+        if masked:
+            env['force_vk_vendor'] = '-1'  # what the game already gets, for Mako's process too
         wrapper = path.with_name('mako-launch') if bridged else prefix / 'bin/mako-launch'
         return {'env': env, 'wrappers': [str(wrapper)]}
 
-    def set_game(self, appid, name, config, exe=None, *, heroic=False, live=None):
+    def set_game(self, appid, name, config, exe=None, *, flatpak=False, live=None, masked=False):
         """`live` is the Steam or shortcut id the profile belongs to, when `appid` is a shared launch identity."""
         appid = _appid(appid)
         live = _appid(live) if live is not None else appid
@@ -890,9 +1035,9 @@ class Mako:
                 if not isinstance(paused, dict):
                     paused = {}
                 previous = state['profiles'].get(appid, paused.get(appid, {}))
-                if not isinstance(previous, dict):
-                    self._profile_conflict(appid, path, 'invalid_record')
+                previous = previous if isinstance(previous, dict) else {}
                 current = state['profiles'].get(appid, {})
+                current = current if isinstance(current, dict) else {}
                 if config is not None and not isinstance(config, dict):
                     raise MakoError('mako_options')
                 if not previous and config is None:
@@ -906,36 +1051,32 @@ class Mako:
                 path = self._profile_dir(appid, previous) / 'conf.toml'
                 launcher_config = path.parent / 'launcher.conf'
                 shader_config = path.parent / 'vkBasalt.conf'
-                self._safe(path)
-                self._safe(launcher_config)
                 kept = {key: current[key] for key in DEFAULTS if key in current}
                 if 'hdr' not in kept and isinstance(paused.get(appid), dict) and 'hdr' in paused[appid]:
                     kept['hdr'] = paused[appid]['hdr']
+                # The page sends back every value it shows: only a different one is somebody's choice.
+                hdr_set = previous.get('hdr_set', False) or (screen_hdr and config is not None and 'hdr' in config and (
+                    not current or bool(config['hdr']) != bool(kept.get('hdr', False))))
+                if config is not None and screen_hdr and not (kept.get('hdr') or previous.get('screen_hdr') or hdr_set):
+                    kept['hdr'] = True  # nobody turned it off: the choice shows only on an HDR screen
+                    config = {key: value for key, value in config.items() if key != 'hdr'}
                 options = _options(kept | config) if config is not None else None
                 if options and not options['enabled'] and not options['scaling_enabled'] and not options['shaders_enabled']:
                     options = None
                 managed_files = [(path, 'hash'), (launcher_config, 'launcher_hash')]
                 bridge = path.with_name('mako-launch')
-                use_heroic = bool(heroic and options and options['engine'] == 5)
-                use_lossless = bool(options and options['scaling_enabled'] and not options['enabled'] and not heroic)
-                use_bridge = use_heroic or use_lossless
+                use_flatpak = bool(flatpak and options)
+                use_lossless = bool(options and options['scaling_enabled'] and not options['enabled'])
+                use_bridge = use_flatpak or use_lossless
                 # Steam can still reference the paused wrapper while its launch options
                 # are being restored. Keep it, like launcher.conf, and verify ownership.
-                if use_bridge or previous.get('bridge_hash'):
-                    self._safe(bridge)
-                    self._safe(path.parent / 'runtime-state')
+                if use_bridge:
                     managed_files.append((bridge, 'bridge_hash'))
                 if options and options['shaders_enabled']:
-                    self._safe(shader_config)
                     managed_files.append((shader_config, 'shader_hash'))
-                for owned, key in managed_files:
-                    if owned.exists():
-                        if owned.stat().st_size > MAX_JSON:
-                            self._profile_conflict(appid, owned, 'oversize')
-                        if not previous.get(key):
-                            self._profile_conflict(appid, owned, 'unowned')
-                        if sha256(owned) != previous[key]:
-                            self._profile_conflict(appid, owned, 'modified')
+                aside = self._in_the_way(appid, path.parent, [(owned, previous.get(key)) for owned, key in managed_files]) if options else []
+                if use_bridge and (path.parent / 'runtime-state').is_symlink() and path.parent not in aside:
+                    aside.append(path.parent / 'runtime-state')
                 result = {}
                 if previous.get('hash') or previous.get('launcher_hash'):
                     result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous),
@@ -943,20 +1084,25 @@ class Mako:
                                                                      previous.get('heroic', False) or previous.get('lossless', False))
                 if options is None:
                     changes = {}
-                    if path.exists():
-                        content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
+                    # Turning a game off never depends on what is in its folder: an edited profile keeps the edits.
+                    if not path.parent.is_symlink() and path.is_file() and path.stat().st_size <= MAX_JSON and (text := _bounded(path, MAX_JSON)) is not None and '\ufffd' not in text:
+                        content = text.replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
+                    # An edited profile keeps Panel's last hash, so turning the game on again sets the edit aside.
+                    edited = bool(changes) and sha256(path) != previous.get('hash')
                     if changes or launcher_config.exists() or previous.get('shader_hash'):
                         paused[appid] = {
                             'shader_hash': previous.get('shader_hash'),
                             'bridge_hash': previous.get('bridge_hash'),
                             'heroic': previous.get('heroic', False),
                             'lossless': previous.get('lossless', False),
-                            'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
+                            'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes and not edited else previous.get('hash'),
                             'launcher_hash': previous.get('launcher_hash'),
                             'slot': previous.get('slot'),
                             'engine': previous.get('engine', 4),
                             'hdr': previous.get('hdr', False),
+                            'screen_hdr': previous.get('screen_hdr', False),
+                            'hdr_set': previous.get('hdr_set', False),
                             'lsfg4': previous.get('lsfg4', False),
                         }
                     state['paused'] = paused
@@ -1010,7 +1156,7 @@ class Mako:
                 changes = {path: content, launcher_config: launcher_content}
                 bridge_hash = previous.get('bridge_hash')
                 if use_bridge:
-                    changes[bridge] = _heroic_launcher(prefix, path.parent) if use_heroic else _lossless_launcher(prefix)
+                    changes[bridge] = _bridge(prefix, path.parent, use_lossless)
                     bridge_hash = hashlib.sha256(changes[bridge].encode()).hexdigest()
                 shader_hash = previous.get('shader_hash')
                 if options['shaders_enabled']:
@@ -1021,15 +1167,15 @@ class Mako:
                     shader_content = f'effects = {shader_name}\nenableOnLaunch = True\n{shader_name} = "{effect_path}"\n'
                     changes[shader_config] = shader_content
                     shader_hash = hashlib.sha256(shader_content.encode()).hexdigest()
-                state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
-                                                     'heroic': use_heroic, 'lossless': use_lossless, 'bridge_hash': bridge_hash,
+                state['profiles'][appid] = options | {'screen_hdr': screen_hdr or previous.get('screen_hdr', False), 'hdr_set': hdr_set, 'hash': hashlib.sha256(content.encode()).hexdigest(),
+                                                     'heroic': use_flatpak, 'lossless': use_lossless, 'bridge_hash': bridge_hash,
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
                                                      'slot': previous.get('slot'), 'shader_hash': shader_hash, 'live': live}
                 paused.pop(appid, None)
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
-                self._persist_files(changes, state)
-                return {**result, **self._launch_overlay(appid, path, line, options['shaders_enabled'], use_bridge), 'profile': options}
+                self._persist_files(changes, state, aside)
+                return {**result, **self._launch_overlay(appid, path, line, options['shaders_enabled'], use_bridge, masked and line == 5 and options['enabled']), 'profile': options}
             except (OSError, MakoError) as error:
                 code = error.code if isinstance(error, MakoError) else 'mako_write_failed'
                 state = self._state()

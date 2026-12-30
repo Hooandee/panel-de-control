@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), setUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), confirmLsfgClear: vi.fn() }));
+const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn(), generatorInUse: vi.fn() }));
+vi.mock("./generatorRepair", () => repair);
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: () => null }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
@@ -19,27 +21,22 @@ vi.mock("./parts", () => ({
   PickerButton: ({ label, value, options, onChange, disabled, badge }: any) => <><select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>{options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>{badge}</>,
   Label: ({ children }: any) => <div>{children}</div>, ListCard: ({ children }: any) => <div>{children}</div>,
   ListRow: ({ label, onPress, disabled }: any) => onPress ? <button onClick={onPress} disabled={disabled}>{label}</button> : <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
-  focusFirstIn: vi.fn(),
 }));
 // The switch's steps are covered in losslessSwitch.test.ts; here they're mocked and the real runner drives them.
 const flow = vi.hoisted(() => ({ prepareVersion: vi.fn(), moveOtherGames: vi.fn() }));
 vi.mock("./losslessSwitch", async () => ({ ...(await vi.importActual<object>("./losslessSwitch")), ...flow }));
-const makoLeftover = vi.hoisted(() => ({ useMakoLeftover: vi.fn(), showMakoLeftover: vi.fn() }));
-vi.mock("./makoLeftover", async () => {
-  const actual = await vi.importActual<Record<string, unknown>>("./makoLeftover");
-  return { ...actual, useMakoLeftover: (...args: unknown[]) => makoLeftover.useMakoLeftover(...args) ?? (actual.useMakoLeftover as (...a: unknown[]) => unknown)(...args),
-    showMakoLeftover: (...args: unknown[]) => makoLeftover.showMakoLeftover(...args) ?? (actual.showMakoLeftover as (...a: unknown[]) => unknown)(...args) };
-});
 import { FrameGenRow } from "./FrameGenRow";
 
 const props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd", onOptiscaler: vi.fn() };
-const lsfg = (profiles = {}) => ({ installed: true, foreign: false, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lossless/lsfg-vk.dll", lsfg4: true, profiles });
+const lsfg = (profiles = {}) => ({ installed: true, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lossless/lsfg-vk.dll", lsfg4: true, profiles });
 // Lossless Scaling 4 as an earlier Panel set it up, on Mako 5.9.
 const onMako = { engine: 5, lsfg4: true, enabled: true, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false };
 const mako = (extra = {}) => ({ installed: true, ready: true, supported: true, reason: null, dll: true, foreign: false, version: "4.6.0", profiles: {},
   v5: { installed: true, ready: true, reason: null, version: "5.9.0" }, lsfg4_games: [], ...extra });
 
 beforeEach(() => {
+  repair.needsGeneratorRepair.mockResolvedValue(false);
+  repair.generatorInUse.mockResolvedValue(null);
   api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "2.1.0" });
   api.readAppDetails.mockResolvedValue({ launch: "" });
   api.getUpscalerLaunchReceipt.mockResolvedValue(null);
@@ -64,6 +61,14 @@ it("lists Mako 5.9, Lossless Scaling 4, Mako 4.6 Lossless and 3.1 in that order,
   expect(await screen.findByText("up.fg.new")).toBeTruthy();
   expect(screen.getByRole("button", { name: "up.activate:Lossless Scaling 4" })).toBeTruthy();
   expect(flow.prepareVersion).not.toHaveBeenCalled();
+});
+
+it.each([["intel", true], ["amd", false]])("warns on %s that it costs too much: %s", async (gpu, warned) => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { multiplier: 2, flow_scale: 0.75, performance: false, model: "lsfg-4.0" } }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  render(<FrameGenRow {...props} gpu={gpu} />);
+  expect(await screen.findByText("up.fg.new")).toBeTruthy();
+  expect(!!screen.queryByText("up.lsfg4.intel")).toBe(warned);
 });
 
 it("is not offered without Lossless Scaling or on ARM, and needs no Mako", async () => {
@@ -232,4 +237,32 @@ it("another beta says nothing about which option runs, and Turn back on is disab
   render(<FrameGenRow {...props} />);
   // Without Lossless Scaling there's no 4 on offer, so the option goes by its plain name.
   expect((await screen.findByRole("button", { name: "up.reactivate:Lossless Scaling" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("offers the game's HDR only on an HDR screen, and a running game has to restart for it", async () => {
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": profile }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  const view = render(<FrameGenRow {...props} gameRunning />);
+  await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+  expect(screen.queryByRole("button", { name: "up.fg.hdr" })).toBeNull();
+  view.unmount();
+
+  api.getMakoStatus.mockResolvedValue(mako({ display_hdr: true }));
+  api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: false }, running: true });
+  render(<FrameGenRow {...props} gameRunning />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: false }));
+  expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+});
+
+it("activates before Steam has brought the DLL, whatever another tool left there (PDC-8BEF)", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...lsfg(), installed: false, version: null, dll: null, lsfg4: false });
+  api.getMakoStatus.mockResolvedValue(mako());
+  render(<FrameGenRow {...props} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg4" } });
+  const activate = await screen.findByRole("button", { name: "up.activate:Lossless Scaling 4" }) as HTMLButtonElement;
+  expect(activate.disabled).toBe(false);
+  fireEvent.click(activate);
+  await waitFor(() => expect(flow.prepareVersion).toHaveBeenCalledWith("lsfg4", "1", expect.any(Function)));
 });

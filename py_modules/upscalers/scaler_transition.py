@@ -1,18 +1,23 @@
 """Durable checkpoints for managed scaler changes awaiting launch confirmation."""
 
+import contextlib
 import copy
 import hashlib
 import json
+import logging
 import os
 import shutil
 import stat
+import time
 import uuid
-from contextlib import contextmanager
 from pathlib import Path
 
 from json_store import atomic_json_save
 
 from .games import MANIFEST_DIR
+
+
+LOG = logging.getLogger("panel.upscalers.transition")
 
 
 class TransitionError(Exception):
@@ -32,6 +37,16 @@ def _volatile(relative):
         "optiscaler/plugins/mhw-fsr.ini", "optiscaler/plugins/mhw-fsr.log", "erss/erss.toml")
 
 
+def move_install(install, before, root):
+    """Point an install's record at the folder its game is in now. `before`: the ways its old one was written."""
+    if not isinstance(install, dict) or not isinstance(install.get("target"), str):
+        return
+    for old in before:
+        with contextlib.suppress(ValueError):
+            install["target"] = str(Path(root) / Path(install["target"]).relative_to(old))
+            return
+
+
 class Checkpoints:
     def __init__(self, directory):
         self.directory = Path(directory) / "scaler-transitions"
@@ -43,17 +58,35 @@ class Checkpoints:
 
     def _load(self, appid):
         folder = self._folder(appid)
-        if folder.is_symlink():
-            raise TransitionError("transition_conflict")
         try:
-            data = json.loads((folder / "checkpoint.json").read_text())
+            data = {} if folder.is_symlink() else json.loads((folder / "checkpoint.json").read_text())
         except FileNotFoundError:
             return None
-        except (OSError, ValueError):
+        except ValueError:
+            data = {}
+        except OSError:
             raise TransitionError("transition_conflict") from None
-        if data.get("appid") != str(appid):
-            raise TransitionError("transition_conflict")
-        return data
+        if self._usable(data) and data["appid"] == str(appid):
+            return data
+        # Nothing can be restored from it, and while it stays the game's upscaler can't be changed.
+        self._quarantine(folder)
+        return None
+
+    @staticmethod
+    def _usable(data):
+        return (isinstance(data, dict) and all(isinstance(data.get(key), str) for key in ("appid", "token", "root"))
+                and all(isinstance(data.get(key), dict) for key in ("files", "directories", "entry"))
+                and isinstance(data.get("metadata"), list)
+                and all(isinstance(item, dict) and {"before", "expected", "key"} <= item.keys() for item in data["files"].values()))
+
+    def relocate(self, data, root):
+        """The game moved to another library with the change half done: its files, by relative path, are the same."""
+        before = [data["root"], data.get("root_alias", data["root"])]
+        data["moved"] = True
+        data.update(root=str(Path(root).resolve(strict=True)), root_alias=str(Path(root).absolute()))
+        move_install(data["entry"].get("install"), before, root)
+        self._save(data)
+        return before
 
     def _save(self, data):
         atomic_json_save(str(self._folder(data["appid"]) / "checkpoint.json"), data)
@@ -84,7 +117,7 @@ class Checkpoints:
         with path.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
-        return {"sha256": digest.hexdigest(), "mode": stat.S_IMODE(info.st_mode), "uid": info.st_uid, "gid": info.st_gid}
+        return {"sha256": digest.hexdigest(), "mode": stat.S_IMODE(info.st_mode) & 0o777, "uid": info.st_uid, "gid": info.st_gid}
 
     def _metadata_files(self, data):
         paths = set()
@@ -113,6 +146,9 @@ class Checkpoints:
             if current != saved["expected"]:
                 if not _volatile(relative):
                     raise TransitionError("transition_conflict")
+                if data.get("moved"):
+                    # It may already have been there: the rest goes back and this one stays.
+                    saved["preserve"] = True
                 saved["expected"] = current
 
     def _rebaseline(self, data):
@@ -152,7 +188,7 @@ class Checkpoints:
             raise TransitionError("transition_pending")
         folder = self._folder(appid)
         if folder.exists():
-            self._discard(folder)
+            self._quarantine(folder)
         root_alias = str(Path(root).absolute())
         root = Path(root).resolve(strict=True)
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -164,6 +200,11 @@ class Checkpoints:
             data.update(automatic=automatic, backend_automatic=backend_automatic)
         try:
             self._save(data)
+            manual = automatic is None
+            if target is not None and manual and not self._managed(target, root):
+                # The game was moved, reinstalled or cleaned: there is nothing of Panel's to put back.
+                LOG.warning("Scaler checkpoint without the previous install: its folder or record is gone")
+                target = None
             if target is not None:
                 target = Path(target).resolve(strict=True)
                 relative = (target / MANIFEST_DIR).relative_to(root).as_posix()
@@ -174,13 +215,14 @@ class Checkpoints:
                 paths = self._metadata_files(data)
                 backups = manifest.get("backups", [])
                 repair = automatic and automatic["kind"] == "repair"
+                # A person asked for this change: files another tool or an update replaced are saved as they are now.
                 for name, digest in manifest.get("files", {}).items():
                     path = self._path(data, (target / name).relative_to(root).as_posix())
                     current = self._fingerprint(path)
                     if current is None:
-                        if not repair:
+                        if not repair and not manual:
                             raise TransitionError("transition_conflict")
-                    elif digest is not None and current["sha256"] != digest and name not in configuration and not _volatile(name):
+                    elif not manual and digest is not None and current["sha256"] != digest and name not in configuration and not _volatile(name):
                         original = self._path(data, relative + "/backup/" + name) if repair and name in backups else None
                         if original is None or not original.is_file():
                             raise TransitionError("transition_conflict")
@@ -195,10 +237,19 @@ class Checkpoints:
             shutil.rmtree(folder)
             raise
 
+    @staticmethod
+    def _managed(target, root):
+        try:
+            target = Path(target).resolve(strict=True)
+            manifest = json.loads((target / MANIFEST_DIR / "manifest.json").read_text())
+            return target.is_relative_to(root) and isinstance(manifest, dict) and isinstance(manifest.get("files", {}), dict)
+        except (OSError, ValueError):
+            return False
+
     def pending(self, appid):
         return self._load(appid)
 
-    @contextmanager
+    @contextlib.contextmanager
     def mutation(self, target, names, *, sources=None, ini_text=None):
         original_target = Path(target).absolute()
         target = original_target.resolve()
@@ -209,13 +260,12 @@ class Checkpoints:
                     if folder.name.startswith(".discard-") and not folder.is_symlink():
                         shutil.rmtree(folder, ignore_errors=True)
                     continue
-                if folder.is_symlink() or not folder.is_dir():
-                    raise TransitionError("transition_conflict")
                 try:
-                    data = json.loads((folder / "checkpoint.json").read_text())
+                    data = {} if folder.is_symlink() else json.loads((folder / "checkpoint.json").read_text())
                 except (OSError, ValueError):
-                    # Interrupted between creating the folder and its first save, or while clearing it.
-                    self._discard(folder)
+                    data = {}
+                if not self._usable(data):
+                    self._quarantine(folder)
                     continue
                 if original_target.is_relative_to(Path(data.get("root_alias", data["root"]))) or target.is_relative_to(Path(data["root"])):
                     if not target.is_relative_to(Path(data["root"])):
@@ -277,7 +327,8 @@ class Checkpoints:
             item["expected"] = current
         self._save(data)
 
-    def finish(self, appid, token, rollback):
+    def finish(self, appid, token, rollback, *, keep_changed=False):
+        """`keep_changed` always completes a rollback: a file that is no longer what Panel left there is kept as it is."""
         data = self._load(appid)
         if not data or data.get("token") != token:
             raise TransitionError("transition_token")
@@ -288,7 +339,9 @@ class Checkpoints:
                 self._record_mutation(data, interrupted=True)
             pending = data.pop("restoring", None)
             changed = pending is not None
-            if pending is not None:
+            if keep_changed:
+                self._settle(data)
+            elif pending is not None:
                 if not isinstance(pending, str) or pending not in data["files"]:
                     raise TransitionError("transition_conflict")
                 item = data["files"][pending]
@@ -296,11 +349,14 @@ class Checkpoints:
                 if current != item["before"] and current != item["expected"]:
                     raise TransitionError("transition_conflict")
                 item["expected"] = current
-            self._verify(data)
+            if not keep_changed:
+                self._verify(data)
             for relative, item in data["files"].items():
+                if item.get("preserve"):
+                    continue
                 path = self._path(data, relative)
                 before = item["before"]
-                if item.get("preserve") or before == item["expected"]:
+                if before == item["expected"]:
                     continue
                 # One path is in flight. Its progress can be saved with the intent for the next path.
                 data["restoring"] = relative
@@ -316,11 +372,17 @@ class Checkpoints:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     temp = path.with_name(".pdc-restore-" + uuid.uuid4().hex)
                     try:
-                        shutil.copyfile(source, temp)
-                        os.chmod(temp, before["mode"])
-                        if (temp.stat().st_uid, temp.stat().st_gid) != (before["uid"], before["gid"]):
-                            os.chown(temp, before["uid"], before["gid"])
-                        if self._fingerprint(temp) != before or self._fingerprint(path) != item["expected"]:
+                        with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as out, source.open("rb") as copy:
+                            shutil.copyfileobj(copy, out)
+                            out.flush()
+                            info = os.fstat(out.fileno())
+                            # A card or drive without Unix permissions refuses both, and its files have no others.
+                            with contextlib.suppress(PermissionError):
+                                if (info.st_uid, info.st_gid) != (before["uid"], before["gid"]):
+                                    os.fchown(out.fileno(), before["uid"], before["gid"])
+                            with contextlib.suppress(PermissionError):
+                                os.fchmod(out.fileno(), before["mode"] & 0o777)
+                        if self._fingerprint(temp)["sha256"] != before["sha256"] or self._fingerprint(path) != item["expected"]:
                             raise TransitionError("transition_conflict")
                         os.replace(temp, path)
                     finally:
@@ -334,19 +396,50 @@ class Checkpoints:
                 if not existed:
                     try:
                         self._path(data, relative).rmdir()
-                    except OSError:
+                    except (OSError, TransitionError):
                         pass
         return data
+
+    def _settle(self, data):
+        kept = 0
+        for relative, item in data["files"].items():
+            try:
+                current = self._fingerprint(self._path(data, relative))
+                source = self._folder(data["appid"]) / "files" / item["key"]
+                restorable = item["before"] is None or (source.is_file() and not source.is_symlink() and not source.parent.is_symlink()
+                                                         and self._fingerprint(source)["sha256"] == item["before"]["sha256"])
+            except (TransitionError, OSError):
+                current, restorable = None, False
+            if current == item["before"] and restorable:
+                item["expected"] = current
+            elif current != item["expected"] or not restorable:
+                item["preserve"] = True
+                kept += 1
+        if kept:
+            LOG.warning("Scaler rollback kept %s changed files", kept)
 
     def clear(self, appid):
         self._discard(self._folder(appid))
 
+    def _quarantine(self, folder):
+        """Out of the way without losing the game's own files copied in it, if there are any."""
+        if folder.is_symlink() or not (folder / "files").is_dir():
+            # Interrupted between creating the folder and its first save, or while clearing it.
+            self._discard(folder)
+            return
+        LOG.warning("Unreadable scaler checkpoint set aside")
+        os.replace(folder, folder.with_name(f".unreadable-{time.time_ns()}"))
+
     def _discard(self, folder):
         """Rename first, so an interrupted removal never leaves a half checkpoint behind."""
         if folder.is_symlink():
-            raise TransitionError("transition_unsafe_path")
+            folder.unlink()
+            return
         if not folder.exists():
             return
         trash = folder.with_name(f".discard-{uuid.uuid4().hex}")
         os.replace(folder, trash)
-        shutil.rmtree(trash, ignore_errors=True)
+        if trash.is_dir():
+            shutil.rmtree(trash, ignore_errors=True)
+        else:
+            trash.unlink(missing_ok=True)

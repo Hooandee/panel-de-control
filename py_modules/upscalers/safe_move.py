@@ -60,6 +60,26 @@ def _parent(path: Path, root: Path, create=False):
         os.close(fd)
 
 
+def own_folders(path: Path, home: Path) -> None:
+    """Gives the user back the folders towards `path` that some tool left as root's in their home, never past a link."""
+    if home not in path.parents or ".." in path.parts:
+        raise UnsafePath
+    fd = _open_folder(home)
+    try:
+        owner = os.fstat(fd)
+        for folder in path.relative_to(home).parts[:-1]:
+            try:
+                child = _open_folder(folder, fd)
+            except FileNotFoundError:
+                return
+            os.close(fd)
+            fd = child
+            if os.geteuid() == 0 and os.fstat(fd).st_uid == 0:
+                os.fchown(fd, owner.st_uid, owner.st_gid)
+    finally:
+        os.close(fd)
+
+
 def _present(name: str, fd: int) -> bool:
     try:
         os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -80,7 +100,7 @@ def exists(path: Path, root: Path) -> bool:
     try:
         with _parent(path, root) as (fd, name):
             return _present(name, fd)
-    except (OSError, UnsafePath):
+    except (FileNotFoundError, NotADirectoryError, UnsafePath):
         return False
 
 
