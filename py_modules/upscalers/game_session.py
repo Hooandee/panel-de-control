@@ -187,6 +187,9 @@ class GameSessions:
             session["injections"], session["reason"] = found, None
 
     def _probe_at(self, session, label):
+        if session["live"].startswith("ns:"):
+            # A game already running when Panel starts comes before the service that knows its appid.
+            session["live"] = self._live(session["appid"])
         try:
             sample = self._probe(session["live"])
         except Exception as error:  # noqa: BLE001

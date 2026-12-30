@@ -362,6 +362,16 @@ def test_a_shortcut_is_looked_up_under_the_appid_steam_runs_it_with():
     assert records[0]["process"] == [{"at": "finish", "reaper": True, "processes": 2, "names": [], "shortcut_names": ["heroic"]}]
 
 
+def test_a_shortcut_running_before_the_service_is_ready_is_found_later():
+    records, ready = [], []
+    sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, emit=records.append, submit=lambda job: job(),
+                            probe=lambda a: {"appid": a}, submit_later=later, resolve=lambda a: "3776406476" if ready else a)
+    sessions.transition(None, "ns:control")
+    ready.append(True)
+    sessions.transition("ns:control", None)
+    assert records[0]["process"] == [{"at": "finish", "appid": "3776406476"}]
+
+
 def test_the_last_process_sample_before_the_game_ends_is_kept():
     clock, records = Clock(), []
     trees = iter([
