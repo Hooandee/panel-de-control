@@ -54,7 +54,6 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
   "hooandee-crossbar": {
     cssLoaderName: "Hooandee Crossbar",
     cover: crossbarCover,
-    previewFraming: "fit-height",
     tagline: {
       es: "Un launcher con todo el espíritu de PS3",
       en: "A launcher with all the spirit of the PS3",
