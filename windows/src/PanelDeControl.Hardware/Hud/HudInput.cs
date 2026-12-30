@@ -8,6 +8,7 @@ internal sealed class HudInput
     private string? last;
     private string[] keys = [];
     private bool pad;
+    private readonly long[] absentUntil = new long[4];
 
     internal bool Pressed(string? shortcut)
     {
@@ -59,7 +60,17 @@ internal sealed class HudInput
         }
         for (uint index = 0; index < 4; index++)
         {
-            if (XInputGetState(index, out var state) == 0 && keys.All(key => key switch
+            // Asking for a controller that isn't there is slow enough to notice in a game.
+            if (Environment.TickCount64 < absentUntil[index])
+            {
+                continue;
+            }
+            if (XInputGetState(index, out var state) != 0)
+            {
+                absentUntil[index] = Environment.TickCount64 + 2000;
+                continue;
+            }
+            if (keys.All(key => key switch
             {
                 "L2" => state.LeftTrigger > 30,
                 "R2" => state.RightTrigger > 30,

@@ -20,7 +20,7 @@ import { recordShortcut } from "../../platform/inputShortcut";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
-import { deleteLayout, editActiveLayout, newLayout } from "../core/editor";
+import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, STYLE_IDS, galleryIdOf, isExperience, type GalleryId } from "../core/gallery";
 import { resolveLayout } from "../core/restyle";
 import { metricsOf } from "../core/groups";
@@ -299,8 +299,14 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic?: () => void }> 
   const activeName = active ? active.name : t(`hud2.design.${template ?? DEFAULT_GALLERY}`);
 
   const edit = () => {
-    const draft = editActiveLayout(settings, (id) => t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
-    if (draft) openHudEditor(runtime, { ...draft, onClosed: () => focusSoon(EDIT_PART) });
+    const back = () => focusSoon(EDIT_PART);
+    if (active) {
+      openHudEditor(runtime, { layout: active, created: false, onClosed: back });
+      return;
+    }
+    const id = template ?? DEFAULT_GALLERY;
+    const fork = forkGallery(settings, id, t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
+    if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true, onClosed: back });
     else setLimitHit(true);
   };
   const create = () => {

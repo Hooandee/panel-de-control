@@ -53,26 +53,24 @@ public static class HudModel
     private static readonly string[] Frames = ["brackets", "chamfer"];
     private static readonly Regex Hex = new("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$", RegexOptions.CultureInvariant);
 
+    public static bool CanRead(string json) => Read(json) is not null;
+
+    private static DataObject? Read(string? json)
+    {
+        try
+        {
+            return json is not null && DataValue.Parse(json) is DataObject input
+                && input.Get("version") is null or DataNumber { Real: Version } or DataBool { Value: true } ? input : null;
+        }
+        catch (Exception exception) when (exception is DataFormatException or OverflowException)
+        {
+            return null;
+        }
+    }
+
     public static string Normalize(string? json)
     {
-        DataObject? input = null;
-        if (json is not null)
-        {
-            try
-            {
-                input = DataValue.Parse(json) as DataObject;
-            }
-            catch (Exception exception) when (exception is DataFormatException or OverflowException)
-            {
-            }
-        }
-
-        if (input?.Get("version") is { } version
-            && version is not DataNumber { Real: Version } and not DataBool { Value: true })
-        {
-            input = null;
-        }
-
+        var input = Read(json);
         var layouts = new List<KeyValuePair<string, DataValue>>();
         if (input?.Get("layouts") is DataObject source)
         {

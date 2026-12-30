@@ -19,7 +19,8 @@ internal sealed class HudSettingsStore
 {
     private readonly string path;
     private readonly object gate = new();
-    private volatile HudSettings current;
+    private volatile HudSettings current = HudSettings.Parse(null);
+    private volatile bool loaded;
 
     // AppData is virtualized and removed when Setup replaces the widget package.
     internal static string DefaultPath()
@@ -41,26 +42,55 @@ internal sealed class HudSettingsStore
     [DllImport("shell32.dll")]
     private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
 
-    internal HudSettingsStore(string path)
+    internal HudSettingsStore(string path) => this.path = path;
+
+    internal HudSettings Current
     {
-        this.path = path;
-        try
+        get
         {
-            current = HudSettings.Parse(File.Exists(path) ? File.ReadAllText(path) : null);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            CompanionLog.Write("hud.load", ex.GetType().Name);
-            current = HudSettings.Parse(null);
+            if (!loaded)
+            {
+                try
+                {
+                    Load();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Another program has the file open; the next look tries again.
+                }
+            }
+            return current;
         }
     }
 
-    internal HudSettings Current => current;
+    // Saving over a file that could not be read would lose the person's designs.
+    private void Load()
+    {
+        lock (gate)
+        {
+            if (loaded)
+            {
+                return;
+            }
+            if (File.Exists(path))
+            {
+                var json = File.ReadAllText(path);
+                if (!HudModel.CanRead(json))
+                {
+                    CompanionLog.Write("hud.load", "unreadable");
+                    File.Copy(path, path + ".bad", overwrite: true);
+                }
+                current = HudSettings.Parse(json);
+            }
+            loaded = true;
+        }
+    }
 
     internal HudSettings SetEnabled(bool enabled)
     {
         lock (gate)
         {
+            Load();
             var json = JsonNode.Parse(current.Json.GetRawText())!.AsObject();
             json["enabled"] = enabled;
             json["mode"] = "v2";
@@ -72,6 +102,7 @@ internal sealed class HudSettingsStore
     {
         lock (gate)
         {
+            Load();
             var next = HudSettings.Parse(json);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";

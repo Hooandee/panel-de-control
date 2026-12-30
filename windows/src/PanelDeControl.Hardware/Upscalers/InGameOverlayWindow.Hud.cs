@@ -409,6 +409,7 @@ public sealed partial class InGameOverlayWindow
             if (editor)
             {
                 HoldEditorInFront();
+                MoveTo(Place(handle), IntPtr.Zero, SwpNoActivate | SwpNoZOrder);
                 return;
             }
             if (GameBarFocusReturner.GetForegroundWindow() != target || ExclusiveFullscreen())
@@ -417,16 +418,26 @@ public sealed partial class InGameOverlayWindow
                 return;
             }
             var next = Place(target);
-            if (next != placement || OverlayZOrder.GameIsAbove(handle, target, window => GetWindow(window, 3)))
+            if (OverlayZOrder.GameIsAbove(handle, target, window => GetWindow(window, 3)))
             {
-                placement = next;
-                var b = next.Bounds;
-                SetWindowPos(handle, HwndTopmost, b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top, SwpNoActivate);
-                if (controller is not null)
-                {
-                    Resize();
-                    controller.NotifyParentWindowPositionChanged();
-                }
+                placement = default;
+            }
+            MoveTo(next, HwndTopmost, SwpNoActivate);
+        }
+
+        private void MoveTo(Placement next, IntPtr after, uint flags)
+        {
+            if (next == placement)
+            {
+                return;
+            }
+            placement = next;
+            var b = next.Bounds;
+            SetWindowPos(handle, after, b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top, flags);
+            if (controller is not null)
+            {
+                Resize();
+                controller.NotifyParentWindowPositionChanged();
             }
         }
 

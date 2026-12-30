@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 using PanelDeControl.Core.FileSystem;
@@ -10,7 +11,7 @@ using PanelDeControl.Hardware.Upscalers;
 
 namespace PanelDeControl.Hardware.Hud;
 
-internal sealed record HudGame(IntPtr Window, int Pid, string Image, uint? AppId, int? PlayedMinutes);
+internal sealed record HudGame(IntPtr Window, int Pid, string Image, uint? AppId, int? PlayedMinutes, double Started);
 
 [SupportedOSPlatform("windows")]
 internal sealed class HudGameReader(SteamGames games, SteamRootSource steam)
@@ -69,7 +70,28 @@ internal sealed class HudGameReader(SteamGames games, SteamRootSource steam)
             return null;
         }
         return cached = new HudGame(foreground.Window, foreground.ProcessId, image, app,
-            app is { } id ? PlayedMinutes(id) : null);
+            app is { } id ? PlayedMinutes(id) : null,
+            cached?.Pid == foreground.ProcessId ? cached.Started : Started(foreground.ProcessId));
+    }
+
+    /// <summary>Seconds since Windows started, leaving out the time suspended.</summary>
+    internal static double AwakeSeconds
+    {
+        get
+        {
+            QueryUnbiasedInterruptTime(out var ticks);
+            return ticks / (double)TimeSpan.TicksPerSecond;
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool QueryUnbiasedInterruptTime(out ulong ticks);
+
+    private static double Started(int pid)
+    {
+        var start = InGameBadgeService.ProcessStart(pid);
+        var running = start > 0 ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d - start : 0;
+        return AwakeSeconds - Math.Max(0, running);
     }
 
     private static bool WindowsGame(string image)

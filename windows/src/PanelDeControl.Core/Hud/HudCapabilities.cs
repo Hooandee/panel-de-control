@@ -1,35 +1,10 @@
 namespace PanelDeControl.Core.Hud;
 
-public sealed class HudSession
+public static class HudCapabilities
 {
     private static readonly string[] FrameMetrics = ["fps", "low1", "frametime", "margin_30", "margin_40", "margin_60"];
-    private long? game;
-    private double started;
-    private double? gone;
 
-    public void Observe(long? identity, double now)
-    {
-        if (identity is null)
-        {
-            gone ??= now;
-            return;
-        }
-        if (identity != game || now - gone > 60)
-        {
-            game = identity;
-            started = now;
-        }
-        gone = null;
-    }
-
-    public void AddTimes(HudSample sample, int? previousMinutes)
-    {
-        double? elapsed = game is null || gone.HasValue ? null : Math.Round(Math.Max(0, sample.At - started));
-        sample.Values["session"] = elapsed;
-        sample.Values["playtime"] = previousMinutes * 60d + elapsed;
-    }
-
-    public static void UpdateCapabilities(Dictionary<string, bool> capabilities, HudSample sample, bool editor)
+    public static void Update(Dictionary<string, bool> capabilities, HudSample sample, bool editor)
     {
         foreach (var item in sample.Values)
         {

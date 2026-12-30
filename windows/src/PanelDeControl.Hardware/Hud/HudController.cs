@@ -17,7 +17,6 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     private readonly HudInput input = new();
     private readonly AllyMacroButtons macroButtons = new();
     private volatile int foregroundGame;
-    private readonly HudSession session = new();
     private readonly object gate = new();
     private readonly PackagedWidgetClientValidator client = new();
     private volatile HudSurface? surface;
@@ -176,7 +175,7 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         while (!token.IsCancellationRequested)
         {
             var settings = store.Current;
-            var editor = surface is { Editor: true } open && !open.Closed.IsCompleted ? open : null;
+            var editor = surface is { Editor: true } view && !view.Closed.IsCompleted ? view : null;
             // Recording can only tell M1 from M2 while both send their own key.
             macroButtons.Keep(editor?.Recording == true
                 ? MacroButton.M1 | MacroButton.M2 : AllyMacroButtons.In(settings.Shortcut), foregroundGame);
@@ -184,7 +183,11 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
             {
                 lock (gate)
                 {
-                    if (surface?.Editor != true)
+                    if (surface is { Editor: true } open)
+                    {
+                        open.Activate();
+                    }
+                    else
                     {
                         try
                         {
@@ -271,7 +274,6 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
                 }
                 subscribed = view;
                 process = game?.Pid;
-                session.Observe((long?)game?.AppId ?? -game?.Pid, Now);
                 if (view is not null)
                 {
                     rate = store.Current.Rate;
@@ -293,10 +295,13 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
     private async Task SubscribeAsync(HudSurface view, HudGame? game, int rate, CancellationToken token)
     {
         var capabilities = new Dictionary<string, bool>();
+        var failures = 0;
         void Publish(HudSample sample)
         {
-            session.AddTimes(sample, game?.PlayedMinutes);
-            HudSession.UpdateCapabilities(capabilities, sample, view.Editor);
+            var elapsed = game is null ? (double?)null : Math.Round(Math.Max(0, HudGameReader.AwakeSeconds - game.Started));
+            sample.Values["session"] = elapsed;
+            sample.Values["playtime"] = game?.PlayedMinutes * 60d + elapsed;
+            HudCapabilities.Update(capabilities, sample, view.Editor);
             var generator = game is null ? null : frameGen.Read(game.Image, game.Pid);
             view.Sample(JsonSerializer.Serialize(new
             {
@@ -318,13 +323,22 @@ internal sealed class HudController(HudSettingsStore store, HudGameReader games,
         {
             try
             {
-                await HudStream.ReceiveAsync(game?.Pid ?? 0, rate, Publish, token);
+                await HudStream.ReceiveAsync(game?.Pid ?? 0, rate, sample =>
+                {
+                    failures = 0;
+                    Publish(sample);
+                }, token);
             }
             catch (Exception ex) when (!token.IsCancellationRequested)
             {
                 CompanionLog.Write("hud.stream", ex.GetType().Name);
-                Publish(new HudSampler().Snapshot(Now, null));
-                await Task.WhenAny(Task.Delay(2000, token), view.Closed);
+                // The service may still be letting go of the previous subscription.
+                var retry = ++failures == 1;
+                if (!retry)
+                {
+                    Publish(new HudSampler().Snapshot(Now, null));
+                }
+                await Task.WhenAny(Task.Delay(retry ? 250 : 2000, token), view.Closed);
                 if (view.Closed.IsCompleted)
                 {
                     return;

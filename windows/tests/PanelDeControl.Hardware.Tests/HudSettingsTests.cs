@@ -31,6 +31,54 @@ public sealed class HudSettingsTests
         }
     }
 
+    [Theory]
+    [InlineData("{\"layouts\":")]
+    [InlineData("""{"version":2,"layouts":{}}""")]
+    public void KeepsACopyOfSettingsItCannotRead(string saved)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "hud.json");
+            File.WriteAllText(path, saved);
+            new HudSettingsStore(path).SetEnabled(true);
+            Assert.Equal(saved, File.ReadAllText(path + ".bad"));
+            Assert.True(new HudSettingsStore(path).Current.Enabled);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ALockedFileKeepsItsDesigns()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "hud.json");
+            new HudSettingsStore(path).Save("""{"active":"gallery:fluidez"}""");
+            HudSettingsStore store;
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                store = new HudSettingsStore(path);
+                Assert.Throws<IOException>(() => store.SetEnabled(true));
+            }
+            Assert.Equal("gallery:fluidez", store.Current.Json.GetProperty("active").GetString());
+            store.SetEnabled(true);
+            Assert.Equal("gallery:fluidez", new HudSettingsStore(path).Current.Json.GetProperty("active").GetString());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void MixedSteamLibrarySeparatorsMatchOnlyTheGameDirectory()
     {

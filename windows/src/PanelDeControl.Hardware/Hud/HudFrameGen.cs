@@ -16,6 +16,7 @@ internal sealed class HudFrameGen(
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
     private (int Pid, DateTimeOffset At, string? Model)? last;
+    private (int Pid, string? Id)? app;
 
     internal string? Read(string image, int pid)
     {
@@ -27,8 +28,11 @@ internal sealed class HudFrameGen(
         string? model = null;
         try
         {
-            var app = installedRoots().FirstOrDefault(game => GameGuards.IsRunningUnder(game.Value, [image])).Key;
-            if (app is not null && store.Install(app) is { } stored &&
+            if (app?.Pid != pid)
+            {
+                app = (pid, installedRoots().FirstOrDefault(game => GameGuards.IsRunningUnder(game.Value, [image])).Key);
+            }
+            if (app.Value.Id is { } id && store.Install(id) is { } stored &&
                 stored.Install.Options.FrameGen &&
                 reader.Read(stored, null, now, processStart(pid)) is { Active: true, Generating: true } facts)
             {

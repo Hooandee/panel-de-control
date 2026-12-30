@@ -47,6 +47,7 @@ public sealed partial class InGameOverlayWindow : IInGameOverlay, IDisposable
     private const uint SwShowNoActivate = 4;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint LwaAlpha = 0x2;
     private const uint DtLeft = 0x0000;

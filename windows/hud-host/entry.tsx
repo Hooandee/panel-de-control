@@ -5,14 +5,12 @@ import { IconButton, InspectorGroup, Stepper, ToggleRow } from "../../src/compon
 import { NoticeRow } from "../../src/components/NoticeRow";
 import { FocusRoot } from "../../src/components/FocusRoot";
 import { SUPPORTED_LANGUAGES, registerCatalog, useI18n, type Lang } from "../../src/i18n";
-import { editActiveLayout } from "../../src/hud/core/editor";
 import { normalizeSettings } from "../../src/hud/core/normalize";
 import { groupsOf, metricsOf } from "../../src/hud/core/groups";
 import { resolveLayout } from "../../src/hud/core/restyle";
 import type { Capabilities, HudSettings, HudSnapshot, HudState } from "../../src/hud/core/types";
 import { HudRuntime } from "../../src/hud/steam/runtime";
 import { HudStream } from "../../src/hud/steam/stream";
-import { openHudEditor } from "../../src/hud/ui/editor/openHudEditor";
 import { HUD_EDITOR_STRINGS } from "../../src/hud/ui/editor/strings";
 import { ensureFonts } from "../../src/hud/ui/fonts";
 import { HudShortcutRow, HudV2Block } from "../../src/hud/ui/HudV2Block";
@@ -25,10 +23,9 @@ import { acceptBackgroundResponse, installBackgroundSource, type BackgroundReque
 import { readMacroButtons, shortcutPad, startInput } from "./input";
 import { installStyle } from "./style";
 
-type SharedSettings = { settings: HudSettings; capabilities?: Capabilities };
 type HostMessage =
-  | ({ type: "init"; mode: "overlay" | "editor"; locale?: string; open?: "design"; macroButtons?: boolean } & SharedSettings)
-  | ({ type: "settings"; locale?: string; requestId?: number } & SharedSettings)
+  | ({ type: "init"; mode: "overlay" | "editor"; locale?: string; settings: HudSettings; macroButtons?: boolean })
+  | ({ type: "settings"; locale?: string; requestId?: number; settings: HudSettings })
   | { type: "saveError"; requestId: number }
   | { type: "snapshot"; snapshot: HudSnapshot; capabilities?: Capabilities }
   | { type: "dismiss" }
@@ -45,7 +42,6 @@ const host = document.getElementById("hud")!;
 const root = createRoot(host);
 let mode: "overlay" | "editor" | undefined;
 let locale: Lang = "es";
-let openDesign = false;
 let unsaved: HudSettings | undefined;
 let state: HudState = { settings: normalizeSettings(null), capabilities: {}, fpsSource: "missing" };
 let activeGame: RunningGame | null = null;
@@ -137,20 +133,10 @@ function Overlay({ snapshotReady }: { snapshotReady: boolean }) {
   </>;
 }
 
-function Editor({ direct, retry }: { direct: boolean; retry?: HudSettings }) {
+function Editor({ retry }: { retry?: HudSettings }) {
   const { t } = useI18n();
   const view = useHudView(runtime);
   const settings = view.state?.settings;
-  const [limit, setLimit] = useState(false);
-  useEffect(() => {
-    if (!direct || !settings) return;
-    const draft = editActiveLayout(settings, (id) => t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
-    if (draft) openHudEditor(runtime, draft);
-    else setLimit(true);
-    openDesign = false;
-    // The request is consumed when the editor first opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [direct]);
   if (!settings) return null;
   const save = (patch: Partial<HudSettings>) => void runtime.save({ ...settings, ...patch });
   const rate = t("hud2.editor.design.rate");
@@ -162,7 +148,6 @@ function Editor({ direct, retry }: { direct: boolean; retry?: HudSettings }) {
       </header>
       <section className="hud-editor-settings">
         {retry && <NoticeRow tone="warn" action={{ label: t("hud2.retry"), onPress: () => runtime.save(retry) }}>{t("hud.save.error")}</NoticeRow>}
-        {limit && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
         <div className="hud-options">
           <ToggleRow label={t("hud.show")} leading={<LuPower />} checked={settings.enabled} onChange={(enabled) => save({ enabled })} />
         </div>
@@ -179,8 +164,8 @@ function Editor({ direct, retry }: { direct: boolean; retry?: HudSettings }) {
   </FocusRoot>;
 }
 
-function adopt(settings: HudSettings, capabilities = state.capabilities, fpsSource = state.fpsSource) {
-  state = { settings: { ...normalizeSettings(settings), mode: "v2" }, capabilities, fpsSource };
+function adopt(settings: HudSettings) {
+  state = { ...state, settings: { ...normalizeSettings(settings), mode: "v2" } };
   runtime.adopt(state);
 }
 
@@ -193,7 +178,7 @@ function updateLanguage(tag?: string) {
 }
 
 function renderEditor() {
-  root.render(<Editor direct={openDesign} retry={unsaved} />);
+  root.render(<Editor retry={unsaved} />);
 }
 
 let snapshotReady = false;
@@ -202,7 +187,6 @@ webview?.addEventListener("message", ({ data }) => {
     mode = data.mode;
     updateLanguage(data.locale);
     if (mode === "editor") {
-      openDesign = data.open === "design";
       registerCatalog(HUD_V2_STRINGS);
       registerCatalog(HUD_EDITOR_STRINGS);
       installStyle();
@@ -211,7 +195,7 @@ webview?.addEventListener("message", ({ data }) => {
       startInput(close);
     }
     ensureFonts(document);
-    adopt(data.settings, data.capabilities);
+    adopt(data.settings);
     runtime.start();
     if (mode === "overlay") {
       void stream.watch(true, []);
@@ -222,11 +206,11 @@ webview?.addEventListener("message", ({ data }) => {
     updateLanguage(data.locale);
     if (mode === "editor" && data.requestId !== undefined) {
       const saved = { ...normalizeSettings(data.settings), mode: "v2" as const };
-      state = { ...state, settings: saved, capabilities: data.capabilities ?? state.capabilities };
+      state = { ...state, settings: saved };
       void runtime.refreshCapabilities();
       finishSave(data.requestId, saved);
     } else {
-      adopt(data.settings, data.capabilities);
+      adopt(data.settings);
       if (mode === "editor") renderEditor();
     }
   } else if (data.type === "saveError" && mode === "editor") {
