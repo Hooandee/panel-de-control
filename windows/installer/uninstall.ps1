@@ -16,12 +16,21 @@ function Write-Step([string]$text) {
 # The service would start the companion again.
 Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
 Get-Process -Name 'PanelDeControl.Hardware', 'PanelDeControl.GameBar' -ErrorAction SilentlyContinue | Stop-Process -Force
-$companion = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\PanelDeControlCompanion.exe'
+# This script is elevated and the alias is in a folder the person can write to, so it runs with their normal rights.
+$releaseTask = 'PanelDeControlReleaseButtons'
 try {
-    $release = Start-Process $companion -ArgumentList '--release-macro-buttons' -WindowStyle Hidden -PassThru
-    if (-not $release.WaitForExit(10000)) { $release.Kill() }
+    $action = New-ScheduledTaskAction -Execute (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\PanelDeControlCompanion.exe') -Argument '--release-macro-buttons'
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $releaseTask -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+    Start-ScheduledTask -TaskName $releaseTask -ErrorAction Stop
+    $deadline = (Get-Date).AddSeconds(10)
+    do { Start-Sleep -Milliseconds 500 } while ((Get-ScheduledTask -TaskName $releaseTask).State -in 'Queued', 'Running' -and (Get-Date) -lt $deadline)
+    Write-Step "macro buttons released: $((Get-ScheduledTaskInfo -TaskName $releaseTask).LastTaskResult)"
 } catch {
     Write-Step "macro buttons not released: $($_.Exception.Message)"
+} finally {
+    Unregister-ScheduledTask -TaskName $releaseTask -Confirm:$false -ErrorAction SilentlyContinue
 }
 Get-AppxPackage -Name $packageName | ForEach-Object {
     Write-Step "removing $($_.PackageFullName)"
