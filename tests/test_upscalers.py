@@ -1059,6 +1059,29 @@ def test_identity_matches_a_game_sold_as_an_edition():
     assert best_match("Control", items)["id"] == 870780
 
 
+def test_an_old_store_match_is_looked_up_again_without_losing_it_offline(steam, fake_catalog, proc):
+    home, _ = steam
+    exe = _write(home / "Games/Control/Control.exe", b"MZ" + b"\0" * 64)
+    _write(home / ".local/share/Steam/userdata/123/config/shortcuts.vdf", _shortcuts_vdf([
+        {"appid": 3000000001, "name": "Control", "exe": f'"{exe}"', "start": f'"{exe.parent}"'},
+    ]))
+    service = _service(steam, fake_catalog, proc)
+    old = {"steam_appid": 1759150, "name": "Space Control", "source": "store:shortcut", "query": "Control"}
+    service.state["games"]["3000000001"] = {"identity": dict(old)}
+    asked = []
+    service.search = lambda term: asked.append(term) or []
+    assert service.game("3000000001")["identity"] == old
+    assert service.game("3000000001")["identity"] == old and len(asked) == 1
+
+    service = _service(steam, fake_catalog, proc)
+    service.state["games"]["3000000001"] = {"identity": dict(old)}
+    service.search = lambda term: [{"id": 870780, "name": "CONTROL Ultimate Edition"}]
+    assert service.game("3000000001")["identity"]["steam_appid"] == 870780
+    chosen = {"steam_appid": 1759150, "name": "Space Control", "source": "user"}
+    service.state["games"]["3000000001"]["identity"] = chosen
+    assert service.game("3000000001")["identity"] == chosen
+
+
 def test_shortcut_identity_applies_the_steam_recipe(steam, fake_catalog, proc, monkeypatch):
     home, _ = steam
     folder = home / "Games/W3"

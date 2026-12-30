@@ -295,6 +295,7 @@ class UpscalerService:
         self.proc = proc
         self.drm = drm
         self.search = identify.store_search
+        self._identity_retried: set[str] = set()
         self.press = keys.press
         self.state_path = Path(state_dir) / "state.json"
         self.cache = AssetCache(Path(state_dir) / "cache", logger=logger)
@@ -1143,10 +1144,14 @@ class UpscalerService:
         if not installed.shortcut or installed.native:
             return None
         cached = entry.get("identity")
-        if isinstance(cached, dict):
+        if isinstance(cached, dict) and (not identify.outdated(cached) or installed.appid in self._identity_retried):
             return cached
         exe = installed.root / installed.exe if installed.exe else None
-        entry["identity"] = identify.identify(installed.name, installed.root, exe, search=self.search)
+        found = identify.identify(installed.name, installed.root, exe, search=self.search)
+        if isinstance(cached, dict) and not found["steam_appid"]:
+            self._identity_retried.add(installed.appid)
+            return cached
+        entry["identity"] = found
         self._save()
         return entry["identity"]
 

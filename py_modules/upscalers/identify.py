@@ -22,6 +22,7 @@ INI_LIMIT = 64 * 1024
 SEARCH_URL = "https://store.steampowered.com/api/storesearch/?l=english&cc=US&term="
 SEARCH_TIMEOUT_S = 6
 MATCH_RATIO = 0.6
+MATCHER = 2  # raise it when best_match changes, so remembered store matches are looked up again
 
 _BRACKETS = re.compile(r"[\[\(\{][^\]\)\}]*[\]\)\}]")
 _RELEASE_TAGS = re.compile(
@@ -121,8 +122,12 @@ def identify(shortcut_name: str | None, root: Path, exe: Path | None, search=sto
     for name, origin in candidates[:3]:
         match = best_match(name, search(name))
         if match:
-            return {"steam_appid": match["id"], "name": match["name"], "source": f"store:{origin}", "query": name}
+            return {"steam_appid": match["id"], "name": match["name"], "source": f"store:{origin}", "query": name, "matcher": MATCHER}
     return {"steam_appid": None, "name": candidates[0][0] if candidates else shortcut_name, "source": "unknown"}
+
+
+def outdated(identity: dict) -> bool:
+    return str(identity.get("source", "")).startswith("store:") and identity.get("matcher") != MATCHER
 
 
 def from_override(appid: int, name: str) -> dict:
