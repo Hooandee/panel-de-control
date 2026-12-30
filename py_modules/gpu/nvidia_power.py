@@ -92,7 +92,8 @@ class NvidiaPowerCap:
         reading = dict(zip(("uuid", "current", "min", "max", "default"),
                            (values[0], *(_watts(value) for value in values[1:]))))
         if None in (reading["current"], reading["min"], reading["max"]):
-            self.reason = "range_not_reported"
+            # Laptop cards publish a range but no limit: their driver keeps it to itself.
+            self.reason = "driver_refuses"
             return None
         self._known, self.reason = reading, None
         return reading

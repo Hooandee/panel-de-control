@@ -178,6 +178,15 @@ def test_nvidia_driver_that_refuses_with_exit_zero_is_not_reported_as_applied(tm
     assert card.reason == "driver_refuses"
 
 
+def test_nvidia_laptop_card_that_publishes_no_limit_says_why(tmp_path):
+    _nvidia(str(tmp_path))
+    card = NvidiaPowerCap(root=str(tmp_path), run=lambda _args: (0, "GPU-1, [N/A], 5.00, 175.00, 95.00"),
+                          resolve=lambda _name: "/bin/nvidia-smi")
+
+    assert card.state()["supported"] is False
+    assert card.reason == "driver_refuses"
+
+
 def test_reading_nvidia_neither_wakes_the_card_nor_asks_on_every_refresh(tmp_path):
     status, now, smi = _nvidia(str(tmp_path), status="suspended"), [0.0], Smi()
     card = NvidiaPowerCap(root=str(tmp_path), run=smi, resolve=lambda _name: "/bin/nvidia-smi", clock=lambda: now[0])
