@@ -13877,10 +13877,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return upscaler_game_session.process_summary(
                 game_force_close.process_table(), appid, game_force_close.game_tree)
 
-        def resolve(appid):
-            service = getattr(self, "_upscaler_service", None)
-            return service.session_live_appid(appid) if service is not None else appid
-
         def emit(record):
             decky.logger.info("GAME_SESSION %s", json.dumps(record, sort_keys=True, separators=(",", ":"), default=str))
             _upscalers_journal("INFO", "game_session", **record)
@@ -13908,7 +13904,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
             on_start=service_call("session_started", None),
             on_launch=service_call("session_launch_config", None),
-            resolve=resolve, log_cursor=service_call("session_lsfg_cursor", None),
+            resolve=service_call("session_live_appid", None), log_cursor=service_call("session_lsfg_cursor", None),
             log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker
         return tracker

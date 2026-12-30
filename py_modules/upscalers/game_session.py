@@ -165,7 +165,7 @@ class GameSessions:
     def _live(self, appid):
         """The appid Steam runs the game under: a shortcut's sessions arrive under its name."""
         try:
-            return str(self._resolve(str(appid))) if self._resolve is not None else str(appid)
+            return str(self._resolve and self._resolve(str(appid)) or appid)
         except Exception:  # noqa: BLE001 — logging cannot interrupt a session
             return str(appid)
 

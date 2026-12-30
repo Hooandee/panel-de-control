@@ -5141,8 +5141,13 @@ class UpscalerService:
         touched = [(appid, entry) for appid, entry in self.state["games"].items()
                    if isinstance(entry.get("install"), dict) or entry.get("history") or entry.get("exe")
                    or entry.get("actions") or entry.get("identity")]
-        touched.sort(key=lambda item: max([h.get("at", 0) for h in [*item[1].get("history", []), *item[1].get("actions", [])]]
-                     + [self.launch_receipts.changed(key) for key in (item[0], f"ns:{item[1].get('launch_identity')}")]), reverse=True)
+
+        def last_touched(item):
+            appid, entry = item
+            return max([event.get("at", 0) for event in [*entry.get("history", []), *entry.get("actions", [])]]
+                       + [self.launch_receipts.changed(key) for key in (appid, f"ns:{entry.get('launch_identity')}")])
+
+        touched.sort(key=last_touched, reverse=True)
         priority = [str(value) for value in ((context.get("running") or {}).get("live_appid"),
                     (job or {}).get("appid")) if value is not None]
         appids = list(dict.fromkeys([*priority, *(appid for appid, _ in touched)]))[:12]

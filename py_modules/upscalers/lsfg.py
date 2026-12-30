@@ -246,8 +246,9 @@ class Lsfg(SharedLayer):
 
     def report(self) -> dict:
         with self._lock:
-            return {**self.status(), "installation": self.installation, "flatpaks": sorted(set(self._manifest()["flatpaks"].values())), "flatpak_errors": self.sandbox_errors, "foreign_files": self._foreign_files(), "runtime_log": self.runtime_log.report(),
-                    "flatpak_logs": {app: self._sandbox_log(app).report() for app in sorted(set(self._manifest()["flatpaks"].values()))}}
+            flatpaks = sorted(set(self._manifest()["flatpaks"].values()))
+            return {**self.status(), "installation": self.installation, "flatpaks": flatpaks, "flatpak_errors": self.sandbox_errors, "foreign_files": self._foreign_files(),
+                    "runtime_log": self.runtime_log.report(), "flatpak_logs": {app: self._sandbox_log(app).report() for app in flatpaks}}
 
     def close(self):
         self._closed = True
@@ -488,7 +489,7 @@ class Lsfg(SharedLayer):
                     continue
             put(path, self._read(self.local / INSTALLED[name]) or b"")
         log = self._sandbox_log(app)
-        logged = not self._closed and (log.running or log.prepare())
+        logged = not self._closed and log.prepare()
         if logged:
             log.start()
         config = [f"log_file = {_toml(str(log.path))}\n".encode() if line.startswith(b"log_file") else line

@@ -93,7 +93,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
   const finish = (ok: boolean, reason: string, restoredMissing = 0, cause?: string): ManagedLaunchResult => {
     if (ok && (options.restoring || options.rollbackGe)) reason = "restored";
-    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(preserved.env.length ? { kept: preserved.env.join(" ") } : {}), ...(restoredMissing ? { restoredMissing } : {}), ...(cause ? { cause } : {}), ...shapes }, ok, consent);
+    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, ...shapes, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(preserved.env.length ? { kept: preserved.env.join(" ") } : {}), ...(restoredMissing ? { restoredMissing } : {}), ...(cause ? { cause } : {}) }, ok, consent);
     return { ok, preserved, ...(pending ? { pending: true } : {}), ...(!ok && ["ambiguous", "external_parameters"].includes(reason) ? { settled: true } : {}) };
   };
   if (writing.has(appid)) return finish(false, "busy");
