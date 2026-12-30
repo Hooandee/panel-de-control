@@ -195,3 +195,78 @@ def test_without_its_watchdog_it_never_lowers_the_clock(rig):
     assert regulator.set_tdp(25, True).ok is False
     _run(regulator)
     assert cpu.caps() == {TOP}
+
+
+def test_undoing_a_clock_change_does_not_take_the_cap_for_the_machines_clock(rig):
+    cpu, regulator = rig
+    frequency = select_cpu_frequency(cpu.root)
+    frequency.regulator = regulator
+    checkpoint = frequency.checkpoint()
+    regulator.set_tdp(45, True)
+    _run(regulator)
+    frequency.set_window(550_000, 4_000_000)
+
+    frequency.restore_checkpoint(checkpoint)
+
+    _run(regulator, 3)
+    assert {row["applied_max_khz"] for row in frequency.diagnostics()["policy_state"]} == {TOP}
+    assert regulator.restore_limit_uw({}) is True
+    assert cpu.caps() == {TOP}
+
+
+def test_threads_switched_off_get_their_clock_back_when_they_return(rig, monkeypatch):
+    """A policy whose threads are off can be opened, but every read says busy."""
+    cpu, regulator = rig
+    off = set()
+    real = power_regulator.read_int
+    monkeypatch.setattr(power_regulator, "read_int", lambda path: (
+        None if any(f"/{name}/" in path for name in off) else real(path)))
+    off.add("policy5")
+    assert regulator.set_tdp(45, True).ok is True
+    off.clear()
+    _run(regulator)
+    assert max(cpu.caps()) < TOP
+    off.add("policy5")
+
+    assert regulator.restore_limit_uw(regulator.capture_limit_uw()) is True
+    assert regulator.settle() is False
+    off.clear()
+    assert regulator.settle() is True
+    assert cpu.caps() == {TOP}
+
+
+def test_a_clock_chosen_while_holding_is_the_one_given_back_after_a_crash(rig):
+    cpu, regulator = rig
+    saved = []
+
+    def panel(backend, state=None):
+        return DesktopPowerCoordinator(backend, AmdGpuPowerCap(root=cpu.root), persisted_state=state,
+                                       persist_state=saved.append, boot_id="b", device_key="steam_machine")
+
+    frequency = select_cpu_frequency(cpu.root)
+    frequency.regulator = regulator
+    panel(regulator).apply_custom(45, None)
+    _run(regulator)
+    frequency.set_window(550_000, 3_000_000)
+
+    again = CpuPowerRegulator(cpu.root, meter=cpu, watchdog=lambda _pairs: Guard(), threaded=False)
+    coordinator = panel(again, saved[-1])
+    coordinator.apply_custom(80, None)
+    _run(again)
+    assert cpu.caps() == {3_000_000}
+    cpu.blind = True
+    _run(again, 5)
+    assert again.status == "measurement_lost"
+    assert coordinator.restore()["ok"] is True
+    assert cpu.caps() == {3_000_000}
+
+
+def test_it_can_be_held_again_right_after_letting_go(tmp_path):
+    cpu = Cpu(tmp_path)
+    regulator = CpuPowerRegulator(str(tmp_path), meter=cpu, watchdog=lambda _pairs: Guard())
+    for _ in range(20):
+        regulator.set_tdp(45, True)
+        assert regulator._thread is not None
+        regulator.restore_limit_uw({})
+    regulator._thread and regulator._thread.join(timeout=3)
+    assert regulator._thread is None

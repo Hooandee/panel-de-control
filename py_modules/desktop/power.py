@@ -81,6 +81,7 @@ class DesktopPowerCoordinator:
         # Unknown desktops: ranges and presets come from what the CPU and GPU
         # firmware report, never from the Steam Machine's fixed watts.
         self._firmware_relative = bool(firmware_relative)
+        self._follow_cpu_baseline()
         self._load_persisted_state(persisted_state)
 
     @property
@@ -94,7 +95,21 @@ class DesktopPowerCoordinator:
         if not self.can_replace_cpu_backend():
             return False
         self._cpu = backend
+        self._follow_cpu_baseline()
         return True
+
+    def _follow_cpu_baseline(self) -> None:
+        if hasattr(self._cpu, "on_rebase"):
+            self._cpu.on_rebase = self._rebase_cpu
+
+    def _rebase_cpu(self, raw) -> None:
+        """The machine's own CPU values changed while a limit was held: another clock range
+        chosen by the user, or other firmware limits after plugging in."""
+        if not self._cpu_owned or not raw:
+            return
+        baseline = {**self._baseline, "cpu_uw": {**(self._baseline.get("cpu_uw") or {}), **raw}}
+        if self._valid_baseline(baseline) and self._persist_ownership(baseline):
+            self._baseline = baseline
 
     @staticmethod
     def _read_boot_id():
@@ -113,7 +128,7 @@ class DesktopPowerCoordinator:
     def _valid_baseline(cls, baseline):
         if not isinstance(baseline, dict) or not (
             {"cpu_w", "cpu_policy", "gpu_uw"} <= set(baseline)
-            <= {"cpu_w", "cpu_uw", "cpu_method", "cpu_policy", "gpu_uw"}
+            <= {"cpu_w", "cpu_uw", "cpu_method", "cpu_policy", "gpu_uw", "gpu_id"}
         ):
             return False
         cpu_uw = baseline.get("cpu_uw")
@@ -183,6 +198,12 @@ class DesktopPowerCoordinator:
         if not self._valid_baseline(baseline):
             self._durable_state_reason = "ownership_state_invalid"
             return
+        if baseline.get("gpu_id") not in (None, getattr(self._gpu, "identity", None)):
+            # Another card took its place, and the limit went away with the one that left.
+            baseline = {**baseline, "gpu_uw": None, "gpu_id": None}
+            if not self._valid_baseline(baseline):
+                self._persist_ownership(None)
+                return
         self._set_baseline(baseline)
         adopt = getattr(self._cpu, "adopt", None)
         if callable(adopt) and self._cpu_owned and self._available("cpu"):
@@ -197,6 +218,8 @@ class DesktopPowerCoordinator:
             elif component == "gpu":
                 capture = getattr(self._gpu, "capture", None)
                 value = baseline["gpu_uw"] = capture() if callable(capture) else None
+                if identity := getattr(self._gpu, "identity", None):
+                    baseline["gpu_id"] = identity
             else:
                 value = self._cpu.read_applied()
                 if value is None and getattr(self._cpu, "averaged", False):
@@ -341,7 +364,7 @@ class DesktopPowerCoordinator:
                 wanted.append(("gpu", max(gpu["min_w"], min(gpu["max_w"], int(gpu_w)))))
         if not wanted:
             return self._result(False, "desktop power control unavailable")
-        failures = []
+        failures, applied = [], []
         for component, target in wanted:
             if target is None:
                 failures.append("GPU TGP bounds unavailable")
@@ -351,11 +374,13 @@ class DesktopPowerCoordinator:
                 owned, detail = self._write(component, target)
                 if not owned:
                     detail = self._failure_detail(detail, self._restore_owned({component}))
-            if not owned:
+            if owned:
+                applied.append(component)
+            else:
                 failures.append(detail)
         if self._active:
             self._mode = "custom"
-        return self._result(not failures, "; ".join(failures) or "applied")
+        return {**self._result(not failures, "; ".join(failures) or "applied"), "applied": applied}
 
     def _write(self, component, target) -> tuple[bool, str]:
         self._active = True
@@ -429,7 +454,7 @@ class DesktopPowerCoordinator:
         hardware_ok = all(done.values())
         left = dict(baseline)
         for component, keys in (("cpu", ("cpu_w", "cpu_uw", "cpu_method")),
-                                ("policy", ("cpu_policy",)), ("gpu", ("gpu_uw",))):
+                                ("policy", ("cpu_policy",)), ("gpu", ("gpu_uw", "gpu_id"))):
             if component in pending and done[component]:
                 self._targets[component] = None
                 for key in keys:

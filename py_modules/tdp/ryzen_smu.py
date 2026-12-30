@@ -3,6 +3,7 @@
 import os
 import struct
 import threading
+import time
 
 import journal
 from tdp.backend import TDPBackend
@@ -33,6 +34,8 @@ _MIN_W = 30
 _MAX_W = 230
 _MAX_SANE_W = 2000
 _TOLERANCE_W = 1
+# The driver refreshes its copy of the table once a second at most.
+_CONFIRM_TRIES, _CONFIRM_GAP_S = 8, 0.2
 
 
 def _cpu_family_model(root):
@@ -56,9 +59,10 @@ class RyzenSmuBackend(TDPBackend):
     supports_levels = False
     read_tolerance_w = _TOLERANCE_W
 
-    def __init__(self, root: str = "/", ceiling_hint_w: int | None = None) -> None:
+    def __init__(self, root: str = "/", ceiling_hint_w: int | None = None, sleep=time.sleep) -> None:
         self._dir = os.path.join(root, _DRIVER)
         self._lock = threading.Lock()
+        self._sleep = sleep
         self.reason = None
         self._chip = self._identify(root)
         current = self._read_limit() if self._chip else None
@@ -136,9 +140,9 @@ class RyzenSmuBackend(TDPBackend):
             return TdpResult(watts, None, False, f"ryzen_smu unavailable: {self.reason}")
         target = self.get_limits().clamp(watts)
         sent = self._send(target * 1000)
-        applied = self.read_applied()
         # The driver can report success for a command the chip refused, so only the table counts.
-        ok = sent and applied is not None and abs(applied - target) <= _TOLERANCE_W
+        ok = sent and self._confirmed(target)
+        applied = self.read_applied()
         return TdpResult(target, applied, ok, "" if ok else "PPT readback mismatch")
 
     def capture_limit_uw(self) -> dict | None:
@@ -149,9 +153,16 @@ class RyzenSmuBackend(TDPBackend):
         value = captured.get("ppt") if isinstance(captured, dict) else None
         if not self.supported or not isinstance(value, int) or value <= 0:
             return False
-        self._send(value // 1000)
-        applied = self._read_limit()
-        return applied is not None and abs(applied - value / 1_000_000) <= _TOLERANCE_W
+        return self._send(value // 1000) and self._confirmed(value / 1_000_000)
+
+    def _confirmed(self, watts) -> bool:
+        for attempt in range(_CONFIRM_TRIES):
+            if attempt:
+                self._sleep(_CONFIRM_GAP_S)
+            applied = self._read_limit()
+            if applied is not None and abs(applied - watts) <= _TOLERANCE_W:
+                return True
+        return False
 
     def selection_diagnostics(self) -> dict:
         return {"reason": self.reason, "ceiling_w": self._ceiling}

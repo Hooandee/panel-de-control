@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { HTMLAttributes, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, onActivate, noFocusRing: _noFocusRing, ...props }: { children?: ReactNode; onActivate?: () => void; noFocusRing?: boolean } & HTMLAttributes<HTMLDivElement>) => (
@@ -13,7 +13,7 @@ vi.mock("@decky/ui", () => ({
   ),
 }));
 
-const mocks = vi.hoisted(() => ({ applyLimits: vi.fn(), power: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ applyLimits: vi.fn(() => Promise.resolve(true)), power: {} as Record<string, unknown> }));
 
 vi.mock("../desktop/useDesktop", () => ({
   useDesktopState: () => ({
@@ -134,6 +134,28 @@ describe("DesktopPowerCard desktop hierarchy", () => {
 
     expect(screen.getByTestId("desktop-power-dial-value").textContent).toBe("45W");
     expect(screen.getByTestId("desktop-gpu-note").textContent).toBe("desktop.gpu.reason.shared");
+    expect(screen.queryByTestId("desktop-cpu-note")).toBeNull();
+  });
+
+  it("goes back to the real value and says so when it is not taken", async () => {
+    vi.useFakeTimers();
+    mocks.power = { cpu_supported: true, cpu_w: 88, cpu_min_w: 30, cpu_max_w: 88 };
+    mocks.applyLimits.mockResolvedValueOnce(false);
+    render(<DesktopPowerCard />);
+    const watts = () => screen.getByRole("group", { name: "desktop.cpu.limit" }).textContent;
+
+    fireEvent.click(screen.getByRole("slider", { name: "desktop.cpu.limit" }));
+    expect(watts()).toContain("65 W");
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(watts()).not.toContain("65 W");
+    expect(screen.getByTestId("desktop-power-failed")).toBeTruthy();
+  });
+
+  it("does not claim to hold anything while the processor is free", () => {
+    mocks.power = { cpu_supported: true, cpu_averaged: true, cpu_w: null, cpu_min_w: 15, cpu_max_w: 90 };
+    render(<DesktopPowerCard />);
+
+    expect(screen.getByRole("group", { name: "desktop.cpu.limit" }).textContent).toContain("desktop.cpu.unlimited");
     expect(screen.queryByTestId("desktop-cpu-note")).toBeNull();
   });
 });

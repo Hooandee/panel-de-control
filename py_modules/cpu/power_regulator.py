@@ -78,6 +78,10 @@ class CpuPowerRegulator(TDPBackend):
         self._thread = None
         self._guard = None
         self._base = {}
+        self._pending = {}  # clocks still capped on threads that are off: name -> own value
+        self._depth = 0
+        self._released = False
+        self.on_rebase = None
         self._left_behind = None
         self._cap = None
         self._target = None
@@ -90,8 +94,10 @@ class CpuPowerRegulator(TDPBackend):
             meter is not None or domain is not None and read_int(os.path.join(domain, "energy_uj")) is not None)
 
     def _paths(self) -> list:
-        paths = sorted(glob.glob(os.path.join(self._root, _CPUFREQ, "policy*")))
-        return paths if paths and all(can_write(self._node(path)) for path in paths) else []
+        """The clocks of the threads that are on. One that is off opens but cannot be read."""
+        paths = [path for path in sorted(glob.glob(os.path.join(self._root, _CPUFREQ, "policy*")))
+                 if self._hardware(path) and read_int(self._node(path)) is not None]
+        return paths if all(can_write(self._node(path)) for path in paths) else []
 
     @staticmethod
     def _node(path):
@@ -106,9 +112,7 @@ class CpuPowerRegulator(TDPBackend):
     def _capture(self) -> dict | None:
         base = {}
         for path in self._paths():
-            current, top = read_int(self._node(path)), self._hardware(path)
-            if current is None or not top:
-                return None
+            current, top = read_int(self._node(path)) or 0, self._hardware(path)
             base[os.path.basename(path)] = None if current >= top else current
         return base or None
 
@@ -141,6 +145,9 @@ class CpuPowerRegulator(TDPBackend):
                 self._cap = None
                 self._blind = 0
                 self.status = "holding"
+                self._released = False
+                for name in self._base:
+                    self._pending.pop(name, None)
                 if not self._arm():
                     self.status = "idle"
                     return TdpResult(target, None, False, "CPU clock watchdog unavailable")
@@ -161,10 +168,13 @@ class CpuPowerRegulator(TDPBackend):
             if not base:
                 return None
             tops = {os.path.basename(path): self._hardware(path) for path in self._paths()}
-            return {name: value or tops[name] for name, value in base.items() if name in tops}
+            highest = max(tops.values(), default=0)
+            return {name: value or tops.get(name, highest) for name, value in base.items()}
 
     def restore_limit_uw(self, captured: dict) -> bool:
         with self._lock:
+            if not self.active and self._released:
+                return True  # it let go by itself, and the clock may have been changed since
             if not self.active:
                 self.adopt(captured)
                 self._base, self._left_behind = self._left_behind or {}, None
@@ -175,9 +185,31 @@ class CpuPowerRegulator(TDPBackend):
     def _release(self, status="idle") -> bool:
         ok = self._write_all(self._own)
         if ok:
+            live = {os.path.basename(path) for path in self._paths()}
+            if self._cap is not None:
+                self._pending.update((name, value) for name, value in self._base.items() if name not in live)
             self._target, self._cap, self.watts, self.status = None, None, None, status
+            self._released = True
             self._disarm()
         return ok
+
+    def settle(self) -> bool:
+        """Give their own clock back to threads that were off when the limit was lifted."""
+        with self._lock:
+            if self.active:
+                return True
+            for path in self._paths():
+                name = os.path.basename(path)
+                if name in self._pending:
+                    own, top = self._pending[name], self._hardware(path)
+                    if write_str(self._node(path), f"{top if own is None else min(own, top)}\n"):
+                        del self._pending[name]
+            return not self._pending
+
+    def _adopt_newcomers(self) -> None:
+        for name, own in (self._capture() or {}).items():
+            if name not in self._base:
+                self._base[name] = self._pending.pop(name, own)
 
     def _write_all(self, value_for, confirm=True) -> bool:
         wanted = {}
@@ -188,6 +220,8 @@ class CpuPowerRegulator(TDPBackend):
                 write_str(self._node(path), f"{value}\n")
         if not confirm:
             return True
+        if not wanted:
+            return False
         # The kernel applies the new clock from a queue, late when every core is busy.
         for _ in range(_CONFIRM_TRIES):
             # Drivers round to their own steps.
@@ -217,22 +251,36 @@ class CpuPowerRegulator(TDPBackend):
     def lifted(self):
         """Put the machine's own clocks back while something else reads or changes them."""
         with self._lock:
+            self._depth += 1
+            outermost = self._depth == 1
             held = self.active and self._cap is not None
-            if held:
+            orphan = outermost and not self.active and self._left_behind is not None
+            if orphan:
+                self._base = self._left_behind
+            if outermost and (held or orphan):
                 self._write_all(self._own)
             try:
                 yield
             finally:
-                if self.active:
-                    self._base = self._capture() or self._base
+                self._depth -= 1
+                if orphan:
+                    self._left_behind = {**self._base, **(self._capture() or {})}
+                elif outermost and self.active:
+                    base = {**self._base, **(self._capture() or {})}
+                    if base != self._base:
+                        self._base = base
+                        if callable(self.on_rebase):
+                            self.on_rebase(self.capture_limit_uw())
                     if not self._arm():
                         self._release("watchdog_lost")
                     elif held:
                         self._write_all(self._capped)
 
-    def own_max_khz(self) -> int | None:
+    def own_max_khz(self, name=None) -> int | None:
+        """The maximum clock without the regulator's cap; None when it is not capping."""
         with self._lock:
-            return max(self._own(path) for path in self._paths()) if self.active else None
+            paths = [path for path in self._paths() if name in (None, os.path.basename(path))]
+            return max(map(self._own, paths)) if self.active and paths else None
 
     def _capped(self, path):
         return min(self._own(path), round(self._cap))
@@ -252,6 +300,7 @@ class CpuPowerRegulator(TDPBackend):
             paths = self._paths()
             if not paths:
                 return
+            self._adopt_newcomers()
             top = max(self._own(path) for path in paths)
             floor = max(self._hardware(path) for path in paths) * _FLOOR_FRACTION
             cap = self._cap if self._cap is not None else top
@@ -271,14 +320,20 @@ class CpuPowerRegulator(TDPBackend):
             self._write_all(self._capped, confirm=False)
 
     def _start(self) -> None:
-        if self._threaded and (self._thread is None or not self._thread.is_alive()):
-            self._wake.clear()
-            self._thread = threading.Thread(target=self._loop, name="pdc-cpu-power", daemon=True)
-            self._thread.start()
+        with self._lock:
+            if self._threaded and self._thread is None:
+                self._wake.clear()
+                self._thread = threading.Thread(target=self._loop, name="pdc-cpu-power", daemon=True)
+                self._thread.start()
 
     def _loop(self) -> None:
-        while self.active:
+        while True:
+            with self._lock:
+                if not self.active and not self._pending:
+                    self._thread = None
+                    return
             self.step()
+            self.settle()
             if self._wake.wait(_TICK_S):
                 self._wake.clear()
 

@@ -11,7 +11,10 @@ from desktop.power import DesktopPowerCoordinator, handoff_cpu_ceiling_w
 from device_profiles import DESKTOP_PC, GENERIC
 from gpu.nvidia_power import NvidiaPowerCap
 from gpu.power_cap import AmdGpuPowerCap
+from tdp.backend import NullBackend
+from tdp.desktop_ryzenadj import DesktopRyzenadjBackend
 from tdp.factory import select_backend, select_desktop_cpu_backend
+from tdp.laptop_firmware import LaptopFirmwareBackend
 from tdp.ryzen_smu import RyzenSmuBackend
 
 AMD_DESKTOP = dataclasses.replace(DESKTOP_PC, vendor="amd")
@@ -98,6 +101,7 @@ def test_a_command_the_chip_ignores_is_a_failure_even_when_the_driver_says_ok(tm
     driver = _ryzen(str(tmp_path), 0x19, 0x21, 12, 0x380805, 76.0, 0)
     backend = RyzenSmuBackend(root=str(tmp_path))
     Chip(backend, driver, 0x53, 0, obeys=False)
+    backend._sleep = lambda _s: None
 
     result = backend.set_tdp(45, True)
 
@@ -118,9 +122,8 @@ def test_mini_pc_with_a_mobile_ryzen_is_controlled_and_gets_its_three_limits_bac
     import tdp.desktop_ryzenadj as module
     _w(str(tmp_path / "proc/cpuinfo"), "cpu family\t: 25\nmodel\t\t: 117\n")
     live = [45.0, 65.0, 54.0]
-    monkeypatch.setattr(module.DesktopRyzenadjBackend.__init__, "__defaults__",
-                        (lambda: "/bin/ryzenadj", _ryzenadj(live), None))
-    backend = select_backend(AMD_DESKTOP, root=str(tmp_path))
+    monkeypatch.setattr(module.subprocess, "run", _ryzenadj(live))
+    backend = select_backend(AMD_DESKTOP, root=str(tmp_path), ryzenadj_resolve=lambda: "/bin/ryzenadj")
     assert backend.name == "ryzenadj-desktop" and backend.get_limits().max_ac_w == 54
     saved = []
     coordinator = DesktopPowerCoordinator(
@@ -267,3 +270,90 @@ def test_a_recognised_handheld_keeps_its_own_route():
     for profile in DEVICE_TABLE:
         if profile.key != "steam_machine":
             assert select_desktop_cpu_backend(profile) is None, profile.key
+
+
+def test_a_laptop_moved_between_charger_and_battery_keeps_the_limits_of_each(tmp_path):
+    source = [True]
+    read = _laptop_attrs(str(tmp_path), "asus-armoury",
+                         {"ppt_pl1_spl": (65, 15, 80), "ppt_pl2_sppt": (65, 15, 80)})
+    backend = LaptopFirmwareBackend(str(tmp_path), source=lambda: source[0])
+    coordinator = DesktopPowerCoordinator(backend, AmdGpuPowerCap(root=str(tmp_path)), firmware_relative=True)
+    rail = "firmware-attributes/asus-armoury/attributes/{}/current_value"
+    coordinator.apply_custom(40, None)
+
+    def firmware_writes(on_ac, watts, high):
+        source[0] = on_ac
+        _laptop_attrs(str(tmp_path), "asus-armoury",
+                      {"ppt_pl1_spl": (watts, 15, high), "ppt_pl2_sppt": (watts, 15, high)})
+
+    firmware_writes(False, 25, 35)
+    assert coordinator.apply_custom(40, None)["cpu_w"] == 35
+    assert coordinator.restore()["ok"] is True
+    assert read(rail.format("ppt_pl1_spl")) == "25"
+
+    coordinator.apply_custom(20, None)
+    firmware_writes(True, 65, 80)
+    assert coordinator.restore()["ok"] is True
+    assert read(rail.format("ppt_pl1_spl")) == "65"
+
+
+def test_an_amd_laptop_started_on_battery_is_not_stuck_with_the_battery_ceiling():
+    live, source = [25.0, 30.0, 25.0], [False]
+    backend = DesktopRyzenadjBackend(resolve=lambda: "/bin/ryzenadj", runner=_ryzenadj(live), source=lambda: source[0])
+    assert backend.get_limits().max_ac_w == 25
+    backend.set_tdp(20, True)
+    source[0], live[:] = True, [54.0, 65.0, 54.0]
+
+    assert backend.set_tdp(45, True).applied_w == 45
+    assert backend.get_limits().max_ac_w == 54
+
+
+def test_ryzenadj_does_not_call_a_near_miss_restored():
+    live = [44.0, 64.0, 53.0]
+    backend = DesktopRyzenadjBackend(
+        resolve=lambda: "/bin/ryzenadj", source=lambda: True,
+        runner=lambda *_a, **_k: types.SimpleNamespace(returncode=0, stdout=_LIMITS.format(*live)))
+
+    assert backend.restore_limit_uw({"stapm": 45_000_000, "fast": 65_000_000, "slow": 54_000_000}) is False
+
+
+def test_the_smu_table_is_given_time_to_catch_up(tmp_path):
+    driver = _ryzen(str(tmp_path), 0x19, 0x21, 12, 0x380805, 88.0, 0)
+    backend = RyzenSmuBackend(root=str(tmp_path))
+    chip = Chip(backend, driver, 0x53, 0, obeys=False)
+
+    def later(_seconds):
+        with open(os.path.join(driver, "pm_table"), "r+b") as handle:
+            handle.write(struct.pack("<f", chip.sent[-1][1] / 1000))
+
+    backend._sleep = later
+    assert backend.set_tdp(65, True).applied_w == 65
+    assert backend.restore_limit_uw({"ppt": 88_000_000}) is True
+
+
+def test_nvidia_that_stops_obeying_is_not_reported_as_given_back(tmp_path):
+    _nvidia(str(tmp_path))
+    smi = Smi()
+    card = NvidiaPowerCap(root=str(tmp_path), run=smi, resolve=lambda _name: "/bin/nvidia-smi")
+    card.set_watts(120)
+    smi.refuses = True
+    card.set_watts(150)
+
+    assert card.restore()["ok"] is False
+    smi.refuses = False
+    assert card.restore()["ok"] is True and smi.limit == 170
+
+
+def test_a_limit_left_on_a_card_that_is_gone_is_not_written_to_the_new_one(tmp_path):
+    _amd_card(str(tmp_path), 1, 212_000_000, 1)
+    saved = []
+
+    def panel(state=None):
+        return DesktopPowerCoordinator(NullBackend(""), AmdGpuPowerCap(root=str(tmp_path), device_key="desktop_pc"),
+                                       persisted_state=state, persist_state=saved.append, boot_id="b", device_key="desktop_pc")
+
+    panel().apply_custom(None, 100)
+    state = saved[-1]
+    state["baseline"]["gpu_id"] = "amdgpu:0000:09:00.0"
+
+    assert panel(state).diagnostics()["owned"] == []

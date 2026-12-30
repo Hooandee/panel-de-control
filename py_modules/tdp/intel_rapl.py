@@ -5,7 +5,7 @@ from tdp.backend import TDPBackend
 from tdp.runtime_lock import RuntimeSafetyLock
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 import journal
-from lifecycle import read_on_ac
+from lifecycle import read_mains_state, read_on_ac
 
 # A revert this soon after our own write is the firmware; later ones (resume, other tools) are drift.
 _FIRMWARE_REVERT_WINDOW_S = 60.0
@@ -45,7 +45,7 @@ def firmware_pl1_ceiling_w(root: str = "/", hint_w: int | None = None,
     obeys the lowest PL1 across the MMIO and MSR surfaces, so that is the ceiling;
     an "unlimited" PL1 is ignored and the declared maximum is used instead.
     `hint_w` is the effective value captured earlier in this boot and wins. A `portable`
-    machine may have started on battery with a lower PL1, so its CPU's own rating counts too."""
+    machine started on battery can have a lower PL1, so there its CPU's own rating counts too."""
     if isinstance(hint_w, int) and 0 < hint_w <= _DESKTOP_MAX_SANE_W:
         return hint_w
     limits, maxima = [], []
@@ -58,7 +58,8 @@ def firmware_pl1_ceiling_w(root: str = "/", hint_w: int | None = None,
         if maximum is not None:
             maxima.append(maximum)
     if limits:
-        return max(min(limits), max(maxima, default=0)) if portable else min(limits)
+        started_low = portable and read_mains_state(root) is False
+        return max(min(limits), max(maxima, default=0)) if started_low else min(limits)
     return max(maxima) if maxima else None
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import copy
+import functools
 import glob
 import importlib
 import inspect
@@ -738,6 +739,18 @@ def _machine_id() -> str:
     return "/".join(read_str(f"/sys/class/dmi/id/{field}") or "" for field in ("sys_vendor", "product_name", "board_name"))
 
 
+def _one_desktop_change_at_a_time(method):
+    """Turning the mode off while a limit is on its way would leave that limit behind."""
+    @functools.wraps(method)
+    async def wrapped(self, *args, **kwargs):
+        lock = getattr(self, "_desktop_change_lock", None)
+        if lock is None:
+            lock = self._desktop_change_lock = asyncio.Lock()
+        async with lock:
+            return await method(self, *args, **kwargs)
+    return wrapped
+
+
 class Plugin(AmbientRpc, HudV2Rpc):
     _analytics_disabled = False
     _tdp_yielded = False
@@ -947,7 +960,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._settings,
             cpu_was_controlled=(
                 self._device.key not in ("desktop_pc", "steam_machine")
-                or self._device.vendor == "intel"
+                or self._tdp_backend.name == "intel-rapl"
             ),
             gpu_was_controlled=(
                 self._device.key in ("desktop_pc", "steam_machine")
@@ -3530,6 +3543,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         await self._ensure_recognised_desktop_migration()
         return await self.get_desktop_state()
 
+    @_one_desktop_change_at_a_time
     async def set_desktop_mode_enabled(self, enabled: bool) -> dict:
         """Opt a generic Linux PC into the desktop topology, reversibly.
 
@@ -3590,6 +3604,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._save()
         return await self._offload_call(self._desktop_state)
 
+    @_one_desktop_change_at_a_time
     async def set_desktop_power_mode(self, mode: str) -> dict:
         self._init()
         await self._ensure_recognised_desktop_migration()
@@ -3616,6 +3631,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return {**result, "ok": False, "detail": "desktop handoff pending"}
         return result
 
+    @_one_desktop_change_at_a_time
     async def set_desktop_power_limits(self, cpu_w: int | None, gpu_w: int | None) -> dict:
         """Set one limit or both. None leaves that component as it is."""
         self._init()
@@ -3637,7 +3653,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     "detail": "desktop TDP ownership unavailable"}
         result = await self._offload_call(
             lambda: self._desktop_power.apply_custom(cpu_w, gpu_w))
-        if result.get("ok"):
+        if result.get("applied"):
             was_custom = self._settings.get("desktop_power_mode") == "custom"
             for key, component, asked in (
                 ("desktop_cpu_w", "cpu", cpu_w), ("desktop_gpu_w", "gpu", gpu_w)):
@@ -19110,6 +19126,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else self._release_cpu_controls_sync(stage)
         )
         decky.logger.info(f"Shutdown stage {stage}:cpu-handoff ok=%s", cpu_released)
+        settle = getattr(getattr(getattr(self, "_desktop_power", None), "cpu_backend", None), "settle", None)
+        if callable(settle):
+            settle()  # threads that were off are back on now
         guard = getattr(self, "_sleep_core_guard", None)
         if cpu_released and guard is not None:
             guard.remove(reload=False)

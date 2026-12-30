@@ -874,6 +874,7 @@ class LinuxCpuFrequency:
         policy_state = []
         for policy in self._policies:
             window = policy.read_window()
+            own = self.regulator.own_max_khz(policy.name) if self.regulator is not None else None
             policy_state.append({
                 "name": policy.name,
                 "cpus": list(policy.related_cpus),
@@ -883,7 +884,7 @@ class LinuxCpuFrequency:
                 "hardware_min_khz": policy.hardware_min_khz,
                 "hardware_max_khz": policy.hardware_max_khz,
                 "applied_min_khz": window[0] if window else None,
-                "applied_max_khz": window[1] if window else None,
+                "applied_max_khz": (own or window[1]) if window else None,
             })
         return {
             "supported": True,

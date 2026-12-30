@@ -19,6 +19,8 @@ const ICONS: Record<Exclude<DesktopPowerMode, "custom">, ReactNode> = {
   performance: <LuZap size={13} />,
 };
 
+const UNTOUCHED: { cpu: number | null; gpu: number | null } = { cpu: null, gpu: null };
+
 const GPU_REASONS: Record<string, string> = {
   shared: "desktop.gpu.reason.shared",
   asleep: "desktop.gpu.reason.asleep",
@@ -91,16 +93,14 @@ export const DesktopPowerCard: FC = () => {
   const control = useDesktopState(true);
   const state = control.state;
   const power = state?.power;
-  const [cpu, setCpu] = useState(23);
-  const [gpu, setGpu] = useState(80);
+  // What is being chosen, until the computer answers; otherwise its own values are shown.
+  const [draft, setDraft] = useState<{ cpu: number | null; gpu: number | null }>(UNTOUCHED);
+  const [failed, setFailed] = useState(false);
   const commit = useRef<number | null>(null);
-  const moved = useRef<{ cpu: number | null; gpu: number | null }>({ cpu: null, gpu: null });
+  const moved = useRef(UNTOUCHED);
+  const cpu = draft.cpu ?? power?.cpu_w ?? power?.cpu_max_w ?? 0;
+  const gpu = draft.gpu ?? power?.gpu_w ?? power?.gpu_max_w ?? 0;
 
-  useEffect(() => {
-    // A regulated CPU that is free has no limit to show: the slider rests at its top.
-    if (power) setCpu(power.cpu_w ?? power.cpu_max_w);
-    if (power?.gpu_w != null) setGpu(power.gpu_w);
-  }, [power?.cpu_w, power?.cpu_max_w, power?.gpu_w]);
   useEffect(() => () => { if (commit.current != null) window.clearTimeout(commit.current); }, []);
 
   if (control.error) return <DesktopPowerRecoveryCard kind="unavailable" onRetry={control.refresh} />;
@@ -111,18 +111,28 @@ export const DesktopPowerCard: FC = () => {
 
   // Only what was moved is sent: the other component stays as the system has it.
   const queue = (component: "cpu" | "gpu", value: number) => {
-    moved.current[component] = value;
+    moved.current = { ...moved.current, [component]: value };
+    setDraft((now) => ({ ...now, [component]: value }));
+    setFailed(false);
     if (commit.current != null) window.clearTimeout(commit.current);
     commit.current = window.setTimeout(() => {
-      const { cpu: nextCpu, gpu: nextGpu } = moved.current;
-      moved.current = { cpu: null, gpu: null };
-      control.applyLimits(nextCpu, nextGpu);
+      const sent = moved.current;
+      moved.current = UNTOUCHED;
+      void control.applyLimits(sent.cpu, sent.gpu).then((ok) => {
+        setFailed(!ok);
+        setDraft((now) => ({
+          cpu: now.cpu === sent.cpu ? null : now.cpu,
+          gpu: now.gpu === sent.gpu ? null : now.gpu,
+        }));
+      });
     }, 250);
   };
+  const cpuFree = Boolean(power?.cpu_averaged) && power?.cpu_w == null && draft.cpu == null;
   const cpuInHero = !power?.gpu_supported && Boolean(power?.cpu_supported);
   const cpuNote = !power?.cpu_supported ? t("desktop.cpu.reason")
     : power.cpu_status === "floor" ? t("desktop.cpu.floor")
-    : power.cpu_averaged ? t("desktop.cpu.averaged") : null;
+    : power.cpu_status === "measurement_lost" ? t("desktop.cpu.lost")
+    : power.cpu_averaged && power.cpu_w != null ? t("desktop.cpu.averaged") : null;
   const gpuNote = power?.gpu_supported ? null
     : t(GPU_REASONS[power?.gpu_reason ?? ""] ?? "desktop.gpu.reason.unavailable");
   const telemetry = state.telemetry;
@@ -159,8 +169,8 @@ export const DesktopPowerCard: FC = () => {
 
         <div data-testid="desktop-power-hero" style={{ display: "grid", gridTemplateColumns: "124px minmax(0, 1fr)", alignItems: "center", gap: theme.space.md, padding: theme.space.sm, borderRadius: theme.shape.container, background: `radial-gradient(100% 100% at 0% 50%, rgba(${theme.color.accentRgb},0.08), transparent 62%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
           {cpuInHero
-            ? <DesktopPowerDial value={cpu} min={power!.cpu_min_w} max={power!.cpu_max_w}
-                label={t("desktop.cpu.hero")} unavailable={unavailable} />
+            ? <DesktopPowerDial value={cpuFree ? null : cpu} min={power!.cpu_min_w} max={power!.cpu_max_w}
+                label={t("desktop.cpu.hero")} unavailable={t("desktop.cpu.unlimited")} />
             : <DesktopPowerDial value={power?.gpu_supported ? gpu : (power?.gpu_w ?? null)} min={power?.gpu_min_w ?? null} max={power?.gpu_max_w ?? null}
                 label={t("desktop.gpu.limit")} unavailable={unavailable} />}
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: theme.space.xs }}>
@@ -176,7 +186,7 @@ export const DesktopPowerCard: FC = () => {
             value={gpu}
             min={power.gpu_min_w!}
             max={power.gpu_max_w!}
-            onChange={(value) => { setGpu(value); queue("gpu", value); }}
+            onChange={(value) => { queue("gpu", value); }}
           />
         )}
         {power?.cpu_supported && (
@@ -185,10 +195,11 @@ export const DesktopPowerCard: FC = () => {
             value={cpu}
             min={power.cpu_min_w}
             max={power.cpu_max_w}
-            valueText={power.cpu_w == null && cpu === power.cpu_max_w ? t("desktop.cpu.unlimited") : undefined}
-            onChange={(value) => { setCpu(value); queue("cpu", value); }}
+            valueText={cpuFree ? t("desktop.cpu.unlimited") : undefined}
+            onChange={(value) => { queue("cpu", value); }}
           />
         )}
+        {failed && <span role="status" data-testid="desktop-power-failed" style={{ ...noteStyle, color: theme.color.warn }}>{t("desktop.power.failed")}</span>}
         {gpuNote && <span data-testid="desktop-gpu-note" style={noteStyle}>{gpuNote}</span>}
         {cpuNote && <span data-testid="desktop-cpu-note" style={noteStyle}>{cpuNote}</span>}
         {policy && (

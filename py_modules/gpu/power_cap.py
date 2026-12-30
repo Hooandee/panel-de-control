@@ -34,6 +34,10 @@ def _integrated(directory: str) -> bool:
 class AmdGpuPowerCap:
     """Standard amdgpu TGP cap with exact bounds, readback and restoration."""
 
+    @property
+    def identity(self) -> str | None:
+        return self._dir and f"amdgpu:{os.path.basename(os.path.realpath(os.path.join(self._dir, 'device')))}"
+
     def __init__(self, root: str = "/", device_key: str | None = None) -> None:
         self._root = root
         self._device_key = device_key

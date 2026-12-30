@@ -42,7 +42,8 @@ class Coordinator:
         self.calls.append(("custom", cpu, gpu))
         self.mode = "custom"
         return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu,
-                "targets": {"cpu": cpu, "gpu": gpu}, "detail": "applied"}
+                "targets": {"cpu": cpu, "gpu": gpu}, "detail": "applied",
+                "applied": [name for name, value in (("cpu", cpu), ("gpu", gpu)) if value is not None]}
 
     def replace_cpu_backend(self, backend):
         self.cpu_backend = backend
@@ -723,3 +724,43 @@ def test_desktop_fan_mutations_are_serialized_while_hardware_apply_is_pending():
 
     asyncio.run(scenario())
 
+
+
+def test_a_limit_that_took_is_kept_even_if_the_other_one_failed():
+    plugin = _plugin()
+    plugin._ensure_desktop_tdp_ownership = lambda: True
+    plugin._desktop_power.apply_custom = lambda cpu, gpu: {
+        "ok": False, "mode": "custom", "cpu_w": cpu, "gpu_w": 110,
+        "targets": {"cpu": cpu, "gpu": None}, "applied": ["cpu"], "detail": "GPU refused"}
+
+    assert asyncio.run(plugin.set_desktop_power_limits(35, 80))["ok"] is False
+    assert (plugin._settings["desktop_power_mode"], plugin._settings["desktop_cpu_w"]) == ("custom", 35)
+
+
+def test_turning_the_mode_off_waits_for_the_limit_on_its_way():
+    plugin = _plugin(device="Unknown", manual=True)
+    order = []
+
+    async def scenario():
+        gate = asyncio.Event()
+
+        async def offload(fn):
+            await gate.wait()
+            return fn()
+
+        plugin._offload_call = offload
+        plugin._ensure_desktop_tdp_ownership = lambda: True
+        plugin._link_cpu_regulator = lambda: None
+        custom, restore = plugin._desktop_power.apply_custom, plugin._desktop_power.restore
+        plugin._desktop_power.apply_custom = lambda *a: (order.append("limit"), custom(*a))[1]
+        plugin._desktop_power.restore = lambda: (order.append("restore"), restore())[1]
+        limit = asyncio.create_task(plugin.set_desktop_power_limits(20, None))
+        await asyncio.sleep(0)
+        off = asyncio.create_task(plugin.set_desktop_mode_enabled(False))
+        await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(limit, off)
+
+    asyncio.run(scenario())
+    assert order == ["limit", "restore"]
+    assert (plugin._settings["desktop_mode_enabled"], plugin._settings["desktop_power_mode"]) == (False, "free")

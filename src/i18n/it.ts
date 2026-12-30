@@ -1959,6 +1959,8 @@ export const it: Record<string, string> = {
   "desktop.power.partial": "Vengono mostrati solo i controlli con lettura e scrittura confermate dal sistema.",
   "desktop.power.free.note": "La modalità Libera restituisce al sistema il controllo di CPU e GPU.",
   "desktop.cpu.hero": "Limite del processore",
+  "desktop.power.failed": "Non è stato possibile applicarlo. Viene mostrato il valore reale del computer.",
+  "desktop.cpu.lost": "Panel non riesce più a misurare il consumo e ha rilasciato il processore.",
   "desktop.cpu.unlimited": "Nessun limite",
   "desktop.cpu.averaged": "Panel mantiene questo consumo in media abbassando la frequenza. Sono possibili brevi picchi.",
   "desktop.cpu.floor": "Il processore è già al minimo consentito da Panel e consuma ancora di più.",

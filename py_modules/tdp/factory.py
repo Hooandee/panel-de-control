@@ -235,7 +235,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
 
     def desktop_ryzenadj():
         kwargs = {"resolve": ryzenadj_resolve} if ryzenadj_resolve is not None else {}
-        return DesktopRyzenadjBackend(ceiling_hint_w=desktop_hint_w, **kwargs)
+        return DesktopRyzenadjBackend(ceiling_hint_w=desktop_hint_w, root=root, **kwargs)
 
     def laptop_firmware():
         return LaptopFirmwareBackend(root=root)

@@ -46,6 +46,7 @@ class NvidiaPowerCap:
         if self._address and not self._binary:
             self.reason = "tool_missing"
         self._refused = False
+        self._wrote = False
         self._clock = clock
         self._asked_at = float("-inf")
 
@@ -69,6 +70,10 @@ class NvidiaPowerCap:
                 return handle.read().strip() in ("suspended", "suspending")
         except OSError:
             return False
+
+    @property
+    def identity(self) -> str:
+        return f"{self.name}:{self._address}"
 
     @property
     def present(self) -> bool:
@@ -142,19 +147,22 @@ class NvidiaPowerCap:
         if self._captured_uw is None:
             self._captured_uw = self.capture()
         ok, current, detail = self._apply(target)
+        self._wrote = self._wrote or ok
         return {"ok": ok, "requested_w": int(watts), "detail": detail,
                 "applied_w": None if current is None else round(current)}
 
     def restore(self, target_uw=None) -> dict:
         target = target_uw if target_uw is not None else self._captured_uw
+        if self._known is None and self._binary and self._address:
+            self._query()
         if target is None and self._known and self._known["default"]:
             target = self._known["default"] * 1_000_000
-        if self._refused:
+        if self._refused and not self._wrote and target_uw is None:
             return {"ok": True, "applied_w": None, "detail": "nothing was changed"}
         if target is None or not self._known:
             return {"ok": False, "applied_w": None, "detail": "no restorable power limit"}
         ok, current, detail = self._apply(target / 1_000_000)
         if ok:
-            self._captured_uw = None
+            self._captured_uw, self._wrote = None, False
         return {"ok": ok, "applied_w": None if current is None else round(current),
                 "detail": "restored" if ok else detail}

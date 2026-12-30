@@ -5,6 +5,7 @@ import os
 
 from sysfs import can_write, read_int, read_str, write_str
 from tdp.backend import TDPBackend
+from tdp.firmware_rewrites import FirmwareRewrites
 from tdp.types import TdpLimits, TdpResult
 
 _DRIVERS = ("asus-armoury", "lenovo-wmi-other*")
@@ -20,8 +21,10 @@ class LaptopFirmwareBackend(TDPBackend):
     supports_levels = False
     read_tolerance_w = 0
 
-    def __init__(self, root: str = "/") -> None:
+    def __init__(self, root: str = "/", source=None) -> None:
         self._rails = {}
+        self._firmware = FirmwareRewrites(root, source)
+        self.on_rebase = None
         for driver in _DRIVERS:
             for base in glob.glob(os.path.join(root, "sys/class/firmware-attributes", driver, "attributes")):
                 self._rails = self._rails or {
@@ -48,6 +51,10 @@ class LaptopFirmwareBackend(TDPBackend):
     def read_applied(self) -> int | None:
         return read_int(os.path.join(self._rails[_RAILS[0]], "current_value")) if self.supported else None
 
+    def _live(self) -> dict:
+        rails = {rail: read_int(os.path.join(path, "current_value")) for rail, path in self._rails.items()}
+        return {rail: value for rail, value in rails.items() if value is not None}
+
     def _choices(self):
         return (read_str(os.path.join(self._profile, "choices")) or "").split() if self._profile else []
 
@@ -68,6 +75,10 @@ class LaptopFirmwareBackend(TDPBackend):
         if not self.supported:
             return TdpResult(watts, None, False, "laptop firmware limits unavailable")
         target = self.get_limits().clamp(watts)
+        if self._firmware.replaced(self._live()) and callable(self.on_rebase):
+            fresh = self.capture_limit_uw() or {}
+            fresh.pop("profile", None)
+            self.on_rebase(fresh)
         if "custom" in self._choices() and read_str(os.path.join(self._profile, "profile")) != "custom":
             write_str(os.path.join(self._profile, "profile"), "custom")
         wanted = {}
@@ -75,11 +86,12 @@ class LaptopFirmwareBackend(TDPBackend):
             low, high = self._bounds(path)
             wanted[rail] = max(low or target, min(high or target, target))
         ok = self._write(wanted)
+        if ok:
+            self._firmware.note(wanted)
         return TdpResult(target, self.read_applied(), ok, "" if ok else "laptop firmware readback mismatch")
 
     def capture_limit_uw(self) -> dict | None:
-        captured = {rail: read_int(os.path.join(path, "current_value")) for rail, path in self._rails.items()}
-        captured = {rail: value * 1_000_000 for rail, value in captured.items() if value}
+        captured = {rail: value * 1_000_000 for rail, value in self._live().items() if value}
         choices = self._choices()
         profile = read_str(os.path.join(self._profile, "profile")) if self._profile else None
         if profile in choices:
@@ -96,7 +108,9 @@ class LaptopFirmwareBackend(TDPBackend):
                 low, high = self._bounds(path)
                 value = captured[rail] // 1_000_000
                 wanted[rail] = max(low or value, min(high or value, value))
-        ok = self._write(wanted)
+        ok = self._firmware.replaced(self._live()) or self._write(wanted)
+        if ok:
+            self._firmware.note(None)
         choices, index = self._choices(), captured.get("profile")
         if isinstance(index, int) and 0 < index <= len(choices) and choices[index - 1] != "custom":
             node = os.path.join(self._profile, "profile")

@@ -1920,6 +1920,8 @@ export const ptBR: Record<string, string> = {
   "desktop.power.partial": "Apenas controles com leitura e escrita confirmadas pelo sistema são exibidos.",
   "desktop.power.free.note": "Devolve o controle da CPU e da GPU ao sistema.",
   "desktop.cpu.hero": "Limite do processador",
+  "desktop.power.failed": "Não foi possível aplicar. O valor real do computador é mostrado.",
+  "desktop.cpu.lost": "O Panel não consegue mais medir o consumo e liberou o processador.",
   "desktop.cpu.unlimited": "Sem limite",
   "desktop.cpu.averaged": "O Panel mantém esse consumo em média reduzindo a frequência. Pode haver picos breves.",
   "desktop.cpu.floor": "O processador já está no mínimo que o Panel permite e ainda consome mais.",
