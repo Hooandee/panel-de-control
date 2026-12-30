@@ -13,6 +13,8 @@ public sealed class EnergyReadingTests
 
         Assert.Equal(4.1, Reading(readings, "power.draw").Value);
         Assert.Equal(316, Reading(readings, "battery.time_remaining").Value);
+        Assert.Equal(0, Reading(readings, "battery.charging").Value);
+        Assert.Null(Reading(readings, "battery.charge_power").Value);
     }
 
     [Fact]
@@ -24,6 +26,20 @@ public sealed class EnergyReadingTests
         Assert.Null(draw.Value);
         Assert.Equal("power_draw_on_ac", draw.ErrorCode);
         Assert.Equal("time_remaining_unknown", Reading(readings, "battery.time_remaining").ErrorCode);
+        Assert.Equal(1, Reading(readings, "battery.charging").Value);
+        Assert.Equal(25, Reading(readings, "battery.charge_power").Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void ChargingStateDoesNotInventMissingPower(int rateMilliwatts)
+    {
+        var readings = PowerStatusReader.MapEnergy(new NativeBatteryState(true, true, false, rateMilliwatts, uint.MaxValue));
+
+        Assert.Equal(1, Reading(readings, "battery.charging").Value);
+        Assert.Null(Reading(readings, "battery.charge_power").Value);
     }
 
     [Fact]

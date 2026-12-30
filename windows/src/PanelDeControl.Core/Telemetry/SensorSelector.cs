@@ -2,6 +2,24 @@ namespace PanelDeControl.Core.Telemetry;
 
 public static class SensorSelector
 {
+    public static IReadOnlyList<SensorCandidate> SelectActiveGpu(IReadOnlyList<SensorCandidate> candidates)
+    {
+        var busiest = candidates.Where(c => c.HardwareKind == HardwareKind.Gpu &&
+                c.SensorKind == SensorKind.Load && c.Name is "GPU Core" or "GPU Total" &&
+                SensorPlausibility.IsPlausible(SensorKind.Load, c.Value) &&
+                c.Identifier.Contains("/load/"))
+            .OrderByDescending(c => c.Value)
+            .ThenBy(c => c.Identifier, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (busiest is null)
+        {
+            return candidates;
+        }
+        var prefix = busiest.Identifier.Substring(0, busiest.Identifier.LastIndexOf("/load/", StringComparison.Ordinal) + 1);
+        return candidates.Where(c => c.HardwareKind != HardwareKind.Gpu ||
+            c.Identifier.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+    }
+
     public static SensorCandidate? Select(
         IEnumerable<SensorCandidate> candidates,
         HardwareKind hardwareKind,

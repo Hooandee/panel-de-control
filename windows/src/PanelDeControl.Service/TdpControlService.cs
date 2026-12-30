@@ -77,6 +77,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
     private readonly IArmouryCrateGuard armouryCrate;
     private readonly IAsusTdpTransport transport;
     private bool experimentalEnabled;
+    private int? appliedWatts;
 
     public TdpControlService(
         IDeviceIdentityReader identityReader,
@@ -122,6 +123,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
         lock (gate)
         {
             experimentalEnabled = false;
+            appliedWatts = null;
             return ReadAvailableState(manufacturerRecoveryUnverified: true);
         }
     }
@@ -166,6 +168,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 profile,
                 requestedWatts,
                 power == AcPowerState.External);
+            appliedWatts = null;
             for (var index = 0; index < Registers.Length; index++)
             {
                 var result = transport.Write(Registers[index], target.TargetWatts);
@@ -207,6 +210,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
                     "readback_mismatch");
             }
 
+            appliedWatts = target.TargetWatts;
             return TdpControlResponse.Applied(
                 experimentalEnabled,
                 target.RequestedWatts,
@@ -216,6 +220,22 @@ public sealed class TdpControlService : ITdpControlEndpoint
                 target.MaximumWatts,
                 profile.Limits.TdpPresets,
                 target.ExternalPower);
+        }
+    }
+
+    internal int? ReadAppliedWatts()
+    {
+        lock (gate)
+        {
+            if (appliedWatts is not int watts)
+            {
+                return null;
+            }
+            if (Registers.Any(register => transport.Read(register) != AsusTdpReadResult.Value(watts)))
+            {
+                appliedWatts = null;
+            }
+            return appliedWatts;
         }
     }
 

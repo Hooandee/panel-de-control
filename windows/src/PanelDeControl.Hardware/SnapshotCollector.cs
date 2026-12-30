@@ -34,6 +34,10 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
             HardwareKind.Gpu,
             SensorKind.Temperature,
             new[] { "GPU Core", "GPU Hot Spot" }),
+        new("cpu.package_power", "Potencia del paquete CPU", "W", HardwareKind.Cpu, SensorKind.Power,
+            new[] { "CPU Package", "Package" }),
+        new("battery.temperature", "Temperatura de batería", "°C", HardwareKind.Battery, SensorKind.Temperature,
+            new[] { "Battery Temperature" }),
     };
 
     private static readonly PowerDefinition[] PowerDefinitions =
@@ -42,6 +46,9 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         new("power.ac", "Alimentación", "bool"),
         new("power.draw", "Consumo", "W"),
         new("battery.time_remaining", "Autonomía", "min"),
+        new("battery.charging", "Cargando", "bool"),
+        new("battery.discharging", "Descargando", "bool"),
+        new("battery.charge_power", "Potencia de carga", "W"),
         new("power.mode", "Modo de energía", "mode"),
         new("power.mode_effective", "Modo de energía", "mode"),
         new(BatteryHealth.DesignCapacityId, "Capacidad de diseño", "mWh"),
@@ -80,6 +87,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         var identity = ReadIdentity();
         var readings = new List<TelemetryReading>();
         readings.AddRange(ReadPower());
+        readings.AddRange(WindowsMemoryReader.ReadRam());
         readings.AddRange(ReadHardware(identity.IsRecognized));
 
         return new HardwareSnapshot(clock.UtcNow, identity.DisplayName, readings, identity.Profile?.Limits.TdpMaxCharger);
@@ -147,7 +155,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         IReadOnlyList<SensorCandidate> candidates;
         try
         {
-            candidates = hardwareReader.Read();
+            candidates = SensorSelector.SelectActiveGpu(hardwareReader.Read());
         }
         catch (UnauthorizedAccessException)
         {
@@ -164,7 +172,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         return SensorDefinitions.Select(definition =>
         {
             if (definition.HardwareKind == HardwareKind.Cpu &&
-                definition.SensorKind == SensorKind.Temperature &&
+                definition.SensorKind is SensorKind.Temperature or SensorKind.Power &&
                 missingAccess is not null)
             {
                 return TelemetryReading.Unavailable(
@@ -201,7 +209,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
                 definition.Unit,
                 ReadingStatus.Unavailable,
                 onlyImplausible ? "sensor_implausible" : "sensor_not_found");
-        });
+        }).Concat(WindowsMemoryReader.ReadVram(candidates));
     }
 
     private string? MissingTemperatureAccess()
@@ -245,7 +253,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
             definition.Label,
             definition.Unit,
             status,
-            errorCode));
+            errorCode)).Concat(WindowsMemoryReader.UnavailableVram(status, errorCode));
     }
 
     private sealed record SensorDefinition(

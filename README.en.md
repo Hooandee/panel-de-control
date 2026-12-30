@@ -223,6 +223,12 @@ Panel itself. Keyboard themes style Steam’s on-screen keyboard. Windows keeps 
 The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+The installer includes PawnIO to read processor sensors.
+
+In **HUD**, enable the overlay and open the editor to pick a template, change its style or create
+your own design. You can hide it during a game with a keyboard or controller shortcut. FPS,
+frame time and 1% lows use the game's DXGI presentations. Use borderless mode to see the HUD
+in full screen.
 
 In **Settings → Updates**, you can read the release notes and install the latest version without
 losing your settings. Daily checks are optional. You decide when to install.

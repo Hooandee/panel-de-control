@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PanelDeControl.Service.Tests" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
     <ProjectReference Include="../PanelDeControl.Hardware/PanelDeControl.Hardware.csproj" />
   </ItemGroup>

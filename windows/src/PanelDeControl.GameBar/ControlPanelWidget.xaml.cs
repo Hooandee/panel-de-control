@@ -206,7 +206,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         foreach (var line in new[]
         {
             PowerModeDetail, PowerDrawDetail, PowerStatus, CpuControlStatus, CpuControlNote, RefreshRateStatus,
-            VolumeStatus, MuteStatus, BrightnessStatus, ReportResultText,
+            VolumeStatus, MuteStatus, BrightnessStatus, ReportResultText, HudStatus,
         })
         {
             CollapseWhenEmpty(line);
@@ -461,6 +461,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             ApplyTdpWhenReadyAsync(currentRefreshGeneration),
             ApplyRefreshRateWhenReadyAsync(currentRefreshGeneration),
             ApplyCpuWhenReadyAsync(currentRefreshGeneration),
+            RefreshHudWhenShownAsync(),
             RefreshThemesWhenShownAsync());
     }
 
@@ -538,7 +539,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         UpdateAmbient();
         if (sender.GameBarDisplayMode == XboxGameBarDisplayMode.Foreground)
         {
-            await ApplySteamHomeAsync();
+            await Task.WhenAll(ApplySteamHomeAsync(), RefreshHudWhenShownAsync());
         }
     }
 
@@ -1810,6 +1811,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private void BuildSections()
     {
+        HudTitle.Text = Localized("BlockHudOverlayTitle");
+        HudDescription.Text = Localized("BlockHudOverlayDesc");
         EnergyTitle.Text = Localized("BlockEnergyTitle");
         SystemBatteryTitle.Text = Localized("BlockBatteryTitle");
         BatteryHealthLabel.Text = Localized("BatteryHealthLabel");
@@ -2079,6 +2082,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (previous != next && next == "upscalers")
         {
             _ = upscalersView.RefreshAsync();
+        }
+        else if (previous != next && next == "hud")
+        {
+            _ = RefreshHudWhenShownAsync();
         }
         else if (next == "settings")
         {

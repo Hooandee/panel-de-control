@@ -221,6 +221,12 @@ se ajustan desde el propio Panel. Los temas de teclado cambian el teclado en pan
 Windows conserva su propio teclado táctil. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+El instalador incluye PawnIO para leer los sensores del procesador.
+
+En **HUD**, activa la superposición y abre el editor para elegir una plantilla, cambiar el estilo
+o crear tu propio diseño. Puedes ocultarla durante la partida con un atajo de teclado o mando.
+Los FPS, el tiempo de fotograma y el 1 % bajo proceden de las presentaciones DXGI del juego.
+Usa el modo ventana sin bordes para ver el HUD a pantalla completa.
 
 En **Ajustes → Actualizaciones** puedes consultar las novedades e instalar la última versión sin
 perder tus ajustes. La búsqueda diaria es opcional. Tú decides cuándo instalar.
