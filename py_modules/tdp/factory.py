@@ -1,3 +1,4 @@
+import dataclasses
 import os
 
 import armada_os
@@ -17,10 +18,12 @@ from device_quirks import (
     xbox_ally_x_20_legacy_rail_floors,
     asus_legacy_overshoot_guard,
 )
+from device_profiles import DESKTOP_PC
 from lifecycle import read_mains_state
 from cpu.power_regulator import CpuPowerRegulator
 from tdp.amdgpu_ppt import AmdgpuPptBackend
 from tdp.desktop_ryzenadj import DesktopRyzenadjBackend
+from tdp.laptop_firmware import LaptopFirmwareBackend
 from tdp.ryzen_smu import RyzenSmuBackend
 from tdp.alib import AlibBackend
 from tdp.amd_dptc import AmdDptcBackend
@@ -234,6 +237,9 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         kwargs = {"resolve": ryzenadj_resolve} if ryzenadj_resolve is not None else {}
         return DesktopRyzenadjBackend(ceiling_hint_w=desktop_hint_w, **kwargs)
 
+    def laptop_firmware():
+        return LaptopFirmwareBackend(root=root)
+
     def cpu_regulator():
         return CpuPowerRegulator(root=root)
 
@@ -261,8 +267,8 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
     if key == "desktop_pc":
         # AMD RAPL can confirm a write it ignores, so it is never one of these.
         if device.vendor == "intel":
-            return [intel, cpu_regulator] if desktop_cpu else [cpu_regulator]
-        return [ryzen_smu, desktop_ryzenadj, cpu_regulator]
+            return [laptop_firmware, *([intel] if desktop_cpu else []), cpu_regulator]
+        return [laptop_firmware, ryzen_smu, desktop_ryzenadj, cpu_regulator]
     if key == "msi_claw_8_ex_ai_plus":
         # msi-wmi-platform echoes PL1/PL2 writes on this board while RAPL keeps the
         # firmware limits, so RAPL leads and firmware stays the fallback.
@@ -320,17 +326,17 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
 _DESKTOP_MIN_W = 15
 
 
-def _desktop_limits(device, root, hint_w=None) -> TdpLimits | None:
+def _desktop_limits(device, root, hint_w=None, portable=False) -> TdpLimits | None:
     if device.key != "desktop_pc" or device.vendor != "intel":
         return None
-    ceiling = firmware_pl1_ceiling_w(root, hint_w)
+    ceiling = firmware_pl1_ceiling_w(root, hint_w, portable)
     if ceiling is None:
         return None
     return TdpLimits(min(_DESKTOP_MIN_W, ceiling), ceiling, ceiling, ceiling)
 
 
 def select_backend(device, root="/", ryzenadj_resolve=None, os_id=None,
-                   desktop_ceiling_hint_w=None) -> TDPBackend:
+                   desktop_ceiling_hint_w=None, portable=False) -> TDPBackend:
     """Pick the first supported TDP strategy for the detected device; else NullBackend.
     A desktop CPU is only driven when its firmware PL1 ceiling is readable."""
     capped_max = getattr(device, "capped_ryzenadj_max_w", None)
@@ -347,7 +353,7 @@ def select_backend(device, root="/", ryzenadj_resolve=None, os_id=None,
         )
     if getattr(device, "monitor_only_power_fans", False):
         return NullBackend(f"monitor-only power support for {device.key}")
-    desktop_limits = _desktop_limits(device, root, desktop_ceiling_hint_w)
+    desktop_limits = _desktop_limits(device, root, desktop_ceiling_hint_w, portable)
     fallback = desktop_limits or TdpLimits.from_profile(device)
 
     def ryzenadj():
@@ -462,6 +468,20 @@ def select_backend(device, root="/", ryzenadj_resolve=None, os_id=None,
     backend = NullBackend(f"no supported TDP interface for {device.key}")
     backend.probe_trace = tuple(trace)
     return backend
+
+
+def select_desktop_cpu_backend(device, root="/", os_id=None, ceiling_hint_w=None, **kwargs):
+    """The CPU limit of a machine in desktop mode whose handheld route is not the one to use:
+    the Steam Machine and any unrecognised computer switched to that mode. None keeps it."""
+    if device.key == "steam_machine":
+        backend = CpuPowerRegulator(root=root)
+    elif device.is_generic and getattr(device, "arch", "x86") != "arm":
+        desktop = dataclasses.replace(DESKTOP_PC, vendor=device.vendor, chip=device.chip)
+        backend = select_backend(desktop, root=root, os_id=os_id, desktop_ceiling_hint_w=ceiling_hint_w,
+                                 portable=True, **kwargs)
+    else:
+        return None
+    return backend if backend.supported else None
 
 
 def select_low_battery_hold_backend(

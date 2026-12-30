@@ -134,7 +134,7 @@ from display.input_wake import InputWake
 from display.screen_sleep import ScreenSleep
 from gpu.clock import select_gpu_clock
 from gpu.profiles import GpuProfileStore
-from gpu.power_cap import AmdGpuPowerCap, select_gpu_power_cap
+from gpu.power_cap import select_gpu_power_cap
 from power.reader import PowerReader
 from power.rapl import RaplPackagePower, package_energy_user_readable as rapl_user_readable
 from desktop.mode import (
@@ -941,24 +941,29 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_profiles.migrate_deck_ppt_stable()
             self._settings["_deck_ppt_scope_migrated"] = True
             self._store.save(self._settings)
-        self._gpu_power_cap = select_gpu_power_cap(self._device.key)
+        self._gpu_power_cap = select_gpu_power_cap(
+            "desktop_pc" if self._device.is_generic else self._device.key)
         if forget_unchosen_limits(
             self._settings,
             cpu_was_controlled=(
                 self._device.key not in ("desktop_pc", "steam_machine")
                 or self._device.vendor == "intel"
             ),
-            gpu_was_controlled=isinstance(self._gpu_power_cap, AmdGpuPowerCap) and self._gpu_power_cap.supported,
+            gpu_was_controlled=(
+                self._device.key in ("desktop_pc", "steam_machine")
+                and getattr(self._gpu_power_cap, "name", None) != "nvidia-smi"
+                and self._gpu_power_cap.supported
+            ),
         ):
             self._store.save(self._settings)
         self._desktop_power = DesktopPowerCoordinator(
-            self._tdp_backend,
+            self._select_desktop_cpu(),
             self._gpu_power_cap,
             DesktopCpuPolicy(),
             persisted_state=self._settings.get("desktop_power_handoff"),
             persist_state=self._persist_desktop_power_state,
             device_key=self._device.key,
-            firmware_relative=self._device.key == "desktop_pc",
+            firmware_relative=self._device.key != "steam_machine",
             legacy_device_keys=(
                 {"generic"}
                 if self._desktop_recognition_migration_pending
@@ -3574,6 +3579,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else:
                 self._save()
                 await self._offload_call(self._restore_power_handoff)
+        self._desktop_power.replace_cpu_backend(await self._offload_call(self._select_desktop_cpu))
+        self._link_cpu_regulator()
         fan_reader = getattr(self, "_fan_reader", None)
         if fan_reader is not None:
             fan_reader.set_desktop(self._desktop_mode_on())
@@ -3732,6 +3739,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "tdp_diagnostics": self._tdp_diagnostics(),
             "auto_tdp": auto_tdp_diagnostics,
             "lifecycle_diagnostics": self._lifecycle.diagnostics(),
+            "desktop_power": await _safe(self._offload_call(self._desktop_power.diagnostics)),
             "tdp_conflict": await _safe(self.get_tdp_conflict()),
             "fan_curve": await _safe(self.get_fan_curve_state()),
             "fan_monitor": await _safe(self.get_fan_state()),
@@ -11985,9 +11993,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
             persist_state=self._persist_cpu_frequency_state,
         )
 
+    def _select_desktop_cpu(self):
+        """The CPU route of desktop mode; the handheld one when the machine has no other."""
+        if not self._desktop_mode_on():
+            return self._tdp_backend
+        return tdp_factory.select_desktop_cpu_backend(
+            self._device, os_id=self._os_id,
+            ceiling_hint_w=handoff_cpu_ceiling_w(self._settings.get("desktop_power_handoff")),
+        ) or self._tdp_backend
+
     def _link_cpu_regulator(self) -> None:
         # Both move scaling_max_freq, so the user's clock range has to know about the cap.
-        backend = getattr(self, "_tdp_backend", None)
+        backend = getattr(getattr(self, "_desktop_power", None), "cpu_backend", None)
         control = getattr(self, "_cpu_frequency", None)
         if getattr(control, "supported", False):
             control.regulator = backend if isinstance(backend, CpuPowerRegulator) else None
@@ -16528,9 +16545,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "supported": False,
                 "error": selection_error,
             },)
-        self._desktop_power.replace_cpu_backend(replacement)
-        self._link_cpu_regulator()
+        if self._desktop_power.cpu_backend is previous:
+            self._desktop_power.replace_cpu_backend(replacement)
         self._tdp_backend = replacement
+        self._link_cpu_regulator()
         self._reset_power_values_on_unit_change()
         self._tdp_observation = TdpObservation(
             readable=bool(getattr(replacement, "readback", True)),

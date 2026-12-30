@@ -1317,6 +1317,23 @@ def _snap_arm_pwm_fans(root: str) -> list[dict]:
     return fans
 
 
+def _snap_ryzen_smu(root: str) -> dict | None:
+    """What identifies the chip to the power route: codename, table version and its first limits."""
+    driver = os.path.join(root, "sys/kernel/ryzen_smu_drv")
+    if not os.path.isdir(driver):
+        return None
+
+    def raw(leaf, size):
+        try:
+            with open(os.path.join(driver, leaf), "rb") as handle:
+                return handle.read(size).hex()
+        except OSError:
+            return None
+
+    return {"codename": read_str(os.path.join(driver, "codename")),
+            "pm_table_version": raw("pm_table_version", 4), "pm_table_head": raw("pm_table", 32)}
+
+
 def _snap_desktop(root: str) -> dict:
     """What a desktop PC can be controlled through: board fan drivers, CPU RAPL
     bounds, AMD GPU power/overdrive/fan surfaces and the desktop detection inputs.
@@ -1386,6 +1403,15 @@ def _snap_desktop(root: str) -> dict:
         })
     out["ppfeaturemask"] = read_str(
         os.path.join(root, "sys/module/amdgpu/parameters/ppfeaturemask"))
+    out["ryzen_smu"] = _snap_ryzen_smu(root)
+    out["nvidia"] = [{
+        "card": os.path.basename(os.path.dirname(device)),
+        "device": read_str(os.path.join(device, "device")),
+        "boot_vga": read_str(os.path.join(device, "boot_vga")),
+        "runtime_status": read_str(os.path.join(device, "power/runtime_status")),
+    } for device in sorted(_glob(root, "sys/class/drm/card[0-9]*/device"))[:_SNAP_MAX_CHIPS]
+        if read_str(os.path.join(device, "vendor")) == "0x10de"]
+    out["nvidia_smi"] = os.path.exists(os.path.join(root, "usr/bin/nvidia-smi"))
     cpu = os.path.join(root, "sys/devices/system/cpu")
     out["cpu"] = {
         "amd_pstate": read_str(os.path.join(cpu, "amd_pstate/status")),

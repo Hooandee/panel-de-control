@@ -39,8 +39,8 @@ def handoff_cpu_ceiling_w(state, boot_id=None) -> int | None:
     watts = {rail: value // 1_000_000 for rail, value in cpu_uw.items()
              if isinstance(value, int) and not isinstance(value, bool)
              and 0 < value // 1_000_000 <= 2000}
-    if baseline.get("cpu_method") == "cpu-regulator":
-        return None  # clocks, not watts
+    if baseline.get("cpu_method") not in (None, "intel-rapl", "ryzen-smu", "ryzenadj-desktop"):
+        return None
     if "stapm" in watts:
         return max(watts["stapm"], watts.get("slow", 0))
     return min(watts.values()) if watts else None
@@ -82,6 +82,10 @@ class DesktopPowerCoordinator:
         # firmware report, never from the Steam Machine's fixed watts.
         self._firmware_relative = bool(firmware_relative)
         self._load_persisted_state(persisted_state)
+
+    @property
+    def cpu_backend(self):
+        return self._cpu
 
     def can_replace_cpu_backend(self) -> bool:
         return not self._cpu_owned
@@ -236,7 +240,8 @@ class DesktopPowerCoordinator:
         return True, None
 
     def _cpu_bounds(self) -> tuple[int, int]:
-        if self._firmware_relative and getattr(self._cpu, "supported", False):
+        if (self._firmware_relative or getattr(self._cpu, "averaged", False)) and getattr(
+                self._cpu, "supported", False):
             limits = self._cpu.get_limits()
             return limits.min_w, limits.max_ac_w
         return 4, 30
@@ -294,6 +299,17 @@ class DesktopPowerCoordinator:
                 }
                 for key, (cpu, gpu_w) in self._presets(gpu).items()
             },
+        }
+
+    def diagnostics(self) -> dict:
+        details = getattr(self._cpu, "diagnostics", None)
+        return {
+            **self.state(),
+            "cpu_method": getattr(self._cpu, "name", None),
+            "cpu_details": details() if callable(details) else None,
+            "cpu_probe": list(getattr(self._cpu, "probe_trace", ()) or ()),
+            "gpu_method": getattr(self._gpu, "name", None),
+            "owned": sorted(self._owned()),
         }
 
     def apply(self, mode: str) -> dict:

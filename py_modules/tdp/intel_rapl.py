@@ -39,11 +39,13 @@ def _read_uw(path: str) -> int | None:
         return None
 
 
-def firmware_pl1_ceiling_w(root: str = "/", hint_w: int | None = None) -> int | None:
+def firmware_pl1_ceiling_w(root: str = "/", hint_w: int | None = None,
+                           portable: bool = False) -> int | None:
     """Effective firmware PL1 for package-0, read before any write. The package
     obeys the lowest PL1 across the MMIO and MSR surfaces, so that is the ceiling;
     an "unlimited" PL1 is ignored and the declared maximum is used instead.
-    `hint_w` is the effective value captured earlier in this boot and wins."""
+    `hint_w` is the effective value captured earlier in this boot and wins. A `portable`
+    machine may have started on battery with a lower PL1, so its CPU's own rating counts too."""
     if isinstance(hint_w, int) and 0 < hint_w <= _DESKTOP_MAX_SANE_W:
         return hint_w
     limits, maxima = [], []
@@ -56,7 +58,7 @@ def firmware_pl1_ceiling_w(root: str = "/", hint_w: int | None = None) -> int | 
         if maximum is not None:
             maxima.append(maximum)
     if limits:
-        return min(limits)
+        return max(min(limits), max(maxima, default=0)) if portable else min(limits)
     return max(maxima) if maxima else None
 
 

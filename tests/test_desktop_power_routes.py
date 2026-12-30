@@ -8,10 +8,10 @@ import types
 import pytest
 
 from desktop.power import DesktopPowerCoordinator, handoff_cpu_ceiling_w
-from device_profiles import DESKTOP_PC
+from device_profiles import DESKTOP_PC, GENERIC
 from gpu.nvidia_power import NvidiaPowerCap
 from gpu.power_cap import AmdGpuPowerCap
-from tdp.factory import select_backend
+from tdp.factory import select_backend, select_desktop_cpu_backend
 from tdp.ryzen_smu import RyzenSmuBackend
 
 AMD_DESKTOP = dataclasses.replace(DESKTOP_PC, vendor="amd")
@@ -215,3 +215,46 @@ def test_an_integrated_gpu_alone_is_not_offered_as_a_separate_limit(tmp_path):
     _amd_card(str(tmp_path), 1, 65_000_000, 1, integrated=True)
 
     assert AmdGpuPowerCap(root=str(tmp_path), device_key="desktop_pc").supported is False
+
+
+def _laptop_attrs(root, driver, rails, profile=None):
+    for rail, (current, low, high) in rails.items():
+        base = os.path.join(root, f"sys/class/firmware-attributes/{driver}/attributes", rail)
+        for leaf, value in (("current_value", current), ("min_value", low), ("max_value", high)):
+            _w(os.path.join(base, leaf), value)
+    if profile:
+        base = os.path.join(root, "sys/class/platform-profile/platform-profile-0")
+        for leaf, value in (("name", profile[0]), ("choices", profile[1]), ("profile", profile[2])):
+            _w(os.path.join(base, leaf), value)
+
+    def read(path):
+        with open(os.path.join(root, "sys/class", path)) as handle:
+            return handle.read().strip()
+    return read
+
+
+def test_unrecognised_lenovo_laptop_uses_its_own_range_and_gets_its_profile_back(tmp_path):
+    read = _laptop_attrs(
+        str(tmp_path), "lenovo-wmi-other-0",
+        {"ppt_pl1_spl": (54, 15, 80), "ppt_pl2_sppt": (65, 15, 100), "ppt_pl3_fppt": (80, 30, 120)},
+        ("lenovo-wmi-gamezone", "low-power balanced performance custom", "balanced"))
+    laptop = dataclasses.replace(GENERIC, vendor="amd")
+    backend = select_desktop_cpu_backend(laptop, root=str(tmp_path), ryzenadj_resolve=lambda: None)
+    assert (backend.name, backend.get_limits().max_ac_w) == ("laptop-firmware", 80)
+    coordinator = DesktopPowerCoordinator(backend, AmdGpuPowerCap(root=str(tmp_path)), firmware_relative=True)
+    rails = "firmware-attributes/lenovo-wmi-other-0/attributes/{}/current_value"
+    profile = "platform-profile/platform-profile-0/profile"
+
+    assert coordinator.apply_custom(20, None)["cpu_w"] == 20
+    assert [read(rails.format(rail)) for rail in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")] == ["20", "20", "30"]
+    assert read(profile) == "custom"
+    assert coordinator.restore()["ok"] is True
+    assert [read(rails.format(rail)) for rail in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")] == ["54", "65", "80"]
+    assert read(profile) == "balanced"
+
+
+def test_a_recognised_handheld_keeps_its_own_route():
+    from device_profiles import DEVICE_TABLE
+    for profile in DEVICE_TABLE:
+        if profile.key != "steam_machine":
+            assert select_desktop_cpu_backend(profile) is None, profile.key

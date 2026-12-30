@@ -44,6 +44,10 @@ class Coordinator:
         return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu,
                 "targets": {"cpu": cpu, "gpu": gpu}, "detail": "applied"}
 
+    def replace_cpu_backend(self, backend):
+        self.cpu_backend = backend
+        return True
+
     def restore(self):
         self.calls.append(("restore",))
         self.mode = "free"
@@ -58,6 +62,7 @@ def _plugin(device="Fremont", manual=False):
                         "desktop_cpu_w": 23, "desktop_gpu_w": 80,
                         "tdp_control_enabled": False, "desktop_prev_tdp_control": None}
     plugin._desktop_power = Coordinator()
+    plugin._select_desktop_cpu = lambda: "desktop" if plugin._desktop_mode_on() else "handheld"
     plugin._save = lambda: None
     plugin._advance_tdp_generation = lambda: None
     plugin._record_tdp_transition = lambda *_args, **_kwargs: None
