@@ -5141,8 +5141,8 @@ class UpscalerService:
         touched = [(appid, entry) for appid, entry in self.state["games"].items()
                    if isinstance(entry.get("install"), dict) or entry.get("history") or entry.get("exe")
                    or entry.get("actions") or entry.get("identity")]
-        touched.sort(key=lambda item: max([h.get("at", 0) for h in
-                     [*item[1].get("history", []), *item[1].get("actions", [])]] or [0]), reverse=True)
+        touched.sort(key=lambda item: max([h.get("at", 0) for h in [*item[1].get("history", []), *item[1].get("actions", [])]]
+                     + [self.launch_receipts.changed(key) for key in (item[0], f"ns:{item[1].get('launch_identity')}")]), reverse=True)
         priority = [str(value) for value in ((context.get("running") or {}).get("live_appid"),
                     (job or {}).get("appid")) if value is not None]
         appids = list(dict.fromkeys([*priority, *(appid for appid, _ in touched)]))[:12]
@@ -5215,11 +5215,14 @@ class UpscalerService:
                 found["optiscaler"].update(started_at=started, installed_at=install["installed_at"], appid=appid)
         return found
 
-    def session_lsfg_cursor(self):
-        return self.lsfg.runtime_log.cursor()
+    def session_live_appid(self, appid) -> str:
+        return self._live_appid(appid, require_unique=True)
+
+    def session_lsfg_cursor(self, appid):
+        return self.lsfg.log_for(appid).cursor()
 
     def session_lsfg_window(self, appid, start, end):
-        return self.lsfg.runtime_log.window(start, end, appid)
+        return self.lsfg.log_for(appid).window(start, end, appid)
 
     def session_mako_runtime(self, appid) -> dict:
         starts = self._session_wall.get(str(appid))

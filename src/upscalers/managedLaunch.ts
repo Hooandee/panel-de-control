@@ -1,6 +1,6 @@
 import { getMakoStatus, getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
-import { parse, serialize, shortcutLaunch, unreadableCause } from "../launch/compose";
+import { launchShape, parse, serialize, shortcutLaunch, unreadableCause } from "../launch/compose";
 import { launchAfterJob, type LaunchChange } from "./model";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
@@ -89,10 +89,11 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   let preserved: ManagedLaunchResult["preserved"] = { env: [], wrappers: [] };
   const { consent = analyticsConsent() } = options;
   let pending = false;
+  let shapes: { from: string; to: string } | undefined;
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
   const finish = (ok: boolean, reason: string, restoredMissing = 0, cause?: string): ManagedLaunchResult => {
     if (ok && (options.restoring || options.rollbackGe)) reason = "restored";
-    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(preserved.env.length ? { kept: preserved.env.join(" ") } : {}), ...(restoredMissing ? { restoredMissing } : {}), ...(cause ? { cause } : {}) }, ok, consent);
+    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(preserved.env.length ? { kept: preserved.env.join(" ") } : {}), ...(restoredMissing ? { restoredMissing } : {}), ...(cause ? { cause } : {}), ...shapes }, ok, consent);
     return { ok, preserved, ...(pending ? { pending: true } : {}), ...(!ok && ["ambiguous", "external_parameters"].includes(reason) ? { settled: true } : {}) };
   };
   if (writing.has(appid)) return finish(false, "busy");
@@ -135,6 +136,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     if (!await matchesInitial()) return finish(false, "changed_during_read");
     await options.beforeApply?.();
     if (plan.value !== details.launch) {
+      shapes = { from: launchShape(details.launch, launchAppid), to: launchShape(plan.value, launchAppid) };
       const savedIntent = await rpc(setUpscalerLaunchReceipt(appid, record, intentReceipt(receipt, plan.receipt))).catch(() => false);
       if (!savedIntent) return finish(false, "intent_failed");
       if (!await matchesInitial()) {

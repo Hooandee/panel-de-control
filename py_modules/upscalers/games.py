@@ -435,6 +435,19 @@ def _shortcut_index(path: Path) -> dict[str, list[dict]]:
         return index
 
 
+def shortcut_launch_options(home: str, appid: str) -> str | None:
+    """The launch options Steam has saved for a non-Steam shortcut."""
+    for root in steam_roots(home):
+        for path in sorted((root / "userdata").glob("*/config/shortcuts.vdf")):
+            try:
+                entries = _shortcut_index(path).get(appid)
+            except (OSError, ValueError, UnicodeError):
+                continue
+            if entries:
+                return str(entries[0].get("launchoptions") or "")
+    return None
+
+
 def find_shortcut(home: str, appid: str) -> Installed | None:
     """A non-Steam shortcut: any executable added to Steam, wherever it came from."""
     found: list[str] = []

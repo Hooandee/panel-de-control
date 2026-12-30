@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parse,
   serialize,
+  launchShape,
   shortcutLaunch,
   getEnv,
   setEnv,
@@ -121,6 +122,10 @@ describe("serialize", () => {
     for (const launch of [heroic, `A=1 %command% ${heroic}`, `mangohud %command% ${heroic}`, 'sh -c "%command%"']) {
       expect(shortcutLaunch(launch)).toBe(launch);
     }
+  });
+  it("tells how launch options are put together without their text", () => {
+    expect(["", '%command% run app "heroic://launch?appName=Calluna"', "run app", "TOKEN=x mangohud %command% -dx12", 'TOKEN="x'].map((launch) => launchShape(launch)))
+      .toEqual(["empty", "command_first env=0 wrappers=0 args=3", "no_command env=0 wrappers=0 args=2", "command env=1 wrappers=1 args=1", "open_quote"]);
   });
   it("introduces %command% when an env is added to an args-only string", () => {
     let p = parse("-novid");

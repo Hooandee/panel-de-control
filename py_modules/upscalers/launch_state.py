@@ -96,6 +96,16 @@ class LaunchReceipts:
             except (OSError, ValueError, UnicodeError, RecursionError):
                 return None
 
+    def changed(self, appid) -> float:
+        """When Panel last wrote launch options for the game, 0 if never."""
+        times = [0.0]
+        for owner in OWNERS:
+            try:
+                times.append(self._path(appid, owner).lstat().st_mtime)
+            except (OSError, ValueError):
+                continue
+        return max(times)
+
     def set(self, appid, owner, receipt):
         with self._lock:
             path = self._path(appid, owner)

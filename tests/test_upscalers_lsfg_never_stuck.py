@@ -288,7 +288,13 @@ def test_a_game_started_by_a_flatpak_gets_the_layer_inside_its_sandbox(service):
     assert env["LSFGVK_CONFIG"] == str(config)
     assert env["MESA_VK_WSI_PRESENT_MODE"] == "fifo"
     assert "MESA_VK_WSI_PRESENT_MODE" not in service.lsfg.set_game(APPID, "Game", {"multiplier": 3, "hdr": False})["env"]
-    assert tomllib.loads(config.read_text())["profile"][0]["multiplier"] == 3 and "log_file" not in config.read_text()
+    assert tomllib.loads(config.read_text())["profile"][0]["multiplier"] == 3
+    log = data / "panel-de-control/lsfg-vk/runtime.log"
+    assert tomllib.loads(config.read_text())["global"]["log_file"] == str(log)
+    start = service.session_lsfg_cursor(APPID)
+    log.write_text(f"Using profile with name 'pdc-{APPID}'\n")
+    assert service.session_lsfg_window(APPID, start, service.session_lsfg_cursor(APPID))["profile_selected"] is True
+    assert engine.report()["flatpak_logs"][HEROIC]["lines"]
     for name in ("", ".x86"):
         layer = json.loads((data / f"vulkan/implicit_layer.d/VkLayer_PDC_lossless{name}.json").read_text())["layer"]
         assert layer["library_path"].startswith(str(data)) and os.path.isfile(layer["library_path"])

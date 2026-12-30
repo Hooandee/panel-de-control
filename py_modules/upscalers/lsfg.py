@@ -156,6 +156,7 @@ class Lsfg(SharedLayer):
         self.config_path = self.home / CONFIG
         self.shared_config = self.home / SHARED_CONFIG
         self.runtime_log = RuntimeLog(self.home)
+        self.sandbox_logs: dict[str, RuntimeLog] = {}
         self._closed = False
         self.installation: dict = {}
         self.exchange: dict = {}
@@ -235,13 +236,23 @@ class Lsfg(SharedLayer):
         except (OSError, ValueError):
             pass
 
+    def log_for(self, appid: str) -> RuntimeLog:
+        """The log the game's layer writes: a Flatpak's sandbox only reaches its own."""
+        app = self._manifest()["flatpaks"].get(appid)
+        return self._sandbox_log(app) if app else self.runtime_log
+
+    def _sandbox_log(self, app: str) -> RuntimeLog:
+        return self.sandbox_logs.setdefault(app, RuntimeLog(self.home, path=self._sandbox_config(app).with_name("runtime.log")))
+
     def report(self) -> dict:
         with self._lock:
-            return {**self.status(), "installation": self.installation, "flatpaks": sorted(set(self._manifest()["flatpaks"].values())), "flatpak_errors": self.sandbox_errors, "foreign_files": self._foreign_files(), "runtime_log": self.runtime_log.report()}
+            return {**self.status(), "installation": self.installation, "flatpaks": sorted(set(self._manifest()["flatpaks"].values())), "flatpak_errors": self.sandbox_errors, "foreign_files": self._foreign_files(), "runtime_log": self.runtime_log.report(),
+                    "flatpak_logs": {app: self._sandbox_log(app).report() for app in sorted(set(self._manifest()["flatpaks"].values()))}}
 
     def close(self):
         self._closed = True
-        self.runtime_log.close()
+        for log in (self.runtime_log, *self.sandbox_logs.values()):
+            log.close()
 
     # ---- layer -------------------------------------------------------------------------------
     def _safe_path(self, path: Path, root: Path) -> None:
@@ -476,8 +487,13 @@ class Lsfg(SharedLayer):
                 if self._pristine(path, digest):
                     continue
             put(path, self._read(self.local / INSTALLED[name]) or b"")
-        # The log is outside the sandbox.
-        config = [line for line in (self._read(self.config_path) or b"").splitlines(True) if not line.startswith((b"log_file", b"log_level"))]
+        log = self._sandbox_log(app)
+        logged = not self._closed and (log.running or log.prepare())
+        if logged:
+            log.start()
+        config = [f"log_file = {_toml(str(log.path))}\n".encode() if line.startswith(b"log_file") else line
+                  for line in (self._read(self.config_path) or b"").splitlines(True)
+                  if logged or not line.startswith((b"log_file", b"log_level"))]
         # Not every Flatpak sees Steam's library.
         dll, copy = find_dll(str(self.home)), self._sandbox_dll(app)
         if dll:
@@ -509,7 +525,7 @@ class Lsfg(SharedLayer):
                 if path.is_file() or path.is_symlink():
                     self._unlink(path)
             for app in set(data["flatpaks"].values()):
-                for path in (*self._sandbox_files(app).values(), self._sandbox_config(app), self._sandbox_dll(app)):
+                for path in (*self._sandbox_files(app).values(), self._sandbox_config(app), self._sandbox_dll(app), self._sandbox_log(app).path):
                     with contextlib.suppress(OSError, LsfgError):
                         root = self._sandbox(app).parent
                         self._safe_path(root.resolve() / path.relative_to(root).parent, root.resolve())
