@@ -246,6 +246,11 @@ Many more have received support too: OneXFly Apex, GPD Win 5, GPD Win Max 3, GPD
 OneXPlayer X2 Mini Pro and quite a few others, even desktop PCs, the Steam Machine and the PS5 running Linux. If
 your device isn't on the list, Panel looks at what it can control on it and shows you that.
 
+On a desktop PC or the Steam Machine running Linux, **Power** has one watt slider for the processor and another for
+the graphics card. Moving one leaves the other alone, and **Free** puts both back as they were. On a laptop without
+its own profile, turn on **Desktop mode** in Settings. If the processor has no watt limit that can be written, Panel
+holds the draw on average by lowering the clock. When something can't be controlled, Panel tells you why.
+
 On Linux, Panel recognizes the **AYANEO FLIP 1S DS** and displays fan RPM when the
 kernel exposes it through `ayaneo_ec`. TDP control starts enabled on a fresh install.
 Updates preserve the saved TDP setting. Use one TDP manager at a time. Auto-TDP

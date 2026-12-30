@@ -244,6 +244,11 @@ Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Max 3, G
 OneXPlayer X2 Mini Pro y unas cuantas más, incluso PC de sobremesa, la Steam Machine y la PS5 con Linux. Si tu
 equipo no está en la lista, Panel mira qué se puede controlar en él y te enseña eso.
 
+En un PC de sobremesa o en la Steam Machine con Linux, **Potencia** tiene una barra de vatios para el
+procesador y otra para la gráfica. Mover una no toca la otra, y **Libre** devuelve las dos a como estaban.
+En un portátil sin perfil propio, activa **Modo sobremesa** en Ajustes. Si el procesador no admite un límite
+de vatios, Panel mantiene el consumo de media bajando la frecuencia. Si algo no se puede controlar, te dice por qué.
+
 En Linux, Panel reconoce la **AYANEO FLIP 1S DS** y muestra las RPM del ventilador
 si el kernel las publica mediante `ayaneo_ec`. En una instalación nueva, el control
 de TDP empieza activado. Al actualizar se conserva la preferencia guardada en Ajustes.
