@@ -14,8 +14,11 @@ TOP = 4_650_000
 
 
 class Guard:
-    def __init__(self):
-        self.stdin = self
+    def __init__(self, code=None):
+        self.stdin, self.code = self, code
+
+    def poll(self):
+        return self.code
 
     def kill(self):
         pass
@@ -182,4 +185,13 @@ def test_a_killed_panel_does_not_take_its_own_cap_for_the_machines_clock(rig):
     _run(again)
     assert cpu.read() > 70
     assert coordinator.restore()["ok"] is True
+    assert cpu.caps() == {TOP}
+
+
+def test_without_its_watchdog_it_never_lowers_the_clock(rig):
+    cpu, _regulator = rig
+    regulator = CpuPowerRegulator(cpu.root, meter=cpu, watchdog=lambda _pairs: Guard(127),
+                                  threaded=False, sleep=lambda _s: None)
+    assert regulator.set_tdp(25, True).ok is False
+    _run(regulator)
     assert cpu.caps() == {TOP}

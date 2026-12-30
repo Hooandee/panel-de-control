@@ -1920,6 +1920,7 @@ export const fr: Record<string, string> = {
   "desktop.power.partial": "Seuls les réglages dont la lecture et l'écriture sont confirmées par le système sont affichés.",
   "desktop.power.free.note": "Libre rend au système le contrôle du CPU et de la carte graphique.",
   "desktop.cpu.hero": "Limite du processeur",
+  "desktop.cpu.unlimited": "Sans limite",
   "desktop.cpu.averaged": "Panel maintient cette consommation en moyenne en baissant la fréquence. De brefs pics sont possibles.",
   "desktop.cpu.floor": "Le processeur est déjà au minimum autorisé par Panel et consomme encore plus.",
   "desktop.cpu.reason": "Cet ordinateur ne permet ni de modifier ni de mesurer les watts du processeur.",

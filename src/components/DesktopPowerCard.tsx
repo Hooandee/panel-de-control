@@ -185,6 +185,7 @@ export const DesktopPowerCard: FC = () => {
             value={cpu}
             min={power.cpu_min_w}
             max={power.cpu_max_w}
+            valueText={power.cpu_w == null && cpu === power.cpu_max_w ? t("desktop.cpu.unlimited") : undefined}
             onChange={(value) => { setCpu(value); queue("cpu", value); }}
           />
         )}

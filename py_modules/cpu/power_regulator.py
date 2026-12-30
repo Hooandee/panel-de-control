@@ -11,6 +11,7 @@ import time
 from power.rapl import RaplPackagePower
 from sysfs import can_write, read_int, read_str, write_str
 from tdp.backend import TDPBackend
+from tdp.ryzenadj import _clean_env
 from tdp.types import TdpLimits, TdpResult
 
 _CPUFREQ = "sys/devices/system/cpu/cpufreq"
@@ -44,7 +45,7 @@ def _spawn_watchdog(pairs):
     for path, value in pairs:
         argv += [path, str(value)]
     return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=True)
+                            stderr=subprocess.DEVNULL, start_new_session=True, env=_clean_env())
 
 
 def _socket_top_w(root) -> int:
@@ -201,7 +202,9 @@ class CpuPowerRegulator(TDPBackend):
             self._guard = self._spawn([(self._node(path), self._own(path)) for path in self._paths()])
         except OSError:
             return False
-        return True
+        # A shell that cannot start dies at once, and nobody would be left to restore the clocks.
+        self._sleep(_CONFIRM_GAP_S)
+        return self._guard.poll() is None
 
     def _disarm(self) -> None:
         guard, self._guard = self._guard, None
@@ -222,8 +225,9 @@ class CpuPowerRegulator(TDPBackend):
             finally:
                 if self.active:
                     self._base = self._capture() or self._base
-                    self._arm()
-                    if held:
+                    if not self._arm():
+                        self._release("watchdog_lost")
+                    elif held:
                         self._write_all(self._capped)
 
     def own_max_khz(self) -> int | None:

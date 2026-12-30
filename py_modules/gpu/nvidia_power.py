@@ -6,16 +6,13 @@ import shutil
 import subprocess
 import time
 
+from tdp.ryzenadj import _clean_env
+
 _FIELDS = ("uuid", "power.limit", "power.min_limit", "power.max_limit", "power.default_limit")
 _TIMEOUT_S = 5
 _REFRESH_S = 15.0
 _NVIDIA = "0x10de"
 _TOLERANCE_W = 1
-
-
-def _clean_env():
-    # Decky's bundled libraries break system binaries.
-    return {key: value for key, value in os.environ.items() if key != "LD_LIBRARY_PATH"}
 
 
 def _run(args):
