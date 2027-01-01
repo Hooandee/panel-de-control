@@ -13195,8 +13195,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if "vram" in wanted:
             def vram():
                 for path in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_used")):
-                    with open(path) as handle:
-                        out["vram"] = int(handle.read().strip()) / (1024 ** 3)
+                    out["vram"] = hud_v2_sensors.vram_used_gib(os.path.dirname(path))
                     return
             attempt(vram)
         if "tdp" in wanted and self._tdp_supported():
