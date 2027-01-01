@@ -587,3 +587,10 @@ def test_x20_profile_stays_when_the_legacy_rails_cannot_be_read(tmp_path, monkey
 
     assert backend.set_tdp(25, ac=False).ok is False
     assert seen == []
+
+
+@pytest.mark.parametrize(("bios", "ignored"), (("303", True), ("", True), ("304", False)))
+def test_x20_says_when_its_bios_ignores_the_watts(x20, bios, ignored):
+    with open(os.path.join(x20, "sys/class/dmi/id/bios_version"), "w") as handle:
+        handle.write(f"RC74XA.{bios}" if bios else "")
+    assert _select(x20).ignores_watts is ignored

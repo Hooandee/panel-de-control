@@ -108,6 +108,8 @@ class _BandedProfileMixin:
         self._wanted_band = None
         self.auto_tdp_safe = self.auto_tdp_safe and auto_tdp_allowed
         self.auto_tdp_supported = auto_tdp_allowed
+        # The same BIOS versions: there one watt across a band is a jump of profile, not a correction.
+        self.ignores_watts = not auto_tdp_allowed
 
     def _band_watts(self, pl1, pl2):
         if self._steady_band:

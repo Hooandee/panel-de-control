@@ -2750,6 +2750,15 @@ def test_same_value_write_ignored_falls_back_to_a_changed_value(plugin):
     assert overshoot_logs(plugin)[-1]["state"] == "restored"
 
 
+def test_a_firmware_that_ignores_the_watts_is_not_nudged_across_a_band(plugin):
+    backend = HiddenLimitBackend(restore_on="changed")
+    backend.ignores_watts = True
+    start_game(plugin, backend)
+    backend.hidden = True
+    run(plugin, 10.0, SUSTAIN_S + VERIFY_S + 10.0)
+    assert backend.writes and {write["pl1"] for write in backend.writes} == {20}
+
+
 @pytest.mark.parametrize(
     "setup",
     ["no_game", "generic", "desktop", "write_only", "low_target"],

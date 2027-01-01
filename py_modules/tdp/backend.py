@@ -33,6 +33,7 @@ class TDPBackend(ABC):
     measured_verification: bool = False
     measured_not_honored: bool = False
     probe_trace: tuple[dict, ...] = ()
+    ignores_watts: bool = False  # the firmware caps power by other means and takes the watts as a formality
     primary_rail: str = "pl1"
     # Highest charger PL1 this backend will write; the manual extra range never exceeds it.
     manual_write_max_ac: int | None = None

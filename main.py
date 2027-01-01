@@ -10609,7 +10609,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     separators=(",", ":"),
                 ),
             )
-        if method == NUDGE:
+        if method == NUDGE and not getattr(self._tdp_backend, "ignores_watts", False):
             nudged = nudged_target(
                 targets.target,
                 rail_bounds(command.safe_bounds, observation),
