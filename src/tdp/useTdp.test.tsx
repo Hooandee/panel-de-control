@@ -453,6 +453,52 @@ describe("useTdp game context", () => {
     expect(result.current.scope).toBe("game");
   });
 
+  it.each([
+    ["before the write starts", 50, []],
+    ["while it is being written", 200, [true, false]],
+  ] as const)("ends on the last profile pressed: global and straight back to game %s", async (_when, wait, written) => {
+    let follows = false;
+    const state = () => ({ ...TDP_STATE, has_game_profile: true, follows_global: follows });
+    mocks.getTdpState.mockImplementation(async () => state());
+    mocks.setTdpFollowGlobal.mockImplementation(async (follow: boolean) => {
+      await new Promise((done) => setTimeout(done, 500));
+      follows = follow;
+      return state();
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(wait));
+    act(() => result.current.onScope("game"));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(mocks.setTdpFollowGlobal.mock.calls.map(([follow]) => follow)).toEqual(written);
+    expect(follows).toBe(false);
+    expect(result.current.scope).toBe("game");
+    expect(result.current.tdp?.follows_global).toBe(false);
+
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(follows).toBe(true);
+    expect(result.current.scope).toBe("global");
+  });
+
+  it("goes back to game when it is pressed after the write but before the new state arrives", async () => {
+    let follows = false;
+    const state = () => ({ ...TDP_STATE, has_game_profile: true, follows_global: follows });
+    mocks.getTdpState.mockImplementation(async () => state());
+    mocks.setTdpFollowGlobal.mockImplementation(async (follow: boolean) => { follows = follow; return state(); });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    mocks.getTdpState.mockImplementation(() => new Promise((done) => setTimeout(() => done(state()), 1000)));
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(follows).toBe(true);
+    for (const scope of ["game", "global", "game"] as const) act(() => result.current.onScope(scope));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(follows).toBe(false);
+    expect(result.current.scope).toBe("game");
+  });
+
   it("shows the game's profile again when it could not go back to global", async () => {
     const own = { ...TDP_STATE, has_game_profile: true, follows_global: false };
     mocks.getTdpState.mockResolvedValue(own);

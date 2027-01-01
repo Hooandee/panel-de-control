@@ -98,6 +98,8 @@ export function useTdp(): TdpControl {
     });
   }, []);
   const followEpoch = useRef(0);
+  // The profile last asked for, until a fresh state tells what the machine uses. `sent`: some write left since that state.
+  const followIntent = useRef<{ appid: string; follow: boolean; sent: boolean } | null>(null);
   const reconcileAutoState = useCallback((next: TdpState, confirmed: AutoDrafts): TdpState => {
     const owner = latestOwner.current;
     let updated = owner && next.game_power_owner?.context_appid === owner.context_appid
@@ -131,6 +133,7 @@ export function useTdp(): TdpControl {
         if (!slider.busy && !commitTimerGpu.current) refresh();
         return;
       }
+      if (!slider.busy) followIntent.current = null;
       setTdp(reconcileAutoState(next, confirmed));
       setTdpSettled(true);
     }).catch(() => setTdpSettled(true));
@@ -141,7 +144,10 @@ export function useTdp(): TdpControl {
     const epoch = followEpoch.current;
     return (next: TdpState) => {
       if (epoch !== followEpoch.current || slider.busy || commitTimerGpu.current) return;
-      if (intent === editEpoch.current) setTdp(next);
+      if (intent === editEpoch.current) {
+        followIntent.current = null;
+        setTdp(next);
+      }
       else refresh();
     };
   }, [slider, setTdp, refresh]);
@@ -268,13 +274,30 @@ export function useTdp(): TdpControl {
     setView({ appid, scope: appid ? next : "global" });
     const follow = next === "global";
     // Steam's own game profile, and a game that has none yet, are only looked at.
-    if (!appid || next === scope || tdp?.appid !== appid || !tdp.has_game_profile
-      || tdp.follows_global === follow || tdp.game_power_owner?.write_allowed === false) return;
-    const undo = () => setView((current) => current.appid === appid ? { appid, scope: null } : current);
+    if (!appid || tdp?.appid !== appid || !tdp.has_game_profile
+      || tdp.game_power_owner?.write_allowed === false) return;
+    const last = followIntent.current?.appid === appid ? followIntent.current : null;
+    if ((last?.follow ?? tdp.follows_global) === follow) return;
     editEpoch.current += 1;
-    slider.schedule("game", "follow", () => setTdpFollowGlobal(follow, appid, appid).then(
-      (state) => { if (state.follows_global !== follow) undo(); }, undo,
-    ), refresh);
+    if (tdp.follows_global === follow && !last?.sent) {
+      slider.cancel("game", "follow");
+      followIntent.current = null;
+      refresh();
+      return;
+    }
+    const intent = { appid, follow, sent: last?.sent ?? false };
+    followIntent.current = intent;
+    const undo = () => {
+      if (followIntent.current !== intent) return;
+      followIntent.current = null;
+      setView((current) => current.appid === appid ? { appid, scope: null } : current);
+    };
+    slider.schedule("game", "follow", () => {
+      if (followIntent.current) followIntent.current.sent = true;
+      return setTdpFollowGlobal(follow, appid, appid).then(
+        (state) => { if (state.follows_global !== follow) undo(); }, undo,
+      );
+    }, refresh);
   }, [appid, scope, tdp, slider, refresh]);
 
   const resolveTarget = useCallback((): {
