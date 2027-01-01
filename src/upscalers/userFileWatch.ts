@@ -65,6 +65,12 @@ const watchKey = ({ appid, dependency }: { appid: string; dependency: string | n
 
 export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`)?.code ?? null;
 
+/** Keeps any download that can still be retried. */
+export function recordWatchFailure(appid: string, dependency: string, code: string | null): void {
+  const key = `${appid}:${dependency}`;
+  failures.set(key, { code, download: failures.get(key)?.download });
+}
+
 export const canRetryEclipse = (appid: string) => !!failures.get(`${appid}:eclipse`)?.download;
 
 export async function retryEclipse(appid: string): Promise<GameDetail | null> {
