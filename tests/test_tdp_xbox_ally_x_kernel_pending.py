@@ -484,3 +484,60 @@ def test_other_asus_boards_never_touch_the_profile(tmp_path, key, vendor, produc
     assert backend.set_tdp(20, ac=False).ok is True
     assert backend.release() is True
     assert _read(path) == "balanced"
+
+
+def test_x20_original_profile_survives_a_failed_write(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend._banded, "_write", lambda _value: False)
+        assert backend.set_tdp(10, ac=False).ok is False
+    assert _read(path) == "performance"
+
+    assert backend.release() is True
+    assert _read(path) == "balanced"
+
+
+@pytest.mark.parametrize("reached", (False, True))
+def test_x20_original_profile_survives_dying_around_the_write(x20, monkeypatch, reached):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    write = backend._banded._write
+
+    def die(value):
+        if reached:
+            write(value)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(backend._banded, "_write", die)
+    with pytest.raises(KeyboardInterrupt):
+        backend.set_tdp(10, ac=False)
+
+    assert _select(x20).release() is True
+    assert _read(path) == "balanced"
+
+
+def test_x20_unreadable_profile_keeps_what_was_found(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    with monkeypatch.context() as unreadable:
+        unreadable.setattr(backend._banded, "read", lambda: None)
+        assert backend.release() is False
+
+    assert _select(x20).release() is True
+    assert _read(path) == "balanced"
+
+
+def test_x20_profile_of_an_earlier_band_chosen_by_someone_is_kept(x20):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    backend.set_tdp(10, ac=False)
+    with open(path, "w") as handle:
+        handle.write("performance")
+
+    backend.release()
+    assert _read(path) == "performance"

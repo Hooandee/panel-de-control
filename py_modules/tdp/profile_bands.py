@@ -26,7 +26,9 @@ class BandedProfile:
         )
         self._record = RuntimeSafetyLock(state_path)
         saved = self._record.load_copy() or {}
-        self._found, self._written = saved.get("found"), saved.get("written")
+        self._found = saved.get("found")
+        # A write that failed or was cut short leaves either of the two: both are Panel's.
+        self._own = {saved.get("written"), saved.get("previous")} - {None}
 
     def read(self):
         return read_str(os.path.join(self._dir, "profile")) if self._dir else None
@@ -48,40 +50,54 @@ class BandedProfile:
         time.sleep(_SETTLE_S)
         return self.read() == profile
 
+    def _move(self, found, profile, current):
+        if not self._keep(found, profile, current) or not self._write(profile):
+            return False
+        self._keep(found, profile)
+        return True
+
+    def _keep(self, found, written, previous=None):
+        record = {"state": "profile_lent", "found": found, "written": written}
+        if previous is not None:
+            record["previous"] = previous
+        if not self._record.persist_payload(record):
+            return False
+        self._found, self._own = found, {written, previous} - {None}
+        return True
+
     def follow(self, watts):
         """Move to the band of these watts. False when the firmware did not take it."""
         current, wanted = self.read(), self._for_watts(watts)
         if current is None or wanted in (None, current):
             return True
-        # Anything other than Panel's last profile was chosen by someone: that is what goes back.
-        found = self._found if self._found and current == self._written else current
-        if not self._record.persist_payload({"state": "profile_lent", "found": found, "written": wanted}):
-            return False
-        self._found, self._written = found, wanted
-        return self._write(wanted)
+        # Anything other than Panel's own profile was chosen by someone: that is what goes back.
+        found = self._found if self._found and current in self._own else current
+        return self._move(found, wanted, current)
 
     def give_back(self):
         """Put back the profile found, unless someone has chosen another one since."""
-        if self._found is None:
+        if self._found is None or self._dir is None:
             return True
         current = self.read()
-        if current == self._written and current != self._found and not self._write(self._found):
+        if current is None:
             return False
-        self._found = self._written = None
+        if current in self._own and current != self._found and not self._write(self._found):
+            return False
+        self._found, self._own = None, set()
         return self._record.clear()
 
     def undo(self, before):
         """The watts were refused: back to the profile of the watts still in place."""
-        if before is None or before == self.read():
+        current = self.read()
+        if None in (before, current) or before == current:
             return
         if before == self._found:
             self.give_back()
-        elif self._record.persist_payload({"state": "profile_lent", "found": self._found, "written": before}):
-            self._written = before
-            self._write(before)
+        else:
+            self._move(self._found, before, current)
 
     def diagnostics(self):
-        return {"profile": self.read(), "found": self._found, "written": self._written}
+        return {"profile": self.read(), "found": self._found, "own": sorted(self._own)}
 
 
 class _BandedProfileMixin:
