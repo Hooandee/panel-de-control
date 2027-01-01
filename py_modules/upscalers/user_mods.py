@@ -260,7 +260,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
     reader = archive_reader(path)
-    if reader != "bsdtar":
+    if not user_deps.reads_like_bsdtar(reader):
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
         result = user_deps.run_archiver([reader, "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
@@ -280,8 +280,10 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
             encrypted |= fields.get("Encrypted") == "+"
             entries.append((fields["Path"], int(fields.get("Size") or 0)))
         return entries, encrypted
-    result = user_deps.run_archiver(["bsdtar", "-tvf", str(path.resolve())], 60)
+    result = user_deps.run_archiver([reader, "-tvf", str(path.resolve())], 60)
     if result.returncode != 0:
+        if user_deps.unsupported_dictionary(result):
+            raise ModError("rar_unsupported")
         raise ModError("unreadable")
     entries = []
     for line in result.stdout.decode("utf-8", "replace").splitlines():
@@ -376,10 +378,10 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
         reader = archive_reader(path)
-        if reader != "bsdtar":
+        if not user_deps.reads_like_bsdtar(reader):
             command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
         else:
-            command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
+            command = [reader, "-xf", str(path.resolve()), "-C", str(staging)]
         try:
             done = user_deps.run_archiver(command, 600)
         except subprocess.TimeoutExpired:

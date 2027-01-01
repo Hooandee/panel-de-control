@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from rar_fixture import rar5
 from upscalers import user_mods
 
 
@@ -63,6 +64,55 @@ def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
         user_mods._readable(archive)
     with pytest.raises(user_mods.user_deps.UserFileError, match="rar_unsupported"):
         user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+
+
+@pytest.fixture
+def only_libarchive(monkeypatch):
+    """Bazzite: 7-Zip built without the RAR codec, no bsdtar, and the libarchive every Fedora has."""
+    deps = user_mods.user_deps
+    deps.supports_rar.cache_clear()
+    deps.has_libarchive.cache_clear()
+    monkeypatch.setattr(deps, "has_archiver", lambda tool: tool in ("7z", "python3"))
+    monkeypatch.setattr(deps, "supports_rar", lambda tool: False)
+    if not deps.has_libarchive():
+        pytest.skip("libarchive is not installed")
+    yield deps
+    deps.has_libarchive.cache_clear()
+
+
+def test_rar_opens_through_the_system_library_without_bsdtar(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    files = {"Mod ñ [1]/Content/Paks/mod_P.pak": b"pak" * 1000, "Mod ñ [1]/game.exe": b"MZ"}
+    archive.write_bytes(rar5(files))
+    wanted = {"mod.pak": "Mod ñ [1]/Content/Paks/mod_P.pak"}
+
+    assert user_mods._readable(archive) == list(files)
+    user_mods._extract_all(archive, wanted, tmp_path / "files")
+    assert (tmp_path / "files/mod.pak").read_bytes() == b"pak" * 1000
+
+    assert only_libarchive._members(archive) == list(files)
+    only_libarchive._extract(archive, wanted, tmp_path / "pinned", pinned=True)
+    assert (tmp_path / "pinned/mod.pak").read_bytes() == b"pak" * 1000
+
+
+def test_rar_the_system_library_cannot_open_is_told_apart_from_a_damaged_one(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.pak": b"pak"}, dictionary=10))
+    with pytest.raises(user_mods.ModError, match="rar_unsupported"):
+        user_mods._readable(archive)
+    archive.write_bytes(rar5({"mod.pak": b"pak" * 1000})[:500])
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+
+
+def test_rar_member_outside_the_folder_is_refused(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"../escaped.pak": b"pak"}))
+    with pytest.raises(user_mods.ModError, match="unsafe_archive"):
+        user_mods._readable(archive)
+    with pytest.raises(only_libarchive.UserFileError, match="unreadable"):
+        only_libarchive._extract(archive, {"x.pak": "../escaped.pak"}, tmp_path / "a/b", pinned=True)
+    assert not list(tmp_path.rglob("escaped.pak"))
 
 
 def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
