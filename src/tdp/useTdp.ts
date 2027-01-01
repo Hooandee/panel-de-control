@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import {
-  getTdpState, setTdpWatts, setGpuLevel, setTdpLevels, setTdpBoostMode, setTdpFirmwareMode,
+  getTdpState, setTdpWatts, setTdpFollowGlobal, setGpuLevel, setTdpLevels, setTdpBoostMode, setTdpFirmwareMode,
   getPowerDraw, setAutoTdp, setSeenAutotdpNotice,
   setLowBatteryTdpHold, getPowerPresets, applyPowerPreset, setAutoTdpConfig,
   GamePowerOwnerState, TdpState, TdpScope, PowerDraw, BoostMode, PowerPresetState, AutoTdpConfig,
@@ -266,7 +266,16 @@ export function useTdp(): TdpControl {
       commitGpu.current();
     }
     setView({ appid, scope: appid ? next : "global" });
-  }, [appid, scope, tdp]);
+    const follow = next === "global";
+    // Steam's own game profile, and a game that has none yet, are only looked at.
+    if (!appid || next === scope || tdp?.appid !== appid || !tdp.has_game_profile
+      || tdp.follows_global === follow || tdp.game_power_owner?.write_allowed === false) return;
+    const undo = () => setView((current) => current.appid === appid ? { appid, scope: null } : current);
+    editEpoch.current += 1;
+    slider.schedule("game", "follow", () => setTdpFollowGlobal(follow, appid, appid).then(
+      (state) => { if (state.follows_global !== follow) undo(); }, undo,
+    ), refresh);
+  }, [appid, scope, tdp, slider, refresh]);
 
   const resolveTarget = useCallback((): {
     target: string | null;

@@ -426,6 +426,57 @@ describe("useTdp game context", () => {
     expect(mocks.setTdpFollowGlobal).not.toHaveBeenCalled();
   });
 
+  it("puts a game back on global and returns to its own profile, after the edit that came first", async () => {
+    let follows = false;
+    const state = () => ({ ...TDP_STATE, has_game_profile: true, follows_global: follows });
+    const calls: string[] = [];
+    mocks.getTdpState.mockImplementation(async () => state());
+    mocks.setTdpWatts.mockImplementation(async () => { calls.push("watts"); });
+    mocks.setTdpFollowGlobal.mockImplementation(async (follow: boolean) => {
+      calls.push(`follow ${follow}`);
+      follows = follow;
+      return state();
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(18));
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(calls).toEqual(["watts", "follow true"]);
+    expect(mocks.setTdpFollowGlobal).toHaveBeenLastCalledWith(true, "100", "100");
+    expect(result.current.scope).toBe("global");
+    expect(result.current.tdp?.follows_global).toBe(true);
+
+    act(() => result.current.onScope("game"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(calls).toEqual(["watts", "follow true", "follow false"]);
+    expect(result.current.scope).toBe("game");
+  });
+
+  it("shows the game's profile again when it could not go back to global", async () => {
+    const own = { ...TDP_STATE, has_game_profile: true, follows_global: false };
+    mocks.getTdpState.mockResolvedValue(own);
+    mocks.setTdpFollowGlobal.mockResolvedValue(own);
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(result.current.scope).toBe("game");
+  });
+
+  it("leaves the profile Steam manages alone when looking at global", async () => {
+    mocks.getTdpState.mockResolvedValue({
+      ...TDP_STATE, has_game_profile: true, follows_global: false,
+      game_power_owner: { context_appid: "100", revision: 1, owner: "steam", write_allowed: false },
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(result.current.scope).toBe("global");
+    expect(mocks.setTdpFollowGlobal).not.toHaveBeenCalled();
+  });
+
   it("resets the local view for a new game and never exposes a game view without a game", async () => {
     const { result, rerender } = renderHook(() => useTdp());
     await settle();

@@ -1,6 +1,6 @@
 import type { TdpScope } from "../api";
 
-type Rail = "watts" | "levels";
+type Rail = "watts" | "levels" | "follow";
 type Edit = {
   scope: TdpScope;
   rail: Rail;
