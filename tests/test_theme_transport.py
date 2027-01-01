@@ -95,7 +95,7 @@ class FakeOpener:
 
 
 def transport(opener: FakeOpener, **values: object) -> ThemeHttpTransport:
-    return ThemeHttpTransport(PAGES_BASE, opener=opener, **values)
+    return ThemeHttpTransport(PAGES_BASE, opener=opener, **{"sleep": lambda _: None, **values})
 
 
 def test_fetches_the_fixed_catalog_without_proxy_or_compression_headers() -> None:
@@ -321,5 +321,27 @@ def test_removes_partial_artifacts_after_verification_failure(
 )
 def test_maps_transport_failures_to_stable_codes(failure: Exception, code: str) -> None:
     with pytest.raises(ThemeTransportError) as error:
-        transport(FakeOpener(failure)).fetch_catalog()
+        transport(FakeOpener(failure, failure, failure)).fetch_catalog()
     assert error.value.code == code
+
+
+def test_a_connection_that_fails_once_is_tried_again() -> None:
+    body = b'{"schemaVersion":1,"themes":[]}'
+    opener = FakeOpener(URLError(OSError(101, "Network is unreachable")), FakeResponse(body))
+    assert transport(opener).fetch_catalog() == body
+    assert len(opener.requests) == 2
+
+
+def test_a_tls_failure_is_not_retried() -> None:
+    opener = FakeOpener(ssl.SSLError("certificate failed"))
+    with pytest.raises(ThemeTransportError, match="TLS"):
+        transport(opener).fetch_catalog()
+    assert len(opener.requests) == 1
+
+
+def test_an_attempt_that_used_up_most_of_the_deadline_is_not_repeated() -> None:
+    now = iter((0.0, 0.0, 0.0, 20.0))
+    opener = FakeOpener(URLError("name resolution"))
+    with pytest.raises(ThemeTransportError, match="unavailable"):
+        transport(opener, clock=lambda: next(now)).fetch_catalog()
+    assert len(opener.requests) == 1
