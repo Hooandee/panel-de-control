@@ -56,6 +56,22 @@ def test_stick_drift_is_ignored_but_a_push_counts(tmp_path):
     assert watch.wait(0) == "pushed"
 
 
+def test_only_a_gamepad_proves_that_silence_means_idle(tmp_path):
+    _evdev(tmp_path, "event7", "FTS3528", 0x1B, [(EV_KEY, BTN_TOUCH, 1)])
+    keys = tmp_path / "sys" / "input" / "event7" / "device" / "capabilities" / "key"
+    keys.write_text("400 0 0 0 0 0\n")
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "FTS3528" and not watch.heard_gamepad
+
+    _evdev(tmp_path, "event8", "pad", 0x20000B, [(EV_KEY, BTN_SOUTH, 1)])
+    keys = tmp_path / "sys" / "input" / "event8" / "device" / "capabilities" / "key"
+    keys.write_text("7fdb000000000000 0 0 0 0\n")
+    (tmp_path / "dev" / "input" / "event7").write_bytes(b"")
+    watch.open()
+    assert watch.wait(0) == "pad" and watch.heard_gamepad
+
+
 def test_switches_and_keyless_sensors_are_not_watched(tmp_path):
     _evdev(tmp_path, "event1", "Lid Switch", 0x21, [(EV_KEY, 0, 1)])
     _evdev(tmp_path, "event5", "IMU", 0x9, [(EV_ABS, ABS_X, 30000)])

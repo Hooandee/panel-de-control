@@ -18,6 +18,8 @@ const COUNTDOWN_S = 3;
 const WAKE_DEBOUNCE_MS = 150;
 // Raw input Steam never saw gets no idle signal after it: go dark again after this long.
 const RELAPSE_MS = 8000;
+// Steam can stay "active" with nobody there, and keeps a single listener for its idle signal.
+const SILENCE_S = 30;
 const AUTO_EXIT_MS = 10000;
 const INPUT_GAP_MS = 4000;
 const TIMER_LATENESS_MS = 1000;
@@ -272,6 +274,11 @@ function sync(s: EcoState): void {
     return;
   }
   if (!active || cancelCountdown) return;
+  if (s.input_idle_s != null && s.input_idle_s >= SILENCE_S) {
+    recordUiEvent("system", "eco_silence", { idle_s: s.input_idle_s });
+    setActive(false);
+    return;
+  }
   if (!panel && s.screen_off) panel = true; // panel power became available
   if (panel) {
     hideBlackout();

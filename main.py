@@ -1095,6 +1095,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._screen_lock = asyncio.Lock()
         self._screen_want = False
         self._eco_watch_task = None
+        self._eco_input_at = 0.0
         # In-game performance overlay (MangoHud). Single global model; applied by
         # writing ~/.config/MangoHud/presets.conf, which Steam reads per overlay level.
         self._hud = HudStore(
@@ -12536,7 +12537,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "wake_brightness": int(self._settings.get("eco_brightness", 40)),
             "screen_off": self._screen_sleep.supported,
             "screen_asleep": self._screen_sleep.asleep,
+            "input_idle_s": self._eco_input_idle(),
         }
+
+    def _eco_input_idle(self) -> int | None:
+        """Seconds without raw input, or None while this watch cannot vouch for the gamepad."""
+        task = self._eco_watch_task
+        if task is None or task.done() or not self._input_wake.heard_gamepad:
+            return None
+        return int(time.monotonic() - self._eco_input_at)
 
     async def get_eco_state(self) -> dict:
         self._init()
@@ -12576,6 +12585,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _start_eco_watch(self) -> None:
         if self._eco_watch_task is None or self._eco_watch_task.done():
+            self._eco_input_at = time.monotonic()
             self._eco_watch_task = asyncio.create_task(self._eco_watch())
 
     async def _eco_watch(self) -> None:
@@ -12601,6 +12611,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 source = await asyncio.to_thread(watch.wait, _ECO_INPUT_POLL_S)
                 if source is None:
                     continue
+                self._eco_input_at = time.monotonic()
                 woke = screen.asleep
                 if woke:
                     await self._apply_screen(False, "input", source)

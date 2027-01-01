@@ -1029,6 +1029,8 @@ export interface EcoState {
   // gamescope can switch the internal panel off (otherwise: black layer + minimum brightness).
   screen_off: boolean;
   screen_asleep: boolean;
+  // Seconds without raw input; null while the backend cannot hear the gamepad.
+  input_idle_s?: number | null;
 }
 
 export interface EcoScreenResult {

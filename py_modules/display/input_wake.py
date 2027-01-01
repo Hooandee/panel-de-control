@@ -11,6 +11,7 @@ import threading
 import time
 
 EV_KEY, EV_ABS, EV_SW = 0x01, 0x03, 0x05
+BTN_SOUTH = 0x130
 _EVENT = struct.Struct("llHHi")
 _ABSINFO = struct.Struct("6i")
 # Share of an axis' range a stick must travel, so drift never counts as input.
@@ -51,6 +52,14 @@ def valve_report_input(report, previous):
     return bool(buttons & ~held) or moved, (buttons, rest)
 
 
+def _is_gamepad(key_capabilities):
+    words = key_capabilities.split()
+    try:
+        return bool(int(words[-1 - BTN_SOUTH // 64], 16) & (1 << BTN_SOUTH % 64))
+    except (IndexError, ValueError):
+        return False
+
+
 class InputWake:
     def __init__(self, dev="/dev", sys_class="/sys/class", ioctl=fcntl.ioctl, sleep=time.sleep):
         self._dev = dev
@@ -60,6 +69,9 @@ class InputWake:
         self._evdev = {}
         self._hidraw = {}
         self._axes = {}
+        self._pads = set()
+        # Silence only means idle once a gamepad has been heard here.
+        self.heard_gamepad = False
         # `close` from the event loop must not pull fds out from under a running `wait`.
         self._lock = threading.Lock()
 
@@ -83,6 +95,8 @@ class InputWake:
                     fd = self._open(os.path.join(self._dev, "input", name))
                     if fd is not None:
                         self._evdev[fd] = _read(os.path.join(base, "name")) or name
+                        if _is_gamepad(_read(os.path.join(base, "capabilities/key"))):
+                            self._pads.add(fd)
             hid = os.path.join(self._sys, "hidraw")
             for name in sorted(os.listdir(hid)) if os.path.isdir(hid) else []:
                 if _VALVE_HID in _read(os.path.join(hid, name, "device/uevent")):
@@ -102,6 +116,7 @@ class InputWake:
     def _drop(self, fd):
         self._evdev.pop(fd, None)
         self._hidraw.pop(fd, None)
+        self._pads.discard(fd)
         self._axes = {k: v for k, v in self._axes.items() if k[0] != fd}
         try:
             os.close(fd)
@@ -163,8 +178,10 @@ class InputWake:
                     return None
                 for fd in ready:
                     if fd in self._evdev and self._evdev_input(fd):
+                        self.heard_gamepad = self.heard_gamepad or fd in self._pads
                         return self._evdev.get(fd, "input")
                     if fd in self._hidraw and self._hidraw_input(fd):
+                        self.heard_gamepad = True
                         return "Valve controller"
                 if time.monotonic() >= deadline:
                     return None

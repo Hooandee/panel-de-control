@@ -82,6 +82,23 @@ describe("download mode screen", () => {
   });
 
 
+  it("goes dark on the gamepad's own silence when Steam never reports idle", async () => {
+    enable(true, { input_idle_s: 12 });
+    await tick(9000);
+    expect(h.started).toBe(0);
+    h.getEcoState.mockResolvedValue(state({ input_idle_s: 31 }));
+    await tick(6000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+    h.raw();
+    expect(h.setEcoScreen).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does not guess from silence while the gamepad cannot be heard", async () => {
+    enable(true, { input_idle_s: null });
+    await tick(90000);
+    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
+  });
+
   it("leaves download mode thirty seconds after the download that ran under it ends", async () => {
     enable();
     h.download(true);
