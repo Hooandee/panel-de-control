@@ -5,9 +5,8 @@ import {
   previewCalibration,
   setCalibration,
   discardCalibration as discardCalibrationRpc,
-  previewOledLook,
-  previewColorPreset,
-  resetColor,
+  applyOledLook,
+  applyColorPreset,
   ColorState,
   ColorPreset,
   Scope,
@@ -155,12 +154,15 @@ export function useColor(): ColorControl {
     clearTimer(previewCommit);
     previewPatch.current = {};
     const epoch = previewEpoch.current;
+    const activeContext = contextRef.current;
     const pending = previewRequest.current;
     savingRef.current = true;
     setSaving(true);
     try {
       if (pending) await pending;
-      if (epoch !== previewEpoch.current) return false;
+      if (epoch !== previewEpoch.current) {
+        return activeContext === contextRef.current && stateRef.current?.preview === false;
+      }
       const context = previewTarget.current?.contextAppid ?? contextRef.current;
       const next = await discardCalibrationRpc(context);
       return epoch === previewEpoch.current && acceptState(next);
@@ -350,7 +352,7 @@ export function useColor(): ColorControl {
     });
   }, [discardPreview, syncScope]);
 
-  const runPreviewAction = useCallback((action: () => Promise<ColorState>) => {
+  const runLookAction = useCallback((action: () => Promise<ColorState>) => {
     if (savingRef.current) return;
     clearTimer(previewCommit);
     previewPatch.current = {};
@@ -388,16 +390,16 @@ export function useColor(): ColorControl {
   }, [acceptState, reconcilePreview, startCountdown, wScope, wTarget, wContext]);
 
   const onOledLook = useCallback(() => {
-    runPreviewAction(() => previewOledLook(wScope, wTarget, wContext));
-  }, [runPreviewAction, wScope, wTarget, wContext]);
+    runLookAction(() => applyOledLook(wScope, wTarget, wContext));
+  }, [runLookAction, wScope, wTarget, wContext]);
 
   const onPreset = useCallback((key: string) => {
-    runPreviewAction(() => previewColorPreset(key, wScope, wTarget, wContext));
-  }, [runPreviewAction, wScope, wTarget, wContext]);
+    runLookAction(() => applyColorPreset(key, wScope, wTarget, wContext));
+  }, [runLookAction, wScope, wTarget, wContext]);
 
   const onReset = useCallback(() => {
-    runPreviewAction(() => resetColor(wScope, wTarget, wContext));
-  }, [runPreviewAction, wScope, wTarget, wContext]);
+    runLookAction(() => applyColorPreset("native", wScope, wTarget, wContext));
+  }, [runLookAction, wScope, wTarget, wContext]);
 
   return {
     state, scope, game, revertIn, saving, onScope,

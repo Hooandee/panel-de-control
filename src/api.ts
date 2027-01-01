@@ -1158,14 +1158,9 @@ export const setCalibration =
 export const discardCalibration =
   callable<[contextAppid: string | null], ColorState>("discard_calibration");
 export const applyOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_oled_look");
-export const previewOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_oled_look");
-export const resetColor =
-  callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("reset_color");
 // Apply a balanced full-color look to a scope ("native" = back to the panel's own look).
 export const applyColorPreset =
   callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_color_preset");
-export const previewColorPreset =
-  callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_color_preset");
 
 // ---- Night mode (scheduled warm shift) ------------------------------------
 export interface NightState {
