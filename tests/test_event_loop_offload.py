@@ -1204,7 +1204,7 @@ def test_battery_state_reads_charge_limit_sysfs_off_the_loop_thread(tmp_path, mo
     class _RecordingChargeLimit:
         supported = True
         adjustable = False
-        name = "lenovo-charge-types"
+        name = "charge-types"
 
         def range(self):
             return (80, 80)
@@ -1241,7 +1241,7 @@ def test_battery_state_does_not_use_the_serial_apply_executor(tmp_path, monkeypa
     class _Slow:
         supported = True
         adjustable = False
-        name = "lenovo-charge-types"
+        name = "charge-types"
 
         def range(self):
             return (80, 80)

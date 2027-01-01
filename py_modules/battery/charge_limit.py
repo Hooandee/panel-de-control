@@ -216,11 +216,11 @@ class LenovoConservationMode(ChargeLimitBackend):
         return write_str(self._path, 0) and read_int(self._path) == 0
 
 
-class LenovoChargeTypes(ChargeLimitBackend):
-    """Lenovo `charge_types`: Long_Life is the firmware's fixed 80 % cap (on/off)."""
+class ChargeTypesLimit(ChargeLimitBackend):
+    """Kernel `charge_types` (Lenovo, Acer, …): Long_Life is the firmware's fixed cap (on/off)."""
 
     adjustable = False
-    name = "lenovo-charge-types"
+    name = "charge-types"
     _ON = "Long_Life"
     _OFF = "Standard"
 
@@ -236,6 +236,8 @@ class LenovoChargeTypes(ChargeLimitBackend):
     @classmethod
     def _find(cls, root):
         for d in sorted(glob.glob(os.path.join(root, _SUPPLY, "*"))):
+            if read_str(os.path.join(d, "type")) != "Battery" or read_str(os.path.join(d, "scope")) == "Device":
+                continue  # a charger, or the battery of a controller
             path = os.path.join(d, "charge_types")
             modes = {token.strip("[]") for token in (read_str(path) or "").split()}
             if {cls._ON, cls._OFF} <= modes:
@@ -299,10 +301,10 @@ def select_charge_limit(device, root="/"):
         # mistake an accessory Deck hwmon or unrelated Lenovo ACPI node for support.
         candidates = [SysfsChargeLimit]
     elif key.startswith("legion"):
-        candidates = [SysfsChargeLimit, LenovoChargeTypes, LenovoConservationMode]
+        candidates = [SysfsChargeLimit, ChargeTypesLimit, LenovoConservationMode]
     else:
         # Unrecognised / other: probe every known interface, standard threshold first.
-        candidates = [SysfsChargeLimit, SteamDeckChargeLimit, LenovoConservationMode]
+        candidates = [SysfsChargeLimit, SteamDeckChargeLimit, ChargeTypesLimit, LenovoConservationMode]
     for candidate in candidates:
         backend = candidate(root)
         if backend.supported:
