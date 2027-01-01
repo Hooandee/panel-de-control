@@ -174,6 +174,7 @@ const BLOCKING_RECOVERY_CODES = new Set([
 const ANSWERED_CSS_LOADER_CODES = new Set(["mutation_failed", "verification_failed"]);
 const MAX_INSTALL_RECONCILE_FAILURES = 3;
 const CHANNELS_AFTER_CHANGE_MS = 2_000;
+const OPERATION_ERROR_MS = 60_000;
 
 let productionDependencies: ThemesDependencies | undefined;
 let failureReporter: ((failure: ThemeFailureReport) => unknown) | undefined;
@@ -314,6 +315,7 @@ export class ThemesClient {
   private publicationResolvedAtMs: number | undefined;
   private installReconcileFailures = 0;
   private pendingSectionHandoff: SectionHandoffNotice | null = null;
+  private operationErrorUntil = 0;
   private lastReportedFailure: string | null = null;
   private quietWrite: Promise<void> | null = null;
 
@@ -393,7 +395,7 @@ export class ThemesClient {
           recoveryBlocked: recoveryError === undefined
             ? false
             : this.current.recoveryBlocked || blocksThemeRecovery(recoveryError),
-          ...this.failurePatch("recovering", recoveryError),
+          ...this.refreshFailurePatch(recoveryError),
         });
       }
     } catch (inspectionError) {
@@ -1071,6 +1073,7 @@ export class ThemesClient {
           recoveryBlocked: this.current.recoveryBlocked || blocksThemeRecovery(operationError),
           ...this.failurePatch(operation.kind, operationError),
         });
+        this.operationErrorUntil = blocksThemeRecovery(operationError) ? 0 : Date.now() + OPERATION_ERROR_MS;
       }
       observe?.(false);
       trackThemeResult(operation, false, consent);
@@ -1079,6 +1082,15 @@ export class ThemesClient {
       this.operationLocked = false;
       if (request === this.requestSequence) this.update({ operation: null });
     }
+  }
+
+  /** The periodic refresh succeeds right after a failed operation and must not take its reason off the screen. */
+  private refreshFailurePatch(recoveryError: unknown): Partial<Pick<ThemesClientSnapshot, "error" | "errorCode">> {
+    if (recoveryError === undefined && Date.now() < this.operationErrorUntil) {
+      this.lastReportedFailure = null;
+      return {};
+    }
+    return this.failurePatch("recovering", recoveryError);
   }
 
   private failurePatch(
