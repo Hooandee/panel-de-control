@@ -51,18 +51,21 @@ public static class ThemeCatalog
     public const string OfficialBaseUrl = "https://hooandee.github.io/panel-de-control";
     public const string CatalogPath = "themes/v1/catalog.json";
     public const string EarlyCatalogPath = "themes/v1/early.json";
+    public const string ReleasesPath = "themes/v1/releases.json";
     private const int MaximumEarlyArtifacts = 8;
     public const int MaximumMetadataBytes = 64 * 1024;
     public const long MaximumArtifactBytes = 64L * 1024 * 1024;
 
     private const int MaximumEntries = 32;
-    private static readonly Regex SafeId = new("^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
-    private static readonly Regex StableVersion = new(@"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$", RegexOptions.CultureInvariant);
-    private static readonly Regex Sha256Hex = new("^[a-f0-9]{64}$", RegexOptions.CultureInvariant);
+    internal static readonly Regex SafeId = new(@"^[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.CultureInvariant);
+    internal static readonly Regex StableVersion = new(@"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z", RegexOptions.CultureInvariant);
+    internal static readonly Regex Sha256Hex = new(@"^[a-f0-9]{64}\z", RegexOptions.CultureInvariant);
 
     public static Uri CatalogUrl { get; } = new($"{OfficialBaseUrl}/{CatalogPath}");
 
     public static Uri EarlyCatalogUrl { get; } = new($"{OfficialBaseUrl}/{EarlyCatalogPath}");
+
+    public static Uri ReleasesUrl { get; } = new($"{OfficialBaseUrl}/{ReleasesPath}");
 
     public static IReadOnlyList<ThemeEarlyRelease> ParseEarly(byte[] payload)
     {
@@ -227,7 +230,7 @@ public static class ThemeCatalog
             exclusiveGroup);
     }
 
-    private static IReadOnlyDictionary<string, string> Localized(JsonElement element, int maximumLength)
+    internal static IReadOnlyDictionary<string, string> Localized(JsonElement element, int maximumLength)
     {
         var text = element.EnumerateObject().ToDictionary(
             language => language.Name,

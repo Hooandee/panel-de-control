@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import type { CssLoaderSnapshot } from "./cssLoaderTypes";
 import type { ThemePublicationState } from "./remotePublication";
+import type { ChannelName } from "./themeChannels";
 import { deriveThemeCards, type ThemeCardModel } from "./state";
 import {
   createProductionThemesDependencies,
@@ -30,6 +31,9 @@ export interface ThemesController {
   refreshPublication(): Promise<void>;
   install(themeId: string, confirmation?: ThemeInstallConfirmation): Promise<boolean>;
   installEarly(themeId: string): Promise<boolean>;
+  chooseChannel(themeId: string, channel: ChannelName): Promise<void>;
+  unlinkConnect(): Promise<void>;
+  refreshChannels(): Promise<void>;
   uninstall(themeId: string): Promise<boolean>;
   activate(themeId: string): Promise<boolean>;
   deactivate(themeId: string): Promise<boolean>;
@@ -54,8 +58,8 @@ export function useThemes(dependencies?: ThemesDependencies): ThemesController {
   const current = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
 
   const cards = useMemo(
-    () => deriveThemeCards(current.publication, current.snapshot),
-    [current.snapshot, current.publication],
+    () => deriveThemeCards(current.publication, current.snapshot, current.channels),
+    [current.snapshot, current.publication, current.channels],
   );
 
   return {
@@ -65,6 +69,9 @@ export function useThemes(dependencies?: ThemesDependencies): ThemesController {
     refreshPublication: client.refreshPublication,
     install: client.install,
     installEarly: client.installEarly,
+    chooseChannel: client.chooseChannel,
+    unlinkConnect: client.unlinkConnect,
+    refreshChannels: client.refreshChannels,
     uninstall: client.uninstall,
     activate: client.activate,
     deactivate: client.deactivate,

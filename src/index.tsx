@@ -15,7 +15,15 @@ import {
   acknowledgeThemeActivation,
   acknowledgeThemeInstallRollback,
   beginThemeActivation,
+  cancelConnectLink,
+  checkConnectLink,
+  checkThemeChannels,
   checkThemeEarly,
+  getConnectAccess,
+  prepareChannelThemeInstall,
+  setThemeChannel,
+  startConnectLink,
+  unlinkConnect,
   earlyThemeArchiveFolder,
   checkThemeReleases,
   acknowledgeThemeClassMapReload,
@@ -116,6 +124,7 @@ import {
   createProductionThemesDependencies,
 } from "./themes/themesClient";
 import { configureThemeEarlyCheckHost, configureThemePublicationCheckHost } from "./themes/remotePublicationClient";
+import { configureThemeChannelsHost } from "./themes/themeChannels";
 import { configureThemeInteractionJournal } from "./themes/themeInteractionJournal";
 import { configureThemeHealthHost } from "./themes/themeCleanupHost";
 import { getThemesClient } from "./themes/useThemes";
@@ -184,6 +193,7 @@ export default definePlugin(() => {
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
     prepareRemote: prepareRemoteThemeInstall,
     prepareEarly: prepareEarlyThemeInstall,
+    prepareChannel: prepareChannelThemeInstall,
     commit: commitThemeInstall,
     discard: discardThemeExtensionReceipt,
     rollback: rollbackThemeInstall,
@@ -202,6 +212,15 @@ export default definePlugin(() => {
   });
   const releaseThemePublicationHost = configureThemePublicationCheckHost(checkThemeReleases);
   const releaseThemeEarlyHost = configureThemeEarlyCheckHost(checkThemeEarly);
+  const releaseThemeChannelsHost = configureThemeChannelsHost({
+    check: checkThemeChannels,
+    choose: setThemeChannel,
+    access: getConnectAccess,
+    startLink: startConnectLink,
+    checkLink: checkConnectLink,
+    cancelLink: cancelConnectLink,
+    unlink: unlinkConnect,
+  });
   const releaseEarlyArchivePicker = configureEarlyArchivePicker(async () => {
     try {
       const picked = await openFilePicker(0 /* FileSelectionType.FILE */, await earlyThemeArchiveFolder(), true, true, undefined, ["zip"]);
@@ -480,6 +499,7 @@ export default definePlugin(() => {
       releaseThemeActivationJournalHost();
       releaseThemePublicationHost();
       releaseThemeEarlyHost();
+      releaseThemeChannelsHost();
       releaseEarlyArchivePicker();
       releaseThemeHealthHost();
       releaseThemeExtensionHost();

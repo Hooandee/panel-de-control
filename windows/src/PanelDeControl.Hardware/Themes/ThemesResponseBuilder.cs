@@ -10,7 +10,8 @@ public static class ThemesResponseBuilder
         IReadOnlyList<ThemeSetting> settings,
         ThemeEngineStatus engine,
         ThemesResponseStatus status = ThemesResponseStatus.Ok,
-        string? errorCode = null)
+        string? errorCode = null,
+        ThemeChannelService? channels = null)
     {
         var entries = new List<ThemeEntry>();
         var names = catalog.Releases.Select(release => release.CssLoaderName)
@@ -28,9 +29,11 @@ public static class ThemesResponseBuilder
             var setting = settings.FirstOrDefault(candidate => candidate.Name == name);
             var enabled = theme is not null && setting?.Enabled == true;
             var application = enabled && engine.Themes.TryGetValue(name, out var applied) ? applied : null;
+            var catalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId;
+            var channel = Channel(channels, catalogId, name, theme?.Manifest.Version);
             entries.Add(new ThemeEntry
             {
-                CatalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId,
+                CatalogId = catalogId,
                 OfficialId = theme?.Marker?.CatalogIdentity,
                 Name = name,
                 DisplayName = release is not null
@@ -38,11 +41,12 @@ public static class ThemesResponseBuilder
                     : early is not null ? Texts(early.DisplayName)
                     : theme is not null ? new[] { new LocalizedText("en", theme.Manifest.DisplayName) } : null,
                 Description = release is not null ? Texts(release.Description) : early is not null ? Texts(early.Description) : null,
-                EarlyVersion = early?.Version,
+                EarlyVersion = channel is null ? early?.Version : null,
                 Keyboard = ThemeKinds.IsKeyboard(theme, release?.ExclusiveGroup),
 
                 InstalledVersion = theme?.Manifest.Version,
-                PublishedVersion = release?.Version,
+                PublishedVersion = channel is null ? release?.Version : channel.Current == ThemeChannel.Early ? channel.EarlyVersion ?? channel.StableVersion : channel.StableVersion,
+                Channel = channel,
                 Enabled = enabled,
                 Broken = broken?.Reason,
                 PagesExpected = application?.PagesExpected ?? 0,
@@ -53,6 +57,7 @@ public static class ThemesResponseBuilder
             });
         }
 
+        var diagnostics = channels?.Diagnostics;
         return new ThemesResponse
         {
             Status = status,
@@ -78,6 +83,32 @@ public static class ThemesResponseBuilder
             SteamClassesSeen = engine.Coverage.Seen,
             SteamClassesKnown = engine.Coverage.Known,
             ClassMapCoversSteam = engine.Coverage.CoversSteam,
+            Linked = diagnostics?.Linked ?? false,
+            Releases = diagnostics is null ? null : new ThemesReleases
+            {
+                Revision = diagnostics.Revision,
+                ReadSecondsAgo = diagnostics.ReadSecondsAgo,
+                Failure = diagnostics.Failure,
+            },
+        };
+    }
+
+    private static ThemeChannel? Channel(ThemeChannelService? channels, string? catalogId, string name, string? installed)
+    {
+        if (channels is null || catalogId is null || channels.Theme(catalogId) is not { } product || product.CssLoaderName != name)
+        {
+            return null;
+        }
+
+        var state = channels.Describe(product, installed);
+        return new ThemeChannel
+        {
+            Current = state.Offer.Channel,
+            StableVersion = state.Stable,
+            EarlyVersion = state.Early,
+            Action = state.Offer.Action,
+            Version = state.Offer.Build?.Version,
+            NeedsAccess = state.Offer.Source == "connect",
         };
     }
 

@@ -54,6 +54,7 @@ export function createPanelThemeInstaller(): PanelThemeInstaller {
       expectedVersion,
     ),
     prepareEarly: (archivePath, catalogId) => requireConfiguredHost().prepareEarly(archivePath, catalogId),
+    prepareChannel: (themeId, expectedVersion) => requireConfiguredHost().prepareChannel(themeId, expectedVersion),
     commit: (transaction) => call("commit", transaction),
     discard: (catalogId) => call("discard", catalogId),
     rollback: (transaction) => call("rollback", transaction),

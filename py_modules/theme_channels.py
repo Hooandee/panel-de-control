@@ -1,0 +1,221 @@
+"""Stable and Early for each theme: what this device should be offered, and installing it from where it is kept."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable, Mapping
+from pathlib import Path
+
+from connect_client import ConnectClient, ConnectError, LinkCode
+from release_channels import MAX_SIGNED_LIST_BYTES, STABLE, ChannelChoices, NewestList, Offer, Product, ReleaseList, resolve_offer
+from theme_remote import ThemeRemoteError, ThemeRemoteService, _runtime_meets
+from theme_remote_contract import ThemeContractError
+from theme_transport import ThemeHttpTransport, ThemeTransportError
+
+RELEASES_PATH = "themes/v1/releases.json"
+_FRESH_SECONDS = 15 * 60
+_RETRY_SECONDS = 60
+_INSTALLABLE = frozenset({"install", "update", "return"})
+
+
+def _themes(known: ReleaseList) -> dict[str, Product]:
+    return {
+        product.id: product
+        for product in known.products.values()
+        if product.kind == "theme" and all("any" in build.artifacts for build in product.builds.values())
+    }
+
+
+class ThemeChannelService:
+    def __init__(
+        self,
+        pages_base_url: str,
+        *,
+        transport: ThemeHttpTransport,
+        remote: ThemeRemoteService,
+        connect: ConnectClient,
+        choices: ChannelChoices,
+        newest: NewestList,
+        panel_version: Callable[[], str],
+        installed: Callable[[], Mapping[str, str]],
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self._base = pages_base_url
+        self._transport = transport
+        self._remote = remote
+        self._connect = connect
+        self._choices = choices
+        self._newest = newest
+        self._panel_version = panel_version
+        self._installed = installed
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._read_at: float | None = None
+        self._failed_at: float | None = None
+        self._failure: str | None = None
+        self._link: LinkCode | None = None
+
+    def check(self, force: bool = False) -> dict[str, object]:
+        """Until a first signed list is seen, Panel keeps working from the stable catalog alone."""
+        if not self._newest.enabled:
+            return {"status": "unavailable", "code": "channel_disabled"}
+        with self._lock:
+            read_at, failed_at = self._read_at, self._failed_at
+        known = self._newest.get()
+        if not force and failed_at is not None and self._clock() - failed_at < _RETRY_SECONDS:
+            if known is None:
+                return {"status": "unavailable", "code": "retry_later"}
+        elif force or known is None or read_at is None or self._clock() - read_at >= _FRESH_SECONDS:
+            try:
+                known = self._fetch()
+            except (ThemeTransportError, ThemeContractError) as error:
+                if known is None:
+                    return {"status": "unavailable", "code": getattr(error, "code", "invalid_descriptor")}
+        installed = self._installed()
+        return {
+            "status": "published",
+            "linked": self._connect.linked,
+            "themes": [self._describe(product, installed) for product in _themes(known).values()],
+        }
+
+    def diagnostics(self) -> dict[str, object]:
+        """From memory and settings alone; never the session or anything about the account."""
+        known = self._newest.get()
+        products = _themes(known) if known else {}
+        with self._lock:
+            read_at, failure = self._read_at, self._failure
+        return {
+            "listed": known is not None,
+            "revision": known.revision if known else None,
+            "read_ago_s": None if read_at is None else max(0, int(self._clock() - read_at)),
+            "failure": failure,
+            "linked": self._connect.linked,
+            "chosen": {theme: channel for theme in products if (channel := self._choices.get(theme))},
+        }
+
+    def _listed(self, theme_id: str) -> Product | None:
+        known = self._newest.get()
+        return _themes(known).get(theme_id) if known else None
+
+    def lists(self, theme_id: str) -> bool:
+        """The signed list decides for the themes it names; the others keep coming from the catalog and the early list."""
+        return self._listed(theme_id) is not None
+
+    def accepts(self, theme_id: str, size: int, sha256: str) -> bool:
+        product = self._listed(theme_id)
+        return product is None or any(
+            (build.artifacts["any"].size, build.artifacts["any"].sha256) == (size, sha256)
+            for build in product.builds.values()
+        )
+
+    def choose(self, theme_id: str, channel: str) -> None:
+        self._choices.set(theme_id, channel)
+
+    def access(self, theme_id: str) -> str:
+        return self._connect.access(theme_id)
+
+    def prepare_install(
+        self, theme_id: str, expected_version: str, themes_root: str | Path, receipts_path: str | Path
+    ) -> tuple[dict[str, object], bool]:
+        """The prepared install, and whether it is an early build. Decided from what is published right now."""
+        try:
+            product = _themes(self._fetch()).get(theme_id)
+        except ThemeTransportError as error:
+            raise ThemeRemoteError(error.code, "Release list is unavailable") from error
+        except ThemeContractError as error:
+            raise ThemeRemoteError("invalid_descriptor", "Release list is invalid") from error
+        if product is None:
+            raise ThemeRemoteError("unsupported_theme", "Theme is not in the release list")
+        offer = self._offer(product, self._installed())
+        build = offer.build
+        if offer.action == "needs_panel":
+            raise ThemeRemoteError("incompatible_panel", "Theme needs a newer Panel")
+        if build is None or offer.action not in _INSTALLABLE or build.version != expected_version:
+            raise ThemeRemoteError("publication_changed", "The offered version changed after confirmation")
+        artifact = build.artifacts["any"]
+
+        def download(archive: Path) -> None:
+            path = f"themes/v1/{product.id}/{build.version}/theme.zip"
+            try:
+                if build.public:
+                    self._transport.download_artifact(
+                        path, archive, expected_size=artifact.size, expected_sha256=artifact.sha256
+                    )
+                else:
+                    self._connect.download(
+                        product.id, build.version, "any", archive, size=artifact.size, sha256=artifact.sha256
+                    )
+            except (ThemeTransportError, ConnectError) as error:
+                raise ThemeRemoteError(error.code, "Theme download failed") from error
+
+        descriptor = {
+            "schemaVersion": 1,
+            "id": product.id,
+            "cssLoaderName": product.css_loader_name,
+            "version": build.version,
+            "artifact": {"file": "theme.zip", "size": artifact.size, "sha256": artifact.sha256},
+        }
+        return self._remote.prepare_download(descriptor, download, themes_root, receipts_path), not build.public
+
+    def start_link(self, device_name: str) -> dict[str, object]:
+        """The secret half of the code stays here; the screen only gets what the person has to see."""
+        link = self._connect.start_link(device_name)
+        with self._lock:
+            self._link = link
+        return {"userCode": link.user_code, "url": link.url, "expiresIn": link.expires_in, "interval": link.interval}
+
+    def finish_link(self) -> bool:
+        with self._lock:
+            link = self._link
+        if link is None:
+            raise ConnectError("expired")
+        done = self._connect.finish_link(link)
+        if done:
+            with self._lock:
+                if self._link is link:
+                    self._link = None
+        return done
+
+    def cancel_link(self) -> None:
+        with self._lock:
+            self._link = None
+
+    def close_pending(self) -> None:
+        self._connect.close_pending()
+
+    def unlink(self) -> None:
+        self._connect.unlink()
+
+    def _fetch(self) -> ReleaseList:
+        try:
+            known = self._newest.offer(self._transport.fetch_metadata(RELEASES_PATH, maximum=MAX_SIGNED_LIST_BYTES))
+        except (ThemeTransportError, ThemeContractError) as error:
+            with self._lock:
+                self._failed_at = self._clock()
+                self._failure = getattr(error, "code", None) or str(error)
+            raise
+        with self._lock:
+            self._read_at, self._failed_at, self._failure = self._clock(), None, None
+        return known
+
+    def _offer(self, product: Product, installed: Mapping[str, str]) -> Offer:
+        return resolve_offer(
+            product,
+            saved=self._choices.get(product.id),
+            installed=installed.get(product.css_loader_name or ""),
+            panel_meets=lambda minimum: _runtime_meets(self._panel_version(), minimum),
+        )
+
+    def _describe(self, product: Product, installed: Mapping[str, str]) -> dict[str, object]:
+        offer = self._offer(product, installed)
+        published = product.builds[product.channels.get(offer.channel) or product.channels[STABLE]]
+        return {
+            "catalogId": product.id,
+            "channel": offer.channel,
+            "versions": dict(product.channels),
+            "action": offer.action,
+            "version": offer.build.version if offer.build else None,
+            "source": offer.source,
+            "notes": dict(published.notes),
+        }

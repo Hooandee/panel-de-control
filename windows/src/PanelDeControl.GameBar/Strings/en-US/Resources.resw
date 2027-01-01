@@ -507,6 +507,37 @@
   <data name="EarlyBadge" xml:space="preserve"><value>Early</value></data>
   <data name="ThemesRemove" xml:space="preserve"><value>Remove theme</value></data>
   <data name="ThemesRemoving" xml:space="preserve"><value>Removing…</value></data>
+  <data name="ThemesNeedsPanel" xml:space="preserve"><value>The published version needs a newer Panel de Control version.</value></data>
+  <data name="ThemesChannelTitle" xml:space="preserve"><value>Versions</value></data>
+  <data name="ThemesChannelStable" xml:space="preserve"><value>Stable</value></data>
+  <data name="ThemesChannelEarly" xml:space="preserve"><value>Early</value></data>
+  <data name="ThemesChannelDesc" xml:space="preserve"><value>Early gets new features first. For Patreon supporters.</value></data>
+  <data name="ThemesChannelLinked" xml:space="preserve"><value>Patreon linked</value></data>
+  <data name="ThemesChannelUnlink" xml:space="preserve"><value>Unlink</value></data>
+  <data name="ThemesChannelReturnTitle" xml:space="preserve"><value>Go back to the stable version?</value></data>
+  <data name="ThemesChannelReturnDesc" xml:space="preserve"><value>You will lose the Early features.</value></data>
+  <data name="ThemesChannelReturnOk" xml:space="preserve"><value>Go back to Stable</value></data>
+  <data name="ThemesChannelReturnCancel" xml:space="preserve"><value>Stay on Early</value></data>
+  <data name="ThemesChannelReturnReady" xml:space="preserve"><value>The installed version is newer than the stable one.</value></data>
+  <data name="ThemesConnectTitle" xml:space="preserve"><value>Link your Patreon</value></data>
+  <data name="ThemesConnectStepScan" xml:space="preserve"><value>Scan the QR code with your phone</value></data>
+  <data name="ThemesConnectStepCode" xml:space="preserve"><value>Check that you see this code</value></data>
+  <data name="ThemesConnectStepLogin" xml:space="preserve"><value>Sign in with your Patreon account</value></data>
+  <data name="ThemesConnectWaiting" xml:space="preserve"><value>Waiting for your phone, {0} left</value></data>
+  <data name="ThemesConnectStarting" xml:space="preserve"><value>Preparing the code…</value></data>
+  <data name="ThemesConnectAgain" xml:space="preserve"><value>Get a new code</value></data>
+  <data name="ThemesConnectRetry" xml:space="preserve"><value>Check again</value></data>
+  <data name="ThemesConnectClose" xml:space="preserve"><value>Close</value></data>
+  <data name="ThemesConnectStay" xml:space="preserve"><value>Stay on Stable</value></data>
+  <data name="ThemesConnectExpired" xml:space="preserve"><value>That code no longer works. Get a new one to continue.</value></data>
+  <data name="ThemesConnectDenied" xml:space="preserve"><value>It was cancelled on the phone.</value></data>
+  <data name="ThemesConnectOffline" xml:space="preserve"><value>You are offline. Try again when the connection is back.</value></data>
+  <data name="ThemesConnectUnavailable" xml:space="preserve"><value>The service is not responding right now. Try again in a few minutes.</value></data>
+  <data name="ThemesConnectUnverified" xml:space="preserve"><value>Patreon is not responding, so your access cannot be checked. Try again in a few minutes.</value></data>
+  <data name="ThemesConnectDailyLimit" xml:space="preserve"><value>Today's limit has been reached. Try again tomorrow.</value></data>
+  <data name="ThemesConnectNoAccessTitle" xml:space="preserve"><value>Your Patreon does not include Early</value></data>
+  <data name="ThemesConnectNoAccessDesc" xml:space="preserve"><value>The account is linked, but its tier does not include these versions. Choose another at patreon.com/hooandee and check again.</value></data>
+  <data name="ThemesErrorRelink" xml:space="preserve"><value>Your Patreon is no longer linked. Choose Early again to link it.</value></data>
   <data name="ThemesRemoveTitle" xml:space="preserve"><value>Remove {0}?</value></data>
   <data name="ThemesRemoveDescription" xml:space="preserve"><value>Its files and settings will be deleted. It can be installed again later.</value></data>
   <data name="ThemesRemoveConfirm" xml:space="preserve"><value>Remove</value></data>

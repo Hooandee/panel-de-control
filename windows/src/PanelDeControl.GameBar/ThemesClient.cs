@@ -12,6 +12,9 @@ public sealed class ThemesClient
     private const string PipeName = @"LOCAL\PanelDeControl.Themes";
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan QuickResponseTimeout = TimeSpan.FromSeconds(12);
+
+    // The companion gives each question to the service up to 20 seconds, and linking or unlinking asks two.
+    private static readonly TimeSpan ConnectResponseTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan LongResponseTimeout = TimeSpan.FromSeconds(110);
 
     public Task<ThemesResponse> GetAsync(string? section = null) => SendAsync(ThemesRequest.Get(section));
@@ -35,6 +38,18 @@ public sealed class ThemesClient
     public Task<ThemesResponse> GameBarHiddenAsync(long shownMilliseconds) => SendAsync(ThemesRequest.GameBarHidden(shownMilliseconds));
 
     public Task<ThemesResponse> UninstallAsync(string name) => SendAsync(ThemesRequest.Uninstall(name));
+
+    public Task<ThemesResponse> SetChannelAsync(string catalogId, string channel) => SendAsync(ThemesRequest.SetChannel(catalogId, channel));
+
+    public Task<ThemesResponse> CheckAccessAsync(string catalogId) => SendAsync(ThemesRequest.CheckAccess(catalogId));
+
+    public Task<ThemesResponse> StartLinkAsync() => SendAsync(ThemesRequest.StartLink());
+
+    public Task<ThemesResponse> CheckLinkAsync() => SendAsync(ThemesRequest.CheckLink());
+
+    public Task<ThemesResponse> CancelLinkAsync() => SendAsync(ThemesRequest.CancelLink());
+
+    public Task<ThemesResponse> UnlinkAsync() => SendAsync(ThemesRequest.Unlink());
 
     private static async Task<ThemesResponse> SendAsync(ThemesRequest request)
     {
@@ -78,9 +93,12 @@ public sealed class ThemesClient
             requestWriteStarted = true;
             await writer.WriteLineAsync(ThemesWireCodec.SerializeRequest(request));
 
-            var timeout = request.Operation is ThemesOperation.Install or ThemesOperation.InstallEarly or ThemesOperation.RestartSteam
-                ? LongResponseTimeout
-                : QuickResponseTimeout;
+            var timeout = request.Operation switch
+            {
+                ThemesOperation.Install or ThemesOperation.InstallEarly or ThemesOperation.RestartSteam => LongResponseTimeout,
+                ThemesOperation.StartLink or ThemesOperation.CheckLink or ThemesOperation.Unlink or ThemesOperation.CheckAccess => ConnectResponseTimeout,
+                _ => QuickResponseTimeout,
+            };
             var readTask = reader.ReadLineAsync();
             if (await Task.WhenAny(readTask, Task.Delay(timeout)) != readTask)
             {

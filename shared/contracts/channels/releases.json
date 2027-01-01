@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 2,
+  "revision": 7,
+  "products": [
+    {
+      "id": "both-channels",
+      "kind": "theme",
+      "cssLoaderName": "Both-Channels",
+      "displayName": {
+        "es": "both-channels",
+        "en": "both-channels",
+        "it": "both-channels"
+      },
+      "description": {
+        "es": "both-channels",
+        "en": "both-channels",
+        "it": "both-channels"
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "channels": {
+        "stable": "1.0.0",
+        "early": "1.1.0"
+      },
+      "releases": [
+        {
+          "version": "1.1.0",
+          "access": "early",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        },
+        {
+          "version": "1.0.0",
+          "access": "public",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "url": "https://hooandee.github.io/panel-de-control/themes/v1/both-channels/1.0.0/theme.zip"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "just-promoted",
+      "kind": "theme",
+      "cssLoaderName": "Just-Promoted",
+      "displayName": {
+        "es": "just-promoted",
+        "en": "just-promoted",
+        "it": "just-promoted"
+      },
+      "description": {
+        "es": "just-promoted",
+        "en": "just-promoted",
+        "it": "just-promoted"
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "channels": {
+        "stable": "1.1.0",
+        "early": "1.1.0"
+      },
+      "releases": [
+        {
+          "version": "1.1.0",
+          "access": "public",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "url": "https://hooandee.github.io/panel-de-control/themes/v1/just-promoted/1.1.0/theme.zip"
+            }
+          }
+        },
+        {
+          "version": "1.0.0",
+          "access": "public",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "url": "https://hooandee.github.io/panel-de-control/themes/v1/just-promoted/1.0.0/theme.zip"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "stable-only",
+      "kind": "theme",
+      "cssLoaderName": "Stable-Only",
+      "displayName": {
+        "es": "stable-only",
+        "en": "stable-only",
+        "it": "stable-only"
+      },
+      "description": {
+        "es": "stable-only",
+        "en": "stable-only",
+        "it": "stable-only"
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "channels": {
+        "stable": "1.0.0"
+      },
+      "releases": [
+        {
+          "version": "1.0.0",
+          "access": "public",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "url": "https://hooandee.github.io/panel-de-control/themes/v1/stable-only/1.0.0/theme.zip"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "early-only",
+      "kind": "theme",
+      "cssLoaderName": "Early-Only",
+      "displayName": {
+        "es": "early-only",
+        "en": "early-only",
+        "it": "early-only"
+      },
+      "description": {
+        "es": "early-only",
+        "en": "early-only",
+        "it": "early-only"
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "channels": {
+        "early": "0.2.0"
+      },
+      "releases": [
+        {
+          "version": "0.2.0",
+          "access": "early",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            }
+          }
+        },
+        {
+          "version": "0.1.0",
+          "access": "early",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "needs-newer-panel",
+      "kind": "theme",
+      "cssLoaderName": "Needs-Newer-Panel",
+      "displayName": {
+        "es": "needs-newer-panel",
+        "en": "needs-newer-panel",
+        "it": "needs-newer-panel"
+      },
+      "description": {
+        "es": "needs-newer-panel",
+        "en": "needs-newer-panel",
+        "it": "needs-newer-panel"
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "channels": {
+        "stable": "1.0.0",
+        "early": "1.1.0"
+      },
+      "releases": [
+        {
+          "version": "1.1.0",
+          "access": "early",
+          "minimumVersions": {
+            "panel": "9.0.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+            }
+          }
+        },
+        {
+          "version": "1.0.0",
+          "access": "public",
+          "minimumVersions": {
+            "panel": "0.120.0"
+          },
+          "artifacts": {
+            "any": {
+              "size": 1000,
+              "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "url": "https://hooandee.github.io/panel-de-control/themes/v1/needs-newer-panel/1.0.0/theme.zip"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { theme } from "../theme";
@@ -22,7 +22,7 @@ vi.mock("@decky/ui", () => ({
       <button aria-label="modal-escape" onClick={onEscKeypress}>escape</button>
     </div>
   ),
-  Focusable: ({ children, style }: { children?: ReactNode; style?: CSSProperties }) => <div style={style}>{children}</div>,
+  Focusable: ({ children, style, onClick, ref }: { children?: ReactNode; style?: CSSProperties; onClick?: () => void; ref?: Ref<HTMLDivElement> }) => <div ref={ref} style={style} onClick={onClick}>{children}</div>,
   ButtonItem: ({ children, onClick, disabled }: { children?: ReactNode; onClick?: () => void; disabled?: boolean }) => (
     <button onClick={onClick} disabled={disabled}>{children}</button>
   ),
@@ -76,6 +76,9 @@ function controller(overrides: Partial<ThemesController> = {}): ThemesController
     refresh: vi.fn(async () => {}),
     refreshPublication: vi.fn(async () => {}),
     installEarly: vi.fn(async () => false),
+    chooseChannel: vi.fn(async () => {}),
+    unlinkConnect: vi.fn(async () => {}),
+    refreshChannels: vi.fn(async () => {}),
     install: vi.fn(async () => true),
     uninstall: vi.fn(async () => true),
     activate: vi.fn(async () => true),
@@ -119,6 +122,56 @@ describe("ThemeDetailsModal", () => {
     mocks.controller = controller({ cards: [{ ...base.cards[0], id, installed, active }] });
     render(<ThemeDetailsModal themeId={id} />);
     expect(Boolean(screen.queryByRole("button", { name: "Customize Dock" }))).toBe(visible);
+  });
+
+  const inChannel = (offer: object, installedVersion = "1.1.0") => {
+    const base = installedController();
+    return installedController({
+      cards: [{
+        ...base.cards[0], installedVersion, early: { version: "1.1.0", installable: true },
+        channel: { channel: "early", versions: { stable: "1.0.0", early: "1.1.0" }, action: "none", version: null, source: null, notes: {}, linked: true, ...offer },
+      }],
+    });
+  };
+
+  it("asks before going back to an older stable build, and only then changes the channel", async () => {
+    mocks.controller = inChannel({});
+    const view = render(<ThemeDetailsModal themeId="example-theme" />);
+    expect(view.container.querySelector("[data-pdc-theme-early]")).toBeNull();
+    fireEvent.click(screen.getByText("themes.channel.stable"));
+    expect(mocks.controller.chooseChannel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("themes.channel.return.cancel"));
+    expect(mocks.controller.install).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("themes.channel.stable"));
+    await act(async () => { fireEvent.click(screen.getByText("themes.channel.return.ok")); });
+    expect(mocks.controller.chooseChannel).toHaveBeenCalledWith("example-theme", "stable");
+    expect(mocks.controller.install).toHaveBeenCalledWith("example-theme", { version: "1.0.0" });
+  });
+
+  it("moves the focus to the question, because the selector that asked stays on screen", async () => {
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    mocks.controller = inChannel({});
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    fireEvent.click(screen.getByText("themes.channel.stable"));
+    await waitFor(() => expect(mocks.focusElement).toHaveBeenCalledWith(screen.getByText("themes.channel.return.cancel")));
+    rects.mockRestore();
+  });
+
+  it("changes to stable at once when nothing newer is installed", async () => {
+    mocks.controller = inChannel({}, "1.0.0");
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    await act(async () => { fireEvent.click(screen.getByText("themes.channel.stable")); });
+    expect(mocks.controller.chooseChannel).toHaveBeenCalledWith("example-theme", "stable");
+    expect(mocks.controller.install).not.toHaveBeenCalled();
+  });
+
+  it("asks to link before entering early, without changing the channel", async () => {
+    mocks.controller = inChannel({ channel: "stable", linked: false }, "1.0.0");
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    await act(async () => { fireEvent.click(screen.getByText("themes.channel.early")); });
+    expect(mocks.showModal).toHaveBeenCalledOnce();
+    expect(mocks.controller.chooseChannel).not.toHaveBeenCalled();
+    expect(screen.queryByText("themes.channel.unlink")).toBeNull();
   });
 
   it("offers an early access build only from a file, and names a rejected one", () => {

@@ -46,6 +46,7 @@ The built plugin (`dist/index.js`) bundles the following runtime packages:
 | [react-icons](https://github.com/react-icons/react-icons) | MIT |
 | [tslib](https://github.com/microsoft/tslib) | 0BSD |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 | MIT, Copyright (c) 2009 Kazuhiko Arase |
+| [QRCoder](https://github.com/Shane32/QRCoder) 1.6.0 (Windows) | MIT, Copyright (c) 2013-2018 Raffael Herrmann |
 | React / React-DOM (provided by the Decky runtime) | MIT |
 
 ### Bundled fonts
