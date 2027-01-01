@@ -202,6 +202,13 @@ def test_a_stored_list_that_cannot_be_read_never_opens_the_unsigned_way(channels
     channels._newest = NewestList(tmp_path, PAGES, KEYS)
     assert channels.lists("both-channels") and not channels.accepts("both-channels", 1, "0" * 64)
 
+    damaged = tmp_path / "damaged.json"
+    damaged.write_bytes(b"{")
+    channels._newest = NewestList(damaged, PAGES, KEYS)
+    assert channels.lists("both-channels") and not channels.accepts("nobody", 1, "0" * 64)
+    channels.check(force=True)
+    assert channels.accepts("nobody", 1, "0" * 64) and not channels.lists("nobody")
+
 
 def test_the_list_is_kept_while_offline_but_never_used_to_install(channels) -> None:
     channels.check()

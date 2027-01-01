@@ -87,7 +87,7 @@ class ConnectClient:
         self._clock = clock
         self._lock = threading.Lock()
         self._closing = threading.Lock()
-        self._reference: str | None = None
+        self._answered = threading.local()
 
     @property
     def linked(self) -> bool:
@@ -98,8 +98,8 @@ class ConnectClient:
 
     @property
     def reference(self) -> str | None:
-        """Finds the last request in Connect's log."""
-        return self._reference
+        """Finds in Connect's log the last request made from this thread."""
+        return getattr(self._answered, "reference", None)
 
     def start_link(self, device_name: str) -> LinkCode:
         answer = self._ask("POST", "/v1/links", body={"name": device_name}, token=self._session())
@@ -279,7 +279,7 @@ class ConnectClient:
                 raise ConnectError("offline") from error
             response = error
         reference = _REFERENCE.match(_header(response, "CF-Ray") or "")
-        self._reference = reference.group() if reference else None
+        self._answered.reference = reference.group() if reference else None
         status = int(getattr(response, "status", None) or getattr(response, "code", 0))
         if 200 <= status < 300:
             return response
@@ -298,7 +298,7 @@ class ConnectClient:
                 self._forget(token)
             except OSError:
                 pass  # The refusal is what matters; the next one forgets it.
-        return ConnectError(code, self._retry_after(response) if status in (429, 500, 503) else None, self._reference)
+        return ConnectError(code, self._retry_after(response) if status in (429, 500, 503) else None, self.reference)
 
     @staticmethod
     def _retry_after(response: Any) -> int:

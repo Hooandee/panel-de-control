@@ -211,6 +211,7 @@ class NewestList:
         self._lock = threading.Lock()
         self._known: ReleaseList | None = None
         self._loaded = False
+        self._damaged = False
 
     @property
     def enabled(self) -> bool:
@@ -218,10 +219,10 @@ class NewestList:
 
     @property
     def readable(self) -> bool:
-        """False while there is a stored list that cannot be read right now, so what it names is not known."""
+        """False while there is a stored list that cannot be read, so what it names is not known."""
         with self._lock:
             self._current()
-            return self._loaded
+            return self._loaded and not self._damaged
 
     def _open(self, envelope: bytes, maximum: int) -> ReleaseList:
         return parse_release_list(open_signed(envelope, self._keys, maximum), self._base)
@@ -230,8 +231,10 @@ class NewestList:
         if not self._loaded:
             try:
                 self._known = self._open(self._path.read_bytes(), _MAX_STORED_LIST_BYTES)
-            except (FileNotFoundError, ThemeContractError):
+            except FileNotFoundError:
                 self._known = None
+            except ThemeContractError:
+                self._known, self._damaged = None, True
             except OSError:
                 return None  # Not now, which does not mean there is none.
             self._loaded = True
@@ -250,7 +253,7 @@ class NewestList:
                 _fail("The stored release list cannot be read")
             if known is not None and published.revision <= known.revision:
                 return known
-            self._known = published
+            self._known, self._damaged = published, False
             try:
                 atomic_json_save(self._path, json.loads(envelope))
             except OSError:

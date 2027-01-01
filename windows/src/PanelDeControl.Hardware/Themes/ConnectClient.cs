@@ -56,18 +56,17 @@ public interface IConnectClient
 {
     bool Linked { get; }
 
-    /// <summary>Finds the last request in Connect's log.</summary>
-    string? Reference { get; }
-
     Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken);
 
     /// <summary>False while the person has not answered on their phone.</summary>
     Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken);
 
-    Task<string> AccessAsync(string product, CancellationToken cancellationToken);
+    /// <param name="answered">Gets what finds the request in Connect's log.</param>
+    Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null);
 
     /// <summary>The bytes of the build, only when they are exactly the published ones.</summary>
-    Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken);
+    /// <param name="answered">Gets what finds the request in Connect's log.</param>
+    Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken, Action<string?>? answered = null);
 
     Task UnlinkAsync(CancellationToken cancellationToken);
 
@@ -101,7 +100,6 @@ public sealed class ConnectClient : IConnectClient, IDisposable
     private readonly string sessionPath;
     private readonly HttpClient http;
     private readonly object gate = new();
-    private string? reference;
 
     /// <param name="handler">Must not follow redirects: the session would travel with them.</param>
     public ConnectClient(string origin, string sessionPath, HttpMessageHandler? handler = null)
@@ -132,8 +130,6 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             }
         }
     }
-
-    public string? Reference => Volatile.Read(ref reference);
 
     public async Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken)
     {
@@ -173,18 +169,18 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         return true;
     }
 
-    public async Task<string> AccessAsync(string product, CancellationToken cancellationToken)
+    public async Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
-        var answer = await AskAsync(HttpMethod.Get, "/v1/access?product=" + Uri.EscapeDataString(product), null, RequireSession(), cancellationToken).ConfigureAwait(false);
+        var answer = await AskAsync(HttpMethod.Get, "/v1/access?product=" + Uri.EscapeDataString(product), null, RequireSession(), cancellationToken, answered).ConfigureAwait(false);
         return TextOrNull(answer, "access") is { } access && AccessAnswers.Contains(access) ? access : throw new ConnectException("unavailable");
     }
 
-    public async Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken)
+    public async Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
         var path = "/v1/builds/" + string.Join('/', new[] { product, version, platform }.Select(Uri.EscapeDataString));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(DownloadTimeout);
-        using var response = await SendAsync(HttpMethod.Get, path, null, RequireSession(), cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(HttpMethod.Get, path, null, RequireSession(), cancellationToken, answered).ConfigureAwait(false);
         var bytes = await ReadAsync(response, artifact.Size, deadline.Token, cancellationToken).ConfigureAwait(false);
         if (bytes.LongLength < artifact.Size)
         {
@@ -342,9 +338,9 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         }
     }
 
-    private async Task<JsonElement> AskAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken)
+    private async Task<JsonElement> AskAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
-        using var response = await SendAsync(method, path, body, token, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(method, path, body, token, cancellationToken, answered).ConfigureAwait(false);
         return await DecodeAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
@@ -394,7 +390,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
     private static bool IsOffline(Exception exception, CancellationToken cancellationToken) =>
         exception is HttpRequestException or IOException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
         using var request = new HttpRequestMessage(method, origin + path);
         request.Headers.Accept.ParseAdd("application/json, application/zip");
@@ -424,7 +420,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
 
         var ray = RayId.Match(Header(response, "CF-Ray") ?? string.Empty);
         var found = ray.Success ? ray.Value : null;
-        Volatile.Write(ref reference, found);
+        answered?.Invoke(found);
         if (response.IsSuccessStatusCode)
         {
             return response;

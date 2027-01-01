@@ -89,6 +89,7 @@ public sealed class NewestReleaseList
     private readonly object gate = new();
     private ReleaseList? known;
     private bool loaded;
+    private bool damaged;
 
     public NewestReleaseList(string path, IReadOnlyList<string> keys)
     {
@@ -112,7 +113,7 @@ public sealed class NewestReleaseList
         }
     }
 
-    /// <summary>False while there is a stored list that cannot be read right now, so what it names is not known.</summary>
+    /// <summary>False while there is a stored list that cannot be read, so what it names is not known.</summary>
     public bool Readable
     {
         get
@@ -120,7 +121,7 @@ public sealed class NewestReleaseList
             lock (gate)
             {
                 _ = Known;
-                return loaded;
+                return loaded && !damaged;
             }
         }
     }
@@ -144,6 +145,7 @@ public sealed class NewestReleaseList
             }
 
             known = published;
+            damaged = false;
             try
             {
                 AtomicFile.Write(path, envelope);
@@ -166,13 +168,20 @@ public sealed class NewestReleaseList
         stored = null;
         try
         {
-            stored = File.Exists(path) && new FileInfo(path).Length <= ReleaseList.MaximumSignedBytes ? Open(File.ReadAllBytes(path)) : null;
+            if (File.Exists(path))
+            {
+                stored = new FileInfo(path).Length <= ReleaseList.MaximumSignedBytes
+                    ? Open(File.ReadAllBytes(path))
+                    : throw new FormatException("The stored release list is too large");
+            }
+
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
         {
             CompanionLog.Write("themes.releases_read", exception.GetType().Name);
-            return exception is FormatException;
+            damaged = exception is FormatException;
+            return damaged;
         }
     }
 }

@@ -125,6 +125,19 @@ public sealed class ThemeChannelServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ADamagedStoredListClosesTheUnsignedWayUntilASignedOneArrives()
+    {
+        await File.WriteAllTextAsync(Path.Combine(root, "releases.json"), "{");
+        var channels = Service().Channels!;
+
+        Assert.True(channels.Lists("nobody"));
+        Assert.False(channels.Accepts("nobody", 1, new string('0', 64)));
+        await channels.RefreshAsync(true, default);
+        Assert.False(channels.Lists("nobody"));
+        Assert.True(channels.Lists(Id));
+    }
+
+    [Fact]
     public async Task InstallsOnlyWhatTheChannelOffersRightNow()
     {
         var service = Service();
@@ -303,8 +316,6 @@ public sealed class ThemeChannelServiceTests : IDisposable
 
         public string? Refusal { get; set; }
 
-        public string? Reference => "a6efe63b3cb1ec9b";
-
         public bool Linked { get; private set; } = true;
 
         public Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken) =>
@@ -312,15 +323,20 @@ public sealed class ThemeChannelServiceTests : IDisposable
 
         public Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
 
-        public Task<string> AccessAsync(string product, CancellationToken cancellationToken) => Task.FromResult(Refusal == "no_access" ? "none" : Refusal ?? "granted");
+        public Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
+        {
+            answered?.Invoke("a6efe63b3cb1ec9b");
+            return Task.FromResult(Refusal == "no_access" ? "none" : Refusal ?? "granted");
+        }
 
-        public Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken)
+        public Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken, Action<string?>? answered = null)
         {
             if (Refusal is not null)
             {
                 throw new ConnectException(Refusal, reference: "b6efe63b3cb1ec9b");
             }
 
+            answered?.Invoke("a6efe63b3cb1ec9b");
             Downloads.Add($"{product} {version} {platform}");
             return Task.FromResult(Archives[version]);
         }

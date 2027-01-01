@@ -242,6 +242,16 @@ public sealed class ConnectClientTests : IDisposable
         Assert.Equal(expected, (await Assert.ThrowsAsync<ConnectException>(() => connect.AccessAsync("a-theme", default))).Reference);
     }
 
+    [Fact]
+    public async Task ASuccessfulAnswerAlsoCarriesIt()
+    {
+        var answer = Reply("{\"access\":\"granted\"}");
+        answer.Headers.TryAddWithoutValidation("CF-Ray", "a6efe63b3cb1ec9b-MAD");
+        string? reference = null;
+        await Linked(answer).Item1.AccessAsync("a-theme", default, found => reference = found);
+        Assert.Equal("a6efe63b3cb1ec9b", reference);
+    }
+
     private static HttpResponseMessage Reply(string body, int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };
 
     private static HttpResponseMessage Documented(JsonNode answer)

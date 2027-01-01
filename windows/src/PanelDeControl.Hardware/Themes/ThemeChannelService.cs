@@ -145,12 +145,13 @@ public sealed class ThemeChannelService
     public Task<byte[]> DownloadAsync(ThemeRelease release, bool early, CancellationToken cancellationToken) => early
         ? NotedAsync(
             release.CatalogId,
-            () => connect.DownloadAsync(
+            answered => connect.DownloadAsync(
                 release.CatalogId,
                 release.Version,
                 ReleaseList.ThemePlatform,
                 new ReleaseArtifact(release.Artifact.Size, release.Artifact.Sha256, null),
-                cancellationToken),
+                cancellationToken,
+                answered),
             _ => "granted")
         : pages.ArtifactAsync(release, cancellationToken);
 
@@ -169,7 +170,7 @@ public sealed class ThemeChannelService
     }
 
     public Task<string> AccessAsync(string themeId, CancellationToken cancellationToken) =>
-        NotedAsync(themeId, () => connect.AccessAsync(themeId, cancellationToken), answer => answer);
+        NotedAsync(themeId, answered => connect.AccessAsync(themeId, cancellationToken, answered), answer => answer);
 
     /// <summary>The secret half of the code stays here; the screen only gets what the person has to see.</summary>
     public async Task<ConnectLinkCode> StartLinkAsync(CancellationToken cancellationToken)
@@ -199,12 +200,13 @@ public sealed class ThemeChannelService
         record.Unlinked();
     }
 
-    private async Task<T> NotedAsync<T>(string themeId, Func<Task<T>> ask, Func<T, string> meaning)
+    private async Task<T> NotedAsync<T>(string themeId, Func<Action<string?>, Task<T>> ask, Func<T, string> meaning)
     {
+        string? reference = null;
         try
         {
-            var answer = await ask().ConfigureAwait(false);
-            record.Note(themeId, meaning(answer), connect.Reference);
+            var answer = await ask(found => reference = found).ConfigureAwait(false);
+            record.Note(themeId, meaning(answer), reference);
             return answer;
         }
         catch (ConnectException refusal)
