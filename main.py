@@ -231,6 +231,8 @@ _ECO_INPUT_REPORT_S = 1.0
 _ECO_RESCAN_S = 5.0
 _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
+# Below the silence that turns the screen off, so a gamepad in use is never probed.
+_ECO_SILENCE_CHECK_S = 20
 _TDP_CHOICE_EVENT = "pdc_tdp_choice"
 _RIVAL_REFRESH_S = 300.0
 _HHD_TDP_POLL_S = 15.0
@@ -12543,9 +12545,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _eco_input_idle(self) -> int | None:
         """Seconds without raw input, or None while this watch cannot vouch for the gamepad."""
         task = self._eco_watch_task
-        if task is None or task.done() or not self._input_wake.heard_gamepad:
+        if task is None or task.done():
             return None
-        return int(time.monotonic() - self._eco_input_at)
+        idle = int(time.monotonic() - self._eco_input_at)
+        return idle if idle < _ECO_SILENCE_CHECK_S or self._input_wake.hears_gamepad() else None
 
     async def get_eco_state(self) -> dict:
         self._init()

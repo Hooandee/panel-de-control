@@ -10,12 +10,17 @@ import struct
 import threading
 import time
 
-EV_KEY, EV_ABS, EV_SW = 0x01, 0x03, 0x05
+EV_KEY, EV_REL, EV_ABS, EV_SW = 0x01, 0x02, 0x03, 0x05
+_EVIOCGRAB = 0x40044590
+REL_X, REL_Y = 0x00, 0x01
 BTN_SOUTH = 0x130
 _EVENT = struct.Struct("llHHi")
 _ABSINFO = struct.Struct("6i")
 # Share of an axis' range a stick must travel, so drift never counts as input.
 _TRAVEL = 0.08
+# Counts a pointer must travel within the window, so a mouse trembling on a desk never counts as input.
+_POINTER_TRAVEL = 12
+_POINTER_WINDOW_S = 1.0
 _VALVE_HID = "HID_ID=0003:000028DE:"
 _VALVE_STATE = 0x09
 # Valve controllers stream ~250 reports/s at rest: drain in batches, not per report.
@@ -69,9 +74,10 @@ class InputWake:
         self._evdev = {}
         self._hidraw = {}
         self._axes = {}
-        self._pads = set()
-        # Silence only means idle once a gamepad has been heard here.
-        self.heard_gamepad = False
+        self._pads = {}
+        self._pointers = {}
+        self._heard = set()
+        self._unreadable = set()
         # `close` from the event loop must not pull fds out from under a running `wait`.
         self._lock = threading.Lock()
 
@@ -96,14 +102,36 @@ class InputWake:
                     if fd is not None:
                         self._evdev[fd] = _read(os.path.join(base, "name")) or name
                         if _is_gamepad(_read(os.path.join(base, "capabilities/key"))):
-                            self._pads.add(fd)
+                            self._pads[fd] = os.path.realpath(base)
             hid = os.path.join(self._sys, "hidraw")
             for name in sorted(os.listdir(hid)) if os.path.isdir(hid) else []:
                 if _VALVE_HID in _read(os.path.join(hid, name, "device/uevent")):
                     fd = self._open(os.path.join(self._dev, name))
                     if fd is not None:
                         self._hidraw[fd] = None
+                        self._pads[fd] = os.path.realpath(os.path.join(hid, name, "device"))
+            self._heard &= set(self._pads.values())
+            self._unreadable &= set(self._pads.values())
             return len(self._evdev) + len(self._hidraw)
+
+    def hears_gamepad(self):
+        """Whether silence here means nobody is playing: every gamepad heard so far can still be read, with no
+        program having taken it over, and none sends reports that cannot be read. Call it during silence."""
+        heard = [fd for fd, pad in list(self._pads.items()) if pad in self._heard]
+        return bool(heard) and not self._unreadable and not any(
+            fd not in self._hidraw and self._taken(fd) for fd in heard
+        )
+
+    def _taken(self, fd):
+        try:
+            self._ioctl(fd, _EVIOCGRAB, 1)
+        except OSError:
+            return True
+        try:
+            self._ioctl(fd, _EVIOCGRAB, 0)
+        except OSError:
+            pass
+        return False
 
     def close(self):
         with self._lock:
@@ -116,7 +144,8 @@ class InputWake:
     def _drop(self, fd):
         self._evdev.pop(fd, None)
         self._hidraw.pop(fd, None)
-        self._pads.discard(fd)
+        self._pads.pop(fd, None)
+        self._pointers.pop(fd, None)
         self._axes = {k: v for k, v in self._axes.items() if k[0] != fd}
         try:
             os.close(fd)
@@ -147,17 +176,34 @@ class InputWake:
         axis = self._axes[(fd, code)]
         return axis is not None and abs(value - axis[0]) > axis[1] * _TRAVEL
 
+    def _pointer_moved(self, fd, code, value):
+        if code not in (REL_X, REL_Y):
+            return bool(value)
+        now = time.monotonic()
+        since, travel = self._pointers.get(fd, (now, 0))
+        if now - since > _POINTER_WINDOW_S:
+            since, travel = now, 0
+        travel += abs(value)
+        self._pointers[fd] = (since, travel)
+        return travel >= _POINTER_TRAVEL
+
     def _evdev_input(self, fd):
         for data in self._reads(fd, _EVENT.size * 64):
             for offset in range(0, len(data) - _EVENT.size + 1, _EVENT.size):
                 _, _, kind, code, value = _EVENT.unpack_from(data, offset)
-                if (kind == EV_KEY and value == 1) or (kind == EV_ABS and self._axis_moved(fd, code, value)):
+                if (
+                    (kind == EV_KEY and value == 1)
+                    or (kind == EV_ABS and self._axis_moved(fd, code, value))
+                    or (kind == EV_REL and self._pointer_moved(fd, code, value))
+                ):
                     return True
         return False
 
     def _hidraw_input(self, fd):
         found = False
         for report in self._reads(fd, 64):
+            if len(report) >= 56 and report[2] != _VALVE_STATE and fd in self._pads:
+                self._unreadable.add(self._pads[fd])
             pressed, self._hidraw[fd] = valve_report_input(report, self._hidraw.get(fd))
             found = found or pressed
         return found
@@ -178,10 +224,12 @@ class InputWake:
                     return None
                 for fd in ready:
                     if fd in self._evdev and self._evdev_input(fd):
-                        self.heard_gamepad = self.heard_gamepad or fd in self._pads
+                        if fd in self._pads:
+                            self._heard.add(self._pads[fd])
                         return self._evdev.get(fd, "input")
                     if fd in self._hidraw and self._hidraw_input(fd):
-                        self.heard_gamepad = True
+                        if fd in self._pads:
+                            self._heard.add(self._pads[fd])
                         return "Valve controller"
                 if time.monotonic() >= deadline:
                     return None

@@ -87,10 +87,33 @@ describe("download mode screen", () => {
     await tick(9000);
     expect(h.started).toBe(0);
     h.getEcoState.mockResolvedValue(state({ input_idle_s: 31 }));
-    await tick(6000);
+    await tick(28000);
     expect(h.setEcoScreen).toHaveBeenCalledWith(true);
     h.raw();
     expect(h.setEcoScreen).toHaveBeenLastCalledWith(false);
+  });
+
+  it("gives a full silence again whenever Steam reports somebody there", async () => {
+    enable(true, { input_idle_s: 90 });
+    await tick(27000);
+    h.steam(true);
+    await tick(28000);
+    expect(h.started).toBe(0);
+    await tick(9000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+  });
+
+  it("stays lit while raw input Steam does not count goes on", async () => {
+    enable();
+    await goIdle();
+    h.raw();
+    h.setEcoScreen.mockClear();
+    for (let i = 0; i < 8; i++) {
+      await tick(1000);
+      h.raw();
+    }
+    await tick(1900);
+    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
   });
 
   it("does not guess from silence while the gamepad cannot be heard", async () => {

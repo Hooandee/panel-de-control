@@ -1,7 +1,7 @@
 import struct
 
 import display.input_wake as iw
-from display.input_wake import EV_ABS, EV_KEY, InputWake, valve_report_input
+from display.input_wake import EV_ABS, EV_KEY, EV_REL, InputWake, valve_report_input
 
 _EVENT = struct.Struct("llHHi")
 ABS_X, BTN_SOUTH, BTN_TOUCH = 0x00, 0x130, 0x14A
@@ -62,14 +62,85 @@ def test_only_a_gamepad_proves_that_silence_means_idle(tmp_path):
     keys.write_text("400 0 0 0 0 0\n")
     watch = _watch(tmp_path)
     watch.open()
-    assert watch.wait(0) == "FTS3528" and not watch.heard_gamepad
+    assert watch.wait(0) == "FTS3528" and not watch.hears_gamepad()
 
     _evdev(tmp_path, "event8", "pad", 0x20000B, [(EV_KEY, BTN_SOUTH, 1)])
     keys = tmp_path / "sys" / "input" / "event8" / "device" / "capabilities" / "key"
     keys.write_text("7fdb000000000000 0 0 0 0\n")
     (tmp_path / "dev" / "input" / "event7").write_bytes(b"")
     watch.open()
-    assert watch.wait(0) == "pad" and watch.heard_gamepad
+    assert watch.wait(0) == "pad" and watch.hears_gamepad()
+
+
+def _pad(tmp_path, name, events):
+    _evdev(tmp_path, name, name, 0x20000B, events)
+    (tmp_path / "sys" / "input" / name / "device" / "capabilities" / "key").write_text("7fdb000000000000 0 0 0 0\n")
+
+
+def test_a_gamepad_another_program_takes_over_no_longer_proves_silence(tmp_path):
+    _pad(tmp_path, "event8", [(EV_KEY, BTN_SOUTH, 1)])
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "event8" and watch.hears_gamepad()
+    plain, calls = watch._ioctl, []
+
+    def grabbed(fd, request, arg):
+        calls.append(request)
+        if request == iw._EVIOCGRAB:
+            raise OSError(16, "Device or resource busy")
+        return plain(fd, request, arg)
+
+    watch._ioctl = grabbed
+    watch.open()
+    assert not watch.hears_gamepad() and calls == [iw._EVIOCGRAB]
+
+    _pad(tmp_path, "event9", [(EV_KEY, BTN_SOUTH, 1)])
+    (tmp_path / "dev" / "input" / "event8").write_bytes(b"")
+    watch.open()
+    assert watch.wait(0) == "event9" and not watch.hears_gamepad()
+
+
+def test_a_gamepad_that_was_unplugged_no_longer_proves_silence(tmp_path):
+    _pad(tmp_path, "event8", [(EV_KEY, BTN_SOUTH, 1)])
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "event8"
+    (tmp_path / "dev" / "input" / "event8").unlink()
+    watch.open()
+    assert not watch.hears_gamepad()
+
+
+def test_a_controller_whose_reports_cannot_be_read_hides_who_is_playing(tmp_path):
+    _hidraw(tmp_path, "hidraw2", "000028DE:00001205", [_report(), _report(buttons=1)])
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "Valve controller" and watch.hears_gamepad()
+    other = bytearray(_report())
+    other[2] = 0x45
+    _hidraw(tmp_path, "hidraw3", "000028DE:00001302", [bytes(other)])
+    (tmp_path / "dev" / "hidraw2").write_bytes(b"")
+    watch.open()
+    assert watch.wait(0) is None and not watch.hears_gamepad()
+
+
+def test_moving_a_mouse_or_its_wheel_counts_but_a_trembling_one_does_not(tmp_path, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(iw.time, "monotonic", lambda: clock[0])
+    _evdev(tmp_path, "event4", "mouse", 0x17, [(EV_REL, 0, 3), (EV_REL, 1, -3)])
+    node = tmp_path / "dev" / "input" / "event4"
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) is None
+    clock[0] = 1.5
+    with node.open("ab") as f:
+        f.write(_EVENT.pack(0, 0, EV_REL, 0, 7))
+    assert watch.wait(0) is None
+    with node.open("ab") as f:
+        f.write(_EVENT.pack(0, 0, EV_REL, 1, -6))
+    assert watch.wait(0) == "mouse"
+    with node.open("ab") as f:
+        f.write(_EVENT.pack(0, 0, EV_REL, 8, -1))
+    assert watch.wait(0) == "mouse"
 
 
 def test_switches_and_keyless_sensors_are_not_watched(tmp_path):

@@ -220,6 +220,9 @@ class _FakeInput:
         self.sources, self.opened, self.closed = [], 0, 0
         self.heard_gamepad = False
 
+    def hears_gamepad(self):
+        return self.heard_gamepad
+
     def open(self):
         self.opened += 1
         return 1
@@ -316,9 +319,10 @@ def test_silence_is_only_reported_once_the_gamepad_was_heard(tmp_path, monkeypat
 
     async def run():
         assert (await p.get_eco_state())["input_idle_s"] is None
-        assert (await p.set_eco(True, 50))["input_idle_s"] is None
-        p._input_wake.heard_gamepad = True
+        assert (await p.set_eco(True, 50))["input_idle_s"] == 0
         p._eco_input_at -= 40
+        assert (await p.get_eco_state())["input_idle_s"] is None
+        p._input_wake.heard_gamepad = True
         assert (await p.get_eco_state())["input_idle_s"] >= 40
         p._input_wake.sources.append("pad")
         await _until(lambda: emitted)

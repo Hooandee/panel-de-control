@@ -41,6 +41,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let poll: ReturnType<typeof setInterval> | undefined;
 let activityTimer: ReturnType<typeof setTimeout> | undefined;
 let lastInputAt = Number.NEGATIVE_INFINITY;
+let steamActiveAt = 0;
 let exitPending = false;
 let inputCount = 0;
 let maxInputGap = 0;
@@ -199,7 +200,8 @@ function onRawInput(): void {
 }
 
 function onSteamActivity(next: boolean): void {
-  if (!next) resetActivity();
+  if (next) steamActiveAt = Date.now();
+  else resetActivity();
   clearTimeout(relapse);
   relapse = undefined;
   clearTimeout(debounce);
@@ -227,6 +229,7 @@ function enable(wake: number, screenOff: boolean): void {
   panel = screenOff;
   wakePct = wake;
   drivenAt = 0;
+  steamActiveAt = Date.now();
   addEventListener(INPUT_EVENT, onRawInput);
   unsubscribe = [
     subscribeActive(onSteamActivity),
@@ -274,7 +277,7 @@ function sync(s: EcoState): void {
     return;
   }
   if (!active || cancelCountdown) return;
-  if (s.input_idle_s != null && s.input_idle_s >= SILENCE_S) {
+  if (s.input_idle_s != null && s.input_idle_s >= SILENCE_S && Date.now() - steamActiveAt >= SILENCE_S * 1000) {
     recordUiEvent("system", "eco_silence", { idle_s: s.input_idle_s });
     setActive(false);
     return;
