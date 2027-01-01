@@ -38,6 +38,10 @@ class ChargeLimitBackend:
     def range(self):
         return (_MIN, _MAX)
 
+    def capping(self):
+        """Whether an on/off cap is on right now, whoever turned it on. None when it cannot be told."""
+        return None
+
     def set(self, percent):
         return False
 
@@ -209,6 +213,10 @@ class LenovoConservationMode(ChargeLimitBackend):
     def get(self):
         return None  # firmware-fixed threshold; percent unknown
 
+    def capping(self):
+        value = read_int(self._path) if self.supported else None
+        return None if value is None else value == 1
+
     def set(self, percent):
         if not self.supported:
             return False
@@ -268,6 +276,10 @@ class ChargeTypesLimit(ChargeLimitBackend):
 
     def get(self):
         return None  # firmware-fixed threshold; percent unknown
+
+    def capping(self):
+        mode = self.active()
+        return None if mode is None else mode == self._ON
 
     def _select(self, mode):
         if not self.supported:

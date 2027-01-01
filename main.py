@@ -666,6 +666,8 @@ DEFAULTS = {
     "charge_limit_enabled": False,
     "charge_limit_percent": 80,
     "charge_limit_chosen": None,
+    # Turned off in Panel and not confirmed yet. Only then is an on/off limit written off.
+    "charge_limit_off_pending": False,
     "low_battery_hold_latched_boot": None,
     "charge_limit_full_once_until": None,
     "charge_limit_full_once_restore_pending": False,
@@ -11374,6 +11376,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._charge_limit_full_once_status = (
                 "active" if ok else "failed"
             )
+        if ok and action == "disable" and self._settings.get("charge_limit_off_pending"):
+            self._settings["charge_limit_off_pending"] = False
+            self._save()
         if ok:
             self._charge_limit_failures = 0
             if notable or self._charge_limit_last_apply != previous:
@@ -11707,6 +11712,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         action, requested, operation = self._charge_limit_operation_for(
             backend
         )
+        if action == "disable" and not backend.adjustable and not self._settings.get("charge_limit_off_pending"):
+            return  # Panel did not turn it on: it is the system's or the BIOS's own choice.
         self._apply_charge_limit_operation(
             action,
             requested,
@@ -12101,6 +12108,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         supported = bool(self._charge_limit.supported)
         managed = self._module_enabled("chargeLimit") and supported
         enabled = bool(self._settings.get("charge_limit_enabled", False))
+        if managed and not enabled and not self._charge_limit.adjustable:
+            capping = getattr(self._charge_limit, "capping", None)
+            enabled = bool(capping()) if callable(capping) else False
         percent = (
             int(self._settings.get("charge_limit_percent", 80))
             if self._charge_limit.adjustable else getattr(self._charge_limit, "fixed_percent", None)
@@ -15356,6 +15366,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._settings["charge_limit_enabled"] = bool(enabled)
         self._settings["charge_limit_percent"] = percent
         self._settings["charge_limit_chosen"] = not forget
+        self._settings["charge_limit_off_pending"] = not enabled and not forget
         self._save()
         if forget or not self._module_enabled("chargeLimit"):
             self._publish_charge_limit_handoff(generation, "limit_forgotten" if forget else "module_disabled")
