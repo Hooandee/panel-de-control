@@ -451,7 +451,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
     }
   };
   const withEarly = (granted: () => Promise<unknown>) => withEarlyAccess(
-    { id: card.id, linked: channel?.linked === true, hasStable: channel?.versions.stable !== undefined },
+    { id: card.id, linked: channel?.linked === true, onStable: channel?.channel === "stable" },
     () => void runChannel(granted),
     () => void controller.refreshChannels(),
   );

@@ -26,7 +26,7 @@ const tick = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds 
 
 function open(link = true) {
   const events = { onGranted: vi.fn(), onLinked: vi.fn(), closeModal: vi.fn() };
-  render(<ConnectModal themeId="a-theme" link={link} hasStable {...events} />);
+  render(<ConnectModal themeId="a-theme" link={link} onStable {...events} />);
   return events;
 }
 
@@ -126,7 +126,7 @@ describe("ConnectModal", () => {
 });
 
 describe("withEarlyAccess", () => {
-  const theme = { id: "a-theme", linked: true, hasStable: true };
+  const theme = { id: "a-theme", linked: true, onStable: true };
 
   it("only opens a screen when something is missing", async () => {
     const granted = vi.fn();

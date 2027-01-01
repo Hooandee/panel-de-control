@@ -52,14 +52,14 @@ interface ConnectModalProps {
   themeId: string;
   /** False when the device is linked already and only its Patreon tier has to be explained. */
   link: boolean;
-  hasStable: boolean;
+  onStable: boolean;
   onGranted: () => void;
   /** The device has a session now, whatever its tier turns out to be. */
   onLinked: () => void;
   closeModal?: () => void;
 }
 
-export function ConnectModal({ themeId, link, hasStable, onGranted, onLinked, closeModal }: ConnectModalProps) {
+export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, closeModal }: ConnectModalProps) {
   const { t } = useI18n();
   const [view, setView] = useState<View>(link ? { kind: "starting" } : { kind: "no_access" });
   const [attempt, setAttempt] = useState(0);
@@ -185,7 +185,7 @@ export function ConnectModal({ themeId, link, hasStable, onGranted, onLinked, cl
                 </DialogButton>
               ) : null}
               <DialogButton onClick={closeModal}>
-                {t(view.kind === "starting" ? "themes.install.confirm.cancel" : view.kind === "no_access" && hasStable ? "themes.connect.stay" : "themes.connect.close")}
+                {t(view.kind === "starting" ? "themes.install.confirm.cancel" : view.kind === "no_access" && onStable ? "themes.connect.stay" : "themes.connect.close")}
               </DialogButton>
               {view.kind === "no_access" ? (
                 <DialogButton onClick={() => void checkAccess()} disabled={checking}>{t("themes.connect.retry")}</DialogButton>
@@ -200,9 +200,9 @@ export function ConnectModal({ themeId, link, hasStable, onGranted, onLinked, cl
 
 /** Runs `granted` once this device may download the theme's early builds, asking for whatever is missing. `linked` runs
  * whenever the session changed. */
-export async function withEarlyAccess(theme: { id: string; linked: boolean; hasStable: boolean }, granted: () => void, linked: () => void): Promise<void> {
+export async function withEarlyAccess(theme: { id: string; linked: boolean; onStable: boolean }, granted: () => void, linked: () => void): Promise<void> {
   const open = (link: boolean) => {
-    showModal(<ConnectModal themeId={theme.id} link={link} hasStable={theme.hasStable} onGranted={granted} onLinked={linked} />);
+    showModal(<ConnectModal themeId={theme.id} link={link} onStable={theme.onStable} onGranted={granted} onLinked={linked} />);
   };
   if (!theme.linked) return open(true);
   try {

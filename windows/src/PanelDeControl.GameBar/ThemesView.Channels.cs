@@ -455,8 +455,8 @@ public sealed partial class ThemesView
 
     private void ShowMessage(AccessRequest request, string titleKey, string detail, bool noAccess = false, bool starting = false)
     {
-        var hasStable = request.Card.Entry?.Channel?.StableVersion is not null;
-        var close = AccessButton(starting ? "ThemesRemoveCancel" : noAccess && hasStable ? "ThemesConnectStay" : "ThemesConnectClose", () => CancelAccess(request));
+        var onStable = request.Card.Entry?.Channel?.Current == ThemeChannel.Stable;
+        var close = AccessButton(starting ? "ThemesRemoveCancel" : noAccess && onStable ? "ThemesConnectStay" : "ThemesConnectClose", () => CancelAccess(request));
         var content = new System.Collections.Generic.List<UIElement> { AccessTitle(titleKey), AccessText(detail) };
         if (!starting)
         {
