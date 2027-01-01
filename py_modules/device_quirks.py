@@ -67,37 +67,37 @@ def xbox_ally_x20_legacy_rail_floors(device, root: str = "/") -> dict[str, int]:
     # asus-nb-wmi does not enforce the firmware minimums that asus-armoury publishes
     # for this board (kernel power_limits: 7/13/19 W). Below them the firmware
     # keeps its own profile limits while the legacy node echoes the write.
-    if (
-        getattr(device, "key", None) in {"rog_xbox_ally_x", "rog_xbox_ally_x20"}
-        and _read_dmi(root, "board_name").casefold() == "rc74xa"
-    ):
-        return {"pl2": 13, "pl3": 19}
-    return {}
+    return {"pl2": 13, "pl3": 19} if _is_xbox_ally_x20(device, root) else {}
 
 
-def xbox_ally_x20_firmware_attr_quirks(device, root: str = "/") -> dict:
-    # RC74XA BIOS (301/303) ignores PPT writes on both asus-armoury and asus-nb-wmi;
-    # only asus-wmi platform_profile (throttle_thermal_policy -> ALIB) caps package
-    # power (~13 W quiet, ~16-17 W game / ~21 W CPU balanced, ~25-35 W performance).
-    # Keep asus-wmi aligned with the requested sustained TDP alongside the rail writes
-    # so the device is never left capped in quiet and works on both current and future
-    # BIOS. Disable Auto TDP until BIOS honours per-watt PPT writes, since ±1 W steps
-    # otherwise oscillate across the discrete profile cliffs.
-    if (
+def _is_xbox_ally_x20(device, root: str = "/") -> bool:
+    return (
         getattr(device, "key", None) in {"rog_xbox_ally_x", "rog_xbox_ally_x20"}
         and _read_dmi(root, "board_name").casefold() == "rc74xa"
-    ):
-        return {
-            "profile_name": "asus-wmi",
-            "tdp_profile_bands": (
-                (13, ("quiet", "low-power")),
-                (19, ("balanced",)),
-                (None, ("performance",)),
-            ),
-            "profile_settle_s": 0.1,
-            "auto_tdp_allowed": False,
-        }
-    return {}
+    )
+
+
+# Last BIOS known to ignore the watts written through asus-armoury and asus-nb-wmi.
+_X20_LAST_BIOS_IGNORING_WATTS = 303
+
+
+def xbox_ally_x20_profile_bands(device, root: str = "/") -> dict | None:
+    """On this board only the asus-wmi platform profile caps the package power: about 13 W in
+    quiet, 16-21 W in balanced and 25-35 W in performance. The watts are written as well, so a
+    BIOS that honours them needs nothing else. Auto TDP moves one watt at a time, which the known
+    BIOS versions turn into jumps between profiles."""
+    if not _is_xbox_ally_x20(device, root):
+        return None
+    version = _read_dmi(root, "bios_version").rpartition(".")[2]
+    return {
+        "driver": "asus-wmi",
+        "bands": (
+            (13, ("quiet", "low-power")),
+            (19, ("balanced",)),
+            (None, ("performance",)),
+        ),
+        "auto_tdp_allowed": version.isdigit() and int(version) > _X20_LAST_BIOS_IGNORING_WATTS,
+    }
 
 
 def asus_legacy_overshoot_guard(device, root: str = "/") -> bool:

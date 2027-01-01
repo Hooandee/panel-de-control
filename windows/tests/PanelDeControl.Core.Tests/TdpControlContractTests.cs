@@ -34,7 +34,7 @@ public sealed class TdpControlContractTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Devices", "catalog.json");
         return DeviceCatalog.Parse(File.ReadAllText(path)).Profiles
-            .Single(profile => profile.Key == TdpLimitPolicy.SupportedProfileKey);
+            .Single(profile => profile.Key == "rog_xbox_ally_x");
     }
 
     [Theory]
@@ -79,7 +79,8 @@ public sealed class TdpControlContractTests
         int expectedTargetWatts)
     {
         Assert.False(string.IsNullOrWhiteSpace(id));
-        Assert.Equal(TdpLimitPolicy.SupportedProfileKey, profileKey);
+        Assert.True(TdpLimitPolicy.SupportsProfile(profileKey));
+        Assert.True(TdpLimitPolicy.SupportsProfile("rog_xbox_ally_x20"));
 
         var target = TdpLimitPolicy.CreateTarget(
             AllyX(),

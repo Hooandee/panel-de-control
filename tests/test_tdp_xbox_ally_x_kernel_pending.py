@@ -4,6 +4,7 @@ import pytest
 
 from device_profiles import DEVICE_TABLE
 from tdp.factory import select_backend
+from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.reconcile import build_targets
 
 
@@ -317,7 +318,7 @@ def test_xbox_ally_z2a_with_armoury_limits_keeps_armoury(tmp_path):
     assert backend.name == "firmware-attr:asus-armoury"
 
 
-def _mk_asus_wmi_profile(root, current="quiet", choices="quiet balanced performance"):
+def _mk_asus_wmi_profile(root, current="balanced", choices="low-power balanced performance"):
     base = os.path.join(root, "sys/class/platform-profile/platform-profile-1")
     os.makedirs(base, exist_ok=True)
     for name, value in (("name", "asus-wmi"), ("profile", current), ("choices", choices)):
@@ -326,161 +327,160 @@ def _mk_asus_wmi_profile(root, current="quiet", choices="quiet balanced performa
     return os.path.join(base, "profile")
 
 
+def _read(path):
+    with open(path) as handle:
+        return handle.read().strip()
+
+
+@pytest.fixture
+def x20(tmp_path, monkeypatch):
+    """RC74XA with BIOS 303 on SteamOS, as its report shows it: watts 17/17/19, profile balanced."""
+    root = str(tmp_path)
+    monkeypatch.setattr("tdp.profile_bands.time.sleep", lambda _s: None)
+    _rc74xa(root)
+    with open(os.path.join(root, "sys/class/dmi/id/bios_version"), "w") as handle:
+        handle.write("RC74XA.303")
+    _mk_armoury_with_limits(root)
+    _mk_legacy(root)
+    _mk_asus_wmi_profile(root)
+    return root
+
+
+@pytest.mark.parametrize("armoury", (True, False))
 @pytest.mark.parametrize(
-    ("choices", "watts", "expected_profile"),
+    ("choices", "watts", "expected"),
     (
         ("quiet balanced performance", 7, "quiet"),
         ("quiet balanced performance", 13, "quiet"),
-        ("quiet balanced performance", 14, "balanced"),
-        ("quiet balanced performance", 17, "balanced"),
-        ("quiet balanced performance", 19, "balanced"),
-        ("quiet balanced performance", 20, "performance"),
-        ("quiet balanced performance", 25, "performance"),
-        ("quiet balanced performance", 35, "performance"),
         ("low-power balanced performance", 13, "low-power"),
-        ("low-power balanced performance", 17, "balanced"),
+        ("low-power balanced performance", 14, "balanced"),
+        ("low-power balanced performance", 19, "balanced"),
         ("low-power balanced performance", 20, "performance"),
-        ("low-power balanced performance", 25, "performance"),
+        ("low-power balanced performance", 35, "performance"),
     ),
 )
-def test_rc74xa_syncs_asus_wmi_profile_band_with_requested_tdp(
-    tmp_path, monkeypatch, choices, watts, expected_profile
-):
-    root = str(tmp_path)
-    _rc74xa(root)
-    _mk_armoury_with_limits(root)
-    _mk_legacy(root)
-    profile_path = _mk_asus_wmi_profile(root, current="quiet", choices=choices)
+def test_x20_profile_follows_the_requested_watts(x20, armoury, choices, watts, expected):
+    if not armoury:
+        for attr in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+            for name in ("current_value", "min_value", "max_value"):
+                os.unlink(os.path.join(x20, _ARMOURY, attr, name))
+        _mk_armoury_without_limits(x20)
+    path = _mk_asus_wmi_profile(x20, choices.split()[0], choices)
+    backend = _select(x20)
+    levels = build_targets(
+        {"pl1": watts, "pl2": watts, "pl3": watts}, backend.level_limits(), backend.observe()
+    ).target
 
-    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _s: None)
-    backend = _select(root)
-    result = backend.set_tdp(watts, ac=True)
-
-    assert result.ok is True
+    assert backend.apply_targets(levels, True).ok is True
+    assert _read(path) == expected
+    assert _read_legacy(x20)["pl1"] == watts
     assert backend.auto_tdp_safe is False
-    assert backend.read_profile() == expected_profile
-    assert backend.diagnostics()["platform_profile"] == expected_profile
-    with open(profile_path) as handle:
-        assert handle.read().strip() == expected_profile
+    # Panel's firmware modes belong to the Legion Go: here the profile is not one of them.
+    assert backend.read_profile() is None
 
 
-def test_rc74xa_boosted_pl2_lifts_asus_wmi_profile_band(tmp_path, monkeypatch):
-    root = str(tmp_path)
-    _rc74xa(root)
-    _mk_armoury_with_limits(root)
-    _mk_legacy(root)
-    _mk_asus_wmi_profile(root, current="quiet")
-
-    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _s: None)
-    backend = _select(root)
-
-    assert backend.set_levels(17, 25, 30, ac=False).ok is True
-    assert backend.read_profile() == "performance"
+def test_x20_boost_above_its_minimum_lifts_the_profile(x20):
+    path = _mk_asus_wmi_profile(x20)
+    assert _select(x20).set_levels(17, 25, 30, ac=False).ok is True
+    assert _read(path) == "performance"
 
 
-def test_rc74xa_switches_profile_before_rails_and_skips_redundant_profile_writes(
-    tmp_path, monkeypatch
-):
-    root = str(tmp_path)
-    _rc74xa(root)
-    _mk_armoury_with_limits(root)
-    _mk_legacy(root)
-    profile_path = _mk_asus_wmi_profile(root, current="quiet")
+@pytest.mark.parametrize("give_back", ("disown", "release"))
+def test_x20_profile_goes_back_when_panel_lets_go(x20, give_back):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    backend.set_tdp(10, ac=False)
+    assert _read(path) == "low-power"
 
-    sleeps = []
-    monkeypatch.setattr("tdp.firmware_attr.time.sleep", sleeps.append)
-    backend = _select(root)
-    writes = []
-    real_write = backend._write
-
-    def record_write(path, value):
-        writes.append((path, value))
-        return real_write(path, value)
-
-    monkeypatch.setattr(backend, "_write", record_write)
-
-    assert backend.set_tdp(25, ac=False).ok is True
-    assert writes[0] == (profile_path, "performance")
-    assert sleeps == [0.1]
-
-    writes.clear()
-    sleeps.clear()
-    assert backend.set_tdp(25, ac=False).ok is True
-    assert all(path != profile_path for path, _value in writes)
-    assert sleeps == []
+    assert getattr(backend, give_back)() is True
+    assert _read(path) == "balanced"
 
 
-def test_rc74xa_rolls_back_asus_wmi_profile_when_rail_write_fails(tmp_path, monkeypatch):
-    root = str(tmp_path)
-    _rc74xa(root)
-    _mk_armoury_with_limits(root, current=17)
-    _mk_legacy(root, watts=17)
-    profile_path = _mk_asus_wmi_profile(root, current="balanced")
+def test_x20_profile_is_back_before_the_machine_watts_are(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    seen = []
+    write = backend._write
+    monkeypatch.setattr(backend, "_write", lambda *args: seen.append(_read(path)) or write(*args))
 
-    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _s: None)
-    backend = _select(root)
-    real_write = backend._write
-
-    def fail_pl1(path, value):
-        if path.endswith("ppt_pl1_spl/current_value") and value == 25:
-            backend._last_write_error = "EIO"
-            return False
-        return real_write(path, value)
-
-    monkeypatch.setattr(backend, "_write", fail_pl1)
-    result = backend.set_tdp(25, ac=False)
-
-    assert result.ok is False
-    assert backend.read_profile() == "balanced"
-    with open(profile_path) as handle:
-        assert handle.read().strip() == "balanced"
+    assert backend.give_back_targets({"pl1": 17, "pl2": 17, "pl3": 19}, False).ok is True
+    assert set(seen) == {"balanced"}
 
 
-def test_rc74xa_transaction_recovery_restores_asus_wmi_profile(
-    tmp_path, monkeypatch
-):
-    root = str(tmp_path)
-    _rc74xa(root)
-    _mk_armoury_with_limits(root, current=17)
-    _mk_legacy(root, watts=17)
-    profile_path = _mk_asus_wmi_profile(root, current="quiet")
-
-    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _s: None)
-    backend = _select(root)
-    lock_payload = {
-        "state": "transaction_pending",
-        "detail": "firmware transaction pending",
-        "snapshot": {
-            "firmware-attr:asus-armoury/pl3": 19,
-            "firmware-attr:asus-armoury/pl2": 17,
-            "firmware-attr:asus-armoury/pl1": 17,
-            "asus-nb-wmi/pl3": 19,
-            "asus-nb-wmi/pl2": 17,
-            "asus-nb-wmi/pl1": 17,
-        },
-        "profile": "quiet",
-    }
-    assert backend._safety_lock.persist_payload(lock_payload) is True
-    with open(profile_path, "w") as handle:
+def test_x20_profile_chosen_by_someone_else_is_kept(x20):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(10, ac=False)
+    with open(path, "w") as handle:
         handle.write("performance")
 
-    restarted = _select(root)
-    assert restarted.safety_locked is True
-    assert restarted.recover_runtime_transaction()["ok"] is True
-    assert restarted.safety_locked is False
-    assert restarted.read_profile() == "quiet"
+    backend.release()
+    assert _read(path) == "performance"
+
+    backend.set_tdp(10, ac=False)
+    backend.release()
+    assert _read(path) == "performance"
 
 
-def test_other_asus_boards_do_not_sync_asus_wmi_profile(tmp_path):
+def test_x20_profile_found_survives_a_plugin_restart(x20):
+    path = _mk_asus_wmi_profile(x20)
+    _select(x20).set_tdp(25, ac=False)
+
+    restarted = _select(x20)
+    restarted.set_tdp(10, ac=False)
+    assert restarted.release() is True
+    assert _read(path) == "balanced"
+
+
+def test_x20_refused_watts_leave_the_profile_as_it_was(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    write = backend._write
+
+    def refuse(target, value):
+        if target.endswith("ppt_pl1_spl/current_value") and value == 25:
+            backend._last_write_error = "EIO"
+            return False
+        return write(target, value)
+
+    monkeypatch.setattr(backend, "_write", refuse)
+    assert backend.set_tdp(25, ac=False).ok is False
+    assert _read(path) == "balanced"
+
+
+def test_x20_auto_tdp_waits_for_a_bios_that_may_honour_the_watts(x20):
+    path = _mk_asus_wmi_profile(x20)
+    with open(os.path.join(x20, "sys/class/dmi/id/bios_version"), "w") as handle:
+        handle.write("RC74XA.304")
+    backend = _select(x20)
+
+    assert backend.auto_tdp_safe is True
+    for watts in (19, 20, 12):
+        backend.apply_auto_targets({"pl1": watts, "pl2": watts, "pl3": watts}, False)
+        assert _read(path) == "performance"
+
+
+@pytest.mark.parametrize(
+    ("key", "vendor", "product", "board"),
+    (
+        ("rog_xbox_ally_x", "ASUSTeK COMPUTER INC.", "ROG Xbox Ally X RC73XA_RC73XA", "RC73XA"),
+        ("rog_xbox_ally", "ASUSTeK COMPUTER INC.", "ROG Xbox Ally RC73YA_RC73YA", "RC73YA"),
+        ("rog_ally_x", "ASUSTeK COMPUTER INC.", "ROG Ally X RC72LA_RC72LA", "RC72LA"),
+        ("rog_ally", "ASUSTeK COMPUTER INC.", "ROG Ally RC71L_RC71L", "RC71L"),
+    ),
+)
+def test_other_asus_boards_never_touch_the_profile(tmp_path, key, vendor, product, board):
     root = str(tmp_path)
-    _mk_dmi(root, "ASUSTeK COMPUTER INC.", "ROG Xbox Ally X RC73XA_RC73XA", "RC73XA")
+    _mk_dmi(root, vendor, product, board)
     _mk_armoury_with_limits(root)
     _mk_legacy(root)
-    profile_path = _mk_asus_wmi_profile(root, current="quiet")
+    path = _mk_asus_wmi_profile(root)
 
-    backend = _select(root, "rog_xbox_ally_x")
+    backend = _select(root, key)
+    assert type(backend) is FirmwareAttrBackend
     assert backend.auto_tdp_safe is True
-    assert backend.set_tdp(25, ac=False).ok is True
-    with open(profile_path) as handle:
-        assert handle.read().strip() == "quiet"
-    assert "platform_profile" not in backend.diagnostics()
+    assert backend.set_tdp(20, ac=False).ok is True
+    assert backend.release() is True
+    assert _read(path) == "balanced"

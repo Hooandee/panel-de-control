@@ -107,9 +107,6 @@ class FirmwareAttrBackend(TDPBackend):
         firmware_fallback_rails=None,
         write_max_ac=None,
         keeps_watts_across_boots=False,
-        tdp_profile_bands=None,
-        profile_settle_s=0.0,
-        auto_tdp_allowed=True,
     ):
         self.name = f"firmware-attr:{driver_prefix}"
         self._driver_prefix = driver_prefix
@@ -118,13 +115,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._giving_back: dict[str, int] = {}
         self._keeps_watts_across_boots = bool(keeps_watts_across_boots)
         self._root = root
-        self._profile_name = profile_name  # Platform-profile driver to sync before rail writes
-        self._tdp_profile_bands = tuple(tdp_profile_bands) if tdp_profile_bands else ()
-        self._auto_tdp_allowed = bool(auto_tdp_allowed)
-        try:
-            self._profile_settle_s = max(0.0, float(profile_settle_s))
-        except (TypeError, ValueError):
-            self._profile_settle_s = 0.0
+        self._profile_name = profile_name  # Lenovo: set this platform-profile to "custom" first
         self._is_generic = is_generic
         self._trust_live_bounds = bool(trust_live_bounds)
         self._safety_lock = RuntimeSafetyLock(safety_lock_path)
@@ -200,7 +191,7 @@ class FirmwareAttrBackend(TDPBackend):
         )
 
     def _auto_tdp_rails_ready(self):
-        if not self._auto_tdp_allowed or not self.supported or "pl1" not in self._primary_rails:
+        if not self.supported or "pl1" not in self._primary_rails:
             return False
         if any(
             rail not in self._primary_rails
@@ -409,12 +400,7 @@ class FirmwareAttrBackend(TDPBackend):
     def _someone_else_wrote(self, surfaces, snapshot, targets, profile, pending):
         """SteamOS can take seconds to write its limits. In a return, watts that are neither those found nor Panel's
         are someone's choice; once Panel has written them all, only the same on every one, as SteamOS leaves them."""
-        expected_profile = self._target_profile(targets) if self._pp_dir else None
-        if not self._giving_back or (
-            self._pp_dir
-            and expected_profile is not None
-            and not profile == self.read_profile() == expected_profile
-        ):
+        if not self._giving_back or (self._pp_dir and not profile == self.read_profile() == "custom"):
             return False
         now = {path: self._read_int(path) for surface, _rail, path in surfaces if surface == self.name}
         strange = {
@@ -468,7 +454,6 @@ class FirmwareAttrBackend(TDPBackend):
             profile_path
             and not profile_first
             and not (self._firmware_io_error and self.read_profile() == profile)
-            and not (self._tdp_profile_bands and self.read_profile() == profile)
             and not self._write(profile_path, profile)
         ):
             write_failures.append("platform-profile")
@@ -989,19 +974,6 @@ class FirmwareAttrBackend(TDPBackend):
             self._pp_choices = raw.split()
         return self._pp_choices
 
-    def _target_profile(self, targets):
-        if not self._tdp_profile_bands:
-            return "custom"
-        sustained_w = max(targets["pl1"], targets.get("pl2", targets["pl1"]))
-        choices = self.profile_choices()
-        for max_w, candidates in self._tdp_profile_bands:
-            if max_w is not None and sustained_w > max_w:
-                continue
-            for candidate in candidates:
-                if candidate in choices:
-                    return candidate
-        return None
-
     def set_profile(self, mode):
         """Write a named firmware profile. Returns True on confirmed readback; False
         for an unknown mode or when unsupported."""
@@ -1176,31 +1148,21 @@ class FirmwareAttrBackend(TDPBackend):
         refused_rails = set()
         live_max_rejected = False
         if self._pp_dir:
-            target_profile = self._target_profile(targets)
-            if target_profile is not None and (
-                not self._tdp_profile_bands or previous_profile != target_profile
-            ):
-                profile_path = os.path.join(self._pp_dir, "profile")
-                if not self._write(profile_path, target_profile):
-                    failed.append("platform-profile")
-                else:
-                    current_profile = self.read_profile()
-                    if current_profile != target_profile:
-                        failed.append(
-                            "platform-profile="
-                            + (current_profile if current_profile is not None else "unavailable")
-                        )
-                    elif (
-                        target_profile == "custom"
-                        and previous_profile != "custom"
-                        and self.note_rails_in_custom
-                    ):
-                        time.sleep(_CUSTOM_LOAD_S)
-                        held = [self._read_int(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
-                        if not all(held) or not self.note_rails_in_custom(held):
-                            failed.append("custom rails not kept")
-                    elif self._profile_settle_s > 0:
-                        time.sleep(self._profile_settle_s)
+            profile_path = os.path.join(self._pp_dir, "profile")
+            if not self._write(profile_path, "custom"):
+                failed.append("platform-profile")
+            else:
+                current_profile = self.read_profile()
+                if current_profile != "custom":
+                    failed.append(
+                        "platform-profile="
+                        + (current_profile if current_profile is not None else "unavailable")
+                    )
+                elif previous_profile != "custom" and self.note_rails_in_custom:
+                    time.sleep(_CUSTOM_LOAD_S)
+                    held = [self._read_int(self._attr(attr)) for _rail, attr in _RAIL_ATTRS]
+                    if not all(held) or not self.note_rails_in_custom(held):
+                        failed.append("custom rails not kept")
         if not failed:
             rails_touched = True
             pending = {path for _surface, _rail, path in surfaces}
@@ -1487,8 +1449,6 @@ class FirmwareAttrBackend(TDPBackend):
                 for rail, attr in _RAIL_ATTRS
                 if rail in self._rails
             }
-        if self._tdp_profile_bands:
-            diagnostics["platform_profile"] = self.read_profile()
         if self._selection_failure:
             diagnostics["selection_failure"] = dict(self._selection_failure)
         return diagnostics

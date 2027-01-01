@@ -16,6 +16,7 @@ public sealed class DeviceIdentityTests
 
     [Theory]
     [InlineData("ASUSTeK COMPUTER INC.", "ROG Xbox Ally X RC73XA_RC73XA", "RC73XA", "rog_xbox_ally_x", "ROG Xbox Ally X")]
+    [InlineData("ASUS", "ROG XBOX Ally X RC74XA RC74XA", "RC74XA", "rog_xbox_ally_x20", "ROG Xbox Ally X20")]
     [InlineData("LENOVO", "83E1", "", "legion_go", "Legion Go")]
     [InlineData("LENOVO", "83N0", "", "legion_go_2", "Legion Go 2")]
     [InlineData("Micro-Star International Co., Ltd.", "Claw 8 AI+ A2VM", "", "msi_claw_8_ai_plus", "MSI Claw 8 AI+")]
