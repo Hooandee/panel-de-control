@@ -85,7 +85,18 @@ public static class Program
             // Made here, under the Windows check: the analyzer does not carry it into the supervised lambdas.
             Func<IReadOnlyDictionary<int, ProcessEntry>> gameProcesses = gameMixer.Processes;
             var gameSuspender = new NtGameProcessSuspender();
-            var themeService = new ThemeService(ThemeLibrary.DefaultRoot, themeChannel, steam, PackageTempFolder.ResolveOrUnavailable());
+            var themeData = Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!;
+            using var connect = new ConnectClient(ConnectClient.Origin, Path.Combine(themeData, "connect-session.json"));
+            var panelVersion = PackageVersion.Read();
+            var themeChannels = new ThemeChannelService(
+                themeChannel,
+                connect,
+                new ChannelChoices(Path.Combine(themeData, "theme-channels.json")),
+                new NewestReleaseList(Path.Combine(themeData, "theme-releases.json"), ReleaseSignature.Keys),
+                new ThemeAccessRecord(Path.Combine(themeData, "theme-access.json")),
+                () => panelVersion,
+                () => localCollector.CachedProfile is { IsGeneric: false } profile ? profile.DisplayName : null);
+            var themeService = new ThemeService(ThemeLibrary.DefaultRoot, themeChannel, steam, PackageTempFolder.ResolveOrUnavailable(), themeChannels);
             var themeEngine = new SteamThemeEngine(
                 steamDevTools,
                 steam,
@@ -96,7 +107,7 @@ public static class Program
                 readProfileKey: () => localCollector.ProfileKey,
                 clock: clock);
             var focusReturner = new GameBarFocusReturner(themeEngine);
-            var analytics = ProductAnalytics.FromEnvironment(Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!, () => localCollector.CachedProfile);
+            var analytics = ProductAnalytics.FromEnvironment(themeData, () => localCollector.CachedProfile);
             var themesServer = new ThemesPipeServer(
                 ThemesPipeServer.PackagedPipeName,
                 new ThemesController(themeService, themeEngine, focusReturner),
@@ -170,7 +181,7 @@ public static class Program
             var reportServer = new ReportPipeServer(
                 ReportPipeServer.PackagedPipeName,
                 new ReportController(
-                    () => ThemesResponseBuilder.Build(themeService.Catalog, themeService.Library(), themeService.Settings(), themeEngine.Status),
+                    () => ThemesResponseBuilder.Build(themeService.Catalog, themeService.Library(), themeService.Settings(), themeEngine.Status, channels: themeChannels, report: true),
                     () => serviceClient.ReadInventory(clock),
                     new DeviceIdentityReader(DeviceCatalogResource.TryLoad()),
                     new ReportSender(

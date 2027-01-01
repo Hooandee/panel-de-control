@@ -56,7 +56,7 @@ describe("early access themes", () => {
       ok: true, code: "prepared", theme_id: "early-theme", theme_name: "Early Theme", version: "0.2.0", transaction: "t",
     }));
     const installer = new PanelThemeInstaller({
-      prepareEarly, prepareRemote: vi.fn(), commit: vi.fn(), discard: vi.fn(), rollback: vi.fn(), recoveries: vi.fn(), acknowledge: vi.fn(),
+      prepareChannel: vi.fn(), prepareEarly, prepareRemote: vi.fn(), commit: vi.fn(), discard: vi.fn(), rollback: vi.fn(), recoveries: vi.fn(), acknowledge: vi.fn(),
     });
     await expect(installer.prepare({ kind: "early-archive", catalogId: "early-theme", archivePath: "/home/deck/Downloads/a.zip" }))
       .resolves.toMatchObject({ themeId: "early-theme", version: "0.2.0" });

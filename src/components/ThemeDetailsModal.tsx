@@ -1,12 +1,12 @@
 import { DuoDockEditorButton } from "./DuoDockEditorButton";
 import { GameArtworkEditorButton } from "./GameArtworkEditor";
 import { ButtonItem, DialogButton, Focusable, ModalRoot, Navigation } from "@decky/ui";
-import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
+import { focusControl, PREFERRED_FOCUS, refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 import { showModal } from "../navigation/showModal";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { IconType } from "react-icons";
-import { LuCheck, LuDownload, LuFileArchive, LuPaintbrush, LuPower, LuRefreshCw, LuSparkles, LuTrash2, LuTriangleAlert, LuZap } from "react-icons/lu";
+import { LuCheck, LuDownload, LuFileArchive, LuPaintbrush, LuPower, LuRefreshCw, LuSparkles, LuTrash2, LuTriangleAlert, LuUndo2, LuZap } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import type { Lang } from "../i18n/languages";
@@ -16,6 +16,8 @@ import { localizePublishedText } from "../themes/remotePublication";
 import { themeCoverFor, themeDescriptionFor, themePreviewFramingFor } from "../themes/themePresentation";
 import { labelsForPatch } from "../themes/themePatchLabels";
 import { useThemePatchLabels } from "../themes/useThemePatchLabels";
+import { compareVersions } from "../themes/state";
+import { type ChannelName, ConnectRefusal } from "../themes/themeChannels";
 import { useThemes } from "../themes/useThemes";
 import { themeActionText, useThemeActionsListening, type ThemeAction } from "../themes/themeActions";
 import { useThemeActions } from "../themes/useThemeActions";
@@ -24,6 +26,8 @@ import { recordUiEvent } from "../system/uiEvents";
 import { analyticsConsent, trackProductEvent } from "../system/productAnalytics";
 import { FocusRoot } from "./FocusRoot";
 import { EarlyBadge, FIT_HEIGHT_COVER_STYLE } from "./ThemeCard";
+import { connectRefusalKey, withEarlyAccess } from "./ConnectModal";
+import { ThemeChannelSection } from "./ThemeChannelSection";
 import { ThemePatchControl } from "./ThemePatchControl";
 
 interface ThemeDetailsModalProps {
@@ -36,7 +40,7 @@ interface ThemeOffer {
   version: string;
 }
 
-type PendingThemeConfirmation = ThemeOffer | { kind: "uninstall" } | { kind: "action"; action: ThemeAction };
+type PendingThemeConfirmation = ThemeOffer | { kind: "return"; version: string } | { kind: "uninstall" } | { kind: "action"; action: ThemeAction };
 
 interface ThemeActionFeedback {
   id: string;
@@ -47,6 +51,8 @@ const ACTION_FEEDBACK_MS = 2500;
 // Focus stays on the same button, now "Deactivate": a second press while the theme is still painting
 // (about 2 s) would switch it off again.
 const ACTIVATION_HOLD_MS = 4000;
+const RETURN_FOCUS_MS = 50;
+const RETURN_FOCUS_TRIES = 20;
 
 const gamepadNavigation = createThemeNavigationAccess();
 
@@ -196,6 +202,7 @@ interface ConfirmationCopy {
   title: string;
   description: string | null;
   confirm: string;
+  cancel?: string;
   version: string | null;
 }
 
@@ -230,6 +237,16 @@ function confirmationCopy(
         version: null,
       };
     }
+    case "return":
+      return {
+        destructive: false,
+        icon: LuUndo2,
+        title: t("themes.channel.return.title"),
+        description: t("themes.channel.return.desc"),
+        confirm: t("themes.channel.return.ok"),
+        cancel: t("themes.channel.return.cancel"),
+        version: confirmation.version,
+      };
     case "update":
     case "install": {
       const prefix = confirmation.kind === "update" ? "themes.update.confirm" : "themes.install.confirm";
@@ -288,7 +305,7 @@ function ThemeConfirmation({
       </div>
       <Focusable flow-children="row" style={{ display: "flex", justifyContent: "flex-end", gap: theme.space.sm, marginTop: theme.space.md, marginLeft: destructive ? 0 : 54 }}>
         <DialogButton data-preferred-focus style={SECONDARY_CONFIRM_STYLE} onClick={onCancel}>
-          {t("themes.install.confirm.cancel")}
+          {copy.cancel ?? t("themes.install.confirm.cancel")}
         </DialogButton>
         <DialogButton style={destructive ? DESTRUCTIVE_CONFIRM_STYLE : PRIMARY_CONFIRM_STYLE} disabled={actionsBlocked} onClick={onConfirm}>
           <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
@@ -316,14 +333,31 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   const actionsListening = useThemeActionsListening(themeId);
   const [actionFeedback, setActionFeedback] = useState<ThemeActionFeedback | null>(null);
   const [activationHold, setActivationHold] = useState(false);
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [channelProblem, setChannelProblem] = useState<string | null>(null);
   const installOfferRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const previousInstalledRef = useRef<boolean | undefined>(undefined);
   const switchConfirmation = (next: PendingThemeConfirmation | null) => {
-    refocusWhenRemoved(bodyRef.current?.querySelector<HTMLElement>(".gpfocus") ?? null);
+    const leavingReturn = pendingConfirmation?.kind === "return" && next === null;
+    refocusWhenRemoved(bodyRef.current?.querySelector<HTMLElement>(".gpfocus") ?? null, leavingReturn);
     setPendingConfirmation(next);
   };
+
+  // The channel selector stays on screen, so nothing is removed that would hand its focus to the question.
+  const askingReturn = pendingConfirmation?.kind === "return";
+  useEffect(() => {
+    if (!askingReturn) return undefined;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const target = bodyRef.current?.querySelector<HTMLElement>(`[${PREFERRED_FOCUS}]`);
+      tries += 1;
+      if (target?.classList.contains("gpfocus") || tries > RETURN_FOCUS_TRIES) clearInterval(timer);
+      else focusControl(target);
+    }, RETURN_FOCUS_MS);
+    return () => clearInterval(timer);
+  }, [askingReturn]);
 
   useEffect(() => {
     const installed = card?.installed;
@@ -403,6 +437,35 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
     && pendingConfirmation.version === offer.version
     ? pendingConfirmation
     : null;
+  const { channel } = card;
+  const activeReturnConfirmation = pendingConfirmation?.kind === "return" && channel && card.installed && cssReady ? pendingConfirmation : null;
+  const runChannel = async (step: () => Promise<unknown>) => {
+    setChannelBusy(true);
+    setChannelProblem(null);
+    try {
+      await step();
+    } catch (error) {
+      setChannelProblem(t(connectRefusalKey(error instanceof ConnectRefusal ? error.code : "unavailable")));
+    } finally {
+      setChannelBusy(false);
+    }
+  };
+  const withEarly = (granted: () => Promise<unknown>) => withEarlyAccess(
+    { id: card.id, linked: channel?.linked === true, onStable: channel?.channel === "stable" },
+    () => void runChannel(granted),
+    () => void controller.refreshChannels(),
+  );
+  const pickChannel = (next: ChannelName) => {
+    const stable = channel?.versions.stable;
+    if (next === "early") void runChannel(() => withEarly(() => controller.chooseChannel(card.id, "early")));
+    else if (stable && card.installedVersion && (compareVersions(card.installedVersion, stable) ?? 0) > 0) switchConfirmation({ kind: "return", version: stable });
+    else void runChannel(() => controller.chooseChannel(card.id, "stable"));
+  };
+  const installOffer = (version: string) => {
+    const install = () => controller.install(card.id, { version });
+    if (channel?.source === "connect") void runChannel(() => withEarly(install));
+    else void install();
+  };
   const activeUninstallConfirmation = pendingConfirmation?.kind === "uninstall"
     && card.installed
     && cssReady
@@ -416,7 +479,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
     && themeActions.some((action) => action.id === pendingConfirmation.action.id)
     ? pendingConfirmation
     : null;
-  const activeConfirmation = activeOfferConfirmation ?? activeUninstallConfirmation ?? activeActionConfirmation;
+  const activeConfirmation = activeOfferConfirmation ?? activeReturnConfirmation ?? activeUninstallConfirmation ?? activeActionConfirmation;
   const fireAction = (action: ThemeAction) => {
     const delivered = themeActionsChannel.dispatch(card.id, action.id);
     recordUiEvent("themes", "theme_action", { catalogId: card.id, id: action.id, delivered }, delivered > 0);
@@ -513,7 +576,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
               </div>
             </header>
 
-            {card.early && cssReady ? (
+            {card.early && !channel && cssReady ? (
               <section data-pdc-theme-early="true" data-pdc-theme-status-surface="true" style={STATUS_SURFACE}>
                 <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, fontWeight: 700 }}>
                   <EarlyBadge /> {t("themes.early.title")}
@@ -529,7 +592,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                 <div data-pdc-theme-muted style={{ marginTop: theme.space.xs, fontSize: theme.font.caption, lineHeight: 1.45 }}>
                   {t(card.early.installable ? "themes.early.desc" : "themes.early.unavailable")}
                 </div>
-                <div style={{ marginTop: theme.space.sm }}>
+                <div data-pdc-theme-action="true" style={{ marginTop: theme.space.sm }}>
                   <ButtonItem layout="below" disabled={actionsBlocked || !card.early.installable} onClick={() => void controller.installEarly(card.id)}>
                     <LuFileArchive size={14} aria-hidden /> {t(installing ? "themes.action.installing" : "themes.early.install")}
                   </ButtonItem>
@@ -542,7 +605,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
             {!cssReady ? (
               <div data-pdc-theme-status-surface="true" style={STATUS_SURFACE}>
                 <div role="status" aria-live="polite">{t(`themes.cssLoader.${controller.snapshot.status}`)}</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.md }}>
+                <div data-pdc-theme-action="true" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.md }}>
                   {controller.snapshot.status === "missing" ? (
                     <ButtonItem layout="below" onClick={() => Navigation.Navigate("/decky/store")}>{t("themes.cssLoader.openStore")}</ButtonItem>
                   ) : null}
@@ -556,7 +619,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
             {controller.publication.status === "cached" ? (
               <div data-pdc-theme-status-surface="true" style={STATUS_SURFACE}>
                 <div role="status" data-pdc-theme-warning>{t("themes.remote.cached")}</div>
-                <div style={{ marginTop: theme.space.sm }}>
+                <div data-pdc-theme-action="true" style={{ marginTop: theme.space.sm }}>
                   <ButtonItem layout="below" disabled={operationBusy} onClick={() => void controller.refreshPublication()}>{t("themes.remote.retry")}</ButtonItem>
                 </div>
               </div>
@@ -575,7 +638,8 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
               <div data-pdc-theme-status-surface="true" role="alert" style={STATUS_SURFACE}>
                 <div data-pdc-theme-warning>{t(controller.recoveryBlocked
                   ? "themes.recovery.blocked"
-                  : controller.errorCode === "unknown_archive" ? "themes.early.rejected" : "themes.operation.failed")}</div>
+                  : controller.errorCode === "unknown_archive" ? "themes.early.rejected"
+                    : controller.errorCode === "no_access" ? "themes.connect.noAccess.title" : "themes.operation.failed")}</div>
                 {controller.errorCode ? (
                   <div data-pdc-theme-muted style={{ marginTop: theme.space.xs, fontSize: theme.font.caption }}>
                     {t("themes.operation.code", { code: controller.errorCode })}
@@ -605,7 +669,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                 onCancel={() => switchConfirmation(null)}
                 onConfirm={() => {
                   switchConfirmation(null);
-                  void controller.install(card.id, { version: activeOfferConfirmation.version });
+                  installOffer(activeOfferConfirmation.version);
                 }}
               />
             ) : null}
@@ -620,13 +684,48 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                   boxShadow: `inset 0 0 0 1px rgba(${theme.color.accentRgb},0.16)`,
                 }}
               >
-                <div id="theme-update-ready-label" style={{ fontWeight: 750 }}>{t("themes.update.ready")}</div>
-                <div style={{ marginTop: theme.space.md }}>
+                <div id="theme-update-ready-label" style={{ fontWeight: 750 }}>{t(channel?.channel === "early" ? "themes.channel.earlyUpdate" : "themes.update.ready")}</div>
+                <div data-pdc-theme-action="true" style={{ marginTop: theme.space.md }}>
                   <ButtonItem layout="below" disabled={actionsBlocked} onClick={() => switchConfirmation(offer)}>
                     {t(installing ? "themes.action.updating" : "themes.action.update")}
                   </ButtonItem>
                 </div>
               </div>
+            ) : null}
+
+            {activeReturnConfirmation ? (
+              <ThemeConfirmation
+                confirmation={activeReturnConfirmation}
+                displayName={displayName}
+                actionsBlocked={actionsBlocked || channelBusy}
+                onCancel={() => switchConfirmation(null)}
+                onConfirm={() => {
+                  switchConfirmation(null);
+                  void runChannel(async () => {
+                    await controller.chooseChannel(card.id, "stable");
+                    await controller.install(card.id, { version: activeReturnConfirmation.version });
+                  });
+                }}
+              />
+            ) : channel?.action === "return" && channel.version && cssReady ? (
+              <div data-pdc-theme-status-surface="true" style={STATUS_SURFACE}>
+                <div data-pdc-theme-muted>{t("themes.channel.return.ready")}</div>
+                <div data-pdc-theme-action="true" style={{ marginTop: theme.space.md }}>
+                  <ButtonItem layout="below" disabled={actionsBlocked || channelBusy} onClick={() => switchConfirmation({ kind: "return", version: channel.version! })}>
+                    {t("themes.channel.return.ok")}
+                  </ButtonItem>
+                </div>
+              </div>
+            ) : null}
+            {channel && cssReady ? (
+              <ThemeChannelSection
+                channel={channel}
+                surfaceStyle={STATUS_SURFACE}
+                disabled={actionsBlocked || channelBusy}
+                problem={channelProblem}
+                onPick={pickChannel}
+                onUnlink={() => void runChannel(controller.unlinkConnect)}
+              />
             ) : null}
 
             {card.id === "hooandee-duo" && card.installed ? (
@@ -667,7 +766,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                         {action.description ? (
                           <div data-pdc-theme-muted style={{ lineHeight: 1.4 }}>{themeActionText(action.description, lang)}</div>
                         ) : null}
-                        <div style={{ marginTop: action.description ? theme.space.md : 0 }}>
+                        <div data-pdc-theme-action="true" style={{ marginTop: action.description ? theme.space.md : 0 }}>
                           <ButtonItem
                             layout="below"
                             disabled={actionsBlocked || actionUnavailable !== null}

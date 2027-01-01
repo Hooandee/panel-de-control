@@ -1,0 +1,199 @@
+{
+  "contract": 1,
+  "panel": "0.120.0",
+  "cases": [
+    {
+      "name": "a new person gets stable",
+      "product": "both-channels",
+      "saved": null,
+      "installed": null,
+      "expected": {
+        "channel": "stable",
+        "action": "install",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "an update never offers early to a stable console",
+      "product": "both-channels",
+      "saved": "stable",
+      "installed": "1.0.0",
+      "expected": {
+        "channel": "stable",
+        "action": "none"
+      }
+    },
+    {
+      "name": "an older stable is updated",
+      "product": "both-channels",
+      "saved": "stable",
+      "installed": "0.9.0",
+      "expected": {
+        "channel": "stable",
+        "action": "update",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "early is offered through Connect",
+      "product": "both-channels",
+      "saved": "early",
+      "installed": "1.0.0",
+      "expected": {
+        "channel": "early",
+        "action": "update",
+        "version": "1.1.0",
+        "source": "connect"
+      }
+    },
+    {
+      "name": "early is up to date",
+      "product": "both-channels",
+      "saved": "early",
+      "installed": "1.1.0",
+      "expected": {
+        "channel": "early",
+        "action": "none"
+      }
+    },
+    {
+      "name": "an early build installed by hand keeps its channel",
+      "product": "both-channels",
+      "saved": null,
+      "installed": "1.1.0",
+      "expected": {
+        "channel": "early",
+        "action": "none"
+      }
+    },
+    {
+      "name": "an early build the list no longer names still follows early",
+      "product": "both-channels",
+      "saved": null,
+      "installed": "1.0.5",
+      "expected": {
+        "channel": "early",
+        "action": "update",
+        "version": "1.1.0",
+        "source": "connect"
+      }
+    },
+    {
+      "name": "an old build the list no longer names follows stable",
+      "product": "both-channels",
+      "saved": null,
+      "installed": "0.9.0",
+      "expected": {
+        "channel": "stable",
+        "action": "update",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "leaving early offers the stable build",
+      "product": "both-channels",
+      "saved": "stable",
+      "installed": "1.1.0",
+      "expected": {
+        "channel": "stable",
+        "action": "return",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "a local build newer than early is left alone",
+      "product": "both-channels",
+      "saved": "early",
+      "installed": "2.0.0",
+      "expected": {
+        "channel": "early",
+        "action": "none"
+      }
+    },
+    {
+      "name": "a promoted build no longer needs Connect",
+      "product": "just-promoted",
+      "saved": "early",
+      "installed": "1.0.0",
+      "expected": {
+        "channel": "early",
+        "action": "update",
+        "version": "1.1.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "whoever had it from early installs nothing on promotion",
+      "product": "just-promoted",
+      "saved": "early",
+      "installed": "1.1.0",
+      "expected": {
+        "channel": "early",
+        "action": "none"
+      }
+    },
+    {
+      "name": "early falls back to stable when there is no early build",
+      "product": "stable-only",
+      "saved": "early",
+      "installed": null,
+      "expected": {
+        "channel": "early",
+        "action": "install",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    },
+    {
+      "name": "a theme without stable starts in early",
+      "product": "early-only",
+      "saved": null,
+      "installed": null,
+      "expected": {
+        "channel": "early",
+        "action": "install",
+        "version": "0.2.0",
+        "source": "connect"
+      }
+    },
+    {
+      "name": "an early-only theme is updated through Connect",
+      "product": "early-only",
+      "saved": null,
+      "installed": "0.1.0",
+      "expected": {
+        "channel": "early",
+        "action": "update",
+        "version": "0.2.0",
+        "source": "connect"
+      }
+    },
+    {
+      "name": "a build for a newer Panel is announced, not installed",
+      "product": "needs-newer-panel",
+      "saved": "early",
+      "installed": "1.0.0",
+      "expected": {
+        "channel": "early",
+        "action": "needs_panel",
+        "version": "1.1.0"
+      }
+    },
+    {
+      "name": "the stable build of that theme still installs",
+      "product": "needs-newer-panel",
+      "saved": "stable",
+      "installed": null,
+      "expected": {
+        "channel": "stable",
+        "action": "install",
+        "version": "1.0.0",
+        "source": "pages"
+      }
+    }
+  ]
+}

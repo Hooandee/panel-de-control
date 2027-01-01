@@ -32,6 +32,7 @@ import {
   type SectionPatchRef,
 } from "./sectionOwnership";
 import { deriveThemeCards, managedThemeReleases, type ThemeCardModel } from "./state";
+import { themeChannels, type ChannelName, type ThemeChannels, type ThemeChannelsClient } from "./themeChannels";
 import type { ThemeInstallRequest } from "./types";
 
 export interface ThemesAdapter {
@@ -109,6 +110,7 @@ export interface ThemesDependencies {
   installer: ThemesInstaller;
   activator: ThemesActivator;
   publication?: ThemePublicationClient;
+  channels?: ThemeChannelsClient;
   reportFailure?: (failure: ThemeFailureReport) => void;
   sectionHandoffs?: SectionHandoffStore;
   cleanup?: ThemeCleanupHost;
@@ -161,6 +163,7 @@ export interface ThemesClientSnapshot {
   errorCode: string | null;
   sectionHandoff: SectionHandoffNotice | null;
   publication: ThemePublicationState;
+  channels: ThemeChannels | null;
 }
 
 const BLOCKING_RECOVERY_CODES = new Set([
@@ -170,6 +173,7 @@ const BLOCKING_RECOVERY_CODES = new Set([
 ]);
 const ANSWERED_CSS_LOADER_CODES = new Set(["mutation_failed", "verification_failed"]);
 const MAX_INSTALL_RECONCILE_FAILURES = 3;
+const CHANNELS_AFTER_CHANGE_MS = 2_000;
 
 let productionDependencies: ThemesDependencies | undefined;
 let failureReporter: ((failure: ThemeFailureReport) => unknown) | undefined;
@@ -225,6 +229,7 @@ export function createProductionThemesDependencies(): ThemesDependencies {
     installer: createPanelThemeInstaller(),
     activator: new ThemeActivator(adapter, createPanelThemeActivationJournal()),
     publication: createRemotePublicationClient(),
+    channels: themeChannels,
     pickEarlyArchive: () => earlyArchivePicker?.() ?? Promise.resolve(null),
     reportFailure: (failure) => {
       void Promise.resolve(failureReporter?.(failure)).catch(() => undefined);
@@ -289,6 +294,7 @@ export class ThemesClient {
     errorCode: null,
     sectionHandoff: null,
     publication: { status: "unchecked" },
+    channels: null,
   };
   private readonly subscriptions = new Map<symbol, {
     listener: () => void;
@@ -457,13 +463,17 @@ export class ThemesClient {
     themeId: string,
     confirmation?: ThemeInstallConfirmation,
   ): Promise<boolean> => {
-    const card = deriveThemeCards(this.current.publication, this.current.snapshot)
+    const card = deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
       .find((candidate) => candidate.id === themeId);
     if (this.current.snapshot.status !== "ready" || !card?.targetVersion || !card.installable) {
       return Promise.resolve(false);
     }
     if (confirmation && confirmation.version !== card.targetVersion) return Promise.resolve(false);
-    const source: ThemeInstallRequest = {
+    const source: ThemeInstallRequest = card.channel ? {
+      kind: "channel",
+      catalogId: card.release.catalogId,
+      expectedVersion: card.targetVersion,
+    } : {
       kind: "official-remote",
       channelId: "panel-pages-v1",
       catalogId: card.release.catalogId,
@@ -474,7 +484,7 @@ export class ThemesClient {
 
   /** Installs an early access zip the user picks; the backend accepts only a published early build. */
   installEarly = async (themeId: string): Promise<boolean> => {
-    const card = deriveThemeCards(this.current.publication, this.current.snapshot)
+    const card = deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
       .find((candidate) => candidate.id === themeId);
     if (this.current.snapshot.status !== "ready" || !card?.early?.installable || !this.dependencies.pickEarlyArchive) {
       return false;
@@ -483,6 +493,22 @@ export class ThemesClient {
     const archivePath = await this.dependencies.pickEarlyArchive();
     if (!archivePath) return false;
     return this.runInstall(themeId, card, { kind: "early-archive", catalogId: card.release.catalogId, archivePath }, null, consent);
+  };
+
+  /** Null keeps the last answer: a check that fails must not take the channel away from the screen. */
+  refreshChannels = async (force = false): Promise<void> => {
+    const channels = await this.dependencies.channels?.check(force);
+    if (channels) this.update({ channels });
+  };
+
+  chooseChannel = async (themeId: string, channel: ChannelName): Promise<void> => {
+    await this.dependencies.channels?.choose(themeId, channel);
+    await this.refreshChannels();
+  };
+
+  unlinkConnect = async (): Promise<void> => {
+    await this.dependencies.channels?.unlink();
+    await this.refreshChannels();
   };
 
   private runInstall(
@@ -519,7 +545,7 @@ export class ThemesClient {
               "Installed theme package does not match the catalog",
             );
           }
-          if (source.kind === "official-remote") trackProductEvent("theme_download_completed", themeId, consent);
+          if (source.kind !== "early-archive") trackProductEvent("theme_download_completed", themeId, consent);
           checkpoint?.("reloading_css");
           const verified = await this.dependencies.adapter.reloadTheme(
             card.release.cssLoaderName,
@@ -561,7 +587,7 @@ export class ThemesClient {
   }
 
   uninstall = (themeId: string): Promise<boolean> => {
-    const card = deriveThemeCards(this.current.publication, this.current.snapshot)
+    const card = deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
       .find((candidate) => candidate.id === themeId);
     if (this.current.snapshot.status !== "ready" || !card?.installed) {
       return Promise.resolve(false);
@@ -611,7 +637,10 @@ export class ThemesClient {
     if (this.publicationPromise) return this.publicationPromise;
     const request = ++this.publicationRequestSequence;
     this.update({ publication: { status: "checking" } });
-    const running = this.dependencies.publication.check(force).then((publication) => {
+    const running = Promise.all([
+      this.dependencies.publication.check(force),
+      this.refreshChannels(force).catch(() => undefined),
+    ]).then(([publication]) => {
       if (request === this.publicationRequestSequence) {
         this.publicationResolvedAtMs = Date.now();
         this.update({ publication });
@@ -1014,6 +1043,10 @@ export class ThemesClient {
         this.update({ snapshot: recovered, runtimeInstallHold: null });
       }
       this.publishSnapshot(request, await run(observe?.checkpoint), operation.kind === "installing");
+      if (operation.kind === "installing" || operation.kind === "uninstalling") {
+        // Worth a moment so the finished card is right, but a bad network must not keep it busy.
+        await Promise.race([this.refreshChannels().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, CHANNELS_AFTER_CHANGE_MS))]);
+      }
       observe?.(true);
       trackThemeResult(operation, true, consent);
       return true;

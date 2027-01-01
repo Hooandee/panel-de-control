@@ -1609,3 +1609,19 @@ def test_install_never_overwrites_an_unreadable_folder_it_cannot_prove_is_panel_
 
     assert error.value.code == "identity_mismatch"
     assert (installed / "theme.json").read_text(encoding="utf-8") == "{ corrupted"
+
+
+def test_gallery_from_before_packages_had_a_manifest_still_has_a_version(tmp_path) -> None:
+    assert theme_packages.unmarked_gallery_version(tmp_path) is None
+    folder = tmp_path / "Hooandee Gallery"
+    folder.mkdir()
+    for name in ("tokens.css", "home.css", "system.css", "settings.css", "qam.css"):
+        (folder / name).write_text("")
+    manifest = {
+        "name": "Hooandee Gallery", "display_name": "Hooandee Gallery", "author": "Hooandee", "target": "System-Wide",
+        "manifest_version": 9, "version": "v0.5.0", "inject": {},
+    }
+    (folder / "theme.json").write_text(json.dumps(manifest))
+    assert theme_packages.unmarked_gallery_version(tmp_path) == "v0.5.0"
+    (folder / "theme.json").write_text(json.dumps({**manifest, "author": "Somebody"}))
+    assert theme_packages.unmarked_gallery_version(tmp_path) is None

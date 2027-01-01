@@ -600,6 +600,9 @@ def test_report_diagnostics_expose_theme_quarantine_without_identifiers(theme_rp
         "other_active_themes": 0,
         "other_active_targets": {},
         "catalog": {"checked": False},
+        "channels": {
+                "listed": False, "revision": None, "read_ago_s": None, "failure": None, "linked": False, "themes": {},
+            },
         "health": {
             "folders": {},
             "cleanup": {"available": False, "moved": 0, "disabled": 0},
@@ -874,7 +877,8 @@ def test_early_rpcs_delegate_to_the_theme_service_and_sanitize_failures(theme_rp
     main, plugin, _ = theme_rpc
     calls = []
 
-    def prepare(path, root, receipts, *, catalog_id=None):
+    def prepare(path, root, receipts, *, catalog_id=None, accepts=None):
+        assert accepts("anything", 1, "0" * 64)
         calls.append((path, pathlib.Path(root).name, pathlib.Path(receipts).name, catalog_id))
         if path == "/bad.zip":
             raise main.theme_remote.ThemeRemoteError("unknown_archive", "x")

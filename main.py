@@ -52,7 +52,12 @@ import pulse
 import steam_ui_runaway
 import self_updater
 import steam_class_map
+import connect_client
+import release_channels
+import release_signature
+import theme_access
 import theme_activation
+import theme_channels
 import theme_class_translation
 import theme_health
 import theme_packages
@@ -316,7 +321,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("_theme_report_diagnostics", (
             "early_themes", "installed", "other_active_themes", "other_active_targets", "activation_phase",
             "activation_quarantined",
-            "recent_failures", "health", "catalog",
+            "recent_failures", "health", "catalog", "channels",
         )),
         ("_support_custom_artwork", None),
         ("_support_duo_artwork", None),
@@ -419,6 +424,11 @@ _OFFICIAL_THEME_CHANNEL = theme_remote.OfficialThemeChannel(
 )
 _THEME_CATALOG_CACHE_FILE = "theme-catalog-cache.json"
 _THEME_EARLY_CACHE_FILE = "theme-early-cache.json"
+_THEME_CHANNELS_FILE = "theme-channels.json"
+_THEME_RELEASES_FILE = "theme-releases.json"
+_CONNECT_ORIGIN = "https://connect.hooandee.dev"
+_CONNECT_SESSION_FILE = "connect-session.json"
+_THEME_ACCESS_FILE = "theme-access.json"
 _THEME_EXTENSION_RECEIPTS_FILE = "theme-extension-receipts.json"
 _THEME_STORAGE_DIR = "theme-storage"
 _THEME_EARLY_INSTALLS_FILE = "theme-early-installs.json"
@@ -2550,6 +2560,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             **inventory,
             "health": self._theme_health_summary(),
             "catalog": self._theme_catalog_summary(),
+            "channels": self._theme_channels().diagnostics(),
         }
 
     def _theme_catalog_summary(self) -> dict:
@@ -2620,6 +2631,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "other_active_themes": other_active,
             "other_active_targets": other_targets,
         }
+
+    def _installed_theme_versions(self) -> dict[str, str]:
+        versions = {theme["name"]: theme["version"] for theme in self._installed_theme_inventory()["installed"]}
+        unmarked = theme_packages.unmarked_gallery_version(Path(self._themes_root()))
+        if unmarked:
+            versions["Hooandee Gallery"] = unmarked
+        return {name: version.removeprefix("v") for name, version in versions.items()}
 
     def _theme_early_installs(self) -> dict[str, str]:
         """Installed theme name to the early version it was installed as."""
@@ -2983,6 +3001,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "code": "invalid_descriptor", "theme_id": theme_id}
 
         def prepare() -> dict:
+            if self._theme_channels().lists(theme_id):
+                raise theme_remote.ThemeRemoteError("publication_changed", "The signed list decides for this theme")
             service = self._remote_themes()
             return service.prepare_install(
                 theme_id,
@@ -3020,6 +3040,110 @@ class Plugin(AmbientRpc, HudV2Rpc):
             decky.logger.error("Early theme discovery failed: %s", type(error).__name__)
             return {"status": "recoverable-failure", "code": "invalid_descriptor", "retryable": True}
 
+    def _theme_channels(self) -> theme_channels.ThemeChannelService:
+        service = getattr(self, "_theme_channel_service", None)
+        if service is None:
+            settings = decky.DECKY_PLUGIN_SETTINGS_DIR
+            base = _OFFICIAL_THEME_CHANNEL.pages_base_url
+            service = self._theme_channel_service = theme_channels.ThemeChannelService(
+                base,
+                transport=theme_transport.ThemeHttpTransport(base, logger=decky.logger),
+                remote=self._remote_themes(),
+                connect=connect_client.ConnectClient(_CONNECT_ORIGIN, os.path.join(settings, _CONNECT_SESSION_FILE)),
+                choices=release_channels.ChannelChoices(os.path.join(settings, _THEME_CHANNELS_FILE)),
+                newest=release_channels.NewestList(
+                    os.path.join(settings, _THEME_RELEASES_FILE), base, release_signature.RELEASE_KEYS,
+                ),
+                record=theme_access.AccessRecord(os.path.join(settings, _THEME_ACCESS_FILE)),
+                panel_version=read_version,
+                installed=self._installed_theme_versions,
+            )
+        return service
+
+    async def _connect_call(self, action: str, call) -> dict:
+        self._init()
+        try:
+            answer = await self._offload_channel_call(lambda: call(self._theme_channels())) or {}
+            # Asked every few seconds while the person is on their phone: only the end of it is worth a line.
+            if answer.get("linked") is not False:
+                decky.logger.info("Connect %s ok%s", action, f" ({answer['access']})" if "access" in answer else "")
+            return {"ok": True, **answer}
+        except connect_client.ConnectError as error:
+            decky.logger.info("Connect %s refused (%s, reference %s)", action, error.code, error.reference)
+            return {"ok": False, "code": error.code, "retryAfter": error.retry_after}
+        except Exception as error:  # noqa: BLE001
+            decky.logger.error("Connect %s failed: %s", action, type(error).__name__)
+            return {"ok": False, "code": "unavailable", "retryAfter": None}
+
+    async def check_theme_channels(self, force: bool = False) -> dict:
+        self._init()
+        try:
+            answer = await self._offload_channel_call(lambda: self._theme_channels().check(force is True))
+        except Exception as error:  # noqa: BLE001
+            decky.logger.error("Theme channel check failed: %s", type(error).__name__)
+            return {"status": "unavailable", "code": "invalid_descriptor"}
+        # Apart, so a Connect that does not answer never holds the themes back.
+        executor = getattr(self, "_theme_channel_executor", None)
+        if executor is not None:
+            executor.submit(self._theme_channels().close_pending)
+        return answer
+
+    async def set_theme_channel(self, theme_id: str, channel: str) -> dict:
+        self._init()
+        if not isinstance(theme_id, str) or not isinstance(channel, str):
+            return {"ok": False, "code": "invalid_descriptor"}
+        try:
+            await self._offload_theme_call(lambda: self._theme_channels().choose(theme_id, channel))
+            return {"ok": True}
+        except (ValueError, OSError) as error:
+            decky.logger.warning("Theme channel not saved: %s", type(error).__name__)
+            return {"ok": False, "code": "invalid_descriptor"}
+
+    async def prepare_channel_theme_install(self, theme_id: str, expected_version: str) -> dict:
+        """Installs the build the theme's channel points at, from Pages or, when it is early, from Connect."""
+        self._init()
+        if (
+            not isinstance(theme_id, str) or _SAFE_THEME_ID.fullmatch(theme_id) is None
+            or not isinstance(expected_version, str) or _STABLE_THEME_VERSION.fullmatch(expected_version) is None
+        ):
+            return {"ok": False, "code": "invalid_descriptor"}
+        try:
+            result, early = await self._offload_channel_call(lambda: self._theme_channels().prepare_install(
+                theme_id, expected_version, self._themes_root(), self._theme_receipts_path(),
+            ))
+            self._remember_prepared_theme(result, early=early)
+            return result
+        except theme_packages.ThemePackageError as error:
+            reason = _theme_package_reason(error)
+            decky.logger.warning("Channel theme install rejected (%s: %s)", error.code, reason)
+            return {"ok": False, "code": error.code, "reason": reason}
+        except theme_remote.ThemeRemoteError as error:
+            decky.logger.warning(
+                "Channel theme install rejected (%s, reference %s)",
+                error.code, getattr(error.__cause__, "reference", None),
+            )
+            return {"ok": False, "code": error.code}
+        except Exception as error:  # noqa: BLE001
+            decky.logger.error("Channel theme install failed: %s", type(error).__name__)
+            return {"ok": False, "code": "install_failed"}
+
+    async def get_connect_access(self, theme_id: str) -> dict:
+        return await self._connect_call("access", lambda channels: {"access": channels.access(str(theme_id))})
+
+    async def start_connect_link(self) -> dict:
+        self._init()
+        name = getattr(self._device, "display_name", None) or "Panel de Control"
+        return await self._connect_call("link", lambda channels: channels.start_link(name))
+
+    async def check_connect_link(self) -> dict:
+        return await self._connect_call("link", lambda channels: {"linked": channels.finish_link()})
+
+    async def cancel_connect_link(self) -> dict:
+        return await self._connect_call("link", lambda channels: channels.cancel_link())
+
+    async def unlink_connect(self) -> dict:
+        return await self._connect_call("unlink", lambda channels: channels.unlink())
+
     async def early_theme_archive_folder(self) -> str:
         """Where the zip picker opens: the user's Downloads folder, else their home."""
         home = decky.DECKY_USER_HOME
@@ -3042,6 +3166,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._themes_root(),
                 self._theme_receipts_path(),
                 catalog_id=catalog_id,
+                accepts=self._theme_channels().accepts,
             )
 
         try:
@@ -8850,13 +8975,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
             loop=loop,
         )
 
-    async def _offload_theme_call(self, fn, *, allow_stopping: bool = False):
+    async def _offload_channel_call(self, fn):
+        """Waiting for the release list or Connect must not hold the worker every other theme call shares."""
+        return await self._offload_theme_call(fn, executor="_theme_channel_executor")
+
+    async def _offload_theme_call(self, fn, *, allow_stopping: bool = False, executor: str = "_theme_executor"):
         if not allow_stopping and not getattr(self, "_theme_accepting_work", True):
             raise theme_packages.ThemePackageError(
                 "lifecycle_stopping",
                 "Theme service is stopping",
             )
-        ex = getattr(self, "_theme_executor", None)
+        ex = getattr(self, executor, None)
         if ex is None:
             return await asyncio.to_thread(fn)
         return await asyncio.get_running_loop().run_in_executor(ex, fn)
@@ -18394,8 +18523,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     retired.get("detail"),
                 )
         self._theme_executor = ThreadPoolExecutor(max_workers=1)
+        self._theme_channel_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="theme-channels")
         self._theme_accepting_work = True
         try:
+            # Made once here, before two workers could each make their own.
+            await self._offload_theme_call(self._theme_channels)
             recovered = await self._offload_theme_call(
                 lambda: theme_packages.recover_theme_transactions(
                     self._themes_root(),
@@ -19176,6 +19308,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._shutdown_theme_executor()
 
     def _shutdown_theme_executor(self) -> None:
+        channels = getattr(self, "_theme_channel_executor", None)
+        if channels is not None:
+            channels.shutdown(wait=False, cancel_futures=True)
+            self._theme_channel_executor = None
         ex = getattr(self, "_theme_executor", None)
         if ex is not None:
             ex.shutdown(wait=True)

@@ -397,34 +397,22 @@ class ThemeRemoteService:
                 compatibility.replace("-", "_"),
                 "Published theme is incompatible with the running environment",
             )
-        with self._lock:
-            self._require_running()
 
-        root = Path(themes_root)
-        root.parent.mkdir(parents=True, exist_ok=True)
-        artifact_path = f"themes/v1/{release.catalog_id}/{release.version}/theme.zip"
-        with tempfile.TemporaryDirectory(
-            prefix=".panel-theme-download-",
-            dir=root.parent,
-        ) as temporary:
-            archive = Path(temporary) / "theme.zip"
+        def download(archive: Path) -> None:
+            if self._transport is None:
+                raise ThemeRemoteError("channel_disabled", "Official theme updates are disabled")
             try:
-                if self._transport is None:
-                    raise ThemeRemoteError(
-                        "channel_disabled", "Official theme updates are disabled"
-                    )
                 self._transport.download_artifact(
-                    artifact_path,
+                    f"themes/v1/{release.catalog_id}/{release.version}/theme.zip",
                     archive,
                     expected_size=release.artifact.size,
                     expected_sha256=release.artifact.sha256,
                 )
             except ThemeTransportError as error:
                 raise ThemeRemoteError(error.code, "Official theme download failed") from error
-            with self._lock:
-                self._require_running()
-                self._active_preparations += 1
-            descriptor = {
+
+        return self.prepare_download(
+            {
                 "schemaVersion": 1,
                 "id": release.catalog_id,
                 "cssLoaderName": release.css_loader_name,
@@ -434,7 +422,33 @@ class ThemeRemoteService:
                     "size": release.artifact.size,
                     "sha256": release.artifact.sha256,
                 },
-            }
+            },
+            download,
+            themes_root,
+            receipts_path,
+        )
+
+    def prepare_download(
+        self,
+        descriptor: dict[str, object],
+        download: Callable[[Path], None],
+        themes_root: str | Path,
+        receipts_path: str | Path,
+    ) -> dict[str, object]:
+        """`download` leaves the verified archive at the path it is given."""
+        with self._lock:
+            self._require_running()
+        root = Path(themes_root)
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix=".panel-theme-download-",
+            dir=root.parent,
+        ) as temporary:
+            archive = Path(temporary) / "theme.zip"
+            download(archive)
+            with self._lock:
+                self._require_running()
+                self._active_preparations += 1
             try:
                 return theme_packages.prepare_theme_archive(
                     archive,
@@ -486,6 +500,7 @@ class ThemeRemoteService:
         receipts_path: str | Path,
         *,
         catalog_id: str | None = None,
+        accepts: Callable[[str, int, str], bool] | None = None,
     ) -> dict[str, object]:
         with self._lock:
             self._require_running()
@@ -514,6 +529,8 @@ class ThemeRemoteService:
             if match is None:
                 raise ThemeRemoteError("unknown_archive", "Archive is not a published early build")
             release, artifact = match
+            if accepts is not None and not accepts(release.catalog_id, size, digest):
+                raise ThemeRemoteError("unknown_archive", "Archive is not in the signed list")
             if catalog_id is not None and release.catalog_id != catalog_id:
                 raise ThemeRemoteError("identity_mismatch", "Archive belongs to a different theme")
             compatibility = _compatibility(release, self._runtime_versions())

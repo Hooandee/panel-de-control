@@ -1042,6 +1042,17 @@ def _verify_owned_destination(installed: Path, theme_id: str, theme_name: str) -
         raise ThemePackageError("identity_mismatch", "Existing theme is not a recognized Gallery install")
 
 
+def unmarked_gallery_version(root: Path) -> str | None:
+    """Gallery from before packages carried their own manifest, which can still be updated."""
+    folder = root / "Hooandee Gallery"
+    if not folder.is_dir() or (folder / "panel-theme.json").exists():
+        return None
+    try:
+        return _installed_identity(folder, "hooandee-gallery", "Hooandee Gallery")[0]
+    except (ThemePackageError, OSError):
+        return None
+
+
 def _installed_identity(
     installed: Path,
     theme_id: str,

@@ -1,9 +1,9 @@
 import { Focusable } from "@decky/ui";
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { LuSmartphone } from "react-icons/lu";
 
 import { useI18n } from "../../i18n";
-import { qrPath } from "../../platform/qrCode";
+import { QrCode } from "../../components/QrCode";
 import { theme } from "../../theme";
 import type { AmbientRuntime } from "../steam/runtime";
 import { Button } from "./primitives";
@@ -11,17 +11,6 @@ import { Button } from "./primitives";
 const POLL_MS = 1000;
 const QR_PX = 148;
 const PAGE_KEYS = ["title", "hint", "placeholder", "send", "sent", "none", "expired", "error"] as const;
-
-const Qr: FC<{ text: string }> = ({ text }) => {
-  const { size, path } = useMemo(() => qrPath(text), [text]);
-  const quiet = 3;
-  return (
-    <svg role="img" aria-label={text} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} shapeRendering="crispEdges"
-      width={QR_PX} height={QR_PX} style={{ width: QR_PX, height: QR_PX, flexShrink: 0, background: "#fff", borderRadius: theme.shape.inset }}>
-      <path d={path} fill="#000" />
-    </svg>
-  );
-};
 
 type Session = { url: string; endsAt: number } | { error: string } | null;
 
@@ -71,7 +60,7 @@ export const SharePanel: FC<{ runtime: AmbientRuntime; onClose: () => void }> = 
       {session && "error" in session && <span role="status" style={{ color: theme.color.warn }}>{t(session.error === "no_network" ? "ambient.share.noNetwork" : "ambient.share.failed")}</span>}
       {session && "url" in session && (live
         ? <>
-          <Qr text={session.url} />
+          <QrCode text={session.url} size={QR_PX} />
           <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, maxWidth: 360 }}>{t("ambient.share.hint")}</span>
           <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>{session.url}</span>
           <span role="status" style={{ fontSize: theme.font.caption, color: received ? theme.color.accent : theme.color.textMuted }}>

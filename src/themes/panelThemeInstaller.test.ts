@@ -5,6 +5,7 @@ import { configurePanelThemeInstallHost, createPanelThemeInstaller, onThemePacka
 
 function host(overrides: Record<string, unknown> = {}) {
   return {
+    prepareChannel: vi.fn(async (): Promise<unknown> => ({ ok: false, code: "unused" })),
     prepareEarly: vi.fn(async () => ({ ok: false, code: "unknown_archive" })),
     prepareRemote: vi.fn(async () => ({
       ok: true, code: "prepared", theme_id: "example-theme",

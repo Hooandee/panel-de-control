@@ -283,11 +283,11 @@ class ThemeHttpTransport:
         if content_type not in expected_types:
             raise ThemeTransportError(code, "Theme response type is invalid")
 
-    def _read_metadata(self, response: Any, deadline: float) -> bytes:
+    def _read_metadata(self, response: Any, deadline: float, maximum: int) -> bytes:
         body = bytearray()
-        while block := self._read_block(response, deadline, _MAX_METADATA_BYTES - len(body)):
+        while block := self._read_block(response, deadline, maximum - len(body)):
             body.extend(block)
-            if len(body) > _MAX_METADATA_BYTES:
+            if len(body) > maximum:
                 raise ThemeTransportError("descriptor_too_large", "Theme metadata exceeds its size limit")
         if not body:
             return b""
@@ -298,19 +298,19 @@ class ThemeHttpTransport:
         if (_header(response, "Content-Encoding") or "").lower() == "gzip":
             try:
                 with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
-                    decoded = stream.read(_MAX_METADATA_BYTES + 1)
+                    decoded = stream.read(maximum + 1)
             except (OSError, EOFError, zlib.error) as error:
                 raise ThemeTransportError("invalid_descriptor", "Invalid compressed metadata") from error
-            if len(decoded) > _MAX_METADATA_BYTES:
+            if len(decoded) > maximum:
                 raise ThemeTransportError("descriptor_too_large", "Decoded metadata exceeds its size limit")
             return decoded
         return bytes(body)
 
-    def fetch_metadata(self, relative_path: str) -> bytes:
+    def fetch_metadata(self, relative_path: str, *, maximum: int = _MAX_METADATA_BYTES) -> bytes:
         deadline = self._deadline()
         for encoding in ("identity", "gzip"):
             with closing(self._open_final(relative_path, "application/json", deadline, encoding=encoding)) as response:
-                body = self._read_metadata(response, deadline)
+                body = self._read_metadata(response, deadline, maximum)
                 if body and encoding == "identity":
                     return body
                 result = "retry" if encoding == "identity" else "empty"

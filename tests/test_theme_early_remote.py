@@ -124,6 +124,11 @@ def test_rejects_unknown_tampered_incompatible_or_unreadable_archives(tmp_path: 
     good = tmp_path / "good.zip"
     good.write_bytes(ARCHIVE)
     with pytest.raises(ThemeRemoteError) as error:
+        service(Transport(early_json())).prepare_early_install(
+            str(good), tmp_path / "themes", tmp_path / "r.json", accepts=lambda theme, size, sha256: False
+        )
+    assert error.value.code == "unknown_archive"
+    with pytest.raises(ThemeRemoteError) as error:
         service(Transport(early_json(panel="9.0.0"))).prepare_early_install(str(good), tmp_path / "themes", tmp_path / "r.json")
     assert error.value.code == "incompatible_panel"
 
