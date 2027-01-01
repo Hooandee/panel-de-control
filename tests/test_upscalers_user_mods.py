@@ -25,7 +25,7 @@ def test_silent_hill_rar_uses_a_capable_reader_for_both_steps(tmp_path, monkeypa
         if args[1] in ("l", "-tvf"):
             listing = f"Path = {member}\nSize = 3" if reader == "7z" else f"-rw-r--r-- 0 0 0 3 jul 2 2025 {member}"
             return subprocess.CompletedProcess(args, 0, listing.encode())
-        destination = args[4][2:] if reader == "7z" else args[-1]
+        destination = args[4][2:] if reader == "7z" else args[args.index("-C") + 1]
         target = Path(destination) / member
         target.parent.mkdir(parents=True)
         target.write_bytes(b"pak")
@@ -103,6 +103,55 @@ def test_rar_the_system_library_cannot_open_is_told_apart_from_a_damaged_one(tmp
     archive.write_bytes(rar5({"mod.pak": b"pak" * 1000})[:500])
     with pytest.raises(user_mods.ModError, match="unreadable"):
         user_mods._readable(archive)
+
+
+def test_rar_that_holds_more_than_it_declares_stops_at_the_limit(tmp_path, only_libarchive, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.pak": b"pak" * 1_000_000}, declared=10))
+    assert user_mods._readable(archive) == ["mod.pak"]
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    for limits in ({"max_member": 1000}, {"max_member": 10**9}):
+        monkeypatch.setattr(only_libarchive, "MAX_TOTAL", 1000)
+        done = only_libarchive.run_archiver(
+            only_libarchive.extract_command("libarchive", archive, staging, ["mod.pak"], **limits), 30)
+        assert done.returncode and only_libarchive.extract_failure(done) == "too_large"
+        assert not list(staging.iterdir())
+    with pytest.raises(user_mods.ModError, match="too_large"):
+        user_mods._extract_all(archive, {"mod.pak": "mod.pak"}, tmp_path / "files", max_member=1000)
+
+
+@pytest.mark.parametrize("name", ["a\u2028b.pak", "a\u2029b.pak", "a\x85b.pak", "a\rb.pak", "a\x1cb.pak", "a\nb.pak", " a.pak", ""])
+def test_rar_name_that_breaks_the_listing_is_refused(tmp_path, only_libarchive, name):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"ok.pak": b"pak", name: b"hidden"}))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+    with pytest.raises(OSError):
+        only_libarchive._members(archive)
+
+
+def test_listing_line_that_is_not_understood_is_an_error(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.touch()
+    monkeypatch.setattr(user_mods, "archive_reader", lambda path: "bsdtar")
+    listing = b"-rw-r--r-- 0 0 0 3 jul 2 2025 ok.pak\nhidden.pak\n"
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver",
+                        lambda args, timeout: subprocess.CompletedProcess(args, 0, listing, b""))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+
+
+def test_rar_is_not_written_through_a_link_already_in_the_folder(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"Mod/mod.pak": b"pak"}))
+    staging, outside = tmp_path / "staging", tmp_path / "outside"
+    staging.mkdir()
+    outside.mkdir()
+    (staging / "Mod").symlink_to(outside)
+    done = only_libarchive.run_archiver(
+        only_libarchive.extract_command("libarchive", archive, staging, ["Mod/mod.pak"], max_member=1000), 30)
+    assert done.returncode and not list(outside.iterdir())
 
 
 def test_rar_member_outside_the_folder_is_refused(tmp_path, only_libarchive):

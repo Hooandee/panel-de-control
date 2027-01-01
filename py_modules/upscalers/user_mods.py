@@ -29,7 +29,7 @@ def _shared(name: str) -> dict:
 
 
 MAX_FILES = 400
-MAX_TOTAL = 2 * 1024 * 1024 * 1024
+MAX_TOTAL = user_deps.MAX_TOTAL
 PREVIEW = 8
 # Where to get the mod a game's wiki entry asks for, when it is a free download (shared with the Windows port).
 DOWNLOADS = _shared("user_mods.json")
@@ -286,9 +286,11 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
             raise ModError("rar_unsupported")
         raise ModError("unreadable")
     entries = []
-    for line in result.stdout.decode("utf-8", "replace").splitlines():
+    for line in filter(None, result.stdout.decode("utf-8", "replace").split("\n")):
         fields = line.split(None, 8)
-        if len(fields) < 9 or fields[0].startswith("d"):
+        if len(fields) < 9 or not fields[4].isdecimal():
+            raise ModError("unreadable")
+        if fields[0].startswith("d"):
             continue
         if not fields[0].startswith("-"):
             raise ModError("unsafe_archive")
@@ -356,7 +358,8 @@ def _copy_loose_dll(path: Path, destination: Path) -> None:
         raise ModError("unreadable") from None
 
 
-def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None) -> None:
+def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None,
+                 *, max_member: int = 1024**3) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         target, = wanted
@@ -379,9 +382,10 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
     try:
         reader = archive_reader(path)
         if not user_deps.reads_like_bsdtar(reader):
-            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
+            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", "-spd", "--",
+                       str(path.resolve()), *wanted.values()]
         else:
-            command = [reader, "-xf", str(path.resolve()), "-C", str(staging)]
+            command = user_deps.extract_command(reader, path, staging, wanted.values(), max_member=max_member)
         try:
             done = user_deps.run_archiver(command, 600)
         except subprocess.TimeoutExpired:
@@ -390,7 +394,7 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
             said = (done.stdout + done.stderr).decode("utf-8", "replace").lower()
             if "wrong password" in said or "encrypted" in said:
                 raise ModError("password_wrong" if password else "password")
-            raise ModError("unreadable")
+            raise ModError(user_deps.extract_failure(done))
         if any(found.is_symlink() for found in staging.rglob("*")):
             raise ModError("unsafe_archive")
         for target, member in wanted.items():
@@ -507,7 +511,7 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=self.root, prefix=f".{appid}-"))
         try:
-            _extract_all(path, wanted, staging / "files", password)
+            _extract_all(path, wanted, staging / "files", password, max_member=user_deps.MAX_MEMBER)
             (staging / "meta.json").write_text(json.dumps({
                 "filename": path.name, "files": sorted(wanted), "target": relative, "id": f"{path.name}@{time.time_ns()}",
                 "verbs": prefix_verbs(staging / "files", wanted),

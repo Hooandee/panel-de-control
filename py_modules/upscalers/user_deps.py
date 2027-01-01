@@ -20,6 +20,7 @@ from .assets import sha256
 ARCHIVES = (".zip", ".7z", ".rar")
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_MEMBER = 256 * 1024 * 1024
+MAX_TOTAL = 2 * 1024 * 1024 * 1024
 MAX_SCANNED = 200
 MAX_CANDIDATES = 5
 # The system library behind bsdtar, for distributions that ship it without the command.
@@ -106,6 +107,22 @@ def unsupported_dictionary(result: subprocess.CompletedProcess) -> bool:
     return b"dictionary size is not supported" in result.stderr
 
 
+def extract_command(reader: str, path: Path, staging: Path, members, *, max_member: int) -> list[str]:
+    """Only the members the caller has checked, never the whole archive."""
+    if reader == LIBARCHIVE:
+        return [reader, "-xf", str(path.resolve()), "-C", str(staging),
+                "--max-member", str(max_member), "--max-total", str(MAX_TOTAL), "--", *members]
+    # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
+    patterns = [re.sub(r"([][*?\\])", r"\\\1", member) for member in members]
+    return [reader, "-xf", str(path.resolve()), "-C", str(staging), "--", *patterns]
+
+
+def extract_failure(result: subprocess.CompletedProcess) -> str:
+    if b"member too large" in result.stderr:
+        return "too_large"
+    return "rar_unsupported" if unsupported_dictionary(result) else "unreadable"
+
+
 def _archiver() -> str:
     """bsdtar reads every format Nexus serves, but not every distribution ships it; 7z is the fallback. Decky's
     backend can run with a minimal PATH, so the tools are looked up in the system folders too."""
@@ -119,7 +136,7 @@ def run_archiver(arguments: list[str], timeout: int) -> subprocess.CompletedProc
     """The archive tool by its full path, without Decky's bundled libraries."""
     tool = [resolve_bin("python3"), "-I", _LIBARCHIVE_CLI] if arguments[0] == LIBARCHIVE else [resolve_bin(arguments[0])]
     return subprocess.run([*tool, *arguments[1:]], capture_output=True, timeout=timeout,
-                          check=False, env=clean_env(), stdin=subprocess.DEVNULL)
+                          check=False, env={**clean_env(), "LC_ALL": "C.UTF-8"}, stdin=subprocess.DEVNULL)
 
 
 def _members(path: Path) -> list[str]:
@@ -142,7 +159,7 @@ def _members(path: Path) -> list[str]:
         if unsupported_dictionary(result):
             raise UserFileError("rar_unsupported")
         raise OSError("unreadable archive")
-    return [line for line in result.stdout.decode("utf-8", "replace").splitlines() if line and not line.endswith("/")]
+    return [line for line in result.stdout.decode("utf-8", "replace").split("\n") if line and not line.endswith("/")]
 
 
 def _unsafe(member: str) -> bool:
@@ -199,13 +216,10 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
             else:
                 command.append(str(path.resolve()))
         else:
-            # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
-            patterns = [re.sub(r"([][*?\\])", r"\\\1", member) if reader == "bsdtar" else member
-                        for member in members.values()]
-            command = [reader, "-xf", str(path.resolve()), "-C", str(staging), "--", *patterns]
+            command = extract_command(reader, path, staging, members.values(), max_member=max_member)
         result = run_archiver(command, 300)
         if result.returncode != 0:
-            raise UserFileError("rar_unsupported" if unsupported_dictionary(result) else "unreadable")
+            raise UserFileError(extract_failure(result))
         for wanted, member in members.items():
             source = staging / member
             if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(staging.resolve()):

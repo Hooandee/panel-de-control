@@ -3,18 +3,28 @@
 Run with the system's own Python, never imported by the backend: Decky's bundled libraries would be loaded in place
 of the ones the system's libarchive was built against."""
 
+import argparse
 import ctypes
 import ctypes.util
 import os
 import stat
 import sys
+import unicodedata
 
 EOF, OK, WARN = 1, 0, -20
 BLOCK = 1024 * 1024
+TOO_LARGE = "member too large"
 
 
 class ArchiveError(Exception):
     pass
+
+
+def check_name(name):
+    # The caller reads the listing line by line: a name must not be able to break or shift one.
+    if not name or name[0].isspace() or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in name):
+        raise ArchiveError("unreadable member name")
+    return name
 
 
 def load():
@@ -66,33 +76,51 @@ def entries(lib, path):
 
         while check(lib.archive_read_next_header(archive, ctypes.byref(entry))) != EOF:
             raw = lib.archive_entry_pathname_utf8(entry)
-            if raw is None or b"\n" in raw:
-                raise ArchiveError("unreadable member name")
             mode = lib.archive_entry_filetype(entry)
             if lib.archive_entry_symlink_utf8(entry) or lib.archive_entry_hardlink_utf8(entry):
                 kind = "l"
             else:
                 kind = "-" if stat.S_ISREG(mode) else "d" if stat.S_ISDIR(mode) else "?"
-            yield raw.decode("utf-8"), kind, lib.archive_entry_size(entry), read
+            name = check_name((raw or b"").decode("utf-8", "surrogateescape"))
+            if kind == "-" and name.endswith("/"):
+                raise ArchiveError("unreadable member name")
+            yield name, kind, lib.archive_entry_size(entry), read
     finally:
         lib.archive_read_free(archive)
 
 
-def extract(lib, path, destination, wanted):
+def extract(lib, path, destination, wanted, max_member, max_total):
+    root = os.path.realpath(destination)
     missing = set(wanted)
-    for name, kind, _, read in entries(lib, path):
-        if kind == "d" or wanted and name not in wanted:
-            continue
-        if kind != "-" or name.startswith("/") or ".." in name.split("/"):
-            raise ArchiveError("unsafe member")
-        target = os.path.join(destination, name)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "xb") as output:
-            for block in read():
-                output.write(block)
-        missing.discard(name)
-    if missing:
-        raise ArchiveError("member not found")
+    written = []
+    total = 0
+    try:
+        for name, kind, size, read in entries(lib, path):
+            if name not in wanted:
+                continue
+            target = os.path.join(root, name)
+            folder = os.path.dirname(target)
+            if kind != "-" or name.startswith("/") or ".." in name.split("/") or os.path.realpath(folder) != os.path.normpath(folder):
+                raise ArchiveError("unsafe member")
+            if size > max_member or total + size > max_total:
+                raise ArchiveError(TOO_LARGE)
+            os.makedirs(folder, exist_ok=True)
+            with open(target, "xb") as output:
+                written.append(target)
+                count = 0
+                for block in read():
+                    count += len(block)
+                    total += len(block)
+                    if count > max_member or total > max_total:
+                        raise ArchiveError(TOO_LARGE)
+                    output.write(block)
+            missing.discard(name)
+        if missing:
+            raise ArchiveError("member not found")
+    except BaseException:
+        for target in written:
+            os.unlink(target)
+        raise
 
 
 def main(arguments):
@@ -100,15 +128,27 @@ def main(arguments):
     lib = load()
     if not arguments:
         return
-    action, path, *rest = arguments
-    if action == "-xf":
-        extract(lib, path, rest[1], rest[3:])
+    parser = argparse.ArgumentParser()
+    action = parser.add_mutually_exclusive_group(required=True)
+    for flag in ("-tf", "-tvf", "-xf"):
+        action.add_argument(flag, metavar="ARCHIVE")
+    parser.add_argument("-C", dest="destination")
+    parser.add_argument("--max-member", type=int)
+    parser.add_argument("--max-total", type=int)
+    parser.add_argument("members", nargs="*")
+    options = parser.parse_args(arguments)
+    if options.xf:
+        if None in (options.destination, options.max_member, options.max_total):
+            parser.error("-xf needs -C, --max-member and --max-total")
+        extract(lib, options.xf, options.destination, set(options.members), options.max_member, options.max_total)
         return
-    for name, kind, size, _ in entries(lib, path):
-        if action == "-tvf":
+    for name, kind, size, _ in entries(lib, options.tvf or options.tf):
+        if options.tvf:
             print(f"{kind}rw-r--r-- 0 0 0 {size} Jan 1 1970 {name}")
-        else:
+        elif kind in "-d":
             print(name.rstrip("/") + "/" if kind == "d" else name)
+        else:
+            raise ArchiveError("unsafe member")
 
 
 if __name__ == "__main__":
