@@ -19,6 +19,8 @@ from device_quirks import gpd_fan_board
 _HWMON = "sys/class/hwmon"
 _CHIP_NAME = "asus_custom_fan_curve"
 _FLAT_START_TEMP = 20
+# From half speed up a flat start asks for air also when cold. Below it, the rest the firmware gives is welcome.
+_FLAT_START_PWM = 128
 
 # Minimum PWM the last (hottest) curve point must reach.
 # 76 ≈ 30 % of 255 — loud enough to protect the chip at max temp.
@@ -249,7 +251,7 @@ class HwmonCurveBackend:
             return sanitize_curve(raw, pwm_max=255, floor_pwm=0, n_points=len(self._fixed_temps))
         table = sanitize_curve(points, pwm_max=255, floor_pwm=0, n_points=self._n_points)
         (first, pwm), (_second, next_pwm) = table[:2]
-        if pwm and pwm == next_pwm:
+        if pwm >= _FLAT_START_PWM and pwm == next_pwm:
             # Below its first temperature the firmware idles instead of holding that speed.
             table[0] = (min(first, _FLAT_START_TEMP), pwm)
         return table

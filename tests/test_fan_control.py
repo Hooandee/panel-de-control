@@ -492,3 +492,14 @@ def test_asus_flat_start_reaches_below_the_first_temperature(tmp_path):
 
     backend.apply_curve_all([[40, 45], [45, 75], [50, 105], [60, 145], [70, 185], [80, 220], [85, 245], [90, 255]])
     assert _r(chip, "pwm1_auto_point1_temp") == "40"
+
+
+def test_asus_quiet_flat_start_still_rests_when_cold(tmp_path):
+    chip = _make_asus_chip(str(tmp_path))
+    backend = AsusFanCurveBackend(str(tmp_path))
+    rest = [[60, 145], [70, 185], [80, 220], [85, 245], [90, 255], [95, 255]]
+
+    backend.apply_curve_all([[40, 127], [50, 127], *rest])
+    assert _r(chip, "pwm1_auto_point1_temp") == "40"
+    backend.apply_curve_all([[40, 128], [50, 128], *rest])
+    assert _r(chip, "pwm1_auto_point1_temp") == "20"
