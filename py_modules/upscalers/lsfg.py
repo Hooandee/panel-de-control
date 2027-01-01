@@ -45,9 +45,12 @@ DLL_MAX_BYTES = 64 * 1024 * 1024
 PRIVATE = "share/panel-de-control/lsfg-vk"
 CONFIG = f".local/{PRIVATE}/conf.toml"
 LAYER_NAME = "VK_LAYER_PDC_lossless"
+# The loader keeps the first layer of each name it reads, even when its library is for the other architecture and fails.
+LAYER_NAME_X86 = f"{LAYER_NAME}_x86"
 # Where each file of the lsfg-vk archive goes. The loader only looks for manifests in its own folder.
 INSTALLED = {name: f"{PRIVATE}/{Path(name).name}" if name.startswith("lib/")
              else name.replace("VkLayer_LSFGVK_frame_generation", "VkLayer_PDC_lossless") for name in LAYER_FILES}
+X86_MANIFEST = next(name for name in LAYER_FILES if name.endswith(".x86.json"))
 MULTIPLIERS = (2, 3, 4, 5, 6)
 # lsfg-vk rejects a flow_scale outside 0.25-1.0 (lsfg-vk-config/src/config.cpp); its own default is 1.0.
 FLOW_SCALE_MIN = 0.25
@@ -350,7 +353,7 @@ class Lsfg(SharedLayer):
                     library = self.local / INSTALLED["lib/" + Path(layer["library_path"]).name]
                 except (ValueError, KeyError, TypeError):
                     raise LsfgError("lsfg_archive") from None
-                layer.update(name=LAYER_NAME, library_path=str(library), enable_environment={"PDC_LOSSLESS": "1"},
+                layer.update(name=LAYER_NAME_X86 if name == X86_MANIFEST else LAYER_NAME, library_path=str(library), enable_environment={"PDC_LOSSLESS": "1"},
                              disable_environment={"PDC_LOSSLESS_OFF": "1"})
                 content = json.dumps(manifest, indent=2).encode()
             contents[name] = content
@@ -420,12 +423,35 @@ class Lsfg(SharedLayer):
                 self.install(self.local, data.get("version") or "")
                 data = {**self._manifest(), "shared_version": data.get("version")}
                 self._save(data)
+            self._rename_x86(data)
             if (data.get("native") if self.arm else data["private"]) and self._config_outdated(data):
                 self._write_config(data)
             else:
                 self._write_sandboxes(data)
         except (OSError, LsfgError):
             pass  # tried again on the next read
+
+    def _rename_x86(self, data: dict) -> None:
+        """Panel 0.121.0 gave both architectures the same layer name."""
+        path = self.local / INSTALLED[X86_MANIFEST]
+        digest = data["private"].get(X86_MANIFEST)
+        content = self._read(path) if digest else None
+        if content is None:
+            return
+        try:
+            manifest = json.loads(content)
+            manifest["layer"]["name"] = LAYER_NAME
+        except (ValueError, KeyError, TypeError):
+            return
+        # Also when it was renamed already and only the record of it is missing.
+        if hashlib.sha256(json.dumps(manifest, indent=2).encode()).hexdigest() != digest:
+            return
+        manifest["layer"]["name"] = LAYER_NAME_X86
+        renamed = json.dumps(manifest, indent=2).encode()
+        if content != renamed:
+            self._write_bytes(path, renamed)
+        data["private"][X86_MANIFEST] = hashlib.sha256(renamed).hexdigest()
+        self._save(data)
 
     # ---- Flatpak launchers -------------------------------------------------------------------
     def set_flatpak(self, appid: str, app: str | None) -> None:
