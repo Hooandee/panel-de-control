@@ -236,11 +236,17 @@ class HudV2Rpc:
         watch = ShortcutWatch(None, lambda chord: loop.call_soon_threadsafe(complete, chord), show)
         self._pad_recording = watch, complete
         watch.start()
+        outcome = "cancelled"
         try:
-            return await asyncio.wait_for(result, 15)
+            chord = await asyncio.wait_for(result, 15)
+            if chord:
+                outcome = "unavailable" if chord == "unavailable" else "recorded"
+            return chord
         except asyncio.TimeoutError:
+            outcome = "timeout"
             return None
         finally:
+            _diary("v2_pad_recording", outcome=outcome, sources=watch.sources, heard=watch.heard)
             if self._pad_recording and self._pad_recording[0] is watch:
                 self._stop_pad_recording()
 
@@ -376,6 +382,7 @@ class HudV2Rpc:
         except Exception:  # noqa: BLE001
             perf = None
         measured = self._hud_v2_sampler.measured if self._hud_v2_sampler else None
+        values = self._hud_v2_sampler.last_values if self._hud_v2_sampler else {}
         return {
             "mode": settings.get("mode"),
             "enabled": settings.get("enabled"),
@@ -395,6 +402,9 @@ class HudV2Rpc:
                 "fps": round(measured["fps"], 1),
                 "ageS": round(time.monotonic() - measured["at"], 1),
             } if measured else None,
+            "lastValues": {
+                metric: round(value, 1) if isinstance(value, float) else value for metric, value in sorted(values.items())
+            },
             "screenshots": self._hud_v2_shots_count,
             "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
         }

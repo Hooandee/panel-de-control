@@ -767,6 +767,11 @@ _KERNEL_CMDS = {
     # A Steam/gamescope crash shows in the plugin log only as "CEF has disconnected".
     "session_crashes": ["/usr/bin/journalctl", "-b", *_SESSION_CRASH_ARGS],
     "previous_boot_session_crashes": ["/usr/bin/journalctl", "-b", "-1", *_SESSION_CRASH_ARGS],
+    # Steam's own HUD is drawn by this process: without it the level reads on and nothing shows.
+    "mangoapp": [
+        "/usr/bin/journalctl", "-b", "-t", "systemd", "-t", "systemd-coredump", "-t", "kernel",
+        "-t", "mangoapp", "-t", "gamescope-session", "--grep", "mangoapp", "-n", "40", "--no-pager",
+    ],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [
         "/usr/bin/journalctl", "-b", "-1", "-t", "earlyoom", "-n", "30", "--no-pager",

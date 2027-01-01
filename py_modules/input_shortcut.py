@@ -96,6 +96,9 @@ class ShortcutWatch:
         self.stop = threading.Event()
         self.connected = 0
         self.capturing = None
+        # For the support diary: a pad another program grabs opens fine and never says a word.
+        self.sources: list[str] = []
+        self.heard = False
 
     def start(self):
         threading.Thread(target=self._run, daemon=True, name="input-shortcut").start()
@@ -160,6 +163,7 @@ class ShortcutWatch:
                             continue
                         if fd is not None:
                             devices[fd] = path, chord
+                            self.sources.append(os.path.basename(path))
                             poll.register(fd, select.POLLIN)
                     self.connected = len(devices)
                     if self.shortcut is None and not devices:
@@ -171,6 +175,7 @@ class ShortcutWatch:
                     try:
                         data = os.read(fd, EVENT.size * 64)
                         if data:
+                            self.heard = True
                             _, chord = devices[fd]
                             if self._consume(chord, fd, data):
                                 return
