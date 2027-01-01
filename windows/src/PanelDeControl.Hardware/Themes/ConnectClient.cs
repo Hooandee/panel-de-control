@@ -56,6 +56,9 @@ public interface IConnectClient
 {
     bool Linked { get; }
 
+    /// <summary>Finds the last request in Connect's log.</summary>
+    string? Reference { get; }
+
     Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken);
 
     /// <summary>False while the person has not answered on their phone.</summary>
@@ -98,6 +101,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
     private readonly string sessionPath;
     private readonly HttpClient http;
     private readonly object gate = new();
+    private string? reference;
 
     /// <param name="handler">Must not follow redirects: the session would travel with them.</param>
     public ConnectClient(string origin, string sessionPath, HttpMessageHandler? handler = null)
@@ -128,6 +132,8 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             }
         }
     }
+
+    public string? Reference => Volatile.Read(ref reference);
 
     public async Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken)
     {
@@ -392,7 +398,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
     {
         using var request = new HttpRequestMessage(method, origin + path);
         request.Headers.Accept.ParseAdd("application/json, application/zip");
-        request.Headers.UserAgent.ParseAdd("Panel-de-Control/1");
+        request.Headers.UserAgent.ParseAdd("Panel-de-Control/1 (Windows)");
         if (token is not null)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -416,6 +422,9 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             throw new ConnectException("offline", cause: exception);
         }
 
+        var ray = RayId.Match(Header(response, "CF-Ray") ?? string.Empty);
+        var found = ray.Success ? ray.Value : null;
+        Volatile.Write(ref reference, found);
         if (response.IsSuccessStatusCode)
         {
             return response;
@@ -423,11 +432,11 @@ public sealed class ConnectClient : IConnectClient, IDisposable
 
         using (response)
         {
-            throw await RefusalAsync(response, token, cancellationToken).ConfigureAwait(false);
+            throw await RefusalAsync(response, token, found, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task<ConnectException> RefusalAsync(HttpResponseMessage response, string? token, CancellationToken cancellationToken)
+    private async Task<ConnectException> RefusalAsync(HttpResponseMessage response, string? token, string? found, CancellationToken cancellationToken)
     {
         string? code = null;
         try
@@ -457,8 +466,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         }
 
         var pauses = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError or HttpStatusCode.ServiceUnavailable;
-        var reference = RayId.Match(Header(response, "CF-Ray") ?? string.Empty);
-        return new ConnectException(code, pauses ? RetryAfter(response) : null, reference.Success ? reference.Value : null);
+        return new ConnectException(code, pauses ? RetryAfter(response) : null, found);
     }
 
     private static int RetryAfter(HttpResponseMessage response) =>

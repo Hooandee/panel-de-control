@@ -601,7 +601,7 @@ def test_report_diagnostics_expose_theme_quarantine_without_identifiers(theme_rp
         "other_active_targets": {},
         "catalog": {"checked": False},
         "channels": {
-                "listed": False, "revision": None, "read_ago_s": None, "failure": None, "linked": False, "chosen": {},
+                "listed": False, "revision": None, "read_ago_s": None, "failure": None, "linked": False, "themes": {},
             },
         "health": {
             "folders": {},

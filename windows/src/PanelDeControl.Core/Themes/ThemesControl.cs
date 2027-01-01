@@ -385,6 +385,37 @@ public sealed class ThemesReleases
 
     [DataMember(Name = "failure", Order = 3, EmitDefaultValue = false)]
     public string? Failure { get; set; }
+
+    /// <summary>Only in reports.</summary>
+    [DataMember(Name = "access", Order = 4, EmitDefaultValue = false)]
+    public ThemesAccess[]? Access { get; set; }
+}
+
+/// <summary>For reports: the channel, the build and what Connect last answered about a theme.</summary>
+[DataContract]
+public sealed class ThemesAccess
+{
+    [DataMember(Name = "theme", Order = 1, IsRequired = true)]
+    public string Theme { get; set; } = string.Empty;
+
+    [DataMember(Name = "chosen", Order = 2, EmitDefaultValue = false)]
+    public string? Chosen { get; set; }
+
+    [DataMember(Name = "installed", Order = 3, EmitDefaultValue = false)]
+    public string? Installed { get; set; }
+
+    /// <summary>granted, no_access, relink or unlinked.</summary>
+    [DataMember(Name = "access", Order = 4, EmitDefaultValue = false)]
+    public string? Access { get; set; }
+
+    [DataMember(Name = "confirmed", Order = 5, EmitDefaultValue = false)]
+    public string? Confirmed { get; set; }
+
+    [DataMember(Name = "changed", Order = 6, EmitDefaultValue = false)]
+    public string? Changed { get; set; }
+
+    [DataMember(Name = "reference", Order = 7, EmitDefaultValue = false)]
+    public string? Reference { get; set; }
 }
 
 [DataContract]

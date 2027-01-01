@@ -9,6 +9,7 @@ from pathlib import Path
 
 from connect_client import ConnectClient, ConnectError, LinkCode
 from release_channels import MAX_SIGNED_LIST_BYTES, STABLE, ChannelChoices, NewestList, Offer, Product, ReleaseList, resolve_offer
+from theme_access import AccessRecord
 from theme_remote import ThemeRemoteError, ThemeRemoteService, _runtime_meets
 from theme_remote_contract import ThemeContractError
 from theme_transport import ThemeHttpTransport, ThemeTransportError
@@ -37,6 +38,7 @@ class ThemeChannelService:
         connect: ConnectClient,
         choices: ChannelChoices,
         newest: NewestList,
+        record: AccessRecord,
         panel_version: Callable[[], str],
         installed: Callable[[], Mapping[str, str]],
         clock: Callable[[], float] = time.monotonic,
@@ -47,6 +49,7 @@ class ThemeChannelService:
         self._connect = connect
         self._choices = choices
         self._newest = newest
+        self._record = record
         self._panel_version = panel_version
         self._installed = installed
         self._clock = clock
@@ -85,13 +88,21 @@ class ThemeChannelService:
         products = _themes(known) if known else {}
         with self._lock:
             read_at, failure = self._read_at, self._failure
+        installed, answers = self._installed(), self._record.read()
         return {
             "listed": known is not None,
             "revision": known.revision if known else None,
             "read_ago_s": None if read_at is None else max(0, int(self._clock() - read_at)),
             "failure": failure,
             "linked": self._connect.linked,
-            "chosen": {theme: channel for theme in products if (channel := self._choices.get(theme))},
+            "themes": {
+                theme: {
+                    "chosen": self._choices.get(theme),
+                    "installed": installed.get(product.css_loader_name or ""),
+                    **answers.get(theme, {}),
+                }
+                for theme, product in products.items()
+            },
         }
 
     def _listed(self, theme_id: str) -> Product | None:
@@ -100,9 +111,11 @@ class ThemeChannelService:
 
     def lists(self, theme_id: str) -> bool:
         """The signed list decides for the themes it names; the others keep coming from the catalog and the early list."""
-        return self._listed(theme_id) is not None
+        return not self._newest.readable or self._listed(theme_id) is not None
 
     def accepts(self, theme_id: str, size: int, sha256: str) -> bool:
+        if not self._newest.readable:
+            return False
         product = self._listed(theme_id)
         return product is None or any(
             (build.artifacts["any"].size, build.artifacts["any"].sha256) == (size, sha256)
@@ -113,7 +126,16 @@ class ThemeChannelService:
         self._choices.set(theme_id, channel)
 
     def access(self, theme_id: str) -> str:
-        return self._connect.access(theme_id)
+        return self._noted(theme_id, lambda: self._connect.access(theme_id))
+
+    def _noted(self, theme_id: str, ask: Callable[[], str]) -> str:
+        try:
+            answer = ask()
+        except ConnectError as error:
+            self._record.note(theme_id, error.code, error.reference)
+            raise
+        self._record.note(theme_id, answer, self._connect.reference)
+        return answer
 
     def prepare_install(
         self, theme_id: str, expected_version: str, themes_root: str | Path, receipts_path: str | Path
@@ -143,9 +165,9 @@ class ThemeChannelService:
                         path, archive, expected_size=artifact.size, expected_sha256=artifact.sha256
                     )
                 else:
-                    self._connect.download(
+                    self._noted(product.id, lambda: self._connect.download(
                         product.id, build.version, "any", archive, size=artifact.size, sha256=artifact.sha256
-                    )
+                    ) or "granted")
             except (ThemeTransportError, ConnectError) as error:
                 raise ThemeRemoteError(error.code, "Theme download failed") from error
 
@@ -186,6 +208,7 @@ class ThemeChannelService:
 
     def unlink(self) -> None:
         self._connect.unlink()
+        self._record.unlinked()
 
     def _fetch(self) -> ReleaseList:
         try:

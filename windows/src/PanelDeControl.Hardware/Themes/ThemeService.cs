@@ -242,7 +242,7 @@ public sealed class ThemeService
         await operations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var (release, archive) = Channels?.Theme(catalogId) is not null
+            var (release, archive) = Channels?.Lists(catalogId) == true
                 ? await DownloadOfferedAsync(Channels, catalogId, version, cancellationToken).ConfigureAwait(false)
                 : await DownloadPublishedAsync(catalogId, version, cancellationToken).ConfigureAwait(false);
             var installed = installer.Install(release, archive);
@@ -273,7 +273,7 @@ public sealed class ThemeService
         var current = await RefreshCatalogAsync(force: true, cancellationToken).ConfigureAwait(false);
         var release = current.Releases.FirstOrDefault(candidate => candidate.CatalogId == catalogId)
             ?? throw new ThemeInstallException("unknown_theme", "Theme is not in the official catalog");
-        if (release.Version != version || Channels?.Theme(catalogId) is not null)
+        if (release.Version != version || Channels?.Lists(catalogId) == true)
         {
             throw new ThemeInstallException("publication_changed", "Published version changed");
         }

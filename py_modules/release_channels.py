@@ -216,6 +216,13 @@ class NewestList:
     def enabled(self) -> bool:
         return bool(self._keys)
 
+    @property
+    def readable(self) -> bool:
+        """False while there is a stored list that cannot be read right now, so what it names is not known."""
+        with self._lock:
+            self._current()
+            return self._loaded
+
     def _open(self, envelope: bytes, maximum: int) -> ReleaseList:
         return parse_release_list(open_signed(envelope, self._keys, maximum), self._base)
 

@@ -11,7 +11,8 @@ public static class ThemesResponseBuilder
         ThemeEngineStatus engine,
         ThemesResponseStatus status = ThemesResponseStatus.Ok,
         string? errorCode = null,
-        ThemeChannelService? channels = null)
+        ThemeChannelService? channels = null,
+        bool report = false)
     {
         var entries = new List<ThemeEntry>();
         var names = catalog.Releases.Select(release => release.CssLoaderName)
@@ -89,9 +90,24 @@ public static class ThemesResponseBuilder
                 Revision = diagnostics.Revision,
                 ReadSecondsAgo = diagnostics.ReadSecondsAgo,
                 Failure = diagnostics.Failure,
+                Access = report ? Access(channels!, library) : null,
             },
         };
     }
+
+    private static ThemesAccess[] Access(ThemeChannelService channels, ThemeLibrarySnapshot library) => channels
+        .AccessDiagnostics(name => library.Themes.FirstOrDefault(theme => theme.Name == name)?.Manifest.Version)
+        .Select(theme => new ThemesAccess
+        {
+            Theme = theme.ThemeId,
+            Chosen = theme.Chosen,
+            Installed = theme.Installed,
+            Access = theme.Answer?.Access,
+            Confirmed = theme.Answer?.Confirmed,
+            Changed = theme.Answer?.Changed,
+            Reference = theme.Answer?.Reference,
+        })
+        .ToArray();
 
     private static ThemeChannel? Channel(ThemeChannelService? channels, string? catalogId, string name, string? installed)
     {

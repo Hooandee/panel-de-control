@@ -93,6 +93,7 @@ public static class Program
                 connect,
                 new ChannelChoices(Path.Combine(themeData, "theme-channels.json")),
                 new NewestReleaseList(Path.Combine(themeData, "theme-releases.json"), ReleaseSignature.Keys),
+                new ThemeAccessRecord(Path.Combine(themeData, "theme-access.json")),
                 () => panelVersion,
                 () => localCollector.CachedProfile is { IsGeneric: false } profile ? profile.DisplayName : null);
             var themeService = new ThemeService(ThemeLibrary.DefaultRoot, themeChannel, steam, PackageTempFolder.ResolveOrUnavailable(), themeChannels);
@@ -180,7 +181,7 @@ public static class Program
             var reportServer = new ReportPipeServer(
                 ReportPipeServer.PackagedPipeName,
                 new ReportController(
-                    () => ThemesResponseBuilder.Build(themeService.Catalog, themeService.Library(), themeService.Settings(), themeEngine.Status, channels: themeChannels),
+                    () => ThemesResponseBuilder.Build(themeService.Catalog, themeService.Library(), themeService.Settings(), themeEngine.Status, channels: themeChannels, report: true),
                     () => serviceClient.ReadInventory(clock),
                     new DeviceIdentityReader(DeviceCatalogResource.TryLoad()),
                     new ReportSender(

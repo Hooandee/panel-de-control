@@ -11,6 +11,7 @@ from connect_client import ConnectError, LinkCode
 from release_channels import ChannelChoices, NewestList
 from release_signing import KEYS, signed
 from test_theme_rpc import theme_rpc
+from theme_access import AccessRecord
 from theme_channels import ThemeChannelService
 from theme_remote import OfficialThemeChannel, ThemeRemoteError, ThemeRemoteService, ThemeRuntimeVersions
 from theme_transport import ThemeTransportError
@@ -40,6 +41,7 @@ class Pages:
 
 class Connect:
     linked = True
+    reference = "a6efe63b3cb1ec9b"
 
     def __init__(self):
         self.refuse = None
@@ -48,9 +50,15 @@ class Connect:
 
     def download(self, product, version, platform, destination, *, size, sha256):
         if self.refuse:
-            raise ConnectError(self.refuse)
+            raise ConnectError(self.refuse, reference="b6efe63b3cb1ec9b")
         self.downloads.append((product, version, platform))
         Path(destination).write_bytes(b"zip")
+
+    def access(self, product):
+        return "none" if self.refuse == "no_access" else self.refuse or "granted"
+
+    def unlink(self):
+        self.linked = False
 
     def close_pending(self):
         pass
@@ -65,7 +73,7 @@ class Connect:
 
 @pytest.fixture
 def channels(tmp_path, monkeypatch):
-    pages, connect, installed = Pages(), Connect(), {}
+    pages, connect, installed, now = Pages(), Connect(), {}, [0.0]
     monkeypatch.setattr(theme_packages, "prepare_theme_archive", lambda archive, descriptor, root, receipts_path: {
         "ok": archive.read_bytes() == b"zip", "version": descriptor["version"], "theme_id": descriptor["id"],
     })
@@ -79,10 +87,12 @@ def channels(tmp_path, monkeypatch):
         connect=connect,
         choices=ChannelChoices(tmp_path / "channels.json"),
         newest=NewestList(tmp_path / "releases.json", PAGES, KEYS),
+        record=AccessRecord(tmp_path / "access.json", lambda: now[0]),
         panel_version=lambda: "0.120.0",
         installed=lambda: installed,
     )
     service.pages, service.server, service.present = pages, connect, installed
+    service.now = now
     service.install = lambda theme, version: service.prepare_install(theme, version, tmp_path / "themes", tmp_path / "r.json")
     service.of = lambda theme: next(entry for entry in service.check()["themes"] if entry["catalogId"] == theme)
     return service
@@ -136,12 +146,61 @@ def test_installs_only_what_the_channel_offers(channels) -> None:
     assert not channels.server.downloads and not channels.pages.downloads
 
 
-def test_connect_reason_reaches_the_screen(channels) -> None:
+@pytest.mark.parametrize("reason", ["no_access", "unlinked"])
+def test_without_early_what_is_installed_stays_and_only_new_early_builds_are_refused(channels, reason) -> None:
+    published = json.loads(LIST.read_text())
+    product = next(entry for entry in published["products"] if entry["id"] == "both-channels")
+    newer = json.loads(json.dumps(next(build for build in product["releases"] if build["version"] == "1.1.0")))
     channels.choose("both-channels", "early")
-    channels.server.refuse = "no_access"
+    channels.install("both-channels", "1.1.0")
+    channels.present[name_of("both-channels")] = "1.1.0"
+    channels.server.downloads.clear()
+    channels.server.refuse = reason
+    newer["version"] = product["channels"]["early"] = "1.2.0"
+    product["releases"].append(newer)
+    channels.pages.payload = signed({**published, "revision": published["revision"] + 1})
+
     with pytest.raises(ThemeRemoteError) as refusal:
+        channels.install("both-channels", "1.2.0")
+    assert refusal.value.code == reason
+    assert not channels.server.downloads
+    offer = channels.of("both-channels")
+    assert (offer["channel"], offer["action"], offer["version"]) == ("early", "update", "1.2.0")
+    assert channels.diagnostics()["themes"]["both-channels"]["installed"] == "1.1.0"
+
+    channels.choose("both-channels", "stable")
+    assert channels.of("both-channels")["action"] == "return"
+    assert channels.install("both-channels", "1.0.0")[0]["version"] == "1.0.0"
+
+
+def test_the_report_tells_what_connect_last_answered(channels) -> None:
+    channels.check()
+    told = lambda: channels.diagnostics()["themes"]["both-channels"]  # noqa: E731
+    assert told() == {"chosen": None, "installed": None}
+    channels.choose("both-channels", "early")
+    channels.install("both-channels", "1.1.0")
+    channels.now[0] = 3600
+    channels.access("both-channels")
+    assert told() == {
+        "chosen": "early", "installed": None, "access": "granted",
+        "confirmed": "1970-01-01T01:00:00Z", "changed": "1970-01-01T00:00:00Z", "reference": "a6efe63b3cb1ec9b",
+    }
+    channels.now[0] = 7200
+    channels.server.refuse = "unverified"
+    channels.access("both-channels")
+    assert told()["confirmed"] == "1970-01-01T01:00:00Z"
+    channels.server.refuse = "no_access"
+    with pytest.raises(ThemeRemoteError):
         channels.install("both-channels", "1.1.0")
-    assert refusal.value.code == "no_access"
+    assert (told()["access"], told()["changed"], told()["reference"]) == ("no_access", "1970-01-01T02:00:00Z", "b6efe63b3cb1ec9b")
+    channels.unlink()
+    assert (told()["access"], channels.diagnostics()["linked"]) == ("unlinked", False)
+
+
+def test_a_stored_list_that_cannot_be_read_never_opens_the_unsigned_way(channels, tmp_path) -> None:
+    channels.check()
+    channels._newest = NewestList(tmp_path, PAGES, KEYS)
+    assert channels.lists("both-channels") and not channels.accepts("both-channels", 1, "0" * 64)
 
 
 def test_the_list_is_kept_while_offline_but_never_used_to_install(channels) -> None:

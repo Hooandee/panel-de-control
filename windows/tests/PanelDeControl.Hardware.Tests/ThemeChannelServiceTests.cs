@@ -61,19 +61,67 @@ public sealed class ThemeChannelServiceTests : IDisposable
         Assert.Single(connect.Downloads);
     }
 
-    [Fact]
-    public async Task LosingAccessKeepsWhatIsInstalled()
+    [Theory]
+    [InlineData("no_access")]
+    [InlineData("unlinked")]
+    public async Task WithoutEarlyWhatIsInstalledStaysAndOnlyNewEarlyBuildsAreRefused(string reason)
     {
         var service = Service();
         await service.RefreshCatalogAsync(true, default);
-        await service.InstallAsync(Id, "1.0.0", default);
         service.Channels!.Choose(Id, "early");
-        connect.Refusal = "no_access";
+        await service.InstallAsync(Id, "1.1.0", default);
+        service.SetEnabled(Name, true);
+        connect.Downloads.Clear();
+        connect.Refusal = reason;
+        PublishEarly("1.2.0");
 
-        var refusal = await Assert.ThrowsAsync<ConnectException>(() => service.InstallAsync(Id, "1.1.0", default));
+        var refusal = await Assert.ThrowsAsync<ConnectException>(() => service.InstallAsync(Id, "1.2.0", default));
 
-        Assert.Equal("no_access", refusal.Code);
+        Assert.Equal(reason, refusal.Code);
+        Assert.Empty(connect.Downloads);
+        Assert.Equal(("early", "update", "1.2.0", true), Offered(service));
+        Assert.Equal("1.1.0", Entry(service).InstalledVersion);
+        Assert.True(Entry(service).Enabled);
+
+        service.Channels.Choose(Id, "stable");
+        await service.InstallAsync(Id, "1.0.0", default);
         Assert.Equal("1.0.0", Entry(service).InstalledVersion);
+        Assert.True(Entry(service).Enabled);
+    }
+
+    [Fact]
+    public async Task TheReportTellsWhatConnectLastAnswered()
+    {
+        var service = Service();
+        await service.RefreshCatalogAsync(true, default);
+        service.Channels!.Choose(Id, "early");
+        await service.InstallAsync(Id, "1.1.0", default);
+        var granted = Reported(service);
+        Assert.Equal(("early", "1.1.0", "granted", "a6efe63b3cb1ec9b"), (granted.Chosen, granted.Installed, granted.Access, granted.Reference));
+        Assert.NotNull(granted.Confirmed);
+
+        connect.Refusal = "unverified";
+        await service.Channels.AccessAsync(Id, default);
+        Assert.Equal("granted", Reported(service).Access);
+        connect.Refusal = "no_access";
+        await service.Channels.AccessAsync(Id, default);
+        Assert.Equal("no_access", Reported(service).Access);
+        await service.Channels.UnlinkAsync(default);
+        Assert.Equal("unlinked", Reported(service).Access);
+        Assert.Null(Response(service).Releases!.Access);
+    }
+
+    [Fact]
+    public async Task AStoredListThatCannotBeReadNeverOpensTheUnsignedWay()
+    {
+        await Service().RefreshCatalogAsync(true, default);
+        var stored = Path.Combine(root, "releases.json");
+        using var held = new FileStream(stored, FileMode.Open, FileAccess.Read, FileShare.None);
+        var service = Service();
+
+        Assert.True(service.Channels!.Lists(Id));
+        Assert.False(service.Channels.Accepts(Id, 1, new string('0', 64)));
+        await Refused("catalog_invalid", () => service.InstallAsync(Id, "1.0.0", default));
     }
 
     [Fact]
@@ -164,11 +212,27 @@ public sealed class ThemeChannelServiceTests : IDisposable
         return (channel.Current, channel.Action, channel.Version, channel.NeedsAccess);
     }
 
-    private static ThemeEntry Entry(ThemeService service)
+    private static ThemeEntry Entry(ThemeService service) => Response(service).Themes.Single(theme => theme.Name == Name);
+
+    private static ThemesAccess Reported(ThemeService service) => Response(service, report: true).Releases!.Access!.Single(theme => theme.Theme == Id);
+
+    private static ThemesResponse Response(ThemeService service, bool report = false) => ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(
+        ThemesResponseBuilder.Build(
+            service.Catalog, service.Library(), service.Settings(), ThemeEngineStatus.Initial, channels: service.Channels, report: report)));
+
+    private void PublishEarly(string version)
     {
-        var response = ThemesResponseBuilder.Build(
-            service.Catalog, service.Library(), service.Settings(), ThemeEngineStatus.Initial, channels: service.Channels);
-        return ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(response)).Themes.Single(theme => theme.Name == Name);
+        var product = ChannelContract.Product(list, Id);
+        var release = product["releases"]!.AsArray().Single(build => build!["access"]!.GetValue<string>() == "early")!.DeepClone();
+        var archive = Package(version);
+        release["version"] = version;
+        release["artifacts"]!["any"]!["size"] = archive.Length;
+        release["artifacts"]!["any"]!["sha256"] = Convert.ToHexString(SHA256.HashData(archive)).ToLowerInvariant();
+        product["releases"]!.AsArray().Add(release);
+        product["channels"]!["early"] = version;
+        list["revision"] = list["revision"]!.GetValue<int>() + 1;
+        pages.Releases = ChannelContract.Sign(list);
+        connect.Archives[version] = archive;
     }
 
     private ThemeService Service() => new(
@@ -181,6 +245,7 @@ public sealed class ThemeChannelServiceTests : IDisposable
             connect,
             new ChannelChoices(Path.Combine(root, "channels.json")),
             new NewestReleaseList(Path.Combine(root, "releases.json"), ChannelContract.Keys),
+            new ThemeAccessRecord(Path.Combine(root, "access.json")),
             () => panelVersion,
             () => "ROG Ally"));
 
@@ -238,27 +303,33 @@ public sealed class ThemeChannelServiceTests : IDisposable
 
         public string? Refusal { get; set; }
 
-        public bool Linked => true;
+        public string? Reference => "a6efe63b3cb1ec9b";
+
+        public bool Linked { get; private set; } = true;
 
         public Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken) =>
             Task.FromResult(new ConnectLinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret"));
 
         public Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
 
-        public Task<string> AccessAsync(string product, CancellationToken cancellationToken) => Task.FromResult("granted");
+        public Task<string> AccessAsync(string product, CancellationToken cancellationToken) => Task.FromResult(Refusal == "no_access" ? "none" : Refusal ?? "granted");
 
         public Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken)
         {
             if (Refusal is not null)
             {
-                throw new ConnectException(Refusal);
+                throw new ConnectException(Refusal, reference: "b6efe63b3cb1ec9b");
             }
 
             Downloads.Add($"{product} {version} {platform}");
             return Task.FromResult(Archives[version]);
         }
 
-        public Task UnlinkAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task UnlinkAsync(CancellationToken cancellationToken)
+        {
+            Linked = false;
+            return Task.CompletedTask;
+        }
 
         public Task ClosePendingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

@@ -112,6 +112,19 @@ public sealed class NewestReleaseList
         }
     }
 
+    /// <summary>False while there is a stored list that cannot be read right now, so what it names is not known.</summary>
+    public bool Readable
+    {
+        get
+        {
+            lock (gate)
+            {
+                _ = Known;
+                return loaded;
+            }
+        }
+    }
+
     /// <summary>The newest of the two.</summary>
     /// <exception cref="FormatException">The offered list is not ours.</exception>
     public ReleaseList Offer(byte[] envelope)

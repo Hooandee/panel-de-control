@@ -55,6 +55,7 @@ import steam_class_map
 import connect_client
 import release_channels
 import release_signature
+import theme_access
 import theme_activation
 import theme_channels
 import theme_class_translation
@@ -427,6 +428,7 @@ _THEME_CHANNELS_FILE = "theme-channels.json"
 _THEME_RELEASES_FILE = "theme-releases.json"
 _CONNECT_ORIGIN = "https://connect.hooandee.dev"
 _CONNECT_SESSION_FILE = "connect-session.json"
+_THEME_ACCESS_FILE = "theme-access.json"
 _THEME_EXTENSION_RECEIPTS_FILE = "theme-extension-receipts.json"
 _THEME_STORAGE_DIR = "theme-storage"
 _THEME_EARLY_INSTALLS_FILE = "theme-early-installs.json"
@@ -3045,6 +3047,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 newest=release_channels.NewestList(
                     os.path.join(settings, _THEME_RELEASES_FILE), base, release_signature.RELEASE_KEYS,
                 ),
+                record=theme_access.AccessRecord(os.path.join(settings, _THEME_ACCESS_FILE)),
                 panel_version=read_version,
                 installed=lambda: {
                     theme["name"]: theme["version"].removeprefix("v")

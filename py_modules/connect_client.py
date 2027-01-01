@@ -87,6 +87,7 @@ class ConnectClient:
         self._clock = clock
         self._lock = threading.Lock()
         self._closing = threading.Lock()
+        self._reference: str | None = None
 
     @property
     def linked(self) -> bool:
@@ -94,6 +95,11 @@ class ConnectClient:
             return self._session() is not None
         except OSError:
             return False
+
+    @property
+    def reference(self) -> str | None:
+        """Finds the last request in Connect's log."""
+        return self._reference
 
     def start_link(self, device_name: str) -> LinkCode:
         answer = self._ask("POST", "/v1/links", body={"name": device_name}, token=self._session())
@@ -257,7 +263,7 @@ class ConnectClient:
             raise ConnectError("offline") from error
 
     def _send(self, method: str, path: str, *, body: dict | None = None, token: str | None = None) -> Any:
-        headers = {"Accept": "application/json, application/zip", "User-Agent": "Panel-de-Control/1"}
+        headers = {"Accept": "application/json, application/zip", "User-Agent": "Panel-de-Control/1 (Linux)"}
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -272,6 +278,8 @@ class ConnectClient:
             if getattr(error, "code", None) is None:
                 raise ConnectError("offline") from error
             response = error
+        reference = _REFERENCE.match(_header(response, "CF-Ray") or "")
+        self._reference = reference.group() if reference else None
         status = int(getattr(response, "status", None) or getattr(response, "code", 0))
         if 200 <= status < 300:
             return response
@@ -290,10 +298,7 @@ class ConnectClient:
                 self._forget(token)
             except OSError:
                 pass  # The refusal is what matters; the next one forgets it.
-        reference = _REFERENCE.match(_header(response, "CF-Ray") or "")
-        return ConnectError(
-            code, self._retry_after(response) if status in (429, 500, 503) else None, reference and reference.group()
-        )
+        return ConnectError(code, self._retry_after(response) if status in (429, 500, 503) else None, self._reference)
 
     @staticmethod
     def _retry_after(response: Any) -> int:

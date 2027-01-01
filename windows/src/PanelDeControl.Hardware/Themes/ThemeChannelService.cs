@@ -7,6 +7,8 @@ public sealed record ThemeChannelState(string? Stable, string? Early, ReleaseOff
 /// <summary>From memory and settings alone; never the session or anything about the account.</summary>
 public sealed record ThemeChannelDiagnostics(int? Revision, int? ReadSecondsAgo, string? Failure, bool Linked);
 
+public sealed record ThemeAccessDiagnostics(string ThemeId, string? Chosen, string? Installed, ThemeAccessEntry? Answer);
+
 /// <summary>Stable and Early for each theme: what this device should be offered, and downloading it from where it is kept.</summary>
 public sealed class ThemeChannelService
 {
@@ -17,6 +19,7 @@ public sealed class ThemeChannelService
     private readonly IConnectClient connect;
     private readonly ChannelChoices choices;
     private readonly NewestReleaseList newest;
+    private readonly ThemeAccessRecord record;
     private readonly Func<string?> panelVersion;
     private readonly Func<string?> deviceName;
     private readonly TimeProvider clock;
@@ -31,6 +34,7 @@ public sealed class ThemeChannelService
         IConnectClient connect,
         ChannelChoices choices,
         NewestReleaseList newest,
+        ThemeAccessRecord record,
         Func<string?> panelVersion,
         Func<string?> deviceName,
         TimeProvider? clock = null)
@@ -39,6 +43,7 @@ public sealed class ThemeChannelService
         this.connect = connect;
         this.choices = choices;
         this.newest = newest;
+        this.record = record;
         this.panelVersion = panelVersion;
         this.deviceName = deviceName;
         this.clock = clock ?? TimeProvider.System;
@@ -51,6 +56,18 @@ public sealed class ThemeChannelService
         readAt is { } read ? (int)Math.Max(0, (clock.GetUtcNow() - read).TotalSeconds) : null,
         failure,
         connect.Linked);
+
+    /// <summary>For reports: from memory and settings alone, and never the session or anything about the account.</summary>
+    public IReadOnlyList<ThemeAccessDiagnostics> AccessDiagnostics(Func<string, string?> installedVersion)
+    {
+        var answers = record.Read();
+        return (newest.Known?.Products.Keys ?? Enumerable.Empty<string>())
+            .Select(Theme)
+            .OfType<ReleaseProduct>()
+            .Select(product => new ThemeAccessDiagnostics(
+                product.Id, choices.Get(product.Id), installedVersion(product.CssLoaderName!), answers.GetValueOrDefault(product.Id)))
+            .ToArray();
+    }
 
     /// <summary>Until a first signed list is seen, Panel keeps working from the stable catalog alone.</summary>
     public async Task RefreshAsync(bool force, CancellationToken cancellationToken)
@@ -83,6 +100,9 @@ public sealed class ThemeChannelService
 
     /// <summary>The signed list decides for the themes it names; the others keep coming from the catalog and the early list.</summary>
     public ReleaseProduct? Theme(string themeId) => ThemeIn(newest.Known, themeId);
+
+    /// <summary>Also true while it cannot be known, so nothing the signed list names is installed without it.</summary>
+    public bool Lists(string themeId) => !newest.Readable || Theme(themeId) is not null;
 
     public ThemeChannelState Describe(ReleaseProduct product, string? installed) => new(
         product.Channels.GetValueOrDefault(ReleaseChannels.Stable),
@@ -123,16 +143,19 @@ public sealed class ThemeChannelService
     }
 
     public Task<byte[]> DownloadAsync(ThemeRelease release, bool early, CancellationToken cancellationToken) => early
-        ? connect.DownloadAsync(
+        ? NotedAsync(
             release.CatalogId,
-            release.Version,
-            ReleaseList.ThemePlatform,
-            new ReleaseArtifact(release.Artifact.Size, release.Artifact.Sha256, null),
-            cancellationToken)
+            () => connect.DownloadAsync(
+                release.CatalogId,
+                release.Version,
+                ReleaseList.ThemePlatform,
+                new ReleaseArtifact(release.Artifact.Size, release.Artifact.Sha256, null),
+                cancellationToken),
+            _ => "granted")
         : pages.ArtifactAsync(release, cancellationToken);
 
-    public bool Accepts(string themeId, long size, string sha256) => Theme(themeId) is not { } product
-        || product.Builds.Values.Select(build => build.Artifacts[ReleaseList.ThemePlatform]).Any(artifact => artifact.Size == size && artifact.Sha256 == sha256);
+    public bool Accepts(string themeId, long size, string sha256) => newest.Readable && (Theme(themeId) is not { } product
+        || product.Builds.Values.Select(build => build.Artifacts[ReleaseList.ThemePlatform]).Any(artifact => artifact.Size == size && artifact.Sha256 == sha256));
 
     public void Choose(string themeId, string channel)
     {
@@ -145,7 +168,8 @@ public sealed class ThemeChannelService
         CompanionLog.Write("themes.channel", $"{themeId} {channel}");
     }
 
-    public Task<string> AccessAsync(string themeId, CancellationToken cancellationToken) => connect.AccessAsync(themeId, cancellationToken);
+    public Task<string> AccessAsync(string themeId, CancellationToken cancellationToken) =>
+        NotedAsync(themeId, () => connect.AccessAsync(themeId, cancellationToken), answer => answer);
 
     /// <summary>The secret half of the code stays here; the screen only gets what the person has to see.</summary>
     public async Task<ConnectLinkCode> StartLinkAsync(CancellationToken cancellationToken)
@@ -169,7 +193,26 @@ public sealed class ThemeChannelService
 
     public void CancelLink() => Volatile.Write(ref link, null);
 
-    public Task UnlinkAsync(CancellationToken cancellationToken) => connect.UnlinkAsync(cancellationToken);
+    public async Task UnlinkAsync(CancellationToken cancellationToken)
+    {
+        await connect.UnlinkAsync(cancellationToken).ConfigureAwait(false);
+        record.Unlinked();
+    }
+
+    private async Task<T> NotedAsync<T>(string themeId, Func<Task<T>> ask, Func<T, string> meaning)
+    {
+        try
+        {
+            var answer = await ask().ConfigureAwait(false);
+            record.Note(themeId, meaning(answer), connect.Reference);
+            return answer;
+        }
+        catch (ConnectException refusal)
+        {
+            record.Note(themeId, refusal.Code, refusal.Reference);
+            throw;
+        }
+    }
 
     private static ReleaseProduct? ThemeIn(ReleaseList? list, string themeId) =>
         list?.Products.GetValueOrDefault(themeId) is { Kind: "theme" } product
