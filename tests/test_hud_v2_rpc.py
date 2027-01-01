@@ -354,7 +354,7 @@ def test_support_state_keeps_the_last_measured_fps(tmp_path):
     host = Host(tmp_path)
     assert host._support_hud_v2_state()["lastFps"] is None
     host._hud_v2_sampler = types.SimpleNamespace(
-        measured={"appid": 7, "fps": 59.94, "at": time.monotonic() - 5}, last_values={})
+        measured={"appid": 7, "fps": 59.94, "at": time.monotonic() - 5}, last_values={}, last_values_at=None)
     last = host._support_hud_v2_state()["lastFps"]
     assert last["appid"] == 7 and last["fps"] == 59.9 and 5 <= last["ageS"] < 60
 

@@ -44,6 +44,7 @@ class HudSampler:
         # The last real reading, kept for the support report after the game is gone.
         self.measured: dict | None = None
         self.last_values: dict = {}
+        self.last_values_at: float | None = None
         self._lock = threading.Lock()
 
     def snapshot(self, metrics: set[str]) -> dict:
@@ -109,6 +110,7 @@ class HudSampler:
                 if watts is not None and watts > 0 and values.get("fps") is not None:
                     values["fps_per_watt"] = values["fps"] / watts
         self.last_values = {metric: values.get(metric) for metric in metrics}
+        self.last_values_at = now
         return {
             **details,
             "at": now,

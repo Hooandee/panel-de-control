@@ -1,4 +1,7 @@
+import os
+import socket
 import struct
+import threading
 
 import gamepad_shortcut
 from gamepad_shortcut import PadChord, _DECK, _GO, _GO_S
@@ -212,3 +215,49 @@ def test_inputplumber_pad_is_ignored_next_to_a_native_one(tmp_path, monkeypatch)
         "hidraw7": (f"{_UHID}/0003:28DE:12F0.0008", "0003:000028DE:000012F0", None),
     }, {})
     assert dict(gamepad_shortcut.pads()) == {"/dev/hidraw2": _DECK}
+
+
+def test_a_native_pad_that_appears_later_replaces_the_virtual_one(monkeypatch):
+    idle = b"\x01\x00\x09\x40" + bytes(60)
+    l1_r1 = idle[:8] + bytes([0b1100]) + idle[9:]
+    # Datagrams keep one report per read, as hidraw does.
+    virtual, native = (socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM) for _ in range(2))
+    found = [("virtual", _DECK)]
+    opened = []
+    monkeypatch.setattr("input_shortcut.pads", lambda: list(found))
+    presses = []
+    watch = ShortcutWatch("Pad:L1+R1", lambda: presses.append(1))
+
+    def open_pad(path, layout):
+        opened.append(path)
+        return os.dup((virtual if path == "virtual" else native)[0].fileno()), PadChord("Pad:L1+R1", layout)
+
+    monkeypatch.setattr(watch, "_open", open_pad)
+    clock = [0.0]
+    monkeypatch.setattr("input_shortcut.time.monotonic", lambda: clock[0])
+
+    def until(done):
+        for _ in range(300):
+            if done():
+                return
+            threading.Event().wait(0.01)
+        raise AssertionError("timed out")
+
+    thread = threading.Thread(target=watch._run, daemon=True)
+    thread.start()
+    try:
+        until(lambda: opened == ["virtual"])
+        found[:] = [("native", _DECK)]
+        clock[0] = 10.0
+        until(lambda: "native" in opened)
+        for _, pad in (virtual, native):
+            for frame in (idle, l1_r1, idle):
+                pad.send(frame)
+        until(lambda: presses)
+        threading.Event().wait(0.3)
+        assert presses == [1] and watch.connected == 1
+    finally:
+        watch.stop.set()
+        thread.join(2)
+        for pad in (*virtual, *native):
+            pad.close()

@@ -770,7 +770,7 @@ _KERNEL_CMDS = {
     # Steam's own HUD is drawn by this process: without it the level reads on and nothing shows.
     "mangoapp": [
         "/usr/bin/journalctl", "-b", "-t", "systemd", "-t", "systemd-coredump", "-t", "kernel",
-        "-t", "mangoapp", "-t", "gamescope-session", "--grep", "mangoapp", "-n", "40", "--no-pager",
+        "-t", "mangoapp", "-t", "gamescope-session", "--grep", "mangoapp|mangohud", "-n", "40", "--no-pager",
     ],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [

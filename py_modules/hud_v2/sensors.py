@@ -30,13 +30,20 @@ def ram_used_gib(meminfo_text: str) -> float | None:
     return (values["MemTotal"] - values["MemAvailable"]) / (1024 * 1024)
 
 
+_apus: dict[str, bool] = {}
+
+
 def _is_apu(device: str) -> bool:
-    """amdgpu's metrics table names its family in byte 2: 1 is a discrete card, 2 and 3 are APUs."""
-    try:
-        with open(f"{device}/gpu_metrics", "rb") as handle:
-            return handle.read(4)[2] in (2, 3)
-    except (OSError, IndexError):
-        return False
+    """amdgpu's metrics table names its family in byte 2: 1 is a discrete card, 2 and 3 are APUs.
+
+    Asked once per card: on some kernels reading the table wakes a sleeping one."""
+    if device not in _apus:
+        try:
+            with open(f"{device}/gpu_metrics", "rb") as handle:
+                _apus[device] = handle.read(4)[2] in (2, 3)
+        except (OSError, IndexError):
+            return False
+    return _apus[device]
 
 
 def vram_used_gib(device: str) -> float:

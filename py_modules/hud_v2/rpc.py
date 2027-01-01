@@ -383,6 +383,7 @@ class HudV2Rpc:
             perf = None
         measured = self._hud_v2_sampler.measured if self._hud_v2_sampler else None
         values = self._hud_v2_sampler.last_values if self._hud_v2_sampler else {}
+        values_at = self._hud_v2_sampler.last_values_at if self._hud_v2_sampler else None
         return {
             "mode": settings.get("mode"),
             "enabled": settings.get("enabled"),
@@ -405,6 +406,7 @@ class HudV2Rpc:
             "lastValues": {
                 metric: round(value, 1) if isinstance(value, float) else value for metric, value in sorted(values.items())
             },
+            "lastValuesAgeS": round(time.monotonic() - values_at, 1) if values_at is not None else None,
             "screenshots": self._hud_v2_shots_count,
             "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
         }
