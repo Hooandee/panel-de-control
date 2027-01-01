@@ -581,7 +581,7 @@ export const FrameGenRow: FC<{
             {/* LSFG 4.0 has no light variant. */}
             {!isLossless4 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />}
-            {(!!mako?.display_hdr || profile.hdr === false) && !status?.arm && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
+            {(!!status?.hdr_screen || profile.hdr === false) && !status?.arm && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, hdr: profile.hdr === false }))} />}
           </ListCard>
         )}

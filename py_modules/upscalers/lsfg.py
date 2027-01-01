@@ -23,6 +23,7 @@ import shlex
 import stat
 import struct
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import device_tree
@@ -67,7 +68,7 @@ SAVED_LIMIT = 200
 # screen (DXVK_HDR=1), whose frames would then show washed out: the two always go together.
 LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0"}
 # NonSteamLaunchers writes ENABLE_GAMESCOPE_WSI=0 inside GE-Proton, after the launch options. Vulkan's loader takes this one first.
-# With gamescope's layer, Mesa 26 drops every generated frame unless they are shown in turn.
+# With gamescope's layer, Mesa 26 drops every generated frame unless they are shown in turn, which holds back a game the GPU can barely run.
 HDR_ENV = {"ENABLE_GAMESCOPE_WSI": "1", "MESA_VK_WSI_PRESENT_MODE": "fifo",
            "VK_LOADER_LAYERS_ENABLE": "VK_LAYER_FROG_gamescope_wsi_x86_64,VK_LAYER_FROG_gamescope_wsi_x86,VK_LAYER_FROG_gamescope_wsi"}
 DISPLAY_ENV = LAUNCH_ENV.keys() | HDR_ENV.keys()
@@ -165,6 +166,8 @@ class Lsfg(SharedLayer):
         self.exchange: dict = {}
         self._digests: dict = {}
         self.sandbox_errors: dict[str, str] = {}
+        # Whether the screen in use can show HDR; None when it can't be known.
+        self.screen_hdr: Callable[[], bool | None] = lambda: None
 
     # ---- state -------------------------------------------------------------------------------
     def _manifest(self) -> dict:
@@ -564,7 +567,7 @@ class Lsfg(SharedLayer):
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
 
     # ---- per-game profiles -------------------------------------------------------------------
-    def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None) -> dict:
+    def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None, written: dict | None = None) -> dict:
         """Returns the environment the game's launch options must carry (empty when it is off)."""
         with self._lock:
             # Turning a game off never needs the layer: refusing it would leave Panel's launch options behind.
@@ -620,16 +623,20 @@ class Lsfg(SharedLayer):
                     self._put_back({self.manifest_path: before})
                     raise LsfgError(getattr(error, "code", "lsfg_write_failed")) from error
             profile = data["profiles"].get(appid)
-            env = self.launch_env(appid, profile) if profile else {}
-            return {"env": env, "profile": data["profiles"].get(appid)}
+        # Out of the lock: reading the screen may take seconds.
+        return {"env": self.launch_env(appid, profile, written) if profile else {}, "profile": profile}
 
-    def launch_env(self, appid: str, profile: dict) -> dict:
+    def launch_env(self, appid: str, profile: dict, written: dict | None = None) -> dict:
+        """`written` is what the game launches with now: on a screen that can't be read it keeps its way of showing frames."""
         app = self._manifest()["flatpaks"].get(appid)
         config = shlex.quote(str(self._sandbox_config(app) if app else self.config_path))
         if self.arm:
             return {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid), "LSFG_CONFIG": config}
         # Another tool's lsfg-vk, of either generation, loads in every game: two would both generate frames.
-        display = LAUNCH_ENV if profile.get("hdr") is False else HDR_ENV
+        hdr = profile.get("hdr") is not False and self.screen_hdr()
+        if hdr is None:
+            hdr = not LAUNCH_ENV.items() <= (written or {}).items()
+        display = HDR_ENV if hdr else LAUNCH_ENV
         return {**display, "PDC_LOSSLESS": "1", "DISABLE_LSFGVK": "1", "DISABLE_LSFG": "1",
                 "LSFGVK_PROFILE": profile_name(appid), "LSFGVK_CONFIG": config}
 

@@ -4,6 +4,7 @@ import {
 } from "../api";
 import { shortcutLaunch } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
+import { watchScreenHdr } from "../steam/screenHdr";
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
@@ -203,6 +204,8 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
 }
 
 const REFRESH_MS = 60_000;
+// After a game closes the next one may start at once.
+const GAME_MS = 5000;
 const REFRESH_TRIES = 5;
 
 /** An earlier Panel left shortcuts starting with %command% after turning a generator off, and Steam doesn't start them. */
@@ -256,6 +259,8 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
         status = repaired ? await getLsfgStatus().catch(() => null) : status;
         left = !repaired || !status;
       }
+      // Nobody could tell which screen this is: its games may need another way of showing frames.
+      if (status?.hdr_screen === null) left = true;
       for (const appid of Object.keys(status?.outdated_launch ?? {})) {
         if (done.has(appid)) continue;
         // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
@@ -266,17 +271,31 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
           return applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
         });
         if (signal.aborted) return;
-        if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);
+        if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid, hdr_screen: status?.hdr_screen ?? null }, result.ok);
         if (result?.ok) done.add(appid); else left = true;
       }
       if (await repairMakoGames(signal, done) && !left) return;
     }
     if (signal.aborted) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, REFRESH_MS);
+      const timer = setTimeout(resolve, gameRunning() ? GAME_MS : REFRESH_MS);
       signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
     });
   }
+}
+
+/** Refreshes them when Panel starts and when the screen in use becomes one with or without HDR, which decides how a game shows its frames. */
+export function keepLosslessLaunch(signal: AbortSignal): void {
+  let current = new AbortController();
+  let running: Promise<void> = Promise.resolve();
+  const start = () => {
+    current.abort();
+    const { signal: own } = current = new AbortController();
+    running = running.then(() => refreshLosslessLaunch(own)).catch(() => undefined);
+  };
+  signal.addEventListener("abort", () => current.abort(), { once: true });
+  start();
+  watchScreenHdr(signal, start);
 }
 
 /** Where the games on Lossless Scaling 4 through Mako go: lsfg-vk, or Mako 4.6 when Panel's lsfg-vk can't run it. */

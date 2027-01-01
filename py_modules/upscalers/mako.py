@@ -275,20 +275,31 @@ def _launcher_exposes_hdr(content):
     return version and hdr == '0'
 
 
-def display_hdr(home):
-    """Whether the screen in use is an HDR one with HDR turned on, read from gamescope's X root as the Steam user; False when it cannot be read."""
+def _screen_hdr(home):
+    """(supports HDR, has it turned on) for the screen in use, read from gamescope's X root as the Steam user; None when it cannot be read."""
     for display in x11_displays():
         try:
             spawned = spawn_for_home(home, [resolve_bin('xprop'), '-display', display, '-root', 'GAMESCOPE_DISPLAY_SUPPORTS_HDR', 'GAMESCOPE_DISPLAY_HDR_ENABLED'])
             if spawned is None:
-                return False
+                return None
             out = subprocess.run(spawned[0], capture_output=True, text=True, timeout=2, **spawned[1]).stdout
         except (OSError, subprocess.SubprocessError):
             continue
         values = dict(re.findall(r'^(GAMESCOPE_DISPLAY_[A-Z_]+)\(CARDINAL\) = (\d+)$', out, re.M))
         if 'GAMESCOPE_DISPLAY_SUPPORTS_HDR' in values:
-            return values['GAMESCOPE_DISPLAY_SUPPORTS_HDR'] == '1' and values.get('GAMESCOPE_DISPLAY_HDR_ENABLED') == '1'
-    return False
+            return values['GAMESCOPE_DISPLAY_SUPPORTS_HDR'] == '1', values.get('GAMESCOPE_DISPLAY_HDR_ENABLED') == '1'
+    return None
+
+
+def display_hdr(home):
+    """Whether the screen in use is an HDR one with HDR turned on; False when it cannot be read."""
+    return _screen_hdr(home) == (True, True)
+
+
+def screen_supports_hdr(home):
+    """Whether the screen in use can show HDR, turned on or not: Panel turns it on for one game once it runs. None when it cannot be read."""
+    screen = _screen_hdr(home)
+    return screen and screen[0]
 
 
 def masked_games():

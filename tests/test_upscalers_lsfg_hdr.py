@@ -1,4 +1,8 @@
+import threading
+
+import pytest
 from test_upscalers import APPID, _lsfg_bundle, _service, fake_catalog, proc, steam
+from upscalers import mako
 
 PROFILE = {"name": "LSFGVK_PROFILE", "before": None, "applied": "pdc-123"}
 HDR = {"name": "DXVK_HDR", "before": None, "applied": "0"}
@@ -10,7 +14,68 @@ def _receipt(*env, **extra):
     return {"version": 1, **extra, "env": list(env), "wrappers": {"before": [], "applied": [], "added": []}}
 
 
-def test_the_game_shows_its_hdr_unless_its_profile_hides_it(steam, fake_catalog, proc, tmp_path):
+def _written(env):
+    return _receipt(*({"name": name, "before": None, "applied": value} for name, value in env.items()))
+
+
+@pytest.fixture
+def screen(monkeypatch):
+    shown = {"hdr": True}
+    monkeypatch.setattr(mako, "screen_supports_hdr", lambda _home: shown["hdr"])
+    monkeypatch.setattr(mako, "HDR_CACHE_S", -1)
+    return shown
+
+
+def test_a_screen_without_hdr_keeps_the_path_that_does_not_hold_the_game_back(steam, fake_catalog, proc, tmp_path, screen):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    hdr = service.lsfg_game(APPID, {"multiplier": 2})["env"]
+    service.set_launch_receipt(APPID, "lsfg", _written(hdr))
+    assert service.lsfg_status()["outdated_launch"] == {}
+    screen["hdr"] = False
+    sdr = service.lsfg_status()["outdated_launch"][APPID]
+    assert sdr["ENABLE_GAMESCOPE_WSI"] == "0" and not {"MESA_VK_WSI_PRESENT_MODE", "VK_LOADER_LAYERS_ENABLE"} & sdr.keys()
+    assert service.lsfg_game(APPID, {"multiplier": 2})["env"] == sdr
+    service.set_launch_receipt(APPID, "lsfg", _written(sdr))
+    assert service.lsfg_status()["outdated_launch"] == {}
+    # Docked to an HDR television.
+    screen["hdr"] = True
+    assert service.lsfg_status()["outdated_launch"] == {APPID: hdr}
+
+
+def test_a_screen_that_cannot_be_read_leaves_either_path_as_it_is(steam, fake_catalog, proc, tmp_path, screen):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    envs = []
+    for screen["hdr"] in (True, False):
+        envs.append(service.lsfg_game(APPID, {"multiplier": 2})["env"])
+    screen["hdr"] = None
+    for env in envs:
+        service.set_launch_receipt(APPID, "lsfg", _written(env))
+        assert service.lsfg_status()["outdated_launch"] == {}
+        assert service.lsfg_status()["hdr_screen"] is None
+        assert service.lsfg_game(APPID, {"multiplier": 3})["env"] == env
+        service.set_launch_receipt(APPID, "lsfg", _written({**env, "LSFGVK_CONFIG": "/old"}))
+        assert service.lsfg_status()["outdated_launch"] == {APPID: env}
+
+
+def test_the_screen_is_read_without_holding_the_engine(steam, fake_catalog, proc, tmp_path, screen, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    free = []
+
+    def read(_home):
+        other = threading.Thread(target=lambda: free.append(service.lsfg._lock.acquire(timeout=1)))
+        other.start()
+        other.join()
+        return True
+
+    monkeypatch.setattr(mako, "screen_supports_hdr", read)
+    service.lsfg_game(APPID, {"multiplier": 2})
+    assert free and all(free)
+
+
+def test_the_game_shows_its_hdr_unless_its_profile_hides_it(steam, fake_catalog, proc, tmp_path, screen):
     service = _service(steam, fake_catalog, proc)
     service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
     on = service.lsfg_game(APPID, {"multiplier": 2})

@@ -13,7 +13,7 @@ const profiles = vi.hoisted(() => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./makoProfile", () => profiles);
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, prepareVersion, refreshLosslessLaunch } from "./losslessSwitch";
+import { losslessProfile, lsfgSupportsModel, mako4Profile, moveOtherGames, keepLosslessLaunch, prepareVersion, refreshLosslessLaunch } from "./losslessSwitch";
 import { withLosslessLaunch } from "./losslessProfile";
 import { currentSwitch, switchVersion } from "./losslessSwitchRunner";
 import type { LsfgProfile, LsfgStatus, MakoProfile, MakoStatus } from "../api";
@@ -303,4 +303,56 @@ it("saves again the games on Mako whose launcher is gone, by the shortcut's own 
   await vi.advanceTimersByTimeAsync(600_000);
   await refreshed;
   expect(profiles.saveMakoProfile).toHaveBeenCalledExactlyOnceWith("3776406476", 3776406476, "stored", true, expect.objectContaining({ restoreMissing: true }));
+});
+
+it("looks at the launch options again when the screen in use gains or loses HDR, and at nothing else it reports", async () => {
+  const display = { is_primary: true, is_enabled: true, is_hdr_capable: false };
+  let changed!: () => void;
+  const unregister = vi.fn();
+  // Steam may not know its screens yet when Panel starts.
+  const GetState = vi.fn(async () => ({ displays: [display] })).mockRejectedValueOnce(new Error("not ready"));
+  vi.stubGlobal("SystemDisplayManagerStore", { GetState });
+  vi.stubGlobal("SteamClient", { System: { DisplayManager: { RegisterForStateChanges: (call: () => void) => { changed = call; return { unregister }; } } } });
+  const env = { ENABLE_GAMESCOPE_WSI: "1", LSFGVK_PROFILE: "pdc-1" };
+  const stop = new AbortController();
+  keepLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(60_000);
+  const reads = api.getLsfgStatus.mock.calls.length;
+  changed();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(api.getLsfgStatus).toHaveBeenCalledTimes(reads);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "1": env } }));
+  display.is_hdr_capable = true;
+  changed();
+  changed();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(launch.applyManagedLaunch).toHaveBeenCalledExactlyOnceWith("1", 1, "lsfg", { env }, expect.objectContaining({ refresh: true }));
+  stop.abort();
+  expect(unregister).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+});
+
+it("still refreshes the launch options on a Steam that reports no screens", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "1": { LSFGVK_PROFILE: "pdc-1" } } }));
+  const stop = new AbortController();
+  keepLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(launch.applyManagedLaunch).toHaveBeenCalledOnce();
+  stop.abort();
+});
+
+it("tries again while the screen in use can't be read, and soon after a game closes", async () => {
+  const env = { LSFGVK_PROFILE: "pdc-1" };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ hdr_screen: null }));
+  const stop = new AbortController();
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 });
+  api.getLsfgStatus.mockResolvedValue(lsfg({ hdr_screen: true, outdated_launch: { "1": env } }));
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(launch.applyManagedLaunch).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(launch.applyManagedLaunch).toHaveBeenCalledOnce();
+  stop.abort();
 });
