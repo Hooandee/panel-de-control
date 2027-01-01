@@ -444,6 +444,31 @@ def test_the_eq_follows_the_headphone_jack_in_and_out(tmp_path):
     assert fake._link_target == "alsa_speaker"
 
 
+def test_an_emptied_jack_gives_the_sound_back_to_the_output_used_before_it(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = True
+    for output in ("alsa_hdmi", "alsa_jack"):
+        fake.usable[output] = True
+        fake("pactl set-default-sink".split() + [output])
+        assert eq.ensure_sink([0] * 10) is True
+        assert fake._link_target == output
+
+    fake.usable["alsa_jack"] = False
+    assert eq._downstream_sink() == "alsa_hdmi"
+
+    fake.usable["alsa_hdmi"] = False
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+def test_an_empty_jack_gives_way_to_the_speaker_before_hdmi_when_nothing_else_is_known(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = True
+    fake._link_target = "alsa_jack"
+    eq._reset_runtime()
+
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
 def test_the_eq_leaves_an_empty_jack_after_a_restart(tmp_path):
     fake, eq = _jack_eq(tmp_path)
     fake._link_target = "alsa_jack"

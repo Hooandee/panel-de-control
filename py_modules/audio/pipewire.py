@@ -277,6 +277,7 @@ class PipeWireEq:
         self._session = _find_session()
         self._orig_default = None
         self._active_downstream = None
+        self._previous_downstream = None
         self._requested_downstream = None
         self._known_downstreams = None
         self._ports_seen = None
@@ -1036,7 +1037,8 @@ class PipeWireEq:
             requested=self._requested_downstream,
         )
         if default_sink == self._label and not ports.get(chosen, {}).get("usable", True):
-            return next((name for name in sibling_outputs(ports, chosen) if ports[name]["usable"]), chosen)
+            options = [self._previous_downstream, *sibling_outputs(ports, chosen)]
+            return next((name for name in options if name != chosen and ports.get(name, {}).get("usable")), chosen)
         return chosen
 
     def _output_ports(self, candidates):
@@ -2132,6 +2134,8 @@ class PipeWireEq:
             )
         self._last_applied = applied
         self._settled_request = settled
+        if self._active_downstream not in (None, downstream):
+            self._previous_downstream = self._active_downstream
         self._active_downstream = downstream
         if self._requested_downstream == downstream:
             self._requested_downstream = None
@@ -2212,6 +2216,7 @@ class PipeWireEq:
     def _reset_runtime(self):
         self._orig_default = None
         self._active_downstream = None
+        self._previous_downstream = None
         self._requested_downstream = None
         self._configured_default_seen = None
         self._configured_request = None

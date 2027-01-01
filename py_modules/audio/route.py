@@ -68,10 +68,14 @@ def sink_ports(pactl_list_output):
 
 
 def sibling_outputs(ports, sink):
-    """The other outputs of the same card, best first."""
+    """The other outputs of the same card: its own speaker, then by priority. An output WirePlumber wraps in a
+    loopback is only reached through it, or the processing there would be skipped."""
     card = ports.get(sink, {}).get("card")
-    siblings = [name for name, port in ports.items() if card and name != sink and port["card"] == card]
-    return sorted(siblings, key=lambda name: -ports[name]["priority"])
+    siblings = [
+        name for name, port in ports.items()
+        if card and name != sink and port["card"] == card and f"alsa_loopback_device.{name}" not in ports
+    ]
+    return sorted(siblings, key=lambda name: (ports[name]["type"] != "Speaker", -ports[name]["priority"]))
 
 
 def plugged_jack(ports, previous, sink):
