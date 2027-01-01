@@ -47,6 +47,7 @@ def test_the_list_can_grow_without_breaking_this_version() -> None:
     document = published()
     document["signedAt"] = "later"
     document["products"][0]["badge"] = {"new": True}
+    document["products"][0]["displayName"]["fr"] = "Nouveau"
     document["products"][0]["releases"][0]["artifacts"]["android"] = {"anything": 1}
     document["products"].append({"id": "future", "kind": "launcher"})
     assert set(parse(document)) == {product["id"] for product in published()["products"]}

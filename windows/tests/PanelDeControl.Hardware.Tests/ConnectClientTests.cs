@@ -46,7 +46,7 @@ public sealed class ConnectClientTests : IDisposable
         Func<Task<object?>> call = answer["request"]!.GetValue<string>() switch
         {
             "POST /v1/links" => async () => (await connect.StartLinkAsync("Ally", default)).UserCode,
-            "POST /v1/links/token" => async () => await connect.FinishLinkAsync(Link, default),
+            "POST /v1/links/token" => async () => await connect.FinishLinkAsync(Link, () => true, default),
             "GET /v1/access" => async () => await connect.AccessAsync("hooandee-gallery", default),
             "GET /v1/builds" => async () => await connect.DownloadAsync("hooandee-gallery", "1.0.0", "any", Build, default),
             "DELETE /v1/device" => async () =>
@@ -87,12 +87,24 @@ public sealed class ConnectClientTests : IDisposable
         var server = new Server(Reply("{\"token\":\"" + Token + "\"}"), Reply("{\"access\":\"granted\"}"));
         var connect = new ConnectClient(Origin, Session, server);
         Assert.False(connect.Linked);
-        Assert.True(await connect.FinishLinkAsync(Link, default));
+        Assert.True(await connect.FinishLinkAsync(Link, () => true, default));
 
         await connect.AccessAsync("a b&c", default);
 
         Assert.Equal($"GET {Origin}/v1/access?product=a%20b%26c Bearer {Token}", server.Requests[1]);
         Assert.Equal($"POST {Origin}/v1/links/token ", server.Requests[0]);
+    }
+
+    [Fact]
+    public async Task AnApprovalThatComesAfterCancellingLinksNothing()
+    {
+        var server = new Server(Reply("{\"token\":\"" + Token + "\"}"), Reply("{}"));
+        var connect = new ConnectClient(Origin, Session, server);
+
+        Assert.False(await connect.FinishLinkAsync(Link, () => false, default));
+
+        Assert.False(connect.Linked);
+        Assert.Equal($"DELETE {Origin}/v1/device Bearer {Token}", server.Requests[1]);
     }
 
     [Fact]
@@ -141,7 +153,7 @@ public sealed class ConnectClientTests : IDisposable
     {
         var (connect, server) = Linked(Reply("{\"token\":\"" + Other + "\"}"), new HttpRequestException("offline"));
 
-        Assert.True(await connect.FinishLinkAsync(Link, default));
+        Assert.True(await connect.FinishLinkAsync(Link, () => true, default));
 
         Assert.Equal((Other, Token), Stored());
         Assert.Equal($"DELETE {Origin}/v1/device Bearer {Token}", server.Requests[1]);

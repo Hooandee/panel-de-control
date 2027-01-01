@@ -117,8 +117,8 @@ class ConnectClient:
             raise ConnectError("unavailable")
         return link
 
-    def finish_link(self, link: LinkCode) -> bool:
-        """False while the person has not answered on their phone."""
+    def finish_link(self, link: LinkCode, wanted: Callable[[], bool] = lambda: True) -> bool:
+        """False while the person has not answered on their phone, or when this console stopped waiting for it."""
         answer = self._ask("POST", "/v1/links/token", body={"deviceCode": link.device_code})
         if answer.get("status") == "waiting":
             return False
@@ -127,10 +127,14 @@ class ConnectClient:
             raise ConnectError("unavailable")
         with self._lock:
             sessions = self._read_sessions()
-            previous = sessions.token if sessions.token != token else None
-            self._write_sessions(Sessions(token, sessions.with_closing(previous)))
+            kept = wanted()
+            if kept:
+                previous = sessions.token if sessions.token != token else None
+                self._write_sessions(Sessions(token, sessions.with_closing(previous)))
+            elif sessions.token != token:
+                self._write_sessions(Sessions(sessions.token, sessions.with_closing(token)))
         self.close_pending()
-        return True
+        return kept
 
     def access(self, product: str) -> str:
         answer = self._ask("GET", f"/v1/access?product={quote(product, safe='')}", token=self._require_session())

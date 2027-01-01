@@ -68,6 +68,14 @@ def documented(answer: dict) -> Response:
     return Response(json.dumps(body).encode() if body else b"", answer["status"], headers)
 
 
+def test_an_approval_that_comes_after_cancelling_links_nothing(session) -> None:
+    connect, server = client(session, reply({"token": OTHER}), Response(b"", 204))
+    assert connect.finish_link(LINK, lambda: False) is False
+    assert json.loads(session.read_text()) == {"token": TOKEN}
+    assert server.requests[-1].get_method() == "DELETE"
+    assert OTHER in str(server.requests[-1].headers)
+
+
 @pytest.mark.parametrize("answer", ANSWERS, ids=lambda answer: answer["name"])
 def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
     connect, _ = client(session, documented(answer))

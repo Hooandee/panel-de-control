@@ -147,7 +147,7 @@ function channelCard(
     release: {
       ...release,
       publishedVersion: (offer.versions[offer.channel] ?? stable)!,
-      notes: Object.keys(offer.notes).length ? offer.notes : release.notes,
+      notes: offer.notes,
     },
     installed: installed !== undefined,
     active: installed?.enabled ?? false,

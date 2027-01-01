@@ -2632,6 +2632,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "other_active_targets": other_targets,
         }
 
+    def _installed_theme_versions(self) -> dict[str, str]:
+        versions = {theme["name"]: theme["version"] for theme in self._installed_theme_inventory()["installed"]}
+        unmarked = theme_packages.unmarked_gallery_version(Path(self._themes_root()))
+        if unmarked:
+            versions["Hooandee Gallery"] = unmarked
+        return {name: version.removeprefix("v") for name, version in versions.items()}
+
     def _theme_early_installs(self) -> dict[str, str]:
         """Installed theme name to the early version it was installed as."""
         try:
@@ -3049,10 +3056,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ),
                 record=theme_access.AccessRecord(os.path.join(settings, _THEME_ACCESS_FILE)),
                 panel_version=read_version,
-                installed=lambda: {
-                    theme["name"]: theme["version"].removeprefix("v")
-                    for theme in self._installed_theme_inventory()["installed"]
-                },
+                installed=self._installed_theme_versions,
             )
         return service
 

@@ -90,6 +90,7 @@ public sealed class NewestReleaseList
     private ReleaseList? known;
     private bool loaded;
     private bool damaged;
+    private bool unsaved;
 
     public NewestReleaseList(string path, IReadOnlyList<string> keys)
     {
@@ -139,16 +140,18 @@ public sealed class NewestReleaseList
                 throw new FormatException("The stored release list cannot be read");
             }
 
-            if (stored is { } current && published.Revision <= current.Revision)
+            if (stored is { } current && (published.Revision < current.Revision || (published.Revision == current.Revision && !unsaved)))
             {
                 return current;
             }
 
             known = published;
             damaged = false;
+            unsaved = true;
             try
             {
                 AtomicFile.Write(path, envelope);
+                unsaved = false;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

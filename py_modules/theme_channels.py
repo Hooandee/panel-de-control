@@ -8,7 +8,18 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from connect_client import ConnectClient, ConnectError, LinkCode
-from release_channels import MAX_SIGNED_LIST_BYTES, STABLE, ChannelChoices, NewestList, Offer, Product, ReleaseList, resolve_offer
+from release_channels import (
+    EARLY,
+    MAX_SIGNED_LIST_BYTES,
+    STABLE,
+    ChannelChoices,
+    NewestList,
+    Offer,
+    Product,
+    ReleaseList,
+    current_channel,
+    resolve_offer,
+)
 from theme_access import AccessRecord
 from theme_remote import ThemeRemoteError, ThemeRemoteService, _runtime_meets
 from theme_remote_contract import ThemeContractError
@@ -76,6 +87,8 @@ class ThemeChannelService:
                 if known is None:
                     return {"status": "unavailable", "code": getattr(error, "code", "invalid_descriptor")}
         installed = self._installed()
+        for product in _themes(known).values():
+            self._keep_channel(product, installed)
         return {
             "status": "published",
             "linked": self._connect.linked,
@@ -192,7 +205,7 @@ class ThemeChannelService:
             link = self._link
         if link is None:
             raise ConnectError("expired")
-        done = self._connect.finish_link(link)
+        done = self._connect.finish_link(link, lambda: self._link is link)
         if done:
             with self._lock:
                 if self._link is link:
@@ -221,6 +234,16 @@ class ThemeChannelService:
         with self._lock:
             self._read_at, self._failed_at, self._failure = self._clock(), None, None
         return known
+
+    def _keep_channel(self, product: Product, installed: Mapping[str, str]) -> None:
+        """Whoever came to early before there were channels stays in it once that build is the stable one."""
+        if STABLE not in product.channels or self._choices.get(product.id) is not None:
+            return
+        if current_channel(product, None, installed.get(product.css_loader_name or "")) == EARLY:
+            try:
+                self._choices.set(product.id, EARLY)
+            except OSError:
+                pass  # Worked out again the next time.
 
     def _offer(self, product: Product, installed: Mapping[str, str]) -> Offer:
         return resolve_offer(

@@ -66,9 +66,9 @@ class Connect:
     def start_link(self, name):
         return LinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret")
 
-    def finish_link(self, link):
+    def finish_link(self, link, wanted):
         assert link.device_code == "device-secret"
-        return self.answers.pop(0)
+        return self.answers.pop(0) and wanted()
 
 
 @pytest.fixture
@@ -114,6 +114,33 @@ def test_the_notes_are_always_those_of_the_chosen_channel(channels) -> None:
     assert (offer["action"], offer["notes"]["en"]) == ("none", "1.1.0")
     channels.choose("both-channels", "stable")
     assert channels.of("both-channels")["notes"]["en"] == "1.0.0"
+
+
+def test_whoever_was_in_early_stays_there_once_that_build_is_the_stable_one(channels) -> None:
+    channels.present[name_of("both-channels")] = "1.1.0"
+    assert channels.of("both-channels")["channel"] == "early"
+    published = json.loads(LIST.read_text())
+    product = next(entry for entry in published["products"] if entry["id"] == "both-channels")
+    build = next(release for release in product["releases"] if release["version"] == "1.1.0")
+    build["access"] = "public"
+    build["artifacts"]["any"]["url"] = f"{PAGES}/themes/v1/both-channels/1.1.0/theme.zip"
+    product["channels"]["stable"] = "1.1.0"
+    channels.pages.payload = signed({**published, "revision": published["revision"] + 1})
+    channels.check(force=True)
+    offer = channels.of("both-channels")
+    assert (offer["versions"]["stable"], offer["channel"]) == ("1.1.0", "early")
+
+
+def test_a_list_that_could_not_be_saved_is_saved_with_the_next_answer(channels, tmp_path, monkeypatch) -> None:
+    def full(*_):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr("release_channels.atomic_json_save", full)
+        channels.check()
+    assert not (tmp_path / "releases.json").exists()
+    channels.check(force=True)
+    assert (tmp_path / "releases.json").exists()
 
 
 def test_a_theme_goes_to_early_and_back(channels) -> None:

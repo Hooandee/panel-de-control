@@ -117,6 +117,7 @@ public sealed class ThemeService
         if (Channels is not null)
         {
             await Channels.RefreshAsync(force, cancellationToken).ConfigureAwait(false);
+            Channels.KeepChannels(InstalledVersion);
         }
 
         var freshness = catalog.ErrorCode is null ? CatalogFreshness : CatalogRetry;
@@ -214,9 +215,7 @@ public sealed class ThemeService
 
             var installed = installer.Install(release.AsRelease(artifact), bytes);
             MirrorAssets(installed);
-            settings.Update(themes => themes.Any(theme => theme.Name == installed.Name)
-                ? themes
-                : themes.Append(new ThemeSetting(installed.Name, false, new Dictionary<string, string>())).ToArray());
+            RememberInstalled(installed.Name);
             CompanionLog.Write("themes.install_early", $"{catalogId} {artifact.Version}");
         }
         finally
@@ -247,14 +246,27 @@ public sealed class ThemeService
                 : await DownloadPublishedAsync(catalogId, version, cancellationToken).ConfigureAwait(false);
             var installed = installer.Install(release, archive);
             MirrorAssets(installed);
-            settings.Update(themes => themes.Any(theme => theme.Name == installed.Name)
-                ? themes
-                : themes.Append(new ThemeSetting(installed.Name, false, new Dictionary<string, string>())).ToArray());
+            RememberInstalled(installed.Name);
             CompanionLog.Write("themes.install", $"{catalogId} {version}");
         }
         finally
         {
             operations.Release();
+        }
+    }
+
+    private void RememberInstalled(string name)
+    {
+        try
+        {
+            settings.Update(themes => themes.Any(theme => theme.Name == name)
+                ? themes
+                : themes.Append(new ThemeSetting(name, false, new Dictionary<string, string>())).ToArray());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The theme is already in place, and one without settings reads as turned off.
+            CompanionLog.Write("themes.install_settings", exception.GetType().Name);
         }
     }
 

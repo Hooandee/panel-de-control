@@ -100,7 +100,8 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     if (!link && attempt === 0) return undefined;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = async (current: ConnectLink) => {
+    const ask = async (current: ConnectLink, endsAt: number) => {
+      if (Date.now() >= endsAt) return;
       let wait = current.interval;
       try {
         if (await themeChannels.checkLink()) {
@@ -117,14 +118,15 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
         }
         wait = Math.max(wait, error.retryAfter ?? 0);
       }
-      if (live) timer = setTimeout(() => void ask(current), wait * 1000);
+      if (live) timer = setTimeout(() => void ask(current, endsAt), wait * 1000);
     };
     setView({ kind: "starting" });
     themeChannels.startLink().then((current) => {
       if (!live) return;
       setNow(Date.now());
-      setView({ kind: "code", link: current, endsAt: Date.now() + current.expiresIn * 1000 });
-      timer = setTimeout(() => void ask(current), current.interval * 1000);
+      const endsAt = Date.now() + current.expiresIn * 1000;
+      setView({ kind: "code", link: current, endsAt });
+      timer = setTimeout(() => void ask(current, endsAt), current.interval * 1000);
     }, (error) => {
       if (live) setView({ kind: "refused", code: error instanceof ConnectRefusal ? error.code : "unavailable" });
     });

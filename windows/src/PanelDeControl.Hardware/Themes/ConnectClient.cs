@@ -59,7 +59,7 @@ public interface IConnectClient
     Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken);
 
     /// <summary>False while the person has not answered on their phone.</summary>
-    Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken);
+    Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken);
 
     /// <param name="answered">Gets what finds the request in Connect's log.</param>
     Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null);
@@ -150,7 +150,8 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         }
     }
 
-    public async Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken)
+    /// <summary>False while the person has not answered on their phone, or when this device stopped waiting for it.</summary>
+    public async Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken)
     {
         var answer = await AskAsync(HttpMethod.Post, "/v1/links/token", new { deviceCode = link.DeviceCode }, null, cancellationToken).ConfigureAwait(false);
         if (TextOrNull(answer, "status") == "waiting")
@@ -164,9 +165,16 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             throw new ConnectException("unavailable");
         }
 
-        Change(sessions => new Sessions(token, sessions.Token == token ? sessions.Closing : sessions.WithClosing(sessions.Token)));
+        var kept = false;
+        Change(sessions =>
+        {
+            kept = wanted();
+            return sessions.Token == token
+                ? sessions
+                : kept ? new Sessions(token, sessions.WithClosing(sessions.Token)) : new Sessions(sessions.Token, sessions.WithClosing(token));
+        });
         await ClosePendingAsync(cancellationToken).ConfigureAwait(false);
-        return true;
+        return kept;
     }
 
     public async Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)

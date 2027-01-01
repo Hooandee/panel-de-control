@@ -104,6 +104,29 @@ public sealed class ThemeChannelService
     /// <summary>Also true while it cannot be known, so nothing the signed list names is installed without it.</summary>
     public bool Lists(string themeId) => !newest.Readable || Theme(themeId) is not null;
 
+    /// <summary>Whoever came to early before there were channels stays in it once that build is the stable one.</summary>
+    public void KeepChannels(Func<string, string?> installedVersion)
+    {
+        foreach (var product in (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>())
+        {
+            if (!product.Channels.ContainsKey(ReleaseChannels.Stable)
+                || choices.Get(product.Id) is not null
+                || ReleaseChannels.Current(product, null, installedVersion(product.CssLoaderName!)) != ReleaseChannels.Early)
+            {
+                continue;
+            }
+
+            try
+            {
+                choices.Set(product.Id, ReleaseChannels.Early);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                CompanionLog.Write("themes.channel_keep", exception.GetType().Name);
+            }
+        }
+    }
+
     public ThemeChannelState Describe(ReleaseProduct product, string? installed) => new(
         product.Channels.GetValueOrDefault(ReleaseChannels.Stable),
         product.Channels.GetValueOrDefault(ReleaseChannels.Early),
@@ -183,7 +206,7 @@ public sealed class ThemeChannelService
     public async Task<bool> FinishLinkAsync(CancellationToken cancellationToken)
     {
         var current = Volatile.Read(ref link) ?? throw new ConnectException("expired");
-        var done = await connect.FinishLinkAsync(current, cancellationToken).ConfigureAwait(false);
+        var done = await connect.FinishLinkAsync(current, () => ReferenceEquals(Volatile.Read(ref link), current), cancellationToken).ConfigureAwait(false);
         if (done)
         {
             Interlocked.CompareExchange(ref link, null, current);
@@ -242,7 +265,12 @@ public sealed class ThemeChannelService
     // Packages built outside a release carry 0.1.0: they have no published version to compare.
     private bool PanelMeets(string minimum)
     {
-        var running = string.Join('.', (panelVersion() ?? "0.1.0").Split('.').Take(3));
+        if (panelVersion() is not { } version)
+        {
+            return false;
+        }
+
+        var running = string.Join('.', version.Split('.').Take(3));
         return running == "0.1.0" || (ReleaseList.IsVersion(running) && ReleaseList.CompareVersions(running, minimum) >= 0);
     }
 

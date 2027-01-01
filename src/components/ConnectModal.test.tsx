@@ -115,6 +115,17 @@ describe("ConnectModal", () => {
     expect(host.startLink).toHaveBeenCalledOnce();
   });
 
+  it("stops asking once the code has run out, even without a connection", async () => {
+    open();
+    await tick(0);
+    host.checkLink.mockResolvedValue({ ok: false, code: "offline", retryAfter: null });
+    await tick(600);
+    expect(screen.queryByText("BCDF-GHJK")).toBeNull();
+    const asked = host.checkLink.mock.calls.length;
+    await tick(60);
+    expect(host.checkLink).toHaveBeenCalledTimes(asked);
+  });
+
   it("stops asking once it is closed", async () => {
     open();
     await tick(0);

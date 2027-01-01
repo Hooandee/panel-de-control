@@ -18,7 +18,7 @@ public sealed class ThemeChannelServiceTests : IDisposable
     private readonly Pages pages = new();
     private readonly Connect connect = new();
     private readonly JsonObject list = ChannelContract.Read("releases");
-    private string panelVersion = "0.120.0.0";
+    private string? panelVersion = "0.120.0.0";
 
     public ThemeChannelServiceTests()
     {
@@ -195,6 +195,39 @@ public sealed class ThemeChannelServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WhoeverWasInEarlyStaysThereOnceThatBuildIsTheStableOne()
+    {
+        var service = Service();
+        await service.RefreshCatalogAsync(true, default);
+        service.Channels!.Choose(Id, ReleaseChannels.Early);
+        await service.InstallAsync(Id, "1.1.0", default);
+        File.Delete(Path.Combine(root, "channels.json"));
+        await service.RefreshCatalogAsync(true, default);
+
+        var product = ChannelContract.Product(list, Id);
+        var promoted = product["releases"]!.AsArray().Single(build => build!["version"]!.GetValue<string>() == "1.1.0")!;
+        promoted["access"] = "public";
+        promoted["artifacts"]!["any"]!["url"] = ThemeCatalog.ArtifactUrl(Id, "1.1.0").AbsoluteUri;
+        product["channels"]!["stable"] = "1.1.0";
+        list["revision"] = list["revision"]!.GetValue<int>() + 1;
+        pages.Releases = ChannelContract.Sign(list);
+        await service.RefreshCatalogAsync(true, default);
+
+        Assert.Equal("1.1.0", Entry(service).Channel!.StableVersion);
+        Assert.Equal(ReleaseChannels.Early, Offered(service).Channel);
+    }
+
+    [Fact]
+    public async Task APackageWithoutAVersionIsNeverTakenForANewEnoughOne()
+    {
+        panelVersion = null;
+        var service = Service();
+        await service.RefreshCatalogAsync(true, default);
+
+        Assert.Equal("needs_panel", Offered(service).Action);
+    }
+
+    [Fact]
     public async Task TheLinkSecretStaysInTheCompanion()
     {
         var channels = Service().Channels!;
@@ -321,7 +354,7 @@ public sealed class ThemeChannelServiceTests : IDisposable
         public Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken) =>
             Task.FromResult(new ConnectLinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret"));
 
-        public Task<bool> FinishLinkAsync(ConnectLinkCode link, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
+        public Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
 
         public Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
         {

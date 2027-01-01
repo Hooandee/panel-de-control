@@ -12,6 +12,7 @@ from pathlib import Path
 from json_store import atomic_json_save
 from release_signature import open_signed
 from theme_remote_contract import (
+    _LOCALES,
     _MAX_ARTIFACT_BYTES,
     _MAX_DESCRIPTION_LENGTH,
     _MAX_DISPLAY_NAME_LENGTH,
@@ -137,13 +138,19 @@ def _build(value: object, product_id: str, kind: str, base: str) -> Build:
         version=version,
         public=public,
         minimum_panel=_version(_object(raw.get("minimumVersions"), "Minimum versions").get("panel")),
-        notes=_localized(raw["notes"], "Build notes", _MAX_NOTE_LENGTH) if "notes" in raw else {},
+        notes=_texts(raw["notes"], "Build notes", _MAX_NOTE_LENGTH) if "notes" in raw else {},
         artifacts={
             platform: _artifact(artifacts[platform], public=public, expected_url=expected_url)
             for platform in _PLATFORMS[kind]
             if platform in artifacts
         },
     )
+
+
+def _texts(value: object, label: str, maximum: int) -> Mapping[str, str]:
+    """Languages this version does not know are for later ones."""
+    texts = _object(value, label)
+    return _localized({locale: texts[locale] for locale in _LOCALES if locale in texts}, label, maximum)
 
 
 def _product(value: object, base: str) -> Product:
@@ -169,8 +176,8 @@ def _product(value: object, base: str) -> Product:
         id=product_id,
         kind=kind,
         css_loader_name=_css_loader_name(raw.get("cssLoaderName")) if kind == "theme" else None,
-        display_name=_localized(raw.get("displayName"), "Product name", _MAX_DISPLAY_NAME_LENGTH),
-        description=_localized(raw.get("description"), "Product description", _MAX_DESCRIPTION_LENGTH),
+        display_name=_texts(raw.get("displayName"), "Product name", _MAX_DISPLAY_NAME_LENGTH),
+        description=_texts(raw.get("description"), "Product description", _MAX_DESCRIPTION_LENGTH),
         author=_author(raw.get("author")),
         tags=_tags(raw.get("tags")),
         exclusive_group=_safe_id(raw["exclusiveGroup"], "Exclusive group") if "exclusiveGroup" in raw else None,
@@ -212,6 +219,7 @@ class NewestList:
         self._known: ReleaseList | None = None
         self._loaded = False
         self._damaged = False
+        self._unsaved = False
 
     @property
     def enabled(self) -> bool:
@@ -251,13 +259,14 @@ class NewestList:
             known = self._current()
             if not self._loaded:
                 _fail("The stored release list cannot be read")
-            if known is not None and published.revision <= known.revision:
+            if known is not None and (published.revision < known.revision or (published.revision == known.revision and not self._unsaved)):
                 return known
-            self._known, self._damaged = published, False
+            self._known, self._damaged, self._unsaved = published, False, True
             try:
                 atomic_json_save(self._path, json.loads(envelope))
+                self._unsaved = False
             except OSError:
-                pass
+                pass  # Tried again with the next answer: until then a restart would forget this revision.
             return published
 
 
