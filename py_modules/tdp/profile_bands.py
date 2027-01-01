@@ -8,7 +8,6 @@ from tdp import profile_writes
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.runtime_lock import RuntimeSafetyLock
-from tdp.types import TdpResult
 
 _PP_BASE = "sys/class/platform-profile"
 _SETTLE_S = 0.1
