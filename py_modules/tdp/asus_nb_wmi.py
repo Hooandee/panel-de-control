@@ -112,6 +112,8 @@ class AsusNbWmiBackend(TDPBackend):
                 rail: max(self._rail_min(rail), min(self._fallback.default_w, self._rail_max(rail)))
                 for rail in self._rails
             }
+        if not self.prepare_rail_writes():
+            return TdpResult(pl1, self.read_applied(), False, "platform profile not applied; no rail writes performed")
         failure = self._write_and_verify(targets)
         if failure is not None:
             restored = self._restore(before)

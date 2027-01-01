@@ -541,3 +541,49 @@ def test_x20_profile_of_an_earlier_band_chosen_by_someone_is_kept(x20):
 
     backend.release()
     assert _read(path) == "performance"
+
+
+def _profile_writes(backend, monkeypatch):
+    seen, write = [], backend._banded._write
+    monkeypatch.setattr(backend._banded, "_write", lambda value: seen.append(value) or write(value))
+    return seen
+
+
+def _circuit_open(backend):
+    backend._write_circuit_open = "rollback failed"
+
+
+def _source_moved(backend):
+    backend.power_per_source = True
+    sources = iter(["charger", "battery"])
+    backend.read_power_source = lambda: next(sources, "battery")
+
+
+def _rails_unreadable(backend):
+    capture = backend._capture_transaction
+    backend._capture_transaction = lambda surfaces: (*capture(surfaces)[:2], ["pl1=unavailable"])
+
+
+@pytest.mark.parametrize("blocked", (_circuit_open, _source_moved, _rails_unreadable))
+def test_x20_profile_stays_when_no_watts_will_be_written(x20, monkeypatch, blocked):
+    _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    seen = _profile_writes(backend, monkeypatch)
+    blocked(backend)
+
+    assert backend.set_tdp(25, ac=False).ok is False
+    assert seen == []
+
+
+def test_x20_profile_stays_when_the_legacy_rails_cannot_be_read(tmp_path, monkeypatch):
+    root = str(tmp_path)
+    _rc74xa(root)
+    _mk_armoury_without_limits(root)
+    _mk_legacy(root)
+    _mk_asus_wmi_profile(root)
+    backend = _select(root)
+    seen = _profile_writes(backend, monkeypatch)
+    monkeypatch.setattr(backend, "_read_snapshot", lambda: None)
+
+    assert backend.set_tdp(25, ac=False).ok is False
+    assert seen == []

@@ -104,7 +104,8 @@ class _BandedProfileMixin:
     def __init__(self, *args, banded_profile, auto_tdp_allowed=True, **kwargs):
         super().__init__(*args, **kwargs)
         self._banded = banded_profile
-        self._giving_power_back = self._steady_band = False
+        self._giving_power_back = self._steady_band = self._band_moved = False
+        self._wanted_band = None
         self.auto_tdp_safe = self.auto_tdp_safe and auto_tdp_allowed
         self.auto_tdp_supported = auto_tdp_allowed
 
@@ -118,13 +119,15 @@ class _BandedProfileMixin:
 
     def set_levels(self, pl1, pl2, pl3, ac):
         before = self._banded.read()
-        moved = self._banded.give_back() if self._giving_power_back else self._banded.follow(self._band_watts(pl1, pl2))
-        if not moved:
-            return TdpResult(pl1, self.read_applied(), False, "platform profile not applied; no rail writes performed")
+        self._wanted_band, self._band_moved = self._band_watts(pl1, pl2), False
         result = super().set_levels(pl1, pl2, pl3, ac)
-        if not result.ok and not self._giving_power_back:
+        if not result.ok and self._band_moved and not self._giving_power_back:
             self._banded.undo(before)
         return result
+
+    def prepare_rail_writes(self):
+        self._band_moved = True
+        return self._banded.give_back() if self._giving_power_back else self._banded.follow(self._wanted_band)
 
     def apply_auto_targets(self, targets, ac):
         # One band for the whole session: every change of profile makes the firmware reload its limits.

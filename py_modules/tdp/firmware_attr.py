@@ -1145,6 +1145,8 @@ class FirmwareAttrBackend(TDPBackend):
                 "transaction safety lock unavailable; no writes performed",
             )
         self._runtime_lock_payload = lock_payload
+        if not self.prepare_rail_writes():
+            return self._leave_as_it_is(pl1, "platform profile not applied; no rail writes performed")
 
         failed = []
         rails_touched = False
