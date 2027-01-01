@@ -877,3 +877,48 @@ def test_a_curve_dropped_by_a_profile_change_is_written_again(tmp_path, monkeypa
     asyncio.run(plugin.set_fan_auto("global"))
     plugin._restore_lost_fan_curve(now=5000.0)
     assert _r(chip, "pwm1_enable") == "2"
+
+
+def test_panels_own_profile_changes_never_delay_the_curve(tmp_path, monkeypatch):
+    from tdp import profile_writes
+    from test_fan_control import _make_asus_chip, _r, _w
+
+    chip = _make_asus_chip(str(tmp_path / "root"))
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch, AsusFanCurveBackend(str(tmp_path / "root")))()
+    asyncio.run(plugin.set_fan_preset("performance", "global"))
+
+    def lose(at, own):
+        _w(chip, "pwm1_enable", "2")
+        _w(chip, "pwm2_enable", "2")
+        if own:
+            profile_writes.note()
+        plugin._restore_lost_fan_curve(now=at)
+        return _r(chip, "pwm1_enable") == "1"
+
+    assert all(lose(100.0 + step, own=True) for step in range(8))
+    assert lose(109.0, own=False)
+    # Another program right after: that one does wait, and Panel's own change does not wait for it.
+    assert not lose(110.0, own=False)
+    assert lose(111.0, own=True)
+    assert not lose(112.0, own=False)
+    assert lose(114.0, own=False)
+    assert plugin._fan_curve_wait_s == 10.0
+
+
+def test_the_curve_is_back_as_soon_as_a_tdp_command_moved_the_profile(tmp_path, monkeypatch):
+    from tdp import profile_writes
+    from test_fan_control import _make_asus_chip, _r, _w
+
+    chip = _make_asus_chip(str(tmp_path / "root"))
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch, AsusFanCurveBackend(str(tmp_path / "root")))()
+    asyncio.run(plugin.set_fan_preset("performance", "global"))
+
+    def command(moves_profile):
+        _w(chip, "pwm1_enable", "2")
+        if moves_profile:
+            profile_writes.note()
+        return "applied"
+
+    monkeypatch.setattr(plugin, "_run_tdp_command", command)
+    assert plugin._execute_tdp_command(True) == "applied" and _r(chip, "pwm1_enable") == "1"
+    assert plugin._execute_tdp_command(False) == "applied" and _r(chip, "pwm1_enable") == "2"

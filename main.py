@@ -78,6 +78,7 @@ from tdp.extra_range import extra_tdp_max_ac, is_strix_halo, with_extra
 from tdp.low_battery_hold import LOW_BATTERY_PERCENT, decide_hold
 from tdp.measured_power import MeasuredLimitWatch
 from tdp import powerstation as powerstation_conflict
+from tdp import profile_writes
 from tdp import steamos_manager as steamos_manager_conflict
 from tdp.steam_download_mode import (
     SteamDownloadModeHold,
@@ -765,6 +766,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _fan_curve_restored_at = float("-inf")
     _fan_curve_retry_at = 0.0
     _fan_curve_wait_s = _FAN_CURVE_WAIT_S
+    _fan_curve_profile_writes = 0
     _panel_shown = None  # the power source where the chip has already shown Panel's watts
     _gpu_window_written = None
     _hhd_tdp_managed = False
@@ -6595,12 +6597,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _restore_lost_fan_curve(self, now=None) -> None:
         """Write the curve again when the driver dropped it. Each loss soon after the last one waits
-        longer, so Panel does not fight another program over the fans."""
+        longer, so Panel does not fight another program over the fans. Losses that follow Panel's own
+        profile writes are no fight: written again at once, without counting."""
         now = _monotonic() if now is None else now
         lost = getattr(self._fan_ctrl, "curve_lost", None)
-        if not callable(lost) or now < self._fan_curve_retry_at:
+        own = profile_writes.count() != self._fan_curve_profile_writes
+        if not callable(lost) or (now < self._fan_curve_retry_at and not own):
             return
         if not self._module_enabled("fanControl") or not lost():
+            return
+        if own:
+            decky.logger.info("Fan curve dropped by Panel's own profile change: writing it again")
+            self._reapply_fans_sync()
             return
         again = now - self._fan_curve_restored_at < _FAN_CURVE_LOST_AGAIN_S
         self._fan_curve_wait_s = min(self._fan_curve_wait_s * 2, _FAN_CURVE_MAX_WAIT_S) if again else _FAN_CURVE_WAIT_S
@@ -6642,6 +6650,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
         Guarded: a bad fan apply must never brick load.
         """
+        self._fan_curve_profile_writes = profile_writes.count()
         if self._monitor_only_power_fans():
             return True
         try:
@@ -9694,6 +9703,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return self._apply_tdp_targets(bounded.target, command.on_ac, command.auto_tdp)
 
     def _execute_tdp_command(self, command):
+        writes = profile_writes.count()
+        try:
+            return self._run_tdp_command(command)
+        finally:
+            if profile_writes.count() != writes and not self._tdp_shutdown:
+                try:
+                    self._restore_lost_fan_curve()
+                except Exception:
+                    decky.logger.exception("Could not write the fan curve again after a profile change")
+
+    def _run_tdp_command(self, command):
         if self._capped_ryzenadj_max() is not None and self._tdp_control_on():
             self._capped_tdp_owner_clear()
         logical_watts = command.logical_requested["pl1"]

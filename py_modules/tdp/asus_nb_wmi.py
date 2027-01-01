@@ -1,6 +1,7 @@
 import os
 import time
 
+from tdp import profile_writes
 from tdp.backend import TDPBackend
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 import journal
@@ -133,6 +134,7 @@ class AsusNbWmiBackend(TDPBackend):
             return {"ok": False, "policy": None, "detail": "policy unreadable"}
         if not self._write(self._thermal_policy_path, policy):
             return {"ok": False, "policy": policy, "detail": "policy write failed"}
+        profile_writes.note()
         time.sleep(_POLICY_SETTLE_S)
         readback = self._read_int(self._thermal_policy_path)
         return {"ok": readback == policy, "policy": policy, "readback": readback}

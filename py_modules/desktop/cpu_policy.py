@@ -1,5 +1,7 @@
 import os
 
+from tdp import profile_writes
+
 
 class DesktopCpuPolicy:
     """Readback-verified ACPI platform profile used when CPU watts are unavailable."""
@@ -36,6 +38,7 @@ class DesktopCpuPolicy:
         try:
             with open(self._profile, "w") as handle:
                 handle.write(mode)
+            profile_writes.note()
         except OSError:
             return {"ok": False, "applied": self.state(), "detail": "CPU platform profile write failed"}
         applied = self.state()
@@ -53,6 +56,7 @@ class DesktopCpuPolicy:
         try:
             with open(self._profile, "w") as handle:
                 handle.write(target)
+            profile_writes.note()
         except OSError:
             return {"ok": False, "applied": self.state(), "detail": "CPU platform profile restore failed"}
         applied = self.state()

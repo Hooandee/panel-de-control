@@ -4,6 +4,7 @@ import os
 import time
 
 from sysfs import read_str
+from tdp import profile_writes
 from tdp.backend import TDPBackend
 from tdp.diagnostics import trace_operation
 from tdp.runtime_lock import RuntimeSafetyLock
@@ -753,6 +754,8 @@ class FirmwareAttrBackend(TDPBackend):
         try:
             with open(path, "w") as f:
                 f.write(f"{value}\n")
+            if self._pp_dir and path == os.path.join(self._pp_dir, "profile"):
+                profile_writes.note()
             return True
         except OSError as error:
             self._last_write_error = errno.errorcode.get(error.errno, "OSError")

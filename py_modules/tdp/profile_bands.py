@@ -4,6 +4,7 @@ import os
 import time
 
 from sysfs import read_str
+from tdp import profile_writes
 from tdp.asus_nb_wmi import AsusNbWmiBackend
 from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.runtime_lock import RuntimeSafetyLock
@@ -43,6 +44,7 @@ class BandedProfile:
                 handle.write(profile)
         except OSError:
             return False
+        profile_writes.note()
         time.sleep(_SETTLE_S)
         return self.read() == profile
 
