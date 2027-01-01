@@ -29,6 +29,8 @@ export interface PerformanceSettingsDeps {
     set: (name: ClientPerformanceSetting, value: number | boolean) => unknown;
   };
   display: () => { external: boolean; isVrrCapable?: boolean; supportedRefreshRates?: number[] } | null;
+  /** Null while Steam has not said which screen is in use. */
+  externalDisplay?: () => boolean | null;
   gamescope: () => {
     is_app_refresh_rate_supported?: boolean;
     is_refresh_rate_switching_restricted?: boolean;

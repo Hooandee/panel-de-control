@@ -98,7 +98,23 @@ export async function reapplySteamPowerSettings(stableAppid: string, liveAppid: 
   catch { recordSteamPerformanceDiagnostic("control", { status: "steam_power_reapply_failed" }); return false; }
 }
 
-const RESTORE_PASSES = 3;
+const RESTORE_ATTEMPTS = 5;
+/** Steam keeps these per screen, or changes them when another one is plugged in. */
+const DISPLAY_CONTROLS = new Set<string>(["legacyFrameRate", "refreshRate", "appFrameRate", "disableFrameLimit", "vrr"]);
+
+interface ControlTrack {
+  saved: number | boolean;
+  /** Read in Steam with the saved value. Only then is a later difference somebody's choice. */
+  confirmed: boolean;
+  attempts: number;
+  range: string;
+  chosen?: number | boolean;
+}
+
+function rangeOf(control: PerformanceSettingControl): string {
+  if (control.kind === "options") return JSON.stringify(control.options.map((option) => option.value));
+  return control.kind === "slider" ? `${control.min}-${control.max}` : "";
+}
 
 function accepts(control: PerformanceSettingControl, value: number | boolean): boolean {
   if (control.kind === "toggle") return typeof value === "boolean";
@@ -107,16 +123,18 @@ function accepts(control: PerformanceSettingControl, value: number | boolean): b
 }
 
 /**
- * The saved values are restored when the game, its owner, its Steam profile or the saved values themselves change.
- * Once they have been seen in Steam, a later difference is a choice made in Steam's own menu and replaces the saved one.
+ * Each saved value is restored when the game, its owner, its Steam profile, the screen or that saved value changes.
+ * Once it has been read back from Steam, a later difference is a choice made in Steam's own menu and replaces it.
+ * Without that proof nothing is saved.
  */
 export function startSteamPerformanceOwnership(): () => void {
   let alive = true;
   let pending = false;
   let enteredOwner: string | null = null;
-  let restoring: { key: string; passes: number } | null = null;
-  let chosen = new Map<string, number | boolean>();
-  const restoreAgain = () => { restoring = null; chosen = new Map(); };
+  let trackedOwner: string | null = null;
+  let wasExternal: boolean | null = null;
+  const tracks = new Map<string, ControlTrack>();
+  const restoreAgain = () => { trackedOwner = null; tracks.clear(); };
   const deps = createPerformanceSettingsDeps();
   const reconcile = () => {
     if (!alive || pending) return;
@@ -148,27 +166,43 @@ export function startSteamPerformanceOwnership(): () => void {
         recordSteamPerformanceDiagnostic("control", { status: "profile_reapply_requested" });
         return;
       }
-      const saved = state.steam_settings ?? {};
-      const key = `${ownerKey}:${JSON.stringify(saved)}`;
-      if (restoring?.key !== key) { restoring = { key, passes: RESTORE_PASSES }; chosen = new Map(); }
-      const restore = restoring.passes > 0;
-      const differing = readPerformanceSettings(deps).filter((control) => control.kind !== "action"
-        && saved[control.id] !== undefined && saved[control.id] !== control.value);
-      restoring.passes = differing.length ? Math.max(0, restoring.passes - 1) : 0;
-      const seen = chosen;
-      chosen = new Map();
-      for (const control of differing) {
+      if (trackedOwner !== ownerKey) { tracks.clear(); trackedOwner = ownerKey; }
+      const external = deps.externalDisplay?.() ?? null;
+      if (external !== null) {
+        if (wasExternal !== null && wasExternal !== external) for (const id of DISPLAY_CONTROLS) tracks.delete(id);
+        wasExternal = external;
+      }
+      const controls = readPerformanceSettings(deps);
+      for (const [id, track] of tracks) if (!controls.some((control) => control.id === id)) delete track.chosen;
+      let revision = state.revision;
+      for (const control of controls) {
         if (!sameContext()) return;
-        if (control.kind === "action") continue;
-        if (restore) {
-          const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, saved[control.id]);
+        const saved = state.steam_settings?.[control.id];
+        if (control.kind === "action" || saved === undefined) continue;
+        const range = rangeOf(control);
+        let track = tracks.get(control.id);
+        if (!track || track.saved !== saved) {
+          track = { saved, confirmed: false, attempts: 0, range };
+          tracks.set(control.id, track);
+        }
+        if (control.value === saved) {
+          Object.assign(track, { confirmed: true, range, chosen: undefined });
+          continue;
+        }
+        if (!track.confirmed) {
+          if (track.attempts >= RESTORE_ATTEMPTS) continue;
+          const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, saved);
+          if (result.status === "request_sent" || result.status === "failed") track.attempts += 1;
           recordSteamPerformanceDiagnostic("control", { status: `reconcile_${result.status}`, control_id: control.id });
           continue;
         }
-        if (!accepts(control, saved[control.id])) continue;
-        if (seen.get(control.id) !== control.value) { chosen.set(control.id, control.value); continue; }
-        const result = await updateGameSteamSetting(game.appid, state.revision, control.id, control.value);
+        if (!accepts(control, saved) || track.range !== range || (DISPLAY_CONTROLS.has(control.id) && external !== false)) { delete track.chosen; continue; }
+        if (track.chosen !== control.value) { track.chosen = control.value; continue; }
+        const result = await updateGameSteamSetting(game.appid, revision, control.id, control.value);
         recordSteamPerformanceDiagnostic("control", { status: result.ok ? "steam_choice_saved" : "steam_choice_rejected", control_id: control.id });
+        if (!result.ok) continue;
+        revision = result.revision;
+        tracks.set(control.id, { saved: control.value, confirmed: true, attempts: 0, range });
       }
     }).catch(() => {
       if (alive) recordSteamPerformanceDiagnostic("control", { status: "ownership_unavailable" });

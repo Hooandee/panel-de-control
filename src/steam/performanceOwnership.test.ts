@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), save: vi.fn() }));
+const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), save: vi.fn(), external: vi.fn() }));
 vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner, updateGameSteamSetting: mocks.save }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
-vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }) }));
+vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities, externalDisplay: mocks.external }) }));
 vi.mock("./performanceSettings", () => ({ readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: () => ({ SetGameSpecificProfileEnabled: mocks.enable }) }));
 vi.mock("./performanceDiagnostics", () => ({ recordSteamPerformanceDiagnostic: mocks.diagnostic }));
@@ -14,6 +14,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 let stop: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
+  mocks.external.mockReturnValue(false);
   mocks.capabilities.mockReturnValue({ is_tdp_limit_available: true, is_manual_gpu_clock_available: true });
   mocks.game.mockReturnValue(game); mocks.owner.mockResolvedValue(owned); mocks.profile.mockReturnValue("game");
   mocks.controls.mockReturnValue([{ id: "sharpness", kind: "slider", value: 5 }, { id: "vrr", kind: "toggle", value: false }, { id: "reset", kind: "action" }]);
@@ -39,7 +40,7 @@ describe("persistent Steam performance ownership", () => {
   it("reapplies only differing stored values and never reset", async () => {
     mocks.controls.mockReturnValue([{ id: "sharpness", kind: "slider", value: 5 }, { id: "vrr", kind: "toggle", value: true }, { id: "reset", kind: "action" }]);
     stop = startSteamPerformanceOwnership(); await flush();
-    expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ steamOs: mocks.capabilities }, { scope: "game", runningGameId: 42 }, "sharpness", 4);
+    expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ steamOs: mocks.capabilities, externalDisplay: mocks.external }, { scope: "game", runningGameId: 42 }, "sharpness", 4);
     expect(mocks.diagnostic).toHaveBeenCalledWith("control", { status: "reconcile_request_sent", control_id: "sharpness" });
   });
   it("requests game profile only and waits for readback before settings", async () => {
@@ -88,6 +89,65 @@ describe("persistent Steam performance ownership", () => {
       mocks.profile.mockReturnValue("global"); mocks.controls.mockReturnValue(rate(40)); await vi.advanceTimersByTimeAsync(2000);
       mocks.profile.mockReturnValue("game"); await vi.advanceTimersByTimeAsync(2000);
       expect(mocks.write).toHaveBeenCalledTimes(1); expect(mocks.save).not.toHaveBeenCalled();
+    });
+  });
+  describe("with Steam and the saved values changing for real", () => {
+    let steam: Record<string, number>, saved: Record<string, number>, revision: number, readable: boolean;
+    let status: string;
+    const ms = (value: number) => vi.advanceTimersByTimeAsync(value);
+    const begin = async () => { stop = startSteamPerformanceOwnership(); await ms(100); };
+    beforeEach(() => {
+      steam = { appFrameRate: 60, sharpness: 2 }; saved = { ...steam }; revision = 1; readable = true; status = "request_sent";
+      mocks.owner.mockImplementation(async () => ({ ...owned, owner: "pdc", revision, steam_settings: { ...saved } }));
+      mocks.controls.mockImplementation(() => !readable ? [] : Object.entries(steam).map(([id, value]) => ({ id, kind: "slider", value, min: 0, max: 240 })));
+      mocks.write.mockImplementation(async (_deps, _context, id, value) => { if (status === "request_sent") steam[id] = value; return { status }; });
+      mocks.save.mockImplementation(async (_appid, expected, id, value) => {
+        if (expected !== revision) return { ok: false, revision };
+        revision += 1; saved = { ...saved, [id]: value };
+        return { ok: true, revision };
+      });
+    });
+    it("saves two settings changed together, each with the revision the last save left", async () => {
+      await begin(); steam = { appFrameRate: 40, sharpness: 5 }; await ms(4000);
+      expect(mocks.save.mock.calls).toEqual([["42", 1, "appFrameRate", 40], ["42", 2, "sharpness", 5]]);
+      await ms(10_000);
+      expect(steam).toEqual({ appFrameRate: 40, sharpness: 5 }); expect(saved).toEqual(steam); expect(mocks.write).not.toHaveBeenCalled();
+    });
+    it("keeps a setting changed while another one is being saved", async () => {
+      await begin(); steam.appFrameRate = 40; await ms(2000); steam.sharpness = 5; await ms(12_000);
+      expect(saved).toEqual({ appFrameRate: 40, sharpness: 5 }); expect(steam).toEqual(saved); expect(mocks.write).not.toHaveBeenCalled();
+    });
+    it("keeps a second value chosen right after the first was saved", async () => {
+      await begin(); steam.appFrameRate = 40; await ms(4100); expect(saved.appFrameRate).toBe(40);
+      steam.appFrameRate = 50; await ms(12_000);
+      expect(saved.appFrameRate).toBe(50); expect(steam.appFrameRate).toBe(50); expect(mocks.write).not.toHaveBeenCalled();
+    });
+    it("restores a control that only becomes readable later", async () => {
+      readable = false; steam.appFrameRate = 30; await begin(); await ms(8000); readable = true; await ms(12_000);
+      expect(steam.appFrameRate).toBe(60); expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it.each(["failed", "ignored"])("gives up on a write that never lands without saving Steam's value (%s)", async (result) => {
+      status = result === "ignored" ? "request_sent" : "failed";
+      if (result === "ignored") mocks.write.mockResolvedValue({ status });
+      steam.appFrameRate = 30; await begin(); await ms(40_000);
+      expect(mocks.write).toHaveBeenCalledTimes(5); expect(mocks.save).not.toHaveBeenCalled(); expect(saved.appFrameRate).toBe(60);
+    });
+    it("restores only the value changed from Panel", async () => {
+      await begin(); steam.sharpness = 4; await ms(2000);
+      saved = { ...saved, appFrameRate: 30 }; revision += 1; await ms(4000);
+      expect(mocks.write).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), "appFrameRate", 30);
+      expect(saved).toEqual({ appFrameRate: 30, sharpness: 4 });
+    });
+    it("never saves what a television shows and restores the saved value back on the built-in screen", async () => {
+      await begin(); mocks.external.mockReturnValue(true); await ms(4000);
+      steam = { appFrameRate: 120, sharpness: 5 }; await ms(10_000);
+      expect(saved).toEqual({ appFrameRate: 60, sharpness: 5 }); expect(steam.appFrameRate).toBe(120);
+      mocks.external.mockReturnValue(false); await ms(4000);
+      expect(steam.appFrameRate).toBe(60); expect(saved.appFrameRate).toBe(60);
+    });
+    it("does not save a display setting while the screen in use is unknown", async () => {
+      await begin(); mocks.external.mockReturnValue(null); steam.appFrameRate = 40; await ms(10_000);
+      expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
     });
   });
   it("does not write while profile is unknown", async () => {
