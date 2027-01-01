@@ -2,10 +2,41 @@
 
 ## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
 
+### Español
 
-### Features
+* Si un tema ofrece más de un canal de actualizaciones, puedes elegir cuál seguir desde su página, en SteamOS y en Windows. Puedes volver a la versión estable cuando quieras.
+* Si un canal necesita tu cuenta, la vinculas desde el móvil con un código QR. Las versiones estables nunca la piden.
+* Los temas que ya tienes instalados siguen funcionando sin conexión y aunque desvincules la cuenta.
 
-* **themes:** choose an update channel for each theme ([#2064](https://github.com/Hooandee/panel-de-control/issues/2064)) ([5cb2ff7](https://github.com/Hooandee/panel-de-control/commit/5cb2ff7f3e7344c7f41eec278ede755c76ab104a))
+### English
+
+* If a theme offers more than one update channel, you can choose which one to follow from its page, on SteamOS and on Windows. You can go back to the stable version whenever you want.
+* If a channel needs your account, you link it from your phone with a QR code. Stable versions never ask for it.
+* Themes you already have installed keep working offline, even if you unlink your account.
+
+### Italiano
+
+* Se un tema offre più di un canale di aggiornamento, puoi scegliere quale seguire dalla sua pagina, su SteamOS e su Windows. Puoi tornare alla versione stabile quando vuoi.
+* Se un canale richiede il tuo account, lo colleghi dal telefono con un codice QR. Le versioni stabili non lo chiedono mai.
+* I temi già installati continuano a funzionare senza connessione, anche se scolleghi l'account.
+
+### Deutsch
+
+* Wenn ein Theme mehr als einen Updatekanal anbietet, kannst du auf seiner Seite wählen, welchem du folgst, unter SteamOS und Windows. Du kannst jederzeit zur stabilen Version zurückkehren.
+* Wenn ein Kanal dein Konto braucht, verknüpfst du es am Handy mit einem QR-Code. Stabile Versionen fragen nie danach.
+* Bereits installierte Themes funktionieren offline weiter, auch wenn du die Verknüpfung aufhebst.
+
+### Português (Brasil)
+
+* Se um tema oferece mais de um canal de atualizações, você pode escolher qual seguir na página dele, no SteamOS e no Windows. Dá para voltar à versão estável quando quiser.
+* Se um canal precisa da sua conta, você a vincula pelo celular com um código QR. As versões estáveis nunca pedem isso.
+* Os temas que você já tem instalados continuam funcionando sem conexão, mesmo que você desvincule a conta.
+
+### Français
+
+* Si un thème propose plusieurs canaux de mise à jour, tu peux choisir lequel suivre depuis sa page, sur SteamOS et sur Windows. Tu peux revenir à la version stable quand tu veux.
+* Si un canal a besoin de ton compte, tu l'associes depuis ton téléphone avec un code QR. Les versions stables ne le demandent jamais.
+* Les thèmes déjà installés continuent de fonctionner hors ligne, même si tu dissocies ton compte.
 
 ## [0.121.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.120.0...panel-de-control-v0.121.0) (2026-12-30)
 
