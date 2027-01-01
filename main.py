@@ -185,6 +185,7 @@ from controllers import hhd as controller_hhd
 from controllers import conflict as controller_conflict
 from controllers import factory as controller_factory
 from controllers import legion_boot
+from controllers import mute_key
 from controllers.store import RemapStore
 from controllers.dbus import IpDbus
 from sysfs import read_int, read_str
@@ -760,6 +761,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _steam_release_max = None
     _power_unread = False
     _panel_left = None
+    _mute_key = None
     _fan_curve_restored_at = float("-inf")
     _fan_curve_retry_at = 0.0
     _fan_curve_wait_s = _FAN_CURVE_WAIT_S
@@ -4392,14 +4394,29 @@ class Plugin(AmbientRpc, HudV2Rpc):
             lambda: self._controller_backend.set_button(source, targets, scope, appid))
         self._last_controller_overrides = self._controller_backend.effective_overrides(
             self._current_appid)
+        self._sync_mute_key()
         return cfg
 
     async def _edit_deck_paddles(self, scope, appid, **edit):
         backend = self._controller_backend
-        return await self._offload_controller_action_call(
+        cfg = await self._offload_controller_action_call(
             lambda: backend.edit(self._current_appid, scope, appid, **edit)
             if self._module_enabled("mandos") and scope in ("global", "game")
             else backend.get_config(self._current_appid))
+        self._sync_mute_key()
+        return cfg
+
+    def _sync_mute_key(self) -> None:
+        watch = self._mute_key
+        needed = (not self._shutting_down and self._module_enabled("mandos")
+                  and mute_key.wanted(self._controller_backend.effective_overrides(self._current_appid)))
+        if needed == (watch is not None):
+            return
+        if watch is not None:
+            watch.stop.set()
+        self._mute_key = mute_key.MuteKey() if needed else None
+        if needed:
+            self._mute_key.start()
 
     async def set_controller_follow_global(self, follow: bool, appid) -> dict:
         """Toggle a game between its own remap and following the global one, keeping
@@ -4407,10 +4424,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         none, then re-applies the now-effective profile (InputPlumber only)."""
         self._init()
         if isinstance(self._controller_backend, controller_factory.DeckBackend):
-            return await self._offload_controller_action_call(
+            cfg = await self._offload_controller_action_call(
                 lambda: self._controller_backend.follow(str(appid), bool(follow))
                 if self._module_enabled("mandos") and appid is not None and str(appid) == self._current_appid
                 else self._controller_backend.get_config(self._current_appid))
+            self._sync_mute_key()
+            return cfg
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
@@ -4467,6 +4486,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             lambda: self._controller_backend.reset(scope, appid))
         self._last_controller_overrides = self._controller_backend.effective_overrides(
             self._current_appid)
+        self._sync_mute_key()
         return cfg
 
     def _sync_deck_paddles(self):
@@ -4512,6 +4532,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         (following global, or the same profile) never touches the daemon and can't
         race its own re-grab on game launch. Offloaded (dbus + YAML subprocess). No-op
         on HHD/none (effective_overrides returns None)."""
+        self._sync_mute_key()
         backend = self._controller_backend
         if isinstance(backend, controller_factory.DeckBackend):
             if not self._shutting_down:
@@ -19297,6 +19318,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._apply_executor = None
 
     def _shutdown_controller_action_executor(self) -> None:
+        if self._mute_key is not None:
+            self._mute_key.stop.set()
+            self._mute_key = None
         backend = getattr(self, "_controller_backend", None)
         if isinstance(backend, controller_factory.DeckBackend):
             closer = threading.Thread(target=backend.close, daemon=True)
