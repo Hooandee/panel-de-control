@@ -613,3 +613,16 @@ def test_reports_say_where_the_gpu_generation_came_from(tmp_path):
         "generation": "rdna3", "source": "name", "pci": [{"card": "card0", "vendor": "0x1002", "device": "0x15c8"}]}
     assert gpu_facts("amd", "AMD Custom APU 1234", str(tmp_path))["source"] == "pci"
     assert gpu_facts("amd", "AMD Custom APU 1234", str(tmp_path / "none")) == {"generation": "unknown", "source": "unknown", "pci": []}
+
+
+@pytest.mark.parametrize("vendor, product, key", (
+    ("Acer", "Predator PA08-I51", "acer_predator_atlas_8"),
+    ("Acer", "Predator PH315-53", "generic"),
+))
+def test_predator_atlas_8_is_recognised_by_its_exact_model(tmp_path, vendor, product, key):
+    dmi = tmp_path / "sys/class/dmi/id"
+    dmi.mkdir(parents=True)
+    (dmi / "sys_vendor").write_text(f"{vendor}\n")
+    (dmi / "product_name").write_text(f"{product}\n")
+    (dmi / "chassis_type").write_text("10\n")
+    assert detect(root=str(tmp_path)).key == key

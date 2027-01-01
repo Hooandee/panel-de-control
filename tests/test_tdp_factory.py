@@ -2939,3 +2939,12 @@ def test_flow_puts_the_chip_back_below_its_driver_minimums_after_a_refusal(tmp_p
     assert not backend.set_levels(12, 12, 12, ac=True).ok
     assert [chip[node] for node in nodes] == [15, 15, 15]
     assert backend.read_applied() == 15
+
+
+def test_predator_atlas_8_drives_rapl_within_its_own_limits(tmp_path):
+    root = str(tmp_path)
+    _mk_rapl(root)
+    backend = select_backend(_p("acer_predator_atlas_8"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    limits = backend.get_limits()
+    assert (backend.name, limits.min_w, limits.max_w, limits.max_ac_w) == ("intel-rapl", 8, 35, 40)
+    assert backend.auto_tdp_safe is False

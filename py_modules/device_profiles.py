@@ -181,6 +181,11 @@ DEVICE_TABLE = (
                   8, 17, 35, 35,
                   dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T91",)),),
                   experimental=True),
+    # Both Arc G3 variants share this board; Acer's own software offers 8-40 W.
+    DeviceProfile("acer_predator_atlas_8", "Acer Predator Atlas 8", "Intel Arc G3 Extreme", "intel",
+                  8, 17, 35, 40,
+                  dmi_matches=(DmiMatch("Predator PA08-I51", "Acer"),),
+                  experimental=True),
     DeviceProfile("msi_claw_7_ai_plus", "MSI Claw 7 AI+", "Intel Core Ultra 7 258V", "intel",
                   8, 17, 30, 30,
                   dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T42",)),),
