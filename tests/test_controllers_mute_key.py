@@ -45,3 +45,19 @@ def test_the_keyboard_is_read_only_while_a_button_is_set_to_mute(tmp_path, monke
     overrides = {"LeftPaddle2": [{"key": "KeyVolumeUp"}, {"gamepad": "South"}]}
     asyncio.run(plugin.reset_controller("global"))
     assert plugin._mute_key is None and watch.stop.is_set()
+
+
+def test_turning_controllers_off_stops_listening_and_on_resumes(tmp_path, monkeypatch):
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch)()
+    plugin._init()
+    monkeypatch.setattr(plugin._controller_backend, "effective_overrides",
+                        lambda appid: {"LeftPaddle2": [{"key": "KeyMute"}]})
+    monkeypatch.setattr(mute_key.MuteKey, "start", lambda self: None)
+    plugin._sync_mute_key()
+    watch = plugin._mute_key
+
+    asyncio.run(plugin.set_ui_module("mandos", True))
+    assert plugin._mute_key is None and watch.stop.is_set()
+
+    asyncio.run(plugin.set_ui_module("mandos", False))
+    assert plugin._mute_key not in (None, watch) and not plugin._mute_key.stop.is_set()
