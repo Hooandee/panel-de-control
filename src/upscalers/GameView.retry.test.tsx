@@ -728,7 +728,8 @@ it("shows Eclipse enabled when Steam reopens the game before the archive finishe
   let finish!: () => void;
   vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
     await new Promise<void>((resolve) => { finish = resolve; });
-    return { ...detail, eclipse: { ...detail.eclipse, state: "active" } } as unknown as GameDetail;
+    state.detail = { ...detail, eclipse: { ...detail.eclipse, state: "active" } };
+    return state.detail as unknown as GameDetail;
   });
   const page = render(<GameView {...props} game={game} />);
   fireEvent.click(await screen.findByText("up.eclipse.enable"));
