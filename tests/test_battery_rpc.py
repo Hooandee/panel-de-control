@@ -2069,3 +2069,15 @@ def test_on_off_backend_never_flags_the_stored_percent(tmp_path, monkeypatch):
     p._apply_charge_limit()
 
     assert len(_transition_logs(p)) == count
+
+
+def test_a_fixed_cap_of_unknown_percentage_is_not_given_one(tmp_path, monkeypatch):
+    backend = _FixedChargeLimit()
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+
+    state = asyncio.run(p.set_charge_limit(True, None))
+    assert state["enabled"] and state["percent"] is None and state["applied_percent"] is None
+    assert backend.conservation_enabled and state["full_charge_once"]["available"]
+
+    backend.fixed_percent = 80
+    assert p._charge_limit_state()["percent"] == 80

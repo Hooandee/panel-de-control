@@ -141,7 +141,7 @@ def test_lenovo_conservation_is_boolean_toggle(tmp_path):
     assert cl.supported is True
     assert cl.adjustable is False
     assert cl.get() is None  # no known percent read from sysfs
-    assert not hasattr(cl, "fixed_percent")
+    assert cl.fixed_percent is None
     assert cl.set(80) is True  # percent ignored -> writes 1 (on)
     assert cl.disable() is True
 
@@ -524,3 +524,18 @@ def test_charge_types_read_straddling_a_write_is_not_cached(tmp_path, monkeypatc
     assert open(p).read() == "Long_Life"
     assert cl.active() == "Long_Life"
 
+
+
+def test_the_fixed_cap_has_a_percentage_only_where_it_is_known(tmp_path):
+    _mk_charge_types(str(tmp_path))
+    dmi = tmp_path / "sys/class/dmi/id"
+    dmi.mkdir(parents=True)
+
+    def cap(device, vendor):
+        (dmi / "sys_vendor").write_text(vendor)
+        return select_charge_limit(device, root=str(tmp_path)).fixed_percent
+
+    assert cap(_Generic(), "Acer") == 80
+    assert cap(_Go1(), "LENOVO") == 80
+    assert cap(_Generic(), "LENOVO") is None  # IdeaPads stop anywhere from 60 to 80 %
+    assert cap(_Generic(), "Unknown") is None

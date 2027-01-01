@@ -2,6 +2,7 @@ import glob
 import os
 import time
 
+from device_quirks import fixed_charge_cap
 from sysfs import read_int, read_str, write_str
 
 _SUPPLY = "sys/class/power_supply"
@@ -22,10 +23,13 @@ class ChargeLimitBackend:
     """Interface + no-op default (= the unsupported case).
 
     `adjustable` = the threshold is a settable percentage (show a slider). False
-    for fixed firmware caps that are only on/off (Lenovo conservation mode)."""
+    for fixed firmware caps that are only on/off (Lenovo conservation mode).
+
+    `fixed_percent` = where such a cap stops, when it is known. The kernel does not report it."""
 
     supported = False
     adjustable = True
+    fixed_percent = None
     name = "unsupported"
 
     def get(self):
@@ -308,5 +312,7 @@ def select_charge_limit(device, root="/"):
     for candidate in candidates:
         backend = candidate(root)
         if backend.supported:
+            if not backend.adjustable:
+                backend.fixed_percent = fixed_charge_cap(device, root)
             return backend
     return NullChargeLimit()

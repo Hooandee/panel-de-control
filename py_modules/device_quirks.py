@@ -9,6 +9,14 @@ def _read_dmi(root: str, field: str) -> str:
         return ""
 
 
+def fixed_charge_cap(device, root: str = "/") -> int | None:
+    """Where the firmware's on/off charge limit stops. Lenovo's own varies by model (60-80 %),
+    so only its handhelds are known; Acer's battery health mode is 80 % on every model."""
+    if getattr(device, "key", "").startswith("legion") or _read_dmi(root, "sys_vendor").casefold() == "acer":
+        return 80
+    return None
+
+
 def is_gpd_win_mini_2025(device, root: str = "/") -> bool:
     return (
         getattr(device, "key", None) == "gpd_win_mini_2025"

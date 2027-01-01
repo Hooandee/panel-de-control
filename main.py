@@ -12101,7 +12101,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         supported = bool(self._charge_limit.supported)
         managed = self._module_enabled("chargeLimit") and supported
         enabled = bool(self._settings.get("charge_limit_enabled", False))
-        percent = int(self._settings.get("charge_limit_percent", 80))
+        percent = (
+            int(self._settings.get("charge_limit_percent", 80))
+            if self._charge_limit.adjustable else getattr(self._charge_limit, "fixed_percent", None)
+        )
         applied_percent = None
         if managed and enabled:
             actual = self._charge_limit.get()
@@ -15335,9 +15338,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._apply_cpu_awaited(intent, trigger="set_boost")
         return self._cpu_state()
 
-    async def set_charge_limit(self, enabled: bool, percent: int) -> dict:
+    async def set_charge_limit(self, enabled: bool, percent: int | None) -> dict:
         """Enable/disable the charge cap and set its threshold. Persists, applies via
-        readback, and returns the resulting charge_limit block."""
+        readback, and returns the resulting charge_limit block. `percent` is None for a
+        firmware limit that does not say where it stops."""
         self._init()
         forget = not enabled and self._charge_limit_unconfirmed()
         self._clear_charge_limit_full_once()
@@ -15346,6 +15350,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             preserve_candidate=not forget and not getattr(self, "_shutting_down", False),
         )
         lo, hi = self._charge_limit.range()
+        if percent is None:
+            percent = self._settings.get("charge_limit_percent", 80)
         percent = max(lo, min(hi, int(percent)))
         self._settings["charge_limit_enabled"] = bool(enabled)
         self._settings["charge_limit_percent"] = percent

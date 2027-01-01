@@ -12,7 +12,7 @@ import { NoticeRow } from "./NoticeRow";
 
 interface Props {
   state: BatteryState;
-  onSetLimit: (enabled: boolean, percent: number) => void;
+  onSetLimit: (enabled: boolean, percent: number | null) => void;
   onSetFullChargeOnce: (enabled: boolean) => void;
   hideHealth?: boolean;
   hideLimitControl?: boolean;
@@ -39,6 +39,9 @@ export const BatteryCard: FC<Props> = ({
   const { t } = useI18n();
   const { battery: b, charge_limit: cl } = state;
   const managed = cl.managed && cl.supported;
+  const fullOnceKey = cl.full_charge_once.status === "failed"
+    ? "failed"
+    : cl.full_charge_once.active ? "active" : "ready";
 
   if (!b.present) {
     return (
@@ -114,7 +117,7 @@ export const BatteryCard: FC<Props> = ({
             label: t("system.battery.limit.forget"),
             onPress: () => onSetLimit(false, cl.percent),
           }}>
-            {t("system.battery.limit.unconfirmed", { percent: cl.percent })}
+            {t("system.battery.limit.unconfirmed", { percent: cl.percent ?? "" })}
           </NoticeRow>
         )}
         {managed && !hideLimitControl && (
@@ -126,7 +129,7 @@ export const BatteryCard: FC<Props> = ({
               onChange={(v) => onSetLimit(v, cl.percent)}
               bottomSeparator="none"
             />
-            {cl.enabled && cl.adjustable && (
+            {cl.enabled && cl.adjustable && cl.percent !== null && (
               <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <ContainedSlider
@@ -149,17 +152,17 @@ export const BatteryCard: FC<Props> = ({
                 {t("system.battery.limit.fixed", { percent: cl.applied_percent })}
               </div>
             )}
+            {cl.enabled && !cl.adjustable && cl.percent === null && (
+              <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>
+                {t("system.battery.limit.fixed.unknown")}
+              </div>
+            )}
             {cl.full_charge_once.available && (
               <ToggleField
                 label={t("system.battery.fullOnce.title")}
-                description={t(
-                  cl.full_charge_once.status === "failed"
-                    ? "system.battery.fullOnce.failed"
-                    : cl.full_charge_once.active
-                      ? "system.battery.fullOnce.active"
-                      : "system.battery.fullOnce.ready",
-                  { percent: cl.percent },
-                )}
+                description={cl.percent === null
+                  ? t(`system.battery.fullOnce.${fullOnceKey}.unknown`)
+                  : t(`system.battery.fullOnce.${fullOnceKey}`, { percent: cl.percent })}
                 checked={cl.full_charge_once.active}
                 onChange={onSetFullChargeOnce}
                 bottomSeparator="none"

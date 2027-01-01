@@ -15,7 +15,7 @@ export interface BatteryController {
   /** null until the first read lands (show a spinner, never a fake 0%). */
   state: BatteryState | null;
   /** Enable/disable + set threshold. Optimistic; the next poll confirms. */
-  setLimit: (enabled: boolean, percent: number) => void;
+  setLimit: (enabled: boolean, percent: number | null) => void;
   setFullChargeOnce: (enabled: boolean) => void;
 }
 
@@ -29,7 +29,7 @@ export function useBattery(): BatteryController {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingLimit = useRef<{
     enabled: boolean;
-    percent: number;
+    percent: number | null;
     request: number;
   } | null>(null);
   const mutationQueue = useRef<Promise<void>>(Promise.resolve());
@@ -38,7 +38,7 @@ export function useBattery(): BatteryController {
   // backend value (which would visibly bounce the toggle/slider for a frame).
   const pending = useRef(false);
   const mutation = useRef(0);
-  const settledLimit = useRef<{ request: number; percent: number } | null>(null);
+  const settledLimit = useRef<{ request: number; percent: number | null } | null>(null);
 
   const enqueueMutation = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
     const queued = mutationQueue.current.then(operation, operation);
@@ -109,7 +109,7 @@ export function useBattery(): BatteryController {
     };
   }, []);
 
-  const setLimit = useCallback((enabled: boolean, percent: number) => {
+  const setLimit = useCallback((enabled: boolean, percent: number | null) => {
     const request = ++mutation.current;
     setState((prev) =>
       prev ? {
