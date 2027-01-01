@@ -837,6 +837,21 @@ describe("ThemesClient", () => {
     now.mockRestore();
   });
 
+  it("lets go of a refresh error that replaced the operation's as soon as a refresh works", async () => {
+    const deps = dependencies();
+    const client = new ThemesClient(deps);
+    await client.refresh();
+    deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });
+    await client.install("example-theme", { version: "1.2.3" });
+    const working = deps.adapter.inspect;
+    deps.adapter.inspect = vi.fn(async () => { throw new Error("refresh failed"); });
+    await client.refresh();
+    expect(client.getSnapshot().error).not.toBe("reload failed");
+    deps.adapter.inspect = working;
+    await client.refresh();
+    expect(client.getSnapshot()).toMatchObject({ error: null, errorCode: null });
+  });
+
   it("keeps working when failure reporting itself fails", async () => {
     const deps = dependencies({ reportFailure: vi.fn(() => { throw new Error("rpc down"); }) });
     deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });

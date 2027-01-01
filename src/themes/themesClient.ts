@@ -400,6 +400,7 @@ export class ThemesClient {
       }
     } catch (inspectionError) {
       if (request === this.requestSequence) {
+        this.operationErrorUntil = 0;
         this.update({
           snapshot: {
             status: "error",
@@ -1027,6 +1028,7 @@ export class ThemesClient {
     this.operationLocked = true;
     const request = ++this.requestSequence;
     this.pendingSectionHandoff = null;
+    this.operationErrorUntil = 0;
     this.update({
       loading: false,
       operation,
@@ -1090,6 +1092,7 @@ export class ThemesClient {
       this.lastReportedFailure = null;
       return {};
     }
+    this.operationErrorUntil = 0;
     return this.failurePatch("recovering", recoveryError);
   }
 
