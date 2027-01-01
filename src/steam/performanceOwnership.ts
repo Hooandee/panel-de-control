@@ -1,7 +1,7 @@
-import { getGamePowerOwner } from "../api";
+import { getGamePowerOwner, updateGameSteamSetting } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
-import { readPerformanceSettings, writePerformanceSetting } from "./performanceSettings";
+import { readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "./performanceSettings";
 import { readSteamPerformanceProfile, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
@@ -98,17 +98,32 @@ export async function reapplySteamPowerSettings(stableAppid: string, liveAppid: 
   catch { recordSteamPerformanceDiagnostic("control", { status: "steam_power_reapply_failed" }); return false; }
 }
 
+const RESTORE_PASSES = 3;
+
+function accepts(control: PerformanceSettingControl, value: number | boolean): boolean {
+  if (control.kind === "toggle") return typeof value === "boolean";
+  if (control.kind === "options") return control.options.some((option) => option.value === value);
+  return control.kind !== "action" && typeof value === "number" && value >= control.min && value <= control.max;
+}
+
+/**
+ * The saved values are restored when the game, its owner, its Steam profile or the saved values themselves change.
+ * Once they have been seen in Steam, a later difference is a choice made in Steam's own menu and replaces the saved one.
+ */
 export function startSteamPerformanceOwnership(): () => void {
   let alive = true;
   let pending = false;
   let enteredOwner: string | null = null;
+  let restoring: { key: string; passes: number } | null = null;
+  let chosen = new Map<string, number | boolean>();
+  const restoreAgain = () => { restoring = null; chosen = new Map(); };
   const deps = createPerformanceSettingsDeps();
   const reconcile = () => {
     if (!alive || pending) return;
     pending = true;
     void runSteamPerformanceTransaction(async () => {
       const game = readRunningGame();
-      if (!alive || !game) { enteredOwner = null; return; }
+      if (!alive || !game) { enteredOwner = null; restoreAgain(); return; }
       const sameContext = () => {
         const current = readRunningGame();
         return alive && current?.appid === game.appid && current.liveAppid === game.liveAppid;
@@ -128,17 +143,32 @@ export function startSteamPerformanceOwnership(): () => void {
       if (profile === "global") {
         const store = resolveSteamPerformanceStore();
         if (typeof store?.SetGameSpecificProfileEnabled !== "function") return;
+        restoreAgain();
         store.SetGameSpecificProfileEnabled(true);
         recordSteamPerformanceDiagnostic("control", { status: "profile_reapply_requested" });
         return;
       }
-      for (const control of readPerformanceSettings(deps)) {
+      const saved = state.steam_settings ?? {};
+      const key = `${ownerKey}:${JSON.stringify(saved)}`;
+      if (restoring?.key !== key) { restoring = { key, passes: RESTORE_PASSES }; chosen = new Map(); }
+      const restore = restoring.passes > 0;
+      const differing = readPerformanceSettings(deps).filter((control) => control.kind !== "action"
+        && saved[control.id] !== undefined && saved[control.id] !== control.value);
+      restoring.passes = differing.length ? Math.max(0, restoring.passes - 1) : 0;
+      const seen = chosen;
+      chosen = new Map();
+      for (const control of differing) {
         if (!sameContext()) return;
         if (control.kind === "action") continue;
-        const expected = state.steam_settings?.[control.id];
-        if (expected === undefined || expected === control.value) continue;
-        const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, expected);
-        recordSteamPerformanceDiagnostic("control", { status: `reconcile_${result.status}`, control_id: control.id });
+        if (restore) {
+          const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, saved[control.id]);
+          recordSteamPerformanceDiagnostic("control", { status: `reconcile_${result.status}`, control_id: control.id });
+          continue;
+        }
+        if (!accepts(control, saved[control.id])) continue;
+        if (seen.get(control.id) !== control.value) { chosen.set(control.id, control.value); continue; }
+        const result = await updateGameSteamSetting(game.appid, state.revision, control.id, control.value);
+        recordSteamPerformanceDiagnostic("control", { status: result.ok ? "steam_choice_saved" : "steam_choice_rejected", control_id: control.id });
       }
     }).catch(() => {
       if (alive) recordSteamPerformanceDiagnostic("control", { status: "ownership_unavailable" });

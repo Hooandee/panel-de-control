@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn() }));
-vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner }));
+const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), save: vi.fn() }));
+vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner, updateGameSteamSetting: mocks.save }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }) }));
 vi.mock("./performanceSettings", () => ({ readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
@@ -49,6 +49,46 @@ describe("persistent Steam performance ownership", () => {
     mocks.profile.mockReturnValue("game");
     await vi.advanceTimersByTimeAsync(2000);
     expect(mocks.write).toHaveBeenCalledTimes(2);
+  });
+  describe("when the value is changed from Steam's own menu", () => {
+    const rate = (value: number, options = [40, 60, 90]) => [{ id: "appFrameRate", kind: "options", value, options: options.map((option) => ({ value: option })) }];
+    beforeEach(() => {
+      let saved = { appFrameRate: 60 };
+      mocks.owner.mockImplementation(async () => ({ ...owned, revision: 3, steam_settings: saved }));
+      mocks.save.mockImplementation(async (_appid, _revision, id, value) => { saved = { ...saved, [id]: value }; return { ok: true }; });
+      mocks.controls.mockReturnValue(rate(60));
+    });
+    it("keeps it and saves it as the game's value", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.controls.mockReturnValue(rate(90));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.write).not.toHaveBeenCalled();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith("42", 3, "appFrameRate", 90);
+    });
+    it("does not save a value that only shows up for one poll", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.controls.mockReturnValue(rate(90)); await vi.advanceTimersByTimeAsync(2000);
+      mocks.controls.mockReturnValue(rate(60)); await vi.advanceTimersByTimeAsync(6000);
+      expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
+    });
+    it("does not replace the saved value with the one forced by a display that lacks it", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.controls.mockReturnValue(rate(50, [40, 50])); await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it("restores the saved value when the game starts again", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.game.mockReturnValue(null); await vi.advanceTimersByTimeAsync(2000);
+      mocks.game.mockReturnValue(game); mocks.controls.mockReturnValue(rate(40)); await vi.advanceTimersByTimeAsync(2000);
+      expect(mocks.write).toHaveBeenCalledExactlyOnceWith(expect.anything(), { scope: "game", runningGameId: 42 }, "appFrameRate", 60);
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it("restores the saved values after Steam leaves the game profile", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.profile.mockReturnValue("global"); mocks.controls.mockReturnValue(rate(40)); await vi.advanceTimersByTimeAsync(2000);
+      mocks.profile.mockReturnValue("game"); await vi.advanceTimersByTimeAsync(2000);
+      expect(mocks.write).toHaveBeenCalledTimes(1); expect(mocks.save).not.toHaveBeenCalled();
+    });
   });
   it("does not write while profile is unknown", async () => {
     mocks.profile.mockReturnValue("unknown"); stop = startSteamPerformanceOwnership(); await flush();
