@@ -309,10 +309,29 @@ function stripPill(p: Parsed, pill: Pill): Parsed {
   return p;
 }
 
+/** What was typed in a free-text pill, without the quotes around it. */
+export const freeTextValue = (written: string): string => written.replace(/^(["'])(.*)\1$/s, "$2");
+
+/** A list of libraries as Wine reads it: `dxgi=n,b;d3d12=n`, or one that adds to a variable. */
+const DLL_LIST = /^(?:[\w.*+=,;\s-]|\$\w+|\$\{\w+\})*$/;
+
+/** The free-text pills where something newly typed would write more than its own value. */
+export function invalidFreeText(baseline: Selections, selections: Selections, catalog: Pill[] = CATALOG): string[] {
+  return catalog.filter(({ id, freeText }) => {
+    const value = selections[id];
+    return !!freeText && typeof value === "string" && value !== baseline[id] && !DLL_LIST.test(freeTextValue(value));
+  }).map(({ id }) => id);
+}
+
+/** As the shell needs it: in quotes when it carries spaces or `;`. */
+function freeTextToken(written: string): string {
+  return /[\s;]/.test(written) && !/["'\\]/.test(written) ? `"${written.trim()}"` : written;
+}
+
 /** Add an env/arg pill's tokens for the given selection value. */
 function addPill(p: Parsed, pill: Pill, sel: string | boolean): Parsed {
   if (pill.kind === "env" && pill.envName) {
-    p = setEnv(p, pill.envName, ownsVar(pill) ? String(sel) : fixedEnvValue(pill));
+    p = setEnv(p, pill.envName, pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill));
   } else if (pill.kind === "arg") {
     const flag = pill.options ? String(sel) : pill.arg;
     if (flag) p = addArg(p, flag);
@@ -362,7 +381,7 @@ export function ownedTokens(selections: Selections, catalog: Pill[] = CATALOG): 
     const sel = selections[pill.id];
     if (!isActive(sel)) continue;
     if (pill.kind === "env" && pill.envName) {
-      out.add(envToken(pill.envName, ownsVar(pill) ? String(sel) : fixedEnvValue(pill)));
+      out.add(envToken(pill.envName, pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill)));
     } else if (pill.kind === "wrapper" && pill.wrapper) {
       out.add(pill.wrapper);
       if (pill.wrapperEnv) out.add(envToken(pill.wrapperEnv.name, pill.wrapperEnv.value));

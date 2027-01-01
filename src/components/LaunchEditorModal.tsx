@@ -27,6 +27,7 @@ import { useLaunchEditor } from "../launch/useLaunchEditor";
 import { useCustomVars } from "../launch/useCustomVars";
 import { CATALOG, SUBGROUP_ORDER, Pill, Section, frequentPills, recommendedPills, ownedTokens, pillVisible, selectionForPill } from "../launch/catalog";
 import { customPillVisible } from "../launch/customVars";
+import { unreadableCause } from "../launch/compose";
 import { GpuGen } from "../launch/proton";
 import { useProtonCapabilities } from "../launch/useProtonCapabilities";
 import { fsrUnavailableReason } from "../launch/fsrAvailability";
@@ -161,7 +162,7 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
     : custom.pills.filter((pill) => customPillVisible(pill, ed.selections[pill.id])).length;
   useEffect(() => {
     recordUiEvent("launch", "editor_state", {
-      state: editorState, custom_state: customState, custom_count: customCount, advanced_open: advancedOpen,
+      state: editorState, ...(editorState === "malformed" ? { cause: unreadableCause(ed.raw, game.isNonSteam ? undefined : String(game.liveAppid)), repairable: ed.repaired !== null } : {}), custom_state: customState, custom_count: customCount, advanced_open: advancedOpen,
     }, editorState !== "error" && customState !== "error");
   }, [editorState, customState, customCount, advancedOpen]);
 
@@ -211,13 +212,24 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
         <Loading />
       ) : ed.malformed ? (
         <div>
-          <div style={{ fontSize: theme.font.caption, color: theme.color.warn, display: "flex", gap: 6, alignItems: "flex-start", marginBottom: theme.space.sm }}>
-            <LuTriangleAlert size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-            <span>{t("params.malformed")}</span>
-          </div>
+          {ed.repaired === null && (
+            <div style={{ fontSize: theme.font.caption, color: theme.color.warn, display: "flex", gap: 6, alignItems: "flex-start", marginBottom: theme.space.sm }}>
+              <LuTriangleAlert size={14} style={{ marginTop: 1, flexShrink: 0 }} />
+              <span>{t("params.malformed")}</span>
+            </div>
+          )}
           <div style={{ ...theme.card, padding: theme.space.md, fontFamily: "monospace", fontSize: theme.font.caption, lineHeight: 1.7, wordBreak: "break-all", color: theme.color.textMuted }}>
             {ed.raw}
           </div>
+          {ed.repaired !== null && (
+            <div style={{ marginTop: theme.space.md }}>
+              <NoticeRow action={{ label: t("params.repair"), onPress: ed.repair }}>
+                {t("params.repair.desc")}
+                <span style={{ display: "block", marginTop: theme.space.xs, fontFamily: "monospace", wordBreak: "break-all" }}>{ed.repaired || "—"}</span>
+              </NoticeRow>
+            </div>
+          )}
+          {ed.status === "error" && <div role="alert" style={{ fontSize: theme.font.caption, color: theme.color.warn, marginTop: theme.space.sm }}>{t("params.saveError")}</div>}
         </div>
       ) : (
         <>
@@ -281,6 +293,7 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
                 <span style={{ color: theme.color.ok }}>{t("params.saved")}</span>
               </>
             )}
+            {ed.status === "invalid" && <span style={{ color: theme.color.warn }}>{t("params.invalidText")}</span>}
             {ed.status === "error" && (
               <>
                 <LuTriangleAlert size={14} color={theme.color.warn} />

@@ -4,11 +4,12 @@ import { toaster } from "@decky/api";
 import { bumpLaunchUsage, getLaunchUsage } from "../api";
 import { translate } from "../i18n";
 import { Parsed, parse, shortcutLaunch } from "./compose";
-import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, updateSelection } from "./catalog";
+import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, invalidFreeText, updateSelection } from "./catalog";
 import { pendingSave } from "./editorSave";
+import { repairCommands } from "./repairCommands";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
 
-export type SaveStatus = "saving" | "saved" | "error" | null;
+export type SaveStatus = "saving" | "saved" | "error" | "invalid" | null;
 
 export interface LaunchEditor {
   loading: boolean;
@@ -16,6 +17,9 @@ export interface LaunchEditor {
   error: boolean;
   malformed: boolean;
   raw: string;
+  /** What `repair` would write in place of options with %command% more than once; null when there is no safe way. */
+  repaired: string | null;
+  repair: () => Promise<void>;
   /** Proton compat tool id + label for this game ("" when native / none). Read from
    *  the same details callback so Proton gating doesn't depend on a warm cache. */
   compatName: string;
@@ -31,6 +35,19 @@ export interface LaunchEditor {
 }
 
 const isActive = (v: string | boolean | undefined): boolean => v !== undefined && v !== false && v !== AMBIGUOUS;
+
+/** The selections to write, and the texts left out of them because they aren't a value: what Steam has stays meanwhile. */
+function splitFreeText(baseline: Parsed, selections: Selections, catalog: Pill[]): { valid: Selections; rejected: Selections } {
+  const original = detectSelections(baseline, catalog);
+  const valid = { ...selections };
+  const rejected: Selections = {};
+  for (const id of invalidFreeText(original, selections, catalog)) {
+    rejected[id] = selections[id];
+    if (original[id] === undefined) delete valid[id];
+    else valid[id] = original[id];
+  }
+  return { valid, rejected };
+}
 
 /** Drives the launch-options editor for one game: read the Steam string once
  *  (baseline), derive active pills, recompose + autosave on every toggle. */
@@ -76,11 +93,13 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
 
   // Custom pills load async → re-derive from memory (no re-read), edits not saved yet included.
   useEffect(() => {
-    if (!baseline) return;
     const previous = derivedWith.current;
+    if (!baseline || previous === catalog) return;
     derivedWith.current = catalog;
-    setSelections((current) =>
-      detectSelections(parse(buildLaunchOptions(baseline, current, previous), launchAppid), catalog));
+    setSelections((current) => {
+      const { valid, rejected } = splitFreeText(baseline, current, previous);
+      return { ...detectSelections(parse(buildLaunchOptions(baseline, valid, previous), launchAppid), catalog), ...rejected };
+    });
   }, [baseline, catalog, launchAppid]);
 
   useEffect(() => {
@@ -93,9 +112,13 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     };
   }, []);
 
-  const preview = useMemo(
-    () => (baseline ? buildLaunchOptions(baseline, selections, catalog) : ""),
+  const { valid, rejected } = useMemo(
+    () => (baseline ? splitFreeText(baseline, selections, catalog) : { valid: selections, rejected: {} }),
     [baseline, selections, catalog],
+  );
+  const preview = useMemo(
+    () => (baseline ? buildLaunchOptions(baseline, valid, catalog) : ""),
+    [baseline, valid, catalog],
   );
   // Compared with its own rebuild: composing reorders tokens and drops repeats, which is not an edit.
   const untouched = useMemo(
@@ -103,6 +126,27 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     [baseline, catalog],
   );
   const dirty = preview !== untouched;
+  // Written, the options could not be read back.
+  const unreadable = useMemo(() => dirty && !baseline?.malformed && parse(preview, launchAppid).malformed, [baseline, dirty, launchAppid, preview]);
+  const repaired = useMemo(() => {
+    const value = baseline?.malformed ? repairCommands(baseline.raw, launchAppid) : null;
+    return value !== null && game.isNonSteam ? shortcutLaunch(value) : value;
+  }, [baseline, game.isNonSteam, launchAppid]);
+
+  const repair = useCallback(async () => {
+    if (repaired === null) return;
+    const now = await readAppDetails(game.liveAppid);
+    const changed = now !== null && now.launch !== baseline?.raw;
+    if (now === null || (!changed && !writeLaunchOptions(game.liveAppid, repaired, game.isNonSteam))) {
+      setStatus("error");
+      return;
+    }
+    // Changed elsewhere meanwhile: what is there now is shown instead.
+    const next = parse(changed ? now.launch : repaired, launchAppid);
+    setBaseline(next);
+    setSelections(detectSelections(next, derivedWith.current));
+    setStatus(null);
+  }, [baseline, game.isNonSteam, game.liveAppid, launchAppid, repaired]);
 
   const set = useCallback((id: string, value: string | boolean | null) => {
     setSelections((s) => updateSelection(s, id, value, catalog));
@@ -112,7 +156,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   // a missing/throwing setter surfaces as "error", never a fake "Saved".
   useEffect(() => {
     // Recomputed every render so the unmount flush never writes a stale value.
-    pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview: game.isNonSteam ? shortcutLaunch(preview) : preview });
+    pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, invalid: unreadable, preview: game.isNonSteam ? shortcutLaunch(preview) : preview });
     if (pending.current === null) {
       setStatus((current) => current === "saving" ? null : current);
       return;
@@ -143,7 +187,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
       savedFlash.current = setTimeout(() => setStatus(null), 1500);
     }, 500);
     return () => clearTimeout(id);
-  }, [preview, dirty, baseline, selections, game.stableKey, game.liveAppid, game.isNonSteam, launchAppid]);
+  }, [preview, dirty, unreadable, baseline, selections, game.stableKey, game.liveAppid, game.isNonSteam, launchAppid]);
 
   // Flush a pending change on unmount (closed before the debounce fired).
   useEffect(
@@ -162,12 +206,14 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     error,
     malformed: !!baseline?.malformed,
     raw: baseline?.raw ?? "",
+    repaired,
+    repair,
     compatName: compat.name,
     compatDisplay: compat.display,
     selections,
     usage,
     preview,
-    status,
+    status: unreadable || Object.keys(rejected).length ? "invalid" : status,
     set,
   };
 }

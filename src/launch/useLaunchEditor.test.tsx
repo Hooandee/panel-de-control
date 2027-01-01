@@ -57,6 +57,78 @@ describe("useLaunchEditor autosave / flush", () => {
     vi.clearAllMocks();
   });
 
+  it.each(["~/lsfg %command%", '"dxgi', "dxgi=n,b %command%", "~/lsfg"])("never saves %s as libraries", async (typed) => {
+    currentLaunch = "mangohud %command%";
+    const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => result.current.set("winedll", typed));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(result.current.status).toBe("invalid");
+    unmount();
+    expect(writes).toEqual([]);
+  });
+
+  it("saves the other changes while the libraries typed aren't valid", async () => {
+    currentLaunch = "WINEDLLOVERRIDES=dxgi=n,b %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => result.current.set("winedll", "~/lsfg"));
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes.map(({ value }) => value)).toEqual(["WINEDLLOVERRIDES=dxgi=n,b mangohud %command%"]);
+    expect(result.current.selections.winedll).toBe("~/lsfg");
+    expect(result.current.status).toBe("invalid");
+  });
+
+  it.each([
+    ['WINEDLLOVERRIDES=d3d11="n, b" %command%', null, 'WINEDLLOVERRIDES=d3d11="n, b" mangohud %command%'],
+    ['WINEDLLOVERRIDES="dxgi=n,b;$WINEDLLOVERRIDES" %command%', "dxgi=n,b;$WINEDLLOVERRIDES;d3d11=n", 'WINEDLLOVERRIDES="dxgi=n,b;$WINEDLLOVERRIDES;d3d11=n" mangohud %command%'],
+  ])("keeps libraries written by hand: %s", async (launch, typed, expected) => {
+    currentLaunch = launch;
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    if (typed) act(() => result.current.set("winedll", typed));
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes.map(({ value }) => value)).toEqual([expected]);
+  });
+
+  it("shows what another tool wrote meanwhile instead of repairing over it", async () => {
+    currentLaunch = "mangohud %command% gamemoderun %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    currentLaunch = "LANG=es %command%";
+    await act(async () => { await result.current.repair(); });
+    expect(writes).toEqual([]);
+    expect(result.current.raw).toBe("LANG=es %command%");
+  });
+
+  it("quotes several libraries and keeps editing them", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => result.current.set("winedll", "d3d12=n,b;dxgi=n"));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes[writes.length - 1]?.value).toBe('WINEDLLOVERRIDES="d3d12=n,b;dxgi=n" %command%');
+    expect(result.current.malformed).toBe(false);
+    act(() => result.current.set("winedll", "d3d12=n,b;dxgi=n,b"));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes[writes.length - 1]?.value).toBe('WINEDLLOVERRIDES="d3d12=n,b;dxgi=n,b" %command%');
+  });
+
+  it("repairs a repeated command only when asked", async () => {
+    currentLaunch = "LANG=es WINEDLLOVERRIDES=~/lsfg %command% ~/lsfg mangohud %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    expect(result.current.malformed).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes).toEqual([]);
+    await act(async () => { await result.current.repair(); });
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes.map(({ value }) => value)).toEqual(["LANG=es ~/lsfg mangohud %command%"]);
+    expect(result.current.malformed).toBe(false);
+    expect(result.current.selections.mangohud).toBe(true);
+  });
+
   it("keeps an unsaved change when the custom variables change under it", async () => {
     currentLaunch = "DXVK_HUD=0 mangohud %command%";
     const variable = customVarToPill({

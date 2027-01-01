@@ -46,7 +46,7 @@ const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevau
 /** Split on whitespace but keep quoted substrings and backslash-escaped characters
  *  (including escaped whitespace, e.g. `hello\ world`) intact, so a value never
  *  gets split mid-token and re-joined into a corrupt command. */
-function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
+export function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
   const tokens: string[] = [];
   let cur = "";
   let quote: string | null = null;
