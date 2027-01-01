@@ -480,3 +480,15 @@ class TestApplyCurveAll:
 
     def test_null_backend_returns_ok_false(self):
         assert NullFanBackend().apply_curve_all([[40, 0]])["ok"] is False
+
+
+def test_asus_flat_start_reaches_below_the_first_temperature(tmp_path):
+    """The firmware idles below the first point: a curve at 100 % everywhere ran at 2900 RPM at 37 °C."""
+    chip = _make_asus_chip(str(tmp_path))
+    backend = AsusFanCurveBackend(str(tmp_path))
+
+    backend.apply_curve_all([[32, 255], [43, 255], [51, 255], [60, 255], [74, 255], [100, 255], [100, 255], [100, 255]])
+    assert (_r(chip, "pwm1_auto_point1_temp"), _r(chip, "pwm1_auto_point2_temp")) == ("20", "43")
+
+    backend.apply_curve_all([[40, 45], [45, 75], [50, 105], [60, 145], [70, 185], [80, 220], [85, 245], [90, 255]])
+    assert _r(chip, "pwm1_auto_point1_temp") == "40"
