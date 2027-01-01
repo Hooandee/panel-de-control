@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
+
+
+### Features
+
+* **themes:** choose an update channel for each theme ([#2064](https://github.com/Hooandee/panel-de-control/issues/2064)) ([5cb2ff7](https://github.com/Hooandee/panel-de-control/commit/5cb2ff7f3e7344c7f41eec278ede755c76ab104a))
+
 ## [0.121.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.120.0...panel-de-control-v0.121.0) (2026-12-30)
 
 ### Español
