@@ -413,6 +413,10 @@ _USER_TDP_REASONS = frozenset({
     "firmware-mode-rollback",
 })
 
+_FAN_CURVE_WAIT_S = 5.0
+_FAN_CURVE_MAX_WAIT_S = 300.0
+_FAN_CURVE_LOST_AGAIN_S = 600.0
+
 # "custom" = our TDP owns the rails, vs a named platform_profile mode.
 _CUSTOM_MODE = "custom"
 _STABLE_THEME_VERSION = re.compile(
@@ -756,6 +760,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _steam_release_max = None
     _power_unread = False
     _panel_left = None
+    _fan_curve_restored_at = float("-inf")
+    _fan_curve_retry_at = 0.0
+    _fan_curve_wait_s = _FAN_CURVE_WAIT_S
     _panel_shown = None  # the power source where the chip has already shown Panel's watts
     _gpu_window_written = None
     _hhd_tdp_managed = False
@@ -6565,6 +6572,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
         event loop after the apply took ownership — race-free (see _ensure_fan_loop)."""
         self._offload(self._reapply_fans_sync, done=self._after_fan_reapply)
 
+    def _restore_lost_fan_curve(self, now=None) -> None:
+        """Write the curve again when the driver dropped it. Each loss soon after the last one waits
+        longer, so Panel does not fight another program over the fans."""
+        now = _monotonic() if now is None else now
+        lost = getattr(self._fan_ctrl, "curve_lost", None)
+        if not callable(lost) or now < self._fan_curve_retry_at:
+            return
+        if not self._module_enabled("fanControl") or not lost():
+            return
+        again = now - self._fan_curve_restored_at < _FAN_CURVE_LOST_AGAIN_S
+        self._fan_curve_wait_s = min(self._fan_curve_wait_s * 2, _FAN_CURVE_MAX_WAIT_S) if again else _FAN_CURVE_WAIT_S
+        self._fan_curve_restored_at, self._fan_curve_retry_at = now, now + self._fan_curve_wait_s
+        decky.logger.info("Fan curve dropped by the firmware: writing it again (next check in %ss)", self._fan_curve_wait_s)
+        self._reapply_fans_sync()
+
     def _after_fan_reapply(self) -> None:
         self._ensure_fan_loop()
         self._ps5_fan_retries = 0
@@ -11002,6 +11024,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     await self._restore_undone_choices(time.monotonic())
                 except Exception:
                     decky.logger.exception("CPU and GPU choices check failed")
+                await self._offload_call(self._restore_lost_fan_curve)
                 if not self._tdp_backend.supported:
                     await self._probe_tdp_backend()
                     continue

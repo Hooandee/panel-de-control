@@ -195,10 +195,18 @@ class HwmonCurveBackend:
         self._root = root
         self._dir: Optional[str] = self._find_chip()
         self._in_firmware_auto: set = set()
+        self._on_curve: set = set()
 
     @property
     def supported(self) -> bool:
         return self._dir is not None
+
+    def curve_lost(self) -> bool:
+        """Whether a fan left Panel's curve by itself: asus-wmi drops to firmware auto every time
+        the platform profile changes, whoever changes it."""
+        return any(
+            _read_int(os.path.join(self._dir, f"pwm{index}_enable")) == 2 for index in self._on_curve
+        )
 
     def _find_chip(self) -> Optional[str]:
         pattern = os.path.join(self._root, _HWMON, "hwmon*")
@@ -326,6 +334,7 @@ class HwmonCurveBackend:
         if _read_int(os.path.join(self._dir, f"pwm{fan_index}_auto_point1_pwm")) is None:
             return {"ok": False, "detail": "readback failed after write"}
 
+        self._on_curve.add(fan_index)
         return {"ok": True, "detail": f"fan {fan_key} curve applied (manual mode)"}
 
     def apply_curve_all(self, points: list) -> dict:
@@ -345,6 +354,7 @@ class HwmonCurveBackend:
         return {"ok": True, "detail": f"curve applied to {applied}"}
 
     def _release_channel(self, fan_index: int) -> bool:
+        self._on_curve.discard(fan_index)
         return _write(os.path.join(self._dir, f"pwm{fan_index}_enable"), "2")
 
     def set_auto(self, fan_key: Optional[str] = None) -> dict:
@@ -385,6 +395,7 @@ class AsusFanCurveBackend(HwmonCurveBackend):
         # Every enable=2 write makes the firmware reload its own power limits, even
         # with the fan already in auto. The readback alone cannot tell: the driver
         # reports 2 while a new curve is half written and the old one still runs.
+        self._on_curve.discard(fan_index)
         enable = os.path.join(self._dir, f"pwm{fan_index}_enable")
         if fan_index in self._in_firmware_auto and _read_int(enable) == 2:
             return True
@@ -462,6 +473,7 @@ class LegionWmiFanBackend(HwmonCurveBackend):
             return {"ok": False, "detail": f"write failed: pwm{fan_index}_enable"}
         if _read_int(os.path.join(self._dir, f"pwm{fan_index}_auto_point1_pwm")) is None:
             return {"ok": False, "detail": "readback failed after write"}
+        self._on_curve.add(fan_index)
         return {"ok": True, "detail": f"fan {fan_key} curve applied (manual mode)"}
 
 

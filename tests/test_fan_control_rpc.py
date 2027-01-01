@@ -848,3 +848,32 @@ def test_a_successful_ps5_release_clears_the_pending_hand_back(tmp_path, monkeyp
 
     assert plugin._settings["fan_release_pending"] is False
     assert len(released) == 1
+
+
+def test_a_curve_dropped_by_a_profile_change_is_written_again(tmp_path, monkeypatch):
+    from test_fan_control import _make_asus_chip, _r, _w
+
+    chip = _make_asus_chip(str(tmp_path / "root"))
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch, AsusFanCurveBackend(str(tmp_path / "root")))()
+    asyncio.run(plugin.set_fan_preset("performance", "global"))
+    applied = []
+    reapply = plugin._reapply_fans_sync
+    monkeypatch.setattr(plugin, "_reapply_fans_sync", lambda: applied.append(1) or reapply())
+
+    plugin._restore_lost_fan_curve(now=100.0)
+    assert applied == []
+
+    # asus-wmi does this to both fans on every platform profile change.
+    for at in (200.0, 205.0, 210.0):
+        _w(chip, "pwm1_enable", "2")
+        _w(chip, "pwm2_enable", "2")
+        plugin._restore_lost_fan_curve(now=at)
+    # 205 is right after a loss at 200 and waits 10 s from there on: 210 is left for later.
+    assert len(applied) == 2
+    plugin._restore_lost_fan_curve(now=215.0)
+    assert len(applied) == 3
+    assert (_r(chip, "pwm1_enable"), _r(chip, "pwm2_enable")) == ("1", "1")
+
+    asyncio.run(plugin.set_fan_auto("global"))
+    plugin._restore_lost_fan_curve(now=5000.0)
+    assert _r(chip, "pwm1_enable") == "2"
