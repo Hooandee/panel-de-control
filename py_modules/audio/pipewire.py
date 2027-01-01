@@ -21,7 +21,7 @@ import journal
 from audio.changes import AudioChanges
 from audio.const import balance_channels
 from audio.filter_chain import build_chain_config
-from audio.route import route_of_sink
+from audio.route import plugged_jack, route_of_sink, sibling_outputs, sink_ports
 from controllers.detect import resolve_bin
 from pdc_platform.user_session import find_session as _find_session, session_command
 from osinfo import _parse_os_release
@@ -279,6 +279,7 @@ class PipeWireEq:
         self._active_downstream = None
         self._requested_downstream = None
         self._known_downstreams = None
+        self._ports_seen = None
         self._configured_default_seen = None
         self._configured_request = None
         self._default_failure = None
@@ -1022,7 +1023,9 @@ class PipeWireEq:
                 linked = candidates[0]
         elif default_sink in candidates:
             self._requested_downstream = default_sink
-        return choose_downstream(
+        ports = self._output_ports(candidates)
+        self._follow_plugged_jack(ports)
+        chosen = choose_downstream(
             default_sink,
             sinks,
             self._label,
@@ -1032,6 +1035,22 @@ class PipeWireEq:
             configured_changed=configured_changed,
             requested=self._requested_downstream,
         )
+        if default_sink == self._label and not ports.get(chosen, {}).get("usable", True):
+            return next((name for name in sibling_outputs(ports, chosen) if ports[name]["usable"]), chosen)
+        return chosen
+
+    def _output_ports(self, candidates):
+        ports = sink_ports(self._runner(["pactl", "list", "sinks"]))
+        return {name: port for name, port in ports.items() if name in candidates}
+
+    def _follow_plugged_jack(self, ports):
+        """WirePlumber cannot move the default to a jack that was just plugged in while the default is the EQ."""
+        previous, self._ports_seen = self._ports_seen, ports
+        if previous is None or self._active_downstream not in ports:
+            return
+        plugged = plugged_jack(ports, previous, self._active_downstream)
+        if plugged:
+            self._requested_downstream = plugged
 
     def _set_default_confirmed(self, sink, expected_downstream=None):
         observed = None

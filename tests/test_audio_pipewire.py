@@ -400,6 +400,74 @@ def _make_eq(tmp_path, fake, conf_exists):
     return eq
 
 
+class _JackRunner(_FakeRunner):
+    """A card whose speaker, headphone jack and HDMI output are separate sinks that never go away."""
+
+    def __init__(self):
+        super().__init__()
+        self.usable = {"alsa_speaker": None, "alsa_jack": False, "alsa_hdmi": False}
+        self._sinks = "".join(f"{i}\t{name}\tPipeWire\t...\tIDLE\n" for i, name in enumerate(self.usable))
+
+    def __call__(self, argv, timeout=8):
+        if argv != ["pactl", "list", "sinks"]:
+            return super().__call__(argv, timeout)
+        ports = {"alsa_speaker": ("Speaker", 100), "alsa_jack": ("Headphones", 200), "alsa_hdmi": ("HDMI", 300)}
+        states = {None: "availability unknown", True: "availability group: Jack, available",
+                  False: "availability group: Jack, not available"}
+        return "".join(
+            f"Sink #1\n\tName: {name}\n\tProperties:\n\t\tdevice.name = \"alsa_card.internal\"\n\tPorts:\n"
+            f"\t\t[Out] {kind}: {kind} (type: {kind}, priority: {priority}, latency offset: 0 usec, {states[self.usable[name]]})\n"
+            f"\tActive Port: [Out] {kind}\n"
+            for name, (kind, priority) in ports.items()
+        )
+
+
+def _jack_eq(tmp_path):
+    fake = _JackRunner()
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_speaker"
+    return fake, eq
+
+
+def test_the_eq_follows_the_headphone_jack_in_and_out(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+
+    fake.usable["alsa_jack"] = True
+    assert eq.current_route() == "headphone"
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_jack"
+
+    fake.usable["alsa_jack"] = False
+    assert eq.current_route() == "speaker"
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_speaker"
+
+
+def test_the_eq_leaves_an_empty_jack_after_a_restart(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake._link_target = "alsa_jack"
+    eq._reset_runtime()
+
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+def test_an_output_plugged_outside_the_jack_does_not_take_the_eq(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = True
+
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+def test_an_empty_jack_is_kept_when_no_other_output_of_the_card_can_be_heard(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake._link_target = "alsa_jack"
+    fake.usable["alsa_speaker"] = False
+    eq._reset_runtime()
+
+    assert eq._downstream_sink() == "alsa_jack"
+
+
 def test_ensure_sink_first_enable_carries_downstream_volume(tmp_path):
     fake = _FakeRunner(downstream_vol="40%")
     eq = _make_eq(tmp_path, fake, conf_exists=False)
