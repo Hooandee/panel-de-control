@@ -22,6 +22,7 @@ def test_only_game_mode_needs_help(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setattr(mute_key, "find_session", lambda: (1000, str(tmp_path), "deck"))
     monkeypatch.setattr(mute_key, "session_command", lambda session, argv: (argv, {}, {}))
+    monkeypatch.setattr(mute_key, "_loginctl", lambda *_: "")
     monkeypatch.setattr(mute_key.subprocess, "run", lambda argv, **_: ran.append(argv))
     mute_key.toggle_mute()
     (tmp_path / "gamescope-0").touch()
@@ -61,3 +62,36 @@ def test_turning_controllers_off_stops_listening_and_on_resumes(tmp_path, monkey
 
     asyncio.run(plugin.set_ui_module("mandos", False))
     assert plugin._mute_key not in (None, watch) and not plugin._mute_key.stop.is_set()
+
+
+def _session(monkeypatch, shown):
+    def run(argv, **_):
+        text = "1\n" if argv[1] == "show-user" else shown
+        return mute_key.subprocess.CompletedProcess(argv, 0, stdout=text)
+    monkeypatch.setattr(mute_key.subprocess, "run", run)
+
+
+def test_the_login_session_tells_game_mode_from_a_desktop(tmp_path, monkeypatch):
+    runtime = str(tmp_path)
+    (tmp_path / "gamescope-0").touch()
+    for shown, expected in (
+        ("Type=wayland\nDesktop=gamescope\n", True),
+        ("Type=wayland\nDesktop=gamescope-session-steam\n", True),
+        ("Type=x11\nDesktop=KDE\n", False),  # a game in gamescope on the desktop, or its leftover socket
+        ("Type=wayland\nDesktop=KDE\n", False),
+        ("Type=x11\nDesktop=\n", False),
+        ("Type=wayland\nDesktop=\n", True),
+    ):
+        _session(monkeypatch, shown)
+        assert mute_key.in_game_mode(1000, runtime) is expected, shown
+
+
+def test_without_a_named_session_the_wayland_sockets_decide(tmp_path, monkeypatch):
+    runtime = str(tmp_path)
+    _session(monkeypatch, "")
+    assert mute_key.in_game_mode(1000, runtime) is False
+    (tmp_path / "gamescope-0").touch()
+    (tmp_path / "wayland-0.lock").touch()
+    assert mute_key.in_game_mode(1000, runtime) is True
+    (tmp_path / "wayland-0").touch()
+    assert mute_key.in_game_mode(1000, runtime) is False
