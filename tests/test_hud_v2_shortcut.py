@@ -1,5 +1,6 @@
 import struct
 
+import gamepad_shortcut
 from gamepad_shortcut import PadChord, _DECK, _GO, _GO_S
 from hud_v2.store import HudV2Store
 from input_shortcut import Chord, ShortcutWatch
@@ -154,3 +155,60 @@ def test_shortcut_round_trip_without_cached_settings(tmp_path):
     assert HudV2Store(path).load() == {**old, "shortcut": "Ctrl+Shift+H"}
     store.save(old)
     assert HudV2Store(path).load() == old
+
+
+def _sysfs(tmp_path, monkeypatch, hidraws, events):
+    def node(kind, name, device):
+        device.mkdir(parents=True, exist_ok=True)
+        entry = tmp_path / "sys/class" / kind / name
+        entry.mkdir(parents=True)
+        (entry / "device").symlink_to(device)
+        return device
+
+    for name, (path, hid_id, interface) in hidraws.items():
+        device = node("hidraw", name, tmp_path / "sys/devices" / path)
+        (device / "uevent").write_text(f"DRIVER=hid-generic\nHID_ID={hid_id}\n")
+        if interface:
+            (device.parent / "bInterfaceNumber").write_text(interface + "\n")
+    for name, path in events.items():
+        device = tmp_path / "sys/devices" / path
+        (device / "capabilities").mkdir(parents=True)
+        (device / "capabilities/key").write_text("7cdb000000000000 0 0 0 0\n")
+        real = device / name
+        real.mkdir()
+        (real / "device").symlink_to(device)
+        links = tmp_path / "sys/class/input"
+        links.mkdir(parents=True, exist_ok=True)
+        (links / name).symlink_to(real)
+    monkeypatch.setattr(gamepad_shortcut, "Path", lambda path: tmp_path / str(path).lstrip("/"))
+
+
+_USB = "pci0000:00/0000:00:08.1/usb1/1-4"
+_UHID = "virtual/misc/uhid"
+
+
+def test_inputplumber_pad_replaces_the_grabbed_one(tmp_path, monkeypatch):
+    # RC73XA on SteamOS: InputPlumber grabs the real pad (event15) and Steam reads its uhid Deck.
+    _sysfs(tmp_path, monkeypatch, {
+        "hidraw5": (f"{_USB}/1-4:1.5/0003:0B05:1B4C.0006", "0003:00000B05:00001B4C", "05"),
+        "hidraw7": (f"{_UHID}/0003:28DE:12FD.0008", "0003:000028DE:000012FD", None),
+    }, {
+        "event15": f"{_USB}/1-4:1.5/0003:0B05:1B4C.0006/input/input15",
+        "event20": f"{_UHID}/0005:045E:0B13.0009/input/input20",
+        "event21": "virtual/input/input21",
+    })
+    found = dict(gamepad_shortcut.pads())
+    assert found == {"/dev/hidraw7": _DECK, "/dev/input/event15": None, "/dev/input/event20": None}
+
+    recording = PadChord(None, found["/dev/hidraw7"])
+    idle = b"\x01\x00\x09\x40" + bytes(60)
+    l1_r1 = idle[:8] + bytes([0b1100]) + idle[9:]
+    assert [event for frame in (idle, l1_r1, idle) for event in recording.matches(None, frame)] == ["Pad:L1+R1"]
+
+
+def test_inputplumber_pad_is_ignored_next_to_a_native_one(tmp_path, monkeypatch):
+    _sysfs(tmp_path, monkeypatch, {
+        "hidraw2": (f"{_USB}/1-4:1.2/0003:28DE:1205.0003", "0003:000028DE:00001205", "02"),
+        "hidraw7": (f"{_UHID}/0003:28DE:12F0.0008", "0003:000028DE:000012F0", None),
+    }, {})
+    assert dict(gamepad_shortcut.pads()) == {"/dev/hidraw2": _DECK}
