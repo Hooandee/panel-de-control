@@ -94,6 +94,7 @@ public static class Program
                 new ChannelChoices(Path.Combine(themeData, "theme-channels.json")),
                 new NewestReleaseList(Path.Combine(themeData, "theme-releases.json"), ReleaseSignature.Keys),
                 new ThemeAccessRecord(Path.Combine(themeData, "theme-access.json")),
+                new ThemeKeeps(Path.Combine(themeData, "theme-keeps.json"), Path.Combine(themeData, "theme-copies")),
                 () => panelVersion,
                 () => localCollector.CachedProfile is { IsGeneric: false } profile ? profile.DisplayName : null);
             var themeService = new ThemeService(ThemeLibrary.DefaultRoot, themeChannel, steam, PackageTempFolder.ResolveOrUnavailable(), themeChannels);
@@ -225,6 +226,7 @@ public static class Program
                 SuperviseAsync("upscalers", () => upscalersServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("upscalers.ingame", () => inGameBadge.RunAsync(token), token),
                 SuperviseAsync("upscalers.inject", () => upscalerInjector.RunAsync(token), token),
+                SuperviseAsync("themes.review", () => themeService.RunReviewAsync(token), token),
                 SuperviseAsync("themes.engine", () => themeEngine.RunAsync(token), token),
                 SuperviseAsync("themes.pipe", () => themesServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("themes.focus", () => focusReturner.RunAsync(token), token),

@@ -60,6 +60,7 @@ public sealed class ThemesController : IThemesController
                 {
                     var access = await Channels.AccessAsync(request.CatalogId!, cancellationToken).ConfigureAwait(false);
                     CompanionLog.Write("connect.access", access);
+                    service.TurnOffHeld();
                     return Response(engine.Status, response => response.Access = access);
                 }
                 case ThemesOperation.StartLink:
@@ -90,6 +91,7 @@ public sealed class ThemesController : IThemesController
                 case ThemesOperation.Unlink:
                     await Channels.UnlinkAsync(cancellationToken).ConfigureAwait(false);
                     CompanionLog.Write("connect.unlink", "done");
+                    service.TurnOffHeld();
                     return Response(engine.Status);
                 case ThemesOperation.SetEnabled:
                     service.SetEnabled(request.Name!, request.Enabled!.Value);

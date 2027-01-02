@@ -72,6 +72,7 @@ public sealed record ThemeCatalogState(IReadOnlyList<ThemeRelease> Releases, str
 public sealed class ThemeService
 {
     private static readonly TimeSpan CatalogFreshness = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ReviewEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CatalogRetry = TimeSpan.FromMinutes(1);
 
     private readonly string libraryRoot;
@@ -118,6 +119,7 @@ public sealed class ThemeService
         {
             await Channels.RefreshAsync(force, cancellationToken).ConfigureAwait(false);
             Channels.KeepChannels(InstalledVersion);
+            TurnOffHeld();
         }
 
         var freshness = catalog.ErrorCode is null ? CatalogFreshness : CatalogRetry;
@@ -296,11 +298,51 @@ public sealed class ThemeService
     private string? InstalledVersion(string name) =>
         Library().Themes.FirstOrDefault(theme => theme.Name == name)?.Manifest.Version;
 
+    /// <summary>Panel may run for days without anybody opening it: what may stay on is looked at anyway.</summary>
+    public async Task RunReviewAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            TurnOffHeld();
+            await RefreshCatalogAsync(force: false, cancellationToken).ConfigureAwait(false);
+            if (Channels is not null)
+            {
+                await Channels.ReviewAsync(InstalledVersion, cancellationToken).ConfigureAwait(false);
+            }
+
+            TurnOffHeld();
+            await Task.Delay(ReviewEvery, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>An early build whose owner no longer has it stays installed, but not on.</summary>
+    public void TurnOffHeld()
+    {
+        foreach (var theme in Library().Themes)
+        {
+            if (Held(theme) is { } reason && settings.Read().Any(setting => setting.Name == theme.Name && setting.Enabled))
+            {
+                SetEnabled(theme.Name, false);
+                CompanionLog.Write("themes.held", $"{theme.Name} {reason}");
+            }
+        }
+    }
+
+    private string? Held(InstalledTheme theme) => theme.Marker?.CatalogIdentity is { } id
+        && Channels?.Theme(id) is { } product && product.CssLoaderName == theme.Name
+            ? Channels.Describe(product, theme.Manifest.Version).Hold
+            : null;
+
     public void SetEnabled(string name, bool enabled)
     {
         var library = Library();
         var theme = library.Themes.FirstOrDefault(candidate => candidate.Name == name)
             ?? throw new ThemeInstallException("not_installed", "Theme is not installed");
+        if (enabled && Held(theme) is { } reason)
+        {
+            throw new ThemeInstallException(reason, "This early build may not be turned on");
+        }
+
         var group = catalog.Releases.FirstOrDefault(release => release.CssLoaderName == name)?.ExclusiveGroup;
         var exclusive = group is null
             ? new HashSet<string>()

@@ -519,6 +519,11 @@
   <data name="ThemesChannelReturnOk" xml:space="preserve"><value>Go back to Stable</value></data>
   <data name="ThemesChannelReturnCancel" xml:space="preserve"><value>Stay on Early</value></data>
   <data name="ThemesChannelReturnReady" xml:space="preserve"><value>The installed version is newer than the stable one.</value></data>
+  <data name="ThemesHoldTitle" xml:space="preserve"><value>This theme is turned off</value></data>
+  <data name="ThemesHoldNoAccess" xml:space="preserve"><value>You no longer have access to this Early version. The theme is still installed.</value></data>
+  <data name="ThemesHoldLink" xml:space="preserve"><value>Link your Patreon to use this Early version again.</value></data>
+  <data name="ThemesHoldKept" xml:space="preserve"><value>You can install the Early version you already had again.</value></data>
+  <data name="ThemesHoldInstall" xml:space="preserve"><value>Install your version {0}</value></data>
   <data name="ThemesConnectTitle" xml:space="preserve"><value>Link your Patreon</value></data>
   <data name="ThemesConnectStepScan" xml:space="preserve"><value>Scan the QR code with your phone</value></data>
   <data name="ThemesConnectStepCode" xml:space="preserve"><value>Check that you see this code</value></data>
