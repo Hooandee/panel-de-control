@@ -3178,14 +3178,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         name = getattr(self._device, "display_name", None) or "Panel de Control"
         return await self._connect_call("link", lambda channels: channels.start_link(name))
 
-    async def check_connect_link(self) -> dict:
-        return await self._connect_call("link", lambda channels: {"linked": channels.finish_link()})
+    async def check_connect_link(self, user_code: str) -> dict:
+        return await self._connect_call("link", lambda channels: {"linked": channels.finish_link(user_code)})
 
-    async def cancel_connect_link(self, reason: str = "gone") -> dict:
+    async def cancel_connect_link(self, reason: str, user_code: str) -> dict:
         reason = reason if reason in _CONNECT_LINK_ENDS else "gone"
 
         def cancel(channels):
-            ended = channels.cancel_link(reason)
+            ended = channels.cancel_link(reason, user_code)
             if ended is not None:
                 decky.logger.info("Connect link ended (%s after %s s, %s checks)", ended["reason"], ended["seconds"], ended["checks"])
             return {"linked": False}

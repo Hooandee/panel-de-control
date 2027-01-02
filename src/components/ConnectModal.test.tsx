@@ -123,11 +123,13 @@ describe("ConnectModal", () => {
     await tick(0);
     host.checkLink.mockResolvedValue({ ok: false, code: "offline", retryAfter: null });
     await tick(600);
+    expect(host.checkLink.mock.calls.length).toBeLessThan(205);
+    await tick(63);
     expect(screen.queryByText("BCDF-GHJK")).toBeNull();
     const asked = host.checkLink.mock.calls.length;
     await tick(60);
     expect(host.checkLink).toHaveBeenCalledTimes(asked);
-    expect(host.cancelLink.mock.calls[0]).toEqual(["expired"]);
+    expect(host.cancelLink.mock.calls[0]).toEqual(["expired", "BCDF-GHJK"]);
   });
 
   it("still continues when it was approved while the console slept", async () => {
@@ -139,13 +141,26 @@ describe("ConnectModal", () => {
     expect(events.onGranted).toHaveBeenCalledOnce();
   });
 
+  it("gives the network a moment when the console wakes up after the time ran out", async () => {
+    const events = open();
+    await tick(0);
+    host.checkLink.mockResolvedValue({ ok: false, code: "offline", retryAfter: null });
+    vi.setSystemTime(Date.now() + 3600_000);
+    await tick(20);
+    expect(screen.getByText("BCDF-GHJK")).toBeTruthy();
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    await tick(3);
+    expect(events.onGranted).toHaveBeenCalledOnce();
+    expect(host.cancelLink).not.toHaveBeenCalled();
+  });
+
   it("stops asking once it is closed", async () => {
     open();
     await tick(0);
     cleanup();
     await tick(60);
     expect(host.checkLink).not.toHaveBeenCalled();
-    expect(host.cancelLink.mock.calls).toEqual([["gone"]]);
+    expect(host.cancelLink.mock.calls).toEqual([["gone", "BCDF-GHJK"]]);
   });
 
   it("tells its button from a window that went away, also before there is a code", async () => {
@@ -158,7 +173,7 @@ describe("ConnectModal", () => {
     cleanup();
     answer(LINK);
     await tick(60);
-    expect(host.cancelLink.mock.calls.slice(-1)).toEqual([["cancelled"]]);
+    expect(host.cancelLink.mock.calls.slice(-1)).toEqual([["cancelled", "BCDF-GHJK"]]);
     expect(host.checkLink).not.toHaveBeenCalled();
   });
 });
@@ -186,6 +201,31 @@ describe("signing in on the console itself", () => {
     expect(host.cancelLink).not.toHaveBeenCalled();
   });
 
+  it("opens the browser once however many times it is pressed", async () => {
+    open();
+    await tick(0);
+    const button = screen.getByText("themes.connect.browser");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    cleanup();
+    await tick(1);
+    expect(mocks.openWeb).toHaveBeenCalledOnce();
+    expect(host.cancelLink).not.toHaveBeenCalled();
+  });
+
+  it("goes on when the phone answers just as the browser opens", async () => {
+    let answer = (_: unknown) => {};
+    host.checkLink.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const events = open();
+    await tick(3);
+    fireEvent.click(screen.getByText("themes.connect.browser"));
+    cleanup();
+    answer({ ok: true, linked: true });
+    await tick(1);
+    expect(events.browser.back.mock.calls).toEqual([[]]);
+    expect(mocks.openWeb).not.toHaveBeenCalled();
+  });
+
   it("comes back to say why when it is refused", async () => {
     const { browser } = await openBrowser();
     host.checkLink.mockResolvedValue({ ok: false, code: "denied", retryAfter: null });
@@ -209,7 +249,7 @@ describe("signing in on the console itself", () => {
     await tick(60);
     expect(host.checkLink).toHaveBeenCalledTimes(asked);
     expect(asked).toBeGreaterThan(100);
-    expect(host.cancelLink.mock.calls).toEqual([["expired"]]);
+    expect(host.cancelLink.mock.calls).toEqual([["expired", "BCDF-GHJK"]]);
     expect(browser.back).not.toHaveBeenCalled();
   });
 
@@ -217,7 +257,7 @@ describe("signing in on the console itself", () => {
     const { browser } = await openBrowser();
     open();
     await tick(0);
-    expect(host.cancelLink.mock.calls).toEqual([["cancelled"]]);
+    expect(host.cancelLink.mock.calls).toEqual([["cancelled", "BCDF-GHJK"]]);
     expect(host.cancelLink.mock.invocationCallOrder[0]).toBeLessThan(host.startLink.mock.invocationCallOrder[1]!);
     host.checkLink.mockResolvedValue({ ok: true, linked: true });
     await tick(3);

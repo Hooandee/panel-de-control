@@ -5,7 +5,7 @@ import { LuLock } from "react-icons/lu";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme, themed } from "../theme";
-import { isPause, linkInBrowser, refusalEnd, stopBrowserLink, waitUntil } from "../themes/browserLink";
+import { type LinkWait, linkInBrowser, stopBrowserLink, waitForLink } from "../themes/browserLink";
 import { type ConnectLink, ConnectRefusal, type LinkEnd, themeChannels } from "../themes/themeChannels";
 import { FocusRoot } from "./FocusRoot";
 import { QrCode } from "./QrCode";
@@ -74,13 +74,16 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
     closeModal?.();
   };
   const handedOver = useRef(false);
-  const useBrowser = (current: ConnectLink, endsAt: number) => {
+  const wait = useRef<LinkWait | null>(null);
+  const useBrowser = (url: string) => {
+    const waiting = wait.current;
+    if (!waiting || handedOver.current) return;
     handedOver.current = true;
     closeModal?.();
     // Steam only closes the window that is on top, so the one below waits its turn.
     setTimeout(() => {
       browser.leave();
-      linkInBrowser(current, endsAt, browser.back);
+      linkInBrowser(waiting, url, browser.back);
     }, WINDOW_CLOSES_MS);
   };
   useEffect(() => {
@@ -116,48 +119,29 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
   useEffect(() => {
     if (!link && attempt === 0) return undefined;
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = async (current: ConnectLink, endsAt: number) => {
-      // Once more when time runs out: it may have been approved while the console slept.
-      const last = Date.now() >= endsAt;
-      let wait = current.interval;
-      try {
-        if (await themeChannels.checkLink()) {
-          onLinked();
-          if (!live) return;
-          setLinked(true);
-          await checkAccess();
-          return;
-        }
-      } catch (error) {
-        if (!isPause(error)) {
-          void themeChannels.cancelLink(refusalEnd(error));
-          if (live) setView({ kind: "refused", code: error instanceof ConnectRefusal ? error.code : "unavailable" });
-          return;
-        }
-        wait = Math.max(wait, error.retryAfter ?? 0);
-      }
-      if (!live) return;
-      if (last) {
-        void themeChannels.cancelLink("expired");
-        setView({ kind: "refused", code: "expired" });
-      } else timer = setTimeout(() => void ask(current, endsAt), waitUntil(endsAt, wait));
-    };
     setView({ kind: "starting" });
     stopBrowserLink();
     themeChannels.startLink().then((current) => {
-      if (!live) return void themeChannels.cancelLink(leaving.current);
+      if (!live) return void themeChannels.cancelLink(leaving.current, current.userCode);
       setNow(Date.now());
       const endsAt = Date.now() + current.expiresIn * 1000;
+      const waiting = waitForLink(current, endsAt);
+      wait.current = waiting;
       setView({ kind: "code", link: current, endsAt });
-      timer = setTimeout(() => void ask(current, endsAt), current.interval * 1000);
+      void waiting.ended.then((refusal) => {
+        if (handedOver.current) return;
+        if (refusal === null) onLinked();
+        if (!live) return;
+        if (refusal !== null) return setView({ kind: "refused", code: refusal });
+        setLinked(true);
+        void checkAccess();
+      });
     }, (error) => {
       if (live) setView({ kind: "refused", code: error instanceof ConnectRefusal ? error.code : "unavailable" });
     });
     return () => {
       live = false;
-      clearTimeout(timer);
-      if (!handedOver.current) void themeChannels.cancelLink(leaving.current);
+      if (!handedOver.current) wait.current?.stop(leaving.current);
     };
   }, [attempt]);
 
@@ -191,7 +175,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
               </ol>
               <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
                 <DialogButton onClick={leave("cancelled")}>{t("themes.install.confirm.cancel")}</DialogButton>
-                <DialogButton onClick={() => useBrowser(view.link, view.endsAt)}>{t("themes.connect.browser")}</DialogButton>
+                <DialogButton onClick={() => useBrowser(view.link.url)}>{t("themes.connect.browser")}</DialogButton>
               </Focusable>
               <div style={{ ...muted, marginTop: theme.space.sm, fontVariantNumeric: "tabular-nums" }}>
                 {t("themes.connect.waiting", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}

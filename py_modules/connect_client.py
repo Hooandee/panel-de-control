@@ -150,7 +150,9 @@ class ConnectClient:
         if first == second or not url.startswith(f"{first}/"):
             return url
         try:
-            with closing(self._opener.open(Request(f"{second}/link", headers={"User-Agent": _AGENT}), timeout=_PROBE_SECONDS)) as page:
+            request = Request(f"{second}/link", headers={"User-Agent": _AGENT})
+            request.total_timeout = _PROBE_SECONDS
+            with closing(self._opener.open(request, timeout=_PROBE_SECONDS)) as page:
                 reached = int(getattr(page, "status", 0)) == 200
         except (OSError, http.client.HTTPException):
             reached = False

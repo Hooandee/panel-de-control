@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -327,10 +328,10 @@ def test_without_a_list_there_are_no_channels(channels) -> None:
 def test_the_link_secret_never_reaches_the_screen(channels) -> None:
     shown = channels.start_link("Steam Deck")
     assert "device-secret" not in json.dumps(shown)
-    assert channels.finish_link() is False
-    assert channels.finish_link() is True
+    assert channels.finish_link("BCDF-GHJK") is False
+    assert channels.finish_link("BCDF-GHJK") is True
     with pytest.raises(ConnectError) as refusal:
-        channels.finish_link()
+        channels.finish_link("BCDF-GHJK")
     assert refusal.value.code == "expired"
 
 
@@ -338,10 +339,20 @@ def test_how_the_wait_ended_is_told_once(channels) -> None:
     channels._clock = lambda: channels.now[0]
     channels.start_link("Steam Deck")
     channels.now[0] += 2
-    channels.finish_link()
-    assert channels.cancel_link("closed") == {"reason": "closed", "seconds": 2, "checks": 1}
-    assert channels.cancel_link("gone") is None
+    channels.finish_link("BCDF-GHJK")
+    assert channels.cancel_link("closed", "BCDF-GHJK") == {"reason": "closed", "seconds": 2, "checks": 1}
+    assert channels.cancel_link("gone", "BCDF-GHJK") is None
     assert channels.server.ended == ["closed"]
+
+
+def test_a_late_goodbye_ends_its_own_code_and_not_the_one_on_screen(channels) -> None:
+    codes = iter(("AAAA-AAAA", "BBBB-BBBB"))
+    start = channels._connect.start_link
+    channels._connect.start_link = lambda name: replace(start(name), user_code=next(codes))
+    channels.start_link("Steam Deck")
+    channels.start_link("Steam Deck")
+    assert channels.cancel_link("closed", "AAAA-AAAA")["reason"] == "closed"
+    assert channels.finish_link("BBBB-BBBB") is False
 
 
 def test_rpcs_report_the_reason_and_remember_the_early_install(theme_rpc) -> None:

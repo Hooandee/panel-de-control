@@ -414,6 +414,7 @@ public sealed partial class ThemesView
         var endsAt = DateTimeOffset.UtcNow.AddSeconds(link.ExpiresIn);
         var interval = TimeSpan.FromSeconds(Math.Max(1, link.Interval));
         var askAt = DateTimeOffset.UtcNow + interval;
+        DateTimeOffset? giveUpAt = null;
         while (accessRequest == request)
         {
             var left = endsAt - DateTimeOffset.UtcNow;
@@ -421,7 +422,7 @@ public sealed partial class ThemesView
             left = last ? TimeSpan.Zero : left;
             waiting.Text = string.Format(Localized("ThemesConnectWaiting"), $"{(int)left.TotalMinutes}:{left.Seconds:00}");
             // Once more when time runs out: it may have been approved while this device slept.
-            if ((last || DateTimeOffset.UtcNow >= askAt) && !operationPending)
+            if (((last && giveUpAt is null) || DateTimeOffset.UtcNow >= askAt) && !operationPending)
             {
                 var answer = await CheckLinkAsync();
                 if (accessRequest != request)
@@ -437,6 +438,7 @@ public sealed partial class ThemesView
                 }
 
                 // A pause that asks to wait is not the end of the link: the next question just comes later.
+                var paused = answer.Status != ThemesResponseStatus.Ok;
                 if (answer.Status == ThemesResponseStatus.Rejected && answer.ErrorCode is not ("offline" or "unavailable" or "too_many_requests"))
                 {
                     _ = client.CancelLinkAsync(answer.ErrorCode == "expired" ? ThemesLinkEnd.Expired : ThemesLinkEnd.Failed);
@@ -444,7 +446,13 @@ public sealed partial class ThemesView
                     return;
                 }
 
-                if (last)
+                // A device that wakes up after the time ran out needs a moment to get its network back.
+                if (last && paused)
+                {
+                    giveUpAt ??= DateTimeOffset.UtcNow.AddSeconds(60);
+                }
+
+                if (last && (!paused || DateTimeOffset.UtcNow >= giveUpAt))
                 {
                     _ = client.CancelLinkAsync(ThemesLinkEnd.Expired);
                     ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
@@ -485,10 +493,9 @@ public sealed partial class ThemesView
         CloseAccess(request);
         FocusChannel(card, card.Entry?.Channel?.Current);
 
-        // Anything still being asked notices on its own that nobody is waiting for it.
-        if (!request.Linked && !operationPending)
+        if (!request.Linked)
         {
-            _ = SendAsync(() => client.CancelLinkAsync(request.End));
+            _ = operationPending ? client.CancelLinkAsync(request.End) : SendAsync(() => client.CancelLinkAsync(request.End));
         }
     }
 
