@@ -174,7 +174,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
     <ModalRoot bAllowFullSize onCancel={leave("closed")} onEscKeypress={leave("closed")}>
       <FocusRoot>
         {view.kind === "code" ? (
-          <div data-pdc-connect="code" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 44, minHeight: QR_SIZE, padding: `${theme.space.lg}px 0`, color: theme.color.textPrimary }}>
+          <div data-pdc-connect="code" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 44, minHeight: QR_SIZE, boxSizing: "border-box", width: "fit-content", margin: "0 auto", ...theme.card, padding: theme.space.lg, color: theme.color.textPrimary }}>
             <div style={{ flexShrink: 0, textAlign: "center" }}>
               <QrCode text={view.link.url} size={QR_SIZE} />
               <div style={{ ...muted, marginTop: theme.space.sm }}>{new URL(view.link.url).host}</div>
@@ -199,7 +199,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
             </div>
           </div>
         ) : (
-          <div data-pdc-connect={view.kind} style={{ maxWidth: 420, margin: "0 auto", padding: `${theme.space.lg}px 0`, display: "flex", flexDirection: "column", gap: theme.space.md, color: theme.color.textPrimary }}>
+          <div data-pdc-connect={view.kind} style={{ maxWidth: 420, margin: "0 auto", ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", gap: theme.space.md, color: theme.color.textPrimary }}>
             {view.kind === "no_access" ? <LuLock size={28} aria-hidden color={theme.color.accent} /> : null}
             <h2 style={TITLE_STYLE}>{t(view.kind === "no_access" ? "themes.connect.noAccess.title" : "themes.connect.title")}</h2>
             <div role="status" style={muted}>
