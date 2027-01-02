@@ -11,7 +11,7 @@ import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
 import { confirmed } from "../upscalers/managedLaunch";
 
 /** About 5 seconds: a busy Steam takes a while to give back what it was just sent. */
-const CONFIRM_ATTEMPTS = 10;
+const CONFIRM_ATTEMPTS = 40;
 
 export type SaveStatus = "saving" | "saved" | "error" | null;
 
