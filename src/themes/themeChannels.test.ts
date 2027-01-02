@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
 import type { PublishedThemeRelease, ThemePublicationState } from "./remotePublication";
-import { deriveThemeCards } from "./state";
+import { deriveThemeCards, managedThemeReleases } from "./state";
 import { parseThemeChannels, type ThemeChannels } from "./themeChannels";
 import { ThemesClient, type ThemesDependencies } from "./themesClient";
 
@@ -40,6 +40,24 @@ describe("theme channels", () => {
     const waiting = card("0.9.0", channels({ versions: { stable: "1.0.0" }, version: "1.0.0", source: "pages" }));
     expect(waiting).toMatchObject({ updateAvailable: true, targetVersion: "1.0.0", release: { publishedVersion: "1.0.0" } });
     expect(waiting.early).toBeUndefined();
+  });
+
+  it("lists a theme that only the signed list names", () => {
+    const theme = {
+      cssLoaderName: "New Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible",
+    };
+    const offer = { ...OFFER, catalogId: "new-theme", versions: { early: "0.1.0" }, action: "install", version: "0.1.0", theme };
+    const state = parseThemeChannels({ status: "published", linked: false, themes: [OFFER, offer] });
+
+    expect(deriveThemeCards(PUBLICATION, ready(), state).map(({ id }) => id)).toEqual(["a-theme", "new-theme"]);
+    expect(deriveThemeCards(PUBLICATION, ready(), state)[1]).toMatchObject({
+      earlyOnly: true, installable: true, targetVersion: "0.1.0", release: { cssLoaderName: "New Theme", publishedVersion: "0.1.0" },
+      channel: { channel: "early", source: "connect", linked: false },
+    });
+    expect(managedThemeReleases(PUBLICATION, state).map(({ catalogId }) => catalogId)).toEqual(["a-theme", "new-theme"]);
+
+    const clashing = parseThemeChannels({ status: "published", linked: false, themes: [{ ...offer, theme: { ...theme, cssLoaderName: "A Theme" } }] });
+    expect(deriveThemeCards(PUBLICATION, ready(), clashing).map(({ id }) => id)).toEqual(["a-theme"]);
   });
 
   it("drops an offer that no longer matches what is installed", () => {
@@ -88,6 +106,76 @@ describe("theme channels", () => {
     expect(client.getSnapshot().channels?.themes["a-theme"].action).toBe("none");
     await client.unlinkConnect();
     expect(client.getSnapshot().channels).not.toBeNull();
+  });
+
+  it("still offers what the signed list names while the catalog cannot be read", () => {
+    const theme = { cssLoaderName: "A Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible" };
+    const failed: ThemePublicationState = { status: "temporarily-unavailable", code: "offline", retryable: true };
+    expect(deriveThemeCards(failed, ready("1.0.0"), channels({ theme }))).toMatchObject([
+      { id: "a-theme", earlyOnly: false, updateAvailable: true, targetVersion: "1.1.0" },
+    ]);
+    const hold = { version: "1.1.0", reason: "no_access" };
+    expect(deriveThemeCards(failed, ready("1.1.0"), channels({ ...onlyEarly, theme, hold }))).toMatchObject([
+      { id: "a-theme", earlyOnly: true, active: true, channel: { hold } },
+    ]);
+  });
+
+  it("still knows what a signed theme excludes while the catalog is asked for again", async () => {
+    const other = { ...RELEASE, catalogId: "other", cssLoaderName: "Other", exclusiveGroup: "home" };
+    const theme = { cssLoaderName: "A Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible", exclusiveGroup: "home" };
+    const activate = vi.fn(async () => ready("1.1.0"));
+    const publication = vi.fn<() => Promise<ThemePublicationState>>(async () => ({ ...PUBLICATION, themes: [other] }) as ThemePublicationState);
+    const client = new ThemesClient({
+      adapter: { inspect: async () => ready("1.1.0"), requireReady: async () => ready("1.1.0") }, installer: { pendingRecoveries: async () => [] },
+      activator: { activate }, publication: { check: publication }, channels: { check: async () => channels({ ...onlyEarly, theme }), review: async () => false },
+    } as unknown as ThemesDependencies);
+    await client.refresh();
+    await vi.waitFor(() => expect(client.getSnapshot().publication.status).toBe("published"));
+    publication.mockResolvedValue({ status: "temporarily-unavailable", code: "offline", retryable: true });
+    await client.refreshPublication();
+    expect(client.getSnapshot().publication.status).toBe("temporarily-unavailable");
+    await client.activate("a-theme");
+    expect(activate).toHaveBeenCalledWith("a-theme", expect.arrayContaining([expect.objectContaining({ catalogId: "other", exclusiveGroup: "home" })]));
+  });
+
+  it("does not let a late answer bring back an older one", async () => {
+    const answers: ((value: ThemeChannels | null) => void)[] = [];
+    const client = new ThemesClient({
+      adapter: { inspect: async () => ready() },
+      channels: { check: () => new Promise((resolve) => answers.push(resolve)), review: async () => false },
+    } as unknown as ThemesDependencies);
+    const first = client.refreshChannels();
+    const second = client.refreshChannels();
+    answers[1](channels({ versions: { early: "1.2.0" }, version: "1.2.0" }));
+    await second;
+    answers[0](channels());
+    await first;
+    expect(client.getSnapshot().channels?.themes["a-theme"].version).toBe("1.2.0");
+  });
+
+  it("asks again for the signed list on its own when only the catalog answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const check = vi.fn<() => Promise<ThemeChannels | null>>(async () => null);
+      const published = vi.fn(async () => PUBLICATION);
+      const review = vi.fn(async () => false);
+      const client = new ThemesClient({
+        adapter: { inspect: async () => ready() }, installer: { pendingRecoveries: async () => [] }, activator: {},
+        publication: { check: published }, channels: { check, review },
+      } as unknown as ThemesDependencies);
+      await client.refresh();
+      await client.refresh();
+      expect(check).toHaveBeenCalledTimes(1);
+      review.mockClear();
+      check.mockResolvedValue(channels());
+      vi.advanceTimersByTime(61_000);
+      await client.refresh();
+      await vi.waitFor(() => expect(client.getSnapshot().channels).not.toBeNull());
+      await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
+      expect(published).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const onlyEarly = { versions: { early: "1.1.0" }, action: "none", version: null };

@@ -63,12 +63,12 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       fr: "Un launcher avec tout l'esprit de la PS3",
     },
     description: {
-      es: "Tus juegos, amigos, música y capturas en una cruz de categorías, con una cinta de luz detrás que cambia con el mes y la hora.",
-      en: "Your games, friends, music and captures on a cross of categories, with a ribbon of light behind that changes with the month and the hour.",
-      it: "I tuoi giochi, amici, musica e catture in una croce di categorie, con un nastro di luce sullo sfondo che cambia con il mese e l'ora.",
-      de: "Deine Spiele, Freunde, Musik und Aufnahmen in einem Kreuz aus Kategorien, dahinter ein Lichtband, das sich mit Monat und Uhrzeit verändert.",
-      "pt-BR": "Seus jogos, amigos, músicas e capturas em uma cruz de categorias, com uma faixa de luz ao fundo que muda com o mês e a hora.",
-      fr: "Vos jeux, amis, musiques et captures dans une croix de catégories, avec un ruban de lumière en arrière-plan qui change selon le mois et l'heure.",
+      es: "Disfruta de la esencia original del XMB de PS3 y PSP con Crossbar, totalmente personalizable.",
+      en: "Enjoy the original feel of the PS3 and PSP XMB with Crossbar, fully customizable.",
+      it: "Goditi l'essenza originale dell'XMB di PS3 e PSP con Crossbar, completamente personalizzabile.",
+      de: "Genieße mit Crossbar das originale Gefühl des XMB von PS3 und PSP, vollständig anpassbar.",
+      "pt-BR": "Aproveite a essência original do XMB do PS3 e do PSP com o Crossbar, totalmente personalizável.",
+      fr: "Profitez de l'essence originale du XMB de la PS3 et de la PSP avec Crossbar, entièrement personnalisable.",
     },
   },
   "hooandee-blades": {

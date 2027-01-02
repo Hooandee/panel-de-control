@@ -349,16 +349,18 @@ public sealed class ThemeService
             throw new ThemeInstallException(reason, "This early build may not be turned on");
         }
 
-        var group = catalog.Releases.FirstOrDefault(release => release.CssLoaderName == name)?.ExclusiveGroup;
+        string? GroupOf(string themeName) =>
+            catalog.Releases.FirstOrDefault(release => release.CssLoaderName == themeName)?.ExclusiveGroup
+            ?? Channels?.Themes.FirstOrDefault(product => product.CssLoaderName == themeName)?.ExclusiveGroup;
+
+        var group = GroupOf(name);
         var exclusive = group is null
             ? new HashSet<string>()
-            : catalog.Releases.Where(release => release.ExclusiveGroup == group && release.CssLoaderName != name)
-                .Select(release => release.CssLoaderName)
+            : settings.Read().Select(setting => setting.Name)
+                .Where(candidate => candidate != name && GroupOf(candidate) == group)
                 .ToHashSet(StringComparer.Ordinal);
 
-        bool IsKeyboard(InstalledTheme candidate) => ThemeKinds.IsKeyboard(
-            candidate,
-            catalog.Releases.FirstOrDefault(release => release.CssLoaderName == candidate.Name)?.ExclusiveGroup);
+        bool IsKeyboard(InstalledTheme candidate) => ThemeKinds.IsKeyboard(candidate, GroupOf(candidate.Name));
 
         // One keyboard theme at a time; a keyboard theme never turns a Home theme off, nor the other way round.
         // Two Home runtimes rebuild the same Big Picture surfaces and fight over them. The catalog groups only

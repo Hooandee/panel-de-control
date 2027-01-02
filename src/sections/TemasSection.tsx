@@ -134,10 +134,10 @@ function SystemThemes({ controller, cards }: { controller: ThemesController; car
       </div>
     ) : null}
 
-    {catalogLoading && cards.length === 0 ? (
+    {catalogLoading ? (
       <div role="status" aria-live="polite" style={{ ...theme.card, padding: theme.space.md, color: theme.color.textMuted }}>{t("themes.remote.checking")}</div>
     ) : null}
-    {catalogUnavailable && cards.length === 0 ? (
+    {catalogUnavailable ? (
       <div style={{ ...theme.card, padding: theme.space.md }}>
         <div style={{ color: theme.color.warn }}>{t("themes.catalog.unavailable")}</div>
         <div style={{ marginTop: theme.space.sm }}>

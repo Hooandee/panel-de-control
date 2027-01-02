@@ -133,6 +133,19 @@ def test_the_notes_are_always_those_of_the_chosen_channel(channels) -> None:
     assert channels.of("both-channels")["notes"]["en"] == "1.0.0"
 
 
+def test_a_theme_no_catalog_names_comes_with_what_its_card_needs(channels) -> None:
+    offer = channels.of("early-only")
+    product = next(entry for entry in json.loads(LIST.read_text())["products"] if entry["id"] == "early-only")
+    assert offer["theme"]["cssLoaderName"] == product["cssLoaderName"]
+    assert offer["theme"]["displayName"] == product["displayName"]
+    assert offer["theme"]["compatibility"] == "compatible"
+
+    channels.choose("needs-newer-panel", "early")
+    assert channels.of("needs-newer-panel")["theme"]["compatibility"] == "incompatible-panel"
+    channels.present[name_of("needs-newer-panel")] = "0.0.1"
+    assert channels.of("needs-newer-panel")["theme"]["compatibility"] == "compatible"
+
+
 def test_whoever_was_in_early_stays_there_once_that_build_is_the_stable_one(channels) -> None:
     channels.present[name_of("both-channels")] = "1.1.0"
     assert channels.of("both-channels")["channel"] == "early"

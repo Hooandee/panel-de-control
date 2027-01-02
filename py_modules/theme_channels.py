@@ -355,4 +355,16 @@ class ThemeChannelService:
             "notes": dict(published.notes),
             "kept": self._offered_again(product),
             "hold": self._hold(product, installed.get(product.css_loader_name or "")),
+            "theme": {
+                "cssLoaderName": product.css_loader_name,
+                "displayName": dict(product.display_name),
+                "description": dict(product.description),
+                "author": product.author,
+                "tags": list(product.tags),
+                # What is already installed can be turned on even when the next build needs a newer Panel.
+                "compatibility": "incompatible-panel"
+                if offer.action == "needs_panel" and product.css_loader_name not in installed
+                else "compatible",
+                **({"exclusiveGroup": product.exclusive_group} if product.exclusive_group else {}),
+            },
         }

@@ -130,7 +130,7 @@ describe("ThemeDetailsModal", () => {
     return installedController({
       cards: [{
         ...base.cards[0], installedVersion, early: { version: "1.1.0", installable: true },
-        channel: { channel: "early", versions: { stable: "1.0.0", early: "1.1.0" }, action: "none", version: null, source: null, notes: {}, linked: true, hold: null, kept: null, ...offer },
+        channel: { channel: "early", versions: { stable: "1.0.0", early: "1.1.0" }, action: "none", version: null, source: null, notes: {}, linked: true, hold: null, kept: null, release: null, ...offer },
       }],
     });
   };

@@ -71,9 +71,7 @@ public sealed class ThemeChannelService
     {
         var answers = record.Read();
         var kept = keeps.Read();
-        return (newest.Known?.Products.Keys ?? Enumerable.Empty<string>())
-            .Select(Theme)
-            .OfType<ReleaseProduct>()
+        return Themes
             .Select(product => new ThemeAccessDiagnostics(
                 product.Id, choices.Get(product.Id), installedVersion(product.CssLoaderName!), answers.GetValueOrDefault(product.Id), kept.GetValueOrDefault(product.Id)))
             .ToArray();
@@ -111,13 +109,17 @@ public sealed class ThemeChannelService
     /// <summary>The signed list decides for the themes it names; the others keep coming from the catalog and the early list.</summary>
     public ReleaseProduct? Theme(string themeId) => ThemeIn(newest.Known, themeId);
 
+    /// <summary>Every theme the signed list names, also the ones no catalog has.</summary>
+    public IReadOnlyList<ReleaseProduct> Themes =>
+        (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>().ToArray();
+
     /// <summary>Also true while it cannot be known, so nothing the signed list names is installed without it.</summary>
     public bool Lists(string themeId) => !newest.Readable || Theme(themeId) is not null;
 
     /// <summary>Whoever came to early before there were channels stays in it once that build is the stable one.</summary>
     public void KeepChannels(Func<string, string?> installedVersion)
     {
-        foreach (var product in (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>())
+        foreach (var product in Themes)
         {
             if (!product.Channels.ContainsKey(ReleaseChannels.Stable)
                 || choices.Get(product.Id) is not null
@@ -154,7 +156,7 @@ public sealed class ThemeChannelService
             return;
         }
 
-        foreach (var product in (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>())
+        foreach (var product in Themes)
         {
             if (product.Channels.ContainsKey(ReleaseChannels.Stable) || installedVersion(product.CssLoaderName!) is null || !(now || keeps.Due(product.Id, Review)))
             {
@@ -191,7 +193,7 @@ public sealed class ThemeChannelService
             // The list was signed by us and the copy is checked against it, so this one needs no connection.
             if (exception is not FormatException && Theme(themeId) is { } known && Kept(known) == version && CopyOf(known, version) is not null)
             {
-                return (Release(known, known.Builds[version]), true);
+                return KeptRelease(known, version);
             }
 
             throw new ThemeInstallException(exception is FormatException ? "catalog_invalid" : "catalog_unavailable", "Release list is unavailable");
@@ -202,8 +204,7 @@ public sealed class ThemeChannelService
         if (Kept(product) == version && offer.Build?.Version != version)
         {
             // Theirs already: neither the channel nor what is new has a say.
-            var build = product.Builds[version];
-            return PanelMeets(build.MinimumPanel) ? (Release(product, build), true) : throw new ThemeInstallException("incompatible_panel", "Theme needs a newer Panel");
+            return KeptRelease(product, version);
         }
 
         if (offer.Action == ReleaseOffer.NeedsPanel)
@@ -217,6 +218,12 @@ public sealed class ThemeChannelService
         }
 
         return (Release(product, offer.Build), !offer.Build.IsPublic);
+    }
+
+    private (ThemeRelease Release, bool Early) KeptRelease(ReleaseProduct product, string version)
+    {
+        var build = product.Builds[version];
+        return PanelMeets(build.MinimumPanel) ? (Release(product, build), true) : throw new ThemeInstallException("incompatible_panel", "Theme needs a newer Panel");
     }
 
     public Task<byte[]> DownloadAsync(ThemeRelease release, bool early, CancellationToken cancellationToken) =>
