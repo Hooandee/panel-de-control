@@ -1582,6 +1582,8 @@ class UpscalerService:
         try:
             self.user_files.adopt(dependency, resolved)
         except user_deps.UserFileError as error:
+            if error.code == "rar_unsupported":
+                raise UpscalerError("mod_rar_unsupported") from None
             raise UpscalerError("user_file_wrong" if error.code in ("missing_files", "ambiguous_files")
                                 else "user_file_unreadable") from None
         return self.game(appid)

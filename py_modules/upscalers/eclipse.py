@@ -121,7 +121,7 @@ def _stage_gta(directory, snapshot, payload):
             _safe(payload, name)
         if mapping.keys() & members.keys():
             raise user_mods.ModError("layout")
-        user_deps._extract(package, members, payload, pinned=True, max_member=1024**3)
+        user_deps._extract(package, members, payload, max_member=1024**3)
         mapping.update(members)
     cfg = payload / _GTA_SETTINGS[0]
     cfg.write_bytes(cfg.read_bytes().replace(b"upscaler = -1", b"upscaler = 1", 1))
@@ -366,7 +366,7 @@ class Store:
                     if game.appid == GTA_IV:
                         mapping = _stage_gta(self.directory, snapshot, payload)
                     else:
-                        user_deps._extract(snapshot, mapping, payload, pinned=True, max_member=1024**3)
+                        user_deps._extract(snapshot, mapping, payload, max_member=1024**3)
                 except user_deps.UserFileError as error:
                     raise user_mods.ModError(error.code) from None
             else:

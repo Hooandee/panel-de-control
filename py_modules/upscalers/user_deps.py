@@ -107,11 +107,14 @@ def unsupported_dictionary(result: subprocess.CompletedProcess) -> bool:
     return b"dictionary size is not supported" in result.stderr
 
 
-def extract_command(reader: str, path: Path, staging: Path, members, *, max_member: int) -> list[str]:
+def extract_command(reader: str, path: Path, staging: Path, members, *, max_member: int, password: str = "") -> list[str]:
     """Only the members the caller has checked, never the whole archive."""
     if reader == LIBARCHIVE:
         return [reader, "-xf", str(path.resolve()), "-C", str(staging),
                 "--max-member", str(max_member), "--max-total", str(MAX_TOTAL), "--", *members]
+    if reader != "bsdtar":
+        # -p always, even empty: an encrypted archive otherwise waits for a password.
+        return [reader, "x", "-y", f"-p{password}", f"-o{staging}", "-spd", "--", str(path.resolve()), *members]
     # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
     patterns = [re.sub(r"([][*?\\])", r"\\\1", member) for member in members]
     return [reader, "-xf", str(path.resolve()), "-C", str(staging), "--", *patterns]
@@ -191,7 +194,7 @@ def _locate(dependency, path: Path) -> dict[str, str]:
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False, max_member: int = MAX_MEMBER) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, max_member: int = MAX_MEMBER) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
@@ -208,15 +211,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        reader = _reader(path)
-        if not reads_like_bsdtar(reader):
-            command = [reader, "x", "-y", f"-o{staging}"]
-            if pinned:
-                command += ["-spd", "--", str(path.resolve()), *members.values()]
-            else:
-                command.append(str(path.resolve()))
-        else:
-            command = extract_command(reader, path, staging, members.values(), max_member=max_member)
+        command = extract_command(_reader(path), path, staging, members.values(), max_member=max_member)
         result = run_archiver(command, 300)
         if result.returncode != 0:
             raise UserFileError(extract_failure(result))
@@ -382,7 +377,7 @@ class Store:
                     while remaining and (block := downloaded.read(min(remaining, 1024 * 1024))):
                         copy.write(block)
                         remaining -= len(block)
-            _extract(source, _readable(dependency, source), staging / "files", pinned=bool(dependency.sha256))
+            _extract(source, _readable(dependency, source), staging / "files")
             if source != path:
                 source.unlink()
             version = _version(dependency, path, staging / "files")

@@ -65,6 +65,13 @@ it("names the problem when the chosen file is not the right one", async () => {
   expect(screen.getByText("up.error.user_file_wrong")).toBeTruthy();
 });
 
+it("says when this system can't open the chosen RAR", async () => {
+  api.addUpscalerUserFile.mockRejectedValue(new Error("mod_rar_unsupported"));
+  await act(async () => { render(<UserFiles appid="2050650" files={[missing]} onDetail={() => {}} />); });
+  await act(async () => fireEvent.click(screen.getByText(/up.userFile.use/)));
+  expect(screen.getByText("up.error.mod_rar_unsupported")).toBeTruthy();
+});
+
 it("downloads from the file page and shows it is waiting for Downloads", async () => {
   await act(async () => { render(<UserFiles appid="2050650" files={[missing]} onDetail={() => {}} />); });
   await act(async () => fireEvent.click(screen.getByText(/up.userFile.download/)));

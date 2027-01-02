@@ -380,12 +380,8 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        reader = archive_reader(path)
-        if not user_deps.reads_like_bsdtar(reader):
-            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", "-spd", "--",
-                       str(path.resolve()), *wanted.values()]
-        else:
-            command = user_deps.extract_command(reader, path, staging, wanted.values(), max_member=max_member)
+        command = user_deps.extract_command(archive_reader(path), path, staging, wanted.values(),
+                                            max_member=max_member, password=password or "")
         try:
             done = user_deps.run_archiver(command, 600)
         except subprocess.TimeoutExpired:

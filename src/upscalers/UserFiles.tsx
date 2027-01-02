@@ -12,7 +12,7 @@ import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWa
 
 const shortPage = (url: string) => url.replace(/^https:\/\/(www\.)?/, "");
 
-const failureKey = (code: string) => code === "user_file_wrong" || code === "watch_expired" ? `up.error.${code}` : "up.error.user_file_unreadable";
+const failureKey = (code: string) => ["user_file_wrong", "watch_expired", "mod_rar_unsupported"].includes(code) ? `up.error.${code}` : "up.error.user_file_unreadable";
 
 /** Files only the user can download, right under the upscaler: what is missing, which version is in, and where the
  *  file already in Downloads can be picked up with one press. */

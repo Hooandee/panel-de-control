@@ -43,6 +43,7 @@ def load():
         ("archive_entry_pathname_utf8", text, [pointer]),
         ("archive_entry_filetype", ctypes.c_uint, [pointer]),
         ("archive_entry_size", ctypes.c_int64, [pointer]),
+        ("archive_entry_size_is_set", number, [pointer]),
         ("archive_entry_symlink_utf8", text, [pointer]),
         ("archive_entry_hardlink_utf8", text, [pointer]),
     ):
@@ -69,10 +70,15 @@ def entries(lib, path):
         buffer = ctypes.create_string_buffer(BLOCK)
 
         def read():
+            total = 0
             while count := lib.archive_read_data(archive, buffer, BLOCK):
                 if count < 0:
                     check(min(count, WARN - 1))
+                total += count
                 yield buffer.raw[:count]
+            # libarchive ends a member cut short as if it were whole.
+            if lib.archive_entry_size_is_set(entry) and total != lib.archive_entry_size(entry):
+                raise ArchiveError("member size mismatch")
 
         while check(lib.archive_read_next_header(archive, ctypes.byref(entry))) != EOF:
             raw = lib.archive_entry_pathname_utf8(entry)

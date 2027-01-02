@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 from rar_fixture import rar5
+from test_upscalers import _service, fake_catalog, proc, steam  # noqa: F401
 from upscalers import user_mods
 
 
@@ -63,7 +64,7 @@ def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
     with pytest.raises(user_mods.ModError, match="rar_unsupported"):
         user_mods._readable(archive)
     with pytest.raises(user_mods.user_deps.UserFileError, match="rar_unsupported"):
-        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out")
 
 
 @pytest.fixture
@@ -91,8 +92,8 @@ def test_rar_opens_through_the_system_library_without_bsdtar(tmp_path, only_liba
     assert (tmp_path / "files/mod.pak").read_bytes() == b"pak" * 1000
 
     assert only_libarchive._members(archive) == list(files)
-    only_libarchive._extract(archive, wanted, tmp_path / "pinned", pinned=True)
-    assert (tmp_path / "pinned/mod.pak").read_bytes() == b"pak" * 1000
+    only_libarchive._extract(archive, wanted, tmp_path / "unpacked")
+    assert (tmp_path / "unpacked/mod.pak").read_bytes() == b"pak" * 1000
 
 
 def test_rar_the_system_library_cannot_open_is_told_apart_from_a_damaged_one(tmp_path, only_libarchive):
@@ -160,16 +161,57 @@ def test_rar_member_outside_the_folder_is_refused(tmp_path, only_libarchive):
     with pytest.raises(user_mods.ModError, match="unsafe_archive"):
         user_mods._readable(archive)
     with pytest.raises(only_libarchive.UserFileError, match="unreadable"):
-        only_libarchive._extract(archive, {"x.pak": "../escaped.pak"}, tmp_path / "a/b", pinned=True)
+        only_libarchive._extract(archive, {"x.pak": "../escaped.pak"}, tmp_path / "a/b")
     assert not list(tmp_path.rglob("escaped.pak"))
 
 
-def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
+def test_dependency_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
     archive = tmp_path / "mod.rar"
     archive.write_bytes(b"Rar!")
     _without_rar(monkeypatch, {"7z", "bsdtar"})
-    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out")
     assert (tmp_path / "out/mod.pak").read_bytes() == b"pak"
+
+
+def test_rar_member_shorter_than_declared_is_refused(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.exe": b"pak"}, declared=8000))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._extract_all(archive, {"game.exe": "mod.exe"}, tmp_path / "files")
+    assert not (tmp_path / "files/game.exe").exists()
+
+
+def test_seven_zip_unpacks_only_the_wanted_members_of_a_dependency(tmp_path, monkeypatch):
+    archive = tmp_path / "plugin.rar"
+    archive.touch()
+    member = "Plugin [1]/mod.dll"
+    commands = []
+
+    def run(args, timeout):
+        commands.append(args)
+        target = Path(next(arg for arg in args if arg.startswith("-o"))[2:]) / member
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"dll")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(user_mods.user_deps, "rar_reader", lambda: "7z")
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+    user_mods.user_deps._extract(archive, {"mod.dll": member}, tmp_path / "out")
+    assert commands[0][-4:] == ["-spd", "--", str(archive.resolve()), member]
+
+
+def test_a_dependency_rar_this_system_cannot_open_says_so(steam, fake_catalog, proc, tmp_path, monkeypatch):  # noqa: F811
+    service = _service(steam, fake_catalog, proc)
+    chosen = steam[0] / "plugin.rar"
+    chosen.touch()
+
+    def adopt(*_):
+        raise user_mods.user_deps.UserFileError("rar_unsupported")
+
+    monkeypatch.setattr(service, "_user_dependency", lambda _id: None)
+    monkeypatch.setattr(service.user_files, "adopt", adopt)
+    with pytest.raises(Exception, match="mod_rar_unsupported"):
+        service.add_user_file("10", "plugin", str(chosen))
 
 
 APPID = "1245620"
