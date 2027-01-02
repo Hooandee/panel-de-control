@@ -5489,9 +5489,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if appid is None or str(appid) != self._current_appid:
             return {**self._game_power_owner_state(), "ok": False, "detail": "stale_context"}
         try:
-            self._power_ownership.set_steam_setting(
+            await self._offload_call(lambda: self._power_ownership.set_steam_setting(
                 appid, expected_revision, control_id, value
-            )
+            ))
         except (OwnershipConflict, OSError, ValueError) as error:
             decky.logger.warning("Steam setting intent save failed: %s", type(error).__name__)
             return {**self._game_power_owner_state(), "ok": False,
