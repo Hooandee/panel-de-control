@@ -673,3 +673,112 @@ def test_x20_says_when_its_bios_ignores_the_watts(x20, bios, ignored):
     with open(os.path.join(x20, "sys/class/dmi/id/bios_version"), "w") as handle:
         handle.write(f"RC74XA.{bios}" if bios else "")
     assert _select(x20).ignores_watts is ignored
+
+
+def _firmware(root, monkeypatch, refused=(), misses=0):
+    """asus-wmi as the firmware runs it: every accepted profile reloads the limits. `refused` profiles are not
+    taken, and the first `misses` readings of performance fail."""
+    from tdp import profile_bands
+
+    write, read = profile_bands.write_str, profile_bands.read_str
+    missed = iter(range(misses))
+
+    def write_profile(path, value):
+        if value in refused or not write(path, value):
+            return False
+        _mk_legacy(root, 30)
+        return True
+
+    def read_profile(path):
+        value = read(path)
+        return None if value == "performance" and next(missed, None) is not None else value
+
+    monkeypatch.setattr(profile_bands, "write_str", write_profile)
+    monkeypatch.setattr(profile_bands, "read_str", read_profile)
+
+
+def _refuse_watts(backend, monkeypatch, refused):
+    write = backend._write
+
+    def refuse(target, value):
+        if value == refused:
+            backend._last_write_error = "EIO"
+            return False
+        return write(target, value)
+
+    monkeypatch.setattr(backend, "_write", refuse)
+
+
+def test_x20_recovery_is_not_confirmed_until_the_profile_is_back_too(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    before = _read_legacy(x20)
+    with monkeypatch.context() as broken:
+        _firmware(x20, broken, refused=("balanced",))
+        _refuse_watts(backend, broken, 25)
+        result = backend.set_tdp(25, ac=False)
+        assert not result.ok and "rollback failed" in result.detail
+        assert _read(path) == "performance" and backend.safety_locked
+
+    restarted = _select(x20)
+    assert restarted.safety_locked
+    assert restarted.recover_runtime_transaction()["ok"] is True
+    assert _read(path) == "balanced" and _read_legacy(x20) == before
+    assert not restarted.safety_locked
+
+
+@pytest.mark.parametrize("armoury", (True, False))
+def test_x20_profile_moved_without_a_reading_is_undone_with_its_watts(x20, monkeypatch, armoury):
+    if not armoury:
+        _without_armoury_limits(x20)
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    before = _read_legacy(x20)
+    _firmware(x20, monkeypatch, misses=4)
+    assert backend.set_tdp(25, ac=False).ok is False
+    assert _read(path) == "balanced" and _read_legacy(x20) == before
+
+
+@pytest.mark.parametrize("armoury", (True, False))
+def test_x20_profile_read_late_still_counts(x20, monkeypatch, armoury):
+    if not armoury:
+        _without_armoury_limits(x20)
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    _firmware(x20, monkeypatch, misses=1)
+    assert backend.set_tdp(25, ac=False).ok is True
+    assert _read(path) == "performance" and _read_legacy(x20)["pl1"] == 25
+
+
+def test_x20_profile_found_is_still_owed_while_its_driver_is_gone(x20):
+    _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    shutil.rmtree(os.path.join(x20, "sys/class/platform-profile"))
+    assert backend.release() is False
+
+    path = _mk_asus_wmi_profile(x20, "performance")
+    assert _select(x20).release() is True
+    assert _read(path) == "balanced"
+
+
+def test_x20_profile_record_that_could_not_be_saved_claims_no_other_profile(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    record = backend._banded._record
+    persist, saved = record.persist_payload, []
+
+    def fail_once_moved(payload):
+        saved.append(payload)
+        return len(saved) != 2 and persist(payload)
+
+    monkeypatch.setattr(record, "persist_payload", fail_once_moved)
+    assert backend.set_tdp(10, ac=False).ok is True
+    assert backend.targets_unmet({"pl1": 10}) is False  # saved with the next check
+    with open(path, "w") as handle:
+        handle.write("performance")
+
+    for owner in (_select(x20), backend):
+        assert owner.release() is True
+        assert _read(path) == "performance"

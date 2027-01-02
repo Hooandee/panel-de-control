@@ -9,6 +9,7 @@ from tdp.firmware_attr import FirmwareAttrBackend, find_profile_dir
 from tdp.runtime_lock import RuntimeSafetyLock
 
 _SETTLE_S = 0.1
+_READ_ATTEMPTS = 3
 
 
 class BandedProfile:
@@ -21,6 +22,7 @@ class BandedProfile:
         self._found = saved.get("found")
         # A write that was cut short leaves either of the two: both are Panel's.
         self._own = set(saved.get("own", ()))
+        self._unsaved = False
         self._moved_from = None
 
     def _path(self, name):
@@ -41,34 +43,48 @@ class BandedProfile:
         return None
 
     def _write(self, profile):
+        """None when the firmware does not tell whether it took it."""
         path = self._path("profile")
-        if not path or not write_str(path, profile):
+        if not path:
             return False
-        profile_writes.note()
-        time.sleep(_SETTLE_S)
-        return self.read() == profile
+        if write_str(path, profile):
+            profile_writes.note()
+        for _attempt in range(_READ_ATTEMPTS):
+            time.sleep(_SETTLE_S)
+            current = self.read()
+            if current is not None:
+                return current == profile
+        return None
 
     def _move(self, found, profile, current):
+        """False when the profile was not moved, None when it may have been."""
         kept = self._found, self._own
         if not self._keep(found, {profile, current}):
             return False
-        if not self._write(profile):
-            if self.read() == current:
-                self._keep(*kept)
+        if self._write(profile):
+            self._hold(profile)
+            return True
+        now = self.read()
+        if now == current:
+            self._keep(*kept)
             return False
-        self._keep(found, {profile})
-        return True
+        return None if now in (None, profile) else False
+
+    def _hold(self, profile):
+        """The profile in place, known here even while the record cannot be saved."""
+        self._own = {profile}
+        self._unsaved = not self._keep(self._found, self._own)
 
     def _keep(self, found, own):
         record = {"state": "profile_lent", "found": found, "own": sorted(own)}
         if not (self._record.persist_payload(record) if own else self._record.clear()):
             return False
-        self._found, self._own = found, own
+        self._found, self._own, self._unsaved = found, own, False
         return True
 
     def follow(self, watts, required=False):
         """Move to the band of these watts. False when the firmware did not take it, or when there is
-        no profile to move and the watts mean nothing without it (`required`)."""
+        no profile to move and the watts mean nothing without it (`required`). None when it may have moved."""
         self._moved_from = None
         current, wanted = self.read(), self._for_watts(watts)
         if None in (current, wanted):
@@ -76,10 +92,16 @@ class BandedProfile:
         if wanted == current:
             return True
         # Anything other than Panel's own profile was chosen by someone: that is what goes back.
-        if not self._move(self._found if current in self._own else current, wanted, current):
-            return False
-        self._moved_from = current
-        return True
+        moved = self._move(self._found if current in self._own else current, wanted, current)
+        if moved is not False:
+            self._moved_from = current
+        return moved
+
+    def in_band(self, watts):
+        if self._unsaved:
+            self._hold(*self._own)
+        current = self.read()
+        return current is not None and current == self._for_watts(watts)
 
     def forget(self):
         self._moved_from = None
@@ -92,17 +114,25 @@ class BandedProfile:
             return True
         current = self.read()
         if current is None:
-            return self._path("profile") is None
+            return False
         if current in self._own and current != self._found and not self._write(self._found):
             return False
         return self.forget()
 
     def undo(self):
         """Take back the last `follow`, unless it moved nothing or someone has chosen another profile since."""
-        before, current = self._moved_from, self.read()
+        return self.put_back(self._moved_from)
+
+    def put_back(self, before):
+        current = self.read()
         if before is None or current not in self._own:
             return before is None or current is not None
-        return self.give_back() if before == self._found else self._move(self._found, before, current)
+        if before == self._found:
+            return self.give_back()
+        if current == before:
+            self._hold(before)
+            return True
+        return bool(self._move(self._found, before, current))
 
     def diagnostics(self):
         return {"profile": self.read(), "found": self._found, "own": sorted(self._own)}
@@ -135,6 +165,11 @@ class _BandedProfileMixin:
     def undo_rail_preparation(self):
         return self._banded.undo()
 
+    def targets_unmet(self, targets):
+        return self.ignores_watts and not self._banded.in_band(
+            self._band_watts(targets["pl1"], targets.get("pl2", 0))
+        )
+
     def apply_auto_targets(self, targets, ac):
         # One band for the whole session: every change of profile makes the firmware reload its limits.
         self._steady_band = True
@@ -154,7 +189,14 @@ class _BandedProfileMixin:
 
 
 class BandedFirmwareAttrBackend(_BandedProfileMixin, FirmwareAttrBackend):
-    pass
+    def transaction_extras(self):
+        return {"banded_profile": self._banded.read()}
+
+    def _restore_transaction(self):
+        # The profile goes first: the firmware reloads its limits with it.
+        if not self._banded.put_back(self._runtime_lock_payload.get("banded_profile")):
+            return {"ok": False, "detail": "platform profile not put back"}
+        return super()._restore_transaction()
 
 
 class BandedAsusNbWmiBackend(_BandedProfileMixin, AsusNbWmiBackend):

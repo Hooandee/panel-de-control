@@ -8304,11 +8304,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             primary = observation.surfaces.get(observation_backend.name, {})
             primary_rail = getattr(observation_backend, "primary_rail", "pl1")
             primary_reading = primary.get(primary_rail)
-            applied = (
-                primary_reading.applied_w
-                if primary_reading is not None
-                else None
-            )
+            applied = self._confirmed_watts(primary_reading)
         peak = self._game_power_peak.get("sample")
         return {
             "watts": pr["watts"],
@@ -10806,6 +10802,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 None,
             ),
             authoritative_reassert_s=self._tdp_authoritative_reassert_s(hold),
+            unmet=self._tdp_backend.targets_unmet(targets.target),
         )
         action = (
             "reassert"
@@ -13183,7 +13180,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else {}
         )
         reading = primary.get(getattr(backend, "primary_rail", "pl1"))
-        return reading.applied_w if reading is not None else None
+        return self._confirmed_watts(reading)
+
+    def _confirmed_watts(self, reading):
+        """Unknown as well where the firmware ignores the watts: there they read back as written."""
+        if reading is None or getattr(self._tdp_observation_backend(), "ignores_watts", False):
+            return None
+        return reading.applied_w
 
     def _hud_v2_framegen(self, app: int) -> dict | None:
         """The frame generator Panel runs in the focused game, for the HUD's multiplier and base FPS pieces.
@@ -16047,9 +16050,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         primary = observation.surfaces.get(observation_backend.name, {})
         primary_rail = getattr(observation_backend, "primary_rail", "pl1")
         primary_reading = primary.get(primary_rail)
-        applied_w = primary_reading.applied_w if primary_reading is not None else None
+        applied_w = self._confirmed_watts(primary_reading)
+        limit_w = primary_reading.applied_w if primary_reading is not None else None
         steam_owned = self._game_power_owned_by_steam()
-        steam_readback_available = steam_owned and applied_w is not None
+        steam_readback_available = steam_owned and limit_w is not None
         if steam_owned:
             slow, fast = primary.get("pl2"), primary.get("pl3")
             live_slow = slow.applied_w if slow is not None else None
@@ -16135,7 +16139,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "follows_global": (
                 False if steam_owned else self._tdp_profiles.is_following_global(self._current_appid)
             ),
-            "watts": applied_w if steam_readback_available else self._clamp_tdp_request(eff["watts"], active),
+            "watts": limit_w if steam_readback_available else self._clamp_tdp_request(eff["watts"], active),
             "display_source": "steam_live" if steam_readback_available else "saved",
             "steam_readback_available": steam_readback_available,
             "global_watts": self._clamp_tdp_request(
@@ -16229,7 +16233,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         observation_backend = self._tdp_observation_backend()
         primary = observation.surfaces.get(observation_backend.name, {})
         for rail, reading in primary.items():
-            applied[rail] = reading.applied_w
+            applied[rail] = self._confirmed_watts(reading)
         low_battery_locked = self._tdp_low_battery_locked()
         return {
             "status": "rejected" if low_battery_locked else self._tdp_status,

@@ -519,6 +519,9 @@ class FirmwareAttrBackend(TDPBackend):
             return {"ok": True, "detail": f"firmware handed off to {self._handoff_profile}"}
         return {"ok": False, "detail": detail}
 
+    def transaction_extras(self):
+        return {}
+
     def _restore_transaction(self):
         payload = self._runtime_lock_payload
         if (
@@ -1137,6 +1140,7 @@ class FirmwareAttrBackend(TDPBackend):
             },
             "profile": previous_profile,
             "source": source,
+            **self.transaction_extras(),
         }
         if not self._safety_lock.persist_payload(lock_payload):
             return TdpResult(
@@ -1146,11 +1150,12 @@ class FirmwareAttrBackend(TDPBackend):
                 "transaction safety lock unavailable; no writes performed",
             )
         self._runtime_lock_payload = lock_payload
-        if not self.prepare_rail_writes(targets):
+        prepared = self.prepare_rail_writes(targets)
+        if prepared is False:
             return self._leave_as_it_is(pl1, "platform profile not applied; no rail writes performed")
 
-        failed = []
-        rails_touched = False
+        failed = [] if prepared else ["platform profile unconfirmed"]
+        rails_touched = not prepared
         refused_rails = set()
         live_max_rejected = False
         if self._pp_dir:
@@ -1263,8 +1268,7 @@ class FirmwareAttrBackend(TDPBackend):
             ):
                 # Back to the range asus-armoury accepts, so the retry still applies.
                 self._low_rails_refused = True
-            if not self.undo_rail_preparation():
-                problems.append("platform profile not put back")
+            preparation_undone = self.undo_rail_preparation()
             rollback_ok, rollback_problems = self._rollback_transaction(
                 surfaces,
                 snapshot,
@@ -1282,6 +1286,9 @@ class FirmwareAttrBackend(TDPBackend):
             ):
                 rollback_ok = True
                 rollback_detail = "firmware holds rails: " + ", ".join(rollback_problems)
+            if not preparation_undone:
+                rollback_ok = False
+                rollback_problems = [*rollback_problems, "platform profile not put back"]
             if self._handoff is not None or (
                 self._handoff_profile is not None
                 and previous_profile == self._handoff_profile

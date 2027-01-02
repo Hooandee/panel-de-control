@@ -935,6 +935,9 @@ class _SlowBackend:
     def read_profile(self):
         return None
 
+    def targets_unmet(self, targets):
+        return False
+
     def read_applied(self):
         return self._applied
 
