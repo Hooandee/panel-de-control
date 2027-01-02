@@ -1,4 +1,4 @@
-import { looksRunnable } from "../upscalers/launchOwnership";
+import { KNOWN_WRAPPERS, looksRunnable, wrapperFamily } from "../upscalers/launchOwnership";
 import { ENV_COMMAND, envToken, parse, serialize, tokenize } from "./compose";
 
 const COMMAND = "%command%";
@@ -19,8 +19,9 @@ function programs(words: string[]): string[][] {
 }
 
 /** Launch options with %command% written more than once, put together around a single one; null when it isn't clear how.
- *  What follows a %command% is the game's until a program or a variable starts. */
-export function repairCommands(launch: string, appid?: string): string | null {
+ *  What follows a %command% is the game's until a program or a variable starts. With `known`, for a repair nobody
+ *  asked for, only launchers it recognizes are moved: a path may as well be a file the game opens. */
+export function repairCommands(launch: string, appid?: string, known?: (word: string) => boolean): string | null {
   const pieces = launch.split(COMMAND);
   const written = tokenize(launch).tokens;
   // Which side of an `env` a variable is on decides whether the game gets it.
@@ -42,11 +43,15 @@ export function repairCommands(launch: string, appid?: string): string | null {
       const [, name, value] = ASSIGNMENT.exec(word) ?? [];
       if (!name) words.push(word);
       else if (!(name === "WINEDLLOVERRIDES" && /^[~/]/.test(value) && written.includes(value))) {
-        // The shell keeps the last one too.
+        // The shell keeps the last one too, but another variable may have taken the earlier value.
+        const uses = new RegExp(`\\$\\{?${name}\\b`);
+        if (envs.has(name) && [...envs.values(), value].some((other) => uses.test(other))) return null;
         envs.delete(name);
         envs.set(name, value);
       }
     }
+    if (known && at > 0 && !words.every((word, index) => /^[-+]/.test(word) || (!startsProgram(word) && OPEN_OPTION.test(words[index - 1] ?? ""))
+      || [...KNOWN_WRAPPERS, "mako"].includes(wrapperFamily(word, appid)) || known(word) || wrappers.some(([name]) => name === word))) return null;
     for (const group of programs(words)) {
       const same = wrappers.find(([name]) => name === group[0]);
       if (!same) wrappers.push(group);

@@ -33,6 +33,7 @@ it.each([
   "%command% -game /home/deck/mod %command%", "prog -c /a %command% prog -c /b %command%",
   "mangohud %command% +map maps/level1.bsp %command%", "env -i LANG=es %command% mangohud %command%", "LANG=es %command% /usr/bin/env -i mangohud %command%",
   "mangohud %command%", "", 'sh -c "%command%" %command%', "%command% ; %command%", "%command% && ~/done.sh %command%", "a%command% %command%", "%command%\n%command%",
+  "A=1 B=$A %command% A=2 mangohud %command%", "A=1 B=${A} %command% A=1 mangohud %command%",
 ])("leaves %s to the user", (launch) => {
   expect(repairCommands(launch)).toBeNull();
 });
@@ -66,4 +67,20 @@ it.each([
   "MAKO_PROFILE=pdc-42x mangohud %command% gamemoderun %command%",
 ])("never rewrites repeated commands that carry nothing of Panel's: %s", (launch) => {
   expect(planGenerators(launch, null, { parts: { mako: part }, generator: "mako" })).toBeNull();
+});
+
+it.each([
+  "LSFGVK_PROFILE=pdc-1 %command% /home/deck/game.iso %command%",
+  "LSFGVK_PROFILE=pdc-1 %command% mangohud game.iso %command%",
+  `mangohud %command% ${env.MAKO_CONFIG} gamemoderun %command%`,
+])("leaves the repair of %s to the player", (launch) => {
+  expect(planGenerators(launch, null, { parts: { mako: part }, generator: "mako" })).toBeNull();
+  expect(repairCommands(launch)).not.toBeNull();
+});
+
+it.each(["LSFG_PROCESS", "LSFGVK_PROFILE"])("changes and turns Lossless Scaling off between repeated commands: %s", (name) => {
+  const launch = `${name}=pdc-1 %command% mangohud %command%`;
+  const lsfg = { env: { [name]: "pdc-2" }, wrappers: [], generates: true };
+  expect(planGenerators(launch, null, { parts: { lsfg }, generator: "lsfg" })?.value).toBe(`${name}=pdc-2 mangohud %command%`);
+  expect(planGenerators(launch, null, { parts: {} })?.value).toBe("mangohud %command%");
 });
