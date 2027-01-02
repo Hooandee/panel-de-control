@@ -33,8 +33,8 @@ export interface ManagedLaunchOptions {
 
 const writing = new Set<string>();
 
-export async function confirmed(liveAppid: number, value: string, attempts = 3): Promise<boolean> {
-  for (let attempt = 0; attempt < attempts; attempt++) {
+export async function confirmed(liveAppid: number, value: string, attempts = 3, wanted = () => true): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts && wanted(); attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 120));
     const details = await readAppDetails(liveAppid, 400, false).catch(() => null);
     if (details?.launch === value && details.launchKnown !== false) return true;

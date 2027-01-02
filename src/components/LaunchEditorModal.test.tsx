@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   modal: null as ReactNode,
   launch: "",
   steamHud: false,
-  write: vi.fn(() => true),
+  write: vi.fn((_appid: number, value: string) => { mocks.launch = value; return true; }),
   saveLibrary: vi.fn(),
   loadLibrary: vi.fn(async () => [{ id: "reported-variable", name: "Hide Shader Compilation", kind: "env", envName: "DXVK_HUD", envValue: "0" }]),
 }));
@@ -68,6 +68,7 @@ it("removes the extra MangoHud layer only from the opened emulator shortcut on r
   await waitFor(() => expect(mocks.write).toHaveBeenCalledWith(
     game.liveAppid, "env -i FOO=bar gamemoderun %command% --fullscreen", true, true,
   ));
+  await screen.findByText("params.saved");
 });
 
 it("leaves standalone MangoHud alone", async () => {
