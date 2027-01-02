@@ -769,6 +769,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     _fan_curve_retry_at = 0.0
     _fan_curve_wait_s = _FAN_CURVE_WAIT_S
     _fan_curve_profile_writes = 0
+    _fan_curve_owed = False  # dropped and not written again yet
     _panel_shown = None  # the power source where the chip has already shown Panel's watts
     _gpu_window_written = None
     _hhd_tdp_managed = False
@@ -6605,17 +6606,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
         own = profile_writes.count() != self._fan_curve_profile_writes
         if not callable(lost) or (now < self._fan_curve_retry_at and not own):
             return
-        if not self._module_enabled("fanControl") or not lost():
+        if not self._module_enabled("fanControl") or self._firmware_mode() != _CUSTOM_MODE:
+            return
+        if not lost() and not self._fan_curve_owed:
             return
         if own:
             decky.logger.info("Fan curve dropped by Panel's own profile change: writing it again")
-            self._reapply_fans_sync()
+            self._fan_curve_owed = not self._reapply_fans_sync()
             return
         again = now - self._fan_curve_restored_at < _FAN_CURVE_LOST_AGAIN_S
         self._fan_curve_wait_s = min(self._fan_curve_wait_s * 2, _FAN_CURVE_MAX_WAIT_S) if again else _FAN_CURVE_WAIT_S
         self._fan_curve_restored_at, self._fan_curve_retry_at = now, now + self._fan_curve_wait_s
         decky.logger.info("Fan curve dropped by the firmware: writing it again (next check in %ss)", self._fan_curve_wait_s)
-        self._reapply_fans_sync()
+        self._fan_curve_owed = not self._reapply_fans_sync()
 
     def _after_fan_reapply(self) -> None:
         self._ensure_fan_loop()

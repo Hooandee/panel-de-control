@@ -403,7 +403,6 @@ class AsusFanCurveBackend(HwmonCurveBackend):
         # Every enable=2 write makes the firmware reload its own power limits, even
         # with the fan already in auto. The readback alone cannot tell: the driver
         # reports 2 while a new curve is half written and the old one still runs.
-        self._on_curve.discard(fan_index)
         enable = os.path.join(self._dir, f"pwm{fan_index}_enable")
         if fan_index in self._in_firmware_auto and _read_int(enable) == 2:
             return True
