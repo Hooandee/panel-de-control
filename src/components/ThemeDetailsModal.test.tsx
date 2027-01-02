@@ -48,6 +48,7 @@ vi.mock("../themes/useThemeActions", () => ({ useThemeActions: () => mocks.actio
 vi.mock("./FocusRoot", () => ({ FocusRoot: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
 
 import { ThemeDetailsModal } from "./ThemeDetailsModal";
+import { configureThemeChannelsHost, type ThemeChannelsHost } from "../themes/themeChannels";
 import { themeActionsChannel } from "../themes/runtime/themeActions";
 import { parseThemeActions } from "../themes/themeActions";
 
@@ -180,6 +181,22 @@ describe("ThemeDetailsModal", () => {
     render(<ThemeDetailsModal themeId="example-theme" />);
     await act(async () => { fireEvent.click(screen.getByText("themes.connect.title")); });
     expect(mocks.showModal).toHaveBeenCalledOnce();
+  });
+
+  it("goes on with what was asked once linked in the browser, or says why not", async () => {
+    const access = vi.fn(async () => ({ ok: true, access: "granted" }));
+    const release = configureThemeChannelsHost({ access } as unknown as ThemeChannelsHost);
+    mocks.controller = inChannel({ channel: "stable", linked: false }, "1.0.0");
+    const granted = vi.fn(async () => {});
+    await act(async () => { render(<ThemeDetailsModal themeId="example-theme" resume={{ granted }} />); });
+    expect(granted).toHaveBeenCalledOnce();
+    expect(mocks.controller.refreshChannels).toHaveBeenCalled();
+    cleanup();
+    await act(async () => { render(<ThemeDetailsModal themeId="example-theme" resume={{ granted, refusal: "denied" }} />); });
+    expect(screen.getByText("themes.connect.denied")).toBeTruthy();
+    expect(granted).toHaveBeenCalledOnce();
+    expect(mocks.showModal).not.toHaveBeenCalled();
+    release();
   });
 
   it("asks to link before entering early, without changing the channel", async () => {

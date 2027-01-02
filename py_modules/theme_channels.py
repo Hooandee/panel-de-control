@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from connect_client import ConnectClient, ConnectError, LinkCode
@@ -32,6 +33,8 @@ _FRESH_SECONDS = 15 * 60
 _RETRY_SECONDS = 60
 # Connect looks at each charge every day, so asking more often tells nothing new.
 _REVIEW_SECONDS = 6 * 60 * 60
+# Longer than any code lives.
+_LINK_KEPT_SECONDS = 60 * 60
 _INSTALLABLE = frozenset({"install", "update", "return"})
 
 
@@ -41,6 +44,13 @@ def _themes(known: ReleaseList) -> dict[str, Product]:
         for product in known.products.values()
         if product.kind == "theme" and all("any" in build.artifacts for build in product.builds.values())
     }
+
+
+@dataclass
+class _LinkWait:
+    link: LinkCode
+    since: float
+    checks: int = 0
 
 
 class ThemeChannelService:
@@ -74,7 +84,7 @@ class ThemeChannelService:
         self._read_at: float | None = None
         self._failed_at: float | None = None
         self._failure: str | None = None
-        self._link: LinkCode | None = None
+        self._links: dict[str, _LinkWait] = {}
 
     def check(self, force: bool = False) -> dict[str, object]:
         """Until a first signed list is seen, Panel keeps working from the stable catalog alone."""
@@ -259,25 +269,33 @@ class ThemeChannelService:
     def start_link(self, device_name: str) -> dict[str, object]:
         """The secret half of the code stays here; the screen only gets what the person has to see."""
         link = self._connect.start_link(device_name)
+        now = self._clock()
         with self._lock:
-            self._link = link
+            # A screen that vanished without a word leaves its code behind.
+            self._links = {code: wait for code, wait in self._links.items() if now - wait.since < _LINK_KEPT_SECONDS}
+            self._links[link.user_code] = _LinkWait(link, now)
         return {"userCode": link.user_code, "url": link.url, "expiresIn": link.expires_in, "interval": link.interval}
 
-    def finish_link(self) -> bool:
+    def finish_link(self, user_code: str) -> bool:
         with self._lock:
-            link = self._link
-        if link is None:
-            raise ConnectError("expired")
-        done = self._connect.finish_link(link, lambda: self._link is link)
+            wait = self._links.get(user_code)
+            if wait is None:
+                raise ConnectError("expired")
+            wait.checks += 1
+        done = self._connect.finish_link(wait.link, lambda: self._links.get(user_code) is wait)
         if done:
             with self._lock:
-                if self._link is link:
-                    self._link = None
+                self._links.pop(user_code, None)
         return done
 
-    def cancel_link(self) -> None:
+    def cancel_link(self, reason: str, user_code: str) -> dict[str, object] | None:
+        """How the wait for this code ended, the first time it is told. None when nothing was waiting for it."""
         with self._lock:
-            self._link = None
+            wait = self._links.pop(user_code, None)
+        if wait is None:
+            return None
+        self._connect.end_link(wait.link, reason)
+        return {"reason": reason, "seconds": round(self._clock() - wait.since), "checks": wait.checks}
 
     def close_pending(self) -> None:
         self._connect.close_pending()

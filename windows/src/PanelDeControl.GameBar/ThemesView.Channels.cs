@@ -400,7 +400,7 @@ public sealed partial class ThemesView
         var response = await SendAsync(() => client.StartLinkAsync());
         if (accessRequest != request)
         {
-            _ = client.CancelLinkAsync();
+            _ = client.CancelLinkAsync(request.End);
             return;
         }
 
@@ -414,17 +414,15 @@ public sealed partial class ThemesView
         var endsAt = DateTimeOffset.UtcNow.AddSeconds(link.ExpiresIn);
         var interval = TimeSpan.FromSeconds(Math.Max(1, link.Interval));
         var askAt = DateTimeOffset.UtcNow + interval;
+        DateTimeOffset? giveUpAt = null;
         while (accessRequest == request)
         {
             var left = endsAt - DateTimeOffset.UtcNow;
-            if (left <= TimeSpan.Zero)
-            {
-                ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
-                return;
-            }
-
+            var last = left <= TimeSpan.Zero;
+            left = last ? TimeSpan.Zero : left;
             waiting.Text = string.Format(Localized("ThemesConnectWaiting"), $"{(int)left.TotalMinutes}:{left.Seconds:00}");
-            if (DateTimeOffset.UtcNow >= askAt && !operationPending)
+            // Once more when time runs out: it may have been approved while this device slept.
+            if (((last && giveUpAt is null) || DateTimeOffset.UtcNow >= askAt) && !operationPending)
             {
                 var answer = await CheckLinkAsync();
                 if (accessRequest != request)
@@ -440,9 +438,24 @@ public sealed partial class ThemesView
                 }
 
                 // A pause that asks to wait is not the end of the link: the next question just comes later.
+                var paused = answer.Status != ThemesResponseStatus.Ok;
                 if (answer.Status == ThemesResponseStatus.Rejected && answer.ErrorCode is not ("offline" or "unavailable" or "too_many_requests"))
                 {
+                    _ = client.CancelLinkAsync(answer.ErrorCode == "expired" ? ThemesLinkEnd.Expired : ThemesLinkEnd.Failed);
                     ShowMessage(request, "ThemesConnectTitle", RefusalText(answer.ErrorCode));
+                    return;
+                }
+
+                // A device that wakes up after the time ran out needs a moment to get its network back.
+                if (last && paused)
+                {
+                    giveUpAt ??= DateTimeOffset.UtcNow.AddSeconds(60);
+                }
+
+                if (last && (!paused || DateTimeOffset.UtcNow >= giveUpAt))
+                {
+                    _ = client.CancelLinkAsync(ThemesLinkEnd.Expired);
+                    ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
                     return;
                 }
 
@@ -476,14 +489,46 @@ public sealed partial class ThemesView
     private void CancelAccess(AccessRequest request)
     {
         var card = request.Card;
+        request.End = ThemesLinkEnd.Cancelled;
         CloseAccess(request);
         FocusChannel(card, card.Entry?.Channel?.Current);
 
-        // Anything still being asked notices on its own that nobody is waiting for it.
-        if (!request.Linked && !operationPending)
+        if (!request.Linked)
         {
-            _ = SendAsync(() => client.CancelLinkAsync());
+            _ = CancelLinkAsync(request);
         }
+    }
+
+    private async Task CancelLinkAsync(AccessRequest request)
+    {
+        while (operationPending)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+
+        if (accessRequest is not null)
+        {
+            return;
+        }
+
+        var underWay = linkCheck;
+        await SendAsync(() => client.CancelLinkAsync(request.End));
+
+        // The question that was under way may have brought the approval of what was just cancelled.
+        if (underWay is not null && (await underWay).LinkApproved)
+        {
+            await SendAsync(() => client.UnlinkAsync());
+        }
+    }
+
+    private void LeaveAccess()
+    {
+        if (accessRequest is { Linked: false } request)
+        {
+            _ = client.CancelLinkAsync(request.End);
+        }
+
+        accessRequest = null;
     }
 
     private void CloseAccess(AccessRequest request)
@@ -516,18 +561,38 @@ public sealed partial class ThemesView
     {
         var waiting = AccessText(string.Empty);
         var cancel = AccessButton("ThemesRemoveCancel", () => CancelAccess(request));
+        var page = Uri.TryCreate(link.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? url : null;
+        var browser = AccessButton("ThemesConnectBrowser", () => OpenInBrowser(page!));
+        browser.Visibility = page is null ? Visibility.Collapsed : Visibility.Visible;
         ShowAccess(
             request,
             cancel,
             AccessTitle("ThemesConnectTitle"),
             AccessText("1. " + Localized("ThemesConnectStepScan")),
             Qr(link.Qr),
+            new TextBlock { Style = Components.Style("PdcMutedStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = page?.Authority ?? string.Empty },
             AccessText("2. " + Localized("ThemesConnectStepCode")),
             new TextBlock { Style = Components.Style("PdcValueMediumStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = link.UserCode },
             AccessText("3. " + Localized("ThemesConnectStepLogin")),
             waiting,
+            browser,
             cancel);
         return waiting;
+    }
+
+    /// <summary>Signs in with this device's own browser. The code stays on screen and keeps waiting behind it.</summary>
+    private async void OpenInBrowser(Uri page)
+    {
+        try
+        {
+            if (await Windows.System.Launcher.LaunchUriAsync(page) && HideOverlay is { } hide)
+            {
+                await hide();
+            }
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private void ShowAccess(AccessRequest request, Control focus, params UIElement[] content)
@@ -615,6 +680,8 @@ public sealed partial class ThemesView
         public ThemeCard Card { get; }
 
         public string CatalogId { get; }
+
+        public string End { get; set; } = ThemesLinkEnd.Gone;
 
         public Func<Task> Granted { get; }
 

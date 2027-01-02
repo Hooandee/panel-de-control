@@ -12,10 +12,11 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 from json_store import atomic_json_save
@@ -23,7 +24,12 @@ from theme_keeps import Answer
 from theme_transport import _default_opener, _header
 
 _TIMEOUT_SECONDS = 10.0
+# Waiting long for an address that is cut off only delays the other one.
+_CONNECT_SECONDS = 5.0
+_PROBE_SECONDS = 4.0
+_STAY_SECONDS = 15 * 60
 _DOWNLOAD_SECONDS = 60.0
+_AGENT = "Panel-de-Control/1 (Linux)"
 _CHUNK_BYTES = 64 * 1024
 _MAX_ANSWER_BYTES = 4096
 _DEFAULT_RETRY_SECONDS = 10
@@ -74,19 +80,27 @@ def _builds(value: object) -> tuple[str, ...]:
     return tuple(build for build in value if isinstance(build, str)) if isinstance(value, list) else ()
 
 
+def _origin(address: str) -> str:
+    base = urlsplit(address)
+    if base.scheme != "https" or not base.hostname or base.path.strip("/") or base.query or base.fragment:
+        raise ValueError("Connect address must be an HTTPS origin")
+    return f"https://{base.netloc}"
+
+
 class ConnectClient:
+    """`second` is another way in to the same Connect, for networks that cut off the first one."""
+
     def __init__(
         self,
         base_url: str,
         session_path: str | Path,
         *,
+        second: str | None = None,
         opener: Any | None = None,
         clock: Callable[[], float] = time.monotonic,
     ):
-        base = urlsplit(base_url)
-        if base.scheme != "https" or not base.hostname or base.path.strip("/") or base.query or base.fragment:
-            raise ValueError("Connect address must be an HTTPS origin")
-        self._origin = f"https://{base.netloc}"
+        self._origins = (_origin(base_url), *((_origin(second),) if second else ()))
+        self._second_until: float | None = None
         self._session_path = Path(session_path)
         self._opener = opener if opener is not None else _default_opener()
         self._clock = clock
@@ -126,9 +140,23 @@ class ConnectClient:
             )
         except (KeyError, TypeError, ValueError) as error:
             raise ConnectError("unavailable") from error
-        if not link.url.startswith(f"{self._origin}/"):
+        if not link.url.startswith(tuple(f"{origin}/" for origin in self._origins)):
             raise ConnectError("unavailable")
-        return link
+        return replace(link, url=self._for_phone(link.url))
+
+    def _for_phone(self, url: str) -> str:
+        """The phone may be on a network that cuts off the first address while this console is not: the second serves both."""
+        first, second = self._origins[0], self._origins[-1]
+        if first == second or not url.startswith(f"{first}/"):
+            return url
+        try:
+            request = Request(f"{second}/link", headers={"User-Agent": _AGENT})
+            request.total_timeout = _PROBE_SECONDS
+            with closing(self._opener.open(request, timeout=_PROBE_SECONDS)) as page:
+                reached = int(getattr(page, "status", 0)) == 200
+        except (OSError, http.client.HTTPException):
+            reached = False
+        return second + url[len(first):] if reached else url
 
     def finish_link(self, link: LinkCode, wanted: Callable[[], bool] = lambda: True) -> bool:
         """False while the person has not answered on their phone, or when this console stopped waiting for it."""
@@ -148,6 +176,13 @@ class ConnectClient:
                 self._write_sessions(Sessions(sessions.token, sessions.with_closing(token)))
         self.close_pending()
         return kept
+
+    def end_link(self, link: LinkCode, reason: str) -> None:
+        """Tells why this console stopped waiting. Nobody waits for it, and a Connect that cannot be reached changes nothing."""
+        try:
+            self._send("POST", "/v1/links/end", body={"deviceCode": link.device_code, "reason": reason}).close()
+        except ConnectError:
+            pass
 
     def access(self, product: str) -> Answer:
         answer = self._ask("GET", f"/v1/access?product={quote(product, safe='')}", token=self._require_session())
@@ -287,21 +322,14 @@ class ConnectClient:
             raise ConnectError("offline") from error
 
     def _send(self, method: str, path: str, *, body: dict | None = None, token: str | None = None) -> Any:
-        headers = {"Accept": "application/json, application/zip", "User-Agent": "Panel-de-Control/1 (Linux)"}
+        headers = {"Accept": "application/json, application/zip", "User-Agent": _AGENT}
         data = None
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
-        request = Request(self._origin + path, data=data, headers=headers, method=method)
-        try:
-            response = self._opener.open(request, timeout=_TIMEOUT_SECONDS)
-        except (OSError, http.client.HTTPException) as error:
-            # Refusals also arrive as an exception, and carry the answer. Redirects do too, and are never followed.
-            if getattr(error, "code", None) is None:
-                raise ConnectError("offline") from error
-            response = error
+        response = self._reach(path, data, headers, method)
         reference = _REFERENCE.match(_header(response, "CF-Ray") or "")
         self._answered.reference = reference.group() if reference else None
         status = int(getattr(response, "status", None) or getattr(response, "code", 0))
@@ -309,6 +337,40 @@ class ConnectClient:
             return response
         with closing(response):
             raise self._refusal(response, status, token)
+
+    def _reach(self, path: str, data: bytes | None, headers: dict[str, str], method: str) -> Any:
+        """Any answer of Connect counts, also a refusal: only an address that cannot be reached, or where something else
+        answers for it, is left for the other. One that is slow to answer is not: it may be halfway through the work."""
+        staying = self._second_until is not None and self._clock() < self._second_until
+        origins = self._origins[::-1] if staying else self._origins
+        for origin in origins:
+            last = origin == origins[-1]
+            request = Request(origin + path, data=data, headers=headers, method=method)
+            request.total_timeout = _CONNECT_SECONDS
+            try:
+                response = self._opener.open(request, timeout=_TIMEOUT_SECONDS)
+            except HTTPError as error:
+                # Refusals also arrive as an exception, and carry the answer. Redirects do too, and are never followed.
+                response = error
+                if not self._from_connect(error):
+                    if last:
+                        return response
+                    response.close()
+                    continue
+            except (OSError, http.client.HTTPException) as error:
+                if last or not isinstance(error, (URLError, ConnectionError)):
+                    raise ConnectError("offline") from error
+                continue
+            if origin == self._origins[0]:
+                self._second_until = None
+            elif not staying:
+                self._second_until = self._clock() + _STAY_SECONDS
+            return response
+        raise ConnectError("offline")
+
+    @staticmethod
+    def _from_connect(refusal: HTTPError) -> bool:
+        return refusal.code < 400 or (_header(refusal, "Content-Type") or "").startswith("application/json")
 
     def _refusal(self, response: Any, status: int, token: str | None) -> ConnectError:
         try:

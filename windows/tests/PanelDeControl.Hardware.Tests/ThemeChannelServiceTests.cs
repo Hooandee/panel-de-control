@@ -240,6 +240,18 @@ public sealed partial class ThemeChannelServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task HowTheWaitEndedIsToldOnce()
+    {
+        var channels = Service().Channels!;
+        await channels.StartLinkAsync(default);
+        await channels.FinishLinkAsync(default);
+
+        Assert.Equal("cancelled after 0 s, 1 checks", channels.CancelLink("cancelled"));
+        Assert.Null(channels.CancelLink("gone"));
+        Assert.Equal(new[] { "cancelled" }, connect.Ended);
+    }
+
+    [Fact]
     public void TheQrIsSquareWithItsQuietZone()
     {
         var rows = QrCode.Rows("https://connect.hooandee.dev/link?code=BCDFGHJK");
@@ -362,6 +374,14 @@ public sealed partial class ThemeChannelServiceTests : IDisposable
             Task.FromResult(new ConnectLinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret"));
 
         public Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
+
+        public List<string> Ended { get; } = new();
+
+        public Task EndLinkAsync(ConnectLinkCode link, string reason)
+        {
+            Ended.Add(reason);
+            return Task.CompletedTask;
+        }
 
         public Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
         {

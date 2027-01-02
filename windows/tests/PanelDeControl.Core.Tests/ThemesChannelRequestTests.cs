@@ -11,7 +11,7 @@ public sealed class ThemesChannelRequestTests
         foreach (var request in new[]
         {
             ThemesRequest.SetChannel("a-theme", ThemeChannel.Early), ThemesRequest.CheckAccess("a-theme"),
-            ThemesRequest.StartLink(), ThemesRequest.CheckLink(), ThemesRequest.CancelLink(), ThemesRequest.Unlink(),
+            ThemesRequest.StartLink(), ThemesRequest.CheckLink(), ThemesRequest.CancelLink(ThemesLinkEnd.Gone), ThemesRequest.Unlink(),
         })
         {
             var read = ThemesWireCodec.DeserializeRequest(ThemesWireCodec.SerializeRequest(request));
@@ -22,6 +22,10 @@ public sealed class ThemesChannelRequestTests
     [Fact]
     public void OnlyKnownChannelsAreAccepted() =>
         Assert.Throws<InvalidDataException>(() => ThemesWireCodec.SerializeRequest(ThemesRequest.SetChannel("a-theme", "beta")));
+
+    [Fact]
+    public void OnlyKnownEndsOfALinkAreAccepted() =>
+        Assert.Throws<InvalidDataException>(() => ThemesWireCodec.SerializeRequest(ThemesRequest.CancelLink("bored")));
 
     [Theory]
     [InlineData("1.1.0", "1.0.0", true)]

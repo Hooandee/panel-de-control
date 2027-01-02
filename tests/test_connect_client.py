@@ -84,6 +84,7 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
     call = {
         "POST /v1/links": lambda: connect.start_link("Steam Deck"),
         "POST /v1/links/token": lambda: connect.finish_link(LINK),
+        "POST /v1/links/end": lambda: connect.end_link(LINK, "cancelled"),
         "GET /v1/access": lambda: connect.access("hooandee-gallery"),
         "GET /v1/builds": lambda: connect.download("hooandee-gallery", "1.0.0", "any", target, **BUILD),
         "DELETE /v1/device": connect.unlink,
@@ -91,7 +92,7 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
     if answer["status"] < 400:
         result = call()
         expected = {
-            "link started": LINK, "link waiting": False, "link approved": True, "build delivered": None, "console unlinked": None,
+            "link started": LINK, "link waiting": False, "link approved": True, "build delivered": None, "console unlinked": None, "link ended": None,
         }
         if answer["name"].startswith("access "):
             body = answer["body"]
@@ -108,6 +109,53 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
         assert refusal.value.retry_after == answer.get("retryAfter")
         assert not target.exists()
     assert connect.linked == (answer["console"] != "forget_session")
+
+
+def test_a_connect_that_cannot_hear_how_it_ended_changes_nothing(session) -> None:
+    for answer in (URLError("offline"), Response(b"", 404)):
+        connect, server = client(session, answer)
+        connect.end_link(LINK, "closed")
+        assert json.loads(server.requests[0].data) == {"deviceCode": "device-secret", "reason": "closed"}
+        assert connect.linked
+
+
+def test_another_way_in_when_the_network_cuts_off_the_first(session) -> None:
+    now, second = [0.0], "https://second.test"
+    started = reply({"deviceCode": "d", "userCode": "u", "url": f"{second}/link?code=u", "expiresIn": 600, "interval": 3}, 201)
+    granted = [reply({"access": "granted"}) for _ in range(3)]
+    server = Server(URLError(TimeoutError()), started, granted[0], granted[1], granted[2])
+    connect = ConnectClient(ORIGIN, session, second=second, opener=server, clock=lambda: now[0])
+    assert connect.start_link("Claw").url.startswith(second)
+    connect.access("a-theme")
+    now[0] += 15 * 60
+    connect.access("a-theme")
+    connect.access("a-theme")
+    assert [request.full_url.split("/v1")[0] for request in server.requests] == [ORIGIN, second, second, ORIGIN, ORIGIN]
+
+
+def test_the_phone_gets_the_address_that_works_on_every_network(session) -> None:
+    second = "https://second.test"
+    for page, shown in ((Response(b""), second), (URLError("down"), ORIGIN), (Response(b"", 503), ORIGIN)):
+        server = Server(reply({"deviceCode": "d", "userCode": "u", "url": f"{ORIGIN}/link?code=u", "expiresIn": 600, "interval": 3}, 201), page)
+        link = ConnectClient(ORIGIN, session, second=second, opener=server).start_link("Claw")
+        assert link.url == f"{shown}/link?code=u"
+        assert server.requests[1].get_header("Authorization") is None
+
+
+def test_a_refusal_is_an_answer_and_both_ways_cut_off_is_offline(session) -> None:
+    json_answer = {"Content_Type": "application/json"}
+    somebody_else = Response(b"<html>", 503, {"Content-Type": "text/html"})
+    for server, code, asked in (
+        (Server(reply({"error": "relink"}, 403, **json_answer)), "relink", 1),
+        (Server(URLError("cut"), URLError("cut")), "offline", 2),
+        # Halfway through an answer: asking again elsewhere could do the same work twice.
+        (Server(TimeoutError()), "offline", 1),
+        (Server(somebody_else, reply({"error": "relink"}, 403, **json_answer)), "relink", 2),
+    ):
+        connect = ConnectClient(ORIGIN, session, second="https://second.test", opener=server)
+        with pytest.raises(ConnectError) as refusal:
+            connect.access("a-theme")
+        assert (refusal.value.code, len(server.requests), connect.linked) == (code, asked, True)
 
 
 def test_the_session_is_private_and_only_travels_in_its_header(tmp_path) -> None:

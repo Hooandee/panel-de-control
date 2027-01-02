@@ -33,7 +33,14 @@ import { ThemePatchControl } from "./ThemePatchControl";
 
 interface ThemeDetailsModalProps {
   themeId: string;
+  /** What was left halfway to sign in with the console's own browser. */
+  resume?: EarlyResume;
   closeModal?: () => void;
+}
+
+interface EarlyResume {
+  granted: () => Promise<unknown>;
+  refusal?: string;
 }
 
 interface ThemeOffer {
@@ -319,7 +326,7 @@ function ThemeConfirmation({
   );
 }
 
-export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProps) {
+export function ThemeDetailsModal({ themeId, resume, closeModal }: ThemeDetailsModalProps) {
   const { lang, t } = useI18n();
   const controller = useThemes();
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingThemeConfirmation | null>(null);
@@ -329,6 +336,14 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   useEffect(() => {
     if (card?.id) trackProductEvent("theme_viewed", card.id, viewConsent);
   }, [card?.id, viewConsent]);
+  const pending = useRef(resume);
+  const goOnRef = useRef<((left: EarlyResume) => void) | null>(null);
+  useEffect(() => {
+    const left = pending.current;
+    if (!card?.id || !left) return;
+    pending.current = undefined;
+    goOnRef.current?.(left);
+  }, [card?.id]);
   const patchLabels = useThemePatchLabels(themeId, card?.cssLoaderTheme?.name, card?.installedVersion);
   const themeActions = useThemeActions(themeId, card?.cssLoaderTheme?.name, card?.installedVersion);
   const actionsListening = useThemeActionsListening(themeId);
@@ -451,11 +466,19 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
       setChannelBusy(false);
     }
   };
-  const withEarly = (granted: () => Promise<unknown>) => withEarlyAccess(
-    { id: card.id, linked: channel?.linked === true, onStable: channel?.channel === "stable" },
+  const withEarly = (granted: () => Promise<unknown>, linked = channel?.linked === true) => withEarlyAccess(
+    { id: card.id, linked, onStable: channel?.channel === "stable" },
     () => void runChannel(granted),
     () => void controller.refreshChannels(),
+    { leave: () => closeModal?.(), back: (refusal) => openThemeDetailsModal(card.id, undefined, { granted, refusal }) },
   );
+  goOnRef.current = ({ granted, refusal }) => {
+    void controller.refreshChannels();
+    void runChannel(async () => {
+      if (refusal) throw new ConnectRefusal(refusal);
+      await withEarly(granted, true);
+    });
+  };
   const pickChannel = (next: ChannelName) => {
     const stable = channel?.versions.stable;
     if (next === "early") void runChannel(() => withEarly(() => controller.chooseChannel(card.id, "early")));
@@ -860,6 +883,6 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   );
 }
 
-export function openThemeDetailsModal(themeId: string, onClosed?: () => void): void {
-  showModal(<ThemeDetailsModal themeId={themeId} />, window, { fnOnClose: onClosed });
+export function openThemeDetailsModal(themeId: string, onClosed?: () => void, resume?: EarlyResume): void {
+  showModal(<ThemeDetailsModal themeId={themeId} resume={resume} />, window, { fnOnClose: onClosed });
 }

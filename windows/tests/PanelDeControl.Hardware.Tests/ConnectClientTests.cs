@@ -50,6 +50,11 @@ public sealed class ConnectClientTests : IDisposable
         {
             "POST /v1/links" => async () => (await connect.StartLinkAsync("Ally", default)).UserCode,
             "POST /v1/links/token" => async () => await connect.FinishLinkAsync(Link, () => true, default),
+            "POST /v1/links/end" => async () =>
+            {
+                await connect.EndLinkAsync(Link, "cancelled");
+                return null;
+            },
             "GET /v1/access" => async () => Told(await connect.AccessAsync("hooandee-gallery", default)),
             "GET /v1/builds" => async () => await connect.DownloadAsync("hooandee-gallery", "1.0.0", "any", Build, default),
             "DELETE /v1/device" => async () =>
@@ -68,7 +73,7 @@ public sealed class ConnectClientTests : IDisposable
                 "link waiting" => false,
                 "link approved" => true,
                 "build delivered" => Zip,
-                "console unlinked" => null,
+                "link ended" or "console unlinked" => null,
                 _ => string.Join("|", new[] { "access", "installed", "version", "theirs", "lost" }.Select(field => answer["body"]![field]?.ToJsonString().Trim('"', '[', ']'))),
             };
             Assert.Equal(expected, await call());
@@ -265,6 +270,62 @@ public sealed class ConnectClientTests : IDisposable
         string? reference = null;
         await Linked(answer).Item1.AccessAsync("a-theme", default, found => reference = found);
         Assert.Equal("a6efe63b3cb1ec9b", reference);
+    }
+
+    [Fact]
+    public async Task AnotherWayInWhenTheNetworkCutsOffTheFirst()
+    {
+        const string second = "https://second.test";
+        Keep(Token);
+        var clock = new Clock();
+        var server = new Server("cut", Granted(), Granted(), Granted(), Granted());
+        using var connect = new ConnectClient(Origin, Session, server, second, clock);
+        await connect.AccessAsync("a-theme", default);
+        await connect.AccessAsync("a-theme", default);
+        clock.Now += TimeSpan.FromMinutes(15);
+        await connect.AccessAsync("a-theme", default);
+        await connect.AccessAsync("a-theme", default);
+        Assert.Equal(new[] { Origin, second, second, Origin, Origin }, server.Requests.Select(request => request.Split(' ')[1].Split("/v1")[0]));
+
+        static HttpResponseMessage Granted() => Reply("{\"access\":\"granted\"}");
+    }
+
+    [Fact]
+    public async Task ARefusalIsAnAnswerAndBothWaysCutOffIsOffline()
+    {
+        Keep(Token);
+        var refused = new Server(Refused());
+        using var answered = new ConnectClient(Origin, Session, refused, "https://second.test");
+        Assert.Equal("relink", (await Assert.ThrowsAsync<ConnectException>(() => answered.AccessAsync("a-theme", default))).Code);
+        Assert.Single(refused.Requests);
+
+        var somebodyElse = new Server(Reply("<html>", 503), Refused());
+        using var moved = new ConnectClient(Origin, Session, somebodyElse, "https://second.test");
+        Assert.Equal("relink", (await Assert.ThrowsAsync<ConnectException>(() => moved.AccessAsync("a-theme", default))).Code);
+
+        var cut = new Server("cut", "cut");
+        using var offline = new ConnectClient(Origin, Session, cut, "https://second.test");
+        Assert.Equal("offline", (await Assert.ThrowsAsync<ConnectException>(() => offline.AccessAsync("a-theme", default))).Code);
+        Assert.Equal(2, cut.Requests.Count);
+
+        static HttpResponseMessage Refused() => new(HttpStatusCode.Forbidden) { Content = new StringContent("{\"error\":\"relink\"}", Encoding.UTF8, "application/json") };
+    }
+
+    [Theory]
+    [InlineData(200, "https://second.test")]
+    [InlineData(503, Origin)]
+    public async Task ThePhoneGetsTheAddressThatWorksOnEveryNetwork(int page, string shown)
+    {
+        var started = "{\"deviceCode\":\"d\",\"userCode\":\"u\",\"url\":\"" + Origin + "/link?code=u\",\"expiresIn\":600,\"interval\":3}";
+        using var connect = new ConnectClient(Origin, Session, new Server(Reply(started, 201), Reply(string.Empty, page)), "https://second.test");
+        Assert.Equal(shown + "/link?code=u", (await connect.StartLinkAsync("Claw", default)).Url);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private static HttpResponseMessage Reply(string body, int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };

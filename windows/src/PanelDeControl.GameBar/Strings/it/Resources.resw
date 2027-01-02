@@ -485,9 +485,10 @@
   <data name="ThemesHoldKept" xml:space="preserve"><value>Puoi reinstallare la versione Early che avevi già.</value></data>
   <data name="ThemesHoldInstall" xml:space="preserve"><value>Installa la tua versione {0}</value></data>
   <data name="ThemesConnectTitle" xml:space="preserve"><value>Collega il tuo Patreon</value></data>
-  <data name="ThemesConnectStepScan" xml:space="preserve"><value>Scansiona il QR con il telefono</value></data>
-  <data name="ThemesConnectStepCode" xml:space="preserve"><value>Controlla di vedere questo codice</value></data>
+  <data name="ThemesConnectStepScan" xml:space="preserve"><value>Scansiona il QR con il telefono o apri l'indirizzo qui sotto</value></data>
+  <data name="ThemesConnectStepCode" xml:space="preserve"><value>Controlla o scrivi questo codice</value></data>
   <data name="ThemesConnectStepLogin" xml:space="preserve"><value>Accedi con il tuo account Patreon</value></data>
+  <data name="ThemesConnectBrowser" xml:space="preserve"><value>Problemi ad accedere? Usa questa alternativa</value></data>
   <data name="ThemesConnectWaiting" xml:space="preserve"><value>In attesa del telefono, restano {0}</value></data>
   <data name="ThemesConnectStarting" xml:space="preserve"><value>Preparazione del codice…</value></data>
   <data name="ThemesConnectAgain" xml:space="preserve"><value>Crea un nuovo codice</value></data>

@@ -32,14 +32,17 @@ export interface ConnectLink {
 
 export type ConnectAccess = "granted" | "none" | "relink" | "unverified";
 
+/** Why this console stopped waiting. `cancelled`: its button. `closed`: left with Back. `gone`: the window went away with nobody closing it. */
+export type LinkEnd = "cancelled" | "closed" | "gone" | "expired" | "failed";
+
 export interface ThemeChannelsHost {
   check(force: boolean): Promise<unknown>;
   review(): Promise<unknown>;
   choose(themeId: string, channel: ChannelName): Promise<unknown>;
   access(themeId: string): Promise<unknown>;
   startLink(): Promise<unknown>;
-  checkLink(): Promise<unknown>;
-  cancelLink(): Promise<unknown>;
+  checkLink(userCode: string): Promise<unknown>;
+  cancelLink(reason: LinkEnd, userCode: string): Promise<unknown>;
   unlink(): Promise<unknown>;
 }
 
@@ -132,11 +135,11 @@ export const themeChannels = {
     }
     return { userCode, url, expiresIn, interval: Math.max(1, interval) };
   },
-  async checkLink(): Promise<boolean> {
-    return (await answer((host) => host.checkLink())).linked === true;
+  async checkLink(userCode: string): Promise<boolean> {
+    return (await answer((host) => host.checkLink(userCode))).linked === true;
   },
-  async cancelLink(): Promise<void> {
-    await answer((host) => host.cancelLink()).catch(() => undefined);
+  async cancelLink(reason: LinkEnd, userCode: string): Promise<void> {
+    await answer((host) => host.cancelLink(reason, userCode)).catch(() => undefined);
   },
   async unlink(): Promise<void> {
     await answer((host) => host.unlink());

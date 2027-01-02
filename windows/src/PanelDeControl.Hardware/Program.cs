@@ -86,7 +86,7 @@ public static class Program
             Func<IReadOnlyDictionary<int, ProcessEntry>> gameProcesses = gameMixer.Processes;
             var gameSuspender = new NtGameProcessSuspender();
             var themeData = Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!;
-            using var connect = new ConnectClient(ConnectClient.Origin, Path.Combine(themeData, "connect-session.json"));
+            using var connect = new ConnectClient(ConnectClient.Origin, Path.Combine(themeData, "connect-session.json"), second: ConnectClient.SecondOrigin);
             var panelVersion = PackageVersion.Read();
             var themeChannels = new ThemeChannelService(
                 themeChannel,

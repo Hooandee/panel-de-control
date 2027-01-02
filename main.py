@@ -439,6 +439,8 @@ _THEME_EARLY_CACHE_FILE = "theme-early-cache.json"
 _THEME_CHANNELS_FILE = "theme-channels.json"
 _THEME_RELEASES_FILE = "theme-releases.json"
 _CONNECT_ORIGIN = "https://connect.hooandee.dev"
+_CONNECT_SECOND_ORIGIN = "https://link.hooandee.dev"
+_CONNECT_LINK_ENDS = frozenset({"cancelled", "closed", "gone", "expired", "failed"})
 _CONNECT_SESSION_FILE = "connect-session.json"
 _THEME_ACCESS_FILE = "theme-access.json"
 _THEME_KEEPS_FILE = "theme-keeps.json"
@@ -3076,7 +3078,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 base,
                 transport=theme_transport.ThemeHttpTransport(base, logger=decky.logger),
                 remote=self._remote_themes(),
-                connect=connect_client.ConnectClient(_CONNECT_ORIGIN, os.path.join(settings, _CONNECT_SESSION_FILE)),
+                connect=connect_client.ConnectClient(
+                    _CONNECT_ORIGIN, os.path.join(settings, _CONNECT_SESSION_FILE), second=_CONNECT_SECOND_ORIGIN,
+                ),
                 choices=release_channels.ChannelChoices(os.path.join(settings, _THEME_CHANNELS_FILE)),
                 newest=release_channels.NewestList(
                     os.path.join(settings, _THEME_RELEASES_FILE), base, release_signature.RELEASE_KEYS,
@@ -3174,11 +3178,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
         name = getattr(self._device, "display_name", None) or "Panel de Control"
         return await self._connect_call("link", lambda channels: channels.start_link(name))
 
-    async def check_connect_link(self) -> dict:
-        return await self._connect_call("link", lambda channels: {"linked": channels.finish_link()})
+    async def check_connect_link(self, user_code: str) -> dict:
+        return await self._connect_call("link", lambda channels: {"linked": channels.finish_link(user_code)})
 
-    async def cancel_connect_link(self) -> dict:
-        return await self._connect_call("link", lambda channels: channels.cancel_link())
+    async def cancel_connect_link(self, reason: str, user_code: str) -> dict:
+        reason = reason if reason in _CONNECT_LINK_ENDS else "gone"
+
+        def cancel(channels):
+            ended = channels.cancel_link(reason, user_code)
+            if ended is not None:
+                decky.logger.info("Connect link ended (%s after %s s, %s checks)", ended["reason"], ended["seconds"], ended["checks"])
+            return {"linked": False}
+
+        return await self._connect_call("link", cancel)
 
     async def unlink_connect(self) -> dict:
         return await self._connect_call("unlink", lambda channels: channels.unlink())
