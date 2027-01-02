@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), setUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), confirmLsfgClear: vi.fn() }));
 const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn(), generatorInUse: vi.fn() }));
@@ -254,6 +254,19 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: false }));
   expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+});
+
+it("keeps the HDR row under the focus after turning HDR back on without an HDR screen", async () => {
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0", hdr: false };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": profile }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: undefined } });
+  render(<FrameGenRow {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalled());
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { ...profile, hdr: undefined } }));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "up.fg.hdr" })).toBeTruthy();
 });
 
 it("activates before Steam has brought the DLL, whatever another tool left there (PDC-8BEF)", async () => {

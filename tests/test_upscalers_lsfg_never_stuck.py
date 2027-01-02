@@ -433,7 +433,8 @@ def test_the_two_architectures_never_share_a_layer_name(service, monkeypatch, cu
     path = manifests[0][1]
     old = json.loads(path.read_text())
     old["layer"]["name"] = lsfg.LAYER_NAME
-    path.write_text(json.dumps(old, indent=2))
+    for _, x86 in manifests:
+        x86.write_text(json.dumps(old, indent=2))
     state = json.loads(engine.manifest_path.read_text())
     state["private"][lsfg.X86_MANIFEST] = hashlib.sha256(path.read_bytes()).hexdigest()
     engine.manifest_path.write_text(json.dumps(state))
@@ -443,3 +444,18 @@ def test_the_two_architectures_never_share_a_layer_name(service, monkeypatch, cu
             engine.status()
     assert engine.status()["installed"]
     assert all(len(set(pair)) == 2 for pair in names())
+
+
+def test_a_32_bit_layer_the_user_renamed_keeps_its_name(service):
+    engine = prepare(service, "installed")
+    path = engine.local / "share/vulkan/implicit_layer.d/VkLayer_PDC_lossless.x86.json"
+    manifest = json.loads(path.read_text())
+    manifest["layer"]["name"] = lsfg.LAYER_NAME
+    state = json.loads(engine.manifest_path.read_text())
+    state["private"][lsfg.X86_MANIFEST] = hashlib.sha256(json.dumps(manifest, indent=2).encode()).hexdigest()
+    engine.manifest_path.write_text(json.dumps(state))
+    manifest["layer"]["name"] = "VK_LAYER_custom"
+    path.write_text(json.dumps(manifest, indent=2))
+    engine.status()
+    assert json.loads(path.read_text())["layer"]["name"] == "VK_LAYER_custom"
+

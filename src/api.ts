@@ -1660,7 +1660,7 @@ export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] 
 export const removeExternalUpscalerMod = callable<[appid: string, modId: string], { id: string; removed: string[] }>("remove_external_upscaler_mod");
 export const restoreExternalUpscalerMod = callable<[appid: string, copy: string], { id: string }>("restore_external_upscaler_mod");
 export const restoreForeignUpscaler = callable<[appid: string], { restored: string[] }>("restore_foreign_upscaler");
-export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
+export const getLsfgStatus = callable<[fresh?: boolean], LsfgStatus>("get_lsfg_status");
 export const installLsfg = callable<[], LsfgStatus>("install_lsfg");
 /** `running`: a process already carries this game's profile, so lsfg-vk picks the change up without a restart. */
 export const setLsfgGame = callable<[appid: string, config: Partial<LsfgProfile> | null], { env: Record<string, string>; profile: LsfgProfile | null; running?: boolean }>("set_lsfg_game");

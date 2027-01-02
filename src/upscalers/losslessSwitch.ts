@@ -212,6 +212,7 @@ const REFRESH_TRIES = 5;
 async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<boolean> {
   let left = false;
   for (const appid of appids.filter(isNonSteamId)) {
+    if (signal.aborted) return false;
     await withLosslessLaunch(appid, async () => {
       const details = await readAppDetails(Number(appid)).catch(() => null);
       if (signal.aborted || gameRunning() || !details || details.launchKnown === false) { left = true; return; }
@@ -229,7 +230,7 @@ async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<
 async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<boolean> {
   const status = await getMakoStatus().catch(() => null);
   if (!status) return false;
-  let left = !await unblockShortcuts(Object.keys(status.profiles), signal);
+  let left = !await unblockShortcuts(Object.keys(status.profiles).map((key) => status.profile_games?.[key] ?? key), signal);
   for (const key of status.broken ?? []) {
     const appid = status.profile_games?.[key];
     if (!appid || !status.profiles[key] || done.has(`mako:${appid}`)) continue;
@@ -250,9 +251,9 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
   for (let tries = 0; tries < REFRESH_TRIES && !signal.aborted;) {
     if (!gameRunning()) {
       tries++;
-      let status = await getLsfgStatus().catch(() => null);
+      let status = await getLsfgStatus(true).catch(() => null);
       let left = !status || !await unblockShortcuts(Object.keys(status.saved_profiles ?? {}), signal);
-      if (status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
+      if (!signal.aborted && status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
         // Another tool took the shared layer an earlier Panel used: its games get Panel's own.
         const repaired = await installLsfg().then((next) => next.installed, () => false);
         recordUiEvent("upscalers", "lsfg_repaired", { games: Object.keys(status.profiles).length }, repaired);
@@ -261,25 +262,28 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
       }
       // Nobody could tell which screen this is: its games may need another way of showing frames.
       if (status?.hdr_screen === null) left = true;
-      for (const appid of Object.keys(status?.outdated_launch ?? {})) {
-        if (done.has(appid)) continue;
+      for (const [appid, listed] of Object.entries(status?.outdated_launch ?? {})) {
+        if (done.has(appid + JSON.stringify(listed))) continue;
         // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
         const result = await withLosslessLaunch(appid, async () => {
           const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
           const off = !Object.keys(env).length;
-          return applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
+          const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true, cancelled: () => signal.aborted || gameRunning() });
+          if (applied.ok) done.add(appid + JSON.stringify(env));
+          return applied;
         });
         if (signal.aborted) return;
         if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid, hdr_screen: status?.hdr_screen ?? null }, result.ok);
-        if (result?.ok) done.add(appid); else left = true;
+        if (!result?.ok) left = true;
       }
       if (await repairMakoGames(signal, done) && !left) return;
     }
     if (signal.aborted) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, gameRunning() ? GAME_MS : REFRESH_MS);
-      signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      const wake = () => { clearTimeout(timer); signal.removeEventListener("abort", wake); resolve(); };
+      const timer = setTimeout(wake, gameRunning() ? GAME_MS : REFRESH_MS);
+      signal.addEventListener("abort", wake);
     });
   }
 }

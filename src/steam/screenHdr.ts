@@ -17,7 +17,8 @@ async function screenSupportsHdr(): Promise<boolean | null> {
 
 /** Calls back each time the screen in use changes between one that can show HDR and one that can't. */
 export function watchScreenHdr(signal: AbortSignal, changed: () => void): void {
-  let known: boolean | null = null;
+  // null: a read failed before any worked, so what changed meanwhile is unknown.
+  let known: boolean | null | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = (tries: number) => {
     clearTimeout(timer);
@@ -26,9 +27,12 @@ export function watchScreenHdr(signal: AbortSignal, changed: () => void): void {
   const check = async (tries: number) => {
     const hdr = await screenSupportsHdr().catch(() => null);
     if (signal.aborted) return;
-    if (hdr === null) return schedule(tries - 1);
+    if (hdr === null) {
+      known ??= null;
+      return schedule(tries - 1);
+    }
     if (hdr === known) return;
-    const first = known === null;
+    const first = known === undefined;
     known = hdr;
     if (!first) changed();
   };

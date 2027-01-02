@@ -4674,7 +4674,9 @@ class UpscalerService:
                 if installed and installed.flatpak:
                     self.lsfg.set_flatpak(appid, installed.flatpak)
 
-    def lsfg_status(self) -> dict:
+    def lsfg_status(self, fresh: bool = False) -> dict:
+        if fresh:
+            self._screen_seen = (float("-inf"), None)
         status = self.lsfg.status()
         self._record_lsfg_flatpaks(status)
         outdated = self._lsfg_outdated_launch(status)

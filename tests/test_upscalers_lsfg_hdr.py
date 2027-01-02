@@ -75,6 +75,17 @@ def test_the_screen_is_read_without_holding_the_engine(steam, fake_catalog, proc
     assert free and all(free)
 
 
+def test_the_refresh_after_a_screen_change_reads_the_screen_again(steam, fake_catalog, proc, tmp_path, screen, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    service.lsfg_game(APPID, {"multiplier": 2})
+    monkeypatch.setattr(mako, "HDR_CACHE_S", 60)
+    assert service.lsfg_status()["hdr_screen"] is True
+    screen["hdr"] = False
+    assert service.lsfg_status()["hdr_screen"] is True
+    assert service.lsfg_status(True)["hdr_screen"] is False
+
+
 def test_the_game_shows_its_hdr_unless_its_profile_hides_it(steam, fake_catalog, proc, tmp_path, screen):
     service = _service(steam, fake_catalog, proc)
     service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
@@ -92,7 +103,7 @@ def test_the_game_shows_its_hdr_unless_its_profile_hides_it(steam, fake_catalog,
     assert again["env"] == on["env"] and "hdr" not in again["profile"]
 
 
-def test_status_names_the_games_an_earlier_panel_left_washed_out(steam, fake_catalog, proc, tmp_path):
+def test_status_names_the_games_an_earlier_panel_left_washed_out(steam, fake_catalog, proc, tmp_path, screen):
     service = _service(steam, fake_catalog, proc)
     service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.0.0")
     result = service.lsfg_game(APPID, {"multiplier": 2})

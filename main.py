@@ -1859,8 +1859,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def refresh_framegen_engine(self, engine: str, apply: bool = False) -> dict:
         return await self._upscalers_call("refresh_engine", engine, apply)
 
-    async def get_lsfg_status(self) -> dict:
-        return await self._upscalers_call("lsfg_status")
+    async def get_lsfg_status(self, fresh: bool = False) -> dict:
+        return await self._upscalers_call("lsfg_status", fresh)
 
     async def install_lsfg(self) -> dict:
         result = await self._upscalers_call("lsfg_install")

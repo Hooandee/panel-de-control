@@ -267,7 +267,7 @@ it("clears the options of a game whose profile is gone, even next to parameters 
   api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "3776406476": {} } }));
   await refreshLosslessLaunch(new AbortController().signal);
   expect(launch.applyManagedLaunch).toHaveBeenCalledWith("3776406476", 3776406476, "lsfg", { env: {} },
-    { isNonSteam: true, requireComplete: false, restoring: true, refresh: true });
+    expect.objectContaining({ isNonSteam: true, requireComplete: false, restoring: true, refresh: true }));
 });
 
 it("lets the shortcuts an earlier Panel left without starting start again, and touches no other", async () => {
@@ -355,4 +355,71 @@ it("tries again while the screen in use can't be read, and soon after a game clo
   await vi.advanceTimersByTimeAsync(5000);
   expect(launch.applyManagedLaunch).toHaveBeenCalledOnce();
   stop.abort();
+});
+
+it("rewrites a game it already refreshed once the variables it needs change", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ hdr_screen: null, outdated_launch: { "1": { DXVK_HDR: "0" } } }));
+  const stop = new AbortController();
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ hdr_screen: true, outdated_launch: { "1": { ENABLE_GAMESCOPE_WSI: "1" } } }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(launch.applyManagedLaunch.mock.calls.map((call) => call[3].env)).toEqual([{ DXVK_HDR: "0" }, { ENABLE_GAMESCOPE_WSI: "1" }]);
+  stop.abort();
+});
+
+it("stops reading shortcuts and installs nothing once cancelled", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ installed: false, profiles: { "1": {} as LsfgProfile }, saved_profiles: { "3000000000": {} as LsfgProfile, "3000000001": {} as LsfgProfile } }));
+  const stop = new AbortController();
+  steam.readAppDetails.mockImplementation(async () => { stop.abort(); return { launch: "" }; });
+  await refreshLosslessLaunch(stop.signal);
+  expect(steam.readAppDetails).toHaveBeenCalledOnce();
+  expect(api.installLsfg).not.toHaveBeenCalled();
+});
+
+it("leaves no abort listener behind while it waits for a game to close", async () => {
+  vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 });
+  const stop = new AbortController();
+  const added = vi.spyOn(stop.signal, "addEventListener");
+  const removed = vi.spyOn(stop.signal, "removeEventListener");
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(added.mock.calls.length - removed.mock.calls.length).toBe(1);
+  stop.abort();
+  vi.unstubAllGlobals();
+});
+
+it("cancels a write that is already on its way when the refresh is cancelled or a game starts", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ outdated_launch: { "1": { DXVK_HDR: "0" } } }));
+  const stop = new AbortController();
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(0);
+  const { cancelled } = launch.applyManagedLaunch.mock.calls[0][4];
+  expect(cancelled()).toBe(false);
+  vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 });
+  expect(cancelled()).toBe(true);
+  vi.unstubAllGlobals();
+  stop.abort();
+  expect(cancelled()).toBe(true);
+});
+
+it("looks for a Mako shortcut by its own id, not by its profile's", async () => {
+  api.getMakoStatus.mockResolvedValue(mako({ profile_games: { "12345678901234567890": "3776406476" }, profiles: { "12345678901234567890": mako4 } }));
+  await refreshLosslessLaunch(new AbortController().signal);
+  expect(steam.readAppDetails).toHaveBeenCalledWith(3776406476);
+});
+
+it("refreshes on the first screen it can read when an earlier read failed", async () => {
+  const GetState = vi.fn(async () => ({ displays: [{ is_primary: true, is_enabled: true, is_hdr_capable: true }] })).mockRejectedValueOnce(new Error("not ready"));
+  vi.stubGlobal("SystemDisplayManagerStore", { GetState });
+  vi.stubGlobal("SteamClient", { System: { DisplayManager: { RegisterForStateChanges: () => ({}) } } });
+  const stop = new AbortController();
+  keepLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  const reads = api.getLsfgStatus.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(api.getLsfgStatus.mock.calls.length).toBeGreaterThan(reads);
+  expect(api.getLsfgStatus).toHaveBeenLastCalledWith(true);
+  stop.abort();
+  vi.unstubAllGlobals();
 });

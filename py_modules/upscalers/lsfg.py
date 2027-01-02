@@ -443,6 +443,8 @@ class Lsfg(SharedLayer):
             return
         try:
             manifest = json.loads(content)
+            if manifest["layer"]["name"] not in (LAYER_NAME, LAYER_NAME_X86):
+                return
             manifest["layer"]["name"] = LAYER_NAME
         except (ValueError, KeyError, TypeError):
             return
