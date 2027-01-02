@@ -15,6 +15,11 @@ _CLASS_ATTR = re.compile(
     re.DOTALL,
 )
 _MIN_SUBSTRING = 8
+# Vite's names: eleven characters and a trailing dash, with a leading digit escaped.
+_BETA_CLASS = re.compile(r"\.(_?(?:\\3[0-9] |[A-Za-z0-9_-])[A-Za-z0-9_-]{10}-)(?![A-Za-z0-9_-])")
+_CLASS_TOKEN = re.compile(r"\.(-?[A-Za-z_][A-Za-z0-9_-]*)")
+# Changing how selectors are written must re-translate installed themes, like a new map does.
+_OUTPUT_FORMAT = b"selector-per-build"
 _VITE_CLASS = re.compile(r"_?[A-Za-z0-9_-]{11}-")
 _CLASSIC_CLASS = re.compile(r"_?[A-Za-z0-9_-]{18,22}")
 
@@ -42,7 +47,7 @@ def load_map(path: Path | None = None) -> dict[str, Any]:
             "beta": dict(data.get("beta") or {}),
             "keys": {str(k): str(v) for k, v in table.items()},
             "substring": {},
-            "fingerprint": hashlib.sha256(raw).hexdigest(),
+            "fingerprint": hashlib.sha256(raw + _OUTPUT_FORMAT).hexdigest(),
         }
     except (OSError, ValueError, KeyError, TypeError):
         loaded = {"data": None, "table": {}, "stable": {}, "beta": {}, "keys": {}, "substring": {}, "fingerprint": None}
@@ -186,44 +191,89 @@ def _classic_selector(token: str, beta: str | None, classic: dict[str, str]) -> 
     return f":is({','.join(options)})"
 
 
-def _translate_attribute(text: str, loaded: dict[str, Any], classic: dict[str, str] | None = None) -> str:
+def _attribute_match(text: str) -> tuple[str, str] | None:
     match = _CLASS_ATTR.match(text[1:-1]) if text.endswith("]") else None
-    if not match:
-        return text
-    operator = match.group(1)
-    value = next(group for group in match.groups()[1:] if group is not None)
+    return (match.group(1), next(group for group in match.groups()[1:] if group is not None)) if match else None
+
+
+def _classic_attribute(text: str, loaded: dict[str, Any], classic: dict[str, str]) -> str | None:
+    found = _attribute_match(text)
+    if not found or found[1] not in classic:
+        return None
+    operator, value = found
+    options = [f"[class{operator}'{option}']" for option in dict.fromkeys((classic[value], value))]
     beta = _attribute_beta(operator, value, loaded)
-    if classic and value in classic:
-        options = [f"[class{operator}'{option}']" for option in dict.fromkeys((classic[value], value))]
-        if beta is not None and beta != value:
-            options.append(f'[class*="{beta}"]')
-        return f":is({','.join(options)})"
+    if beta is not None and beta != value:
+        options.append(f'[class*="{beta}"]')
+    return f":is({','.join(options)})"
+
+
+def _translate_attribute(text: str, loaded: dict[str, Any]) -> str | None:
+    found = _attribute_match(text)
+    if not found:
+        return None
+    operator, value = found
+    beta = _attribute_beta(operator, value, loaded)
     if beta is None or beta == value:
-        return text
+        return None
     escaped = beta.replace("\\", "\\\\").replace('"', '\\"')
-    return f':is({text},[class*="{escaped}"])'
+    return f'[class*="{escaped}"]'
 
 
 def _translate_prelude(prelude: str, loaded: dict[str, Any], classic: dict[str, str] | None = None) -> str:
+    """Writes each selector once per Steam build instead of pairing classes in :is().
+
+    Blink cannot index a rule whose subject is :is(.a,.b): it tries it against every element.
+    A page only ever carries one build's names, so no selector needs to mix them.
+    """
     table = loaded["table"]
     at_rule = _AT_RULE.match(prelude)
     if at_rule and at_rule.group(1).lower() not in _TRANSLATED_AT_RULES:
         return prelude
-    out: list[str] = []
+    selectors: list[str] = []
+    stable: list[str] = []
+    beta: list[str] = []
+    paired = False
+    # One entry per open parenthesis: whether it is inside :not(), where splitting would change the meaning.
+    negated: list[bool] = []
+
+    def emit(text: str, other: str | None = None) -> None:
+        nonlocal paired
+        if other is None:
+            stable.append(text)
+            beta.append(text)
+        elif at_rule or (negated and negated[-1]):
+            pair = f":is({text},{other})"
+            stable.append(pair)
+            beta.append(pair)
+        else:
+            stable.append(text)
+            beta.append(other)
+            paired = True
+
+    def close() -> None:
+        nonlocal paired
+        selectors.append("".join(stable))
+        if paired:
+            selectors.append("".join(beta).lstrip())
+        stable.clear()
+        beta.clear()
+        paired = False
+
     index = 0
     size = len(prelude)
     while index < size:
         char = prelude[index]
         if char == "/" and prelude.startswith("/*", index):
             end = _skip_comment(prelude, index)
-            out.append(prelude[index:end])
+            emit(prelude[index:end])
             index = end
         elif char in "\"'":
             end = _skip_string(prelude, index)
-            out.append(prelude[index:end])
+            emit(prelude[index:end])
             index = end
         elif char == "\\":
-            out.append(prelude[index:index + 2])
+            emit(prelude[index:index + 2])
             index += 2
         elif char == "[":
             end = index + 1
@@ -235,7 +285,12 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any], classic: dict[str, 
                 else:
                     end += 1
             end = min(end + 1, size)
-            out.append(_translate_attribute(prelude[index:end], loaded, classic))
+            attribute = prelude[index:end]
+            classic_selector = _classic_attribute(attribute, loaded, classic) if classic else None
+            if classic_selector is not None:
+                emit(classic_selector)
+            else:
+                emit(attribute, _translate_attribute(attribute, loaded))
             index = end
         elif char == "." and index + 1 < size:
             end = index + 1
@@ -244,20 +299,26 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any], classic: dict[str, 
             ):
                 end += 2 if prelude[end] == "\\" else 1
             token = prelude[index + 1:end]
-            beta = table.get(token)
-            classic_selector = _classic_selector(token, beta, classic) if classic else None
+            name = table.get(token)
+            classic_selector = _classic_selector(token, name, classic) if classic else None
             if classic_selector is not None:
-                out.append(classic_selector)
-            elif beta is not None and beta != token:
-                # :is() keeps the stable name so one sheet matches both Steam builds, and keeps specificity of a single class.
-                out.append(f":is(.{token},.{css_escape_ident(beta)})")
+                emit(classic_selector)
             else:
-                out.append(prelude[index:end])
+                emit(prelude[index:end], f".{css_escape_ident(name)}" if name is not None and name != token else None)
             index = end
-        else:
-            out.append(char)
+        elif char == "," and not negated and not at_rule:
+            close()
             index += 1
-    return "".join(out)
+        else:
+            if char == "(":
+                inherited = bool(negated and negated[-1])
+                negated.append(inherited or prelude[max(0, index - 4):index].lower() == ":not")
+            elif char == ")" and negated:
+                negated.pop()
+            emit(char)
+            index += 1
+    close()
+    return ",".join(selectors)
 
 
 def translate_css(text: str, path: Path | None = None, classic: dict[str, str] | None = None) -> str:
@@ -292,10 +353,13 @@ def translate_css(text: str, path: Path | None = None, classic: dict[str, str] |
 
 
 def looks_translated(text: str, path: Path | None = None) -> bool:
+    """True for translated output, even that of an older map: about one renamed class per known one.
+
+    An author may write a renamed class by hand; a few of them do not make a translated sheet.
+    """
     if ":is([class~='" in text:
         return True
     table = load_map(path)["table"]
-    for match in re.finditer(r":is\(\.([A-Za-z0-9_-]+),\.", text):
-        if match.group(1) in table:
-            return True
-    return False
+    known = sum(match.group(1) in table for match in _CLASS_TOKEN.finditer(text))
+    renamed = sum(match.group(1) not in table for match in _BETA_CLASS.finditer(text))
+    return renamed > 0 and renamed * 2 >= known
