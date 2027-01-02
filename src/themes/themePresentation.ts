@@ -40,6 +40,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Ein kinetisches Design für schnelle Navigation ohne Ablenkung.",
       "pt-BR": "Um tema de estilo cinético para navegar rápido e sem distrações.",
       fr: "Un thème au style cinétique pour naviguer vite et sans distractions.",
+      "zh-TW": "專為快速、無干擾瀏覽而設計的動感風格主題。",
     },
     description: {
       es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
@@ -48,6 +49,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Blättere auf der Startseite durch deine Spielecover. Drücke A zum Spielen oder Installieren und X für Errungenschaften, Screenshots und Spielaktivitäten.",
       "pt-BR": "Navegue pelas capas na tela inicial. Pressione A para jogar ou instalar e X para ver conquistas, capturas de tela e atividades do jogo.",
       fr: "Parcourez les jaquettes sur l’accueil. Appuyez sur A pour jouer ou installer et sur X pour voir les succès, les captures d’écran et l’activité du jeu.",
+      "zh-TW": "在首頁瀏覽遊戲封面。按 A 開始遊玩或安裝，按 X 查看成就、螢幕截圖與遊戲動態。",
     },
   },
   "hooandee-blades": {
@@ -61,6 +63,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Erlebe den Geist der Xbox 360 neu",
       "pt-BR": "Reviva o espírito do Xbox 360",
       fr: "Revivez l'esprit de la Xbox 360",
+      "zh-TW": "重溫 Xbox 360 的經典靈魂",
     },
     description: {
       es: "Hojas, colores y el mismo gusto de siempre. Así se veía Xbox 360, ahora con tus juegos.",
@@ -69,6 +72,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Blades, Farben und dasselbe Gefühl wie damals. So sah die Xbox 360 aus, jetzt mit deinen Spielen.",
       "pt-BR": "Lâminas, cores e o mesmo gostinho de sempre. Assim era o Xbox 360, agora com os seus jogos.",
       fr: "Des lames, des couleurs et le même plaisir qu'avant. Voilà à quoi ressemblait la Xbox 360, maintenant avec vos jeux.",
+      "zh-TW": "經典刀片介面、色彩與熟悉的味道。這就是當年的 Xbox 360，現在搭配你的遊戲一起呈現。",
     },
   },
   "hooandee-vida": {
@@ -81,6 +85,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Ein Launcher mit dem Geist der PS Vita",
       "pt-BR": "Um launcher com todo o espírito do PS Vita",
       fr: "Un launcher avec tout l'esprit de la PS Vita",
+      "zh-TW": "充滿 PS Vita 靈魂的啟動器",
     },
     description: {
       es: "Un launcher con todo el espíritu de PS Vita: tus juegos flotan como burbujas de cristal, con Amigos, Trofeos, música y sonidos propios.",
@@ -89,6 +94,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Ein Launcher mit dem ganzen Geist der PS Vita: Deine Spiele schweben als Glasblasen, mit eigenen Freunden, Trophäen, Musik und Sounds.",
       "pt-BR": "Um launcher com todo o espírito do PS Vita: seus jogos flutuam como bolhas de vidro, com Amigos, Troféus, música e sons próprios.",
       fr: "Un launcher avec tout l'esprit de la PS Vita : vos jeux flottent comme des bulles de verre, avec ses propres Amis, Trophées, musique et sons.",
+      "zh-TW": "充滿 PS Vita 靈魂的啟動器：遊戲如玻璃泡泡般漂浮，並內建專屬好友、獎盃、背景音樂與音效。",
     },
   },
   "hooandee-duo": {
@@ -101,6 +107,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Konsolen-Startseite mit Dock und Sounds",
       "pt-BR": "Início de console, com dock e sons",
       fr: "Un accueil façon console, avec dock et sons",
+      "zh-TW": "具備底座與音效的主機風格首頁",
     },
     description: {
       es: "Duo es un tema inspirado en una de las consolas más queridas, con acceso directo a tus juegos, sonidos propios y una experiencia de lo más divertida.",
@@ -109,6 +116,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Duo ist ein Theme, inspiriert von einer der beliebtesten Konsolen, mit direktem Zugriff auf deine Spiele, eigenen Sounds und einem richtig unterhaltsamen Erlebnis.",
       "pt-BR": "Duo é um tema inspirado em um dos consoles mais queridos, com acesso direto aos seus jogos, sons próprios e uma experiência muito divertida.",
       fr: "Duo est un thème inspiré de l'une des consoles les plus appréciées, avec un accès direct à vos jeux, des sons bien à lui et une expérience vraiment amusante.",
+      "zh-TW": "Duo 靈感來自最受喜愛的主機之一，提供快速啟動遊戲、專屬音效與充滿樂趣的操作體驗。",
     },
   },
   "hooandee-gallery": {
@@ -121,6 +129,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Steam aus Glas, hell oder dunkel",
       "pt-BR": "Steam em vidro, claro ou escuro",
       fr: "Steam en verre, clair ou sombre",
+      "zh-TW": "玻璃質感的 Steam，支援淺色與深色",
     },
     description: {
       es: "Mi primer tema. Una versión más elegante de Steam inspirada en el cristal y las transparencias, con capas translúcidas y detalles sutiles que aportan profundidad sin perder claridad.",
@@ -129,6 +138,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Mein erstes Theme. Eine elegantere Version von Steam, inspiriert von Glas und Transparenz, mit durchscheinenden Ebenen und dezenten Details, die Tiefe geben, ohne an Klarheit zu verlieren.",
       "pt-BR": "Meu primeiro tema. Uma versão mais elegante do Steam inspirada no vidro e nas transparências, com camadas translúcidas e detalhes sutis que dão profundidade sem perder a clareza.",
       fr: "Mon premier thème. Une version plus élégante de Steam, inspirée du verre et de la transparence, avec des couches translucides et des détails discrets qui apportent de la profondeur sans rien perdre en lisibilité.",
+      "zh-TW": "我的第一個主題。以玻璃與透視感為靈感，打造更優雅的 Steam 介面，透過半透明圖層與細緻細節增添層次感，同時保持清晰易讀。",
     },
   },
   "hooandee-luminous-atlas": {
@@ -141,6 +151,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Die Kartenmenüs eines Taktik-RPGs",
       "pt-BR": "Os menus de mapa de um RPG tático",
       fr: "Les menus de carte d'un RPG tactique",
+      "zh-TW": "戰棋 RPG 的地圖選單風格",
     },
     description: {
       es: "Un tema táctico inspirado en los menús de atlas y mapas de los RPG de estrategia. Pergamino verde oscuro, tinta marfil y marcos de latón, con portadas personalizables, menú de acceso rápido y elementos dinámicos.",
@@ -149,6 +160,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Ein taktisches Theme, inspiriert von den Atlas- und Kartenmenüs strategischer Rollenspiele. Dunkelgrünes Pergament, elfenbeinfarbene Tinte und Messingrahmen, mit anpassbaren Covern, einem Schnellzugriffsmenü und dynamischen Elementen.",
       "pt-BR": "Um tema tático inspirado nos menus de atlas e mapas dos RPGs de estratégia. Pergaminho verde-escuro, tinta marfim e molduras de latão, com capas personalizáveis, menu de acesso rápido e elementos dinâmicos.",
       fr: "Un thème tactique inspiré des menus d'atlas et de cartes des RPG de stratégie. Parchemin vert foncé, encre ivoire et cadres en laiton, avec des jaquettes personnalisables, un menu d'accès rapide et des éléments dynamiques.",
+      "zh-TW": "靈感來自戰略 RPG 地圖與圖鑑選單的戰術主題。深綠色羊皮紙、象牙白墨色與黃銅邊框，搭配可自訂封面、快速存取選單與動態元素。",
     },
   },
   "hooandee-eclipse": {
@@ -161,6 +173,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Deine Spiele als Planeten, für OLED gemacht",
       "pt-BR": "Seus jogos como planetas, feito para OLED",
       fr: "Vos jeux en planètes, pensé pour l'OLED",
+      "zh-TW": "讓遊戲化身行星，專為 OLED 打造",
     },
     description: {
       es: "Un tema inspirado en el espacio y los eclipses. Tus juegos se convierten en planetas sobre un fondo negro de verdad, con estrellas y un brillo suave en lo que tienes seleccionado. Pensado para pantallas OLED, que es donde más luce.",
@@ -169,6 +182,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Ein Theme, inspiriert vom Weltall und von Sonnenfinsternissen. Deine Spiele werden zu Planeten auf einem wirklich schwarzen Hintergrund, mit Sternen und einem sanften Leuchten auf dem, was du gerade ausgewählt hast. Gemacht für OLED-Bildschirme, denn dort kommt es am besten zur Geltung.",
       "pt-BR": "Um tema inspirado no espaço e nos eclipses. Seus jogos viram planetas sobre um fundo preto de verdade, com estrelas e um brilho suave no que você tem selecionado. Feito para telas OLED, que é onde ele fica mais bonito.",
       fr: "Un thème inspiré de l'espace et des éclipses. Vos jeux deviennent des planètes sur un fond vraiment noir, avec des étoiles et une douce lueur sur ce que vous avez sélectionné. Pensé pour les écrans OLED, car c'est là qu'il rend le mieux.",
+      "zh-TW": "靈感來自宇宙與日蝕的主題。你的遊戲化為真正純黑背景上的行星，點綴星辰並為目前選取項目加上柔和微光。專為 OLED 螢幕打造，呈現最極致的視覺效果。",
     },
   },
   "hooandee-loop": {
@@ -181,6 +195,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Deine Cover, riesig und in 3D",
       "pt-BR": "Suas capas, enormes e em 3D",
       fr: "Vos jaquettes, immenses et en 3D",
+      "zh-TW": "巨大立體的 3D 遊戲封面",
     },
     description: {
       es: "Tus portadas, enormes y en 3D. Giran con suavidad sobre un suelo de cristal oscuro que las refleja, con el logo delante, el fondo del juego detrás y su ficha en cuanto te paras. A para jugar.",
@@ -189,6 +204,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Deine Cover, riesig und in 3D. Sie gleiten über einen dunklen Glasboden, der sie spiegelt, mit dem Logo davor, dem Artwork des Spiels dahinter und seinen Details, sobald du anhältst. Drück A zum Spielen.",
       "pt-BR": "Suas capas, enormes e em 3D. Elas deslizam sobre um piso de vidro escuro que as reflete, com o logo na frente, a arte do jogo atrás e a ficha dele assim que você para. Aperte A para jogar.",
       fr: "Vos jaquettes, immenses et en 3D. Elles glissent sur un sol de verre sombre qui les reflète, avec le logo devant, l'illustration du jeu derrière et sa fiche dès que vous vous arrêtez. Appuyez sur A pour jouer.",
+      "zh-TW": "巨大且立體的 3D 遊戲封面。封面會在映照倒影的深色玻璃地板上滑動，前方顯示標誌、後方呈現遊戲主視覺，停下時立即顯示遊戲資訊。按 A 即可開始遊玩。",
     },
   },
   "hooandee-terciopelo": {
@@ -201,6 +217,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Eine Samttastatur mit dem Klang einer Schreibmaschine",
       "pt-BR": "Um teclado de veludo com som de máquina de escrever",
       fr: "Un clavier de velours au son de machine à écrire",
+      "zh-TW": "帶有打字機音效的天鵝絨鍵盤",
     },
     description: {
       es: "Un teclado de terciopelo negro con letras en champán y el sonido de una máquina de escribir. Cada tecla se hunde al pulsarla y suelta un poco de polvo dorado.",
@@ -209,6 +226,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Eine Tastatur aus schwarzem Samt mit champagnerfarbenen Zeichen und dem Klang einer Schreibmaschine. Jede Taste sinkt beim Drücken ein und lässt ein wenig goldenen Staub frei.",
       "pt-BR": "Um teclado de veludo preto com letras cor de champanhe e o som de uma máquina de escrever. Cada tecla afunda ao ser pressionada e solta um pouco de poeira dourada.",
       fr: "Un clavier de velours noir aux lettres couleur champagne, avec le son d'une machine à écrire. Chaque touche s'enfonce quand on l'appuie et laisse échapper un peu de poussière dorée.",
+      "zh-TW": "黑色天鵝絨鍵盤搭配香檳金字鍵與打字機音效。每次按下按鍵都會下沉並飄散些許金色微塵。",
     },
   },
   "hooandee-lobo-blanco": {
@@ -221,6 +239,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Silberne Tasten, blutrote Runen und ein Wolfsmedaillon",
       "pt-BR": "Teclas prateadas, runas vermelho-sangue e um medalhão de lobo",
       fr: "Des touches argentées, des runes rouge sang et un médaillon de loup",
+      "zh-TW": "銀色按鍵、血紅符文與狼之徽章",
     },
     description: {
       es: "Teclas plateadas de felpa, teclas especiales rojo sangre con su propia runa y un medallón de lobo. Cada pulsación suena a metal y las runas se encienden al tocarlas.",
@@ -229,6 +248,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Silberne Plüschtasten, blutrote Sondertasten mit eigener Rune und ein Wolfsmedaillon. Jeder Druck klingt nach Metall, und die Runen leuchten bei Berührung auf.",
       "pt-BR": "Teclas prateadas de pelúcia, teclas especiais vermelho-sangue com sua própria runa e um medalhão de lobo. Cada toque soa como metal e as runas se acendem ao serem tocadas.",
       fr: "Des touches argentées en peluche, des touches spéciales rouge sang avec leur propre rune et un médaillon de loup. Chaque pression sonne comme du métal et les runes s'allument au toucher.",
+      "zh-TW": "絨面銀色按鍵、刻有專屬符文的血紅特殊鍵與狼之徽章。每次敲擊都帶有金屬聲響，觸碰時符文還會亮起。",
     },
   },
   "hooandee-neon": {
@@ -241,6 +261,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Cyberpunk-Tastatur mit drei Stilen und acht Akzenten",
       "pt-BR": "Teclado cyberpunk com três estilos e oito destaques",
       fr: "Clavier cyberpunk avec trois styles et huit accents",
+      "zh-TW": "具備三種風格與八種強調色的電馭叛客鍵盤",
     },
     description: {
       es: "Teclado en pantalla de estilo cyberpunk. Estilo: Rótulo, Retícula y Chasis. Acento: Sirena (azul y rojo), Ácido (magenta y lima), Ocaso (ámbar y violeta), Jade (menta y rosa), Tormenta (violeta y cian), Brasa (naranja y turquesa), Dragón (oro y carmesí) y Glaciar (hielo y blanco). Opciones: Teclado vivo, Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
@@ -249,6 +270,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Bildschirmtastatur im Cyberpunk-Stil. Stil: Leuchtschrift, Fadenkreuz und Chassis. Akzent: Sirene (Blau und Rot), Säure (Magenta und Limette), Abendrot (Bernstein und Violett), Jade (Minze und Rosa), Sturm (Violett und Cyan), Glut (Orange und Türkis), Drache (Gold und Karmesin) und Gletscher (Eis und Weiß). Optionen: Lebendige Tastatur, Effekte beim Drücken und Klang (Aus, Leise oder Normal).",
       "pt-BR": "Teclado na tela em estilo cyberpunk. Estilo: Letreiro, Retícula e Chassi. Destaque: Sirene (azul e vermelho), Ácido (magenta e lima), Ocaso (âmbar e violeta), Jade (menta e rosa), Tempestade (violeta e ciano), Brasa (laranja e turquesa), Dragão (ouro e carmesim) e Geleira (gelo e branco). Opções: Teclado vivo, Efeitos ao tocar e Som (Desligado, Suave ou Normal).",
       fr: "Clavier à l'écran de style cyberpunk. Style: Enseigne, Réticule et Châssis. Accent: Sirène (bleu et rouge), Acide (magenta et citron vert), Crépuscule (ambre et violet), Jade (menthe et rose), Orage (violet et cyan), Braise (orange et turquoise), Dragon (or et cramoisi) et Glacier (glace et blanc). Options: Clavier vivant, Effets à l'appui et Son (Désactivé, Doux ou Normal).",
+      "zh-TW": "電馭叛客風格螢幕鍵盤。風格：霓虹招牌、準星與機殼。強調色：警笛（藍紅）、酸性（洋紅青檸）、暮光（琥珀紫羅蘭）、翡翠（薄荷粉紅）、風暴（紫羅蘭青藍）、餘燼（橙青綠）、龍焰（金與緋紅）與冰河（冰藍純白）。選項：動態鍵盤、按壓特效與音效（關閉、柔和或標準）。",
     },
   },
   "hooandee-vapor": {
@@ -261,6 +283,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Steampunk-Tastatur aus Messing mit drei Stilen und vier Farben",
       "pt-BR": "Teclado steampunk de latão com três estilos e quatro cores",
       fr: "Clavier steampunk en laiton avec trois styles et quatre couleurs",
+      "zh-TW": "具備三種風格與四種配色的黃銅蒸氣龐克鍵盤",
     },
     description: {
       es: "Teclado en pantalla de estilo steampunk con acabado de latón. Estilo: Plano y lacre, Caldera y Relojería. Colores: Lacre y esmalte, Cobre y pátina, Válvula y Imperial. Opciones: Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
@@ -269,6 +292,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Bildschirmtastatur im Steampunk-Stil mit Messingoberfläche. Stil: Blaupause und Siegellack, Kessel und Uhrwerk. Farben: Siegellack und Emaille, Kupfer und Patina, Röhre und Kaiserlich. Optionen: Effekte beim Drücken und Klang (Aus, Leise oder Normal).",
       "pt-BR": "Teclado na tela em estilo steampunk com acabamento de latão. Estilo: Planta e lacre, Caldeira e Relojoaria. Cores: Lacre e esmalte, Cobre e pátina, Válvula e Imperial. Opções: Efeitos ao tocar e Som (Desligado, Suave ou Normal).",
       fr: "Clavier à l'écran de style steampunk avec finition en laiton. Style: Plan et cire, Chaudière et Horlogerie. Couleurs: Cire et émail, Cuivre et patine, Lampe et Impérial. Options: Effets à l'appui et Son (Désactivé, Doux ou Normal).",
+      "zh-TW": "黃銅質感蒸氣龐克風格螢幕鍵盤。風格：藍圖火漆、鍋爐與鐘錶工藝。配色：火漆琺瑯、銅綠銹蝕、真空管與帝國金。選項：按壓特效與音效（關閉、柔和或標準）。",
     },
   },
   "hooandee-deko": {
@@ -281,6 +305,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Aktiviert den DEX-Skin von Steam auf der Tastatur",
       "pt-BR": "Ativa a skin DEX da Steam no teclado",
       fr: "Active le skin DEX de Steam sur le clavier",
+      "zh-TW": "在鍵盤上啟用 Steam DEX 外觀",
     },
     description: {
       es: "Pone en el teclado en pantalla la skin DEX de Steam aunque tengas otra elegida. No tiene opciones.",
@@ -289,6 +314,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       de: "Setzt den DEX-Skin von Steam auf die Bildschirmtastatur, auch wenn du einen anderen gewählt hast. Es gibt keine Optionen.",
       "pt-BR": "Coloca no teclado na tela a skin DEX da Steam, mesmo que você tenha escolhido outra. Não tem opções.",
       fr: "Met le skin DEX de Steam sur le clavier à l'écran, même si tu en as choisi un autre. Il n'a aucune option.",
+      "zh-TW": "即使你已選擇其他鍵盤主題，仍會在螢幕鍵盤套用 Steam DEX 外觀。此主題沒有額外選項。",
     },
   },
 };

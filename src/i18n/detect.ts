@@ -8,5 +8,6 @@ export function steamLangToLang(raw: string | null | undefined): Lang {
   if (v === "de" || v.startsWith("german")) return "de";
   if (v === "fr" || v.startsWith("french")) return "fr";
   if (v === "pt-br" || v === "brazilian" || v === "brazilian portuguese") return "pt-BR";
+  if (v === "zh-tw" || v === "zh_tw" || v === "zh-hant" || v === "tchinese" || v.startsWith("traditional chinese")) return "zh-TW";
   return "es";
 }

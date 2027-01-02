@@ -557,7 +557,7 @@ describe("LanguageSelector", () => {
     const selector = screen.getByRole("combobox", { name: "Idioma" });
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     const flags = [...container.querySelectorAll<HTMLImageElement>("[data-language-flag]")];
-    expect(flags).toHaveLength(6);
+    expect(flags).toHaveLength(7);
     expect(flags.every((flag) => flag.tagName === "IMG")).toBe(true);
     expect(flags.every((flag) => flag.src.startsWith("data:image/svg+xml,"))).toBe(true);
     expect([...selector.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
@@ -567,6 +567,7 @@ describe("LanguageSelector", () => {
       "Deutsch",
       "Português (Brasil)",
       "Français",
+      "繁體中文 (台灣)",
     ]);
     fireEvent.change(selector, { target: { value: "pt-BR" } });
 
@@ -581,5 +582,15 @@ describe("LanguageSelector", () => {
     });
 
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("fr");
+  });
+
+  it("persists Traditional Chinese when selected", () => {
+    render(createElement(i18n.I18nProvider, null, createElement(LanguageSelector)));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Idioma" }), {
+      target: { value: "zh-TW" },
+    });
+
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("zh-TW");
   });
 });
