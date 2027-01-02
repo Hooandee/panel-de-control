@@ -448,16 +448,18 @@ export function buildLaunchOptions(
  *  than their own value: what Steam has for those stays meanwhile. */
 export function splitSelections(baseline: Parsed, selections: Selections, catalog: Pill[] = CATALOG, appid?: string): { valid: Selections; rejected: Selections } {
   const original = detectSelections(baseline, catalog);
-  const valid = { ...selections };
-  const rejected: Selections = {};
-  for (const { id, freeText } of catalog) {
-    const value = selections[id];
-    if (!isActive(value) || value === original[id]) continue;
-    if ((!freeText || DLL_LIST.test(freeTextValue(String(value))))
-      && !parse(buildLaunchOptions(baseline, { ...original, [id]: value }, catalog), appid).malformed) continue;
-    rejected[id] = value;
+  const added = catalog.filter(({ id }) => isActive(selections[id]) && selections[id] !== original[id]);
+  let valid = { ...selections };
+  for (const { id } of added) {
     if (original[id] === undefined) delete valid[id];
     else valid[id] = original[id];
+  }
+  const rejected: Selections = {};
+  for (const { id, freeText } of added) {
+    const next = { ...valid, [id]: selections[id] };
+    if ((!freeText || DLL_LIST.test(freeTextValue(String(selections[id]))))
+      && !parse(buildLaunchOptions(baseline, next, catalog), appid).malformed) valid = next;
+    else rejected[id] = selections[id];
   }
   return { valid, rejected };
 }
