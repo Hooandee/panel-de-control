@@ -944,7 +944,7 @@ export class ThemesClient {
   }
 
   private managedThemes(): readonly PublishedThemeRelease[] {
-    return managedThemeReleases(this.current.publication);
+    return managedThemeReleases(this.current.publication, this.current.channels);
   }
 
   private publishSnapshot(request: number, snapshot: CssLoaderSnapshot, installed = false): void {

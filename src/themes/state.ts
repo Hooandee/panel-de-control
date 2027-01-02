@@ -99,7 +99,15 @@ function earlyOnlyThemes(publication: ThemePublicationState): PublishedEarlyThem
     && !stable.some((release) => release.cssLoaderName === theme.release.cssLoaderName));
 }
 
-/** Every Hooandee theme Panel manages: the stable catalog plus themes published only as early access. */
+/** Themes that only the signed list names. */
+function channelOnlyThemes(publication: ThemePublicationState, channels: ThemeChannels | null): PublishedThemeRelease[] {
+  if (!channels || (publication.status !== "published" && publication.status !== "cached")) return [];
+  const listed = [...usableThemes(publication), ...earlyOnlyThemes(publication).map((theme) => theme.release)];
+  return Object.values(channels.themes).flatMap(({ release }) => release && !listed.some((theme) => (
+    theme.catalogId === release.catalogId || theme.cssLoaderName === release.cssLoaderName
+  )) ? [release] : []);
+}
+
 /** Catalog group of the on-screen keyboard themes: listed under Keyboards, and only one of them is on at a time. */
 export const KEYBOARD_THEME_GROUP = "keyboard";
 
@@ -107,8 +115,16 @@ export function isKeyboardTheme(release: Pick<PublishedThemeRelease, "exclusiveG
   return release.exclusiveGroup === KEYBOARD_THEME_GROUP;
 }
 
-export function managedThemeReleases(publication: ThemePublicationState): readonly PublishedThemeRelease[] {
-  return [...usableThemes(publication), ...earlyOnlyThemes(publication).map((theme) => theme.release)];
+/** Every Hooandee theme Panel manages: the stable catalog, the early list and the signed list. */
+export function managedThemeReleases(
+  publication: ThemePublicationState,
+  channels: ThemeChannels | null,
+): readonly PublishedThemeRelease[] {
+  return [
+    ...usableThemes(publication),
+    ...earlyOnlyThemes(publication).map((theme) => theme.release),
+    ...channelOnlyThemes(publication, channels),
+  ];
 }
 
 /**
@@ -178,6 +194,10 @@ export function deriveThemeCards(
   return [
     ...stable.map((release) => ({ release, earlyOnly: false })),
     ...earlyOnly.map((theme) => ({ release: theme.release, earlyOnly: true })),
+    ...channelOnlyThemes(publication, channels).map((release) => ({
+      release,
+      earlyOnly: channels?.themes[release.catalogId]?.versions.stable === undefined,
+    })),
   ].map(({ release, earlyOnly: onlyEarly }) => {
     const cssLoaderTheme = installed.get(release.cssLoaderName);
     const earlyTheme = early.get(release.catalogId);

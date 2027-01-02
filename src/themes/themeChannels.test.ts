@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
 import type { PublishedThemeRelease, ThemePublicationState } from "./remotePublication";
-import { deriveThemeCards } from "./state";
+import { deriveThemeCards, managedThemeReleases } from "./state";
 import { parseThemeChannels, type ThemeChannels } from "./themeChannels";
 import { ThemesClient, type ThemesDependencies } from "./themesClient";
 
@@ -40,6 +40,24 @@ describe("theme channels", () => {
     const waiting = card("0.9.0", channels({ versions: { stable: "1.0.0" }, version: "1.0.0", source: "pages" }));
     expect(waiting).toMatchObject({ updateAvailable: true, targetVersion: "1.0.0", release: { publishedVersion: "1.0.0" } });
     expect(waiting.early).toBeUndefined();
+  });
+
+  it("lists a theme that only the signed list names", () => {
+    const theme = {
+      cssLoaderName: "New Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible",
+    };
+    const offer = { ...OFFER, catalogId: "new-theme", versions: { early: "0.1.0" }, action: "install", version: "0.1.0", theme };
+    const state = parseThemeChannels({ status: "published", linked: false, themes: [OFFER, offer] });
+
+    expect(deriveThemeCards(PUBLICATION, ready(), state).map(({ id }) => id)).toEqual(["a-theme", "new-theme"]);
+    expect(deriveThemeCards(PUBLICATION, ready(), state)[1]).toMatchObject({
+      earlyOnly: true, installable: true, targetVersion: "0.1.0", release: { cssLoaderName: "New Theme", publishedVersion: "0.1.0" },
+      channel: { channel: "early", source: "connect", linked: false },
+    });
+    expect(managedThemeReleases(PUBLICATION, state).map(({ catalogId }) => catalogId)).toEqual(["a-theme", "new-theme"]);
+
+    const clashing = parseThemeChannels({ status: "published", linked: false, themes: [{ ...offer, theme: { ...theme, cssLoaderName: "A Theme" } }] });
+    expect(deriveThemeCards(PUBLICATION, ready(), clashing).map(({ id }) => id)).toEqual(["a-theme"]);
   });
 
   it("drops an offer that no longer matches what is installed", () => {

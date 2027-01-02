@@ -15,8 +15,10 @@ public static class ThemesResponseBuilder
         bool report = false)
     {
         var entries = new List<ThemeEntry>();
+        var listed = channels?.Themes ?? Array.Empty<ReleaseProduct>();
         var names = catalog.Releases.Select(release => release.CssLoaderName)
             .Concat(catalog.Early.Select(release => release.CssLoaderName))
+            .Concat(listed.Select(product => product.CssLoaderName!))
             .Concat(library.Themes.Select(theme => theme.Name))
             .Concat(library.Broken.Select(broken => broken.FolderName))
             .Distinct(StringComparer.Ordinal);
@@ -24,13 +26,14 @@ public static class ThemesResponseBuilder
         {
             var release = catalog.Releases.FirstOrDefault(candidate => candidate.CssLoaderName == name);
             var early = catalog.Early.FirstOrDefault(candidate => candidate.CssLoaderName == name);
+            var product = listed.FirstOrDefault(candidate => candidate.CssLoaderName == name);
 
             var theme = library.Themes.FirstOrDefault(candidate => candidate.Name == name);
             var broken = library.Broken.FirstOrDefault(candidate => candidate.FolderName == name);
             var setting = settings.FirstOrDefault(candidate => candidate.Name == name);
             var enabled = theme is not null && setting?.Enabled == true;
             var application = enabled && engine.Themes.TryGetValue(name, out var applied) ? applied : null;
-            var catalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId;
+            var catalogId = theme?.Marker?.CatalogIdentity ?? release?.CatalogId ?? early?.CatalogId ?? product?.Id;
             var channel = Channel(channels, catalogId, name, theme?.Manifest.Version);
             entries.Add(new ThemeEntry
             {
@@ -40,10 +43,12 @@ public static class ThemesResponseBuilder
                 DisplayName = release is not null
                     ? Texts(release.DisplayName)
                     : early is not null ? Texts(early.DisplayName)
+                    : product is not null ? Texts(product.DisplayName)
                     : theme is not null ? new[] { new LocalizedText("en", theme.Manifest.DisplayName) } : null,
-                Description = release is not null ? Texts(release.Description) : early is not null ? Texts(early.Description) : null,
+                Description = release is not null ? Texts(release.Description) : early is not null ? Texts(early.Description)
+                    : product is not null ? Texts(product.Description) : null,
                 EarlyVersion = channel is null ? early?.Version : null,
-                Keyboard = ThemeKinds.IsKeyboard(theme, release?.ExclusiveGroup),
+                Keyboard = ThemeKinds.IsKeyboard(theme, release?.ExclusiveGroup ?? product?.ExclusiveGroup),
 
                 InstalledVersion = theme?.Manifest.Version,
                 PublishedVersion = channel is null ? release?.Version : channel.Current == ThemeChannel.Early ? channel.EarlyVersion ?? channel.StableVersion : channel.StableVersion,

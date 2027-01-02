@@ -1,4 +1,4 @@
-import type { PublishedNotes } from "./remotePublication";
+import { publicationTheme, type PublishedNotes, type PublishedThemeRelease } from "./remotePublication";
 
 export type ChannelName = "stable" | "early";
 
@@ -13,6 +13,8 @@ export interface ThemeChannelOffer {
   hold: { version: string; reason: HoldReason } | null;
   /** The early build this person may install again without access to the newer ones. */
   kept: string | null;
+  /** How the list presents the theme, for the ones no catalog names. */
+  release: PublishedThemeRelease | null;
 }
 
 export type HoldReason = "no_access" | "relink" | "unlinked";
@@ -71,6 +73,14 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
+function presented(fields: Record<string, unknown>): PublishedThemeRelease | null {
+  try {
+    return publicationTheme(fields);
+  } catch {
+    return null;
+  }
+}
+
 function offer(value: unknown): [string, ThemeChannelOffer] | null {
   const raw = record(value);
   const versions = record(raw?.versions);
@@ -89,6 +99,12 @@ function offer(value: unknown): [string, ThemeChannelOffer] | null {
     notes: (record(raw.notes) ?? {}) as PublishedNotes,
     hold: typeof hold?.version === "string" && HOLDS.has(hold.reason as string) ? hold as ThemeChannelOffer["hold"] : null,
     kept: typeof raw.kept === "string" && VERSION.test(raw.kept) ? raw.kept : null,
+    release: presented({
+      ...record(raw.theme),
+      catalogId: raw.catalogId,
+      publishedVersion: versions[channel] ?? versions.stable,
+      notes: raw.notes,
+    }),
   }];
 }
 

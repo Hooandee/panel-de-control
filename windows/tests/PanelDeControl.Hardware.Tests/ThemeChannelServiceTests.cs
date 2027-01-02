@@ -61,6 +61,23 @@ public sealed partial class ThemeChannelServiceTests : IDisposable
         Assert.Single(connect.Downloads);
     }
 
+    [Fact]
+    public async Task AThemeThatOnlyTheSignedListNamesIsListed()
+    {
+        var service = Service();
+        await service.RefreshCatalogAsync(true, default);
+        var product = ChannelContract.Product(list, "early-only");
+
+        var entry = Response(service).Themes.Single(theme => theme.CatalogId == "early-only");
+
+        Assert.Equal(product["cssLoaderName"]!.GetValue<string>(), entry.Name);
+        Assert.Contains(entry.DisplayName!, text => text.Text == product["displayName"]!["en"]!.GetValue<string>());
+        Assert.Equal("0.2.0", entry.PublishedVersion);
+        Assert.Equal("install", entry.Channel!.Action);
+        Assert.Null(entry.Channel.StableVersion);
+        Assert.True(entry.Channel.NeedsAccess);
+    }
+
     [Theory]
     [InlineData("no_access")]
     [InlineData("unlinked")]
