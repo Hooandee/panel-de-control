@@ -1,6 +1,7 @@
 import { createGroupsClient } from "./groups/groupsClient";
 import type { SteamGlobals } from "./groups/steamFacts";
 import { cleanerForceSession } from "./cleaner/forceSession";
+import { stopBrowserLink } from "./themes/browserLink";
 import { artworkImages, artworkGameTitle } from "./themes/artworkImages";
 import { listInstalledGames, listLibraryGames } from "./launch/steamApi";
 import { artworkAccess, configureArtworkHost, startArtworkHydration, registerArtworkEditor, getGeneralArtwork, getCustomArtwork, saveArtwork, vidaArtwork } from "./themes/artworkClient";
@@ -457,6 +458,7 @@ export default definePlugin(() => {
     content,
     icon: <LuSlidersVertical />,
     onDismount() {
+      stopBrowserLink();
       dismounted = true;
       stopPendingInstalls();
       stopAdoptingActivePlugin();

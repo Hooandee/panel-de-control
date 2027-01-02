@@ -25,6 +25,9 @@ public sealed partial class ThemesView : UserControl
     private static readonly ResourceLoader Strings = ResourceLoader.GetForViewIndependentUse();
 
     private readonly ThemesClient client = new();
+
+    /// <summary>Hides the Game Bar overlay so the browser opened next is not left behind it.</summary>
+    public Func<Task>? HideOverlay { get; set; }
     private readonly StackPanel root = new() { Spacing = 10 };
     private readonly TextBlock connectionTitle = new();
     private readonly TextBlock connectionDetail = new();

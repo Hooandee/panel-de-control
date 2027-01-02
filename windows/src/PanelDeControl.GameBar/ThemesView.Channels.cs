@@ -529,19 +529,40 @@ public sealed partial class ThemesView
     {
         var waiting = AccessText(string.Empty);
         var cancel = AccessButton("ThemesRemoveCancel", () => CancelAccess(request));
+        var page = Uri.TryCreate(link.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? url : null;
+        var browser = AccessButton("ThemesConnectBrowser", () => OpenInBrowser(page!));
+        browser.Visibility = page is null ? Visibility.Collapsed : Visibility.Visible;
         ShowAccess(
             request,
             cancel,
             AccessTitle("ThemesConnectTitle"),
             AccessText("1. " + Localized("ThemesConnectStepScan")),
             Qr(link.Qr),
-            new TextBlock { Style = Components.Style("PdcMutedStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = link.Address ?? string.Empty },
+            new TextBlock { Style = Components.Style("PdcMutedStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = page?.Authority ?? string.Empty },
             AccessText("2. " + Localized("ThemesConnectStepCode")),
             new TextBlock { Style = Components.Style("PdcValueMediumStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = link.UserCode },
             AccessText("3. " + Localized("ThemesConnectStepLogin")),
             waiting,
+            browser,
             cancel);
         return waiting;
+    }
+
+    /// <summary>Signs in with this device's own browser. The code stays on screen and keeps waiting behind it.</summary>
+    private async void OpenInBrowser(Uri page)
+    {
+        try
+        {
+            if (HideOverlay is { } hide)
+            {
+                await hide();
+            }
+
+            await Windows.System.Launcher.LaunchUriAsync(page);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private void ShowAccess(AccessRequest request, Control focus, params UIElement[] content)

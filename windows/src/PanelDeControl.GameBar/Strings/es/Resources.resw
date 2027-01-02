@@ -528,6 +528,7 @@
   <data name="ThemesConnectStepScan" xml:space="preserve"><value>Escanea el QR con el móvil</value></data>
   <data name="ThemesConnectStepCode" xml:space="preserve"><value>Comprueba que ves este código</value></data>
   <data name="ThemesConnectStepLogin" xml:space="preserve"><value>Entra con tu cuenta de Patreon</value></data>
+  <data name="ThemesConnectBrowser" xml:space="preserve"><value>¿Problemas para iniciar sesión? Usa esta alternativa</value></data>
   <data name="ThemesConnectWaiting" xml:space="preserve"><value>Esperando al móvil, quedan {0}</value></data>
   <data name="ThemesConnectStarting" xml:space="preserve"><value>Preparando el código…</value></data>
   <data name="ThemesConnectAgain" xml:space="preserve"><value>Crear otro código</value></data>

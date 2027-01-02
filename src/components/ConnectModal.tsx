@@ -5,6 +5,7 @@ import { LuLock } from "react-icons/lu";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme, themed } from "../theme";
+import { isPause, linkInBrowser, refusalEnd, stopBrowserLink } from "../themes/browserLink";
 import { type ConnectLink, ConnectRefusal, type LinkEnd, themeChannels } from "../themes/themeChannels";
 import { FocusRoot } from "./FocusRoot";
 import { QrCode } from "./QrCode";
@@ -15,10 +16,6 @@ const KNOWN_REFUSALS = new Set(["denied", "expired", "offline", "daily_limit", "
 export function connectRefusalKey(code: string): string {
   return `themes.connect.${KNOWN_REFUSALS.has(code) ? code : "unavailable"}`;
 }
-
-/** A pause that asks to wait is not the end of the link: the next question just comes later. */
-const isPause = (error: unknown): error is ConnectRefusal => error instanceof ConnectRefusal
-  && (error.code === "offline" || error.code === "unavailable" || error.code === "too_many_requests");
 
 type View = { kind: "starting" } | { kind: "code"; link: ConnectLink; endsAt: number } | { kind: "no_access" } | { kind: "refused"; code: string };
 
@@ -56,10 +53,12 @@ interface ConnectModalProps {
   onGranted: () => void;
   /** The device has a session now, or Connect has answered about it: what the screen knows is out of date. */
   onLinked: () => void;
+  /** Steam's browser opens under every window: `leave` closes the one below this, `back` opens it again once linked. */
+  browser: { leave: () => void; back: () => void };
   closeModal?: () => void;
 }
 
-export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, closeModal }: ConnectModalProps) {
+export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, browser, closeModal }: ConnectModalProps) {
   const { t } = useI18n();
   const [view, setView] = useState<View>(link ? { kind: "starting" } : { kind: "no_access" });
   const [attempt, setAttempt] = useState(0);
@@ -71,6 +70,13 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
   const leave = (how: LinkEnd) => () => {
     leaving.current = how;
     closeModal?.();
+  };
+  const handedOver = useRef(false);
+  const useBrowser = (current: ConnectLink, endsAt: number) => {
+    handedOver.current = true;
+    closeModal?.();
+    browser.leave();
+    linkInBrowser(current, endsAt, browser.back);
   };
   useEffect(() => {
     mounted.current = true;
@@ -119,7 +125,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
         }
       } catch (error) {
         if (!isPause(error)) {
-          void themeChannels.cancelLink(error instanceof ConnectRefusal && error.code === "expired" ? "expired" : "failed");
+          void themeChannels.cancelLink(refusalEnd(error));
           if (live) setView({ kind: "refused", code: error instanceof ConnectRefusal ? error.code : "unavailable" });
           return;
         }
@@ -128,6 +134,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
       if (live) timer = setTimeout(() => void ask(current, endsAt), wait * 1000);
     };
     setView({ kind: "starting" });
+    stopBrowserLink();
     themeChannels.startLink().then((current) => {
       if (!live) return void themeChannels.cancelLink(leaving.current);
       setNow(Date.now());
@@ -140,7 +147,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     return () => {
       live = false;
       clearTimeout(timer);
-      void themeChannels.cancelLink(leaving.current);
+      if (!handedOver.current) void themeChannels.cancelLink(leaving.current);
     };
   }, [attempt]);
 
@@ -178,8 +185,9 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
                 </Step>
                 <Step number={3}>{t("themes.connect.step.login")}</Step>
               </ol>
-              <Focusable flow-children="column">
+              <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
                 <DialogButton onClick={leave("cancelled")}>{t("themes.install.confirm.cancel")}</DialogButton>
+                <DialogButton onClick={() => useBrowser(view.link, view.endsAt)}>{t("themes.connect.browser")}</DialogButton>
               </Focusable>
               <div style={{ ...muted, marginTop: theme.space.sm, fontVariantNumeric: "tabular-nums" }}>
                 {t("themes.connect.waiting", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
@@ -215,9 +223,9 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
 
 /** Runs `granted` once this device may download the theme's early builds, asking for whatever is missing. `linked` runs
  * whenever the session changed. */
-export async function withEarlyAccess(theme: { id: string; linked: boolean; onStable: boolean }, granted: () => void, linked: () => void): Promise<void> {
+export async function withEarlyAccess(theme: { id: string; linked: boolean; onStable: boolean }, granted: () => void, linked: () => void, browser: ConnectModalProps["browser"]): Promise<void> {
   const open = (link: boolean) => {
-    showModal(<ConnectModal themeId={theme.id} link={link} onStable={theme.onStable} onGranted={granted} onLinked={linked} />);
+    showModal(<ConnectModal themeId={theme.id} link={link} onStable={theme.onStable} onGranted={granted} onLinked={linked} browser={browser} />);
   };
   if (!theme.linked) return open(true);
   try {

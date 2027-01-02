@@ -1114,6 +1114,7 @@ export const fr: Record<string, string> = {
   "themes.connect.step.scan": "Scannez le QR code avec votre téléphone",
   "themes.connect.step.code": "Vérifiez que ce code s'affiche",
   "themes.connect.step.login": "Connectez-vous avec votre compte Patreon",
+  "themes.connect.browser": "Un problème pour vous connecter ? Utilisez cette alternative",
   "themes.connect.waiting": "En attente du téléphone, il reste {time}",
   "themes.connect.starting": "Préparation du code…",
   "themes.connect.again": "Créer un nouveau code",

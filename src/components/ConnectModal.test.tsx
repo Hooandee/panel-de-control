@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { configureThemeChannelsHost, type ThemeChannelsHost } from "../themes/themeChannels";
 
-const mocks = vi.hoisted(() => ({ showModal: vi.fn() }));
+const mocks = vi.hoisted(() => ({ showModal: vi.fn(), openWeb: vi.fn() }));
 vi.mock("@decky/ui", () => ({
+  Navigation: { NavigateToExternalWeb: mocks.openWeb },
   ModalRoot: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Focusable: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   DialogButton: ({ children, onClick, disabled }: { children?: ReactNode; onClick?: () => void; disabled?: boolean }) => (
@@ -19,13 +20,14 @@ vi.mock("./FocusRoot", () => ({ FocusRoot: ({ children }: { children?: ReactNode
 
 import { ConnectModal, withEarlyAccess } from "./ConnectModal";
 
+const BROWSER = { leave: () => {}, back: () => {} };
 const LINK = { ok: true, userCode: "BCDF-GHJK", url: "https://connect.test/link?code=BCDFGHJK", expiresIn: 600, interval: 3 };
 let host: { [Key in keyof ThemeChannelsHost]: ReturnType<typeof vi.fn> };
 let release: () => void;
 const tick = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
 
 function open(link = true) {
-  const events = { onGranted: vi.fn(), onLinked: vi.fn(), closeModal: vi.fn() };
+  const events = { onGranted: vi.fn(), onLinked: vi.fn(), closeModal: vi.fn(), browser: { leave: vi.fn(), back: vi.fn() } };
   render(<ConnectModal themeId="a-theme" link={link} onStable {...events} />);
   return events;
 }
@@ -152,27 +154,74 @@ describe("ConnectModal", () => {
   });
 });
 
+describe("signing in on the console itself", () => {
+  const openBrowser = async () => {
+    const events = open();
+    await tick(0);
+    fireEvent.click(screen.getByText("themes.connect.browser"));
+    cleanup();
+    return events;
+  };
+
+  it("leaves the browser alone on screen, keeps the same code and comes back once linked", async () => {
+    const { closeModal, browser } = await openBrowser();
+    expect(mocks.openWeb).toHaveBeenCalledExactlyOnceWith(LINK.url);
+    expect([closeModal.mock.calls.length, browser.leave.mock.calls.length]).toEqual([1, 1]);
+    await tick(6);
+    expect(browser.back).not.toHaveBeenCalled();
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    await tick(60);
+    expect(browser.back).toHaveBeenCalledOnce();
+    expect(host.startLink).toHaveBeenCalledOnce();
+    expect(host.cancelLink).not.toHaveBeenCalled();
+  });
+
+  it("survives a cut and ends when the code runs out", async () => {
+    const { browser } = await openBrowser();
+    host.checkLink.mockResolvedValue({ ok: false, code: "offline", retryAfter: null });
+    await tick(700);
+    const asked = host.checkLink.mock.calls.length;
+    await tick(60);
+    expect(host.checkLink).toHaveBeenCalledTimes(asked);
+    expect(asked).toBeGreaterThan(100);
+    expect(host.cancelLink.mock.calls).toEqual([["expired"]]);
+    expect(browser.back).not.toHaveBeenCalled();
+  });
+
+  it("gives way to a new code", async () => {
+    const { browser } = await openBrowser();
+    open();
+    await tick(0);
+    expect(host.cancelLink.mock.calls).toEqual([["cancelled"]]);
+    expect(host.cancelLink.mock.invocationCallOrder[0]).toBeLessThan(host.startLink.mock.invocationCallOrder[1]!);
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    await tick(3);
+    expect(host.checkLink).toHaveBeenCalledOnce();
+    expect(browser.back).not.toHaveBeenCalled();
+  });
+});
+
 describe("withEarlyAccess", () => {
   const theme = { id: "a-theme", linked: true, onStable: true };
 
   it("only opens a screen when something is missing", async () => {
     const granted = vi.fn();
-    await withEarlyAccess(theme, granted, vi.fn());
+    await withEarlyAccess(theme, granted, vi.fn(), BROWSER);
     expect(granted).toHaveBeenCalledOnce();
     expect(mocks.showModal).not.toHaveBeenCalled();
     for (const access of ["none", "relink"]) {
       host.access.mockResolvedValueOnce({ ok: true, access });
-      await withEarlyAccess(theme, granted, vi.fn());
+      await withEarlyAccess(theme, granted, vi.fn(), BROWSER);
       expect(mocks.showModal.mock.lastCall![0].props.link).toBe(access === "relink");
     }
-    await withEarlyAccess({ ...theme, linked: false }, granted, vi.fn());
+    await withEarlyAccess({ ...theme, linked: false }, granted, vi.fn(), BROWSER);
     expect(mocks.showModal.mock.lastCall![0].props.link).toBe(true);
     expect(granted).toHaveBeenCalledOnce();
   });
 
   it("does not take a Patreon outage for a missing tier", async () => {
     host.access.mockResolvedValueOnce({ ok: true, access: "unverified" });
-    await expect(withEarlyAccess(theme, vi.fn(), vi.fn())).rejects.toMatchObject({ code: "unverified" });
+    await expect(withEarlyAccess(theme, vi.fn(), vi.fn(), BROWSER)).rejects.toMatchObject({ code: "unverified" });
     expect(mocks.showModal).not.toHaveBeenCalled();
   });
 });

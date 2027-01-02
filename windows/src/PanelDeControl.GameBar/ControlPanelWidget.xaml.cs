@@ -246,6 +246,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             gameBarWidget = widget;
             upscalersView.HideOverlay = MinimizeOverlayAsync;
+            themesView.HideOverlay = MinimizeOverlayAsync;
             gameBarWidget.VisibleChanged += OnWidgetVisibilityChanged;
             gameBarWidget.GameBarDisplayModeChanged += OnGameBarDisplayModeChanged;
             RefreshButton.Focus(FocusState.Programmatic);

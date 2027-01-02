@@ -455,6 +455,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
     { id: card.id, linked: channel?.linked === true, onStable: channel?.channel === "stable" },
     () => void runChannel(granted),
     () => void controller.refreshChannels(),
+    { leave: () => closeModal?.(), back: () => openThemeDetailsModal(card.id) },
   );
   const pickChannel = (next: ChannelName) => {
     const stable = channel?.versions.stable;

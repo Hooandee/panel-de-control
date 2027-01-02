@@ -381,9 +381,9 @@ public sealed class ThemesLink
     [DataMember(Name = "interval", Order = 4, IsRequired = true)]
     public int Interval { get; set; }
 
-    /// <summary>What to type by hand when the QR code cannot be scanned.</summary>
-    [DataMember(Name = "address", Order = 5, EmitDefaultValue = false)]
-    public string? Address { get; set; }
+    /// <summary>What the QR code says, to open it on this device or type its address by hand.</summary>
+    [DataMember(Name = "url", Order = 5, EmitDefaultValue = false)]
+    public string? Url { get; set; }
 }
 
 /// <summary>Why this device stopped waiting for the phone, as Connect knows it.</summary>

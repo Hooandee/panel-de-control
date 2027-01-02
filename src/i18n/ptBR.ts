@@ -1114,6 +1114,7 @@ export const ptBR: Record<string, string> = {
   "themes.connect.step.scan": "Escaneie o QR com o celular",
   "themes.connect.step.code": "Confira se aparece este código",
   "themes.connect.step.login": "Entre com sua conta do Patreon",
+  "themes.connect.browser": "Problemas para entrar? Use esta alternativa",
   "themes.connect.waiting": "Aguardando o celular, restam {time}",
   "themes.connect.starting": "Preparando o código…",
   "themes.connect.again": "Criar outro código",

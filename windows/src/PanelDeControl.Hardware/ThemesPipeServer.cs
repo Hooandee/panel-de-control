@@ -73,7 +73,7 @@ public sealed class ThemesController : IThemesController
                         Qr = QrCode.Rows(link.Url),
                         ExpiresIn = link.ExpiresIn,
                         Interval = link.Interval,
-                        Address = new Uri(link.Url).Authority,
+                        Url = link.Url,
                     });
                 }
                 case ThemesOperation.CheckLink:
