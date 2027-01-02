@@ -21,6 +21,7 @@ vi.mock("../components/ThemeHealth", () => ({ ThemeHealthCard: () => <div>theme-
 vi.mock("../assets/keyboards-preview.jpg", () => ({ default: "keyboards-preview.jpg" }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
+import { KEYBOARD_THEME_GROUP } from "../themes/state";
 import { TemasSection } from "./TemasSection";
 
 function controller(overrides: Partial<ThemesController> = {}): ThemesController {
@@ -172,5 +173,20 @@ describe("TemasSection", () => {
     expect(screen.queryByText("comingSoon.badge")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "hooandee-terciopelo" }));
     expect(mocks.open).toHaveBeenCalledWith("hooandee-terciopelo", expect.any(Function));
+  });
+
+  it("shows a theme's failure in its own category only, and a blocked recovery in both", () => {
+    const base = controller().cards[0];
+    const keyboard = { ...base, id: "keys", release: { ...base.release, exclusiveGroup: KEYBOARD_THEME_GROUP } };
+    const failed = { cards: [base, keyboard], error: "failed", errorThemeId: base.id };
+    mocks.controller = controller(failed);
+    const view = render(<TemasSection />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "themes.tab.keyboards" }));
+    expect(screen.getByText("keys")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    mocks.controller = controller({ ...failed, recoveryBlocked: true });
+    view.rerender(<TemasSection />);
+    expect(screen.getByRole("alert")).toBeTruthy();
   });
 });
