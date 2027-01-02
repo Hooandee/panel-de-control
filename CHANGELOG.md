@@ -1,5 +1,203 @@
 # Changelog
 
+## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
+
+### Español
+
+* Mejoras en la gestión de los temas instalados.
+
+### English
+
+* Improvements to how installed themes are managed.
+
+### Italiano
+
+* Miglioramenti nella gestione dei temi installati.
+
+### Deutsch
+
+* Verbesserungen bei der Verwaltung installierter Themes.
+
+### Português (Brasil)
+
+* Melhorias no gerenciamento dos temas instalados.
+
+### Français
+
+* Améliorations de la gestion des thèmes installés.
+
+## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
+
+### Español
+
+* Si un tema ofrece más de un canal de actualizaciones, puedes elegir cuál seguir desde su página, en SteamOS y en Windows. Puedes volver a la versión estable cuando quieras.
+* Si un canal necesita tu cuenta, la vinculas desde el móvil con un código QR. Las versiones estables nunca la piden.
+* Los temas que ya tienes instalados siguen funcionando sin conexión y aunque desvincules la cuenta.
+
+### English
+
+* If a theme offers more than one update channel, you can choose which one to follow from its page, on SteamOS and on Windows. You can go back to the stable version whenever you want.
+* If a channel needs your account, you link it from your phone with a QR code. Stable versions never ask for it.
+* Themes you already have installed keep working offline, even if you unlink your account.
+
+### Italiano
+
+* Se un tema offre più di un canale di aggiornamento, puoi scegliere quale seguire dalla sua pagina, su SteamOS e su Windows. Puoi tornare alla versione stabile quando vuoi.
+* Se un canale richiede il tuo account, lo colleghi dal telefono con un codice QR. Le versioni stabili non lo chiedono mai.
+* I temi già installati continuano a funzionare senza connessione, anche se scolleghi l'account.
+
+### Deutsch
+
+* Wenn ein Theme mehr als einen Updatekanal anbietet, kannst du auf seiner Seite wählen, welchem du folgst, unter SteamOS und Windows. Du kannst jederzeit zur stabilen Version zurückkehren.
+* Wenn ein Kanal dein Konto braucht, verknüpfst du es am Handy mit einem QR-Code. Stabile Versionen fragen nie danach.
+* Bereits installierte Themes funktionieren offline weiter, auch wenn du die Verknüpfung aufhebst.
+
+### Português (Brasil)
+
+* Se um tema oferece mais de um canal de atualizações, você pode escolher qual seguir na página dele, no SteamOS e no Windows. Dá para voltar à versão estável quando quiser.
+* Se um canal precisa da sua conta, você a vincula pelo celular com um código QR. As versões estáveis nunca pedem isso.
+* Os temas que você já tem instalados continuam funcionando sem conexão, mesmo que você desvincule a conta.
+
+### Français
+
+* Si un thème propose plusieurs canaux de mise à jour, tu peux choisir lequel suivre depuis sa page, sur SteamOS et sur Windows. Tu peux revenir à la version stable quand tu veux.
+* Si un canal a besoin de ton compte, tu l'associes depuis ton téléphone avec un code QR. Les versions stables ne le demandent jamais.
+* Les thèmes déjà installés continuent de fonctionner hors ligne, même si tu dissocies ton compte.
+
+## [0.121.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.120.0...panel-de-control-v0.121.0) (2026-12-30)
+
+### Español
+
+* El HUD de Panel de Control llega a Windows. Ves sobre el juego los FPS, el frametime, el 1% low, la carga, las temperaturas, el consumo y la memoria.
+* En Windows puedes elegir entre 11 plantillas y 34 estilos para el HUD, o crear el tuyo en el editor, también con el mando y sin cerrar el juego.
+* El editor del HUD en Windows usa de fondo tus capturas y las imágenes de tus juegos de Steam, para ver cómo queda antes de jugar.
+* En Windows puedes mostrar u ocultar el HUD con una combinación de botones del mando o de teclas.
+* En la ROG Xbox Ally X con Windows, M1 y M2 sirven para el atajo del HUD y cada uno cuenta como un botón distinto.
+* Para ver el HUD en Windows, pon el juego en ventana sin bordes.
+* En Linux, la generación de frames funciona con HDR y sin HDR con todos los generadores. En pantallas HDR puedes activar o quitar el HDR en cada juego.
+* La generación de frames también funciona en los juegos que abres desde Heroic y Lutris.
+* Lossless Scaling ya no choca con otros plugins que también lo usan. Cada uno conserva sus archivos.
+* Si otra herramienta borra o cambia lo que necesita el generador de frames para arrancar, Panel de Control lo recupera al abrir la página del juego.
+* Cambiar de generador de frames o apagarlo ya no se queda a medias si faltan archivos o quedan restos de otra herramienta.
+* Los juegos añadidos desde Heroic, Lutris o a mano vuelven a abrirse después de apagar el generador de frames. Los que ya no arrancaban por esto se arreglan solos.
+* Mako 5 ya arranca con gráficas Intel en juegos como The Witcher 3, Red Dead Redemption 2 o Hogwarts Legacy.
+* Lossless Scaling 4 avisa en las gráficas Intel de que es demasiado pesado para ellas.
+* Panel de Control ya no confunde un juego con otro de nombre parecido. Pasaba con Control, que se tomaba por Space Control.
+* Ya puedes pasar Lossless Scaling a Panel de Control aunque Steam todavía no haya descargado sus archivos.
+* Cambiar de escalador ya no se detiene si otra herramienta sustituyó los archivos. El OptiScaler que hubiera se guarda con sus ajustes y puedes volver a ponerlo.
+* Panel de Control ya no pide montar un disco por bibliotecas de Steam antiguas y vacías.
+* Panel de Control reconoce más casos en los que OptiScaler falla y pasa a usar FSR 2, y así puede corregirlos.
+
+### English
+
+* The Panel de Control HUD comes to Windows. You can see FPS, frametime, 1% low, load, temperatures, power draw and memory over the game.
+* On Windows you can choose from 11 templates and 34 styles for the HUD, or make your own in the editor, also with the controller and without closing the game.
+* The HUD editor on Windows uses your screenshots and the art of your Steam games as background, so you can see how it looks before you play.
+* On Windows you can show or hide the HUD with a combination of controller buttons or keys.
+* On the ROG Xbox Ally X with Windows, M1 and M2 work for the HUD shortcut and each one counts as a different button.
+* To see the HUD on Windows, set the game to borderless window.
+* On Linux, frame generation works with and without HDR on every generator. On HDR screens you can turn HDR on or off for each game.
+* Frame generation also works in games you open from Heroic and Lutris.
+* Lossless Scaling no longer clashes with other plugins that use it too. Each one keeps its own files.
+* If another tool deletes or changes what the frame generator needs to start, Panel de Control puts it back when you open the game's page.
+* Switching frame generators or turning one off no longer stops halfway when files are missing or another tool left something behind.
+* Games added from Heroic, Lutris or by hand open again after you turn the frame generator off. Games that had stopped starting because of this are fixed on their own.
+* Mako 5 now starts on Intel graphics in games like The Witcher 3, Red Dead Redemption 2 or Hogwarts Legacy.
+* Lossless Scaling 4 warns you on Intel graphics that it is too heavy for them.
+* Panel de Control no longer mistakes a game for another one with a similar name. It happened with Control, which was taken for Space Control.
+* You can now hand Lossless Scaling over to Panel de Control even if Steam has not downloaded its files yet.
+* Switching upscalers no longer stops if another tool replaced the files. Any OptiScaler that was there is saved with its settings and you can put it back.
+* Panel de Control no longer asks you to mount a drive because of old, empty Steam libraries.
+* Panel de Control recognizes more cases where OptiScaler fails and falls back to FSR 2, so it can correct them.
+
+### Italiano
+
+* L'HUD di Panel de Control arriva su Windows. Sopra il gioco vedi FPS, frametime, 1% low, carico, temperature, consumo e memoria.
+* Su Windows puoi scegliere tra 11 modelli e 34 stili per l'HUD, o crearne uno tuo nell'editor, anche con il controller e senza chiudere il gioco.
+* L'editor dell'HUD su Windows usa come sfondo i tuoi screenshot e le immagini dei tuoi giochi di Steam, così vedi come viene prima di giocare.
+* Su Windows puoi mostrare o nascondere l'HUD con una combinazione di pulsanti del controller o di tasti.
+* Sulla ROG Xbox Ally X con Windows, M1 e M2 funzionano per la scorciatoia dell'HUD e ognuno conta come un pulsante diverso.
+* Per vedere l'HUD su Windows, imposta il gioco in finestra senza bordi.
+* Su Linux, la generazione dei fotogrammi funziona con e senza HDR con tutti i generatori. Sugli schermi HDR puoi attivare o disattivare l'HDR per ogni gioco.
+* La generazione dei fotogrammi funziona anche nei giochi che apri da Heroic e Lutris.
+* Lossless Scaling non va più in conflitto con altri plugin che lo usano. Ognuno conserva i suoi file.
+* Se un altro strumento cancella o cambia quello che serve al generatore di fotogrammi per partire, Panel de Control lo ripristina quando apri la pagina del gioco.
+* Cambiare generatore di fotogrammi o disattivarlo non resta più a metà se mancano dei file o se un altro strumento ha lasciato dei residui.
+* I giochi aggiunti da Heroic, da Lutris o a mano si aprono di nuovo dopo aver disattivato il generatore di fotogrammi. Quelli che non partivano più per questo motivo si sistemano da soli.
+* Mako 5 ora parte con le schede grafiche Intel in giochi come The Witcher 3, Red Dead Redemption 2 o Hogwarts Legacy.
+* Lossless Scaling 4 avvisa sulle schede grafiche Intel che è troppo pesante per loro.
+* Panel de Control non confonde più un gioco con un altro dal nome simile. Succedeva con Control, scambiato per Space Control.
+* Ora puoi affidare Lossless Scaling a Panel de Control anche se Steam non ha ancora scaricato i suoi file.
+* Cambiare upscaler non si interrompe più se un altro strumento ha sostituito i file. L'OptiScaler che c'era viene salvato con le sue impostazioni e puoi rimetterlo.
+* Panel de Control non chiede più di montare un disco per vecchie librerie di Steam vuote.
+* Panel de Control riconosce più casi in cui OptiScaler fallisce e passa a FSR 2, così può correggerli.
+
+### Deutsch
+
+* Das HUD von Panel de Control kommt auf Windows. Über dem Spiel siehst du FPS, Frametime, 1% Low, Auslastung, Temperaturen, Verbrauch und Speicher.
+* Unter Windows kannst du für das HUD aus 11 Vorlagen und 34 Stilen wählen oder im Editor ein eigenes erstellen, auch mit dem Controller und ohne das Spiel zu schließen.
+* Der HUD-Editor unter Windows nutzt deine Screenshots und die Bilder deiner Steam-Spiele als Hintergrund. So siehst du vor dem Spielen, wie es aussieht.
+* Unter Windows kannst du das HUD mit einer Kombination aus Controllertasten oder Tastaturtasten ein- und ausblenden.
+* Auf dem ROG Xbox Ally X mit Windows funktionieren M1 und M2 für das HUD-Tastenkürzel und zählen als zwei verschiedene Tasten.
+* Damit du das HUD unter Windows siehst, stelle das Spiel auf randloses Fenster.
+* Unter Linux funktioniert die Frame-Generierung mit allen Generatoren, mit HDR und ohne. Auf HDR-Bildschirmen kannst du HDR für jedes Spiel ein- oder ausschalten.
+* Die Frame-Generierung funktioniert auch in Spielen, die du über Heroic und Lutris öffnest.
+* Lossless Scaling kommt anderen Plugins, die es ebenfalls nutzen, nicht mehr in die Quere. Jedes behält seine eigenen Dateien.
+* Löscht oder ändert ein anderes Tool etwas, das der Frame-Generator zum Starten braucht, stellt Panel de Control es beim Öffnen der Spielseite wieder her.
+* Das Wechseln oder Ausschalten eines Frame-Generators bleibt nicht mehr auf halbem Weg stehen, wenn Dateien fehlen oder ein anderes Tool Reste hinterlassen hat.
+* Spiele, die du über Heroic, Lutris oder von Hand hinzugefügt hast, öffnen sich nach dem Ausschalten des Frame-Generators wieder. Spiele, die deshalb nicht mehr starteten, werden automatisch repariert.
+* Mako 5 startet jetzt mit Intel-Grafik in Spielen wie The Witcher 3, Red Dead Redemption 2 oder Hogwarts Legacy.
+* Lossless Scaling 4 warnt bei Intel-Grafik, dass es dafür zu anspruchsvoll ist.
+* Panel de Control verwechselt Spiele mit ähnlichen Namen nicht mehr. Das passierte bei Control, das für Space Control gehalten wurde.
+* Du kannst Lossless Scaling jetzt auch dann an Panel de Control übergeben, wenn Steam die Dateien noch nicht heruntergeladen hat.
+* Der Wechsel des Upscalers bricht nicht mehr ab, wenn ein anderes Tool die Dateien ersetzt hat. Ein vorhandenes OptiScaler wird mit seinen Einstellungen gesichert und du kannst es wiederherstellen.
+* Panel de Control fordert dich wegen alter, leerer Steam-Bibliotheken nicht mehr auf, ein Laufwerk einzuhängen.
+* Panel de Control erkennt mehr Fälle, in denen OptiScaler scheitert und auf FSR 2 zurückfällt, und kann sie so korrigieren.
+
+### Português (Brasil)
+
+* O HUD do Panel de Control chega ao Windows. Você vê sobre o jogo os FPS, o frametime, o 1% low, a carga, as temperaturas, o consumo e a memória.
+* No Windows você pode escolher entre 11 modelos e 34 estilos para o HUD, ou criar o seu no editor, também com o controle e sem fechar o jogo.
+* O editor do HUD no Windows usa como fundo suas capturas de tela e as imagens dos seus jogos da Steam, para você ver como fica antes de jogar.
+* No Windows você pode mostrar ou ocultar o HUD com uma combinação de botões do controle ou de teclas.
+* No ROG Xbox Ally X com Windows, M1 e M2 servem para o atalho do HUD e cada um conta como um botão diferente.
+* Para ver o HUD no Windows, coloque o jogo em janela sem bordas.
+* No Linux, a geração de quadros funciona com e sem HDR em todos os geradores. Em telas HDR você pode ativar ou desativar o HDR em cada jogo.
+* A geração de quadros também funciona nos jogos que você abre pelo Heroic e pelo Lutris.
+* O Lossless Scaling não entra mais em conflito com outros plugins que também o usam. Cada um mantém seus arquivos.
+* Se outra ferramenta apagar ou mudar o que o gerador de quadros precisa para iniciar, o Panel de Control recupera ao abrir a página do jogo.
+* Trocar de gerador de quadros ou desligá-lo não fica mais pela metade se faltarem arquivos ou se sobrarem restos de outra ferramenta.
+* Os jogos adicionados pelo Heroic, pelo Lutris ou manualmente voltam a abrir depois de desligar o gerador de quadros. Os que não iniciavam mais por isso são corrigidos sozinhos.
+* O Mako 5 agora inicia com gráficos Intel em jogos como The Witcher 3, Red Dead Redemption 2 ou Hogwarts Legacy.
+* O Lossless Scaling 4 avisa nos gráficos Intel que é pesado demais para eles.
+* O Panel de Control não confunde mais um jogo com outro de nome parecido. Acontecia com Control, que era tomado por Space Control.
+* Agora você pode passar o Lossless Scaling para o Panel de Control mesmo que a Steam ainda não tenha baixado os arquivos dele.
+* Trocar de upscaler não para mais se outra ferramenta substituiu os arquivos. O OptiScaler que estava lá é guardado com seus ajustes e você pode colocá-lo de volta.
+* O Panel de Control não pede mais para montar um disco por causa de bibliotecas da Steam antigas e vazias.
+* O Panel de Control reconhece mais casos em que o OptiScaler falha e passa a usar FSR 2, e assim pode corrigi-los.
+
+### Français
+
+* Le HUD de Panel de Control arrive sur Windows. Vous voyez par-dessus le jeu les FPS, le frametime, le 1% low, la charge, les températures, la consommation et la mémoire.
+* Sur Windows, vous pouvez choisir parmi 11 modèles et 34 styles pour le HUD, ou créer le vôtre dans l'éditeur, aussi à la manette et sans fermer le jeu.
+* L'éditeur du HUD sur Windows utilise en arrière-plan vos captures et les images de vos jeux Steam, pour voir le résultat avant de jouer.
+* Sur Windows, vous pouvez afficher ou masquer le HUD avec une combinaison de boutons de la manette ou de touches.
+* Sur la ROG Xbox Ally X avec Windows, M1 et M2 fonctionnent pour le raccourci du HUD et chacun compte comme un bouton différent.
+* Pour voir le HUD sur Windows, mettez le jeu en fenêtre sans bordures.
+* Sur Linux, la génération d'images fonctionne avec et sans HDR avec tous les générateurs. Sur les écrans HDR, vous pouvez activer ou désactiver le HDR pour chaque jeu.
+* La génération d'images fonctionne aussi dans les jeux que vous ouvrez depuis Heroic et Lutris.
+* Lossless Scaling n'entre plus en conflit avec les autres plugins qui l'utilisent aussi. Chacun garde ses fichiers.
+* Si un autre outil supprime ou change ce dont le générateur d'images a besoin pour démarrer, Panel de Control le rétablit quand vous ouvrez la page du jeu.
+* Changer de générateur d'images ou le désactiver ne s'arrête plus à mi-chemin s'il manque des fichiers ou s'il reste des traces d'un autre outil.
+* Les jeux ajoutés depuis Heroic, Lutris ou à la main s'ouvrent de nouveau après la désactivation du générateur d'images. Ceux qui ne démarraient plus à cause de cela sont réparés automatiquement.
+* Mako 5 démarre maintenant avec les puces graphiques Intel dans des jeux comme The Witcher 3, Red Dead Redemption 2 ou Hogwarts Legacy.
+* Lossless Scaling 4 prévient sur les puces graphiques Intel qu'il est trop lourd pour elles.
+* Panel de Control ne confond plus un jeu avec un autre au nom proche. Cela arrivait avec Control, pris pour Space Control.
+* Vous pouvez maintenant confier Lossless Scaling à Panel de Control même si Steam n'a pas encore téléchargé ses fichiers.
+* Changer d'upscaler ne s'arrête plus si un autre outil a remplacé les fichiers. L'OptiScaler déjà présent est sauvegardé avec ses réglages et vous pouvez le remettre.
+* Panel de Control ne demande plus de monter un disque à cause d'anciennes bibliothèques Steam vides.
+* Panel de Control reconnaît plus de cas où OptiScaler échoue et passe à FSR 2, et peut ainsi les corriger.
+
 ## [0.120.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.119.1...panel-de-control-v0.120.0) (2026-12-29)
 
 ### Español

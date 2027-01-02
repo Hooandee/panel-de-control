@@ -53,6 +53,45 @@ public sealed class ThemesController : IThemesController
                     }
 
                     return await ReadbackAsync(cancellationToken).ConfigureAwait(false);
+                case ThemesOperation.SetChannel:
+                    Channels.Choose(request.CatalogId!, request.Value!);
+                    return Response(engine.Status);
+                case ThemesOperation.CheckAccess:
+                {
+                    var access = await Channels.AccessAsync(request.CatalogId!, cancellationToken).ConfigureAwait(false);
+                    CompanionLog.Write("connect.access", access);
+                    service.TurnOffHeld();
+                    return Response(engine.Status, response => response.Access = access);
+                }
+                case ThemesOperation.StartLink:
+                {
+                    var link = await Channels.StartLinkAsync(cancellationToken).ConfigureAwait(false);
+                    CompanionLog.Write("connect.link", "code shown");
+                    return Response(engine.Status, response => response.Link = new ThemesLink
+                    {
+                        UserCode = link.UserCode,
+                        Qr = QrCode.Rows(link.Url),
+                        ExpiresIn = link.ExpiresIn,
+                        Interval = link.Interval,
+                    });
+                }
+                case ThemesOperation.CheckLink:
+                {
+                    var approved = await Channels.FinishLinkAsync(cancellationToken).ConfigureAwait(false);
+                    if (approved)
+                    {
+                        CompanionLog.Write("connect.link", "approved");
+                    }
+
+                    return Response(engine.Status, response => response.LinkApproved = approved);
+                }
+                case ThemesOperation.CancelLink:
+                    Channels.CancelLink();
+                    return Response(engine.Status);
+                case ThemesOperation.Unlink:
+                    await service.UnlinkAsync(cancellationToken).ConfigureAwait(false);
+                    CompanionLog.Write("connect.unlink", "done");
+                    return Response(engine.Status);
                 case ThemesOperation.SetEnabled:
                     service.SetEnabled(request.Name!, request.Enabled!.Value);
                     return await ReadbackAsync(cancellationToken).ConfigureAwait(false);
@@ -108,6 +147,13 @@ public sealed class ThemesController : IThemesController
             CompanionLog.Write($"themes.{request.Operation}", exception);
             return Response(engine.Status, ThemesResponseStatus.Rejected, exception.Code);
         }
+        catch (ConnectException exception)
+        {
+            CompanionLog.Write($"connect.{request.Operation}", $"{exception.Code} reference={exception.Reference ?? "none"}");
+            var response = Response(engine.Status, ThemesResponseStatus.Rejected, exception.Code);
+            response.RetryAfter = exception.RetryAfter;
+            return response;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             CompanionLog.Write($"themes.{request.Operation}", exception);
@@ -152,7 +198,17 @@ public sealed class ThemesController : IThemesController
     }
 
     private ThemesResponse Response(ThemeEngineStatus status, ThemesResponseStatus result = ThemesResponseStatus.Ok, string? errorCode = null) =>
-        ThemesResponseBuilder.Build(service.Catalog, service.Library(), service.Settings(), status, result, errorCode);
+        ThemesResponseBuilder.Build(service.Catalog, service.Library(), service.Settings(), status, result, errorCode, service.Channels);
+
+    private ThemesResponse Response(ThemeEngineStatus status, Action<ThemesResponse> complete)
+    {
+        var response = Response(status);
+        complete(response);
+        return response;
+    }
+
+    private ThemeChannelService Channels =>
+        service.Channels ?? throw new ThemeInstallException("unsupported_operation", "Channels are not available");
 
     private static CancellationTokenSource Timeout(CancellationToken cancellationToken, TimeSpan timeout)
     {

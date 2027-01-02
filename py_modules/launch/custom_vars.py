@@ -9,7 +9,7 @@ raises. Unknown fields and unsafe or duplicate tokens are dropped.
 import re
 
 _ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_UNSAFE_RE = re.compile(r"""[\s"'\\`$;&|<>()]""")
+_UNSAFE_RE = re.compile(r"""[\s"'\\`$;&|<>()]|%command%""")
 _RESERVED_TOKENS = frozenset(
     {
         "LANG",

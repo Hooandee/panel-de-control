@@ -292,12 +292,7 @@ public sealed class TdpControlService : ITdpControlEndpoint
     private DeviceProfile? ReadSupportedProfile()
     {
         var profile = identityReader.Read().Profile;
-        return string.Equals(
-            profile?.Key,
-            TdpLimitPolicy.SupportedProfileKey,
-            StringComparison.Ordinal)
-            ? profile
-            : null;
+        return TdpLimitPolicy.SupportsProfile(profile?.Key) ? profile : null;
     }
 
     private TdpControlResponse RejectedBeforeWrite(

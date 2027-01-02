@@ -65,6 +65,14 @@ const watchKey = ({ appid, dependency }: { appid: string; dependency: string | n
 
 export const watchFailure = (appid: string, dependency: string): string | null => failures.get(`${appid}:${dependency}`)?.code ?? null;
 
+/** Keeps any download that can still be retried. */
+export function recordWatchFailure(appid: string, dependency: string, code: string | null): void {
+  const key = `${appid}:${dependency}`;
+  const download = failures.get(key)?.download;
+  if (code || download) failures.set(key, { code, download });
+  else failures.delete(key);
+}
+
 export const canRetryEclipse = (appid: string) => !!failures.get(`${appid}:eclipse`)?.download;
 
 export async function retryEclipse(appid: string): Promise<GameDetail | null> {
@@ -97,14 +105,16 @@ export async function retryEclipse(appid: string): Promise<GameDetail | null> {
 
 export const forgetWatchFailure = (appid: string, dependency: string): void => { failures.delete(`${appid}:${dependency}`); };
 
+/** A file picked by hand closes the QAM too: its refusal has to reach the card that comes back. */
+export function reportFileFailure(appid: string, dependency: string, code: string): void {
+  emit({ type: "failed", appid, dependency, code });
+}
+
 function emit(event: UserFileWatchEvent, download?: Found): void {
   const key = watchKey(event);
   if (event.type === "failed") failures.set(key, { code: event.code, download });
-  else if (event.type === "watching") {
-    const kept = failures.get(key)?.download;
-    if (kept) failures.set(key, { code: null, download: kept });
-    else failures.delete(key);
-  } else if (event.type === "adopted") failures.delete(key);
+  else if (event.type === "watching") recordWatchFailure(event.appid, event.dependency, null);
+  else if (event.type === "adopted") failures.delete(key);
   // Never the file's path.
   recordUiEvent("upscalers", "file_watch", { appid: event.appid, dependency: event.dependency, event: event.type,
     ...(event.type === "failed" ? { code: event.code } : {}) }, event.type !== "failed");

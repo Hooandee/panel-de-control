@@ -2750,6 +2750,15 @@ def test_same_value_write_ignored_falls_back_to_a_changed_value(plugin):
     assert overshoot_logs(plugin)[-1]["state"] == "restored"
 
 
+def test_a_firmware_that_ignores_the_watts_is_not_nudged_across_a_band(plugin):
+    backend = HiddenLimitBackend(restore_on="changed")
+    backend.ignores_watts = True
+    start_game(plugin, backend)
+    backend.hidden = True
+    run(plugin, 10.0, SUSTAIN_S + VERIFY_S + 10.0)
+    assert backend.writes and {write["pl1"] for write in backend.writes} == {20}
+
+
 @pytest.mark.parametrize(
     "setup",
     ["no_game", "generic", "desktop", "write_only", "low_target"],
@@ -3681,3 +3690,48 @@ def test_tdp_state_offers_the_boost_minimums_the_firmware_accepts(plugin, monkey
 
     assert limits["pl2"]["min"] == limits["pl3"]["min"] == 15
     assert limits["pl1"]["min"] == 7
+
+
+@pytest.fixture
+def x20_plugin(plugin, tmp_path, monkeypatch):
+    """RC74XA with BIOS 303, where only the asus-wmi profile caps the power."""
+    import test_tdp_xbox_ally_x_kernel_pending as x20
+
+    root = str(tmp_path / "x20")
+    monkeypatch.setattr("tdp.profile_bands.time.sleep", lambda _s: None)
+    x20._rc74xa(root)
+    (tmp_path / "x20/sys/class/dmi/id/bios_version").write_text("RC74XA.303")
+    x20._mk_legacy(root)
+    x20._mk_armoury_with_limits(root)
+    plugin._tdp_backend = x20._select(root)
+    plugin._tdp_profiles.set_pl1("global", 25)
+    return plugin, lambda profile: x20._mk_asus_wmi_profile(root, profile), x20._read
+
+
+def test_watts_in_place_without_their_profile_are_written_until_it_is(x20_plugin):
+    plugin, profile_driver, read = x20_plugin
+    for rail, path in plugin._tdp_backend._legacy.items():
+        with open(path, "w") as handle:
+            handle.write("25")
+    for attr in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+        with open(plugin._tdp_backend._attr(attr), "w") as handle:
+            handle.write("25")
+    assert not plugin._execute_tdp_command(plugin._capture_tdp_command("user")).ok
+    run(plugin, 10.0, 8.0)
+    assert plugin._tdp_status != "in_sync"
+
+    path = profile_driver("balanced")
+    run(plugin, time.monotonic() + 1000.0, 10.0)
+    assert read(path) == "performance" and plugin._tdp_status == "in_sync"
+
+
+def test_watts_the_firmware_ignores_are_not_shown_as_applied(x20_plugin):
+    plugin, profile_driver, _read = x20_plugin
+    profile_driver("balanced")
+    plugin._tdp_profiles.set_pl1("global", 7)
+    assert plugin._execute_tdp_command(plugin._capture_tdp_command("user")).ok
+    observation = plugin._tdp_backend.observe()
+    assert plugin._hud_v2_sensors({"tdp"})["tdp"] is None
+    state = plugin._tdp_state(observation)
+    assert state["applied_w"] is None and state["ownership"]["applied"]["pl1"] is None
+    assert asyncio.run(plugin.get_power_draw())["applied"] is None

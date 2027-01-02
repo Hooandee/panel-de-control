@@ -1,4 +1,5 @@
-import { envToken, getEnv, parse, replaceWords, serialize, setEnv, unreadableCause, type Parsed } from "../launch/compose";
+import { envToken, getEnv, parse, replaceWords, serialize, setEnv, tokenize, unreadableCause, type Parsed } from "../launch/compose";
+import { repairCommands } from "../launch/repairCommands";
 import { LAYER_LIST, looksRunnable, planLaunchOverlay, type GeneratorOwner, type GeneratorPart, type GeneratorParts, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
 /**
@@ -121,7 +122,11 @@ function planUnreadable(launch: string, receipt: LaunchReceipt | null, next: Pic
   };
 }
 
-export function planGenerators(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
+/** A generator of Panel's caught between two %command% could be neither changed nor turned off. */
+const hasPanelGenerator = (launch: string) => tokenize(launch.slice(0, launch.lastIndexOf("%command%"))).tokens.some((token) =>
+  /^(?:LSFGVK_PROFILE|LSFG_PROCESS|MAKO_PROFILE)=(["']?)pdc-\d+\1$/.test(token) || (isPanelWrapper(token) && looksRunnable(token) && !token.includes("=")));
+
+function planAround(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
   const parts = next.parts ?? {};
   // With a receipt of what it wrote around the command, Panel wrote nothing inside.
   const recorded = !!(receipt?.env.length || receipt?.wrappers.added.length);
@@ -143,6 +148,17 @@ export function planGenerators(written: string, receipt: LaunchReceipt | null, n
     preserved: { env: plan.preserved.env.filter((name) => getEnv(clean, name) !== null), wrappers: plan.preserved.wrappers.filter((token) => clean.wrappers.includes(token)) },
     receipt: { version: 1, env, wrappers: changed ? { ...wrappers, before: wrappers.before.filter((token) => !isPanelWrapper(token)), applied: clean.wrappers } : wrappers, ...(Object.keys(parts).length ? next : {}) },
   };
+}
+
+export function planGenerators(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
+  const plan = planAround(written, receipt, next, appid, restoreMissing);
+  // Turned off, its options may still be there.
+  const left = !!plan && !Object.keys(next.parts ?? {}).length && hasPanelGenerator(plan.value);
+  if ((plan && !left) || !hasPanelGenerator(written)) return plan;
+  const { before = [], applied = [], added = [] } = receipt?.wrappers ?? {};
+  const launchers = [...before, ...applied, ...added];
+  const repaired = repairCommands(written, appid, (word) => isPanelWrapper(word) || launchers.includes(word));
+  return repaired === null ? plan : planAround(repaired, receipt, next, appid, restoreMissing) ?? plan;
 }
 
 /** The record both generators share, from the one each of them kept in an earlier Panel. */

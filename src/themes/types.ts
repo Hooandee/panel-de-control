@@ -14,4 +14,5 @@ export type ThemeInstallRequest =
     catalogId: string;
     expectedVersion: string;
   }
+  | { kind: "channel"; catalogId: string; expectedVersion: string }
   | { kind: "early-archive"; catalogId: string; archivePath: string };

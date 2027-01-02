@@ -10,6 +10,7 @@ export interface ThemeInstallResult {
 export interface ThemeInstallHost {
   prepareRemote(themeId: string, expectedVersion: string): Promise<unknown>;
   prepareEarly(archivePath: string, catalogId: string): Promise<unknown>;
+  prepareChannel(themeId: string, expectedVersion: string): Promise<unknown>;
   commit(transaction: string): Promise<unknown>;
   discard(catalogId: string): Promise<unknown>;
   rollback(transaction: string): Promise<unknown>;
@@ -54,13 +55,14 @@ export class PanelThemeInstaller {
       response = await this.host.prepareEarly(source.archivePath, catalogId);
     } else {
       if (
-        source.kind !== "official-remote"
-        || source.channelId !== "panel-pages-v1"
+        (source.kind !== "channel" && (source.kind !== "official-remote" || source.channelId !== "panel-pages-v1"))
         || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(source.expectedVersion)
       ) {
         throw new ThemeInstallError("unsupported_source", "Theme install source is not permitted");
       }
-      response = await this.host.prepareRemote(source.catalogId, source.expectedVersion);
+      response = source.kind === "channel"
+        ? await this.host.prepareChannel(source.catalogId, source.expectedVersion)
+        : await this.host.prepareRemote(source.catalogId, source.expectedVersion);
     }
     if (!isRecord(response) || typeof response.ok !== "boolean" || !nonEmptyString(response.code)) {
       throw new ThemeInstallError("malformed_response", "Panel returned an invalid theme install result");
@@ -79,7 +81,7 @@ export class PanelThemeInstaller {
       || !nonEmptyString(response.version)
       || !nonEmptyString(response.transaction)
       || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(response.version)
-      || (source.kind === "official-remote" && response.version !== source.expectedVersion)
+      || (source.kind !== "early-archive" && response.version !== source.expectedVersion)
     ) {
       throw new ThemeInstallError("malformed_response", "Panel returned an invalid theme install result");
     }

@@ -370,6 +370,11 @@
         "resolved": "1.0.0",
         "contentHash": "vSN/L1uaVwKsiLa95bYu2SGkF0iY3xMblTfxc8alSziPuVfJpj3geVqHGAA75J7cZkMuKpFVikz82Lo6y6LLdA=="
       },
+      "QRCoder": {
+        "type": "Transitive",
+        "resolved": "1.6.0",
+        "contentHash": "XmPA81eo+oRxBuyVdswsSkTGTE1d3thfF11Z1PdD7oB56A6HU4G4AAOdySmGRMb/cljwlFTMWUtosGEnwpS6GA=="
+      },
       "RAMSPDToolkit-NDD": {
         "type": "Transitive",
         "resolved": "1.4.2",
@@ -581,6 +586,7 @@
           "LibreHardwareMonitorLib": "[0.9.6, )",
           "Microsoft.Web.WebView2": "[1.0.4370.26, )",
           "PanelDeControl.Core": "[1.0.0, )",
+          "QRCoder": "[1.6.0, )",
           "System.IO.Pipes.AccessControl": "[5.0.0, )",
           "System.Management": "[10.0.2, )"
         }

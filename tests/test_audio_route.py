@@ -1,4 +1,4 @@
-from audio.route import classify_route, route_of_sink
+from audio.route import classify_route, route_of_sink, sibling_outputs
 
 
 def test_classify_speaker():
@@ -62,3 +62,17 @@ def test_route_of_sink_keeps_usb_external_when_port_name_is_generic_analog():
 """
 
     assert route_of_sink(sinks, "alsa_output.usb-DAC.analog-stereo") == "headphone"
+
+
+def test_an_output_wrapped_in_a_loopback_is_only_offered_through_it():
+    def port(kind, priority):
+        return {"card": "internal", "type": kind, "priority": priority, "usable": True}
+
+    ports = {
+        "alsa_output.Speaker": port("Speaker", 100),
+        "alsa_loopback_device.alsa_output.Speaker": port("Speaker", 100),
+        "alsa_output.HDMI": port("HDMI", 300),
+        "alsa_output.Jack": port("Headphones", 200),
+    }
+
+    assert sibling_outputs(ports, "alsa_output.Jack") == ["alsa_loopback_device.alsa_output.Speaker", "alsa_output.HDMI"]

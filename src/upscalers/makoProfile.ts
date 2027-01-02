@@ -1,6 +1,7 @@
 import { getMakoStatus, setMakoGame, type MakoProfile } from "../api";
 import { readAppDetails } from "../launch/steamApi";
 import { applyManagedLaunch } from "./managedLaunch";
+import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import type { LaunchOverlay } from "./launchOwnership";
 import { recordUiEvent } from "../system/uiEvents";
 import { analyticsConsent, type Consent } from "../system/productAnalytics";
@@ -18,16 +19,17 @@ export const makoActive = (profile: MakoProfile | null | undefined) => !!profile
 
 /** `"stored"` saves the game's profile again as it is by then, so one turned off meanwhile stays off. */
 export async function saveMakoProfile(appid: string, liveAppid: number, wanted: Partial<MakoProfile> | null | "stored", isNonSteam = false,
-  { restoreMissing = false, consent = analyticsConsent(), restoring = false, refresh = false }:
-  { restoreMissing?: boolean; consent?: Consent; restoring?: boolean; refresh?: boolean } = {}) {
+  { restoreMissing = false, consent = analyticsConsent(), restoring = false, refresh = false, unfinished = false, cancelled }:
+  { restoreMissing?: boolean; consent?: Consent; restoring?: boolean; refresh?: boolean; unfinished?: boolean; cancelled?: () => boolean } = {}) {
   if (writing.has(appid)) throw new Error("mako_busy");
   writing.add(appid);
   let stage = "status";
   try {
-    const status = await getMakoStatus(appid);
+    const status = await (refresh ? withUpscalerRpcDeadline(getMakoStatus(appid)) : getMakoStatus(appid));
     const previous = status?.profiles[appid] ?? null;
     const config = wanted === "stored" ? previous : wanted;
-    if (wanted === "stored" && (!previous || (refresh && !status.broken?.includes(appid)))) return null;
+    if (wanted === "stored" && (!previous || (refresh && !unfinished && !status.broken?.includes(appid)))) return null;
+    if (cancelled?.()) throw new Error("launch_failed");
     if (config && !previous) {
       stage = isNonSteam ? "shortcut" : "steam";
       if (!await readAppDetails(liveAppid)) throw new Error("launch_failed");
@@ -39,7 +41,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, wanted: 
     let pending = false;
     try {
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", launchOverlay(result), {
-        consent, restoring, refresh,
+        consent, restoring, refresh, ...(refresh ? { boundedRpc: true, cancelled } : {}),
         isNonSteam, requireComplete: result.profile !== null, restoreMissing: restoreMissing && config !== null && result.profile !== null,
       });
       pending = !!applied.pending;

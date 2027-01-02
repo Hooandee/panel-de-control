@@ -14,7 +14,8 @@ from device_quirks import (
     legion_go_s_83n6_low_boost_unproven,
     legion_go_s_83n6_rail_floors,
     lenovo_legion_firmware_attr_quirks,
-    xbox_ally_x_20_legacy_rail_floors,
+    xbox_ally_x20_legacy_rail_floors,
+    xbox_ally_x20_profile_bands,
     asus_legacy_overshoot_guard,
 )
 from lifecycle import read_mains_state
@@ -28,6 +29,7 @@ from tdp.firmware_attr import FirmwareAttrBackend
 from tdp.intel_rapl import IntelRaplBackend, firmware_pl1_ceiling_w
 from tdp.msi_claw_intel import MsiClawIntelBackend
 from tdp.msi_claw_a8 import MsiClawA8FirmwareBackend
+from tdp.profile_bands import BandedAsusNbWmiBackend, BandedFirmwareAttrBackend, BandedProfile
 from tdp.ryzenadj import RyzenadjBackend
 from tdp.steamdeck_hwmon import SteamDeckHwmonBackend
 from tdp.types import TdpLimits
@@ -84,8 +86,17 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
     never changes selection. Both are AMD-only and excluded on Intel."""
     generic = device.is_generic
 
+    bands = xbox_ally_x20_profile_bands(device, root)
+    banded = {
+        "banded_profile": BandedProfile(
+            root, bands["driver"], bands["bands"],
+            state_path=_runtime_lock_path(root, "asus-platform-profile.found"),
+        ),
+        "auto_tdp_allowed": bands["auto_tdp_allowed"],
+    } if bands else {}
+
     def asus():
-        return FirmwareAttrBackend(
+        return (BandedFirmwareAttrBackend if bands else FirmwareAttrBackend)(
             "asus-armoury",
             fallback,
             root=root,
@@ -102,6 +113,7 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
             ),
             reselection_safe_after_use=os_id == "anatase",
             write_max_ac=charger_write_max(device),
+            **banded,
         )
 
     def lenovo():
@@ -197,12 +209,13 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
         return SteamDeckHwmonBackend(fallback, device.key, root=root)
 
     def asus_nb_wmi():
-        return AsusNbWmiBackend(
+        return (BandedAsusNbWmiBackend if bands else AsusNbWmiBackend)(
             fallback,
             root=root,
             write_max_ac=charger_write_max(device),
-            rail_floors=xbox_ally_x_20_legacy_rail_floors(device, root),
+            rail_floors=xbox_ally_x20_legacy_rail_floors(device, root),
             overshoot_guard=asus_legacy_overshoot_guard(device, root),
+            **banded,
         )
 
     def dptc():

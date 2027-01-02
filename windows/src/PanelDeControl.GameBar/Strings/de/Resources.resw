@@ -467,6 +467,42 @@
   <data name="EarlyBadge" xml:space="preserve"><value>Early</value></data>
   <data name="ThemesRemove" xml:space="preserve"><value>Theme entfernen</value></data>
   <data name="ThemesRemoving" xml:space="preserve"><value>Wird entfernt…</value></data>
+  <data name="ThemesNeedsPanel" xml:space="preserve"><value>Die veröffentlichte Version benötigt eine neuere Version des Kontrollzentrums.</value></data>
+  <data name="ThemesChannelTitle" xml:space="preserve"><value>Versionen</value></data>
+  <data name="ThemesChannelStable" xml:space="preserve"><value>Stabil</value></data>
+  <data name="ThemesChannelEarly" xml:space="preserve"><value>Early</value></data>
+  <data name="ThemesChannelDesc" xml:space="preserve"><value>Early bringt Neues zuerst. Für Unterstützer auf Patreon.</value></data>
+  <data name="ThemesChannelLinked" xml:space="preserve"><value>Patreon verknüpft</value></data>
+  <data name="ThemesChannelUnlink" xml:space="preserve"><value>Trennen</value></data>
+  <data name="ThemesChannelReturnTitle" xml:space="preserve"><value>Zur stabilen Version zurückkehren?</value></data>
+  <data name="ThemesChannelReturnDesc" xml:space="preserve"><value>Die Neuerungen aus Early stehen dann nicht mehr zur Verfügung.</value></data>
+  <data name="ThemesChannelReturnOk" xml:space="preserve"><value>Zurück zu Stabil</value></data>
+  <data name="ThemesChannelReturnCancel" xml:space="preserve"><value>Bei Early bleiben</value></data>
+  <data name="ThemesChannelReturnReady" xml:space="preserve"><value>Die installierte Version ist neuer als die stabile.</value></data>
+  <data name="ThemesHoldTitle" xml:space="preserve"><value>Dieses Design ist ausgeschaltet</value></data>
+  <data name="ThemesHoldNoAccess" xml:space="preserve"><value>Du hast keinen Zugriff mehr auf diese Early-Version. Das Design bleibt installiert.</value></data>
+  <data name="ThemesHoldLink" xml:space="preserve"><value>Verknüpfe dein Patreon, um diese Early-Version wieder zu nutzen.</value></data>
+  <data name="ThemesHoldKept" xml:space="preserve"><value>Du kannst die Early-Version, die du schon hattest, erneut installieren.</value></data>
+  <data name="ThemesHoldInstall" xml:space="preserve"><value>Deine Version {0} installieren</value></data>
+  <data name="ThemesConnectTitle" xml:space="preserve"><value>Verknüpfe dein Patreon</value></data>
+  <data name="ThemesConnectStepScan" xml:space="preserve"><value>Scanne den QR-Code mit dem Handy</value></data>
+  <data name="ThemesConnectStepCode" xml:space="preserve"><value>Prüfe, ob du diesen Code siehst</value></data>
+  <data name="ThemesConnectStepLogin" xml:space="preserve"><value>Melde dich mit deinem Patreon-Konto an</value></data>
+  <data name="ThemesConnectWaiting" xml:space="preserve"><value>Warte auf das Handy, noch {0}</value></data>
+  <data name="ThemesConnectStarting" xml:space="preserve"><value>Code wird vorbereitet…</value></data>
+  <data name="ThemesConnectAgain" xml:space="preserve"><value>Neuen Code erstellen</value></data>
+  <data name="ThemesConnectRetry" xml:space="preserve"><value>Erneut prüfen</value></data>
+  <data name="ThemesConnectClose" xml:space="preserve"><value>Schließen</value></data>
+  <data name="ThemesConnectStay" xml:space="preserve"><value>Bei Stabil bleiben</value></data>
+  <data name="ThemesConnectExpired" xml:space="preserve"><value>Der Code gilt nicht mehr. Erstelle einen neuen, um fortzufahren.</value></data>
+  <data name="ThemesConnectDenied" xml:space="preserve"><value>Auf dem Handy abgebrochen.</value></data>
+  <data name="ThemesConnectOffline" xml:space="preserve"><value>Keine Verbindung. Versuche es erneut, sobald sie wieder da ist.</value></data>
+  <data name="ThemesConnectUnavailable" xml:space="preserve"><value>Der Dienst antwortet gerade nicht. Versuche es in ein paar Minuten.</value></data>
+  <data name="ThemesConnectUnverified" xml:space="preserve"><value>Patreon antwortet nicht, dein Zugang lässt sich nicht prüfen. Versuche es in ein paar Minuten.</value></data>
+  <data name="ThemesConnectDailyLimit" xml:space="preserve"><value>Das Limit für heute ist erreicht. Versuche es morgen erneut.</value></data>
+  <data name="ThemesConnectNoAccessTitle" xml:space="preserve"><value>Dein Patreon enthält kein Early</value></data>
+  <data name="ThemesConnectNoAccessDesc" xml:space="preserve"><value>Das Konto ist verknüpft, aber seine Stufe enthält diese Versionen nicht. Wähle auf patreon.com/hooandee eine andere und prüfe es erneut.</value></data>
+  <data name="ThemesErrorRelink" xml:space="preserve"><value>Dein Patreon ist nicht mehr verknüpft. Wähle Early erneut, um es zu verknüpfen.</value></data>
   <data name="ThemesRemoveTitle" xml:space="preserve"><value>{0} entfernen?</value></data>
   <data name="ThemesRemoveDescription" xml:space="preserve"><value>Seine Dateien und Einstellungen werden gelöscht. Du kannst es später erneut installieren.</value></data>
   <data name="ThemesRemoveConfirm" xml:space="preserve"><value>Entfernen</value></data>

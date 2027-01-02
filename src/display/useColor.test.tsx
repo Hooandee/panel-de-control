@@ -8,9 +8,8 @@ const mocks = vi.hoisted(() => ({
   previewCalibration: vi.fn(),
   setCalibration: vi.fn(),
   discardCalibration: vi.fn(),
-  resetColor: vi.fn(),
-  previewOledLook: vi.fn(),
-  previewColorPreset: vi.fn(),
+  applyOledLook: vi.fn(),
+  applyColorPreset: vi.fn(),
   setColorFollowGlobal: vi.fn(),
 }));
 
@@ -27,9 +26,8 @@ vi.mock("../api", () => ({
   discardCalibration: mocks.discardCalibration,
   setSaturation: mocks.setSaturation,
   setColorFollowGlobal: mocks.setColorFollowGlobal,
-  previewOledLook: mocks.previewOledLook,
-  previewColorPreset: mocks.previewColorPreset,
-  resetColor: mocks.resetColor,
+  applyOledLook: mocks.applyOledLook,
+  applyColorPreset: mocks.applyColorPreset,
 }));
 
 let game = { appid: "100", liveAppid: 100, name: "First" };
@@ -94,9 +92,8 @@ describe("useColor preview lifecycle", () => {
     mocks.previewCalibration.mockResolvedValue({ ...COLOR, contrast: 20, preview: true });
     mocks.setCalibration.mockResolvedValue({ ...COLOR, contrast: 20 });
     mocks.discardCalibration.mockResolvedValue(COLOR);
-    mocks.resetColor.mockResolvedValue(COLOR);
-    mocks.previewOledLook.mockResolvedValue(COLOR);
-    mocks.previewColorPreset.mockResolvedValue(COLOR);
+    mocks.applyOledLook.mockResolvedValue(COLOR);
+    mocks.applyColorPreset.mockResolvedValue(COLOR);
     mocks.setColorFollowGlobal.mockResolvedValue(COLOR);
   });
 
@@ -154,18 +151,21 @@ describe("useColor preview lifecycle", () => {
     );
   });
 
-  it("previews native in the active scope before reset", async () => {
-    mocks.resetColor.mockResolvedValueOnce({
-      ...COLOR, preview: true, preview_scope: "game", preview_appid: "100",
-    });
+  it.each([
+    ["the OLED look", "onOledLook", "applyOledLook", []],
+    ["a preset", "onPreset", "applyColorPreset", ["vivo"]],
+    ["native", "onReset", "applyColorPreset", ["native"]],
+  ] as const)("keeps %s applied without asking to confirm it", async (_name, action, rpc, args) => {
     const { result } = renderHook(() => useColor());
     await settle();
 
-    act(() => result.current.onReset());
+    act(() => (result.current[action] as (key?: string) => void)("vivo"));
     await settle();
 
-    expect(mocks.resetColor).toHaveBeenCalledWith("game", "100", "100");
-    expect(result.current.revertIn).toBe(15);
+    expect(mocks[rpc]).toHaveBeenCalledWith(...args, "game", "100", "100");
+    expect(result.current.revertIn).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.discardCalibration).not.toHaveBeenCalled();
   });
 
   it("discards the preview immediately through the backend", async () => {
@@ -406,18 +406,18 @@ describe("useColor preview lifecycle", () => {
     await act(async () => vi.advanceTimersByTimeAsync(200));
     act(() => result.current.onPreset("vivo"));
 
-    expect(mocks.previewColorPreset).not.toHaveBeenCalled();
+    expect(mocks.applyColorPreset).not.toHaveBeenCalled();
     await act(async () => resolvePreview({ ...COLOR, contrast: 20, preview: true }));
     await settle();
 
-    expect(mocks.previewColorPreset).toHaveBeenCalledOnce();
+    expect(mocks.applyColorPreset).toHaveBeenCalledOnce();
     expect(result.current.state?.preview).toBe(false);
     expect(result.current.revertIn).toBeNull();
   });
 
   it("waits for an in-flight preset before previewing a later slider change", async () => {
     let resolvePreset!: (state: typeof COLOR) => void;
-    mocks.previewColorPreset.mockReturnValueOnce(new Promise((resolve) => {
+    mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => {
       resolvePreset = resolve;
     }));
     const { result } = renderHook(() => useColor());
@@ -429,7 +429,7 @@ describe("useColor preview lifecycle", () => {
 
     expect(mocks.previewCalibration).not.toHaveBeenCalled();
     await act(async () => resolvePreset({
-      ...COLOR, saturation: 150, temperature: 10, preview: true,
+      ...COLOR, saturation: 150, temperature: 10,
     }));
     await settle();
 
@@ -439,9 +439,60 @@ describe("useColor preview lifecycle", () => {
     );
   });
 
-  it("saves the result of an in-flight preset instead of the previous color", async () => {
+  it.each(["confirmed at once", "answered before the preview", "previewed first"])("keeps the whole preset when a slider moves before it is answered: %s", async (order) => {
     let resolvePreset!: (state: typeof COLOR) => void;
-    mocks.previewColorPreset.mockReturnValueOnce(new Promise((resolve) => {
+    mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => { resolvePreset = resolve; }));
+    mocks.previewCalibration.mockImplementation(async (color) => ({ ...COLOR, ...color, preview: true }));
+    const { result } = renderHook(() => useColor());
+    await settle();
+
+    act(() => result.current.onPreset("vivo"));
+    act(() => result.current.onCalibration({ temperature: 9 }));
+    const answer = () => act(async () => resolvePreset({ ...COLOR, saturation: 145, contrast: 20 }));
+    if (order !== "confirmed at once") await answer();
+    if (order === "previewed first") await act(async () => vi.advanceTimersByTimeAsync(200));
+    let confirm!: Promise<void>;
+    act(() => { confirm = result.current.confirmCalibration(); });
+    if (order === "confirmed at once") await answer();
+    await act(async () => confirm);
+
+    expect(mocks.setCalibration).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ saturation: 145, contrast: 20, temperature: 9 }), "game", "100", "100",
+    );
+  });
+
+  it("builds on the last of two looks when a slider moves before either answers", async () => {
+    let answer = (_state: unknown) => {};
+    mocks.applyColorPreset.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce({ ...COLOR, saturation: 145 });
+    mocks.previewCalibration.mockImplementation(async (color) => ({ ...COLOR, ...color, preview: true }));
+    const { result } = renderHook(() => useColor());
+    await settle();
+    act(() => result.current.onPreset("cinema"));
+    act(() => result.current.onPreset("vivid"));
+    act(() => result.current.onCalibration({ temperature: 9 }));
+    await act(async () => { answer({ ...COLOR, saturation: 80 }); await vi.advanceTimersByTimeAsync(300); });
+    await act(async () => { await result.current.confirmCalibration(); });
+    expect(mocks.applyColorPreset.mock.calls.map(([key]) => key)).toEqual(["cinema", "vivid"]);
+    expect(mocks.setCalibration).toHaveBeenCalledWith(expect.objectContaining({ saturation: 145, temperature: 9 }), "game", "100", "100");
+  });
+
+  it("starts no countdown from an answer that arrives after closing", async () => {
+    let answer = (_state: unknown) => {};
+    mocks.previewCalibration.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result, unmount } = renderHook(() => useColor());
+    await settle();
+    act(() => result.current.onCalibration({ contrast: 20 }));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    unmount();
+    answer({ ...COLOR, contrast: 20, preview: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.discardCalibration).not.toHaveBeenCalled();
+  });
+
+  it("does not save the previous color over an in-flight preset", async () => {
+    let resolvePreset!: (state: typeof COLOR) => void;
+    mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => {
       resolvePreset = resolve;
     }));
     const { result } = renderHook(() => useColor());
@@ -453,19 +504,17 @@ describe("useColor preview lifecycle", () => {
     let confirm!: Promise<void>;
     act(() => { confirm = result.current.confirmCalibration(); });
     await act(async () => resolvePreset({
-      ...COLOR, saturation: 150, temperature: 10, contrast: 20, preview: true,
+      ...COLOR, saturation: 150, temperature: 10, contrast: 20,
     }));
     await act(async () => confirm);
 
-    expect(mocks.setCalibration).toHaveBeenLastCalledWith(
-      expect.objectContaining({ saturation: 150, temperature: 10, contrast: 20 }),
-      "game", "100", "100",
-    );
+    expect(mocks.setCalibration).not.toHaveBeenCalled();
+    expect(result.current.state?.saturation).toBe(150);
   });
 
-  it("restarts the countdown when a preset replaces an existing preview", async () => {
-    mocks.previewColorPreset.mockResolvedValueOnce({
-      ...COLOR, saturation: 150, preview: true, revert_remaining: 15,
+  it("ends the countdown when a preset replaces an existing preview", async () => {
+    mocks.applyColorPreset.mockResolvedValueOnce({
+      ...COLOR, saturation: 150,
     });
     const { result } = renderHook(() => useColor());
     await settle();
@@ -478,11 +527,11 @@ describe("useColor preview lifecycle", () => {
     act(() => result.current.onPreset("vivo"));
     await settle();
 
-    expect(result.current.revertIn).toBe(15);
+    expect(result.current.revertIn).toBeNull();
   });
 
   it("restores the backend countdown when a preset request fails", async () => {
-    mocks.previewColorPreset.mockRejectedValueOnce(new Error("rpc failed"));
+    mocks.applyColorPreset.mockRejectedValueOnce(new Error("rpc failed"));
     const { result } = renderHook(() => useColor());
     await settle();
 
@@ -499,9 +548,9 @@ describe("useColor preview lifecycle", () => {
     expect(result.current.revertIn).toBe(2);
   });
 
-  it("discards an in-flight preset before changing scope", async () => {
+  it("waits for an in-flight preset before changing scope", async () => {
     let resolvePreset!: (state: typeof COLOR) => void;
-    mocks.previewColorPreset.mockReturnValueOnce(new Promise((resolve) => {
+    mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => {
       resolvePreset = resolve;
     }));
     const { result } = renderHook(() => useColor());
@@ -511,10 +560,10 @@ describe("useColor preview lifecycle", () => {
     act(() => result.current.onScope("global"));
 
     expect(scopeUi.onScope).not.toHaveBeenCalled();
-    await act(async () => resolvePreset({ ...COLOR, preview: true }));
+    await act(async () => resolvePreset(COLOR));
     await settle();
 
-    expect(mocks.discardCalibration).toHaveBeenCalledWith("100");
+    expect(mocks.discardCalibration).not.toHaveBeenCalled();
     expect(scopeUi.onScope).toHaveBeenCalledWith("global");
   });
 

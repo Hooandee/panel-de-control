@@ -58,7 +58,7 @@ import { UserFiles } from "./UserFiles";
 import { EclipseMod } from "./EclipseMod";
 import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
-import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
+import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction, watchFailure } from "./userFileWatch";
 import { ExternalMods } from "./ExternalMods";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
@@ -328,7 +328,9 @@ export const GameView: FC<{
       try {
         picked = await pendingGamePicks.get(appid) ?? null;
       } catch (error) {
-        if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+        const code = upscalerErrorCode(error);
+        // The Eclipse card already shows its own refusal.
+        if (mounted.current && code !== watchFailure(appid, "eclipse")) setMessage(errorText(t, code));
       }
       const hint = !picked && game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
       const next = picked ?? await getUpscalersGame(appid, hint);

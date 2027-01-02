@@ -338,6 +338,14 @@ def test_follow_global_toggle_applies_and_keeps_own(Plugin):
     assert st["follows_global"] is False and st["watts"] == 10
 
 
+def test_follow_global_changes_nothing_while_power_control_is_off(Plugin):
+    p = Plugin()
+    asyncio.run(p.set_current_game("42"))
+    asyncio.run(p.set_tdp_watts(10, "game", "42"))
+    p._settings["tdp_control_enabled"] = False
+    assert asyncio.run(p.set_tdp_follow_global(True, "42"))["follows_global"] is False
+
+
 def test_follow_own_on_game_without_profile_seeds_from_global(Plugin):
     p = Plugin()
     asyncio.run(p.set_tdp_watts(18, "global"))

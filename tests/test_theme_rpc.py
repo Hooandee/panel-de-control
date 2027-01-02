@@ -45,9 +45,10 @@ def test_remote_service_uses_the_fixed_pages_channel_and_dedicated_cache(
     captured = {}
 
     class Transport:
-        def __init__(self, pages_base_url, *, logger):
+        def __init__(self, pages_base_url, *, logger, stopping):
             assert logger is fake.logger
             captured["transport_url"] = pages_base_url
+            captured["stopping"] = stopping
 
     class Service:
         def __init__(self, channel, **options):
@@ -60,6 +61,9 @@ def test_remote_service_uses_the_fixed_pages_channel_and_dedicated_cache(
     plugin._new_theme_remote_service()
 
     assert captured["transport_url"] == "https://hooandee.github.io/panel-de-control"
+    assert captured["stopping"]() is False
+    plugin._theme_accepting_work = False
+    assert captured["stopping"]() is True
     assert captured["channel"] == main.theme_remote.OfficialThemeChannel(
         pages_base_url="https://hooandee.github.io/panel-de-control",
         catalog_path="themes/v1/catalog.json",
@@ -600,6 +604,9 @@ def test_report_diagnostics_expose_theme_quarantine_without_identifiers(theme_rp
         "other_active_themes": 0,
         "other_active_targets": {},
         "catalog": {"checked": False},
+        "channels": {
+                "listed": False, "revision": None, "read_ago_s": None, "failure": None, "linked": False, "themes": {},
+            },
         "health": {
             "folders": {},
             "cleanup": {"available": False, "moved": 0, "disabled": 0},
@@ -874,7 +881,8 @@ def test_early_rpcs_delegate_to_the_theme_service_and_sanitize_failures(theme_rp
     main, plugin, _ = theme_rpc
     calls = []
 
-    def prepare(path, root, receipts, *, catalog_id=None):
+    def prepare(path, root, receipts, *, catalog_id=None, accepts=None):
+        assert accepts("anything", 1, "0" * 64)
         calls.append((path, pathlib.Path(root).name, pathlib.Path(receipts).name, catalog_id))
         if path == "/bad.zip":
             raise main.theme_remote.ThemeRemoteError("unknown_archive", "x")

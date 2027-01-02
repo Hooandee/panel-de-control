@@ -96,6 +96,9 @@ class ShortcutWatch:
         self.stop = threading.Event()
         self.connected = 0
         self.capturing = None
+        # For the support diary: a pad another program grabs opens fine and never reports a button.
+        self.sources: list[str] = []
+        self.heard = False
 
     def start(self):
         threading.Thread(target=self._run, daemon=True, name="input-shortcut").start()
@@ -132,11 +135,13 @@ class ShortcutWatch:
             chord.blocked = self.capturing is not None and chord is not self.capturing
         for result in chord.matches(fd, data):
             if self.shortcut is None:
+                self.heard = True
                 self.notify(result)
                 return True
             self.notify()
         if self.shortcut is None:
             if chord.pending:
+                self.heard = True
                 self.capturing = chord
             elif self.capturing is chord:
                 self._reset_capture()
@@ -146,12 +151,25 @@ class ShortcutWatch:
         devices = {}
         poll = select.poll()
         scan_at = 0
+
+        def close(fd):
+            poll.unregister(fd)
+            os.close(fd)
+            if devices.pop(fd)[1] is self.capturing:
+                self._reset_capture()
+            self.connected = len(devices)
+
         try:
             while not self.stop.is_set():
                 if time.monotonic() >= scan_at:
                     scan_at = time.monotonic() + 2
+                    found = list(self._devices())
+                    # A pad that appears later can replace one already open: reading both would fire twice.
+                    wanted = {path for path, _ in found}
+                    for fd in [fd for fd, (path, _) in devices.items() if path not in wanted]:
+                        close(fd)
                     opened = {path for path, _ in devices.values()}
-                    for path, layout in self._devices():
+                    for path, layout in found:
                         if path in opened:
                             continue
                         try:
@@ -160,6 +178,9 @@ class ShortcutWatch:
                             continue
                         if fd is not None:
                             devices[fd] = path, chord
+                            name = os.path.basename(path)
+                            if name not in self.sources:
+                                self.sources.append(name)
                             poll.register(fd, select.POLLIN)
                     self.connected = len(devices)
                     if self.shortcut is None and not devices:
@@ -179,11 +200,7 @@ class ShortcutWatch:
                         continue
                     except OSError:
                         pass
-                    poll.unregister(fd)
-                    os.close(fd)
-                    if devices.pop(fd)[1] is self.capturing:
-                        self._reset_capture()
-                    self.connected = len(devices)
+                    close(fd)
                     scan_at = 0
         finally:
             for fd in devices:

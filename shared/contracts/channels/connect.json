@@ -1,0 +1,24 @@
+{
+  "contract": 1,
+  "answers": [
+    { "name": "link started", "request": "POST /v1/links", "status": 201, "body": { "deviceCode": "string", "userCode": "string", "url": "string", "expiresIn": 600, "interval": 3 }, "console": "show_code" },
+    { "name": "link without a name", "request": "POST /v1/links", "status": 400, "body": { "error": "invalid_name" }, "console": "retry_later" },
+    { "name": "link waiting", "request": "POST /v1/links/token", "status": 202, "body": { "status": "waiting" }, "console": "keep_waiting" },
+    { "name": "link approved", "request": "POST /v1/links/token", "status": 200, "body": { "token": "string" }, "console": "save_session" },
+    { "name": "link denied", "request": "POST /v1/links/token", "status": 403, "body": { "error": "denied" }, "console": "stop_linking" },
+    { "name": "link expired", "request": "POST /v1/links/token", "status": 410, "body": { "error": "expired" }, "console": "offer_new_code" },
+    { "name": "access granted", "request": "GET /v1/access", "status": 200, "body": { "access": "granted", "installed": "while_linked", "version": null, "theirs": [], "lost": [] }, "console": "allow_early" },
+    { "name": "access none", "request": "GET /v1/access", "status": 200, "body": { "access": "none", "installed": "stops", "version": null, "theirs": [], "lost": [] }, "console": "explain_no_access" },
+    { "name": "access relink", "request": "GET /v1/access", "status": 200, "body": { "access": "relink", "installed": "stops", "version": null, "theirs": [], "lost": [] }, "console": "offer_link" },
+    { "name": "access unverified", "request": "GET /v1/access", "status": 200, "body": { "access": "unverified", "installed": "unknown", "version": null, "theirs": [], "lost": [] }, "console": "retry_later" },
+    { "name": "build delivered", "request": "GET /v1/builds", "status": 200, "type": "application/zip", "console": "verify_and_install" },
+    { "name": "build without access", "request": "GET /v1/builds", "status": 403, "body": { "error": "no_access" }, "console": "explain_no_access" },
+    { "name": "build needs relink", "request": "GET /v1/builds", "status": 403, "body": { "error": "relink" }, "console": "offer_link" },
+    { "name": "build unverified", "request": "GET /v1/builds", "status": 503, "body": { "error": "unverified" }, "retryAfter": 10, "console": "retry_later" },
+    { "name": "build missing", "request": "GET /v1/builds", "status": 404, "body": { "error": "not_found" }, "console": "refresh_list" },
+    { "name": "session unknown", "request": "GET /v1/access", "status": 401, "body": { "error": "unlinked" }, "console": "forget_session" },
+    { "name": "console unlinked", "request": "DELETE /v1/device", "status": 204, "console": "forget_session" },
+    { "name": "too many requests", "request": "POST /v1/links", "status": 429, "body": { "error": "too_many_requests" }, "retryAfter": 60, "console": "retry_later" },
+    { "name": "daily limit", "request": "POST /v1/links", "status": 429, "body": { "error": "daily_limit" }, "retryAfter": 86400, "console": "retry_later" }
+  ]
+}

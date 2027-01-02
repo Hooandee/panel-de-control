@@ -1,5 +1,6 @@
 """Whatever another tool, an update or a cut leaves on disk, every game can still be turned on, changed and turned off."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -102,7 +103,7 @@ def works(engine, result, multiplier):
     assert row["multiplier"] == multiplier
     for name in lsfg.LAYER_FILES[2:]:
         layer = json.loads((engine.local / lsfg.INSTALLED[name]).read_text())["layer"]
-        assert layer["name"] == lsfg.LAYER_NAME and layer["enable_environment"] == {"PDC_LOSSLESS": "1"}
+        assert layer["name"] == (lsfg.LAYER_NAME_X86 if name == lsfg.X86_MANIFEST else lsfg.LAYER_NAME) and layer["enable_environment"] == {"PDC_LOSSLESS": "1"}
         assert os.path.isfile(layer["library_path"]) and not os.path.islink(layer["library_path"])
     assert engine.status()["installed"]
 
@@ -413,3 +414,48 @@ def test_turning_a_game_off_is_only_done_once_saved(service, monkeypatch):
             service.lsfg_game(APPID, None)
     assert APPID in service.lsfg_status()["profiles"]
     assert service.lsfg_game(APPID, None)["env"] == {}
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_the_two_architectures_never_share_a_layer_name(service, monkeypatch, cut):
+    # Vulkan's loader drops the second layer of a name: with the 32-bit one read first, 64-bit programs got none.
+    engine = prepare(service, "installed")
+    engine.set_flatpak(APPID, HEROIC)
+    engine.set_game(APPID, "Game", {"multiplier": 2})
+    places = [engine.local / "share", engine.home / ".var/app" / HEROIC / "data"]
+    manifests = [[folder / f"vulkan/implicit_layer.d/VkLayer_PDC_lossless{arch}.json" for arch in ("", ".x86")] for folder in places]
+
+    def names():
+        return [[json.loads(path.read_text())["layer"]["name"] for path in pair] for pair in manifests]
+
+    assert all(len(set(pair)) == 2 for pair in names())
+    # As 0.121.0 left it: the next read puts it right, without a download.
+    path = manifests[0][1]
+    old = json.loads(path.read_text())
+    old["layer"]["name"] = lsfg.LAYER_NAME
+    for _, x86 in manifests:
+        x86.write_text(json.dumps(old, indent=2))
+    state = json.loads(engine.manifest_path.read_text())
+    state["private"][lsfg.X86_MANIFEST] = hashlib.sha256(path.read_bytes()).hexdigest()
+    engine.manifest_path.write_text(json.dumps(state))
+    if cut:
+        with monkeypatch.context() as full:
+            full.setattr(engine, "_save", lambda data: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+            engine.status()
+    assert engine.status()["installed"]
+    assert all(len(set(pair)) == 2 for pair in names())
+
+
+def test_a_32_bit_layer_the_user_renamed_keeps_its_name(service):
+    engine = prepare(service, "installed")
+    path = engine.local / "share/vulkan/implicit_layer.d/VkLayer_PDC_lossless.x86.json"
+    manifest = json.loads(path.read_text())
+    manifest["layer"]["name"] = lsfg.LAYER_NAME
+    state = json.loads(engine.manifest_path.read_text())
+    state["private"][lsfg.X86_MANIFEST] = hashlib.sha256(json.dumps(manifest, indent=2).encode()).hexdigest()
+    engine.manifest_path.write_text(json.dumps(state))
+    manifest["layer"]["name"] = "VK_LAYER_custom"
+    path.write_text(json.dumps(manifest, indent=2))
+    engine.status()
+    assert json.loads(path.read_text())["layer"]["name"] == "VK_LAYER_custom"
+

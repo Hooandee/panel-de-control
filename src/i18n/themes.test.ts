@@ -7,8 +7,8 @@ vi.mock("../system/pdcStorage", () => ({
 
 import { DICTS, translateForLang } from "./index";
 
-const GENERIC_THEME_NAMESPACES = new Set([
-  "action", "actions", "catalog", "cssLoader", "delete", "details", "early", "engine", "group", "health", "install", "keyboards", "loading",
+const GENERIC_THEME_NAMESPACES = new Set(["hold", 
+  "action", "actions", "catalog", "channel", "connect", "cssLoader", "delete", "details", "early", "engine", "group", "health", "install", "keyboards", "loading",
   "operation", "patches", "recovery", "remote", "retry", "state", "tab", "title",
   "update", "version",
 ]);

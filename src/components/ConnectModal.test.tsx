@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { configureThemeChannelsHost, type ThemeChannelsHost } from "../themes/themeChannels";
+
+const mocks = vi.hoisted(() => ({ showModal: vi.fn() }));
+vi.mock("@decky/ui", () => ({
+  ModalRoot: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Focusable: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  DialogButton: ({ children, onClick, disabled }: { children?: ReactNode; onClick?: () => void; disabled?: boolean }) => (
+    <button onClick={onClick} disabled={disabled}>{children}</button>
+  ),
+}));
+vi.mock("../navigation/showModal", () => ({ showModal: mocks.showModal }));
+vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string, values?: { time?: string }) => `${key}${values?.time ? ` ${values.time}` : ""}` }) }));
+vi.mock("./FocusRoot", () => ({ FocusRoot: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
+
+import { ConnectModal, withEarlyAccess } from "./ConnectModal";
+
+const LINK = { ok: true, userCode: "BCDF-GHJK", url: "https://connect.test/link?code=BCDFGHJK", expiresIn: 600, interval: 3 };
+let host: { [Key in keyof ThemeChannelsHost]: ReturnType<typeof vi.fn> };
+let release: () => void;
+const tick = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+
+function open(link = true) {
+  const events = { onGranted: vi.fn(), onLinked: vi.fn(), closeModal: vi.fn() };
+  render(<ConnectModal themeId="a-theme" link={link} onStable {...events} />);
+  return events;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = {
+    check: vi.fn(), review: vi.fn(), choose: vi.fn(), unlink: vi.fn(),
+    access: vi.fn(async () => ({ ok: true, access: "granted" })),
+    startLink: vi.fn(async () => LINK),
+    checkLink: vi.fn(async () => ({ ok: true, linked: false })),
+    cancelLink: vi.fn(async () => ({ ok: true })),
+  };
+  release = configureThemeChannelsHost(host as unknown as ThemeChannelsHost);
+});
+afterEach(() => { cleanup(); release(); vi.useRealTimers(); vi.clearAllMocks(); });
+
+describe("ConnectModal", () => {
+  it("shows the code, waits for the phone and continues once access is granted", async () => {
+    const events = open();
+    await tick(0);
+    expect(screen.getByRole("img", { name: LINK.url })).toBeTruthy();
+    expect(screen.getByText("BCDF-GHJK")).toBeTruthy();
+    expect(screen.getByText("themes.connect.waiting 10:00")).toBeTruthy();
+    await tick(3);
+    expect(host.checkLink).toHaveBeenCalledTimes(1);
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    await tick(3);
+    expect(events.onLinked).toHaveBeenCalled();
+    expect(events.closeModal).toHaveBeenCalledOnce();
+    expect(events.onGranted).toHaveBeenCalledOnce();
+  });
+
+  it("keeps waiting when it is asked to slow down", async () => {
+    host.checkLink.mockResolvedValue({ ok: false, code: "too_many_requests", retryAfter: 30 });
+    open();
+    await tick(3);
+    await tick(29);
+    expect(host.checkLink).toHaveBeenCalledTimes(1);
+    await tick(1);
+    expect(host.checkLink).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("BCDF-GHJK")).toBeTruthy();
+  });
+
+  it("says why it stopped and offers another code", async () => {
+    host.checkLink.mockResolvedValue({ ok: false, code: "denied", retryAfter: null });
+    open();
+    await tick(3);
+    expect(screen.getByRole("status").textContent).toBe("themes.connect.denied");
+    fireEvent.click(screen.getByText("themes.connect.again"));
+    await tick(0);
+    expect(host.startLink).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("BCDF-GHJK")).toBeTruthy();
+  });
+
+  it("explains a tier without early and can check it again", async () => {
+    host.access.mockResolvedValueOnce({ ok: true, access: "none" });
+    const events = open(false);
+    expect(host.startLink).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("themes.connect.retry"));
+    await tick(0);
+    expect(screen.getByText("themes.connect.noAccess.title")).toBeTruthy();
+    fireEvent.click(screen.getByText("themes.connect.retry"));
+    await tick(0);
+    expect(events.onGranted).toHaveBeenCalledOnce();
+  });
+
+  it("checks the tier again after a cut, without asking to scan twice", async () => {
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    host.access.mockResolvedValueOnce({ ok: false, code: "offline", retryAfter: null });
+    const events = open();
+    await tick(3);
+    expect(screen.getByRole("status").textContent).toBe("themes.connect.offline");
+    fireEvent.click(screen.getByText("themes.connect.retry"));
+    await tick(0);
+    expect(host.startLink).toHaveBeenCalledOnce();
+    expect(events.onGranted).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a new code when Patreon no longer accepts the link", async () => {
+    host.access.mockResolvedValueOnce({ ok: true, access: "relink" });
+    open(false);
+    fireEvent.click(screen.getByText("themes.connect.retry"));
+    await tick(0);
+    fireEvent.click(screen.getByText("themes.connect.again"));
+    await tick(0);
+    expect(host.startLink).toHaveBeenCalledOnce();
+  });
+
+  it("stops asking once the code has run out, even without a connection", async () => {
+    open();
+    await tick(0);
+    host.checkLink.mockResolvedValue({ ok: false, code: "offline", retryAfter: null });
+    await tick(600);
+    expect(screen.queryByText("BCDF-GHJK")).toBeNull();
+    const asked = host.checkLink.mock.calls.length;
+    await tick(60);
+    expect(host.checkLink).toHaveBeenCalledTimes(asked);
+  });
+
+  it("stops asking once it is closed", async () => {
+    open();
+    await tick(0);
+    cleanup();
+    await tick(60);
+    expect(host.checkLink).not.toHaveBeenCalled();
+    expect(host.cancelLink).toHaveBeenCalledOnce();
+  });
+});
+
+describe("withEarlyAccess", () => {
+  const theme = { id: "a-theme", linked: true, onStable: true };
+
+  it("only opens a screen when something is missing", async () => {
+    const granted = vi.fn();
+    await withEarlyAccess(theme, granted, vi.fn());
+    expect(granted).toHaveBeenCalledOnce();
+    expect(mocks.showModal).not.toHaveBeenCalled();
+    for (const access of ["none", "relink"]) {
+      host.access.mockResolvedValueOnce({ ok: true, access });
+      await withEarlyAccess(theme, granted, vi.fn());
+      expect(mocks.showModal.mock.lastCall![0].props.link).toBe(access === "relink");
+    }
+    await withEarlyAccess({ ...theme, linked: false }, granted, vi.fn());
+    expect(mocks.showModal.mock.lastCall![0].props.link).toBe(true);
+    expect(granted).toHaveBeenCalledOnce();
+  });
+
+  it("does not take a Patreon outage for a missing tier", async () => {
+    host.access.mockResolvedValueOnce({ ok: true, access: "unverified" });
+    await expect(withEarlyAccess(theme, vi.fn(), vi.fn())).rejects.toMatchObject({ code: "unverified" });
+    expect(mocks.showModal).not.toHaveBeenCalled();
+  });
+});

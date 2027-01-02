@@ -3,7 +3,7 @@
 La versión de Windows es experimental. Ofrece un widget x64 para Xbox Game Bar,
 un proceso auxiliar empaquetado y un servicio opcional. Incluye telemetría,
 ajuste verificado del brillo y del volumen, y un primer control experimental de
-potencia limitado a la ROG Xbox Ally X.
+potencia limitado a la ROG Xbox Ally X y la X20.
 
 ## Alcance inicial
 
@@ -48,7 +48,7 @@ potencia limitado a la ROG Xbox Ally X.
 - Canal de brillo independiente con timeout acotado, para que WMI no bloquee
   telemetría ni audio.
 - Tarjeta de potencia con arco, pasos de 1 W y presets del catálogo para el
-  perfil exacto `rog_xbox_ally_x`. La escritura está desactivada al iniciar y
+  perfil `rog_xbox_ally_x` o `rog_xbox_ally_x20`. La escritura está desactivada al iniciar y
   requiere activar un opt-in experimental en cada ejecución del servicio.
 
 Cada operación abre el endpoint de reproducción predeterminado actual

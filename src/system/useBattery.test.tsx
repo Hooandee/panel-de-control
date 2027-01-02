@@ -77,6 +77,17 @@ describe("useBattery mutation ordering", () => {
     vi.clearAllMocks();
   });
 
+  it("turns the limit on even if the section closes right after, and still waits while dragging", async () => {
+    mocks.getBatteryState.mockResolvedValue({ ...STATE, charge_limit: { ...CHARGE_LIMIT, enabled: false } });
+    const { result, unmount } = renderHook(() => useBattery());
+    await settle();
+    act(() => result.current.setLimit(true, 80));
+    act(() => result.current.setLimit(true, 75));
+    await settle();
+    expect(mocks.setChargeLimit.mock.calls).toEqual([[true, 80]]);
+    unmount();
+  });
+
   it.each(["before", "during"] as const)("preserves a confirmed choice when a poll started %s its write", async (readStarts) => {
     const before = sliderReport.confirmedWrites.find(({ readback }) => readback === 65)!;
     const chosen = sliderReport.confirmedWrites.find(({ readback }) => readback === 80)!;

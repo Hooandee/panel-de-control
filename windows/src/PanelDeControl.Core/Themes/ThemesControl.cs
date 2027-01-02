@@ -47,6 +47,28 @@ public enum ThemesOperation
     /// <summary>Game Bar left the foreground; <see cref="ThemesRequest.Value"/> is how long it was shown, in milliseconds.</summary>
     [EnumMember(Value = "game_bar_hidden")]
     GameBarHidden = 11,
+
+    /// <summary>Stable or Early for one theme; <see cref="ThemesRequest.Value"/> is the channel.</summary>
+    [EnumMember(Value = "set_channel")]
+    SetChannel = 12,
+
+    /// <summary>Asks for a code to link this device with Patreon; the answer carries <see cref="ThemesResponse.Link"/>.</summary>
+    [EnumMember(Value = "start_link")]
+    StartLink = 13,
+
+    /// <summary>Whether the person already accepted the code on their phone: <see cref="ThemesResponse.LinkApproved"/>.</summary>
+    [EnumMember(Value = "check_link")]
+    CheckLink = 14,
+
+    [EnumMember(Value = "cancel_link")]
+    CancelLink = 15,
+
+    [EnumMember(Value = "unlink")]
+    Unlink = 16,
+
+    /// <summary>Whether the linked account includes the Early builds of a theme: <see cref="ThemesResponse.Access"/>.</summary>
+    [EnumMember(Value = "check_access")]
+    CheckAccess = 17,
 }
 
 /// <summary>Why themes can or cannot reach Steam, as the widget explains it.</summary>
@@ -158,6 +180,18 @@ public sealed class ThemesRequest
 
     public static ThemesRequest Uninstall(string name) => new(ThemesOperation.Uninstall, name: name);
 
+    public static ThemesRequest SetChannel(string catalogId, string channel) => new(ThemesOperation.SetChannel, catalogId: catalogId, value: channel);
+
+    public static ThemesRequest StartLink() => new(ThemesOperation.StartLink);
+
+    public static ThemesRequest CheckLink() => new(ThemesOperation.CheckLink);
+
+    public static ThemesRequest CancelLink() => new(ThemesOperation.CancelLink);
+
+    public static ThemesRequest Unlink() => new(ThemesOperation.Unlink);
+
+    public static ThemesRequest CheckAccess(string catalogId) => new(ThemesOperation.CheckAccess, catalogId: catalogId);
+
     public static ThemesRequest EnableSteamDebugging() => new(ThemesOperation.EnableSteamDebugging);
 
     public static ThemesRequest RestartSteam() => new(ThemesOperation.RestartSteam);
@@ -184,10 +218,14 @@ public sealed class ThemesRequest
         var valid = Operation switch
         {
             ThemesOperation.Get or ThemesOperation.RefreshCatalog or ThemesOperation.EnableSteamDebugging or ThemesOperation.RestartSteam
-                or ThemesOperation.SteamHome or ThemesOperation.GameBarShown =>
+                or ThemesOperation.SteamHome or ThemesOperation.GameBarShown
+                or ThemesOperation.StartLink or ThemesOperation.CheckLink or ThemesOperation.CancelLink or ThemesOperation.Unlink =>
                 Absent(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
             ThemesOperation.GameBarHidden => ShownMilliseconds is not null && Absent(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option),
             ThemesOperation.Install => Present(CatalogId) && Present(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
+            ThemesOperation.CheckAccess => Present(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
+            ThemesOperation.SetChannel => Present(CatalogId) && (Value is ThemeChannel.Stable or ThemeChannel.Early)
+                && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option),
             ThemesOperation.InstallEarly => Present(CatalogId) && ArchivePath is not null && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
             ThemesOperation.Uninstall => Present(Name) && Enabled is null && Absent(CatalogId) && Absent(Version) && Absent(Option) && Absent(Value),
             ThemesOperation.SetEnabled => Present(Name) && Enabled is not null && Absent(CatalogId) && Absent(Version) && Absent(Option) && Absent(Value),
@@ -288,6 +326,116 @@ public sealed class ThemeOption
     public string? Group { get; set; }
 }
 
+/// <summary>What the signed release list offers this device for a theme.</summary>
+[DataContract]
+public sealed class ThemeChannel
+{
+    public const string Stable = "stable";
+    public const string Early = "early";
+
+    /// <summary><see cref="Stable"/> or <see cref="Early"/>.</summary>
+    [DataMember(Name = "current", Order = 1, IsRequired = true)]
+    public string Current { get; set; } = Stable;
+
+    [DataMember(Name = "stable_version", Order = 2, EmitDefaultValue = false)]
+    public string? StableVersion { get; set; }
+
+    [DataMember(Name = "early_version", Order = 3, EmitDefaultValue = false)]
+    public string? EarlyVersion { get; set; }
+
+    /// <summary>none, install, update, return (to an older stable build) or needs_panel.</summary>
+    [DataMember(Name = "action", Order = 4, IsRequired = true)]
+    public string Action { get; set; } = "none";
+
+    [DataMember(Name = "version", Order = 5, EmitDefaultValue = false)]
+    public string? Version { get; set; }
+
+    /// <summary>The offered build needs a linked account that includes Early.</summary>
+    [DataMember(Name = "needs_access", Order = 6, EmitDefaultValue = false)]
+    public bool NeedsAccess { get; set; }
+
+    /// <summary>Why the installed early build may not be on: no_access, relink or unlinked.</summary>
+    [DataMember(Name = "hold", Order = 7, EmitDefaultValue = false)]
+    public string? Hold { get; set; }
+
+    /// <summary>The early build this person may install again without access to the newer ones.</summary>
+    [DataMember(Name = "kept_version", Order = 8, EmitDefaultValue = false)]
+    public string? KeptVersion { get; set; }
+}
+
+/// <summary>What the person has to see to link this device from their phone. The secret half stays in the companion.</summary>
+[DataContract]
+public sealed class ThemesLink
+{
+    [DataMember(Name = "user_code", Order = 1, IsRequired = true)]
+    public string UserCode { get; set; } = string.Empty;
+
+    /// <summary>Rows of the QR code, quiet zone included: 1 is dark.</summary>
+    [DataMember(Name = "qr", Order = 2, IsRequired = true)]
+    public string[] Qr { get; set; } = new string[0];
+
+    [DataMember(Name = "expires_in", Order = 3, IsRequired = true)]
+    public int ExpiresIn { get; set; }
+
+    [DataMember(Name = "interval", Order = 4, IsRequired = true)]
+    public int Interval { get; set; }
+}
+
+/// <summary>For reports: how the signed release list is doing on this device.</summary>
+[DataContract]
+public sealed class ThemesReleases
+{
+    [DataMember(Name = "revision", Order = 1, EmitDefaultValue = false)]
+    public int? Revision { get; set; }
+
+    [DataMember(Name = "read_seconds_ago", Order = 2, EmitDefaultValue = false)]
+    public int? ReadSecondsAgo { get; set; }
+
+    [DataMember(Name = "failure", Order = 3, EmitDefaultValue = false)]
+    public string? Failure { get; set; }
+
+    /// <summary>Only in reports.</summary>
+    [DataMember(Name = "access", Order = 4, EmitDefaultValue = false)]
+    public ThemesAccess[]? Access { get; set; }
+}
+
+/// <summary>For reports: the channel, the build and what Connect last answered about a theme.</summary>
+[DataContract]
+public sealed class ThemesAccess
+{
+    [DataMember(Name = "theme", Order = 1, IsRequired = true)]
+    public string Theme { get; set; } = string.Empty;
+
+    [DataMember(Name = "chosen", Order = 2, EmitDefaultValue = false)]
+    public string? Chosen { get; set; }
+
+    [DataMember(Name = "installed", Order = 3, EmitDefaultValue = false)]
+    public string? Installed { get; set; }
+
+    /// <summary>granted, no_access, relink or unlinked.</summary>
+    [DataMember(Name = "access", Order = 4, EmitDefaultValue = false)]
+    public string? Access { get; set; }
+
+    [DataMember(Name = "confirmed", Order = 5, EmitDefaultValue = false)]
+    public string? Confirmed { get; set; }
+
+    [DataMember(Name = "changed", Order = 6, EmitDefaultValue = false)]
+    public string? Changed { get; set; }
+
+    [DataMember(Name = "reference", Order = 7, EmitDefaultValue = false)]
+    public string? Reference { get; set; }
+
+    /// <summary>keeps, while_linked or stops.</summary>
+    [DataMember(Name = "keeps", Order = 8, EmitDefaultValue = false)]
+    public string? Keeps { get; set; }
+
+    [DataMember(Name = "kept_version", Order = 9, EmitDefaultValue = false)]
+    public string? KeptVersion { get; set; }
+
+    [DataMember(Name = "lost", Order = 10, EmitDefaultValue = false)]
+    public string[]? Lost { get; set; }
+}
+
 [DataContract]
 public sealed class ThemeEntry
 {
@@ -341,10 +489,19 @@ public sealed class ThemeEntry
     [DataMember(Name = "keyboard", Order = 15, EmitDefaultValue = false)]
     public bool Keyboard { get; set; }
 
+    /// <summary>Set when the signed release list covers this theme: what to install then comes from here.</summary>
+    [DataMember(Name = "channel", Order = 16, EmitDefaultValue = false)]
+    public ThemeChannel? Channel { get; set; }
+
     public bool Installed => InstalledVersion is not null;
 
-    public bool UpdateAvailable =>
-        InstalledVersion is not null && PublishedVersion is not null && Broken is null && CompareVersions(PublishedVersion, InstalledVersion) > 0;
+    public bool UpdateAvailable => Channel is not null
+        ? Channel.Action == "update"
+        : InstalledVersion is not null && PublishedVersion is not null && Broken is null && CompareVersions(PublishedVersion, InstalledVersion) > 0;
+
+    /// <summary>Going back to stable means installing an older version, so it is asked first.</summary>
+    public bool NewerThanStable =>
+        InstalledVersion is not null && Channel?.StableVersion is not null && CompareVersions(InstalledVersion, Channel.StableVersion) > 0;
 
     /// <summary>Applied means every targeted Steam page read back complete and the runtime mounted.</summary>
     public bool Applied =>
@@ -374,6 +531,27 @@ public sealed class ThemesResponse
 
     [DataMember(Name = "pending_usage_analytics", Order = 16, EmitDefaultValue = false)]
     public bool? PendingUsageAnalytics { get; set; }
+
+    /// <summary>This device is linked with a Patreon account.</summary>
+    [DataMember(Name = "linked", Order = 17, EmitDefaultValue = false)]
+    public bool Linked { get; set; }
+
+    [DataMember(Name = "link", Order = 18, EmitDefaultValue = false)]
+    public ThemesLink? Link { get; set; }
+
+    [DataMember(Name = "link_approved", Order = 19, EmitDefaultValue = false)]
+    public bool LinkApproved { get; set; }
+
+    /// <summary>granted, none, relink or unverified.</summary>
+    [DataMember(Name = "access", Order = 20, EmitDefaultValue = false)]
+    public string? Access { get; set; }
+
+    /// <summary>Seconds to wait before asking again, when the refusal is only a pause.</summary>
+    [DataMember(Name = "retry_after", Order = 21, EmitDefaultValue = false)]
+    public int? RetryAfter { get; set; }
+
+    [DataMember(Name = "releases", Order = 22, EmitDefaultValue = false)]
+    public ThemesReleases? Releases { get; set; }
 
     [IgnoreDataMember]
     public bool ReadbackTimedOut { get; set; }
