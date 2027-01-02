@@ -439,6 +439,28 @@ describe("useColor preview lifecycle", () => {
     );
   });
 
+  it.each(["confirmed at once", "answered before the preview", "previewed first"])("keeps the whole preset when a slider moves before it is answered: %s", async (order) => {
+    let resolvePreset!: (state: typeof COLOR) => void;
+    mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => { resolvePreset = resolve; }));
+    mocks.previewCalibration.mockImplementation(async (color) => ({ ...COLOR, ...color, preview: true }));
+    const { result } = renderHook(() => useColor());
+    await settle();
+
+    act(() => result.current.onPreset("vivo"));
+    act(() => result.current.onCalibration({ temperature: 9 }));
+    const answer = () => act(async () => resolvePreset({ ...COLOR, saturation: 145, contrast: 20 }));
+    if (order !== "confirmed at once") await answer();
+    if (order === "previewed first") await act(async () => vi.advanceTimersByTimeAsync(200));
+    let confirm!: Promise<void>;
+    act(() => { confirm = result.current.confirmCalibration(); });
+    if (order === "confirmed at once") await answer();
+    await act(async () => confirm);
+
+    expect(mocks.setCalibration).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ saturation: 145, contrast: 20, temperature: 9 }), "game", "100", "100",
+    );
+  });
+
   it("does not save the previous color over an in-flight preset", async () => {
     let resolvePreset!: (state: typeof COLOR) => void;
     mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => {
