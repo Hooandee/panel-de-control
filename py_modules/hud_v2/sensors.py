@@ -1,5 +1,7 @@
 """Parsers for /proc sources the overlay reads; the plugin's own readers cover the rest."""
 
+import os
+
 
 def cpu_load(previous: tuple[int, int] | None, stat_text: str) -> tuple[float | None, tuple[int, int] | None]:
     """Busy percent between two /proc/stat reads; the first read only primes."""
@@ -37,6 +39,7 @@ def _is_apu(device: str) -> bool:
     """amdgpu's metrics table names its family in byte 2: 1 is a discrete card, 2 and 3 are APUs.
 
     Asked once per card: on some kernels reading the table wakes a sleeping one."""
+    device = os.path.realpath(device)  # another card can take the same cardN
     if device not in _apus:
         try:
             with open(f"{device}/gpu_metrics", "rb") as handle:
