@@ -18,6 +18,9 @@ from device_quirks import gpd_fan_board
 
 _HWMON = "sys/class/hwmon"
 _CHIP_NAME = "asus_custom_fan_curve"
+_FLAT_START_TEMP = 20
+# From half speed up a flat start asks for air also when cold. Below it, the rest the firmware gives is welcome.
+_FLAT_START_PWM = 128
 
 # Minimum PWM the last (hottest) curve point must reach.
 # 76 ≈ 30 % of 255 — loud enough to protect the chip at max temp.
@@ -195,10 +198,18 @@ class HwmonCurveBackend:
         self._root = root
         self._dir: Optional[str] = self._find_chip()
         self._in_firmware_auto: set = set()
+        self._on_curve: set = set()
 
     @property
     def supported(self) -> bool:
         return self._dir is not None
+
+    def curve_lost(self) -> bool:
+        """Whether a fan left Panel's curve by itself: asus-wmi drops to firmware auto every time
+        the platform profile changes, whoever changes it."""
+        return any(
+            _read_int(os.path.join(self._dir, f"pwm{index}_enable")) == 2 for index in self._on_curve
+        )
 
     def _find_chip(self) -> Optional[str]:
         pattern = os.path.join(self._root, _HWMON, "hwmon*")
@@ -238,7 +249,12 @@ class HwmonCurveBackend:
         if self._fixed_temps:
             raw = [(t, _interp(points, t)) for t in self._fixed_temps]
             return sanitize_curve(raw, pwm_max=255, floor_pwm=0, n_points=len(self._fixed_temps))
-        return sanitize_curve(points, pwm_max=255, floor_pwm=0, n_points=self._n_points)
+        table = sanitize_curve(points, pwm_max=255, floor_pwm=0, n_points=self._n_points)
+        (first, pwm), (_second, next_pwm) = table[:2]
+        if pwm >= _FLAT_START_PWM and pwm == next_pwm:
+            # Below its first temperature the firmware idles instead of holding that speed.
+            table[0] = (min(first, _FLAT_START_TEMP), pwm)
+        return table
 
     # --- public API -----------------------------------------------------------
 
@@ -326,6 +342,7 @@ class HwmonCurveBackend:
         if _read_int(os.path.join(self._dir, f"pwm{fan_index}_auto_point1_pwm")) is None:
             return {"ok": False, "detail": "readback failed after write"}
 
+        self._on_curve.add(fan_index)
         return {"ok": True, "detail": f"fan {fan_key} curve applied (manual mode)"}
 
     def apply_curve_all(self, points: list) -> dict:
@@ -345,6 +362,7 @@ class HwmonCurveBackend:
         return {"ok": True, "detail": f"curve applied to {applied}"}
 
     def _release_channel(self, fan_index: int) -> bool:
+        self._on_curve.discard(fan_index)
         return _write(os.path.join(self._dir, f"pwm{fan_index}_enable"), "2")
 
     def set_auto(self, fan_key: Optional[str] = None) -> dict:
@@ -462,6 +480,7 @@ class LegionWmiFanBackend(HwmonCurveBackend):
             return {"ok": False, "detail": f"write failed: pwm{fan_index}_enable"}
         if _read_int(os.path.join(self._dir, f"pwm{fan_index}_auto_point1_pwm")) is None:
             return {"ok": False, "detail": "readback failed after write"}
+        self._on_curve.add(fan_index)
         return {"ok": True, "detail": f"fan {fan_key} curve applied (manual mode)"}
 
 

@@ -2,6 +2,7 @@
   "schema_version": 1,
   "algorithm": "devices.catalog.match",
   "cases": [
+    {"id": "rog_xbox_ally_x20", "input": {"product_name": "ROG XBOX Ally X RC74XA RC74XA", "sys_vendor": "ASUS", "board_name": "RC74XA"}, "expected": {"key": "rog_xbox_ally_x20"}},
     {"id": "rog_xbox_ally_x", "input": {"product_name": "ROG Xbox Ally X RC73XA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_xbox_ally_x"}},
     {"id": "rog_xbox_ally", "input": {"product_name": "ROG Xbox Ally RC73YA_RC73YA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_xbox_ally"}},
     {"id": "rog_ally_x_before_rog_ally", "input": {"product_name": "ROG Ally X RC72LA_RC72LA", "sys_vendor": "ASUSTeK COMPUTER INC.", "board_name": ""}, "expected": {"key": "rog_ally_x"}},
@@ -9,6 +10,7 @@
     {"id": "legion_go", "input": {"product_name": "83E1", "sys_vendor": "LENOVO", "board_name": ""}, "expected": {"key": "legion_go"}},
     {"id": "legion_go_2_z2_extreme", "input": {"product_name": "83N0", "sys_vendor": "LENOVO", "board_name": ""}, "expected": {"key": "legion_go_2"}},
     {"id": "legion_go_2_z2", "input": {"product_name": "83N1", "sys_vendor": "LENOVO", "board_name": ""}, "expected": {"key": "legion_go_2"}},
+    {"id": "acer_predator_atlas_8", "input": {"product_name": "Predator PA08-I51", "sys_vendor": "Acer", "board_name": ""}, "expected": {"key": "acer_predator_atlas_8"}},
     {"id": "msi_claw_8_ex_ai_plus", "input": {"product_name": "Claw 8 EX AI+ CG3EM", "sys_vendor": "Micro-Star International Co., Ltd.", "board_name": "MS-1T91"}, "expected": {"key": "msi_claw_8_ex_ai_plus"}},
     {"id": "legion_go_s_z2_go_sku2", "input": {"product_name": "83Q2", "sys_vendor": "LENOVO", "board_name": ""}, "expected": {"key": "legion_go_s"}},
     {"id": "legion_go_s_z1e_sku2", "input": {"product_name": "83Q3", "sys_vendor": "LENOVO", "board_name": ""}, "expected": {"key": "legion_go_s"}},

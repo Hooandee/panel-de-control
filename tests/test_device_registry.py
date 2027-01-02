@@ -249,9 +249,27 @@ def test_rog_xbox_ally_z2a_is_recognised_and_capped():
     assert prof.tdp_presets == (10, 15, 17, 20)
 
 
+def test_rog_xbox_ally_x20_is_recognised_with_oled_hdr_120hz():
+    prof = detect(product_name="ROG XBOX Ally X RC74XA RC74XA")
+    assert prof.key == "rog_xbox_ally_x20"
+    assert prof.display_name == "ROG Xbox Ally X20"
+    assert prof.chip == "AMD Ryzen AI Z2 Extreme"
+    assert prof.experimental is False
+    assert prof.vendor == "amd"
+    assert prof.panel == "oled"
+    assert prof.hdr is True
+    assert prof.display_refresh_hz == 120
+    assert prof.tdp_min == 7
+    assert prof.tdp_default == 17
+    assert prof.tdp_max == 25
+    assert prof.tdp_max_charger == 35
+    assert prof.tdp_presets == (13, 17, 25, 30)
+
+
 def test_rog_xbox_ally_z2a_is_not_the_x():
     assert detect(product_name="ROG Xbox Ally RC73YA_RC73YA").key == "rog_xbox_ally"
     assert detect(product_name="ROG Xbox Ally X RC73XA").key == "rog_xbox_ally_x"
+    assert detect(product_name="ROG XBOX Ally X RC74XA RC74XA").key == "rog_xbox_ally_x20"
 
 
 def test_onexplayer_f1pro_is_recognised_experimental():
@@ -595,3 +613,16 @@ def test_reports_say_where_the_gpu_generation_came_from(tmp_path):
         "generation": "rdna3", "source": "name", "pci": [{"card": "card0", "vendor": "0x1002", "device": "0x15c8"}]}
     assert gpu_facts("amd", "AMD Custom APU 1234", str(tmp_path))["source"] == "pci"
     assert gpu_facts("amd", "AMD Custom APU 1234", str(tmp_path / "none")) == {"generation": "unknown", "source": "unknown", "pci": []}
+
+
+@pytest.mark.parametrize("vendor, product, key", (
+    ("Acer", "Predator PA08-I51", "acer_predator_atlas_8"),
+    ("Acer", "Predator PH315-53", "generic"),
+))
+def test_predator_atlas_8_is_recognised_by_its_exact_model(tmp_path, vendor, product, key):
+    dmi = tmp_path / "sys/class/dmi/id"
+    dmi.mkdir(parents=True)
+    (dmi / "sys_vendor").write_text(f"{vendor}\n")
+    (dmi / "product_name").write_text(f"{product}\n")
+    (dmi / "chassis_type").write_text("10\n")
+    assert detect(root=str(tmp_path)).key == key

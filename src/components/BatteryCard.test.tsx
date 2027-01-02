@@ -188,4 +188,24 @@ describe("BatteryCard charge-limit ownership", () => {
 
     expect(screen.queryByText("system.battery.fullOnce.title")).toBeNull();
   });
+
+  it("gives no percentage for a firmware cap that does not say where it stops", () => {
+    const onSetLimit = vi.fn();
+    const card = (percent: number | null) => (
+      <BatteryCard
+        state={{ ...STATE, charge_limit: { ...STATE.charge_limit, adjustable: false, percent, applied_percent: null } }}
+        onSetLimit={onSetLimit}
+        onSetFullChargeOnce={vi.fn()}
+      />
+    );
+    const { rerender } = render(card(null));
+    expect(screen.getByText("system.battery.limit.fixed.unknown")).not.toBeNull();
+    expect(screen.getByText("system.battery.fullOnce.ready.unknown")).not.toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "system.battery.limit" }));
+    expect(onSetLimit).toHaveBeenCalledWith(false, null);
+
+    rerender(card(80));
+    expect(screen.getByText("system.battery.limit.fixed")).not.toBeNull();
+    expect(screen.getByText("system.battery.fullOnce.ready")).not.toBeNull();
+  });
 });

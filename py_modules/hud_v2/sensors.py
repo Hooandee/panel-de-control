@@ -1,5 +1,7 @@
 """Parsers for /proc sources the overlay reads; the plugin's own readers cover the rest."""
 
+import os
+
 
 def cpu_load(previous: tuple[int, int] | None, stat_text: str) -> tuple[float | None, tuple[int, int] | None]:
     """Busy percent between two /proc/stat reads; the first read only primes."""
@@ -28,3 +30,33 @@ def ram_used_gib(meminfo_text: str) -> float | None:
     if "MemTotal" not in values or "MemAvailable" not in values:
         return None
     return (values["MemTotal"] - values["MemAvailable"]) / (1024 * 1024)
+
+
+_apus: dict[str, bool] = {}
+
+
+def _is_apu(device: str) -> bool:
+    """amdgpu's metrics table names its family in byte 2: 1 is a discrete card, 2 and 3 are APUs.
+
+    Asked once per card: on some kernels reading the table wakes a sleeping one."""
+    device = os.path.realpath(device)  # another card can take the same cardN
+    if device not in _apus:
+        try:
+            with open(f"{device}/gpu_metrics", "rb") as handle:
+                _apus[device] = handle.read(4)[2] in (2, 3)
+        except (OSError, IndexError):
+            return False
+    return _apus[device]
+
+
+def vram_used_gib(device: str) -> float:
+    """Graphics memory in use, counted as MangoHud does: an APU also keeps textures in shared memory (GTT)."""
+    with open(f"{device}/mem_info_vram_used") as handle:
+        used = int(handle.read())
+    if _is_apu(device):
+        try:
+            with open(f"{device}/mem_info_gtt_used") as handle:
+                used += int(handle.read())
+        except (OSError, ValueError):
+            pass
+    return used / (1024 ** 3)

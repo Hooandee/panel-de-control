@@ -4,6 +4,7 @@ import os
 import time
 
 from sysfs import read_str
+from tdp import profile_writes
 from tdp.backend import TDPBackend
 from tdp.diagnostics import trace_operation
 from tdp.runtime_lock import RuntimeSafetyLock
@@ -68,6 +69,13 @@ def _normalise_rail_values(values):
 # A Legion Go 2 shows 30/30/35 for some 70 ms before the watts its custom mode had.
 _CUSTOM_LOAD_S = 0.15
 _LEGACY_PLACEHOLDER_W = 5
+
+
+def find_profile_dir(root, name):
+    for d in sorted(glob.glob(os.path.join(root, _PP_BASE, "*"))) if name else ():
+        if read_str(os.path.join(d, "name")) == name:
+            return d
+    return None
 
 
 class FirmwareAttrBackend(TDPBackend):
@@ -511,6 +519,9 @@ class FirmwareAttrBackend(TDPBackend):
             return {"ok": True, "detail": f"firmware handed off to {self._handoff_profile}"}
         return {"ok": False, "detail": detail}
 
+    def transaction_extras(self):
+        return {}
+
     def _restore_transaction(self):
         payload = self._runtime_lock_payload
         if (
@@ -753,6 +764,8 @@ class FirmwareAttrBackend(TDPBackend):
         try:
             with open(path, "w") as f:
                 f.write(f"{value}\n")
+            if self._pp_dir and path == os.path.join(self._pp_dir, "profile"):
+                profile_writes.note()
             return True
         except OSError as error:
             self._last_write_error = errno.errorcode.get(error.errno, "OSError")
@@ -944,13 +957,7 @@ class FirmwareAttrBackend(TDPBackend):
         return dict(self._selection_failure)
 
     def _find_profile_dir(self):
-        if not self._profile_name:
-            return None
-        base = os.path.join(self._root, _PP_BASE)
-        for d in sorted(glob.glob(os.path.join(base, "*"))):
-            if read_str(os.path.join(d, "name")) == self._profile_name:
-                return d
-        return None
+        return find_profile_dir(self._root, self._profile_name)
 
     def factory_power(self):
         if not self._keeps_watts_across_boots:
@@ -1133,6 +1140,7 @@ class FirmwareAttrBackend(TDPBackend):
             },
             "profile": previous_profile,
             "source": source,
+            **self.transaction_extras(),
         }
         if not self._safety_lock.persist_payload(lock_payload):
             return TdpResult(
@@ -1142,9 +1150,12 @@ class FirmwareAttrBackend(TDPBackend):
                 "transaction safety lock unavailable; no writes performed",
             )
         self._runtime_lock_payload = lock_payload
+        prepared = self.prepare_rail_writes(targets)
+        if prepared is False:
+            return self._leave_as_it_is(pl1, "platform profile not applied; no rail writes performed")
 
-        failed = []
-        rails_touched = False
+        failed = [] if prepared else ["platform profile unconfirmed"]
+        rails_touched = not prepared
         refused_rails = set()
         live_max_rejected = False
         if self._pp_dir:
@@ -1257,6 +1268,7 @@ class FirmwareAttrBackend(TDPBackend):
             ):
                 # Back to the range asus-armoury accepts, so the retry still applies.
                 self._low_rails_refused = True
+            preparation_undone = self.undo_rail_preparation()
             rollback_ok, rollback_problems = self._rollback_transaction(
                 surfaces,
                 snapshot,
@@ -1274,6 +1286,9 @@ class FirmwareAttrBackend(TDPBackend):
             ):
                 rollback_ok = True
                 rollback_detail = "firmware holds rails: " + ", ".join(rollback_problems)
+            if not preparation_undone:
+                rollback_ok = False
+                rollback_problems = [*rollback_problems, "platform profile not put back"]
             if self._handoff is not None or (
                 self._handoff_profile is not None
                 and previous_profile == self._handoff_profile

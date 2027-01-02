@@ -926,7 +926,8 @@ export interface ChargeLimit {
   adjustable: boolean;
   managed: boolean;
   enabled: boolean;
-  percent: number;
+  // null = a fixed firmware cap whose stopping point is not known
+  percent: number | null;
   applied_percent: number | null;
   min: number;
   max: number;
@@ -945,7 +946,7 @@ export interface BatteryState {
 
 export const getBatteryState = callable<[], BatteryState>("get_battery_state");
 export const setChargeLimit =
-  callable<[enabled: boolean, percent: number], ChargeLimit>("set_charge_limit");
+  callable<[enabled: boolean, percent: number | null], ChargeLimit>("set_charge_limit");
 export const setChargeLimitFullOnce =
   callable<[enabled: boolean], ChargeLimit>("set_charge_limit_full_once");
 

@@ -196,6 +196,7 @@ def decide(
     force=False,
     heartbeat_s=None,
     authoritative_reassert_s=None,
+    unmet=False,
 ):
     memory, conflict = _recent_memory(memory, now)
     if memory.live_limit_signature is not None:
@@ -278,7 +279,7 @@ def decide(
             conflict,
         )
     signature = _signature(targets, observation, tolerance)
-    if not signature:
+    if not signature and not unmet:
         reassert_s = _optional_delay(authoritative_reassert_s)
         status, reason = _steady_status(targets)
         clean = replace(
