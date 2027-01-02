@@ -55,6 +55,9 @@ export function useColor(): ColorControl {
   const savingRef = useRef(false);
   const previewTarget = useRef<PreviewTarget | null>(null);
   const previewEpoch = useRef(0);
+  /** The last look asked for: moving a slider afterwards doesn't take it back. */
+  const lookTurn = useRef(0);
+  const active = useRef(true);
   const previewRequest = useRef<Promise<void> | null>(null);
   const previewPatch = useRef<Partial<ColorPreset>>({});
   const contextRef = useRef<string | null>(null);
@@ -78,6 +81,7 @@ export function useColor(): ColorControl {
     previewPatch.current = {};
     if (reconcile.current) clearTimeout(reconcile.current);
     previewEpoch.current += 1;
+    lookTurn.current += 1;
     stopCountdown();
     previewTarget.current = null;
     savingRef.current = false;
@@ -133,10 +137,14 @@ export function useColor(): ColorControl {
   const wTarget = wScope === "game" && game ? game.appid : null;
   const wContext = game?.appid ?? null;
 
-  useEffect(() => () => {
-    if (previewCommit.current) clearTimeout(previewCommit.current);
-    if (countdown.current) clearInterval(countdown.current);
-    if (reconcile.current) clearTimeout(reconcile.current);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (previewCommit.current) clearTimeout(previewCommit.current);
+      if (countdown.current) clearInterval(countdown.current);
+      if (reconcile.current) clearTimeout(reconcile.current);
+    };
   }, []);
 
   const acceptState = useCallback((next: ColorState): boolean => {
@@ -160,6 +168,8 @@ export function useColor(): ColorControl {
     setSaving(true);
     try {
       if (pending) await pending;
+      // Closed meanwhile: what is on screen now may be another calibration.
+      if (!active.current) return false;
       if (epoch !== previewEpoch.current) {
         return activeContext === contextRef.current && stateRef.current?.preview === false;
       }
@@ -186,7 +196,7 @@ export function useColor(): ColorControl {
     const tryDiscard = async () => {
       if (epoch !== previewEpoch.current) return;
       if (await discardPreview()) return;
-      if (epoch !== previewEpoch.current) return;
+      if (!active.current || epoch !== previewEpoch.current) return;
       attempts += 1;
       if (attempts < 5) reconcile.current = setTimeout(tryDiscard, 1000);
     };
@@ -194,6 +204,7 @@ export function useColor(): ColorControl {
   }, [discardPreview]);
 
   const startCountdown = useCallback((secs: number) => {
+    if (!active.current) return;
     remaining.current = Math.max(0, Math.ceil(secs));
     setRevertIn(remaining.current);
     if (reconcile.current) clearTimeout(reconcile.current);
@@ -254,11 +265,11 @@ export function useColor(): ColorControl {
 
   /** One request at a time: each waits for the one before, and an answer that arrives late only counts as what the
    *  sliders moved since then build on. */
-  const send = useCallback((epoch: number, call: () => Promise<ColorState>) => {
+  const send = useCallback((epoch: number, wanted: () => boolean, call: () => Promise<ColorState>) => {
     const pending = previewRequest.current;
     const request = (async () => {
       if (pending) await pending;
-      if (epoch !== previewEpoch.current) return;
+      if (!wanted()) return;
       try {
         const next = await call();
         if (epoch === previewEpoch.current) {
@@ -297,7 +308,7 @@ export function useColor(): ColorControl {
     clearTimer(previewCommit);
     previewCommit.current = setTimeout(() => {
       previewCommit.current = null;
-      send(epoch, () => {
+      send(epoch, () => active.current && epoch === previewEpoch.current, () => {
         previewPatch.current = {};
         return previewCalibration(pickColor(stateRef.current ?? next), target.scope, target.appid, target.contextAppid);
       });
@@ -365,7 +376,8 @@ export function useColor(): ColorControl {
     if (stateRef.current?.preview) {
       startCountdown(stateRef.current.revert_seconds || 15);
     }
-    send(++previewEpoch.current, action);
+    const turn = ++lookTurn.current;
+    send(++previewEpoch.current, () => turn === lookTurn.current, action);
   }, [send, startCountdown, wScope, wTarget, wContext]);
 
   const onOledLook = useCallback(() => {

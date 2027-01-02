@@ -461,6 +461,35 @@ describe("useColor preview lifecycle", () => {
     );
   });
 
+  it("builds on the last of two looks when a slider moves before either answers", async () => {
+    let answer = (_state: unknown) => {};
+    mocks.applyColorPreset.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce({ ...COLOR, saturation: 145 });
+    mocks.previewCalibration.mockImplementation(async (color) => ({ ...COLOR, ...color, preview: true }));
+    const { result } = renderHook(() => useColor());
+    await settle();
+    act(() => result.current.onPreset("cinema"));
+    act(() => result.current.onPreset("vivid"));
+    act(() => result.current.onCalibration({ temperature: 9 }));
+    await act(async () => { answer({ ...COLOR, saturation: 80 }); await vi.advanceTimersByTimeAsync(300); });
+    await act(async () => { await result.current.confirmCalibration(); });
+    expect(mocks.applyColorPreset.mock.calls.map(([key]) => key)).toEqual(["cinema", "vivid"]);
+    expect(mocks.setCalibration).toHaveBeenCalledWith(expect.objectContaining({ saturation: 145, temperature: 9 }), "game", "100", "100");
+  });
+
+  it("starts no countdown from an answer that arrives after closing", async () => {
+    let answer = (_state: unknown) => {};
+    mocks.previewCalibration.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result, unmount } = renderHook(() => useColor());
+    await settle();
+    act(() => result.current.onCalibration({ contrast: 20 }));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    unmount();
+    answer({ ...COLOR, contrast: 20, preview: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.discardCalibration).not.toHaveBeenCalled();
+  });
+
   it("does not save the previous color over an in-flight preset", async () => {
     let resolvePreset!: (state: typeof COLOR) => void;
     mocks.applyColorPreset.mockReturnValueOnce(new Promise((resolve) => {

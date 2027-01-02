@@ -15499,6 +15499,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._scope_context_is_current(scope, appid, context_appid)
         )
 
+    async def _save_look(self, change) -> None:
+        """Save in turn with every other writer of the store. The calibration waiting for an answer goes only once the
+        disk took its replacement: until then it can still be undone."""
+        preview = self._color_preview
+        await self._offload_call(change)
+        if self._color_preview is preview:
+            self._drop_color_preview()
+        self._reapply_color()
+
     async def apply_color_preset(
         self, key: str, scope: str = "global", appid=None,
         context_appid=_RPC_CONTEXT_UNSET,
@@ -15507,13 +15516,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
-        preset = color_presets.resolve_preset(self._device, key)
-        if key == "native":
-            self._color.apply_preset(scope, dict(COLOR_NATIVE), appid=appid)
-        elif preset is not None:
-            self._color.apply_preset(scope, preset, appid=appid)
-        self._reapply_color()
+        preset = dict(COLOR_NATIVE) if key == "native" else color_presets.resolve_preset(self._device, key)
+        if preset is not None:
+            await self._save_look(lambda: self._color.apply_preset(scope, preset, appid=appid))
         return await self._offload_call(self._color_state)
 
     async def set_saturation(
@@ -15523,7 +15528,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._color.set_saturation(scope, int(value), appid=appid)
+        await self._offload_call(lambda: self._color.set_saturation(scope, int(value), appid=appid))
         self._reapply_color()
         return await self._offload_call(self._color_state)
 
@@ -15599,12 +15604,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._color_preview_target != (scope, target_appid)
         ):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
         if context_appid is _RPC_CONTEXT_UNSET:
-            self._color.set_calibration(scope, appid, **sanitize_calibration(calibration))
+            await self._save_look(
+                lambda: self._color.set_calibration(scope, appid, **sanitize_calibration(calibration)))
         else:
-            self._color.set_color(scope, calibration, appid=appid)
-        self._reapply_color()
+            await self._save_look(lambda: self._color.set_color(scope, calibration, appid=appid))
         return await self._offload_call(self._color_state)
 
     def _arm_color_revert(self) -> None:
@@ -15661,11 +15665,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
         look = oled_look_for(self._device)
         if look is not None:
-            self._color.apply_preset(scope, look, appid=appid)
-            self._reapply_color()
+            await self._save_look(lambda: self._color.apply_preset(scope, look, appid=appid))
         return await self._offload_call(self._color_state)
 
     async def reset_color(
@@ -15683,9 +15685,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return await self.preview_calibration(
                 dict(COLOR_NATIVE), scope, appid, context_appid
             )
-        self._drop_color_preview()
-        self._color.reset()
-        self._reapply_color()
+        await self._save_look(self._color.reset)
         return await self._offload_call(self._color_state)
 
     # ---- Night mode (scheduled warm shift) ----------------------------------
