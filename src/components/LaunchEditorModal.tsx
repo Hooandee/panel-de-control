@@ -204,33 +204,23 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
       )}
 
       {ed.error ? (
-        <div style={{ fontSize: theme.font.caption, color: theme.color.warn, display: "flex", gap: 6, alignItems: "flex-start" }}>
-          <LuTriangleAlert size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-          <span>{t("params.readError")}</span>
-        </div>
+        <NoticeRow tone="warn">{t("params.readError")}</NoticeRow>
       ) : ed.loading || tools === null || (custom.vars === null && !custom.error) ? (
         <Loading />
       ) : ed.malformed ? (
-        <div>
-          {ed.repaired === null && (
-            <div style={{ fontSize: theme.font.caption, color: theme.color.warn, display: "flex", gap: 6, alignItems: "flex-start", marginBottom: theme.space.sm }}>
-              <LuTriangleAlert size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-              <span>{t("params.malformed")}</span>
-            </div>
-          )}
+        <>
+          {ed.repaired === null && <NoticeRow tone="warn">{t("params.malformed")}</NoticeRow>}
           <div style={{ ...theme.card, padding: theme.space.md, fontFamily: "monospace", fontSize: theme.font.caption, lineHeight: 1.7, wordBreak: "break-all", color: theme.color.textMuted }}>
             {ed.raw}
           </div>
           {ed.repaired !== null && (
-            <div style={{ marginTop: theme.space.md }}>
-              <NoticeRow action={{ label: t("params.repair"), onPress: ed.repair }}>
-                {t("params.repair.desc")}
-                <span style={{ display: "block", marginTop: theme.space.xs, fontFamily: "monospace", wordBreak: "break-all" }}>{ed.repaired || "—"}</span>
-              </NoticeRow>
-            </div>
+            <NoticeRow action={{ label: t("params.repair"), onPress: ed.repair }}>
+              {t("params.repair.desc")}
+              <span style={{ display: "block", marginTop: theme.space.xs, fontFamily: "monospace", wordBreak: "break-all" }}>{ed.repaired || "—"}</span>
+            </NoticeRow>
           )}
-          {ed.status === "error" && <div role="alert" style={{ fontSize: theme.font.caption, color: theme.color.warn, marginTop: theme.space.sm }}>{t("params.saveError")}</div>}
-        </div>
+          {ed.status === "error" && <NoticeRow tone="warn">{t("params.saveError")}</NoticeRow>}
+        </>
       ) : (
         <>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
