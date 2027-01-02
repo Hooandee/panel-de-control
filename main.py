@@ -15371,7 +15371,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             preserve_candidate=not forget and not getattr(self, "_shutting_down", False),
         )
         lo, hi = self._charge_limit.range()
-        if percent is None:
+        if percent is None or not self._charge_limit.adjustable:
             percent = self._settings.get("charge_limit_percent", 80)
         percent = max(lo, min(hi, int(percent)))
         self._settings["charge_limit_enabled"] = bool(enabled)

@@ -26,6 +26,8 @@ export interface BatteryController {
  */
 export function useBattery(): BatteryController {
   const [state, setState] = useState<BatteryState | null>(null);
+  const limitOn = useRef(false);
+  limitOn.current = state?.charge_limit.enabled ?? false;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingLimit = useRef<{
     enabled: boolean;
@@ -111,6 +113,8 @@ export function useBattery(): BatteryController {
 
   const setLimit = useCallback((enabled: boolean, percent: number | null) => {
     const request = ++mutation.current;
+    const switched = enabled !== limitOn.current;
+    limitOn.current = enabled;
     setState((prev) =>
       prev ? {
         ...prev,
@@ -130,10 +134,10 @@ export function useBattery(): BatteryController {
     );
     pending.current = true;
     if (timer.current) clearTimeout(timer.current);
-    if (!enabled) {
+    if (!enabled || switched) {
       timer.current = null;
       pendingLimit.current = null;
-      commitMutation(request, () => setChargeLimit(false, percent));
+      commitMutation(request, () => setChargeLimit(enabled, percent));
       return;
     }
     pendingLimit.current = { enabled, percent, request };

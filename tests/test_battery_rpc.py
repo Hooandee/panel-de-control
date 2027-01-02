@@ -2212,3 +2212,28 @@ def test_an_adopted_fixed_limit_comes_back_after_the_full_charge(tmp_path, monke
 
     asyncio.run(p._finish_charge_limit_full_once("test"))
     assert node.read_text() == "1"
+
+
+def test_a_pending_turn_off_waits_while_the_charge_mode_cannot_be_read(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend, "disable", lambda: False)
+        asyncio.run(p.set_charge_limit(False, None))
+
+    node.write_text("[Fast] Standard Long_Life")
+    with monkeypatch.context() as unreadable:
+        unreadable.setattr("battery.charge_limit.read_str", lambda _path: None)
+        p._apply_charge_limit()
+    assert node.read_text() == "[Fast] Standard Long_Life"
+    assert p._settings["charge_limit_off_pending"] is True
+
+
+def test_a_fixed_limit_keeps_the_percentage_chosen_for_an_adjustable_one(tmp_path, monkeypatch):
+    backend, _node = _fixed_backend(tmp_path, "charge_types", "off")
+    backend.fixed_percent = 80
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings["charge_limit_percent"] = 65
+    asyncio.run(p.set_charge_limit(True, 80))
+    assert p._settings["charge_limit_percent"] == 65
