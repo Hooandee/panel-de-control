@@ -93,6 +93,31 @@ describe("download mode screen", () => {
     expect(h.setEcoScreen).toHaveBeenLastCalledWith(false);
   });
 
+  it("does not go dark on an answer that left before the last press", async () => {
+    enable(true, { input_idle_s: 31 });
+    await tick(27000);
+    let answer = (_state: unknown) => {};
+    h.getEcoState.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValue(state({ input_idle_s: 1 }));
+    await tick(3000);
+    h.raw();
+    answer(state({ input_idle_s: 31 }));
+    await tick(6000);
+    expect(h.started).toBe(0);
+  });
+
+  it.each([1, null])("stays lit when the silence is over by the end of the countdown: %s", async (input_idle_s) => {
+    enable(true, { input_idle_s: 31 });
+    await tick(30000);
+    expect(h.started).toBe(1);
+    h.getEcoState.mockResolvedValue(state({ input_idle_s }));
+    await tick(20000);
+    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
+    h.steam(false);
+    await tick(3000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+  });
+
   it("gives a full silence again whenever Steam reports somebody there", async () => {
     enable(true, { input_idle_s: 90 });
     await tick(27000);
