@@ -60,7 +60,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     setError(false);
     setStatus(null);
     bumped.current = new Set();
-    readAppDetails(game.liveAppid, 1200, false).then((d) => {
+    readAppDetails(game.liveAppid, 5000, false).then((d) => {
       if (cancelled) return;
       // null = couldn't read → error, never a fake empty baseline (a write from ""
       // would erase the real options).
