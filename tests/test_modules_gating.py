@@ -11,6 +11,7 @@ if "decky" not in sys.modules:
     sys.modules["decky"] = _decky
 
 import main
+from battery.charge_limit import ChargeLimitBackend
 from tdp_profiles import ProfileStore
 
 
@@ -37,7 +38,7 @@ def test_learning_gate_false_when_telemetry_off():
     assert _plugin(telemetry=False)._learning_active() is False
 
 
-class _FakeChargeLimit:
+class _FakeChargeLimit(ChargeLimitBackend):
     supported = True
 
     def __init__(self):
