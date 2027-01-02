@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
+
+
+### Features
+
+* **themes:** early-only themes follow who may use them ([#2078](https://github.com/Hooandee/panel-de-control/issues/2078)) ([95453e2](https://github.com/Hooandee/panel-de-control/commit/95453e2c35ce28e0b094b8e2fc7479fbf81598cc))
+
 ## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
 
 ### Español
