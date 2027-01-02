@@ -1,9 +1,11 @@
 import asyncio
 import copy
+import threading
 from types import SimpleNamespace
 
 import pytest
 
+import power_ownership
 import test_tdp_control_rpc
 from device_profiles import DEVICE_TABLE
 
@@ -380,6 +382,34 @@ def test_claim_and_update_native_intent_with_revision(Plugin, monkeypatch):
     assert rejected["ok"] is False
     assert rejected["steam_settings"]["appFrameRate"] == 60
     assert plugin._tdp_backend.set_levels_calls == 0
+
+
+def test_a_slow_disk_holds_neither_the_event_loop_nor_the_readers(Plugin, monkeypatch):
+    plugin = deck_owned_plugin(Plugin, monkeypatch)
+    store = plugin._power_ownership
+    save = power_ownership.atomic_json_save
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*args):
+        started.set()
+        assert release.wait(5)
+        save(*args)
+
+    async def run():
+        state = store.state()
+        owned = await plugin.set_game_power_owner("42", "pdc", state["revision"], {"appFrameRate": 40})
+        monkeypatch.setattr(power_ownership, "atomic_json_save", slow)
+        update = asyncio.create_task(plugin.update_game_steam_setting("42", owned["revision"], "appFrameRate", 60))
+        while not started.is_set():
+            await asyncio.sleep(0)
+        during = await asyncio.wait_for(asyncio.to_thread(store.state), 2)
+        release.set()
+        return during, await update
+
+    during, updated = asyncio.run(run())
+    assert during["steam_settings"]["appFrameRate"] == 40
+    assert updated["ok"] is True
+    assert updated["steam_settings"]["appFrameRate"] == 60
 
 
 def test_invalid_native_snapshot_does_not_seed_profiles(Plugin, monkeypatch):

@@ -167,7 +167,7 @@ export async function activeDisplayResolution(): Promise<[number, number] | null
 let steamOsState: Record<string, unknown> | null = null;
 
 export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
-  return {
+  const deps: PerformanceSettingsDeps = {
     store: () => resolveSteamPerformanceStore(),
     runningGameId: () => readRunningGame()?.liveAppid ?? null,
     settings: {
@@ -196,5 +196,11 @@ export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
       steamOsState = state ?? steamOsState;
       return steamOsState;
     },
+    externalDisplay: () => {
+      const sources = [deps.display()?.external, settingsStore()?.GetClientSetting("bDisplayIsExternal")?.[0]];
+      const known = sources.filter((value): value is boolean => typeof value === "boolean");
+      return known.length ? known.includes(true) : null;
+    },
   };
+  return deps;
 }

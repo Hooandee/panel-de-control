@@ -400,6 +400,161 @@ def _make_eq(tmp_path, fake, conf_exists):
     return eq
 
 
+class _JackRunner(_FakeRunner):
+    """A card whose speaker, headphone jack and HDMI output are separate sinks that never go away."""
+
+    def __init__(self):
+        super().__init__()
+        self.port_name, self.readable = "[Out] {}", True
+        self.usable = {"alsa_speaker": None, "alsa_jack": False, "alsa_hdmi": False}
+        self._sinks = "".join(f"{i}\t{name}\tPipeWire\t...\tIDLE\n" for i, name in enumerate(self.usable))
+
+    def __call__(self, argv, timeout=8):
+        if argv != ["pactl", "list", "sinks"]:
+            return super().__call__(argv, timeout)
+        if not self.readable:
+            return ""
+        ports = {"alsa_speaker": ("Speaker", 100), "alsa_jack": ("Headphones", 200), "alsa_hdmi": ("HDMI", 300)}
+        states = {None: "availability unknown", True: "availability group: Jack, available",
+                  False: "availability group: Jack, not available"}
+        return "".join(
+            f"Sink #1\n\tName: {name}\n\tProperties:\n\t\tdevice.name = \"alsa_card.internal\"\n\tPorts:\n"
+            f"\t\t{self.port_name.format(kind)}: {kind} (type: {kind}, priority: {priority}, latency offset: 0 usec, {states[self.usable[name]]})\n"
+            f"\tActive Port: {self.port_name.format(kind)}\n"
+            for name, (kind, priority) in ports.items()
+        )
+
+
+def _jack_eq(tmp_path, port_name="[Out] {}"):
+    fake = _JackRunner()
+    fake.port_name = port_name
+    eq = _make_eq(tmp_path, fake, conf_exists=False)
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_speaker"
+    return fake, eq
+
+
+@pytest.mark.parametrize("port_name", ["[Out] {}", "analog-output-{}"])
+def test_the_eq_follows_the_headphone_jack_in_and_out(tmp_path, port_name):
+    fake, eq = _jack_eq(tmp_path, port_name)
+
+    fake.usable["alsa_jack"] = True
+    assert eq.current_route() == "headphone"
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_jack"
+
+    fake.usable["alsa_jack"] = False
+    assert eq.current_route() == "speaker"
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._link_target == "alsa_speaker"
+
+
+def test_an_emptied_jack_gives_the_sound_back_to_the_output_used_before_it(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = True
+    for output in ("alsa_hdmi", "alsa_jack"):
+        fake.usable[output] = True
+        fake("pactl set-default-sink".split() + [output])
+        assert eq.ensure_sink([0] * 10) is True
+        assert fake._link_target == output
+
+    fake.usable["alsa_jack"] = False
+    assert eq._downstream_sink() == "alsa_hdmi"
+
+    fake.usable["alsa_hdmi"] = False
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+@pytest.mark.parametrize("hdmi", [True, False])
+def test_an_empty_jack_gives_way_to_the_speaker_after_a_restart(tmp_path, hdmi):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = hdmi
+    fake._link_target = "alsa_jack"
+    eq._reset_runtime()
+
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+def test_a_jack_plugged_during_a_failed_read_is_still_followed(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_jack"], fake.readable = True, False
+    assert eq._downstream_sink() == "alsa_speaker"
+
+    fake.readable = True
+    assert eq._downstream_sink() == "alsa_jack"
+
+
+def test_a_jack_does_not_replace_an_output_just_chosen_unless_it_is_gone(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable.update(alsa_hdmi=True, alsa_jack=True)
+    fake("pactl set-default-sink alsa_hdmi".split())
+    assert eq._downstream_sink() == "alsa_hdmi"
+    fake._default = fake._configured_default = "X EQ"
+    assert eq._downstream_sink() == "alsa_hdmi"
+
+    fake.usable.update(alsa_hdmi=False, alsa_jack=False)
+    assert eq._downstream_sink() == "alsa_speaker"
+    fake.usable["alsa_jack"] = True
+    assert eq._downstream_sink() == "alsa_jack"
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_turning_the_eq_off_after_unplugging_leaves_sound_and_the_jack_as_it_was(tmp_path, restarted):
+    fake, eq = _jack_eq(tmp_path)
+    fake._volumes["alsa_jack"] = "40%"
+    fake.usable["alsa_jack"] = True
+    assert eq.ensure_sink([0] * 10) is True
+    assert fake._volumes["alsa_jack"] == "100%"
+
+    fake.usable["alsa_jack"] = False
+    if restarted:
+        eq = _make_eq(tmp_path, fake, conf_exists=True)
+    assert eq.teardown() is True
+    assert fake._default == "alsa_speaker"
+    assert fake._volumes["alsa_jack"] == "40%"
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_an_unreadable_eq_volume_never_turns_the_speaker_all_the_way_up(tmp_path, recorded):
+    fake, eq = _jack_eq(tmp_path)
+    fake._volumes["alsa_jack"] = "40%"
+    fake.usable["alsa_jack"] = True
+    assert eq.ensure_sink([0] * 10) is True
+    fake.usable["alsa_jack"] = False
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if not recorded:
+        Path(eq._pending_path()).write_text("{")
+    chosen, fake._volume_channels["X EQ"] = fake._volume_channels["X EQ"], ("unreadable",)
+    fake.calls.clear()
+
+    assert eq.teardown() is recorded
+    assert ["pactl", "set-sink-volume", "alsa_speaker", "100%"] not in fake.calls
+    if recorded:
+        assert fake._default == "alsa_speaker" and fake._volumes["alsa_speaker"] == "40%"
+        return
+    assert fake._default == "X EQ"
+    fake._volume_channels["X EQ"] = chosen
+    eq._clear_retry()
+    assert eq.teardown() is True
+    assert fake._default == "alsa_speaker" and fake._volumes["alsa_speaker"] == "40%"
+
+
+def test_an_output_plugged_outside_the_jack_does_not_take_the_eq(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake.usable["alsa_hdmi"] = True
+
+    assert eq._downstream_sink() == "alsa_speaker"
+
+
+def test_an_empty_jack_is_kept_when_no_other_output_of_the_card_can_be_heard(tmp_path):
+    fake, eq = _jack_eq(tmp_path)
+    fake._link_target = "alsa_jack"
+    fake.usable["alsa_speaker"] = False
+    eq._reset_runtime()
+
+    assert eq._downstream_sink() == "alsa_jack"
+
+
 def test_ensure_sink_first_enable_carries_downstream_volume(tmp_path):
     fake = _FakeRunner(downstream_vol="40%")
     eq = _make_eq(tmp_path, fake, conf_exists=False)

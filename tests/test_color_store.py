@@ -1,5 +1,8 @@
 import json
 
+import pytest
+
+import scoped_store
 from display.color_store import ColorStore
 
 NATIVE = {
@@ -226,3 +229,23 @@ def test_migrates_old_saturation_only_game_entry_keeping_global_calibration(tmp_
     assert eff["saturation"] == 160     # its own saturation kept
     assert eff["contrast"] == 30        # global calibration inherited, not reset to native
     assert eff["temperature"] == -20
+
+
+@pytest.mark.parametrize("change", [
+    lambda store: store.apply_preset("game", {"saturation": 145}, appid="42"),
+    lambda store: store.set_color("global", {"contrast": 20}),
+    lambda store: store.set_follow_global("42", True),
+    lambda store: store.reset(),
+])
+def test_a_change_the_disk_did_not_take_is_not_kept_in_memory(tmp_path, monkeypatch, change):
+    store = _store(tmp_path)
+    store.set_saturation("game", 120, appid="42")
+    saved = json.loads((tmp_path / "color.json").read_text())
+
+    def full(_path, _data):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(scoped_store, "atomic_json_save", full)
+    with pytest.raises(OSError):
+        change(store)
+    assert store._data == saved

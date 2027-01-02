@@ -103,3 +103,11 @@ def test_preserves_only_a_boolean_retired_marker():
         {"id": "a", "name": "old", "kind": "arg", "arg": "-old", "retired": True},
         {"id": "b", "name": "live", "kind": "arg", "arg": "-live"},
     ]
+
+
+def test_drops_the_games_own_command():
+    raw = [
+        {"id": "a", "name": "arg", "kind": "arg", "arg": "%command%"},
+        {"id": "b", "name": "env", "kind": "env", "envName": "FOO", "envValue": "%command%"},
+    ]
+    assert coerce_custom_vars(raw) == []

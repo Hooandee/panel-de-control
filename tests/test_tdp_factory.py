@@ -2571,6 +2571,7 @@ def test_custom_rearm_is_not_selected_for_other_legion_go_s_dmi(tmp_path):
 
 
 _AMD_RYZENADJ_KEYS = (
+    "rog_xbox_ally_x20",
     "rog_xbox_ally_x",
     "rog_xbox_ally",
     "rog_ally_x",
@@ -2938,3 +2939,37 @@ def test_flow_puts_the_chip_back_below_its_driver_minimums_after_a_refusal(tmp_p
     assert not backend.set_levels(12, 12, 12, ac=True).ok
     assert [chip[node] for node in nodes] == [15, 15, 15]
     assert backend.read_applied() == 15
+
+
+def test_predator_atlas_8_drives_rapl_within_its_own_limits(tmp_path):
+    root = str(tmp_path)
+    _mk_rapl(root)
+    backend = select_backend(_p("acer_predator_atlas_8"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    limits = backend.get_limits()
+    assert (backend.name, limits.min_w, limits.max_w, limits.max_ac_w) == ("intel-rapl", 8, 35, 40)
+    assert backend.auto_tdp_safe is False
+
+
+def test_panels_own_profile_writes_are_told_apart_from_other_programs(tmp_path):
+    from tdp import profile_writes
+    from tdp.profile_bands import BandedProfile
+
+    root = str(tmp_path)
+    _mk_legion_firmware(root, "83E1", "balanced")
+    legion = select_backend(_p("legion_go"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    before = profile_writes.count()
+    assert legion.set_profile("performance")
+    assert profile_writes.count() == before + 1
+
+    node = tmp_path / "asus/sys/class/platform-profile/platform-profile-0"
+    node.mkdir(parents=True)
+    (node / "name").write_text("asus-wmi")
+    (node / "choices").write_text("quiet balanced performance")
+    (node / "profile").write_text("balanced")
+    bands = BandedProfile(
+        str(tmp_path / "asus"), "asus-wmi", ((12, ("quiet",)), (None, ("performance",))),
+        state_path=str(tmp_path / "found"),
+    )
+    before = profile_writes.count()
+    assert bands.follow(10) and bands.follow(9) and bands.follow(25) and bands.give_back()
+    assert profile_writes.count() == before + 3
