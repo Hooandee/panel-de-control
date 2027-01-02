@@ -18,6 +18,7 @@ import {
   cancelConnectLink,
   checkConnectLink,
   checkThemeChannels,
+  reviewThemeAccess,
   checkThemeEarly,
   getConnectAccess,
   prepareChannelThemeInstall,
@@ -214,6 +215,7 @@ export default definePlugin(() => {
   const releaseThemeEarlyHost = configureThemeEarlyCheckHost(checkThemeEarly);
   const releaseThemeChannelsHost = configureThemeChannelsHost({
     check: checkThemeChannels,
+    review: reviewThemeAccess,
     choose: setThemeChannel,
     access: getConnectAccess,
     startLink: startConnectLink,

@@ -12,6 +12,7 @@ from release_channels import (
     EARLY,
     MAX_SIGNED_LIST_BYTES,
     STABLE,
+    Build,
     ChannelChoices,
     NewestList,
     Offer,
@@ -21,6 +22,7 @@ from release_channels import (
     resolve_offer,
 )
 from theme_access import AccessRecord
+from theme_keeps import Answer, ThemeKeeps
 from theme_remote import ThemeRemoteError, ThemeRemoteService, _runtime_meets
 from theme_remote_contract import ThemeContractError
 from theme_transport import ThemeHttpTransport, ThemeTransportError
@@ -28,6 +30,8 @@ from theme_transport import ThemeHttpTransport, ThemeTransportError
 RELEASES_PATH = "themes/v1/releases.json"
 _FRESH_SECONDS = 15 * 60
 _RETRY_SECONDS = 60
+# Connect looks at each charge every day, so asking more often tells nothing new.
+_REVIEW_SECONDS = 6 * 60 * 60
 _INSTALLABLE = frozenset({"install", "update", "return"})
 
 
@@ -50,6 +54,7 @@ class ThemeChannelService:
         choices: ChannelChoices,
         newest: NewestList,
         record: AccessRecord,
+        keeps: ThemeKeeps,
         panel_version: Callable[[], str],
         installed: Callable[[], Mapping[str, str]],
         clock: Callable[[], float] = time.monotonic,
@@ -61,6 +66,7 @@ class ThemeChannelService:
         self._choices = choices
         self._newest = newest
         self._record = record
+        self._keeps = keeps
         self._panel_version = panel_version
         self._installed = installed
         self._clock = clock
@@ -101,7 +107,7 @@ class ThemeChannelService:
         products = _themes(known) if known else {}
         with self._lock:
             read_at, failure = self._read_at, self._failure
-        installed, answers = self._installed(), self._record.read()
+        installed, answers, kept = self._installed(), self._record.read(), self._keeps.diagnostics()
         return {
             "listed": known is not None,
             "revision": known.revision if known else None,
@@ -113,6 +119,7 @@ class ThemeChannelService:
                     "chosen": self._choices.get(theme),
                     "installed": installed.get(product.css_loader_name or ""),
                     **answers.get(theme, {}),
+                    **({"keeps": kept[theme]} if theme in kept else {}),
                 }
                 for theme, product in products.items()
             },
@@ -139,13 +146,41 @@ class ThemeChannelService:
         self._choices.set(theme_id, channel)
 
     def access(self, theme_id: str) -> str:
-        return self._noted(theme_id, lambda: self._connect.access(theme_id))
+        def ask() -> str:
+            answer: Answer = self._connect.access(theme_id)
+            self._keeps.noted(theme_id, answer)
+            return answer.access
+
+        return self._noted(theme_id, ask)
+
+    def review(self, *, now: bool = False) -> bool:
+        """Asks about the early builds that have no stable one to go back to. True when something may have changed."""
+        known = self._newest.get()
+        if known is None:
+            return False
+        if self._connect.unlinked:
+            self._keeps.unlinked()
+            return True
+        installed, asked = self._installed(), False
+        for product in _themes(known).values():
+            version = installed.get(product.css_loader_name or "")
+            if STABLE in product.channels or version is None or not (now or self._keeps.due(product.id, _REVIEW_SECONDS)):
+                continue
+            try:
+                self.access(product.id)
+            except ConnectError as error:
+                if error.code != "unlinked":
+                    return asked
+            asked = True
+        return asked
 
     def _noted(self, theme_id: str, ask: Callable[[], str]) -> str:
         try:
             answer = ask()
         except ConnectError as error:
             self._record.note(theme_id, error.code, error.reference)
+            if error.code == "unlinked":
+                self._keeps.unlinked()
             raise
         self._record.note(theme_id, answer, self._connect.reference)
         return answer
@@ -157,16 +192,24 @@ class ThemeChannelService:
         try:
             product = _themes(self._fetch()).get(theme_id)
         except ThemeTransportError as error:
-            raise ThemeRemoteError(error.code, "Release list is unavailable") from error
+            product = self._listed(theme_id)
+            # The list was signed by us and the copy is checked against it, so this one needs no connection.
+            if product is None or expected_version != self._kept(product) or self._copy(product, expected_version) is None:
+                raise ThemeRemoteError(error.code, "Release list is unavailable") from error
         except ThemeContractError as error:
             raise ThemeRemoteError("invalid_descriptor", "Release list is invalid") from error
         if product is None:
             raise ThemeRemoteError("unsupported_theme", "Theme is not in the release list")
         offer = self._offer(product, self._installed())
         build = offer.build
-        if offer.action == "needs_panel":
+        if expected_version == self._kept(product) and not (build and build.version == expected_version):
+            # Theirs already: neither the channel nor what is new has a say.
+            build = product.builds[expected_version]
+            if not _runtime_meets(self._panel_version(), build.minimum_panel):
+                raise ThemeRemoteError("incompatible_panel", "Theme needs a newer Panel")
+        elif offer.action == "needs_panel":
             raise ThemeRemoteError("incompatible_panel", "Theme needs a newer Panel")
-        if build is None or offer.action not in _INSTALLABLE or build.version != expected_version:
+        elif build is None or offer.action not in _INSTALLABLE or build.version != expected_version:
             raise ThemeRemoteError("publication_changed", "The offered version changed after confirmation")
         artifact = build.artifacts["any"]
 
@@ -177,10 +220,10 @@ class ThemeChannelService:
                     self._transport.download_artifact(
                         path, archive, expected_size=artifact.size, expected_sha256=artifact.sha256
                     )
+                elif build.version == self._kept(product) and (copy := self._copy(product, build.version)) is not None:
+                    archive.write_bytes(copy)
                 else:
-                    self._noted(product.id, lambda: self._connect.download(
-                        product.id, build.version, "any", archive, size=artifact.size, sha256=artifact.sha256
-                    ) or "granted")
+                    self._connected_download(product, build, archive)
             except (ThemeTransportError, ConnectError) as error:
                 raise ThemeRemoteError(error.code, "Theme download failed") from error
 
@@ -192,6 +235,26 @@ class ThemeChannelService:
             "artifact": {"file": "theme.zip", "size": artifact.size, "sha256": artifact.sha256},
         }
         return self._remote.prepare_download(descriptor, download, themes_root, receipts_path), not build.public
+
+    def _connected_download(self, product: Product, build: Build, archive: Path) -> None:
+        artifact = build.artifacts["any"]
+        kept = build.version == self._kept(product)
+        self._noted(product.id, lambda: self._connect.download(
+            product.id, build.version, "any", archive, size=artifact.size, sha256=artifact.sha256
+        ) or ("kept" if kept else "granted"))
+        self._keeps.delivered(product.id, build.version, archive)
+
+    def _kept(self, product: Product) -> str | None:
+        version = self._keeps.version(product.id)
+        return version if version in product.builds and not product.builds[version].public else None
+
+    def _offered_again(self, product: Product) -> str | None:
+        version = self._kept(product)
+        return version if version and (self._connect.linked or self._keeps.has_copy(product.id, version)) else None
+
+    def _copy(self, product: Product, version: str) -> bytes | None:
+        artifact = product.builds[version].artifacts["any"]
+        return self._keeps.copy(product.id, version, artifact.size, artifact.sha256)
 
     def start_link(self, device_name: str) -> dict[str, object]:
         """The secret half of the code stays here; the screen only gets what the person has to see."""
@@ -220,8 +283,11 @@ class ThemeChannelService:
         self._connect.close_pending()
 
     def unlink(self) -> None:
+        # The month may have been completed since the last answer, and nobody can ask afterwards.
+        self.review(now=True)
         self._connect.unlink()
         self._record.unlinked()
+        self._keeps.unlinked()
 
     def _fetch(self) -> ReleaseList:
         try:
@@ -245,6 +311,11 @@ class ThemeChannelService:
             except OSError:
                 pass  # Worked out again the next time.
 
+    def _hold(self, product: Product, version: str | None) -> dict[str, str] | None:
+        """With a stable version to go back to there is nothing to turn off."""
+        reason = None if STABLE in product.channels else self._keeps.hold(product.id, version, unlinked=self._connect.unlinked)
+        return {"version": version, "reason": reason} if version and reason else None
+
     def _offer(self, product: Product, installed: Mapping[str, str]) -> Offer:
         return resolve_offer(
             product,
@@ -264,4 +335,6 @@ class ThemeChannelService:
             "version": offer.build.version if offer.build else None,
             "source": offer.source,
             "notes": dict(published.notes),
+            "kept": self._offered_again(product),
+            "hold": self._hold(product, installed.get(product.css_loader_name or "")),
         }

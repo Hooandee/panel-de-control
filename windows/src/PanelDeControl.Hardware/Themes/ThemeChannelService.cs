@@ -2,17 +2,21 @@ using System.Net.Http;
 
 namespace PanelDeControl.Hardware.Themes;
 
-public sealed record ThemeChannelState(string? Stable, string? Early, ReleaseOffer Offer);
+/// <param name="Hold">Why the installed early build may not be on: no_access, relink or unlinked.</param>
+/// <param name="Kept">The early build this person may install again without access to the newer ones.</param>
+public sealed record ThemeChannelState(string? Stable, string? Early, ReleaseOffer Offer, string? Hold, string? Kept);
 
 /// <summary>From memory and settings alone; never the session or anything about the account.</summary>
 public sealed record ThemeChannelDiagnostics(int? Revision, int? ReadSecondsAgo, string? Failure, bool Linked);
 
-public sealed record ThemeAccessDiagnostics(string ThemeId, string? Chosen, string? Installed, ThemeAccessEntry? Answer);
+public sealed record ThemeAccessDiagnostics(string ThemeId, string? Chosen, string? Installed, ThemeAccessEntry? Answer, ThemeKeep? Keep);
 
 /// <summary>Stable and Early for each theme: what this device should be offered, and downloading it from where it is kept.</summary>
 public sealed class ThemeChannelService
 {
     private static readonly TimeSpan Freshness = TimeSpan.FromMinutes(15);
+    // Connect looks at each charge every day, so asking more often tells nothing new.
+    private static readonly TimeSpan Review = TimeSpan.FromHours(6);
     private static readonly TimeSpan Retry = TimeSpan.FromMinutes(1);
 
     private readonly IThemeCatalogSource pages;
@@ -20,6 +24,7 @@ public sealed class ThemeChannelService
     private readonly ChannelChoices choices;
     private readonly NewestReleaseList newest;
     private readonly ThemeAccessRecord record;
+    private readonly ThemeKeeps keeps;
     private readonly Func<string?> panelVersion;
     private readonly Func<string?> deviceName;
     private readonly TimeProvider clock;
@@ -35,6 +40,7 @@ public sealed class ThemeChannelService
         ChannelChoices choices,
         NewestReleaseList newest,
         ThemeAccessRecord record,
+        ThemeKeeps keeps,
         Func<string?> panelVersion,
         Func<string?> deviceName,
         TimeProvider? clock = null)
@@ -44,6 +50,7 @@ public sealed class ThemeChannelService
         this.choices = choices;
         this.newest = newest;
         this.record = record;
+        this.keeps = keeps;
         this.panelVersion = panelVersion;
         this.deviceName = deviceName;
         this.clock = clock ?? TimeProvider.System;
@@ -61,11 +68,12 @@ public sealed class ThemeChannelService
     public IReadOnlyList<ThemeAccessDiagnostics> AccessDiagnostics(Func<string, string?> installedVersion)
     {
         var answers = record.Read();
+        var kept = keeps.Read();
         return (newest.Known?.Products.Keys ?? Enumerable.Empty<string>())
             .Select(Theme)
             .OfType<ReleaseProduct>()
             .Select(product => new ThemeAccessDiagnostics(
-                product.Id, choices.Get(product.Id), installedVersion(product.CssLoaderName!), answers.GetValueOrDefault(product.Id)))
+                product.Id, choices.Get(product.Id), installedVersion(product.CssLoaderName!), answers.GetValueOrDefault(product.Id), kept.GetValueOrDefault(product.Id)))
             .ToArray();
     }
 
@@ -130,7 +138,38 @@ public sealed class ThemeChannelService
     public ThemeChannelState Describe(ReleaseProduct product, string? installed) => new(
         product.Channels.GetValueOrDefault(ReleaseChannels.Stable),
         product.Channels.GetValueOrDefault(ReleaseChannels.Early),
-        ReleaseChannels.Resolve(product, choices.Get(product.Id), installed, PanelMeets));
+        ReleaseChannels.Resolve(product, choices.Get(product.Id), installed, PanelMeets),
+        // With a stable version to go back to there is nothing to turn off.
+        product.Channels.ContainsKey(ReleaseChannels.Stable) ? null : keeps.Hold(product.Id, installed, connect.Unlinked),
+        Kept(product) is { } kept && (connect.Linked || keeps.HasCopy(product.Id, kept)) ? kept : null);
+
+    /// <summary>Asks about the early builds that have no stable one to go back to.</summary>
+    public async Task ReviewAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken, bool now = false)
+    {
+        if (connect.Unlinked)
+        {
+            keeps.Unlinked();
+            return;
+        }
+
+        foreach (var product in (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>())
+        {
+            if (product.Channels.ContainsKey(ReleaseChannels.Stable) || installedVersion(product.CssLoaderName!) is null || !(now || keeps.Due(product.Id, Review)))
+            {
+                continue;
+            }
+
+            try
+            {
+                await AccessAsync(product.Id, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConnectException refusal)
+            {
+                CompanionLog.Write("connect.review", refusal.Code);
+                return;
+            }
+        }
+    }
 
     /// <summary>Decided from what is published right now, never from what was known.</summary>
     public async Task<(ThemeRelease Release, bool Early)> OfferedAsync(
@@ -147,11 +186,24 @@ public sealed class ThemeChannelService
         catch (Exception exception) when (IsUnavailable(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // The list was signed by us and the copy is checked against it, so this one needs no connection.
+            if (exception is not FormatException && Theme(themeId) is { } known && Kept(known) == version && CopyOf(known, version) is not null)
+            {
+                return (Release(known, known.Builds[version]), true);
+            }
+
             throw new ThemeInstallException(exception is FormatException ? "catalog_invalid" : "catalog_unavailable", "Release list is unavailable");
         }
 
         var product = ThemeIn(published, themeId) ?? throw new ThemeInstallException("unknown_theme", "Theme is not in the release list");
         var offer = Describe(product, installedVersion(product.CssLoaderName!)).Offer;
+        if (Kept(product) == version && offer.Build?.Version != version)
+        {
+            // Theirs already: neither the channel nor what is new has a say.
+            var build = product.Builds[version];
+            return PanelMeets(build.MinimumPanel) ? (Release(product, build), true) : throw new ThemeInstallException("incompatible_panel", "Theme needs a newer Panel");
+        }
+
         if (offer.Action == ReleaseOffer.NeedsPanel)
         {
             throw new ThemeInstallException("incompatible_panel", "Theme needs a newer Panel");
@@ -165,8 +217,18 @@ public sealed class ThemeChannelService
         return (Release(product, offer.Build), !offer.Build.IsPublic);
     }
 
-    public Task<byte[]> DownloadAsync(ThemeRelease release, bool early, CancellationToken cancellationToken) => early
-        ? NotedAsync(
+    public Task<byte[]> DownloadAsync(ThemeRelease release, bool early, CancellationToken cancellationToken) =>
+        early ? ConnectedAsync(release, cancellationToken) : pages.ArtifactAsync(release, cancellationToken);
+
+    private async Task<byte[]> ConnectedAsync(ThemeRelease release, CancellationToken cancellationToken)
+    {
+        var kept = Theme(release.CatalogId) is { } product && Kept(product) == release.Version;
+        if (kept && keeps.Copy(release.CatalogId, release.Version, release.Artifact.Size, release.Artifact.Sha256) is { } copy)
+        {
+            return copy;
+        }
+
+        var archive = await NotedAsync(
             release.CatalogId,
             answered => connect.DownloadAsync(
                 release.CatalogId,
@@ -175,8 +237,19 @@ public sealed class ThemeChannelService
                 new ReleaseArtifact(release.Artifact.Size, release.Artifact.Sha256, null),
                 cancellationToken,
                 answered),
-            _ => "granted")
-        : pages.ArtifactAsync(release, cancellationToken);
+            _ => kept ? "kept" : "granted").ConfigureAwait(false);
+        keeps.Delivered(release.CatalogId, release.Version, archive);
+        return archive;
+    }
+
+    private string? Kept(ReleaseProduct product) =>
+        keeps.Version(product.Id) is { } version && product.Builds.TryGetValue(version, out var build) && !build.IsPublic ? version : null;
+
+    private byte[]? CopyOf(ReleaseProduct product, string version)
+    {
+        var artifact = product.Builds[version].Artifacts[ReleaseList.ThemePlatform];
+        return keeps.Copy(product.Id, version, artifact.Size, artifact.Sha256);
+    }
 
     public bool Accepts(string themeId, long size, string sha256) => newest.Readable && (Theme(themeId) is not { } product
         || product.Builds.Values.Select(build => build.Artifacts[ReleaseList.ThemePlatform]).Any(artifact => artifact.Size == size && artifact.Sha256 == sha256));
@@ -192,8 +265,12 @@ public sealed class ThemeChannelService
         CompanionLog.Write("themes.channel", $"{themeId} {channel}");
     }
 
-    public Task<string> AccessAsync(string themeId, CancellationToken cancellationToken) =>
-        NotedAsync(themeId, answered => connect.AccessAsync(themeId, cancellationToken, answered), answer => answer);
+    public async Task<string> AccessAsync(string themeId, CancellationToken cancellationToken)
+    {
+        var answer = await NotedAsync(themeId, answered => connect.AccessAsync(themeId, cancellationToken, answered), answer => answer.Access).ConfigureAwait(false);
+        keeps.Note(themeId, answer);
+        return answer.Access;
+    }
 
     /// <summary>The secret half of the code stays here; the screen only gets what the person has to see.</summary>
     public async Task<ConnectLinkCode> StartLinkAsync(CancellationToken cancellationToken)
@@ -217,10 +294,13 @@ public sealed class ThemeChannelService
 
     public void CancelLink() => Volatile.Write(ref link, null);
 
-    public async Task UnlinkAsync(CancellationToken cancellationToken)
+    public async Task UnlinkAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken)
     {
+        // The month may have been completed since the last answer, and nobody can ask afterwards.
+        await ReviewAsync(installedVersion, cancellationToken, now: true).ConfigureAwait(false);
         await connect.UnlinkAsync(cancellationToken).ConfigureAwait(false);
         record.Unlinked();
+        keeps.Unlinked();
     }
 
     private async Task<T> NotedAsync<T>(string themeId, Func<Action<string?>, Task<T>> ask, Func<T, string> meaning)
@@ -235,6 +315,11 @@ public sealed class ThemeChannelService
         catch (ConnectException refusal)
         {
             record.Note(themeId, refusal.Code, refusal.Reference);
+            if (refusal.Code == "unlinked")
+            {
+                keeps.Unlinked();
+            }
+
             throw;
         }
     }
