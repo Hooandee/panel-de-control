@@ -1,6 +1,6 @@
 import json
 import math
-from threading import RLock
+from threading import Lock, RLock
 
 from json_store import atomic_json_save
 
@@ -53,6 +53,8 @@ class PowerOwnershipStore:
     def __init__(self, path):
         self._path = path
         self._lock = RLock()
+        # Held through the disk write, which the readers of the state never wait for.
+        self._writing = Lock()
         self._owners, self._steam_settings = self._load()
         self._context_appid = None
         self._steam_profile = None
@@ -86,9 +88,10 @@ class PowerOwnershipStore:
                 for key, value in owners.items()
             },
         })
-        self._owners = owners
-        self._steam_settings = settings
-        self._revision += 1
+        with self._lock:
+            self._owners = owners
+            self._steam_settings = settings
+            self._revision += 1
 
     def _check_context(self, appid, expected_revision):
         if appid != self._context_appid:
@@ -154,8 +157,9 @@ class PowerOwnershipStore:
         if owner not in ("steam", "pdc"):
             raise ValueError("invalid_owner")
         snapshot = validate_steam_settings(steam_settings) if steam_settings is not None else None
-        with self._lock:
-            self._check_context(appid, expected_revision)
+        with self._writing:
+            with self._lock:
+                self._check_context(appid, expected_revision)
             settings = self._steam_settings
             if snapshot is not None:
                 settings = {**settings, appid: snapshot}
@@ -170,8 +174,9 @@ class PowerOwnershipStore:
         if not isinstance(id, str):
             raise ValueError("invalid_steam_settings")
         update = validate_steam_settings({id: value})
-        with self._lock:
-            self._check_context(appid, expected_revision)
+        with self._writing:
+            with self._lock:
+                self._check_context(appid, expected_revision)
             if self._owners.get(appid) != "pdc":
                 raise OwnershipConflict("pdc_owner_required")
             snapshot = validate_steam_settings({**self._steam_settings.get(appid, {}), **update})

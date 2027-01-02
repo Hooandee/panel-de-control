@@ -1031,6 +1031,8 @@ export interface EcoState {
   // gamescope can switch the internal panel off (otherwise: black layer + minimum brightness).
   screen_off: boolean;
   screen_asleep: boolean;
+  // Seconds without raw input; null while the backend cannot hear the gamepad.
+  input_idle_s?: number | null;
 }
 
 export interface EcoScreenResult {
@@ -1160,14 +1162,9 @@ export const setCalibration =
 export const discardCalibration =
   callable<[contextAppid: string | null], ColorState>("discard_calibration");
 export const applyOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_oled_look");
-export const previewOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_oled_look");
-export const resetColor =
-  callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("reset_color");
 // Apply a balanced full-color look to a scope ("native" = back to the panel's own look).
 export const applyColorPreset =
   callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_color_preset");
-export const previewColorPreset =
-  callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_color_preset");
 
 // ---- Night mode (scheduled warm shift) ------------------------------------
 export interface NightState {

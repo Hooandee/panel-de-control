@@ -7,7 +7,7 @@ import { theme } from "../theme";
 import { themeSizeOverride } from "../system/themeTokens";
 import { ValuePills } from "./LaunchPills";
 import { LaunchEditor } from "../launch/useLaunchEditor";
-import { LaunchTools, Pill, isPillAvailable, pillLabel, pillDesc, pillHelp, selectionForPill } from "../launch/catalog";
+import { LaunchTools, Pill, freeTextValue, isPillAvailable, pillLabel, pillDesc, pillHelp, selectionForPill } from "../launch/catalog";
 import { GpuGen } from "../launch/proton";
 
 /** A round on/off switch matching the section's visual language. */
@@ -98,10 +98,13 @@ export const LaunchRow: FC<{ pill: Pill; ed: LaunchEditor; tools: LaunchTools; g
       {isText && (
         <div style={{ marginTop: theme.space.sm, marginLeft: 20 }}>
           <TextField
-            value={typeof sel === "string" ? sel : ""}
+            value={typeof sel === "string" ? freeTextValue(sel) : ""}
             onChange={(e) => ed.set(pill.id, e.target.value || null)}
             placeholder={pill.placeholderKey ? t(pill.placeholderKey) : ""}
           />
+          {ed.invalid && (
+            <div role="alert" style={{ fontSize: theme.font.caption, color: theme.color.warn, lineHeight: 1.4, marginTop: theme.space.xs }}>{t("params.invalidText")}</div>
+          )}
         </div>
       )}
 

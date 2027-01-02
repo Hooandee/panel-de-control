@@ -39,7 +39,7 @@ function equal(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
-const KNOWN_WRAPPERS = ["env", "gamemoderun", "mangohud", "gamescope", "prime-run", "obs-gamecapture", "obs-vkcapture", "strangle", "libstrangle", "taskset", "nice", "ionice", "chrt", "systemd-inhibit", "bash", "sh", "lsfg", "mako-run", "game-performance", "gamemode", "dlss-swapper", "zink-run", "nvidia-offload"];
+export const KNOWN_WRAPPERS = ["env", "gamemoderun", "mangohud", "gamescope", "prime-run", "obs-gamecapture", "obs-vkcapture", "strangle", "libstrangle", "taskset", "nice", "ionice", "chrt", "systemd-inhibit", "bash", "sh", "lsfg", "mako-run", "game-performance", "gamemode", "dlss-swapper", "zink-run", "nvidia-offload"];
 const INTERPRETER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh$/;
 export const looksRunnable = (token: string) => (/[/~$=]/.test(token) && !/\.(?:toml|conf|json|ini|cfg|ya?ml|txt|log)["']?$/i.test(token)) || KNOWN_WRAPPERS.includes(token);
 

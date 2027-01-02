@@ -1,6 +1,6 @@
 import { abortGamePowerReset, beginGamePowerReset, finishGamePowerReset, type GamePowerOwnerState } from "../api";
-import { readPerformanceSettings, writePerformanceSetting, type PerformanceEditContext, type PerformanceSettingsDeps } from "./performanceSettings";
-import { reapplyResetPowerSettings } from "./performanceOwnership";
+import { readPerformanceSettings, settingsToSave, writePerformanceSetting, type PerformanceEditContext, type PerformanceSettingsDeps } from "./performanceSettings";
+import { forgetSteamReadings, reapplyResetPowerSettings } from "./performanceOwnership";
 import { subscribeSteamPerformanceState } from "./performanceRuntime";
 
 export async function resetManagedGamePerformance(
@@ -26,6 +26,7 @@ export async function resetManagedGamePerformance(
     });
     await Promise.resolve();
     requested = true;
+    forgetSteamReadings();
     const written = await writePerformanceSetting(deps, context, "reset");
     if (written.status !== "request_sent") throw new Error(written.status);
     const settings = await new Promise<Record<string, number | boolean>>((resolve, reject) => {
@@ -37,11 +38,10 @@ export async function resetManagedGamePerformance(
           if (!isCurrent()) throw new Error("stale_context");
           if (Date.now() >= deadline) throw new Error("reset_readback_timeout");
           if (!acknowledged) return;
-          const values = Object.fromEntries(readPerformanceSettings(deps).flatMap((control) =>
-            control.kind === "action" ? [] : [[control.id, control.value]],
-          ));
-          if (!Object.keys(values).length) throw new Error("reset_readback_unavailable");
-          const next = JSON.stringify(values);
+          const controls = readPerformanceSettings(deps).filter(({ kind }) => kind !== "action");
+          if (!controls.length) throw new Error("reset_readback_unavailable");
+          const values = settingsToSave(deps, controls, owner.steam_settings);
+          const next = JSON.stringify([controls, values]);
           if (next !== signature) { signature = next; stableSince = Date.now(); return; }
           if (Date.now() - stableSince >= 250) resolve(values);
         } catch (error) { reject(error); }

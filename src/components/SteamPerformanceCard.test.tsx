@@ -3,14 +3,15 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  stable: "42", live: 42 as number | null, capabilities: null as Record<string, boolean> | null, active: "42", filter: 1,
+  stable: "42", live: 42 as number | null, external: false, capabilities: null as Record<string, boolean> | null, active: "42", filter: 1,
   owner: { supported: true, context_appid: "42" as string | null, revision: 1, explicit_owner: null as string | null, owner: "steam", steam_settings: {} },
   reset: vi.fn(), get: vi.fn(), claim: vi.fn(), update: vi.fn(), write: vi.fn(), notify: () => {},
 }));
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("../tdp/runningGame", () => ({readRunningGame: () => state.live === null ? null : ({appid: state.stable, liveAppid: state.live})}));
 vi.mock("../api", () => ({ getGamePowerOwner: state.get, setGamePowerOwner: state.claim, updateGameSteamSetting: state.update }));
 vi.mock("../steam/performanceReset", () => ({ resetManagedGamePerformance: state.reset }));
-vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }), translate: (key: string) => key }));
 vi.mock("../system/collapseState", () => ({ isCollapsed: () => false, setCollapsed: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 vi.mock("../navigation/showModal", () => ({ showModal: (element: any) => { const dialog = render(element); dialog.rerender({ ...element, props: { ...element.props, closeModal: () => dialog.unmount() } }); } }));
@@ -25,13 +26,13 @@ vi.mock("@decky/ui", () => ({
 vi.mock("../steam/performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({
   store: () => (window as any).SystemPerfStore,
   runningGameId: () => state.live,
-  display: () => null, gamescope: () => null, steamOs: () => state.capabilities,
+  display: () => ({ external: state.external }), externalDisplay: () => state.external, gamescope: () => null, steamOs: () => state.capabilities,
 }) }));
 import { SteamPerformanceCard } from "./SteamPerformanceCard";
 import { resetSteamPerformanceRuntimeCache } from "../steam/performanceRuntime";
 
 beforeEach(() => {
-  vi.useFakeTimers(); state.reset.mockReset(); state.stable = "42"; state.live = 42; state.capabilities = null; state.active = "42"; state.filter = 1;
+  vi.useFakeTimers(); state.reset.mockReset(); state.stable = "42"; state.live = 42; state.capabilities = null; state.external = false; state.active = "42"; state.filter = 1;
   state.owner = { supported: true, context_appid: "42" as string | null, revision: 1, explicit_owner: null, owner: "steam", steam_settings: {} };
   state.get.mockReset().mockImplementation(async () => ({...state.owner}));
   state.claim.mockReset().mockImplementation(async (_id, owner, _revision, settings) => ({ok: true, ...state.owner, owner, explicit_owner: owner, revision: 2, steam_settings: settings}));
@@ -62,6 +63,20 @@ it("confirms actual Steam snapshot before saving and applying the requested sett
   expect(state.update).toHaveBeenCalledWith("42", 2, "splitScalingFilter", 3);
   expect(state.write).toHaveBeenCalledWith(3);
   expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("3");
+});
+it("applies a television's refresh rate without saving it over the built-in screen's", async () => {
+  state.external = true;
+  state.owner.steam_settings = { refreshRate: 90 };
+  const limit = vi.fn();
+  Object.assign((window as any).SystemPerfStore, { SetDisplayRefreshRateManualHz: limit, msgSettingsGlobal: { allow_external_display_refresh_control: true } });
+  Object.defineProperty((window as any).SystemPerfStore, "msgSettingsPerApp", { get: () => ({ split_scaling_filter: 1, display_external_refresh_manual_hz: 120 }) });
+  Object.assign((window as any).SystemPerfStore.msgLimits, { is_manual_display_refresh_rate_available: true, display_external_refresh_manual_hz_min: 60, display_external_refresh_manual_hz_max: 120 });
+  await mount();
+  fireEvent.change(screen.getByRole("combobox", {name: "steam.performance.control.refreshRate"}), {target: {value: "60"}});
+  await confirm();
+  expect(state.claim).toHaveBeenCalledWith("42", "pdc", 1, {refreshRate: 90, splitScalingFilter: 1});
+  expect(state.update).not.toHaveBeenCalled();
+  expect(limit).toHaveBeenCalledWith(true, 60);
 });
 it("rejects confirmation after live game or ownership revision changed", async () => {
   await mount(); edit(); state.owner.revision = 2; await confirm();

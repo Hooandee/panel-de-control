@@ -234,6 +234,8 @@ _ECO_INPUT_REPORT_S = 1.0
 _ECO_RESCAN_S = 5.0
 _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
+# Below the silence that turns the screen off, so a gamepad in use is never probed.
+_ECO_SILENCE_CHECK_S = 20
 _TDP_CHOICE_EVENT = "pdc_tdp_choice"
 _RIVAL_REFRESH_S = 300.0
 _HHD_TDP_POLL_S = 15.0
@@ -1113,6 +1115,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._screen_lock = asyncio.Lock()
         self._screen_want = False
         self._eco_watch_task = None
+        self._eco_input_at = 0.0
+        self._eco_hears_gamepad = False
         # In-game performance overlay (MangoHud). Single global model; applied by
         # writing ~/.config/MangoHud/presets.conf, which Steam reads per overlay level.
         self._hud = HudStore(
@@ -5533,9 +5537,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if appid is None or str(appid) != self._current_appid:
             return {**self._game_power_owner_state(), "ok": False, "detail": "stale_context"}
         try:
-            self._power_ownership.set_steam_setting(
+            await self._offload_call(lambda: self._power_ownership.set_steam_setting(
                 appid, expected_revision, control_id, value
-            )
+            ))
         except (OwnershipConflict, OSError, ValueError) as error:
             decky.logger.warning("Steam setting intent save failed: %s", type(error).__name__)
             return {**self._game_power_owner_state(), "ok": False,
@@ -12637,7 +12641,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "wake_brightness": int(self._settings.get("eco_brightness", 40)),
             "screen_off": self._screen_sleep.supported,
             "screen_asleep": self._screen_sleep.asleep,
+            "input_idle_s": self._eco_input_idle(),
         }
+
+    def _eco_input_idle(self) -> int | None:
+        """Seconds without raw input, or None while this watch cannot vouch for the gamepad."""
+        task = self._eco_watch_task
+        if task is None or task.done():
+            return None
+        idle = int(time.monotonic() - self._eco_input_at)
+        return idle if idle < _ECO_SILENCE_CHECK_S or self._eco_hears_gamepad else None
 
     async def get_eco_state(self) -> dict:
         self._init()
@@ -12677,6 +12690,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _start_eco_watch(self) -> None:
         if self._eco_watch_task is None or self._eco_watch_task.done():
+            self._eco_input_at = time.monotonic()
             self._eco_watch_task = asyncio.create_task(self._eco_watch())
 
     async def _eco_watch(self) -> None:
@@ -12685,6 +12699,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         when download mode ends or Steam's UI stops renewing the lease, retrying failed wakes."""
         watch, screen = self._input_wake, self._screen_sleep
         opened_at = reported_at = float("-inf")
+        check_gamepads = False
         reported: dict[str, int] = {}
         try:
             while True:
@@ -12699,9 +12714,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     # Controllers come and go (Bluetooth, docks, Steam recreating nodes).
                     await asyncio.to_thread(watch.open)
                     opened_at = time.monotonic()
+                    check_gamepads = True
                 source = await asyncio.to_thread(watch.wait, _ECO_INPUT_POLL_S)
+                if check_gamepads:
+                    # Once the controllers just found had a chance to send something.
+                    check_gamepads = False
+                    self._eco_hears_gamepad = (
+                        source is None
+                        and time.monotonic() - self._eco_input_at >= _ECO_SILENCE_CHECK_S
+                        and await asyncio.to_thread(watch.hears_gamepad)
+                    )
                 if source is None:
                     continue
+                self._eco_input_at = time.monotonic()
                 woke = screen.asleep
                 if woke:
                     await self._apply_screen(False, "input", source)
@@ -15590,6 +15615,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or self._scope_context_is_current(scope, appid, context_appid)
         )
 
+    async def _save_look(self, change) -> None:
+        """Save in turn with every other writer of the store. The calibration waiting for an answer goes only once the
+        disk took its replacement: until then it can still be undone."""
+        preview = self._color_preview
+        await self._offload_call(change)
+        if self._color_preview is preview:
+            self._drop_color_preview()
+        self._reapply_color()
+
     async def apply_color_preset(
         self, key: str, scope: str = "global", appid=None,
         context_appid=_RPC_CONTEXT_UNSET,
@@ -15598,29 +15632,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
-        preset = color_presets.resolve_preset(self._device, key)
-        if key == "native":
-            self._color.apply_preset(scope, dict(COLOR_NATIVE), appid=appid)
-        elif preset is not None:
-            self._color.apply_preset(scope, preset, appid=appid)
-        self._reapply_color()
+        preset = dict(COLOR_NATIVE) if key == "native" else color_presets.resolve_preset(self._device, key)
+        if preset is not None:
+            await self._save_look(lambda: self._color.apply_preset(scope, preset, appid=appid))
         return await self._offload_call(self._color_state)
-
-    async def preview_color_preset(
-        self, key: str, scope: str, appid=None,
-        context_appid=_RPC_CONTEXT_UNSET,
-    ) -> dict:
-        self._init()
-        if not self._color_context_is_current(scope, appid, context_appid):
-            return await self._offload_call(self._color_state)
-        preset = color_presets.resolve_preset(self._device, key)
-        if key != "native" and preset is None:
-            return await self._offload_call(self._color_state)
-        profile = dict(COLOR_NATIVE) if key == "native" else preset
-        return await self.preview_calibration(
-            self._color._clean_global(profile), scope, appid, context_appid
-        )
 
     async def set_saturation(
         self, value: int, scope: str, appid=None,
@@ -15629,7 +15644,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._color.set_saturation(scope, int(value), appid=appid)
+        await self._offload_call(lambda: self._color.set_saturation(scope, int(value), appid=appid))
         self._reapply_color()
         return await self._offload_call(self._color_state)
 
@@ -15705,12 +15720,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and self._color_preview_target != (scope, target_appid)
         ):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
         if context_appid is _RPC_CONTEXT_UNSET:
-            self._color.set_calibration(scope, appid, **sanitize_calibration(calibration))
+            await self._save_look(
+                lambda: self._color.set_calibration(scope, appid, **sanitize_calibration(calibration)))
         else:
-            self._color.set_color(scope, calibration, appid=appid)
-        self._reapply_color()
+            await self._save_look(lambda: self._color.set_color(scope, calibration, appid=appid))
         return await self._offload_call(self._color_state)
 
     def _arm_color_revert(self) -> None:
@@ -15767,25 +15781,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if not self._color_context_is_current(scope, appid, context_appid):
             return await self._offload_call(self._color_state)
-        self._drop_color_preview()
         look = oled_look_for(self._device)
         if look is not None:
-            self._color.apply_preset(scope, look, appid=appid)
-            self._reapply_color()
+            await self._save_look(lambda: self._color.apply_preset(scope, look, appid=appid))
         return await self._offload_call(self._color_state)
-
-    async def preview_oled_look(
-        self, scope: str, appid=None, context_appid=_RPC_CONTEXT_UNSET
-    ) -> dict:
-        self._init()
-        if not self._color_context_is_current(scope, appid, context_appid):
-            return await self._offload_call(self._color_state)
-        look = oled_look_for(self._device)
-        if look is None:
-            return await self._offload_call(self._color_state)
-        return await self.preview_calibration(
-            self._color._clean_global(look), scope, appid, context_appid
-        )
 
     async def reset_color(
         self, scope="global", appid=None, context_appid=_RPC_CONTEXT_UNSET
@@ -15802,9 +15801,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return await self.preview_calibration(
                 dict(COLOR_NATIVE), scope, appid, context_appid
             )
-        self._drop_color_preview()
-        self._color.reset()
-        self._reapply_color()
+        await self._save_look(self._color.reset)
         return await self._offload_call(self._color_state)
 
     # ---- Night mode (scheduled warm shift) ----------------------------------

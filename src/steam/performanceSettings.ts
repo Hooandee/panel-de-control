@@ -29,6 +29,8 @@ export interface PerformanceSettingsDeps {
     set: (name: ClientPerformanceSetting, value: number | boolean) => unknown;
   };
   display: () => { external: boolean; isVrrCapable?: boolean; supportedRefreshRates?: number[] } | null;
+  /** Null while Steam has not said which screen is in use. */
+  externalDisplay?: () => boolean | null;
   gamescope: () => {
     is_app_refresh_rate_supported?: boolean;
     is_refresh_rate_switching_restricted?: boolean;
@@ -205,6 +207,23 @@ export function readPerformanceSettings(deps: PerformanceSettingsDeps): Performa
   try { return bindings(deps).map(({ control }) => control); } catch { return []; }
 }
 
+/** Steam keeps these per screen, or changes them when another one is plugged in. */
+const DISPLAY_CONTROLS = new Set<string>(["legacyFrameRate", "refreshRate", "appFrameRate", "disableFrameLimit", "vrr"]);
+
+/** Saved values are the built-in screen's: a display control of another one, or of a screen Steam doesn't name, is neither
+ *  saved nor restored. */
+export function keepsSetting(deps: PerformanceSettingsDeps, id: string): boolean {
+  return !DISPLAY_CONTROLS.has(id) || deps.externalDisplay?.() === false;
+}
+
+/** The values to save for a game, with the built-in screen's as they were when another one is in use. */
+export function settingsToSave(deps: PerformanceSettingsDeps, controls: PerformanceSettingControl[], saved: Record<string, number | boolean> = {}): Record<string, number | boolean> {
+  return Object.fromEntries([
+    ...Object.entries(saved).filter(([id]) => !keepsSetting(deps, id)),
+    ...controls.flatMap((control): [string, number | boolean][] => control.kind === "action" || !keepsSetting(deps, control.id) ? [] : [[control.id, control.value]]),
+  ]);
+}
+
 const profileId = (value: unknown): bigint | null => {
   if (typeof value !== "string" && typeof value !== "number") return null;
   if (typeof value === "number" && !Number.isSafeInteger(value)) return null;
@@ -226,6 +245,13 @@ function matchesContext(deps: PerformanceSettingsDeps, context: PerformanceEditC
   return appid === BigInt(id) && active === (context.scope === "global" ? global : current);
 }
 
+export function acceptsValue(control: PerformanceSettingControl, value?: number | boolean): boolean {
+  if (control.kind === "action") return value === undefined;
+  if (control.kind === "toggle") return typeof value === "boolean";
+  return numeric(value) && (control.kind === "options" ? control.options.some((option) => option.value === value)
+    : value >= control.min && value <= control.max && Number.isInteger((value - control.min) / control.step));
+}
+
 export async function writePerformanceSetting(
   deps: PerformanceSettingsDeps, context: PerformanceEditContext,
   id: SteamPerformanceComponentId, value?: number | boolean,
@@ -235,11 +261,7 @@ export async function writePerformanceSetting(
     const binding = bindings(deps).find(({ control }) => control.id === id);
     if (!binding) return { status: "unavailable" };
     const control = binding.control;
-    const valid = control.kind === "action" ? value === undefined
-      : control.kind === "toggle" ? typeof value === "boolean"
-        : numeric(value) && (control.kind === "options" ? control.options.some((option) => option.value === value)
-          : value >= control.min && value <= control.max && Number.isInteger((value - control.min) / control.step));
-    if (!valid) return { status: "invalid_value" };
+    if (!acceptsValue(control, value)) return { status: "invalid_value" };
     if (control.kind !== "action" && control.value === value) return { status: "unchanged" };
     if (!matchesContext(deps, context)) return { status: "context_mismatch" };
     await binding.write(value);
