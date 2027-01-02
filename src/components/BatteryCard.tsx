@@ -147,14 +147,9 @@ export const BatteryCard: FC<Props> = ({
                 </span>
               </div>
             )}
-            {cl.enabled && !cl.adjustable && cl.applied_percent !== null && (
+            {cl.enabled && !cl.adjustable && (
               <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>
-                {t("system.battery.limit.fixed", { percent: cl.applied_percent })}
-              </div>
-            )}
-            {cl.enabled && !cl.adjustable && cl.percent === null && (
-              <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>
-                {t("system.battery.limit.fixed.unknown")}
+                {cl.percent === null ? t("system.battery.limit.fixed.unknown") : t("system.battery.limit.fixed", { percent: cl.percent })}
               </div>
             )}
             {cl.full_charge_once.available && (

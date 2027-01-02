@@ -205,7 +205,7 @@ describe("BatteryCard charge-limit ownership", () => {
     expect(onSetLimit).toHaveBeenCalledWith(false, null);
 
     rerender(card(80));
-    expect(screen.queryByText("system.battery.limit.fixed.unknown")).toBeNull();
+    expect(screen.getByText("system.battery.limit.fixed")).not.toBeNull();
     expect(screen.getByText("system.battery.fullOnce.ready")).not.toBeNull();
   });
 });
