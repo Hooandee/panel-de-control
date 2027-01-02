@@ -192,6 +192,10 @@ describe("ThemeDetailsModal", () => {
     mocks.controller = { ...mocks.controller!, error: "x", errorCode: "unknown_archive" };
     render(<ThemeDetailsModal themeId="example-theme" />);
     expect(screen.getByText("themes.early.rejected")).toBeTruthy();
+    cleanup();
+    mocks.controller = { ...mocks.controller!, errorThemeId: "another-theme" };
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    expect(screen.queryByText("themes.early.rejected")).toBeNull();
   });
 
   it("says a newer early build is out and points at installing it from a file", () => {

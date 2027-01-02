@@ -25,6 +25,7 @@ export interface ThemesController {
   recoveryKeptCurrent: boolean;
   error: string | null;
   errorCode: string | null;
+  errorThemeId?: string | null;
   sectionHandoff: SectionHandoffNotice | null;
   publication: ThemePublicationState;
   refresh(): Promise<void>;

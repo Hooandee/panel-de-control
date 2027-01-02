@@ -161,6 +161,8 @@ export interface ThemesClientSnapshot {
   recoveryKeptCurrent: boolean;
   error: string | null;
   errorCode: string | null;
+  /** The theme whose operation failed; unset when the error is not about one theme. */
+  errorThemeId?: string | null;
   sectionHandoff: SectionHandoffNotice | null;
   publication: ThemePublicationState;
   channels: ThemeChannels | null;
@@ -395,7 +397,7 @@ export class ThemesClient {
           recoveryBlocked: recoveryError === undefined
             ? false
             : this.current.recoveryBlocked || blocksThemeRecovery(recoveryError),
-          ...this.refreshFailurePatch(recoveryError),
+          ...this.failurePatch("recovering", recoveryError),
         });
       }
     } catch (inspectionError) {
@@ -411,7 +413,7 @@ export class ThemesClient {
             ? this.current.recoveryBlocked
             : this.current.recoveryBlocked || blocksThemeRecovery(recoveryError),
           ...(recoveryError === undefined
-            ? { error: errorMessage(inspectionError), errorCode: errorCode(inspectionError) }
+            ? { error: errorMessage(inspectionError), errorCode: errorCode(inspectionError), errorThemeId: null }
             : this.failurePatch("recovering", recoveryError)),
         });
       }
@@ -1073,7 +1075,8 @@ export class ThemesClient {
           ...(operation.kind === "installing" && this.recoveryChecked && reconciled.status === "ready"
             ? { runtimeInstallHold: null } : {}),
           recoveryBlocked: this.current.recoveryBlocked || blocksThemeRecovery(operationError),
-          ...this.failurePatch(operation.kind, operationError),
+          ...this.failurePatch(operation.kind, operationError,
+            !blocksThemeRecovery(operationError) && "themeId" in operation ? operation.themeId : null),
         });
         this.operationErrorUntil = blocksThemeRecovery(operationError) ? 0 : Date.now() + OPERATION_ERROR_MS;
       }
@@ -1086,26 +1089,20 @@ export class ThemesClient {
     }
   }
 
-  /** The periodic refresh succeeds right after a failed operation and must not take its reason off the screen. */
-  private refreshFailurePatch(recoveryError: unknown): Partial<Pick<ThemesClientSnapshot, "error" | "errorCode">> {
-    if (recoveryError === undefined && Date.now() < this.operationErrorUntil) {
-      this.lastReportedFailure = null;
-      return {};
-    }
-    this.operationErrorUntil = 0;
-    return this.failurePatch("recovering", recoveryError);
-  }
-
   private failurePatch(
     operation: ThemesOperation["kind"],
     error: unknown,
-  ): Pick<ThemesClientSnapshot, "error" | "errorCode"> {
+    errorThemeId: string | null = null,
+  ): Partial<Pick<ThemesClientSnapshot, "error" | "errorCode" | "errorThemeId">> {
     if (error === undefined) {
       this.lastReportedFailure = null;
+      // The periodic refresh succeeds right after a failed operation and must not take its reason off the screen.
+      if (Date.now() < this.operationErrorUntil) return {};
       return { error: null, errorCode: null };
     }
+    this.operationErrorUntil = 0;
     this.report(operation, error);
-    return { error: errorMessage(error), errorCode: errorCode(error) };
+    return { error: errorMessage(error), errorCode: errorCode(error), errorThemeId };
   }
 
   private rejectUnknownTheme(operation: ThemesOperation["kind"], themeId: string): Promise<boolean> {

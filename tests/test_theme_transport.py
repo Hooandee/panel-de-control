@@ -5,6 +5,7 @@ import hashlib
 import logging
 import ssl
 import types
+from itertools import chain, repeat
 from pathlib import Path
 from urllib.error import URLError
 
@@ -345,3 +346,22 @@ def test_an_attempt_that_used_up_most_of_the_deadline_is_not_repeated() -> None:
     with pytest.raises(ThemeTransportError, match="unavailable"):
         transport(opener, clock=lambda: next(now)).fetch_catalog()
     assert len(opener.requests) == 1
+
+
+def test_a_stopping_plugin_starts_no_other_attempt() -> None:
+    stopping: list[bool] = []
+    opener = FakeOpener(URLError("unreachable"), FakeResponse(b"{}"))
+    client = transport(opener, sleep=lambda _: stopping.append(True), stopping=lambda: bool(stopping))
+    with pytest.raises(ThemeTransportError, match="unavailable"):
+        client.fetch_catalog()
+    assert len(opener.requests) == 1
+
+
+def test_an_attempt_never_waits_past_the_deadline_of_the_operation() -> None:
+    now = chain((0.0, 0.0, 0.0), repeat(28.0))
+    opener = FakeOpener(
+        FakeResponse(status=302, location=f"{PAGES_BASE}/themes/v1/catalog.json"),
+        FakeResponse(b'{"schemaVersion":1,"themes":[]}'),
+    )
+    transport(opener, clock=lambda: next(now)).fetch_catalog()
+    assert [timeout for _, timeout in opener.requests] == [5.0, 2.0]
