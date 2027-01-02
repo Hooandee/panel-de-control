@@ -1,10 +1,11 @@
 import type { TdpScope } from "../api";
 
-type Rail = "watts" | "levels";
-// Without a rail it is a choice of profile.
+type Rail = "watts" | "levels" | "suggestion";
 type Edit = {
   scope?: TdpScope;
   rail?: Rail;
+  /** A choice of profile, not an edit to one. */
+  choice?: boolean;
   timer?: ReturnType<typeof setTimeout>;
   write: () => Promise<unknown>;
   refresh?: () => void;
@@ -13,10 +14,18 @@ type Edit = {
 // Longer than any firmware write: past it the answer is lost and the queue must move on.
 const WRITE_TIMEOUT_MS = 30000;
 
+/** What closed sections still have to write, by game: a reopened one writes after it. */
+const leftovers = new Map<string | undefined, Promise<void>>();
+
+export const leftToWrite = (appid: string | undefined) => leftovers.get(appid);
+
 // Firmware writes can outlast the debounce. Only replace edits to the same control and profile.
 export function sliderWrite() {
   let pending: Edit[] = [];
   let running: Edit | undefined;
+  let drained: Promise<void> = Promise.resolve();
+  let game: string | undefined;
+  let earlier = () => leftovers.get(game);
 
   async function drain() {
     if (running) return;
@@ -26,7 +35,8 @@ export function sliderWrite() {
       await new Promise<void>((done) => {
         const lost = setTimeout(done, WRITE_TIMEOUT_MS);
         // Refresh from the backend after a failed RPC as well.
-        void edit.write().catch(() => {}).then(() => {
+        const before = earlier();
+        void (before ? before.then(edit.write) : edit.write()).catch(() => {}).then(() => {
           clearTimeout(lost);
           if (!running && !pending.length) edit.refresh?.();
           done();
@@ -35,6 +45,20 @@ export function sliderWrite() {
       running = undefined;
       if (!pending.length) edit.refresh?.();
     }
+  }
+
+  function start() {
+    if (!running) drained = drain();
+  }
+
+  /** Leaves at once, right behind every edit made before it. */
+  function push(edit: Edit) {
+    for (const earlier of pending) {
+      clearTimeout(earlier.timer);
+      earlier.timer = undefined;
+    }
+    pending.push(edit);
+    start();
   }
 
   function cancel(scope?: TdpScope, rail?: Rail) {
@@ -54,23 +78,20 @@ export function sliderWrite() {
       pending.push(edit);
       edit.timer = setTimeout(() => {
         edit.timer = undefined;
-        void drain();
+        start();
       }, 200);
     },
-    /** Leaves at once, right behind every edit made before it. Only the last choice counts. */
+    push,
+    /** Only the last choice counts. */
     choose(write: Edit["write"], refresh: () => void) {
-      pending = pending.filter((edit) => edit.rail);
-      for (const edit of pending) {
-        clearTimeout(edit.timer);
-        edit.timer = undefined;
-      }
-      pending.push({ write, refresh });
-      void drain();
+      pending = pending.filter((edit) => !edit.choice);
+      push({ choice: true, write, refresh });
     },
-    get choosing() { return [running, ...pending].some((edit) => edit && !edit.rail); },
+    get choosing() { return [running, ...pending].some((edit) => edit?.choice); },
     cancel,
     /** The game changed: a queued edit belongs to the previous one and cannot wait its turn. */
-    flush() {
+    flush(next: string | undefined) {
+      game = next;
       const edits = pending;
       pending = [];
       for (const edit of edits) {
@@ -86,6 +107,14 @@ export function sliderWrite() {
         clearTimeout(edit.timer);
       }
       pending = pending.filter(edit => edit.timer === undefined);
+      if (!running) return;
+      const closed = game;
+      const before = earlier();
+      earlier = () => before;
+      const rest = drained.then(() => {
+        if (leftovers.get(closed) === rest) leftovers.delete(closed);
+      });
+      leftovers.set(closed, rest);
     },
     get busy() { return !!running?.refresh || pending.length > 0; },
   };

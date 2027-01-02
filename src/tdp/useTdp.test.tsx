@@ -44,6 +44,8 @@ const mocks = vi.hoisted(() => ({
   setAutoTdp: vi.fn(),
   setAutoTdpConfig: vi.fn(),
   setGpuLevel: vi.fn(async () => undefined),
+  getGamePowerOwner: vi.fn(),
+  setGamePowerOwner: vi.fn(),
   notifyLearningStatusChanged: vi.fn(),
 }));
 
@@ -60,6 +62,8 @@ vi.mock("../api", () => ({
   setAutoTdp: mocks.setAutoTdp,
   setAutoTdpConfig: mocks.setAutoTdpConfig,
   setGpuLevel: mocks.setGpuLevel,
+  getGamePowerOwner: mocks.getGamePowerOwner,
+  setGamePowerOwner: mocks.setGamePowerOwner,
   setSeenAutotdpNotice: vi.fn(async () => true),
   applyPowerPreset: vi.fn(async () => ({
     requested_w: 15,
@@ -71,6 +75,12 @@ vi.mock("../api", () => ({
 
 vi.mock("./useRunningGame", () => ({
   useRunningGame: () => runningGame,
+}));
+
+vi.mock("./runningGame", () => ({ readRunningGame: () => runningGame }));
+vi.mock("../steam/performanceRuntime", () => ({ readSteamPerformanceProfile: () => "global" }));
+vi.mock("../steam/performanceSettingsRuntime", () => ({
+  createPerformanceSettingsDeps: () => ({ store: () => null, display: () => null, gamescope: () => null, steamOs: () => null }),
 }));
 
 vi.mock("../components/AutoTdpNoticeModal", () => ({
@@ -540,7 +550,95 @@ describe("useTdp game context", () => {
     await settle();
     act(() => result.current.onAutoTargetFps(50));
     await act(async () => vi.advanceTimersByTimeAsync(3000));
-    expect(mocks.setAutoTdpConfig.mock.calls).toEqual([[50, 15, "game", "100", "100", 7, 12]]);
+    expect(mocks.setAutoTdpConfig.mock.calls).toEqual([
+      [45, 15, "game", "100", "100", 7, 12], [50, 15, "game", "100", "100", 7, 12],
+    ]);
+  });
+
+  it.each([["the game's settings arrive", false], ["global is chosen again before they do", true]] as const)(
+    "keeps a single early Auto edit, with the game's own limits, when %s", async (_when, global) => {
+      const game = gameBackend({ profile: true, follows: true });
+      const { result } = renderHook(() => useTdp());
+      await settle();
+      act(() => result.current.onScope("game"));
+      act(() => result.current.onAutoTargetFps(45));
+      expect(result.current.tdp?.auto_config.target_fps).toBe(45);
+      if (global) act(() => result.current.onScope("global"));
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(mocks.setAutoTdpConfig.mock.calls).toEqual([[45, 15, "game", "100", "100", 7, 12]]);
+      expect(game.follows).toBe(global);
+      expect(result.current.tdp?.follows_global).toBe(global);
+    });
+
+  it("applies a suggestion whole before the global chosen after it", async () => {
+    const game = gameBackend({ profile: true, follows: false });
+    mocks.setAutoTdp.mockImplementation(() => new Promise((done) => setTimeout(() => done({ auto_tdp: false }), 500)));
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onApplySuggestion(12));
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(mocks.setTdpWatts).toHaveBeenCalledExactlyOnceWith(12, "game", "100", "100");
+    expect(game.follows).toBe(true);
+    expect(result.current.scope).toBe("global");
+  });
+
+  it("writes what is edited after reopening the section behind what it still had to write", async () => {
+    const game = gameBackend({ profile: true, follows: false });
+    const first = renderHook(() => useTdp());
+    await settle();
+    mocks.setTdpWatts.mockImplementationOnce(() => new Promise((done) => setTimeout(() => done(undefined), 1000)));
+    act(() => first.result.current.onWatts(12));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    act(() => first.result.current.onScope("global"));
+    first.unmount();
+
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onWatts(15));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(mocks.setTdpWatts.mock.calls.map(([watts]) => watts)).toEqual([12, 15]);
+    expect(game.follows).toBe(false);
+    expect(result.current.scope).toBe("game");
+  });
+
+  it("does not go back to the game's profile when an older Auto answer arrives after choosing global", async () => {
+    const game = gameBackend({ profile: true, follows: false });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    let answer!: () => void;
+    mocks.setAutoTdpConfig.mockImplementationOnce(() => new Promise((done) => {
+      answer = () => done({ ...TDP_STATE, has_game_profile: true, follows_global: false });
+    }));
+    act(() => result.current.onAutoTargetFps(57));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    act(() => result.current.onScope("global"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    answer();
+    await settle();
+    expect(game.follows).toBe(true);
+    expect(result.current.scope).toBe("global");
+    expect(result.current.tdp?.follows_global).toBe(true);
+  });
+
+  it.each([true, false])("takes the power control before activating the game's profile (granted: %s)", async (ok) => {
+    const owner = { supported: true, context_appid: "100", revision: 1, observed: true,
+      steam_profile: "inactive" as const, explicit_owner: null, owner: "pdc" as const,
+      write_allowed: true, reason: "inferred" };
+    const calls: string[] = [];
+    mocks.getTdpState.mockResolvedValue({ ...TDP_STATE, has_game_profile: true, game_power_owner: owner });
+    mocks.getGamePowerOwner.mockResolvedValue(owner);
+    mocks.setGamePowerOwner.mockImplementation(async () => { calls.push("claim"); return { ...owner, ok }; });
+    mocks.setTdpFollowGlobal.mockImplementation(async () => {
+      calls.push("follow");
+      return { ...TDP_STATE, has_game_profile: true, follows_global: false };
+    });
+    const { result } = renderHook(() => useTdp());
+    await settle();
+    act(() => result.current.onScope("game"));
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(calls).toEqual(ok ? ["claim", "follow"] : ["claim"]);
+    expect(result.current.scope).toBe(ok ? "game" : "global");
   });
 
   it("only looks at the profiles while power control is off", async () => {
