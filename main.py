@@ -12598,6 +12598,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         when download mode ends or Steam's UI stops renewing the lease, retrying failed wakes."""
         watch, screen = self._input_wake, self._screen_sleep
         opened_at = reported_at = float("-inf")
+        check_gamepads = False
         reported: dict[str, int] = {}
         try:
             while True:
@@ -12609,14 +12610,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if not eco:
                     return
                 if time.monotonic() - opened_at >= _ECO_RESCAN_S:
-                    self._eco_hears_gamepad = (
-                        time.monotonic() - self._eco_input_at >= _ECO_SILENCE_CHECK_S
-                        and await asyncio.to_thread(watch.hears_gamepad)
-                    )
                     # Controllers come and go (Bluetooth, docks, Steam recreating nodes).
                     await asyncio.to_thread(watch.open)
                     opened_at = time.monotonic()
+                    check_gamepads = True
                 source = await asyncio.to_thread(watch.wait, _ECO_INPUT_POLL_S)
+                if check_gamepads:
+                    # Once the controllers just found had a chance to send something.
+                    check_gamepads = False
+                    self._eco_hears_gamepad = (
+                        source is None
+                        and time.monotonic() - self._eco_input_at >= _ECO_SILENCE_CHECK_S
+                        and await asyncio.to_thread(watch.hears_gamepad)
+                    )
                 if source is None:
                     continue
                 self._eco_input_at = time.monotonic()

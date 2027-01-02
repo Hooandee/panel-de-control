@@ -5,6 +5,7 @@ reports are parsed too; hidraw is not exclusive. Blocking: call off the event lo
 
 import fcntl
 import os
+import re
 import select
 import struct
 import threading
@@ -65,6 +66,22 @@ def _is_gamepad(key_capabilities):
         return False
 
 
+# A controller shows several interfaces: they share its USB device, or its HID device when there is no USB one.
+_USB_DEVICE = re.compile(r".*/usb\d+(?:/[\d.-]+)+(?=/[\d.-]+:\d+\.\d+(?:/|$))")
+_HID_DEVICE = re.compile(r".*?/[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{4}\.[0-9A-F]{4,}(?=/|$)")
+
+
+def _controller(path):
+    path = os.path.realpath(path)
+    device = _USB_DEVICE.match(path) or _HID_DEVICE.match(path)
+    return device.group() if device else path
+
+
+def _made_by_a_program(pad):
+    # Bluetooth controllers also come through uhid, under the same virtual folder.
+    return "/devices/virtual/" in pad and "/0005:" not in pad
+
+
 class InputWake:
     def __init__(self, dev="/dev", sys_class="/sys/class", ioctl=fcntl.ioctl, sleep=time.sleep):
         self._dev = dev
@@ -75,6 +92,8 @@ class InputWake:
         self._hidraw = {}
         self._axes = {}
         self._pads = {}
+        self._out_of_reach = set()
+        self._steam_pads = set()
         self._pointers = {}
         self._heard = set()
         self._unreadable = set()
@@ -90,6 +109,7 @@ class InputWake:
     def open(self):
         with self._lock:
             self._close()
+            self._out_of_reach, self._steam_pads = set(), set()
             inputs = os.path.join(self._sys, "input")
             for name in sorted(os.listdir(inputs)) if os.path.isdir(inputs) else []:
                 base = os.path.join(inputs, name, "device")
@@ -99,29 +119,42 @@ class InputWake:
                     continue
                 if name.startswith("event") and ev & (1 << EV_KEY) and not ev & (1 << EV_SW):
                     fd = self._open(os.path.join(self._dev, "input", name))
+                    pad = _controller(base) if _is_gamepad(_read(os.path.join(base, "capabilities/key"))) else None
+                    if pad and _read(os.path.join(base, "id/vendor")) == "28de":
+                        self._steam_pads.add(pad)
                     if fd is not None:
                         self._evdev[fd] = _read(os.path.join(base, "name")) or name
-                        if _is_gamepad(_read(os.path.join(base, "capabilities/key"))):
-                            self._pads[fd] = os.path.realpath(base)
+                        if pad:
+                            self._pads[fd] = pad
+                    elif pad:
+                        self._out_of_reach.add(pad)
             hid = os.path.join(self._sys, "hidraw")
             for name in sorted(os.listdir(hid)) if os.path.isdir(hid) else []:
                 if _VALVE_HID in _read(os.path.join(hid, name, "device/uevent")):
                     fd = self._open(os.path.join(self._dev, name))
                     if fd is not None:
                         self._hidraw[fd] = None
-                        self._pads[fd] = os.path.realpath(os.path.join(hid, name, "device"))
+                        self._pads[fd] = _controller(os.path.join(hid, name, "device"))
             self._heard &= set(self._pads.values())
             self._unreadable &= set(self._pads.values())
             return len(self._evdev) + len(self._hidraw)
 
     def hears_gamepad(self):
-        """Whether silence here means nobody is playing: every gamepad heard so far can still be read, with no
-        program having taken it over, and none sends reports that cannot be read. Call it during silence."""
+        """Whether silence here means nobody is playing: a gamepad has been heard, none sends reports that cannot be
+        read, and each one a program took over has a virtual one that can be read instead. Call it during silence."""
         with self._lock:
-            heard = [fd for fd, pad in self._pads.items() if pad in self._heard]
-            return bool(heard) and not self._unreadable and not any(
-                fd not in self._hidraw and self._taken(fd) for fd in heard
-            )
+            pads = set(self._pads.values())
+            if self._unreadable or not self._heard & pads:
+                return False
+            by_report = {self._pads[fd] for fd in self._hidraw if fd in self._pads}
+            silenced = self._out_of_reach - by_report
+            silenced |= {pad for fd, pad in list(self._pads.items()) if pad not in by_report and self._taken(fd)}
+            if silenced & self._heard:
+                return False
+            # Steam's own virtual gamepads only move inside a game: they stand for nobody.
+            stand_ins = [pad for pad in pads - silenced
+                         if _made_by_a_program(pad) and (pad in by_report or pad not in self._steam_pads)]
+            return sum(not _made_by_a_program(pad) for pad in silenced) <= len(stand_ins)
 
     def _taken(self, fd):
         try:
