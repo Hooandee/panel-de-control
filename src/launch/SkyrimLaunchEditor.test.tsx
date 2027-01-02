@@ -28,7 +28,7 @@ it.each([489830, 292030])("edits a literal SKSE launch only for the Skyrim Steam
   if (liveAppid === 489830) {
     act(() => result.current.set("mangohud", true));
     await act(async () => { await vi.advanceTimersByTimeAsync(510); });
-    expect(writeLaunchOptions).toHaveBeenCalledWith(liveAppid, "mangohud " + skseLaunch, false);
+    expect(writeLaunchOptions).toHaveBeenCalledWith(liveAppid, "mangohud " + skseLaunch, false, true);
     expect(result.current.malformed).toBe(false);
   }
 });

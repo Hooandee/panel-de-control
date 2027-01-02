@@ -20,6 +20,7 @@ import {
   removeArg,
   serialize,
   envToken,
+  parse,
 } from "./compose";
 import { GpuGen } from "./proton";
 import { isCustomPillId } from "./customVars";
@@ -252,7 +253,7 @@ export function updateSelection(
 // mangohud wraps lsfg wraps the game. Newly-enabled wrappers are added in this order.
 const WRAPPER_PRECEDENCE: Record<string, number> = { gamemoderun: 0, mangohud: 1, "~/lsfg": 2, "~/.local/bin/mako-run": 3 };
 
-function isActive(sel: string | boolean | undefined): boolean {
+export function isActive(sel: string | boolean | undefined): boolean {
   return sel !== undefined && sel !== false && sel !== AMBIGUOUS;
 }
 
@@ -314,14 +315,6 @@ export const freeTextValue = (written: string): string => written.replace(/^(["'
 
 /** A list of libraries as Wine reads it: `dxgi=n,b;d3d12=n`, or one that adds to a variable. */
 const DLL_LIST = /^(?:[\w.*+=,;\s-]|\$\w+|\$\{\w+\})*$/;
-
-/** The free-text pills where something newly typed would write more than its own value. */
-export function invalidFreeText(baseline: Selections, selections: Selections, catalog: Pill[] = CATALOG): string[] {
-  return catalog.filter(({ id, freeText }) => {
-    const value = selections[id];
-    return !!freeText && typeof value === "string" && value !== baseline[id] && !DLL_LIST.test(freeTextValue(value));
-  }).map(({ id }) => id);
-}
 
 /** As the shell needs it: in quotes when it carries spaces or `;`. */
 function freeTextToken(written: string): string {
@@ -449,6 +442,24 @@ export function buildLaunchOptions(
     p = addPill(p, pill, sel);
   }
   return serialize(p);
+}
+
+/** The selections to write, and the ones left out because the options could not be read back with them, or carry more
+ *  than their own value: what Steam has for those stays meanwhile. */
+export function splitSelections(baseline: Parsed, selections: Selections, catalog: Pill[] = CATALOG, appid?: string): { valid: Selections; rejected: Selections } {
+  const original = detectSelections(baseline, catalog);
+  const valid = { ...selections };
+  const rejected: Selections = {};
+  for (const { id, freeText } of catalog) {
+    const value = selections[id];
+    if (!isActive(value) || value === original[id]) continue;
+    if ((!freeText || DLL_LIST.test(freeTextValue(String(value))))
+      && !parse(buildLaunchOptions(baseline, { ...original, [id]: value }, catalog), appid).malformed) continue;
+    rejected[id] = value;
+    if (original[id] === undefined) delete valid[id];
+    else valid[id] = original[id];
+  }
+  return { valid, rejected };
 }
 
 /** The row's long-help i18n key (explicit helpKey, else descKey with .desc→.help). */

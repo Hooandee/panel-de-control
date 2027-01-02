@@ -6,9 +6,10 @@ import { renderHook, act } from "@testing-library/react";
 // against controllable Steam reads/writes.
 const writes: Array<{ appid: number; value: string }> = [];
 let currentLaunch = "";
+let launchKnown: false | undefined;
 
 vi.mock("./steamApi", () => ({
-  readAppDetails: vi.fn(async () => ({ launch: currentLaunch, compatName: "", compatDisplay: "" })),
+  readAppDetails: vi.fn(async () => ({ launch: currentLaunch, launchKnown, compatName: "", compatDisplay: "" })),
   writeLaunchOptions: vi.fn((appid: number, value: string) => {
     writes.push({ appid, value });
     currentLaunch = value;
@@ -25,7 +26,7 @@ vi.mock("../i18n", () => ({ translate: (k: string) => k }));
 import { CATALOG } from "./catalog";
 import { customVarToPill } from "./customVars";
 import { useLaunchEditor } from "./useLaunchEditor";
-import { GameEntry } from "./steamApi";
+import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
 
 const GAME: GameEntry = {
   liveAppid: 4242,
@@ -50,6 +51,7 @@ describe("useLaunchEditor autosave / flush", () => {
   beforeEach(() => {
     writes.length = 0;
     currentLaunch = "";
+    launchKnown = undefined;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
   afterEach(() => {
@@ -57,27 +59,47 @@ describe("useLaunchEditor autosave / flush", () => {
     vi.clearAllMocks();
   });
 
-  it.each(["~/lsfg %command%", '"dxgi', "dxgi=n,b %command%", "~/lsfg"])("never saves %s as libraries", async (typed) => {
+  it.each(["~/lsfg %command%", '"dxgi', "dxgi=n,b %command%", "~/lsfg", "$1", "a+b=n;dxgi=n"])("never saves %s as libraries", async (typed) => {
     currentLaunch = "mangohud %command%";
     const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
     await settleBaseline();
     act(() => result.current.set("winedll", typed));
     await act(async () => { vi.advanceTimersByTime(600); });
-    expect(result.current.status).toBe("invalid");
+    expect(result.current.invalid).toBe(true);
     unmount();
     expect(writes).toEqual([]);
   });
 
-  it("saves the other changes while the libraries typed aren't valid", async () => {
+  it.each(["~/lsfg", "$1"])("saves the other changes while the libraries typed aren't valid: %s", async (typed) => {
     currentLaunch = "WINEDLLOVERRIDES=dxgi=n,b %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    act(() => result.current.set("winedll", typed));
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(writes.map(({ value }) => value)).toEqual(["WINEDLLOVERRIDES=dxgi=n,b mangohud %command%"]);
+    expect(result.current.selections.winedll).toBe(typed);
+    expect(result.current.invalid).toBe(true);
+    expect(result.current.status).toBe("saved");
+  });
+
+  it("counts as used only what was saved", async () => {
     const { result } = renderHook(() => useLaunchEditor(GAME));
     await settleBaseline();
     act(() => result.current.set("winedll", "~/lsfg"));
     act(() => result.current.set("mangohud", true));
     await act(async () => { vi.advanceTimersByTime(600); });
-    expect(writes.map(({ value }) => value)).toEqual(["WINEDLLOVERRIDES=dxgi=n,b mangohud %command%"]);
-    expect(result.current.selections.winedll).toBe("~/lsfg");
-    expect(result.current.status).toBe("invalid");
+    expect(result.current.usage).toEqual({ mangohud: 1 });
+  });
+
+  it("shows a failed save even while the libraries typed aren't valid", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    vi.mocked(writeLaunchOptions).mockReturnValueOnce(false);
+    act(() => result.current.set("winedll", "~/lsfg"));
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(result.current).toMatchObject({ status: "error", invalid: true });
   });
 
   it.each([
@@ -101,6 +123,40 @@ describe("useLaunchEditor autosave / flush", () => {
     await act(async () => { await result.current.repair(); });
     expect(writes).toEqual([]);
     expect(result.current.raw).toBe("LANG=es %command%");
+  });
+
+  it("neither opens nor repairs options Steam did not hand over", async () => {
+    currentLaunch = "mangohud %command% gamemoderun %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    currentLaunch = ""; launchKnown = false;
+    await act(async () => { await result.current.repair(); });
+    expect(writes).toEqual([]);
+    expect(result.current).toMatchObject({ status: "error", raw: "mangohud %command% gamemoderun %command%" });
+    const reopened = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    expect(reopened.result.current.error).toBe(true);
+    expect(vi.mocked(readAppDetails).mock.calls.every(([, , allowCache]) => allowCache === false)).toBe(true);
+  });
+
+  it("does not call repaired what Steam kept as it was", async () => {
+    currentLaunch = "mangohud %command% gamemoderun %command%";
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    vi.mocked(writeLaunchOptions).mockReturnValueOnce(true);
+    await act(async () => { const done = result.current.repair(); await vi.advanceTimersByTimeAsync(1000); await done; });
+    expect(result.current).toMatchObject({ status: "error", malformed: true });
+  });
+
+  it.each(["repair", "autosave", "close"])("never logs the player's options on %s", async (way) => {
+    currentLaunch = way === "repair" ? "PASS=flor mangohud %command% gamemoderun %command%" : "PASS=flor %command%";
+    const { result, unmount } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    if (way === "repair") await act(async () => { await result.current.repair(); });
+    else act(() => result.current.set("mangohud", true));
+    if (way === "autosave") await act(async () => { vi.advanceTimersByTime(600); });
+    unmount();
+    expect(writeLaunchOptions).toHaveBeenCalledExactlyOnceWith(4242, expect.stringContaining("PASS=flor"), false, true);
   });
 
   it("quotes several libraries and keeps editing them", async () => {

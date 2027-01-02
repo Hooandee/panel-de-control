@@ -283,7 +283,7 @@ const LaunchEditorBody: FC<{ game: GameEntry }> = ({ game }) => {
                 <span style={{ color: theme.color.ok }}>{t("params.saved")}</span>
               </>
             )}
-            {ed.status === "invalid" && <span style={{ color: theme.color.warn }}>{t("params.invalidText")}</span>}
+            {ed.status === null && ed.invalid && <span style={{ color: theme.color.warn }}>{t("params.invalidText")}</span>}
             {ed.status === "error" && (
               <>
                 <LuTriangleAlert size={14} color={theme.color.warn} />

@@ -66,7 +66,7 @@ it("removes the extra MangoHud layer only from the opened emulator shortcut on r
   expect(mocks.write).not.toHaveBeenCalled();
   fireEvent.click(remove);
   await waitFor(() => expect(mocks.write).toHaveBeenCalledWith(
-    game.liveAppid, "env -i FOO=bar gamemoderun %command% --fullscreen", true,
+    game.liveAppid, "env -i FOO=bar gamemoderun %command% --fullscreen", true, true,
   ));
 });
 

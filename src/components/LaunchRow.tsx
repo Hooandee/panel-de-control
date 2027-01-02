@@ -102,7 +102,7 @@ export const LaunchRow: FC<{ pill: Pill; ed: LaunchEditor; tools: LaunchTools; g
             onChange={(e) => ed.set(pill.id, e.target.value || null)}
             placeholder={pill.placeholderKey ? t(pill.placeholderKey) : ""}
           />
-          {ed.status === "invalid" && (
+          {ed.invalid && (
             <div role="alert" style={{ fontSize: theme.font.caption, color: theme.color.warn, lineHeight: 1.4, marginTop: theme.space.xs }}>{t("params.invalidText")}</div>
           )}
         </div>
