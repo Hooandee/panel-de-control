@@ -117,10 +117,11 @@ class InputWake:
     def hears_gamepad(self):
         """Whether silence here means nobody is playing: every gamepad heard so far can still be read, with no
         program having taken it over, and none sends reports that cannot be read. Call it during silence."""
-        heard = [fd for fd, pad in list(self._pads.items()) if pad in self._heard]
-        return bool(heard) and not self._unreadable and not any(
-            fd not in self._hidraw and self._taken(fd) for fd in heard
-        )
+        with self._lock:
+            heard = [fd for fd, pad in self._pads.items() if pad in self._heard]
+            return bool(heard) and not self._unreadable and not any(
+                fd not in self._hidraw and self._taken(fd) for fd in heard
+            )
 
     def _taken(self, fd):
         try:
@@ -130,7 +131,8 @@ class InputWake:
         try:
             self._ioctl(fd, _EVIOCGRAB, 0)
         except OSError:
-            pass
+            self._drop(fd)  # Closing it is the other way to let go.
+            return True
         return False
 
     def close(self):
@@ -202,8 +204,9 @@ class InputWake:
     def _hidraw_input(self, fd):
         found = False
         for report in self._reads(fd, 64):
-            if len(report) >= 56 and report[2] != _VALVE_STATE and fd in self._pads:
-                self._unreadable.add(self._pads[fd])
+            if len(report) >= 56 and fd in self._pads:
+                trust = self._unreadable.discard if report[2] == _VALVE_STATE else self._unreadable.add
+                trust(self._pads[fd])
             pressed, self._hidraw[fd] = valve_report_input(report, self._hidraw.get(fd))
             found = found or pressed
         return found

@@ -1,4 +1,7 @@
+import os
 import struct
+
+import pytest
 
 import display.input_wake as iw
 from display.input_wake import EV_ABS, EV_KEY, EV_REL, InputWake, valve_report_input
@@ -100,6 +103,33 @@ def test_a_gamepad_another_program_takes_over_no_longer_proves_silence(tmp_path)
     assert watch.wait(0) == "event9" and not watch.hears_gamepad()
 
 
+def test_a_gamepad_that_cannot_be_let_go_is_closed_and_proves_nothing(tmp_path):
+    _pad(tmp_path, "event8", [(EV_KEY, BTN_SOUTH, 1)])
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "event8"
+    (fd,) = watch._pads
+
+    def stuck(_fd, request, arg):
+        if request == iw._EVIOCGRAB and not arg:
+            raise OSError(5, "I/O error")
+
+    watch._ioctl = stuck
+    assert not watch.hears_gamepad() and not watch._pads
+    with pytest.raises(OSError):
+        os.fstat(fd)
+
+
+def test_a_gamepad_is_only_checked_while_nothing_else_uses_its_descriptor(tmp_path):
+    _pad(tmp_path, "event8", [(EV_KEY, BTN_SOUTH, 1)])
+    watch = _watch(tmp_path)
+    watch.open()
+    assert watch.wait(0) == "event8"
+    held = []
+    watch._ioctl = lambda *_args: held.append(watch._lock.locked())
+    assert watch.hears_gamepad() and held == [True, True]
+
+
 def test_a_gamepad_that_was_unplugged_no_longer_proves_silence(tmp_path):
     _pad(tmp_path, "event8", [(EV_KEY, BTN_SOUTH, 1)])
     watch = _watch(tmp_path)
@@ -121,6 +151,10 @@ def test_a_controller_whose_reports_cannot_be_read_hides_who_is_playing(tmp_path
     (tmp_path / "dev" / "hidraw2").write_bytes(b"")
     watch.open()
     assert watch.wait(0) is None and not watch.hears_gamepad()
+
+    (tmp_path / "dev" / "hidraw3").write_bytes(_report() * 2)
+    watch.open()
+    assert watch.wait(0) is None and watch.hears_gamepad()
 
 
 def test_moving_a_mouse_or_its_wheel_counts_but_a_trembling_one_does_not(tmp_path, monkeypatch):

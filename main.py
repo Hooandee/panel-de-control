@@ -1098,6 +1098,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._screen_want = False
         self._eco_watch_task = None
         self._eco_input_at = 0.0
+        self._eco_hears_gamepad = False
         # In-game performance overlay (MangoHud). Single global model; applied by
         # writing ~/.config/MangoHud/presets.conf, which Steam reads per overlay level.
         self._hud = HudStore(
@@ -12548,7 +12549,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if task is None or task.done():
             return None
         idle = int(time.monotonic() - self._eco_input_at)
-        return idle if idle < _ECO_SILENCE_CHECK_S or self._input_wake.hears_gamepad() else None
+        return idle if idle < _ECO_SILENCE_CHECK_S or self._eco_hears_gamepad else None
 
     async def get_eco_state(self) -> dict:
         self._init()
@@ -12608,6 +12609,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if not eco:
                     return
                 if time.monotonic() - opened_at >= _ECO_RESCAN_S:
+                    self._eco_hears_gamepad = (
+                        time.monotonic() - self._eco_input_at >= _ECO_SILENCE_CHECK_S
+                        and await asyncio.to_thread(watch.hears_gamepad)
+                    )
                     # Controllers come and go (Bluetooth, docks, Steam recreating nodes).
                     await asyncio.to_thread(watch.open)
                     opened_at = time.monotonic()
