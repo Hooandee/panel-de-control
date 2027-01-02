@@ -174,6 +174,30 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
     },
     availableTitle: "Mise à jour disponible",
   },
+  "zh-TW": {
+    floating: { title: "有新版本可用", update: "立即更新", later: "稍後" },
+    panel: {
+      version: "版本",
+      latest: "（最新）",
+      newPrefix: "新版",
+      checking: "檢查中…",
+      check: "檢查更新",
+      update: "查看更新內容並安裝",
+      error: "無法檢查更新，請確認網路連線。",
+    },
+    modal: {
+      title: "更新內容",
+      noNotes: "此版本沒有更新說明。",
+      install: "安裝更新",
+      installing: "安裝中…",
+      installed: "更新已安裝。",
+      restartNote: "重新啟動 Decky 以套用更新。",
+      restart: "重新啟動 Decky",
+      restarting: "正在重新啟動 Decky…",
+      failed: "安裝失敗，請再試一次。",
+    },
+    availableTitle: "有可用的更新",
+  },
 };
 
 export function getUpdaterStrings(lang: Lang): UpdaterStrings {

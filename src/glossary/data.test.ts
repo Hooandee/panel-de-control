@@ -38,6 +38,10 @@ describe("glossary data", () => {
     const frenchNames = terms.map((t) => t.termFr);
     expect(frenchNames.every(Boolean)).toBe(true);
     expect(new Set(frenchNames).size).toBe(frenchNames.length);
+
+    const zhTWNames = terms.map((t) => t.termZhTW);
+    expect(zhTWNames.every(Boolean)).toBe(true);
+    expect(new Set(zhTWNames).size).toBe(zhTWNames.length);
   });
 
   it("has non-empty text in every language for each category title", () => {
@@ -48,6 +52,7 @@ describe("glossary data", () => {
       expect(c.de.trim()).not.toBe("");
       expect(c.ptBR.trim()).not.toBe("");
       expect(c.fr.trim()).not.toBe("");
+      expect(c.zhTW.trim()).not.toBe("");
     }
   });
 
@@ -60,6 +65,8 @@ describe("glossary data", () => {
       expect(t.de.trim()).not.toBe("");
       expect(t.ptBR.trim()).not.toBe("");
       expect(t.fr.trim()).not.toBe("");
+      expect(t.termZhTW.trim()).not.toBe("");
+      expect(t.zhTW.trim()).not.toBe("");
     }
   });
 
@@ -132,20 +139,28 @@ describe("glossary data", () => {
     expect(terms.find((term) => term.id === "battery-health")?.termFr).toBe("Santé de la batterie");
     expect(terms.find((term) => term.id === "fan-curve")?.termFr).toBe("Courbe de ventilation");
   });
+
+  it("uses natural Taiwan Traditional Chinese terminology", () => {
+    expect(terms.find((term) => term.id === "frame-gen")?.termZhTW).toBe("畫格生成");
+    expect(terms.find((term) => term.id === "battery-health")?.termZhTW).toBe("電池健康度");
+    expect(terms.find((term) => term.id === "fan-curve")?.termZhTW).toBe("風扇曲線");
+    expect(terms.find((term) => term.id === "refresh")?.termZhTW).toBe("螢幕更新率 (Hz)");
+  });
 });
 
 describe("pick", () => {
   it("returns the matching language", () => {
-    const entry = { es: "hola", en: "hi", it: "ciao", de: "hallo", ptBR: "olá", fr: "salut" };
+    const entry = { es: "hola", en: "hi", it: "ciao", de: "hallo", ptBR: "olá", fr: "salut", zhTW: "你好" };
     expect(pick(entry, "es")).toBe("hola");
     expect(pick(entry, "en")).toBe("hi");
     expect(pick(entry, "it")).toBe("ciao");
     expect(pick(entry, "de")).toBe("hallo");
     expect(pick(entry, "pt-BR")).toBe("olá");
     expect(pick(entry, "fr")).toBe("salut");
+    expect(pick(entry, "zh-TW")).toBe("你好");
   });
 
-  it("uses the Italian display term without changing Spanish or English", () => {
+  it("uses the localized display term without changing Spanish or English", () => {
     const entry: GlossaryTerm = {
       id: "battery",
       term: "Salud de la batería",
@@ -153,12 +168,14 @@ describe("pick", () => {
       termDe: "Akkuzustand",
       termPtBR: "Saúde da bateria",
       termFr: "Santé de la batterie",
+      termZhTW: "電池健康度",
       es: "estado",
       en: "health",
       it: "stato",
       de: "Zustand",
       ptBR: "saúde",
       fr: "santé",
+      zhTW: "健康度",
     };
 
     expect(pickTerm(entry, "es")).toBe("Salud de la batería");
@@ -167,5 +184,6 @@ describe("pick", () => {
     expect(pickTerm(entry, "de")).toBe("Akkuzustand");
     expect(pickTerm(entry, "pt-BR")).toBe("Saúde da bateria");
     expect(pickTerm(entry, "fr")).toBe("Santé de la batterie");
+    expect(pickTerm(entry, "zh-TW")).toBe("電池健康度");
   });
 });

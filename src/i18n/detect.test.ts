@@ -43,6 +43,12 @@ describe("steamLangToLang (seed the default from Steam's UI language)", () => {
     expect(steamLangToLang("fr")).toBe("fr");
   });
 
+  it("maps Traditional Chinese and its Steam identifier to zh-TW", () => {
+    expect(steamLangToLang("tchinese")).toBe("zh-TW");
+    expect(steamLangToLang("zh-TW")).toBe("zh-TW");
+    expect(steamLangToLang("Traditional Chinese")).toBe("zh-TW");
+  });
+
   it("maps any other language to es (our default)", () => {
     expect(steamLangToLang("schinese")).toBe("es");
   });
