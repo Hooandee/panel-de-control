@@ -77,6 +77,21 @@ def test_turning_controllers_off_stops_listening_and_on_resumes(tmp_path, monkey
     assert plugin._mute_key not in (None, watch) and not plugin._mute_key.stop.is_set()
 
 
+def test_mute_stops_before_the_shutdown_waits_for_the_hardware(tmp_path, monkeypatch):
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch)()
+    plugin._init()
+    monkeypatch.setattr(plugin._controller_backend, "effective_overrides",
+                        lambda appid: {"LeftPaddle2": [{"key": "KeyMute"}]})
+    monkeypatch.setattr(mute_key.MuteKey, "start", lambda self: None)
+    plugin._sync_mute_key()
+    watch, stopped = plugin._mute_key, []
+    drain = plugin._drain_offloaded_sync
+    monkeypatch.setattr(plugin, "_drain_offloaded_sync",
+                        lambda timeout: stopped.append(watch.stop.is_set()) or drain(timeout))
+    plugin._shutdown_hardware("unload")
+    assert stopped == [True]
+
+
 def _session(monkeypatch, shown):
     def run(argv, **_):
         text = "1\n" if argv[1] == "show-user" else shown

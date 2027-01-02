@@ -19221,6 +19221,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._cancel_charge_limit_reconcile("shutdown")
         self._stop_charge_limit_full_once_monitor()
         self._shutting_down = True
+        self._stop_mute_key()
         if task := getattr(self, "_controller_boot_task", None):
             task.cancel()
         if not getattr(self, "_hud_shutdown", False):
@@ -19365,10 +19366,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ex.shutdown(wait=False)
             self._apply_executor = None
 
-    def _shutdown_controller_action_executor(self) -> None:
+    def _stop_mute_key(self) -> None:
         if self._mute_key is not None:
             self._mute_key.stop.set()
             self._mute_key = None
+
+    def _shutdown_controller_action_executor(self) -> None:
         backend = getattr(self, "_controller_backend", None)
         if isinstance(backend, controller_factory.DeckBackend):
             closer = threading.Thread(target=backend.close, daemon=True)
