@@ -1,8 +1,8 @@
 import { getGamePowerOwner } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
-import { readPerformanceSettings, writePerformanceSetting } from "./performanceSettings";
-import { readSteamPerformanceProfile, resolveSteamPerformanceStore } from "./performanceRuntime";
+import { readFpsLimiter, readPerformanceSettings, writePerformanceSetting } from "./performanceSettings";
+import { readSteamPerformanceProfile } from "./performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
 let transaction: Promise<unknown> = Promise.resolve();
@@ -98,6 +98,9 @@ export async function reapplySteamPowerSettings(stableAppid: string, liveAppid: 
   catch { recordSteamPerformanceDiagnostic("control", { status: "steam_power_reapply_failed" }); return false; }
 }
 
+/** Panel's own limiter writes these, and never in a game's Steam profile. */
+const FPS_CONTROLS = new Set<string>(["legacyFrameRate", "appFrameRate", "disableFrameLimit"]);
+
 export function startSteamPerformanceOwnership(): () => void {
   let alive = true;
   let pending = false;
@@ -124,17 +127,12 @@ export function startSteamPerformanceOwnership(): () => void {
       if (state.explicit_owner !== "pdc"
         || state.supported !== true) return;
       const profile = readSteamPerformanceProfile(game.liveAppid);
-      if (profile === "unknown") return;
-      if (profile === "global") {
-        const store = resolveSteamPerformanceStore();
-        if (typeof store?.SetGameSpecificProfileEnabled !== "function") return;
-        store.SetGameSpecificProfileEnabled(true);
-        recordSteamPerformanceDiagnostic("control", { status: "profile_reapply_requested" });
-        return;
-      }
+      // Only the user turns a game's Steam profile on or off.
+      if (profile !== "game") return;
+      const limitsFps = readFpsLimiter(deps) !== null;
       for (const control of readPerformanceSettings(deps)) {
         if (!sameContext()) return;
-        if (control.kind === "action") continue;
+        if (control.kind === "action" || (limitsFps && FPS_CONTROLS.has(control.id))) continue;
         const expected = state.steam_settings?.[control.id];
         if (expected === undefined || expected === control.value) continue;
         const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, expected);

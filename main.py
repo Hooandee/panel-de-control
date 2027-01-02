@@ -114,6 +114,8 @@ from tdp.types import (
 from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
+from power_scenarios import BATTERY, CHARGER, LOW_BATTERY, RulingScenario, TabMovedError, edited_tab, viewing
+from power_tabs import PowerTabsRpc
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
 from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
 from fans import control as fan_control
@@ -596,6 +598,7 @@ def _accessories_journal(level: str, event: str, **fields) -> None:
 
 
 DEFAULTS = {
+    "steam_fps_before": None,
     # Unit of the saved power values: "W" on PC, "level" on ARM.
     "tdp_unit": "W",
     "kiosk_enabled": False,
@@ -748,7 +751,7 @@ def _machine_id() -> str:
     return "/".join(read_str(f"/sys/class/dmi/id/{field}") or "" for field in ("sys_vendor", "product_name", "board_name"))
 
 
-class Plugin(AmbientRpc, HudV2Rpc):
+class Plugin(AmbientRpc, HudV2Rpc, PowerTabsRpc):
     _analytics_disabled = False
     _tdp_yielded = False
     _tdp_chosen_at = {}
@@ -855,13 +858,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or low_battery_setting_changed
         ):
             self._store.save(self._settings)
+        self._ruling_scenario = RulingScenario()
         self._tdp_profiles = ProfileStore(
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "tdp_profiles.json"),
             default_watts=self._device.tdp_default or 15,
             legacy_auto_key="flip_ds_auto_tdp" if self._capped_ryzenadj_max() is not None else None,
             machine=_machine_id(),
             on_late_read=self._recall_tdp_moments,
+            ruling=self._ruling_scenario,
         )
+        self._tdp_profiles.turbo_watts = self._charger_maximum
         self._tdp_chosen_at, self._tdp_own_since = {}, {}
         self._power_ownership = PowerOwnershipStore(
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "power_ownership.json")
@@ -877,7 +883,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "power_presets.json"))
         # One-time migration: auto-TDP and GPU clock used to be flat global settings.
         # Seed them into the global Potencia profile so they take part in per-game scope.
+        starts_equal = []
         if not self._settings.get("_potencia_scope_migrated"):
+            starts_equal.append(self._tdp_profiles)
             if self._settings.get("auto_tdp"):
                 self._tdp_profiles.set_auto_tdp("global", True)
             if self._settings.get("gpu_clock_manual"):
@@ -888,9 +896,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._settings["_potencia_scope_migrated"] = True
             self._store.save(self._settings)
         self._gpu_profiles = GpuProfileStore(
-            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "gpu_profiles.json")
+            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "gpu_profiles.json"), ruling=self._ruling_scenario,
         )
         if not self._settings.get("_gpu_scope_migrated"):
+            starts_equal.append(self._gpu_profiles)
             legacy_global = self._tdp_profiles.gpu_clock(None)
             if legacy_global.get("manual"):
                 self._gpu_profiles.set_clock(
@@ -1036,7 +1045,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # Read-only EC RPM fallback for kernels whose driver publishes no hwmon fan node.
         self._ec_rpm = legion_ec.select_legion_rpm_reader(self._device)
         self._fan_curves = FanCurveStore(
-            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "fan_curves.json")
+            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "fan_curves.json"), ruling=self._ruling_scenario,
         )
         self._fan_apply_confirmed = False
         self._desktop_fans = DesktopFanStore(
@@ -1170,9 +1179,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._cpu_mutation_lock = asyncio.Lock()
         self._cpu_shutdown = False
         self._cpu_profiles = CpuProfileStore(
-            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "cpu_profiles.json"))
+            os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "cpu_profiles.json"), ruling=self._ruling_scenario)
         # One-time migration: SMT / boost / active cores used to be flat global settings.
         if not self._settings.get("_cpu_scope_migrated"):
+            starts_equal.append(self._cpu_profiles)
             self._cpu_profiles.set_smt("global", bool(self._settings.get("smt_enabled", True)))
             self._cpu_profiles.set_boost("global", bool(self._settings.get("boost_enabled", True)))
             n = self._settings.get("active_cores")
@@ -1180,6 +1190,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._cpu_profiles.set_cores("global", int(n))
             self._settings["_cpu_scope_migrated"] = True
             self._store.save(self._settings)
+        for store in starts_equal:
+            try:
+                store.start_equal()
+            except OSError:
+                decky.logger.warning("Charger values could not be saved yet")
+        self._init_power_tabs()
         self._gpu_clock = select_gpu_clock(self._device)
         self._gpu_generation = 0
         self._gpu_requested = None
@@ -4547,18 +4563,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
         (the controller backend no-ops when it's not InputPlumber). HudStore is
         left out: it belongs to the HUD worker and goes through _hud_call."""
         return (self._tdp_profiles, self._fan_curves, self._color, self._cpu_profiles,
-                self._gpu_profiles,
+                self._gpu_profiles, self._fps_profiles, self._power_events,
                 self._audio_eq, self._controller_backend)
 
-    def _game_profile_row(self, appid: str) -> dict:
+    def _game_profile_row(self, appid: str, limits=None) -> dict:
         """A game's per-section profiles for the overview — RAW own values (what the user
         set), not the effective/global-inherited ones. A section is included only when
         the game's own profile actually DIFFERS from global (a bare scope-toggle that
         just copied global isn't 'configured'); `follows_global` marks a
         configured-but-inactive one."""
         row = {"appid": appid}
+        power = self._game_power_tabs(appid, limits)
+        if power:
+            row["power"] = {"tabs": power, "has_battery": self._has_battery}
         if self._tdp_profiles.differs_from_global(appid):
-            tp = self._tdp_profiles.game_profile(appid)
+            tp = self._tdp_profiles.shown_profile(appid)
             row["tdp"] = {
                 "unit": getattr(self._tdp_backend, "unit", "W"),
                 "pl1": int(tp.get("pl1", 0)),
@@ -4572,7 +4591,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if tp.get("gpu_level") is not None:
                 row["tdp"]["gpu_level"] = int(tp["gpu_level"])
         if self._gpu_profiles.differs_from_global(appid):
-            gp = self._gpu_profiles.game_profile(appid)
+            gp = self._gpu_profiles.shown_profile(appid)
             row["gpu"] = {
                 "manual": bool(gp.get("manual")),
                 "min": gp.get("min"),
@@ -4580,7 +4599,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "follows_global": self._gpu_profiles.is_following_global(appid),
             }
         if self._fan_curves.differs_from_global(appid):
-            row["fan"] = {"preset": self._fan_curves.game_profile(appid).get("preset", "auto"),
+            row["fan"] = {"preset": self._fan_curves.shown_profile(appid).get("preset", "auto"),
                           "follows_global": self._fan_curves.is_following_global(appid)}
         if self._color.differs_from_global(appid):
             cp = self._color.game_profile(appid)
@@ -4589,7 +4608,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                             "hdr": bool(cp.get("hdr")),
                             "follows_global": self._color.is_following_global(appid)}
         if self._cpu_profiles.differs_from_global(appid):
-            up = self._cpu_profiles.game_profile(appid)
+            up = self._cpu_profiles.shown_profile(appid)
             row["cpu"] = {"smt": bool(up.get("smt", True)),
                           "boost": bool(up.get("boost", True)),
                           "cores": up.get("cores"),
@@ -4623,12 +4642,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except RuntimeError:  # HUD worker restarting: list the other sections
             hud_rows = {}
         appids.update(hud_rows)
-        rows = []
-        for appid in sorted(appids):
-            row = self._game_profile_row(appid)
-            if appid in hud_rows:
-                row["hud"] = hud_rows[appid]
-            rows.append(row)
+
+        def build():
+            rows, limits = [], self._limits()
+            for appid in sorted(appids):
+                row = self._game_profile_row(appid, limits)
+                if appid in hud_rows:
+                    row["hud"] = hud_rows[appid]
+                rows.append(row)
+            return rows
+        rows = await asyncio.to_thread(build)
         return [r for r in rows if len(r) > 1]  # drop games whose every section == global
 
     async def reset_game_profiles(self, appid) -> list:
@@ -5394,21 +5417,34 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return {"slow": slow, "fast": fast, "gpu": dict(gpu)}
 
     def _save_game_power_baseline(self, appid, baseline):
-        scope = "global" if appid is None else "game"
+        """What Steam had was for any power source; values the user already set apart in another tab stay."""
+        tdp, gpu = self._tdp_profiles, self._gpu_profiles
+        ruling = tdp.view()
+        before = {store: store.game_profile(appid) if appid is not None else None for store in (tdp, gpu)}
+        for tab in dict.fromkeys((ruling, BATTERY, CHARGER)):
+            with viewing(tab):
+                def takes(store):
+                    return tab == ruling or (
+                        appid is not None and not store.paused(appid)
+                        and store.game_profile(appid) in (None, before[store]))
+                if takes(tdp):
+                    self._keep_baseline_levels(appid, baseline)
+                if self._module_enabled("system") and takes(gpu):
+                    clock = baseline["gpu"]
+                    gpu.set_clock("global" if appid is None else "game", clock["level"] == "manual",
+                                  *clock["window"], appid=appid)
+
+    def _keep_baseline_levels(self, appid, baseline):
         profile = copy.deepcopy(
             (self._tdp_profiles.game_profile(appid) if appid is not None else None)
-            or self._tdp_profiles._data["global"]
+            or self._tdp_profiles.starting_profile("global", None)
         )
         profile.update(
             pl1=baseline["slow"], mode="custom", off2=0,
             off3=baseline["fast"] - baseline["slow"], auto_tdp=False,
         )
         profile.pop("follow_global", None)
-        self._tdp_profiles._set_profile(scope, appid, profile)
-        gpu = baseline["gpu"]
-        self._gpu_profiles.set_clock(
-            scope, gpu["level"] == "manual", *gpu["window"], appid=appid
-        )
+        self._tdp_profiles._set_profile("global" if appid is None else "game", appid, profile)
 
     def _restore_game_power_profiles(self, snapshots):
         restored = True
@@ -6776,7 +6812,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "global_points": global_curve["points"],
             "has_game_profile": (self._current_appid is not None
                                  and self._fan_curves.has_game(self._current_appid)),
-            "follows_global": self._fan_curves.is_following_global(self._current_appid),
+            "follows_global": not self._fan_curves.origin(self._current_appid)["game"],
             "appid": self._current_appid,
             "presets": [{"id": pid, "points": pts}
                         for pid, pts in fan_presets.RESOLVED.items()],
@@ -6956,6 +6992,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._reapply_fans()
         return await self._fan_curve_state_offloop()
 
+    def _keep_fan_preset(self, preset, scope, appid) -> None:
+        points = fan_presets.RESOLVED[preset]
+        if self._fan_split_scope(scope, appid):
+            self._fan_curves.set_split_preset(scope, preset, points, appid)
+        else:
+            self._fan_curves.set_preset(scope, preset, points, appid)
+
     async def set_fan_preset(self, preset: str, scope: str, appid=None) -> dict:
         self._init()
         if preset not in fan_presets.PRESETS:
@@ -6964,10 +7007,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         resolved = self._resolve_scope(scope, appid)
         if resolved is None:
             return await self._fan_curve_state_offloop()
-        if self._fan_split_scope(resolved, appid):
-            self._fan_curves.set_split_preset(resolved, preset, fan_presets.RESOLVED[preset], appid)
-        else:
-            self._fan_curves.set_preset(resolved, preset, fan_presets.RESOLVED[preset], appid)
+        self._keep_fan_preset(preset, resolved, appid)
         self._reapply_fans()
         return await self._fan_curve_state_offloop()
 
@@ -7005,6 +7045,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Whether a write to this scope is per-channel (profile split AND the hardware can)."""
         return self._fan_split_available() and self._fan_curves.is_split_scope(resolved_scope, appid)
 
+    def _keep_fan_split(self, split, scope, appid) -> None:
+        seed, target = None, appid if scope == "game" else None
+        if split and self._fan_curves.effective(target).get("preset") == "adaptive":
+            seed = self._adaptive_curve_points(target) or [list(p) for p in fan_presets.RESOLVED["balanced"]]
+        self._fan_curves.set_split(scope, bool(split), seed, appid)
+
     async def set_fan_split(self, split: bool, scope: str, appid=None) -> dict:
         """Joined <-> per-channel ("Juntos / Por separado"). Only where the backend exposes
         independent channels; both channels start from the current curve, and going back keeps
@@ -7013,13 +7059,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         resolved = self._resolve_scope(scope, appid)
         if resolved is None or not self._fan_split_available():
             return await self._fan_curve_state_offloop()
-        seed = None
-        if split and self._fan_curves.effective(appid if resolved == "game" else None).get("preset") == "adaptive":
-            seed = self._adaptive_curve_points(appid if resolved == "game" else None) \
-                or [list(p) for p in fan_presets.RESOLVED["balanced"]]
-        self._fan_curves.set_split(resolved, bool(split), seed, appid)
+        self._keep_fan_split(split, resolved, appid)
         self._reapply_fans()
         return await self._fan_curve_state_offloop()
+
+    def _keep_fan_points(self, points, scope, appid, channel=None) -> None:
+        # Store the SANITIZED curve (8 points, monotonic, hot-point safety floor) —
+        # the same transform applied at write time — so the persisted/returned state
+        # reflects what the hardware will actually run. Never show a curve we override.
+        safe_points = [list(p) for p in fan_control.sanitize_curve(points)]
+        if self._fan_split_scope(scope, appid):
+            if channel in fan_curves.CHANNELS:
+                self._fan_curves.set_split_custom(scope, channel, safe_points, appid)
+            else:
+                self._fan_curves.set_split_custom_both(scope, safe_points, appid)
+        else:
+            self._fan_curves.set_custom(scope, safe_points, appid)
 
     async def set_fan_curve_points(self, points: list, scope: str, appid=None, channel=None) -> dict:
         self._init()
@@ -7028,29 +7083,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         resolved = self._resolve_scope(scope, appid)
         if resolved is None:
             return await self._fan_curve_state_offloop()
-        # Store the SANITIZED curve (8 points, monotonic, hot-point safety floor) —
-        # the same transform applied at write time — so the persisted/returned state
-        # reflects what the hardware will actually run. Never show a curve we override.
-        safe_points = [list(p) for p in fan_control.sanitize_curve(points)]
-        if self._fan_split_scope(resolved, appid):
-            if channel in fan_curves.CHANNELS:
-                self._fan_curves.set_split_custom(resolved, channel, safe_points, appid)
-            else:
-                self._fan_curves.set_split_custom_both(resolved, safe_points, appid)
-        else:
-            self._fan_curves.set_custom(resolved, safe_points, appid)
+        self._keep_fan_points(points, resolved, appid, channel)
         self._reapply_fans()
         return await self._fan_curve_state_offloop()
+
+    def _keep_fan_auto(self, scope, appid) -> None:
+        if self._fan_split_scope(scope, appid):
+            self._fan_curves.set_split_auto(scope, appid)
+        else:
+            self._fan_curves.set_auto(scope, appid)
 
     async def set_fan_auto(self, scope: str, appid=None) -> dict:
         self._init()
         resolved = self._resolve_scope(scope, appid)
         if resolved is None:
             return await self._fan_curve_state_offloop()
-        if self._fan_split_scope(resolved, appid):
-            self._fan_curves.set_split_auto(resolved, appid)
-        else:
-            self._fan_curves.set_auto(resolved, appid)
+        self._keep_fan_auto(resolved, appid)
         self._reapply_fans()
         return await self._fan_curve_state_offloop()
 
@@ -8323,6 +8371,55 @@ class Plugin(AmbientRpc, HudV2Rpc):
             await self._apply_tdp_now("manual-auto-restore" if before else "auto-toggle")
         return {"auto_tdp": self._tdp_profiles.auto_tdp(None if scope == "global" else appid)}
 
+    def _keep_auto_config(self, target_fps, initial_tdp, scope, appid, min_tdp, max_tdp) -> bool:
+        limits = self._auto_request_limits()
+        previous = self._tdp_profiles.auto_config(
+            None if scope == "global" else appid
+        )
+
+        def endpoint(value, key):
+            if value is AUTO_RANGE_UNSET:
+                return previous[key]
+            if value is None:
+                return None
+            try:
+                return max(limits.min_w, min(int(value), limits.max_ac_w))
+            except (TypeError, ValueError, OverflowError):
+                return previous[key]
+
+        minimum = endpoint(min_tdp, "min_tdp")
+        maximum = endpoint(max_tdp, "max_tdp")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            return False
+        try:
+            requested_initial = int(initial_tdp)
+        except (TypeError, ValueError, OverflowError):
+            requested_initial = self._tdp_profiles.auto_config(
+                None if scope == "global" else appid
+            )["initial_tdp"]
+        initial = max(limits.min_w, min(requested_initial, limits.max_ac_w))
+        try:
+            requested_target = int(target_fps)
+        except (TypeError, ValueError, OverflowError):
+            requested_target = self._auto_config(
+                None if scope == "global" else appid
+            )["target_fps"]
+        maximum_fps = self._auto_target_max_fps()
+        target = (
+            min(requested_target, maximum_fps)
+            if maximum_fps is not None
+            else requested_target
+        )
+        self._tdp_profiles.set_auto_config(
+            scope,
+            target,
+            initial,
+            appid=appid,
+            min_tdp=minimum,
+            max_tdp=maximum,
+        )
+        return True
+
     async def set_auto_tdp_config(
         self,
         target_fps: int,
@@ -8344,58 +8441,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
         resolved = self._resolve_scope(scope, appid)
         if resolved is None:
             return {**await self._read_tdp_state(), "ok": False}
-        limits = self._auto_request_limits()
-        previous = self._tdp_profiles.auto_config(
-            None if resolved == "global" else appid
-        )
-
-        def endpoint(value, key):
-            if value is AUTO_RANGE_UNSET:
-                return previous[key]
-            if value is None:
-                return None
-            try:
-                return max(limits.min_w, min(int(value), limits.max_ac_w))
-            except (TypeError, ValueError, OverflowError):
-                return previous[key]
-
-        minimum = endpoint(min_tdp, "min_tdp")
-        maximum = endpoint(max_tdp, "max_tdp")
-        if minimum is not None and maximum is not None and minimum > maximum:
+        if not self._keep_auto_config(target_fps, initial_tdp, resolved, appid, min_tdp, max_tdp):
             return self._tdp_state(await self._read_tdp_observation())
-        try:
-            requested_initial = int(initial_tdp)
-        except (TypeError, ValueError, OverflowError):
-            requested_initial = self._tdp_profiles.auto_config(
-                None if resolved == "global" else appid
-            )["initial_tdp"]
-        initial = max(limits.min_w, min(requested_initial, limits.max_ac_w))
-        try:
-            requested_target = int(target_fps)
-        except (TypeError, ValueError, OverflowError):
-            requested_target = self._auto_config(
-                None if resolved == "global" else appid
-            )["target_fps"]
-        maximum_fps = self._auto_target_max_fps()
-        target = (
-            min(requested_target, maximum_fps)
-            if maximum_fps is not None
-            else requested_target
-        )
         self._tdp_yielded = False
-        self._tdp_profiles.set_auto_config(
-            resolved,
-            target,
-            initial,
-            appid=appid,
-            min_tdp=minimum,
-            max_tdp=maximum,
-        )
         applies_to_current = (
             resolved == "global"
             and (
                 self._current_appid is None
-                or self._tdp_profiles.is_following_global(self._current_appid)
+                or self._tdp_profiles.rules("global", self._current_appid)
             )
         ) or (
             resolved == "game"
@@ -9318,14 +9371,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._gpu_level_available() or self._settings.get("eco_enabled"):
             return None
         stored = self._tdp_profiles.gpu_level(self._current_appid)
+        ceiling = None if auto_level is None else self._tdp_profiles.gpu_ceiling(self._current_appid)
         if stored is None:
-            return None
+            return ceiling if ceiling is not None and auto_level > ceiling else None
         if auto_level is not None:
             cpu_level = self._tdp_profiles.effective(self._current_appid)["pl1"]
             low, high = self._auto_effective_range(
                 self._current_appid, on_ac, self._tdp_observation,
             )
-            return max(int(low), min(int(auto_level) + stored - int(cpu_level), int(high)))
+            level = max(int(low), min(int(auto_level) + stored - int(cpu_level), int(high)))
+            return level if ceiling is None else min(level, ceiling)
         return max(int(limits.min_w), min(int(stored), int(active)))
 
     def _reported_gpu_level(self, appid):
@@ -9445,6 +9500,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         backend = self._tdp_backend
         self._tdp_profiles.readable()  # or the command would carry the model's default
         ac = read_on_ac() if on_ac is None else bool(on_ac)
+        self._refresh_scenario(ac)
         overclock = self._steamdeck_overclock_state()
         limits = self._limits(overclock)
         active = self._active_max(limits, ac)
@@ -11056,6 +11112,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._tdp_shutdown:
             return
         self._tdp_shutdown = True
+        self._stop_scenario_loop()
         self._stop_tdp_guard_loop()
         self._stop_auto_loop()
         if getattr(self, "_lifecycle", None) is not None:
@@ -11207,6 +11264,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # stale preview can't leak onto the new context (nor a dangling timer fire).
         self._reapply_generation = int(getattr(self, "_reapply_generation", 0)) + 1
         self._last_reapply_trigger = "lifecycle_or_context"
+        self._refresh_scenario(on_ac)
+        self._scenario_was_applied(on_ac)
         if self._current_appid is not None and self._auto_control_active():
             self._ensure_auto_session(
                 on_ac,
@@ -13956,7 +14015,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "epoch": frequency_diagnostics.get("epoch", 0),
                 "policy_state": policy_state,
             },
-            "follows_global": self._cpu_profiles.is_following_global(self._current_appid),
+            "follows_global": not self._cpu_profiles.origin(self._current_appid)["game"],
             "has_game_profile": (self._current_appid is not None
                                  and self._cpu_profiles.has_game(self._current_appid)),
         }
@@ -13966,19 +14025,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return self._cpu_state()
 
     def _cpu_profile_candidate(self, scope, appid) -> dict:
-        if scope == "global":
-            source = self._cpu_profiles.effective(None)
-        elif scope == "game" and appid is not None:
-            appid = str(appid)
-            source = self._cpu_profiles.game_profile(appid) or self._cpu_profiles.effective(None)
-        else:
+        if scope == "game" and appid is None or scope not in ("global", "game"):
             raise ValueError("invalid CPU profile scope")
+        source = self._cpu_profiles.starting_profile(scope, None if appid is None else str(appid))
         return {
             **source,
             "frequency": dict(source["frequency"]),
         }
 
     def _scope_context_is_current(self, scope, appid, context_appid) -> bool:
+        if edited_tab() not in (None, self._ruling_scenario.viewed()):
+            raise TabMovedError
         if context_appid is not _RPC_CONTEXT_UNSET:
             context = str(context_appid) if context_appid is not None else None
             if context != self._current_appid:
@@ -14121,12 +14178,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def _set_gpd_topology(self, field, value, scope, appid):
         intent = self._cpu_profile_candidate(scope, appid)
-        previous_data = copy.deepcopy(self._cpu_profiles._data)
+        previous_data, tab = copy.deepcopy(self._cpu_profiles._data), self._ruling_scenario.current
 
         def persist():
             setter = self._cpu_profiles.set_cores if field == "cores" else self._cpu_profiles.set_smt
             try:
-                setter(scope, value, appid=appid)
+                with viewing(tab):
+                    setter(scope, value, appid=appid)
             except Exception:
                 self._cpu_profiles._data = previous_data
                 raise
@@ -14201,6 +14259,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
+            ruled = self._cpu_frequency_moment(self._ruling_scenario.current, scope, appid)
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14212,18 +14271,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             intent["frequency"] = frequency
             self._exit_eco_for_cpu()
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency")
-            if result.ok and result.generation == self._cpu_generation:
-                try:
-                    self._cpu_profiles.set_frequency(
-                        scope, frequency["min_khz"], frequency["max_khz"], appid=appid
-                    )
-                except Exception as error:  # noqa: BLE001
-                    await self._rollback_cpu_store_failure(
-                        previous_intent,
-                        previous_data,
-                        error,
-                        "set_frequency_store",
-                    )
+            await self._keep_cpu_frequency(
+                ruled, result, previous_intent, previous_data, "set_frequency_store",
+                lambda: self._cpu_profiles.set_frequency(
+                    scope, frequency["min_khz"], frequency["max_khz"], appid=appid
+                ),
+            )
         return self._cpu_state()
 
     async def set_cpu_frequency_auto(
@@ -14236,6 +14289,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         async with self._cpu_mutation_lock:
             if not self._cpu_scope_is_current(scope, appid, context_appid):
                 return self._cpu_state()
+            ruled = self._cpu_frequency_moment(self._ruling_scenario.current, scope, appid)
             intent = self._cpu_profile_candidate(scope, appid)
             previous_intent = copy.deepcopy(intent)
             previous_data = copy.deepcopy(self._cpu_profiles._data)
@@ -14245,17 +14299,40 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "max_khz": None,
             }
             result = await self._apply_cpu_awaited(intent, trigger="set_frequency_auto")
-            if result.ok and result.generation == self._cpu_generation:
-                try:
-                    self._cpu_profiles.set_frequency_auto(scope, appid=appid)
-                except Exception as error:  # noqa: BLE001
-                    await self._rollback_cpu_store_failure(
-                        previous_intent,
-                        previous_data,
-                        error,
-                        "set_frequency_auto_store",
-                    )
+            await self._keep_cpu_frequency(
+                ruled, result, previous_intent, previous_data, "set_frequency_auto_store",
+                lambda: self._cpu_profiles.set_frequency_auto(scope, appid=appid),
+            )
         return self._cpu_state()
+
+    def _cpu_frequency_moment(self, tab, scope, appid):
+        profile = tab, str(appid) if scope == "game" and appid is not None else None
+        return tab, self._ruling_scenario.changes, profile, self._cpu_frequency_edits.get(profile, 0)
+
+    def _note_cpu_frequency_edit(self, tab, scope, appid) -> None:
+        _tab, _changes, profile, edits = self._cpu_frequency_moment(tab, scope, appid)
+        self._cpu_frequency_edits[profile] = edits + 1
+
+    async def _keep_cpu_frequency(self, ruled, result, previous_intent, previous_data, trigger, keep) -> None:
+        """Kept once the processor takes it, or when the charger or the battery changed the tab meanwhile."""
+        tab, changes, profile, edits = ruled
+        stale = result.generation != self._cpu_generation
+        overtaken = stale and self._ruling_scenario.changes != changes
+        if not result.ok and result.error_code != "stale_generation" or stale and not overtaken:
+            return
+        if self._cpu_frequency_edits.get(profile, 0) != edits:
+            return  # picked again meanwhile, in a tab that no longer rules
+        try:
+            with viewing(tab):
+                keep()
+        except Exception as error:  # noqa: BLE001
+            if overtaken:
+                self._cpu_profiles._data = previous_data
+                decky.logger.error("CPU frequency not saved: %s", type(error).__name__)
+            else:
+                await self._rollback_cpu_store_failure(previous_intent, previous_data, error, trigger)
+        if overtaken:
+            self._apply_cpu()
 
     def _gpu_scope_label(self, appid=None) -> str:
         current = self._current_appid if appid is None else appid
@@ -14520,6 +14597,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 pass
         self._pulse_mark("resume", sync=False, suspend_s=suspend_seconds, token=self._resume_token)
         self._start_resume_hold(self._resume_token)
+        self._forget_usb_source()
 
     def _hold_cores_after_resume(
         self, intent: dict, *, allow_cores=False, allow_smt=False,
@@ -14825,7 +14903,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             ),
             "reason": last.get("error_code") if last else None,
             "follows_global": (
-                False if steam_owned else self._gpu_profiles.is_following_global(self._current_appid)
+                False if steam_owned else not self._gpu_profiles.origin(self._current_appid)["game"]
             ),
             "has_game_profile": (
                 self._current_appid is not None
@@ -15026,7 +15104,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return (
             scope == "global"
             and self._current_appid is not None
-            and not self._gpu_profiles.is_following_global(self._current_appid)
+            and not self._gpu_profiles.rules(scope, self._current_appid)
         )
 
     async def set_gpu_follow_global(self, follow: bool, appid) -> dict:
@@ -15141,6 +15219,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         previous_hardware = self._capture_gpu_hardware_state()
         previous_marker = bool(self._settings.get("gpu_handoff_pending"))
         previous_owned = bool(getattr(self, "_gpu_owned", False))
+        tab = self._ruling_scenario.current
         requested = {"mode": "manual", "min_mhz": int(min_mhz), "max_mhz": int(max_mhz)}
         self._gpu_requested = requested
         generation = self._next_gpu_generation()
@@ -15155,9 +15234,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
             if result["ok"] and result["generation"] == self._gpu_generation:
                 try:
-                    self._gpu_profiles.set_clock(
-                        scope, True, int(min_mhz), int(max_mhz), appid=appid
-                    )
+                    with viewing(tab):
+                        self._gpu_profiles.set_clock(
+                            scope, True, int(min_mhz), int(max_mhz), appid=appid
+                        )
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_gpu_store_failure(
                         requested,
@@ -15210,6 +15290,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         previous_hardware = self._capture_gpu_hardware_state()
         previous_marker = bool(self._settings.get("gpu_handoff_pending"))
         previous_owned = bool(getattr(self, "_gpu_owned", False))
+        tab = self._ruling_scenario.current
         requested = {"mode": "auto", "min_mhz": None, "max_mhz": None}
         self._gpu_requested = requested
         generation = self._next_gpu_generation()
@@ -15226,7 +15307,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             )
             if result["ok"] and result["generation"] == self._gpu_generation:
                 try:
-                    self._gpu_profiles.set_clock(scope, False, 0, 0, appid=appid)
+                    with viewing(tab):
+                        self._gpu_profiles.set_clock(scope, False, 0, 0, appid=appid)
                 except Exception as error:  # noqa: BLE001
                     await self._rollback_gpu_store_failure(
                         requested,
@@ -15929,12 +16011,14 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return False
         return bool(targets.target)
 
-    def _tdp_state(self, observation) -> dict:
+    def _tdp_state(self, observation, on_ac=None) -> dict:
+        """`on_ac`: as it would be on that power source, whatever powers the machine now."""
         overclock = self._steamdeck_overclock_state()
         limits = self._limits(overclock)
         safe_limits = self._safe_limits(overclock)
         levels, active, ac = self._effective_levels(
             self._current_appid,
+            on_ac,
             limits=limits,
         )
         global_levels, _active, _ac = self._effective_levels(
@@ -15994,7 +16078,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     "fast": fast.applied_w if fast is not None else None,
                 },
             }
-        low_battery_hold = self._low_battery_hold_decision(ac)
+        low_battery_hold = self._low_battery_hold_decision(ac if on_ac is None else None)
         hold_available = bool(self._low_battery_hold_capability_strategy())
         hold_enabled = (
             self._settings.get("low_battery_tdp_hold") is True
@@ -16056,7 +16140,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             # Whether this game is applying the global profile (no own value, or its own
             # is toggled to follow global). Powers the "usa el global / usa el propio" UI.
             "follows_global": (
-                False if steam_owned else self._tdp_profiles.is_following_global(self._current_appid)
+                False if steam_owned else not self._tdp_profiles.origin(self._current_appid)["game"]
             ),
             "watts": applied_w if steam_readback_available else self._clamp_tdp_request(eff["watts"], active),
             "display_source": "steam_live" if steam_readback_available else "saved",
@@ -17148,11 +17232,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._keep_tdp_watts(watts, scope, appid)
         return self._apply_result(await self._apply_tdp_now("manual-watts"))
 
-    def _keep_tdp_watts(self, watts, scope, appid, *, on_charger=False) -> None:
-        """Kept even while the chip can't take it. `on_charger`: kept as the charger's, whatever powers it now."""
+    def _keep_tdp_watts(self, watts, scope, appid, *, on_charger=False, tab=None) -> None:
+        """Kept even while the chip can't take it. `on_charger`: kept as the charger's, whatever powers it now.
+        `tab`: the one the watts were picked in."""
         if self._game_power_write_allowed():
             self._exit_firmware_mode()  # moving the slider means "I want custom"
-        active = self._active_max(self._limits(), on_charger or read_on_ac())
+        active = self._active_max(self._limits(), on_charger or self._edits_charger_power(read_on_ac(), tab))
         self._tdp_profiles.set_pl1(scope, self._clamp_tdp_request(watts, active), appid=appid)
 
     def _manages_tdp_in_watts(self, *, later=False) -> bool:
@@ -17223,11 +17308,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._init()
         if game_only is False and self._tdp_own_since.get(str(context_appid), 0.0) > time.monotonic() - age_s:
             # The game still followed the global power when this was moved.
-            return await self._keep_steam_tdp_left_behind(watts, None, False, age_s)
+            return await self._keep_steam_tdp_left_behind(watts, None, False, time.monotonic() - age_s)
         appid, moved_at = self._current_appid, time.monotonic() - age_s
         if context_appid != appid:
             if left_behind:
-                return await self._keep_steam_tdp_left_behind(watts, context_appid, game_only, age_s)
+                return await self._keep_steam_tdp_left_behind(watts, context_appid, game_only, moved_at)
             return {"ok": False, "detail": "stale-context"}
         # Steam's download mode does not count here: its power is also a value the user can
         # pick, and choosing watts ends it.
@@ -17237,19 +17322,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
         later = (owner == "steam" and game_only is False) or (owner == "unresolved" and not game_only)
         # The global slider, moved in a game given to Steam: Panel's once the game closes.
         past_the_game = later and owner == ownership["explicit_owner"]
-        target = self._steam_edit_target(appid, game_only, past_the_game)
-        if self._tdp_chosen_since(moved_at, target):
+        # Moved just before the charger or the battery changed the tab, it is still for the one it was moved in.
+        tab = self._ruling_scenario.at(moved_at)
+        with viewing(tab):
+            target = self._steam_edit_target(appid, game_only, past_the_game)
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         # Edited in the global profile: the one the game got from Steam no longer counts.
         applies = None if game_only is False and store.steams_game_profile(appid) is not None else appid
-        managed, holding, unchosen = await asyncio.to_thread(lambda: (
-            self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None, self._tdp_mirrors_machine(applies),
-        ))
+
+        def standing():
+            managed, holding = self._manages_tdp_in_watts(later=later), self._tdp_idle_reason() is None
+            with viewing(tab):
+                return managed, holding, self._tdp_mirrors_machine(applies)
+        managed, holding, unchosen = await asyncio.to_thread(standing)
         if self._current_appid != appid:
-            return await self._keep_steam_tdp_left_behind(watts, appid, game_only, time.monotonic() - moved_at)
+            return await self._keep_steam_tdp_left_behind(watts, appid, game_only, moved_at)
         if self._game_power_owner_state()["owner"] != owner:
             return {"ok": False, "detail": "stale-context"}
-        if self._tdp_chosen_since(moved_at, target):
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         managed = managed and self._tdp_control_on() and not self._tdp_yielded
         game_only = game_only and appid is not None
@@ -17261,11 +17352,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if rejected is not None:
             return rejected
         if unchosen and not game_only:
+            if tab != self._ruling_scenario.current:
+                return {"ok": False, "detail": "superseded"}  # that power source is gone, and its power with it
             self._leave_steams_game_profile(appid, moved_at)
             return await self._take_machine_power_from_steam(watts, holding)
         if later or self._game_power_write_allowed():
             self._clear_eco()
-        with store.saved_together():
+        with viewing(tab), store.saved_together():
             if game_only:
                 store.enter_steams_game_profile(appid)
             elif game_only is False:
@@ -17273,7 +17366,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._note_tdp_choice("global" if target is None else "game", target, moved_at)
             scope = self._end_auto_tdp_for(target)
             # Without a limit there is none on either power source.
-            self._keep_tdp_watts(watts, scope, target, on_charger=unlimited)
+            self._keep_tdp_watts(watts, scope, target, on_charger=unlimited, tab=tab)
         if scope == "global" and not later:
             await self._offload_call(lambda: self._leave_named_mode_for_steam(watts))
         return {**self._apply_result(await self._apply_tdp_now("manual-watts")), "scope": scope}
@@ -17286,17 +17379,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _note_tdp_choice(self, scope=None, appid=None, now=None) -> None:
         """Without a scope it counts for every profile."""
         profile = str(appid) if scope == "game" and appid is not None else scope
+        chosen = profile if profile is None else self._tdp_choice_key(profile)
         now = now or time.monotonic()
-        self._tdp_chosen_at = {**self._tdp_chosen_at, profile: now}
+        self._tdp_chosen_at = {**self._tdp_chosen_at, chosen: now}
         if profile not in (None, "global") and self._tdp_profiles.is_following_global(profile):
             self._tdp_own_since = {**self._tdp_own_since, profile: now}
         self._tdp_profiles.note_chosen_at(_current_boot_id(), self._tdp_chosen_at, self._tdp_own_since)
 
-    def _tdp_chosen_since(self, moment, target) -> bool:
-        return any(self._tdp_chosen_at.get(profile, 0.0) > moment for profile in (None, target or "global"))
+    def _tdp_choice_key(self, profile, tab=None) -> str:
+        return f"{profile}@{tab or edited_tab() or self._tdp_profiles.view()}"
+
+    def _tdp_chosen_since(self, moment, target, tab) -> bool:
+        keys = None, self._tdp_choice_key(target or "global", tab)
+        return any(self._tdp_chosen_at.get(key, 0.0) > moment for key in keys)
 
     def _leave_steams_game_profile(self, appid, moved_at) -> None:
-        self._tdp_profiles.leave_steams_game_profile(appid, keep=self._tdp_chosen_at.get(str(appid), 0.0) > moved_at)
+        def picked_since(*tabs):
+            return any(self._tdp_chosen_at.get(self._tdp_choice_key(appid, tab), 0.0) > moved_at for tab in tabs)
+        kept = {BATTERY: picked_since(BATTERY, LOW_BATTERY), CHARGER: picked_since(CHARGER)}
+        self._tdp_profiles.leave_steams_game_profile(appid, keep=[source for source, keep in kept.items() if keep])
 
     def _steam_edit_target(self, appid, game_only, past_the_game):
         """The game whose profile an edit made in Steam belongs to, or None for the global one."""
@@ -17316,23 +17417,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._reset_auto_session("disabled")
         return scope
 
-    async def _keep_steam_tdp_left_behind(self, watts, appid, game_only, age_s) -> dict:
-        """For the profile it was moved in, never for the one that applies now."""
-        store, moved_at = self._tdp_profiles, time.monotonic() - age_s
+    async def _keep_steam_tdp_left_behind(self, watts, appid, game_only, moved_at) -> dict:
+        """For the profile and the tab it was moved in, never for the ones that apply now."""
+        store, tab = self._tdp_profiles, self._ruling_scenario.at(moved_at)
         watts = self._steam_tdp_watts(watts)
         managed = await asyncio.to_thread(self._manages_tdp_in_watts, later=True)
         steams = self._steam_powers_game(appid, game_only)
-        target = self._steam_edit_target(appid, game_only, steams)
-        if self._tdp_chosen_since(moved_at, target):
+        with viewing(tab):
+            target = self._steam_edit_target(appid, game_only, steams)
+            mirrors = target is None and store.mirrors_machine(None)
+        if self._tdp_chosen_since(moved_at, target, tab):
             return {"ok": False, "detail": "superseded"}
         if (
             self._reject_over_capped_tdp(watts) is not None
             or (steams and game_only is not False)
-            or (target is None and store.mirrors_machine(None))
+            or mirrors
             or not (managed and self._tdp_control_on() and not self._tdp_yielded)
         ):
             return {"ok": False, "detail": "inactive"}
-        with store.saved_together():
+        with viewing(tab), store.saved_together():
             if game_only and appid is not None:
                 store.enter_steams_game_profile(appid)
             elif game_only is False:
@@ -17379,7 +17482,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         chosen after that (`keep`, or no longer the one `seen` when that was decided)."""
         self._init()
         keep = keep or (seen is not None and seen != self._tdp_profiles.steams_game_profile(appid))
-        if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(appid, keep):
+        if appid != self._current_appid or not self._tdp_profiles.leave_steams_game_profile(
+            appid, (BATTERY, CHARGER) if keep else (),
+        ):
             return False
         if await asyncio.to_thread(self._manages_tdp_in_watts):
             await self._apply_tdp_now("steam-sync")
@@ -17547,7 +17652,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._exit_firmware_mode()
         clamped = None
         if level is not None:
-            active = self._active_max(self._limits(), read_on_ac())
+            active = self._active_max(self._limits(), self._edits_charger_power(read_on_ac()))
             clamped = self._clamp_tdp_request(level, active)
         self._tdp_profiles.set_gpu_level(resolved, clamped, appid=appid)
         decky.logger.info(
@@ -17751,7 +17856,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._game_power_write_allowed():
             self._exit_firmware_mode()
         limits = self._automatic_limits()
-        active = self._active_max(limits, read_on_ac())
+        active = self._active_max(limits, self._edits_charger_power(read_on_ac()))
         requested = self._clamp_tdp_request(watts, active)
         self._note_tdp_choice(resolved, appid)
         self._tdp_profiles.apply_preset(resolved, requested, boost, appid=appid)
@@ -17815,6 +17920,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # The TDP re-apply is off-loop; wait for it so the returned state's hardware
         # readback (applied_w) reflects the new game, not the previous setpoint.
         await self._drain_offloaded()
+        self._announce_power_tabs()
         return await self.get_tdp_state()
 
     def _sync_fremont_fan_handoff_marker(self) -> bool:
@@ -18596,6 +18702,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         await self._offload_call(self._recover_fremont_fan_handoff)
         await self._prime_tdp_ownership()
         await self._resume_hhd_takeover()
+        await asyncio.to_thread(self._know_battery)
         try:
             if self._settings.get("steamdeck_ppt_previous") is not None:
                 await self._offload_call(self._restore_steamdeck_startup_ppt)
@@ -18603,6 +18710,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._start_charge_limit_full_once_monitor()
             self._lifecycle.start()
             self._start_tdp_guard_loop()
+            self._start_scenario_loop()
             self._start_night_loop()
             # Re-assert the look across gamescope's session bringup, when a single apply
             # doesn't stick (see _await_display_backend). Always runs, not just cold boot.

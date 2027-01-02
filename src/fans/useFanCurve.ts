@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getFanCurveState,
-  setFanFollowGlobal,
   setFanPreset,
   setFanCurvePoints,
   setFanCurveAuto,
@@ -16,17 +15,18 @@ import {
   SplitFanKey,
 } from "../api";
 import { useRunningGame } from "../tdp/useRunningGame";
-import { useScopeSync } from "../useScopeSync";
+import { holdPowerTab, subscribePowerTabsChanged, usePowerTarget } from "../power/powerTarget";
+import { inTab, readInTab } from "../power/tabsApi";
+import { useDelayedWrites } from "../power/delayedWrites";
+import { scopeFor } from "../scope";
 import { useMountedRef } from "../hooks/useMountedRef";
 import { Point } from "./curve";
 
 export interface FanCurveControl {
   state: FanCurveState | null;
-  scope: FanScope;
   game: ReturnType<typeof useRunningGame>;
   saved: boolean;
   refresh: () => void;
-  onScope: (s: FanScope) => void;
   onPreset: (preset: FanPreset) => void;
   onCustomMode: () => void;
   onAdaptive: () => void;
@@ -58,19 +58,25 @@ export function useFanCurve(): FanCurveControl {
   const game = useRunningGame();
   const [state, setState] = useState<FanCurveState | null>(null);
   const [saved, setSaved] = useState(false);
-  const commit = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // One debounce per fan in per-channel mode: dragging CPU must not cancel a pending GPU commit.
   const writeGen = useRef(0);
-  const channelCommit = useRef<Partial<Record<SplitFanKey, ReturnType<typeof setTimeout>>>>({});
 
   // Don't apply a late RPC response after the section/modal unmounts.
   const alive = useMountedRef();
-  const setStateSafe = useCallback((s: FanCurveState) => { if (alive.current) setState(s); }, [alive]);
+  const { tab, scope: chosen } = usePowerTarget();
+  // An answer that arrives after switching tabs belongs to the one before.
+  const view = useRef("");
+  const appid = game?.appid;
+  const shown = `${appid}:${tab}:${chosen}`;
+  view.current = shown;
+  const setStateSafe = useCallback((s: FanCurveState) => {
+    if (alive.current && view.current === shown) setState(s);
+  }, [alive, shown]);
 
   const refresh = useCallback(() => {
-    getFanCurveState().then(setStateSafe).catch(() => {});
-  }, [setStateSafe]);
+    readInTab(tab, "fan", chosen ?? "game", getFanCurveState).then(setStateSafe).catch(() => {});
+  }, [setStateSafe, tab, chosen]);
+  useEffect(() => subscribePowerTabsChanged(refresh), [refresh]);
 
   // Flash a transient "Guardado" confirmation after a successful custom commit.
   const flashSaved = useCallback(() => {
@@ -79,65 +85,44 @@ export function useFanCurve(): FanCurveControl {
     savedTimer.current = setTimeout(() => setSaved(false), 1500);
   }, []);
 
-  // The appid effect owns the initial fetch too (it fires on mount), so there's
-  // no separate mount-only refresh.
-  const appid = game?.appid;
+  // Declared before the reads below, so an edit still waiting goes out first.
+  const scope: FanScope = chosen ?? scopeFor(appid, state?.follows_global);
+  const writes = useDelayedWrites(appid, `${tab}:${scope}`, "fan");
   useEffect(() => {
-    // Cancel any in-flight drag commit captured against the previous scope — its
-    // late response would otherwise overwrite the freshly-refreshed new scope.
-    if (commit.current) clearTimeout(commit.current);
-    Object.values(channelCommit.current).forEach((timer) => timer && clearTimeout(timer));
-    channelCommit.current = {};
     refresh();
   }, [appid, refresh]);
 
-  // The scope tab reflects the game's active fan profile and IS the control (shared
-  // wiring): picking Global makes the running game follow the global curve, the game
-  // tab activates its own, neither deletes the other.
-  const applyFollow = useCallback(
-    (f: boolean, a: string) => setFanFollowGlobal(f, a)
-      .then((next) => {
-        setStateSafe(next);
-        return next.follows_global === f;
-      })
-      .catch(() => false),
-    [setStateSafe],
-  );
-  const { scope, onScope } = useScopeSync(appid, state?.follows_global, applyFollow);
-
-  // Don't fire a debounced sysfs write after the tab unmounts mid-drag.
   useEffect(() => () => {
-    if (commit.current) clearTimeout(commit.current);
     if (savedTimer.current) clearTimeout(savedTimer.current);
-    Object.values(channelCommit.current).forEach((timer) => timer && clearTimeout(timer));
   }, []);
 
   // Resolve which profile a write targets: the running game's id when in game
   // scope, else null (global).
   const resolveTarget = useCallback((): { appid: string | null; scope: FanScope } => {
     const targetAppid = scope === "game" && game ? game.appid : null;
+    holdPowerTab();
     return { appid: targetAppid, scope: targetAppid ? "game" : "global" };
   }, [scope, game]);
 
   const onAdaptive = useCallback(() => {
     const { appid: targetAppid, scope: targetScope } = resolveTarget();
-    setFanAdaptive(targetScope, targetAppid).then(setStateSafe).catch(() => {});
-  }, [resolveTarget, setStateSafe]);
+    inTab(tab, "set_fan_adaptive", setFanAdaptive)(targetScope, targetAppid).then(setStateSafe).catch(() => {});
+  }, [resolveTarget, setStateSafe, tab]);
 
   const onPreset = useCallback(
     (preset: FanPreset) => {
       const { appid: targetAppid, scope: targetScope } = resolveTarget();
       if (preset === "auto") {
-        setFanCurveAuto(targetScope, targetAppid).then(setStateSafe).catch(() => {});
+        inTab(tab, "set_fan_auto", setFanCurveAuto)(targetScope, targetAppid).then(setStateSafe).catch(() => {});
         return;
       }
       if (preset === "adaptive") {
         onAdaptive();
         return;
       }
-      setFanPreset(preset, targetScope, targetAppid).then(setStateSafe).catch(() => {});
+      inTab(tab, "set_fan_preset", setFanPreset)(preset, targetScope, targetAppid).then(setStateSafe).catch(() => {});
     },
-    [resolveTarget, onAdaptive, setStateSafe],
+    [resolveTarget, onAdaptive, setStateSafe, tab],
   );
 
   // The silence↔cool dial in adaptive mode: optimistic local bias, debounced commit
@@ -146,12 +131,11 @@ export function useFanCurve(): FanCurveControl {
     (bias: number) => {
       const { appid: targetAppid, scope: targetScope } = resolveTarget();
       setState((cur) => (cur ? { ...cur, preset: "adaptive", bias } : cur)); // optimistic
-      if (commit.current) clearTimeout(commit.current);
-      commit.current = setTimeout(() => {
-        setFanAdaptiveBias(bias, targetScope, targetAppid).then(setStateSafe).catch(() => {});
-      }, 200);
+      writes.schedule("curve", () => {
+        inTab(tab, "set_fan_adaptive_bias", setFanAdaptiveBias)(bias, targetScope, targetAppid).then(setStateSafe).catch(() => {});
+      });
     },
-    [resolveTarget, setStateSafe],
+    [resolveTarget, setStateSafe, tab, writes],
   );
 
   const onCustomMode = useCallback(() => {
@@ -169,7 +153,7 @@ export function useFanCurve(): FanCurveControl {
       setState((cur) => (cur ? { ...cur, preset: "custom" } : cur));
       seeds
         .reduce(
-          (chain, seed) => chain.then(() => setFanCurvePoints(seed.points as Point[], targetScope, targetAppid, seed.key)),
+          (chain, seed) => chain.then(() => inTab(tab, "set_fan_curve_points", setFanCurvePoints)(seed.points as Point[], targetScope, targetAppid, seed.key)),
           Promise.resolve(null as FanCurveState | null),
         )
         .then((next) => { if (next && alive.current) setStateSafe(next); })
@@ -180,32 +164,31 @@ export function useFanCurve(): FanCurveControl {
     if (!seed) return;
     const { appid: targetAppid, scope: targetScope } = resolveTarget();
     setState((cur) => (cur ? { ...cur, preset: "custom", points: seed } : cur));
-    setFanCurvePoints(seed, targetScope, targetAppid)
+    inTab(tab, "set_fan_curve_points", setFanCurvePoints)(seed, targetScope, targetAppid)
       .then((next) => {
         if (!alive.current) return;
-        setState(next);
+        setStateSafe(next);
         flashSaved();
       })
       .catch(() => {});
-  }, [state, resolveTarget, flashSaved, alive, setStateSafe]);
+  }, [state, resolveTarget, flashSaved, setStateSafe, tab]);
 
   const onCurve = useCallback(
     (points: Point[]) => {
       const { appid: targetAppid, scope: targetScope } = resolveTarget();
       setState((cur) => (cur ? { ...cur, preset: "custom", points } : cur)); // optimistic
-      if (commit.current) clearTimeout(commit.current);
-      commit.current = setTimeout(() => {
+      writes.schedule("curve", () => {
         const gen = ++writeGen.current;
-        setFanCurvePoints(points, targetScope, targetAppid)
+        inTab(tab, "set_fan_curve_points", setFanCurvePoints)(points, targetScope, targetAppid)
           .then((next) => {
             if (!alive.current || gen !== writeGen.current) return;
-            setState(next);
+            setStateSafe(next);
             flashSaved();
           })
           .catch(() => {});
-      }, 200);
+      });
     },
-    [resolveTarget, flashSaved],
+    [resolveTarget, flashSaved, setStateSafe, tab, writes],
   );
 
   // Joined <-> per-channel. The returned state is the source of truth (the backend seeds
@@ -213,9 +196,9 @@ export function useFanCurve(): FanCurveControl {
   const onSplit = useCallback(
     (split: boolean) => {
       const { appid: targetAppid, scope: targetScope } = resolveTarget();
-      setFanSplit(split, targetScope, targetAppid).then(setStateSafe).catch(() => {});
+      inTab(tab, "set_fan_split", setFanSplit)(split, targetScope, targetAppid).then(setStateSafe).catch(() => {});
     },
-    [resolveTarget, setStateSafe],
+    [resolveTarget, setStateSafe, tab],
   );
 
   const onChannelCurve = useCallback(
@@ -226,21 +209,18 @@ export function useFanCurve(): FanCurveControl {
         preset: "custom",
         channels: cur.channels?.map((c) => (c.key === channel ? { ...c, preset: "custom", points } : c)),
       } as FanCurveState : cur)); // optimistic
-      const pending = channelCommit.current[channel];
-      if (pending) clearTimeout(pending);
-      channelCommit.current[channel] = setTimeout(() => {
-        delete channelCommit.current[channel];
+      writes.schedule(channel, () => {
         const gen = ++writeGen.current;
-        setFanCurvePoints(points, targetScope, targetAppid, channel)
+        inTab(tab, "set_fan_curve_points", setFanCurvePoints)(points, targetScope, targetAppid, channel)
           .then((next) => {
             if (!alive.current || gen !== writeGen.current) return;
-            setState(next);
+            setStateSafe(next);
             flashSaved();
           })
           .catch(() => {});
-      }, 200);
+      });
     },
-    [resolveTarget, flashSaved],
+    [resolveTarget, flashSaved, setStateSafe, tab, writes],
   );
 
   // Opt in/out of experimental EC fan control (Legion Go S). The returned state is
@@ -260,5 +240,5 @@ export function useFanCurve(): FanCurveControl {
     [setStateSafe],
   );
 
-  return { state, scope, game, saved, refresh, onScope, onPreset, onCustomMode, onAdaptive, onAdaptiveBias, onCurve, onSplit, onChannelCurve, onExperimental, onReset };
+  return { state, game, saved, refresh, onPreset, onCustomMode, onAdaptive, onAdaptiveBias, onCurve, onSplit, onChannelCurve, onExperimental, onReset };
 }

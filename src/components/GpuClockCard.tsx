@@ -8,13 +8,15 @@ import { clamp } from "../system/logic";
 import { ContainedSlider } from "./ContainedSlider";
 import { Collapsible } from "./Collapsible";
 import { useGpuClock } from "../gpu/useGpuClock";
-import { ProfileSelector } from "./ProfileSelector";
+import { PowerOrigin } from "../power/PowerOrigin";
+import { usePowerPresence } from "../power/presence";
 import { gpuClockPresentation, nearestLevelIndex } from "../gpu/logic";
 
 export const GpuClockCard: FC = () => {
   const { t } = useI18n();
-  const { state, scope, game, onScope, setManual, setWindow } = useGpuClock();
+  const { state, setManual, setWindow } = useGpuClock();
 
+  usePowerPresence("gpu", !!state?.supported && state.range_min !== null && state.range_max !== null);
   if (!state || !state.supported || state.range_min === null || state.range_max === null) {
     return null;
   }
@@ -40,17 +42,6 @@ export const GpuClockCard: FC = () => {
       title={t("gpu.clock.title")}
       summary={summary}
     >
-      {game && (
-        <ProfileSelector
-          scope={scope}
-          gameName={game.name}
-          hasGameProfile={state.has_game_profile}
-          globalLabel={t("tdp.scope.global")}
-          inheritHint={t(state.game_power_owner?.supported === true && state.game_power_owner.owner === "steam"
-              ? "steam.performance.profile.game" : "tdp.inherit")}
-          onScope={onScope}
-        />
-      )}
       {state.managed_by_power ? (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
           {powerCap !== null && (
@@ -153,6 +144,7 @@ export const GpuClockCard: FC = () => {
           )}
         </div>
       )}
+      <PowerOrigin kind="gpu" owner={state.game_power_owner} />
     </Collapsible>
   );
 };

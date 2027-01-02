@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from power_scenarios import viewing
+
 import test_tdp_control_rpc
 from device_profiles import DEVICE_TABLE
 
@@ -321,7 +323,10 @@ def test_deck_claim_seeds_live_game_baseline_without_hardware_or_global_change(P
     assert plugin._tdp_profiles.effective("42")["pl2"] == 12
     assert plugin._tdp_profiles.effective("42")["pl3"] == 15
     assert plugin._tdp_profiles.auto_tdp("42") is False
-    assert plugin._gpu_profiles.clock("42") == {"manual": True, "min": 500, "max": 900}
+    for source in ("battery", "charger"):
+        with viewing(source):
+            assert plugin._tdp_profiles.effective("42")["pl3"] == 15
+            assert plugin._gpu_profiles.clock("42") == {"manual": True, "min": 500, "max": 900}
     assert plugin._tdp_profiles._data["global"] == global_tdp
     assert plugin._gpu_profiles._data["global"] == global_gpu
     assert plugin._tdp_backend.set_levels_calls == before
@@ -674,3 +679,23 @@ def test_a_refused_gpu_window_does_not_hide_the_one_panel_left(Plugin):
     plugin._power_ownership.observe("42", "active")
     assert plugin._release_gpu_clock_sync("unload") is True
     assert hardware["window"] == (200, 1600)
+
+
+def test_deck_claim_keeps_the_paused_values_of_the_other_source(Plugin, monkeypatch):
+    plugin = deck_owned_plugin(Plugin, monkeypatch)
+    ruling = plugin._tdp_profiles.view()
+    other = "charger" if ruling == "battery" else "battery"
+    for tab in (ruling, other):
+        with viewing(tab):
+            plugin._tdp_profiles.set_pl1("game", 10, "42")
+            plugin._gpu_profiles.set_clock("game", True, 400, 700, appid="42")
+    with viewing(other):
+        for store in (plugin._tdp_profiles, plugin._gpu_profiles):
+            store.set_follow_global("42", True)
+    revision = plugin._power_ownership.state()["revision"]
+    assert asyncio.run(plugin.set_game_power_owner("42", "pdc", revision))["ok"] is True
+    with viewing(other):
+        assert plugin._tdp_profiles.paused("42") and plugin._gpu_profiles.paused("42")
+        assert plugin._tdp_profiles.game_profile("42")["pl1"] == 10
+        assert plugin._gpu_profiles.game_profile("42")["min"] == 400
+

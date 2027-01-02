@@ -49,6 +49,7 @@ vi.mock("../tdp/useRunningGame", () => ({
   useRunningGame: () => runningGame,
 }));
 
+import { resetPowerTarget, setPowerScope } from "../power/powerTarget";
 import { useGpuClock } from "./useGpuClock";
 
 async function settle(): Promise<void> {
@@ -70,6 +71,7 @@ function deferred<T>() {
 
 describe("useGpuClock System scope", () => {
   beforeEach(() => {
+    resetPowerTarget();
     runningGame = { appid: "42", liveAppid: 42, name: "Game" };
     mocks.getGpuClock.mockResolvedValue(GPU_STATE);
     mocks.setGpuClock.mockResolvedValue({ ...GPU_STATE, manual: true });
@@ -152,7 +154,7 @@ describe("useGpuClock System scope", () => {
     } });
     const {result} = renderHook(() => useGpuClock());
     await settle();
-    act(() => result.current.onScope("game")); await settle();
+    act(() => setPowerScope("42", "game")); await settle();
     act(() => result.current.setWindow(900, 1200));
     expect(ownershipUi.modal).not.toBeNull();
     expect(result.current.state?.min).toBe(200);
@@ -165,22 +167,19 @@ describe("useGpuClock System scope", () => {
     runningGame = null;
     const { result, rerender } = renderHook(() => useGpuClock());
     await settle();
-    expect(result.current.scope).toBe("global");
     mocks.getGpuClock.mockResolvedValue({ ...GPU_STATE, appid: "42", follows_global: false, min: 800 });
     runningGame = { appid: "42", liveAppid: 42, name: "Game" };
     rerender();
     await settle();
-    expect(result.current.scope).toBe("game");
     expect(result.current.state?.min).toBe(800);
     expect(mocks.setGpuFollowGlobal).not.toHaveBeenCalled();
   });
 
-  it("owns its per-game selector without depending on the Power section", async () => {
+  it("edits the game chosen in the shared selector", async () => {
     const { result } = renderHook(() => useGpuClock());
     await settle();
 
-    expect(result.current.scope).toBe("global");
-    act(() => result.current.onScope("game"));
+    act(() => setPowerScope("42", "game"));
     await settle();
 
     expect(mocks.setGpuFollowGlobal).not.toHaveBeenCalled();
@@ -252,12 +251,11 @@ describe("useGpuClock System scope", () => {
       manual: true, min: 900, max: 1200, global_manual: false, global_min: 200, global_max: 2700 });
     const { result } = renderHook(() => useGpuClock());
     await settle();
-    expect(result.current.scope).toBe("game");
     expect(result.current.state?.min).toBe(900);
-    act(() => result.current.onScope("global")); await settle();
+    act(() => setPowerScope("42", "global")); await settle();
     expect(result.current.state?.manual).toBe(false);
     expect(result.current.state?.min).toBe(200);
-    act(() => result.current.onScope("game")); await settle();
+    act(() => setPowerScope("42", "game")); await settle();
     expect(result.current.state?.min).toBe(900);
     expect(mocks.setGpuFollowGlobal).not.toHaveBeenCalled();
     expect(mocks.setGpuClock).not.toHaveBeenCalled();

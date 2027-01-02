@@ -77,6 +77,7 @@ import { startProductAnalytics, trackProductEvent } from "./system/productAnalyt
 import { watchThemeLayout } from "./themes/themeSurfaceReport";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
 import { startSteamTdpSync } from "./steam/tdpSync";
+import { startFpsLimit } from "./power/fpsLimit";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
@@ -329,6 +330,7 @@ export default definePlugin(() => {
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamTdpSync = startSteamTdpSync();
+  const stopFpsLimit = startFpsLimit();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
   const stopQamDocumentActivity = startQamDocumentActivity();
   const stopEcoAmbient = startEcoAmbient();
@@ -469,6 +471,7 @@ export default definePlugin(() => {
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
       stopSteamTdpSync();
+      stopFpsLimit();
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();

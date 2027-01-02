@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn() }));
+const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), limiter: vi.fn() }));
 vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities }) }));
-vi.mock("./performanceSettings", () => ({ readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
+vi.mock("./performanceSettings", () => ({ readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write, readFpsLimiter: mocks.limiter }));
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: () => ({ SetGameSpecificProfileEnabled: mocks.enable }) }));
 vi.mock("./performanceDiagnostics", () => ({ recordSteamPerformanceDiagnostic: mocks.diagnostic }));
 import { startSteamPerformanceOwnership, runSteamPerformanceTransaction, reapplySteamPowerSettings, reapplyResetPowerSettings } from "./performanceOwnership";
@@ -18,6 +18,7 @@ beforeEach(() => {
   mocks.game.mockReturnValue(game); mocks.owner.mockResolvedValue(owned); mocks.profile.mockReturnValue("game");
   mocks.controls.mockReturnValue([{ id: "sharpness", kind: "slider", value: 5 }, { id: "vrr", kind: "toggle", value: false }, { id: "reset", kind: "action" }]);
   mocks.write.mockResolvedValue({ status: "request_sent" });
+  mocks.limiter.mockReturnValue(null);
 });
 afterEach(async () => { stop?.(); stop = undefined; await flush(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -42,13 +43,20 @@ describe("persistent Steam performance ownership", () => {
     expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ steamOs: mocks.capabilities }, { scope: "game", runningGameId: 42 }, "sharpness", 4);
     expect(mocks.diagnostic).toHaveBeenCalledWith("control", { status: "reconcile_request_sent", control_id: "sharpness" });
   });
-  it("requests game profile only and waits for readback before settings", async () => {
+  it("leaves a game's Steam profile off when the user turned it off", async () => {
     mocks.profile.mockReturnValue("global");
     stop = startSteamPerformanceOwnership(); await flush();
-    expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(true); expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.enable).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
     mocks.profile.mockReturnValue("game");
     await vi.advanceTimersByTimeAsync(2000);
     expect(mocks.write).toHaveBeenCalledTimes(2);
+  });
+  it("leaves the frame limit of a game's Steam profile to Steam while Panel limits frames itself", async () => {
+    mocks.owner.mockResolvedValue({ ...owned, steam_settings: { legacyFrameRate: 30, vrr: true } });
+    mocks.controls.mockReturnValue([{ id: "legacyFrameRate", kind: "slider", value: 45 }, { id: "vrr", kind: "toggle", value: false }]);
+    mocks.limiter.mockReturnValue({ value: 45 });
+    stop = startSteamPerformanceOwnership(); await flush();
+    expect(mocks.write.mock.calls.map(([, , id]) => id)).toEqual(["vrr"]);
   });
   it("does not write while profile is unknown", async () => {
     mocks.profile.mockReturnValue("unknown"); stop = startSteamPerformanceOwnership(); await flush();
@@ -217,7 +225,7 @@ describe("Steam power reapplication during an authorized reset", () => {
     mocks.owner.mockResolvedValue({ ...owned, owner, reset_pending: false });
     await vi.advanceTimersByTimeAsync(2000);
     if (owner === "steam") expect(writes).toHaveLength(4);
-    else expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.enable).not.toHaveBeenCalled();
   });
 });
 

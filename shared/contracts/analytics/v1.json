@@ -95,6 +95,7 @@
     "feature": [
       "set_auto_tdp", "set_auto_tdp_config", "set_tdp_watts", "set_tdp_levels", "set_tdp_boost_mode",
       "set_tdp_firmware_mode", "set_tdp_follow_global", "set_game_power_owner", "set_low_battery_tdp_hold",
+      "set_charger_maximum", "set_fps_limit", "return_fps_to_steam", "set_power_event", "follow_power_tab",
       "create_power_preset", "apply_power_preset", "delete_power_preset", "value_toast", "set_thermal_guard",
       "set_active_cores", "set_cpu_boost", "set_smt", "set_cpu_frequency", "set_cpu_frequency_auto",
       "set_gpu_clock", "set_gpu_clock_auto", "set_gpu_level", "set_charge_limit", "set_charge_limit_full_once",

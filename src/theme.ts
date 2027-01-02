@@ -35,6 +35,8 @@ const color = {
   extra: "#b98cff",
   extraLow: "#8fd8ff",
   brightness: "#f5c542",
+  // The tabs of what each power source uses; the battery is `ok` and low battery is `warn`.
+  charger: "#4aa8ff",
 } as const;
 
 const radius = { sm: 8, md: 14, lg: 20 } as const;

@@ -1,5 +1,6 @@
 import type { GameProfileRow } from "../api";
-import type { SectionId } from "./gameProfiles";
+import { fpsText, powerText, tabColor, tabName } from "../power/tabLook";
+import { configuredSections, type SectionId } from "./gameProfiles";
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -7,6 +8,28 @@ export interface SectionLine {
   label: string;
   text: string;
   dim: boolean;
+  color?: string;
+}
+
+/** Everything a game has of its own. Its watts and frame limit go tab by tab where there is a battery. */
+export function profileLines(row: GameProfileRow, t: T): SectionLine[] {
+  const { has_battery: byTab = false, tabs = [] } = row.power ?? {};
+  const power = tabs.flatMap(({ tab, threshold, tdp, fps }): SectionLine[] => {
+    const limit = fps ? fpsText(t, fps.limit) : "";
+    if (!byTab) return limit ? [{ label: t("power.fps.title"), text: limit, dim: false }] : [];
+    const unit = row.tdp?.unit ?? "W";
+    const split = tdp && !tdp.maximum && unit === "level" && tdp.gpu_level != null
+      ? t("tdp.split.summary", { cpu: tdp.watts, gpu: tdp.gpu_level }) : "";
+    const watts = !tdp ? "" : tdp.auto ? [`${powerText(t, tdp, unit)} ${tdp.target_fps} FPS`, split].filter(Boolean).join(", ")
+      : split || powerText(t, tdp, unit);
+    return [{
+      label: tabName(t, tab, threshold), color: tabColor(tab), dim: false,
+      text: [watts, limit && `${t("power.fps.title")}: ${limit}`].filter(Boolean).join(", "),
+    }];
+  });
+  const told = byTab && tabs.some(({ tdp }) => tdp);
+  const sections = configuredSections(row).filter((section) => section !== "tdp" || !told);
+  return [...power, ...sections.map((section) => sectionLine(section, row, t)).filter((line): line is SectionLine => line !== null)];
 }
 
 export function sectionLine(section: SectionId, row: GameProfileRow, t: T): SectionLine | null {

@@ -20,7 +20,7 @@ describe("pinnedLast", () => {
 });
 
 describe("coerceLayout", () => {
-  const EMPTY = { showHome: true, showDeviceHeader: true, tabs: { order: [], hidden: [] }, blocks: {}, subitems: {} };
+  const EMPTY = { showHome: true, showDeviceHeader: true, tabs: { order: [], hidden: [] }, blocks: {}, subitems: {}, processorInPower: true };
 
   it("shows Home for old, missing, and corrupt preferences", () => {
     expect(coerceLayout({ tabs: { order: [], hidden: [] } }).showHome).toBe(true);
@@ -51,35 +51,37 @@ describe("coerceLayout", () => {
       showDeviceHeader: false,
       tabs: { order: ["a"], hidden: ["b"] },
       blocks: { sys: { order: ["x"], hidden: [] } },
-      subitems: { battery: ["health"] },
+      subitems: { battery: ["health"] }, processorInPower: true
     };
     expect(coerceLayout(good)).toEqual(good);
   });
 
   it("defaults subitems to {} when the stored layout predates it", () => {
     const old = { tabs: { order: ["a"], hidden: [] }, blocks: {} };
-    expect(coerceLayout(old)).toEqual({ showHome: true, showDeviceHeader: true, ...old, subitems: {} });
+    expect(coerceLayout(old)).toEqual({ showHome: true, showDeviceHeader: true, ...old, subitems: {}, processorInPower: true });
   });
 
-  it("moves the saved GPU block preference from Power to System", () => {
+  it("moves the saved CPU and GPU preferences from System to Power", () => {
     const old = {
-      showHome: true,
-      showDeviceHeader: true,
-      tabs: { order: [], hidden: [] },
       blocks: {
-        power: { order: ["gpu", "autoTdp"], hidden: ["gpu"] },
-        system: { order: ["eco", "battery", "cpu", "brightness"], hidden: [] },
+        power: { order: ["steamPerformance", "autoTdp"], hidden: [] },
+        system: { order: ["eco", "cpu", "gpu", "brightness"], hidden: ["gpu"] },
       },
-      subitems: {},
     };
+    const moved = {
+      power: { order: ["steamPerformance", "autoTdp"], hidden: ["gpu"] },
+      system: { order: ["eco", "brightness"], hidden: [] },
+    };
+    expect(coerceLayout(old).blocks).toEqual(moved);
+    expect(coerceLayout({ blocks: moved }).blocks).toEqual(moved);
+  });
 
-    expect(coerceLayout(old).blocks).toEqual({
-      power: { order: ["autoTdp"], hidden: [] },
-      system: {
-        order: ["eco", "battery", "cpu", "gpu", "brightness"],
-        hidden: ["gpu"],
-      },
-    });
+  it("shows Power once when it was hidden and the CPU and GPU cards were in use", () => {
+    const old = { tabs: { order: [], hidden: ["power"] }, blocks: {} };
+    const first = coerceLayout(old);
+    expect(first.tabs.hidden).toEqual([]);
+    expect(coerceLayout({ ...first, tabs: old.tabs }).tabs.hidden).toEqual(["power"]);
+    expect(coerceLayout({ ...old, blocks: { system: { order: [], hidden: ["cpu", "gpu"] } } }).tabs.hidden).toEqual(["power"]);
   });
 
   it("coerces wrong-typed fields to safe arrays (never throws downstream)", () => {
@@ -88,10 +90,10 @@ describe("coerceLayout", () => {
     expect(coerceLayout({ tabs: 5, blocks: [] })).toEqual(EMPTY);
     // non-string ids are dropped
     expect(coerceLayout({ tabs: { order: ["a", 1, null], hidden: [] } }))
-      .toEqual({ showHome: true, showDeviceHeader: true, tabs: { order: ["a"], hidden: [] }, blocks: {}, subitems: {} });
+      .toEqual({ showHome: true, showDeviceHeader: true, tabs: { order: ["a"], hidden: [] }, blocks: {}, subitems: {}, processorInPower: true });
     // a block pref with a bad shape coerces, doesn't crash
     expect(coerceLayout({ blocks: { sys: { order: 9 } } }))
-      .toEqual({ showHome: true, showDeviceHeader: true, tabs: { order: [], hidden: [] }, blocks: { sys: { order: [], hidden: [] } }, subitems: {} });
+      .toEqual({ showHome: true, showDeviceHeader: true, tabs: { order: [], hidden: [] }, blocks: { sys: { order: [], hidden: [] } }, subitems: {}, processorInPower: true });
     // a corrupt subitems map coerces to {}
     expect(coerceLayout({ subitems: 7 })).toEqual(EMPTY);
     // a subitems entry with a wrong-typed value coerces to an empty id list

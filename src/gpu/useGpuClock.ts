@@ -10,12 +10,13 @@ import {
 import { subscribePowerOwnershipChanged } from "../tdp/powerOwnershipInvalidation";
 import { useRunningGame } from "../tdp/useRunningGame";
 import { useGamePowerChangeGuard } from "../tdp/confirmGamePowerChange";
+import { holdPowerTab, subscribePowerTabsChanged, usePowerTarget } from "../power/powerTarget";
+import { inTab, readInTab } from "../power/tabsApi";
+import { useDelayedWrites } from "../power/delayedWrites";
+import { scopeFor } from "../scope";
 
 export interface GpuClockControl {
   state: GpuClockState | null;
-  scope: TdpScope;
-  game: ReturnType<typeof useRunningGame>;
-  onScope: (scope: TdpScope) => void;
   setManual: (manual: boolean) => void;
   setWindow: (min: number, max: number) => void;
 }
@@ -28,8 +29,9 @@ export interface GpuClockControl {
 export function useGpuClock(): GpuClockControl {
   const game = useRunningGame();
   const appid = game?.appid ?? null;
+  const { tab, scope: chosen } = usePowerTarget();
+  const read = useCallback(() => readInTab(tab, "gpu", chosen ?? "game", getGpuClock), [tab, chosen]);
   const [state, setGpuState] = useState<GpuClockState | null>(null);
-  const commit = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestOwner = useRef<GamePowerOwnerState | undefined>(undefined);
   const ownershipRefreshEpoch = useRef(0);
   const editEpoch = useRef(0);
@@ -50,6 +52,8 @@ export function useGpuClock(): GpuClockControl {
   const requestEpoch = useRef(0);
   const mutationPending = useRef(false);
   const contextAppid = useRef(appid);
+  const shownView = `${tab}:${chosen}`;
+  const contextView = useRef(shownView);
   const accept = useCallback((next: GpuClockState) => {
     const owner = latestOwner.current;
     if (owner && next.game_power_owner?.context_appid === owner.context_appid
@@ -69,7 +73,7 @@ export function useGpuClock(): GpuClockControl {
       if (epoch !== requestEpoch.current) return null;
       setState(confirmedRef.current);
       try {
-        const next = await getGpuClock();
+        const next = await read();
         if (epoch !== requestEpoch.current) return null;
         accept(next);
         return next;
@@ -79,18 +83,9 @@ export function useGpuClock(): GpuClockControl {
     } finally {
       if (epoch === requestEpoch.current) mutationPending.current = false;
     }
-  }, [accept]);
-  const [view, setView] = useState<{ appid: string | null; scope: TdpScope | null }>({ appid, scope: null });
-  useEffect(() => {
-    setView((current) => current.appid === appid ? current : { appid, scope: null });
-  }, [appid]);
-  const initialScope: TdpScope = appid && state?.appid === appid && !state.follows_global ? "game" : "global";
-  const scope = appid && view.appid === appid ? view.scope ?? initialScope : "global";
-  const onScope = useCallback((next: TdpScope) => {
-    if (commit.current) clearTimeout(commit.current);
-    commit.current = null;
-    setView({ appid, scope: appid ? next : "global" });
-  }, [appid]);
+  }, [accept, read]);
+  const scope: TdpScope = chosen ?? scopeFor(state?.appid === appid ? appid : null, state?.follows_global);
+  const writes = useDelayedWrites(appid, `${tab}:${scope}`, "gpu");
   const shown = state && scope === "global" && state.global_manual !== undefined
     ? { ...state, manual: state.global_manual, min: state.global_min ?? null, max: state.global_max ?? null }
     : state;
@@ -99,27 +94,25 @@ export function useGpuClock(): GpuClockControl {
 
   // Re-fetch when the active scope changes so the card shows that scope's window.
   useEffect(() => {
-    const contextChanged = contextAppid.current !== appid;
+    const contextChanged = contextAppid.current !== appid || contextView.current !== shownView;
     contextAppid.current = appid;
+    contextView.current = shownView;
     if (mutationPending.current && !contextChanged) {
-      return () => {
-        if (commit.current) clearTimeout(commit.current);
-      };
+      return;
     }
     if (contextChanged) mutationPending.current = false;
     let alive = true;
     const epoch = ++requestEpoch.current;
     const ownershipEpoch = ownershipRefreshEpoch.current;
-    getGpuClock()
+    read()
       .then((next) => {
         if (alive && epoch === requestEpoch.current && ownershipEpoch === ownershipRefreshEpoch.current) accept(next);
       })
       .catch(() => {});
     return () => {
       alive = false;
-      if (commit.current) clearTimeout(commit.current);
     };
-  }, [scope, appid, accept]);
+  }, [scope, appid, accept, read, shownView]);
 
   useEffect(() => {
     let alive = true;
@@ -131,55 +124,58 @@ export function useGpuClock(): GpuClockControl {
       const intentEpoch = editEpoch.current;
       setState((current) => current ? { ...current, game_power_owner: owner } : current);
       const epoch = requestEpoch.current;
-      const pendingEdit = !!commit.current || mutationPending.current;
-      getGpuClock().then((next) => {
+      const pendingEdit = writes.pending || mutationPending.current;
+      read().then((next) => {
         if (!alive || contextAppid.current !== appid || epoch !== requestEpoch.current
           || ownershipEpoch !== ownershipRefreshEpoch.current || next.game_power_owner?.context_appid !== appid
           || next.game_power_owner.revision < owner.revision
           || (latestOwner.current?.context_appid === owner.context_appid
             && latestOwner.current.revision > next.game_power_owner.revision)) return;
-        if (!pendingEdit && editEpoch.current === intentEpoch && !commit.current && !mutationPending.current) accept(next);
+        if (!pendingEdit && editEpoch.current === intentEpoch && !writes.pending && !mutationPending.current) accept(next);
         else setState((current) => current ? { ...current, game_power_owner: next.game_power_owner,
           steam_readback_available: next.steam_readback_available } : current);
       }).catch(() => {});
     });
     return () => { alive = false; unsubscribe(); };
-  }, [appid, accept]);
+  }, [appid, accept, read]);
+
+  useEffect(() => subscribePowerTabsChanged(() => {
+    if (writes.pending || mutationPending.current) return;
+    const epoch = ++requestEpoch.current;
+    read().then((next) => { if (epoch === requestEpoch.current) accept(next); }).catch(() => {});
+  }), [accept, read]);
 
   const setManual = useCallback((manual: boolean) => {
     editEpoch.current += 1;
+    holdPowerTab();
     if (!manual) {
-      if (commit.current) {
-        clearTimeout(commit.current);
-        commit.current = null;
-      }
-      mutate(() => setGpuClockAuto(scope, target, appid));
+      writes.cancel();
+      mutate(() => inTab(tab, "set_gpu_clock_auto", setGpuClockAuto)(scope, target, appid));
       return;
     }
     // Turning manual ON: pin the current window (seed from the shown range).
     const cur = stateRef.current;
     if (!cur) return;
     setState({ ...cur, manual: true, ...(scope === "global" && cur.global_manual !== undefined ? { global_manual: true } : {}) }); // optimistic
-    mutate(() => setGpuClock(
+    mutate(() => inTab(tab, "set_gpu_clock", setGpuClock)(
       cur.min ?? cur.range_min ?? 0,
       cur.max ?? cur.range_max ?? 0,
       scope,
       target,
       appid,
     ));
-  }, [appid, mutate, scope, target]);
+  }, [appid, mutate, scope, tab, target, writes]);
 
   const setWindow = useCallback((min: number, max: number) => {
     editEpoch.current += 1;
+    holdPowerTab();
     setState((cur) => (cur ? { ...cur, manual: true, min, max, ...(scope === "global" && cur.global_manual !== undefined ? { global_manual: true, global_min: min, global_max: max } : {}) } : cur)); // optimistic
-    if (commit.current) clearTimeout(commit.current);
-    commit.current = setTimeout(() => {
-      commit.current = null;
-      mutate(() => setGpuClock(min, max, scope, target, appid));
-    }, 200);
-  }, [appid, mutate, scope, target]);
+    writes.schedule("window", () => {
+      mutate(() => inTab(tab, "set_gpu_clock", setGpuClock)(min, max, scope, target, appid));
+    });
+  }, [appid, mutate, scope, tab, target, writes]);
 
   const guard = useGamePowerChangeGuard(scope, appid, state?.game_power_owner, state?.steam_readback_available);
   const missingSteamReadback = scope === "game" && state?.game_power_owner?.owner === "steam" && state.steam_readback_available === false;
-  return { state: missingSteamReadback && shown ? { ...shown, supported: false } : shown, scope, game, onScope, setManual: guard(setManual), setWindow: guard(setWindow) };
+  return { state: missingSteamReadback && shown ? { ...shown, supported: false } : shown, setManual: guard(setManual), setWindow: guard(setWindow) };
 }

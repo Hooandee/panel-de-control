@@ -15,6 +15,8 @@ export interface Layout {
    * plain hidden-id list, not a full ListPref.
    */
   subitems: Record<string, string[]>;
+  /** The CPU and GPU cards already moved to Power in this layout. */
+  processorInPower: true;
 }
 
 export const createDefaultLayout = (): Layout => ({
@@ -23,6 +25,7 @@ export const createDefaultLayout = (): Layout => ({
   tabs: { order: [], hidden: [] },
   blocks: {},
   subitems: {},
+  processorInPower: true,
 });
 
 /**
@@ -95,36 +98,32 @@ export function subitemHidden(
 export const strArray = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
+const PROCESSOR_BLOCKS = ["cpu", "gpu"];
+
 const asPref = (v: unknown): ListPref => {
   const o = (v && typeof v === "object" ? v : {}) as { order?: unknown; hidden?: unknown };
   return { order: strArray(o.order), hidden: strArray(o.hidden) };
 };
 
-function migrateMovedGpuBlock(blocks: Record<string, ListPref>): Record<string, ListPref> {
-  const power = blocks.power;
-  if (!power || (!power.order.includes("gpu") && !power.hidden.includes("gpu"))) {
-    return blocks;
-  }
-
-  const migrated = { ...blocks };
-  migrated.power = {
-    order: power.order.filter((id) => id !== "gpu"),
-    hidden: power.hidden.filter((id) => id !== "gpu"),
+/** The CPU and GPU cards went from System to Power, next to what else changes with the charger. */
+function migrateProcessorBlocks(blocks: Record<string, ListPref>): Record<string, ListPref> {
+  const { system } = blocks;
+  const moved = PROCESSOR_BLOCKS.filter((id) => system?.order.includes(id) || system?.hidden.includes(id));
+  if (!moved.length) return blocks;
+  const power = blocks.power ?? { order: [], hidden: [] };
+  const hidden = moved.filter((id) => system.hidden.includes(id) && !power.order.includes(id) && !power.hidden.includes(id));
+  const stays = (id: string) => !PROCESSOR_BLOCKS.includes(id);
+  return {
+    ...blocks,
+    system: { order: system.order.filter(stays), hidden: system.hidden.filter(stays) },
+    ...(hidden.length ? { power: { ...power, hidden: [...power.hidden, ...hidden] } } : {}),
   };
+}
 
-  const systemExists = Boolean(blocks.system);
-  const system = blocks.system ?? { order: [], hidden: [] };
-  const systemAlreadyOwnsGpu = system.order.includes("gpu") || system.hidden.includes("gpu");
-  if (!systemAlreadyOwnsGpu) {
-    const order = [...system.order];
-    if (order.length > 0) {
-      const cpuIndex = order.indexOf("cpu");
-      order.splice(cpuIndex >= 0 ? cpuIndex + 1 : order.length, 0, "gpu");
-    }
-    const hidden = power.hidden.includes("gpu") ? [...system.hidden, "gpu"] : system.hidden;
-    if (systemExists || hidden.includes("gpu")) migrated.system = { order, hidden };
-  }
-  return migrated;
+/** With Power hidden those cards would vanish, so it shows again once. */
+function showMovedProcessor(tabs: ListPref, system: ListPref | undefined): ListPref {
+  const seen = !tabs.hidden.includes("system") && PROCESSOR_BLOCKS.some((id) => !system?.hidden.includes(id));
+  return seen ? { ...tabs, hidden: tabs.hidden.filter((id) => id !== "power") } : tabs;
 }
 
 /**
@@ -138,7 +137,7 @@ export function coerceLayout(parsed: unknown): Layout {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return createDefaultLayout();
   }
-  const p = parsed as { showHome?: unknown; showDeviceHeader?: unknown; tabs?: unknown; blocks?: unknown; subitems?: unknown };
+  const p = parsed as { showHome?: unknown; showDeviceHeader?: unknown; tabs?: unknown; blocks?: unknown; subitems?: unknown; processorInPower?: unknown };
   const asRecordOf = <T>(v: unknown, mapVal: (x: unknown) => T): Record<string, T> => {
     const out: Record<string, T> = {};
     if (v && typeof v === "object" && !Array.isArray(v)) {
@@ -147,11 +146,13 @@ export function coerceLayout(parsed: unknown): Layout {
     return out;
   };
   const blocks = asRecordOf(p.blocks, asPref);
+  const tabs = asPref(p.tabs);
   return {
     showHome: p.showHome !== false,
     showDeviceHeader: p.showDeviceHeader !== false,
-    tabs: asPref(p.tabs),
-    blocks: migrateMovedGpuBlock(blocks),
+    tabs: p.processorInPower ? tabs : showMovedProcessor(tabs, blocks.system),
+    blocks: migrateProcessorBlocks(blocks),
     subitems: asRecordOf(p.subitems, strArray),
+    processorInPower: true,
   };
 }

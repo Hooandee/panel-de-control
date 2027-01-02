@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { steamRefreshRateForFps, readPerformanceSettings, writePerformanceSetting, PerformanceSettingsDeps, PerfSettingsStore } from "./performanceSettings";
+import { steamRefreshRateForFps, readFpsLimiter, readPerformanceSettings, writePerformanceSetting, PerformanceSettingsDeps, PerfSettingsStore } from "./performanceSettings";
 
 import { resetSteamPerformanceDiagnostics, steamPerformanceDiagnostics } from "./performanceDiagnostics";
 
@@ -35,6 +35,29 @@ function fixture() {
   return { deps, store, settings, set, display, gamescope, steamOs };
 }
 const game = { scope: "game" as const, runningGameId: 42 };
+
+describe("Steam's frame limiter", () => {
+  it("sets the rate before turning the limiter on and stops when the profile changes in between", async () => {
+    const { deps, set } = fixture();
+    const limiter = readFpsLimiter(deps)!;
+    expect([limiter.value, limiter.options]).toEqual([60, [30, 40, 60]]);
+    expect(await limiter.write(limiter.settingsFor(30), () => true)).toBe(true);
+    expect(set.mock.calls).toEqual([["gamescope_app_target_framerate", 30], ["gamescope_disable_framelimit", false]]);
+    set.mockClear();
+    let asked = 0;
+    expect(await limiter.write(limiter.settingsFor(30), () => asked++ === 0)).toBe(false);
+    expect(set.mock.calls).toEqual([["gamescope_app_target_framerate", 30]]);
+  });
+  it("uses the one each screen has on older clients", async () => {
+    const { deps, store, display } = fixture();
+    store.msgLimits!.disable_refresh_rate_management = false;
+    display.external = true;
+    const limiter = readFpsLimiter(deps)!;
+    expect(limiter.held).toEqual({ fps_limit_external: 120 });
+    await limiter.write(limiter.settingsFor(60), () => true);
+    expect(store.SetFPSLimit).toHaveBeenCalledExactlyOnceWith(true, 60);
+  });
+});
 
 describe("Steam settings adapter", () => {
   it("distinguishes the reported available read from unknown VRR eligibility", () => {

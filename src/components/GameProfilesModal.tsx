@@ -9,8 +9,7 @@ import { theme } from "../theme";
 import { Loading } from "./Loading";
 import { syncSteamOverlayForGame } from "../mangohud/hudGameSync";
 import { GameProfileRow, listGameProfiles, resetGameProfiles } from "../api";
-import { configuredSections } from "../system/gameProfiles";
-import { sectionLine, SectionLine } from "../system/gameProfileSummary";
+import { profileLines } from "../system/gameProfileSummary";
 import { isNonSteamKey, nonSteamName } from "../tdp/gameIdentity";
 import { FocusRoot } from "./FocusRoot";
 
@@ -49,10 +48,7 @@ const GameRow: FC<{ row: GameProfileRow; onReset: (appid: string) => void }> = (
     return () => clearTimeout(id);
   }, [confirm]);
   const { name, installed } = useMemo(() => resolveName(row.appid), [row.appid]);
-  const lines = useMemo(
-    () => configuredSections(row).map((s) => sectionLine(s, row, t)).filter((l): l is SectionLine => l !== null),
-    [row, t],
-  );
+  const lines = useMemo(() => profileLines(row, t), [row, t]);
 
   return (
     <div ref={card} style={{ ...theme.card, padding: theme.space.md, marginBottom: theme.space.sm, overflow: "hidden" }}>
@@ -70,7 +66,7 @@ const GameRow: FC<{ row: GameProfileRow; onReset: (appid: string) => void }> = (
 
       {lines.map((l) => (
         <div key={l.label} style={{ fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.textMuted, lineHeight: 1.5, opacity: l.dim ? 0.5 : 1 }}>
-          <span style={{ color: theme.color.textPrimary, fontWeight: 600 }}>{l.label}</span> {l.text}
+          <span style={{ color: l.color ?? theme.color.textPrimary, fontWeight: 600 }}>{l.label}</span> {l.text}
           {l.dim && <span> · {t("gameProfiles.followsGlobal")}</span>}
         </div>
       ))}

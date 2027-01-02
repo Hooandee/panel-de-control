@@ -10,7 +10,7 @@ import { FanPreset, FanSuggestion, SplitFanKey } from "../api";
 import { FanCurveGraph } from "./FanCurveGraph";
 import { Loading } from "./Loading";
 import { AdaptiveCard } from "./SuggestionCard";
-import { ProfileSelector } from "./ProfileSelector";
+import { PowerOrigin } from "../power/PowerOrigin";
 import { segmentGroupStyle, segmentItemStyle } from "./segmented";
 import { theme } from "./../theme";
 
@@ -86,16 +86,6 @@ export const FanCurveEditor: FC<Props> = ({ control, liveTemp, suggestion, expan
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-      {control.game && (
-        <ProfileSelector
-          scope={control.scope}
-          gameName={control.game.name}
-          hasGameProfile={curveState.has_game_profile}
-          globalLabel={t("tdp.scope.global")}
-          inheritHint={t("tdp.inherit")}
-          onScope={control.onScope}
-        />
-      )}
 
       {curveState.split_available && (
         <Focusable style={segmentGroupStyle} aria-label={t("fans.split.label")}>
@@ -192,6 +182,7 @@ export const FanCurveEditor: FC<Props> = ({ control, liveTemp, suggestion, expan
           </div>
         </>
       )}
+      <PowerOrigin kind="fan" />
     </div>
   );
 };

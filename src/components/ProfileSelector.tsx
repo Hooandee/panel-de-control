@@ -1,57 +1,56 @@
-import { CSSProperties, FC } from "react";
-import { Focusable } from "@decky/ui";
-import { LuGamepad2 } from "react-icons/lu";
-import { Scope } from "../api";
+import type { FC } from "react";
+import { LuArrowRightLeft, LuGamepad2, LuLayoutGrid } from "react-icons/lu";
+import type { Scope } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { segmentGroupStyle, segmentItemStyle } from "./segmented";
+import { MarqueeText } from "./MarqueeText";
+import { QamAction } from "./QamAction";
+
+/** Whom the settings are for, the running game or every game: the same in every section. */
+export const ProfileStrip: FC<{ gameName: string; scope: Scope; onScope: (scope: Scope) => void }> = ({ gameName, scope, onScope }) => {
+  const { t } = useI18n();
+  const game = scope === "game";
+  return (
+    <QamAction
+      part="profile-scope"
+      label={t(game ? "power.scope.label.game" : "power.scope.label.all", { game: gameName })}
+      onPress={() => onScope(game ? "global" : "game")}
+      style={{
+        ...theme.card, display: "flex", alignItems: "center", gap: theme.space.sm, minWidth: 0,
+        padding: `${theme.space.xs}px ${theme.space.xs}px ${theme.space.xs}px ${theme.space.sm}px`, cursor: "pointer",
+      }}
+    >
+      <span style={{ display: "inline-flex", flexShrink: 0, color: theme.color.textPrimary }}>
+        {game ? <LuGamepad2 size={15} /> : <LuLayoutGrid size={15} />}
+      </span>
+      <div style={{ flex: 1, minWidth: 0, fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
+        <MarqueeText key={scope} text={game ? gameName : t("power.scope.all")} />
+      </div>
+      <span style={{
+        display: "inline-flex", alignItems: "center", gap: theme.space.xs, flexShrink: 0,
+        padding: `3px ${theme.space.sm}px`, borderRadius: theme.shape.chip, background: theme.color.hairline,
+        fontSize: theme.font.caption, color: theme.color.textPrimary,
+      }}>
+        {t(game ? "power.scope.only" : "power.scope.everyone")} <LuArrowRightLeft size={11} />
+      </span>
+    </QamAction>
+  );
+};
 
 interface ProfileSelectorProps {
   scope: Scope;
   gameName: string | null;
   hasGameProfile: boolean;
-  globalLabel: string;
   inheritHint: string;
   onScope: (scope: Scope) => void;
 }
 
-export const ProfileSelector: FC<ProfileSelectorProps> = ({
-  scope,
-  gameName,
-  hasGameProfile,
-  globalLabel,
-  inheritHint,
-  onScope,
-}) => {
-  const { t } = useI18n();
-  const seg = (active: boolean): CSSProperties => ({
-    ...segmentItemStyle(active),
-    flex: 1,
-    minWidth: 0, // lets the pill shrink so the game name can ellipsize, not bleed
-    textAlign: "center",
-    padding: "6px 10px",
-  });
-
-  return (
-    <div data-pdc-part="profile-selector">
-      <Focusable style={segmentGroupStyle}>
-        <Focusable noFocusRing style={seg(scope === "global")} onActivate={() => onScope("global")} onClick={() => onScope("global")}>
-          {globalLabel}
-        </Focusable>
-        {gameName && (
-          <Focusable noFocusRing title={gameName} style={seg(scope === "game")} onActivate={() => onScope("game")} onClick={() => onScope("game")}>
-            <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4, minWidth: 0, width: "100%" }}>
-              <LuGamepad2 size={13} style={{ flexShrink: 0 }} />
-              <span>{t("tdp.scope.game")}</span>
-            </span>
-          </Focusable>
-        )}
-      </Focusable>
-      {scope === "game" && !hasGameProfile && (
-        <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, margin: "4px 2px 0" }}>
-          {inheritHint}
-        </div>
-      )}
-    </div>
-  );
-};
+/** The strip where picking the game also puts its own settings to work. Nothing to pick without a game. */
+export const ProfileSelector: FC<ProfileSelectorProps> = ({ scope, gameName, hasGameProfile, inheritHint, onScope }) => (gameName ? (
+  <div>
+    <ProfileStrip gameName={gameName} scope={scope} onScope={onScope} />
+    {scope === "game" && !hasGameProfile && (
+      <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, margin: "4px 2px 0" }}>{inheritHint}</div>
+    )}
+  </div>
+) : null);

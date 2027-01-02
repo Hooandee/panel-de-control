@@ -111,7 +111,6 @@ export const SonidoSection: FC = () => {
         scope={scope}
         gameName={game?.name ?? null}
         hasGameProfile={state.has_game_profile}
-        globalLabel={t("tdp.scope.global")}
         inheritHint={t("audio.inherit")}
         onScope={onScope}
       />

@@ -1,4 +1,5 @@
-from scoped_store import ScopedProfileStore
+from power_scenarios import stays_in_tab
+from scoped_store import ScenarioProfileStore
 
 _AUTO_FREQUENCY = {"manual": False, "min_khz": None, "max_khz": None}
 _DEFAULTS = {
@@ -26,9 +27,9 @@ def _clean_frequency(raw):
     return {"manual": True, "min_khz": minimum, "max_khz": maximum}
 
 
-class CpuProfileStore(ScopedProfileStore):
+class CpuProfileStore(ScenarioProfileStore):
     """Per-game CPU controls (SMT / boost / active cores): global + per-appid overrides
-    with a per-game follow_global toggle. See ScopedProfileStore for the scope contract."""
+    with a per-game follow_global toggle. See ScenarioProfileStore for the scope contract."""
 
     def _clean_global(self, raw):
         base = {**_DEFAULTS, "frequency": dict(_AUTO_FREQUENCY)}
@@ -48,18 +49,22 @@ class CpuProfileStore(ScopedProfileStore):
                 "cores": e.get("cores"),
                 "frequency": _clean_frequency(e.get("frequency"))}
 
+    @stays_in_tab
     def set_smt(self, scope, enabled, appid=None):
         self._target(scope, appid)["smt"] = bool(enabled)
         self._save()
 
+    @stays_in_tab
     def set_boost(self, scope, enabled, appid=None):
         self._target(scope, appid)["boost"] = bool(enabled)
         self._save()
 
+    @stays_in_tab
     def set_cores(self, scope, count, appid=None):
         self._target(scope, appid)["cores"] = int(count)
         self._save()
 
+    @stays_in_tab
     def set_frequency(self, scope, minimum_khz, maximum_khz, appid=None):
         frequency = _clean_frequency({
             "manual": True,
@@ -71,6 +76,7 @@ class CpuProfileStore(ScopedProfileStore):
         self._target(scope, appid)["frequency"] = frequency
         self._save()
 
+    @stays_in_tab
     def set_frequency_auto(self, scope, appid=None):
         self._target(scope, appid)["frequency"] = dict(_AUTO_FREQUENCY)
         self._save()

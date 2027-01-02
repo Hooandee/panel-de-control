@@ -1,3 +1,4 @@
+import type { PowerTabId, PowerTabValues } from "./power/tabsApi";
 import { notifyPowerOwnershipChanged } from "./tdp/powerOwnershipInvalidation";
 import type { LevelFrequencies, PowerUnit } from "./tdp/unit";
 import { callable as deckyCallable } from "@decky/api";
@@ -1310,6 +1311,11 @@ export const runControllerAction =
 // One row per game that has a stored per-game profile in any section (raw own values).
 export interface GameProfileRow {
   appid: string;
+  /** The tabs where the game applies watts or a frame limit of its own. */
+  power?: {
+    has_battery: boolean;
+    tabs: Array<{ tab: PowerTabId; threshold: number } & Partial<Pick<PowerTabValues, "tdp" | "fps">>>;
+  };
   tdp?: {
     unit?: PowerUnit;
     pl1: number;

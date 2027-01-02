@@ -5,6 +5,7 @@ import { visibleIds } from "./layout";
 import { blockOrder } from "./manifest";
 import { markBlockPresent } from "./present";
 import { theme } from "../theme";
+import { PowerAwareBlocks } from "../power/PowerAwareBlocks";
 
 // Container-owned spacing between blocks (blocks stay margin-neutral).
 export const BLOCK_GAP = theme.space.card;
@@ -56,18 +57,16 @@ export function useSectionBlockIds(
   );
 }
 
-export const SectionView: FC<{ sectionId: string; desktopMode?: boolean }> = ({ sectionId, desktopMode = false }) => {
+/** `lead`: blocks the section always shows first. */
+export const SectionView: FC<{ sectionId: string; desktopMode?: boolean; lead?: string[] }> = ({ sectionId, desktopMode = false, lead }) => {
   const { ids, visible } = useSectionBlockIds(sectionId, desktopMode);
+  const shown = useMemo(() => [...(lead ?? []), ...visible], [lead, visible]);
   return (
     <>
       {ids.map((id) => (
         <BlockProbe key={`probe:${id}`} sectionKey={sectionId} id={id} />
       ))}
-      <div style={{ display: "flex", flexDirection: "column", gap: BLOCK_GAP }}>
-        {visible.map((id) => (
-          <Block key={id} id={id} />
-        ))}
-      </div>
+      <PowerAwareBlocks ids={shown} />
     </>
   );
 };

@@ -514,7 +514,6 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
               scope={scope}
               gameName={game.name}
               hasGameProfile={state.hasGameProfile}
-              globalLabel={t("tdp.scope.global")}
               inheritHint={t("hud.inherit")}
               onScope={onScope}
             />

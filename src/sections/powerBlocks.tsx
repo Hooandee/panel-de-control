@@ -1,4 +1,5 @@
-import { FC } from "react";
+import { type FC, useContext } from "react";
+import { PanelSectionRow } from "@decky/ui";
 
 import { TdpSection } from "../components/TdpSection";
 import { AutoTdpCard } from "../components/AutoTdpCard";
@@ -11,11 +12,20 @@ import { DesktopPowerCard, DesktopPowerRecoveryCard } from "../components/Deskto
 import { TdpWattsControl } from "../components/TdpWattsControl";
 import { SteamPerformanceCard } from "../components/SteamPerformanceCard";
 import { useDevice } from "../system/useDevice";
+import { ChargerMaximumCard } from "../power/ChargerMaximumCard";
+import { FpsLimitCard } from "../power/FpsLimitCard";
+import { PowerOrigin } from "../power/PowerOrigin";
+import { ShownBlocks, usePowerPresence } from "../power/presence";
+
+const canSetPower = ({ tdp, monitorOnly }: ReturnType<typeof usePotencia>) =>
+  !!tdp?.supported && tdp.tdp_control_enabled !== false && !monitorOnly;
 
 const TdpCoreBlock: FC = () => {
   const c = usePotencia();
   const desktop = useDesktopState();
   const consoleManaged = useDevice()?.key === "playstation_5";
+  const editable = canSetPower(c);
+  usePowerPresence("tdp", editable && !desktop.error && !desktopUiActive(desktop.state));
   if (desktop.error) return <DesktopPowerRecoveryCard kind="unavailable" onRetry={desktop.refresh} />;
   if (desktopUiActive(desktop.state)) return <DesktopPowerCard />;
   const autoView = c.tdp
@@ -28,6 +38,7 @@ const TdpCoreBlock: FC = () => {
     ? { ...c.tdp, learned: { ...c.tdp.learned, enough: false } }
     : c.tdp;
   return (
+    <>
     <TdpSection
       tdp={tdp}
       scope={c.scope}
@@ -48,11 +59,15 @@ const TdpCoreBlock: FC = () => {
       steamControlled={c.steamOsManagerActive}
       onReleaseControl={!c.monitorOnly ? () => void c.onReleaseControl() : undefined}
     />
+    {editable && <PanelSectionRow><PowerOrigin kind="tdp" owner={c.tdp?.game_power_owner} /></PanelSectionRow>}
+    {editable && <ChargerMaximumCard />}
+    </>
   );
 };
 
 const TdpWattsBlock: FC = () => {
   const c = usePotencia();
+  usePowerPresence("tdp", canSetPower(c));
   return (
     <TdpWattsControl
       tdp={c.tdp}
@@ -80,7 +95,9 @@ const AutoTdpBlock: FC = () => {
     autoTdpEnabled,
     monitorOnly,
   } = usePotencia();
-  if (monitorOnly || !autoTdpEnabled || !tdp) return null;
+  const present = !monitorOnly && autoTdpEnabled && !!tdp;
+  usePowerPresence("auto", present);
+  if (!present) return null;
   const view = resolveAutoView(tdp, power, scope, Boolean(game));
   return (
     <AutoTdpCard
@@ -104,6 +121,7 @@ const AutoTdpBlock: FC = () => {
 
 const SteamPerformanceBlock: FC = () => {
   const { scope, game, tdpSettled } = usePotencia();
+  const shown = useContext(ShownBlocks);
   // Rendering ahead of the TDP blocks above it would make this card the only
   // focusable node when Steam assigns entry focus, leaving focus off-screen.
   if (!tdpSettled) return null;
@@ -111,6 +129,7 @@ const SteamPerformanceBlock: FC = () => {
     <SteamPerformanceCard
       profileScope={scope}
       runningGameId={game?.liveAppid ?? null}
+      fpsLimitShown={shown.includes("fpsLimit")}
     />
   );
 };
@@ -119,6 +138,7 @@ export function registerPowerBlocks(): void {
   registerBlock("tdp", { sectionId: "power", Component: TdpCoreBlock });
   registerBlock("tdpWatts", { sectionId: "power", Component: TdpWattsBlock });
   registerBlock("desktopPower", { sectionId: "power", Component: DesktopPowerCard });
+  registerBlock("fpsLimit", { sectionId: "power", Component: FpsLimitCard });
   registerBlock("steamPerformance", {
     sectionId: "power",
     Component: SteamPerformanceBlock,

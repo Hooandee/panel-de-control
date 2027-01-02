@@ -4,7 +4,7 @@ import { LuMonitorCog } from "react-icons/lu";
 import { getGamePowerOwner, setGamePowerOwner, updateGameSteamSetting, type GamePowerOwnerState } from "../api";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
-import { readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
+import { readFpsLimiter, readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
 import { readSteamPerformanceProfile, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "../steam/performanceDiagnostics";
@@ -18,6 +18,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { SteamPerformanceControls } from "./SteamPerformanceControls";
 
 const deps = createPerformanceSettingsDeps();
+const FPS_CONTROLS = new Set<PerformanceSettingControl["id"]>(["legacyFrameRate", "appFrameRate", "disableFrameLimit"]);
 const valuesOf = (controls: PerformanceSettingControl[]) => Object.fromEntries(
   controls.flatMap((control) => control.kind === "action" ? [] : [[control.id, control.value]]),
 );
@@ -29,7 +30,9 @@ const pendingSelections = new Map<string, PendingSelection>();
 export const SteamPerformanceCard: FC<{
   profileScope?: "global" | "game";
   runningGameId?: number | null;
-}> = ({ profileScope = "global", runningGameId = null }) => {
+  /** The section already has the card that keeps the frame limit for each tab. */
+  fpsLimitShown?: boolean;
+}> = ({ profileScope = "global", runningGameId = null, fpsLimitShown = false }) => {
   const { t } = useI18n();
   const liveGame = readRunningGame();
   const stableAppid = liveGame?.liveAppid === runningGameId ? liveGame.appid : null;
@@ -195,6 +198,8 @@ export const SteamPerformanceCard: FC<{
     } catch { setFailed(true); }
     finally { mutation.current = false; if (mounted.current) setBusy(false); }
   });
+  // That card only acts on the profile Steam shares between games.
+  const fpsElsewhere = fpsLimitShown && profile === "global" && readFpsLimiter(deps) !== null;
   const status = failed ? "steam.performance.writeFailed" : own ? "steam.performance.owner.pdc"
     : ownershipLost || profile === "unknown" ? "steam.performance.profile.unknown"
       : profile === "game" ? matching ? "steam.performance.profile.game" : "steam.performance.profile.openGame"
@@ -202,7 +207,7 @@ export const SteamPerformanceCard: FC<{
   return <Collapsible id="steam-performance" icon={<LuMonitorCog size={16} />} title={t("steam.performance.title")} summary={own ? "PDC" : profile === "game" ? "Steam" : t("tdp.scope.global")}>
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.md }}>
       <div role="status" style={{ fontSize: "var(--pdc-power-caption, 11px)", color: failed ? theme.color.danger : theme.color.textMuted, lineHeight: 1.4 }}>{t(status)}</div>
-      {readable && <SteamPerformanceControls controls={controls}
+      {readable && <SteamPerformanceControls controls={fpsElsewhere ? controls.filter(({ id }) => !FPS_CONTROLS.has(id)) : controls}
         disabled={!ready || busy || ownershipPending} onChange={change} />}
       {own && <DialogButton disabled={busy} onClick={() => { void release(); }}>{t("steam.performance.release")}</DialogButton>}
     </div>

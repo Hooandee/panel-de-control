@@ -50,6 +50,11 @@ On a new install, Panel de Control leaves the power as it is until you pick a va
 manages the TDP, it asks who should be in charge: it can turn the other one off or stop touching
 the power itself. The button to stop controlling the TDP with Panel de Control is always at the bottom of
 Power, and everything else keeps working.
+Power and Fans have a tab for **Battery**, one for **Charger** and one for when the battery drops below the
+percentage you choose. Each keeps its own TDP, FPS limit, CPU, GPU and curve, for every game or only for the one
+you are playing. Panel switches on its own when you plug in, unplug or reach that percentage. In Charger, **BOOST** gives the
+device's maximum while it is plugged in. Next to the menu you can see what each tab uses and what belongs only to that game.
+The FPS limit uses Steam's own, and you can hand it back as it was.
 
 🌀 **Fans.** Live temperatures and RPM, and curves you draw with your finger. Over time it learns
 how hot each game runs and suggests a curve made for it.

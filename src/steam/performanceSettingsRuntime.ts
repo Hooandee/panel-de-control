@@ -1,6 +1,7 @@
 import { findModuleExport } from "@decky/ui";
 import { currentSteamRuntime, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { readRunningGame } from "../tdp/runningGame";
+import { gamescopeState } from "./gamescopeState";
 import type { PerformanceSettingsDeps } from "./performanceSettings";
 
 interface QueryClientView {
@@ -166,6 +167,18 @@ export async function activeDisplayResolution(): Promise<[number, number] | null
 /** What the machine supports, for clients where it cannot be asked for: Steam drops it while none of its pages shows it. */
 let steamOsState: Record<string, unknown> | null = null;
 
+function activeDisplay(): ReturnType<PerformanceSettingsDeps["display"]> {
+  const state = readQuery<{ displays?: DisplayView[] }>(["CSystemDisplayManagerStore", "State"]);
+  const display = state?.displays?.find((item) => item.is_primary === true)
+    ?? state?.displays?.find((item) => item.is_enabled === true);
+  if (typeof display?.is_internal !== "boolean") return null;
+  return {
+    external: !display.is_internal,
+    isVrrCapable: display.is_vrr_capable,
+    supportedRefreshRates: display.supported_refresh_rates,
+  };
+}
+
 export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
   return {
     store: () => resolveSteamPerformanceStore(),
@@ -178,18 +191,8 @@ export function createPerformanceSettingsDeps(): PerformanceSettingsDeps {
         return store.GetClientSetting(name)[1](value);
       },
     },
-    display: () => {
-      const state = readQuery<{ displays?: DisplayView[] }>(["CSystemDisplayManagerStore", "State"]);
-      const display = state?.displays?.find((item) => item.is_primary === true)
-        ?? state?.displays?.find((item) => item.is_enabled === true);
-      if (typeof display?.is_internal !== "boolean") return null;
-      return {
-        external: !display.is_internal,
-        isVrrCapable: display.is_vrr_capable,
-        supportedRefreshRates: display.supported_refresh_rates,
-      };
-    },
-    gamescope: () => readQuery(["GamescopeService", "State"]),
+    display: activeDisplay,
+    gamescope: () => readQuery(["GamescopeService", "State"]) ?? gamescopeState(JSON.stringify(activeDisplay())),
     steamOs: () => {
       const state = readQuery<Record<string, unknown>>(["SteamOSService", "State", "Manager"]);
       if (cachedClient) return state;
