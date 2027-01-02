@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
 from connect_client import ConnectError
 from release_signing import signed
 from test_theme_channels import LIST, channels, name_of  # noqa: F401
-from theme_keeps import Answer
+from theme_keeps import Answer, ThemeKeeps
 from theme_remote import ThemeRemoteError
 
 ONLY = "early-only"
@@ -44,7 +45,12 @@ def device(channels):  # noqa: F811
         channels.now[0] += 7 * HOUR
         channels.review()
 
-    channels.publish, channels.put, channels.told = publish, install, told
+    def held(theme: str = ONLY) -> str | None:
+        hold = channels.of(theme)["hold"]
+        assert hold is None or hold["version"] == channels.present[name_of(theme)]
+        return hold and hold["reason"]
+
+    channels.publish, channels.put, channels.told, channels.held = publish, install, told, held
     publish("0.1.0")
     install("0.1.0")
     publish("0.2.0")
@@ -53,13 +59,13 @@ def device(channels):  # noqa: F811
 
 def test_paid_a_month_and_left_keeps_the_build_and_can_install_it_again(device) -> None:
     device.told("none", "keeps", "0.1.0")
-    assert (device.of(ONLY)["hold"], device.of(ONLY)["kept"]) == (None, "0.1.0")
+    assert (device.held(), device.of(ONLY)["kept"]) == (None, "0.1.0")
     device.server.refuse = "no_access"
     with pytest.raises(ThemeRemoteError):
         device.install(ONLY, "0.2.0")
     device.present.clear()
     device.put("0.1.0")
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 def test_their_build_is_installed_from_the_copy_without_a_connection(device) -> None:
@@ -83,24 +89,24 @@ def test_a_damaged_or_missing_copy_is_asked_for_again(device, tmp_path) -> None:
 
 def test_money_back_turns_it_off_and_leaves_no_copy(device, tmp_path) -> None:
     device.told("none", "stops", None, "0.1.0")
-    assert (device.of(ONLY)["hold"], device.of(ONLY)["kept"]) == ("no_access", None)
+    assert (device.held(), device.of(ONLY)["kept"]) == ("no_access", None)
     assert not list((tmp_path / "copies").rglob("*.zip"))
     device.told("granted", "while_linked", "0.1.0")
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 def test_what_was_downloaded_with_the_money_back_goes_and_the_paid_one_returns(device) -> None:
     device.put("0.2.0")
     device.told("none", "keeps", "0.1.0", "0.2.0")
-    assert (device.of(ONLY)["hold"], device.of(ONLY)["kept"]) == ("no_access", "0.1.0")
+    assert (device.held(), device.of(ONLY)["kept"]) == ("no_access", "0.1.0")
     device.put("0.1.0")
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 @pytest.mark.parametrize("answer", [("unverified", "unknown"), ("none", "unknown"), ("relink", "unknown"), ("granted", "something new")])
 def test_nothing_is_turned_off_when_connect_cannot_tell(device, answer) -> None:
     device.told(*answer)
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 def test_nothing_is_turned_off_offline(device) -> None:
@@ -110,14 +116,14 @@ def test_nothing_is_turned_off_offline(device) -> None:
     device.server.access = offline
     device.now[0] += 1000 * HOUR
     device.review()
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 def test_unlinking_in_the_first_month_turns_it_off_until_linked_again(device) -> None:
     device.unlink()
-    assert device.of(ONLY)["hold"] == "unlinked"
+    assert device.held() == "unlinked"
     device.told("granted", "while_linked", "0.1.0")
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 @pytest.mark.parametrize("how", ["session_gone", "removed_by_connect"])
@@ -128,35 +134,35 @@ def test_losing_the_session_any_other_way_is_the_same(device, how) -> None:
         device.server.refuse = "unlinked"
     device.now[0] += 7 * HOUR
     device.review()
-    assert device.of(ONLY)["hold"] == "unlinked"
+    assert device.held() == "unlinked"
 
 
 def test_unlinking_does_not_touch_what_is_theirs_for_good(device) -> None:
     device.told("none", "keeps", "0.1.0")
     device.unlink()
-    assert (device.of(ONLY)["hold"], device.of(ONLY)["kept"]) == (None, "0.1.0")
+    assert (device.held(), device.of(ONLY)["kept"]) == (None, "0.1.0")
 
 
 def test_unlinking_takes_the_build_of_the_month_still_running_and_leaves_the_paid_one(device) -> None:
     device.told("granted", "keeps", "0.1.0")
     device.put("0.2.0")
     device.told("granted", "keeps", "0.2.0", theirs=("0.1.0",))
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
     device.unlink()
-    assert (device.of(ONLY)["hold"], device.of(ONLY)["kept"]) == ("unlinked", "0.1.0")
+    assert (device.held(), device.of(ONLY)["kept"]) == ("unlinked", "0.1.0")
     device.pages.offline = True
     device.put("0.1.0")
-    assert device.of(ONLY)["hold"] is None
+    assert device.held() is None
 
 
 def test_a_theme_with_a_stable_version_is_never_turned_off(device) -> None:
     device.choose("both-channels", "early")
     device.put("1.1.0", "both-channels")
     device.unlink()
-    assert device.of("both-channels")["hold"] is None
+    assert device.held("both-channels") is None
     device.server.answer = Answer("none", "stops")
     device.access("both-channels")
-    assert device.of("both-channels")["hold"] is None
+    assert device.held("both-channels") is None
 
 
 def test_a_build_connect_did_not_deliver_is_left_alone(channels) -> None:  # noqa: F811
@@ -175,3 +181,19 @@ def test_asks_a_few_times_a_day_and_an_old_server_changes_nothing(device) -> Non
     assert not device.server.asked
     device.told("none", "unknown")
     assert device.of(ONLY)["kept"] == "0.1.0"
+
+
+@pytest.mark.parametrize("theme", ["../outside", "..", "/tmp", "linked"])
+def test_never_writes_or_deletes_outside_its_own_folder(tmp_path, theme) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "theirs.zip").write_bytes(b"theirs")
+    (tmp_path / "copies").mkdir()
+    (tmp_path / "copies" / "linked").symlink_to(outside)
+    archive: Path = tmp_path / "theme.part"
+    archive.write_bytes(b"zip")
+    keeps = ThemeKeeps(tmp_path / "keeps.json", tmp_path / "copies")
+    keeps.delivered(theme, "0.1.0", archive)
+    keeps.noted(theme, Answer("none", "stops"))
+    assert [path.name for path in outside.iterdir()] == ["theirs.zip"]
+    assert keeps.copy(theme, "0.1.0", hashlib.sha256(b"zip").hexdigest()) is None

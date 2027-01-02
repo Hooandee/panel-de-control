@@ -3141,7 +3141,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "code": "install_failed"}
 
     async def get_connect_access(self, theme_id: str) -> dict:
-        return await self._connect_call("access", lambda channels: {"access": channels.access(str(theme_id))})
+        if not isinstance(theme_id, str) or _SAFE_THEME_ID.fullmatch(theme_id) is None:
+            return {"ok": False, "code": "unsupported_theme"}
+        return await self._connect_call("access", lambda channels: {"access": channels.access(theme_id)})
 
     async def start_connect_link(self) -> dict:
         self._init()

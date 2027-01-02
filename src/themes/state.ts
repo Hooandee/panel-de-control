@@ -160,7 +160,7 @@ function channelCard(
     earlyOnly,
     earlyUpdateAvailable: action === "update" && offer.channel === "early" && early !== stable,
     offline,
-    channel: { ...offer, action, linked },
+    channel: { ...offer, action, linked, hold: offer.hold && offer.hold.version === installed?.version ? offer.hold : null },
   };
 }
 

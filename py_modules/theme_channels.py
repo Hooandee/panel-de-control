@@ -305,6 +305,11 @@ class ThemeChannelService:
             except OSError:
                 pass  # Worked out again the next time.
 
+    def _hold(self, product: Product, version: str | None) -> dict[str, str] | None:
+        """With a stable version to go back to there is nothing to turn off."""
+        reason = None if STABLE in product.channels else self._keeps.hold(product.id, version)
+        return {"version": version, "reason": reason} if version and reason else None
+
     def _offer(self, product: Product, installed: Mapping[str, str]) -> Offer:
         return resolve_offer(
             product,
@@ -325,5 +330,5 @@ class ThemeChannelService:
             "source": offer.source,
             "notes": dict(published.notes),
             "kept": self._kept(product),
-            "hold": None if STABLE in product.channels else self._keeps.hold(product.id, installed.get(product.css_loader_name or "")),
+            "hold": self._hold(product, installed.get(product.css_loader_name or "")),
         }

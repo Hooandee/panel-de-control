@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -13,11 +15,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from json_store import atomic_json_save
+from theme_remote_contract import _SAFE_CATALOG_ID
 
 KEEPS = "keeps"
 WHILE_LINKED = "while_linked"
 STOPS = "stops"
 _ANSWERS = frozenset({KEEPS, WHILE_LINKED, STOPS})
+# Both become part of a path that root writes to and deletes from.
+_VERSION = re.compile(r"\d+\.\d+\.\d+")
 _MAX_DELIVERED = 20
 _MAX_STATE_BYTES = 64 * 1024
 
@@ -72,15 +77,7 @@ class ThemeKeeps:
                 theme_id, delivered=[*versions, version], version=version, reason=None,
                 lost=[known for known in entry.get("lost", []) if known != version], **answer,
             )
-            folder = self._copies / theme_id
-            target = folder / f"{version}.zip"
-            part = target.with_suffix(".part")
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(archive, part)
-                os.replace(part, target)
-            except OSError:
-                part.unlink(missing_ok=True)
+            if not self._store(theme_id, version, archive):
                 return
             self._only(theme_id, version, *entry.get("theirs", [])[:1])
 
@@ -123,19 +120,48 @@ class ThemeKeeps:
         return entry.get("version") if entry.get("installed") in (KEEPS, WHILE_LINKED) else None
 
     def due(self, theme_id: str, every: float) -> bool:
-        asked = self._entry(theme_id).get("asked")
-        return not isinstance(asked, int) or not 0 <= self._clock() - asked < every
+        entry = self._entry(theme_id)
+        asked = entry.get("asked")
+        return entry.get("reason") in ("unlinked", "relink") or not isinstance(asked, int) or not 0 <= self._clock() - asked < every
 
     def copy(self, theme_id: str, version: str, sha256: str) -> Path | None:
-        path = self._copies / theme_id / f"{version}.zip"
+        folder = self._folder(theme_id)
+        if folder is None or not _VERSION.fullmatch(version):
+            return None
+        path = folder / f"{version}.zip"
         try:
             with path.open("rb") as stream:
                 return path if hashlib.file_digest(stream, "sha256").hexdigest() == sha256 else None
         except OSError:
             return None
 
+    def _folder(self, theme_id: str) -> Path | None:
+        """None for anything that would leave the folder of copies."""
+        folder = self._copies / theme_id
+        if not _SAFE_CATALOG_ID.fullmatch(theme_id) or self._copies.is_symlink() or folder.is_symlink():
+            return None
+        return folder
+
+    def _store(self, theme_id: str, version: str, archive: Path) -> bool:
+        folder = self._folder(theme_id)
+        if folder is None or not _VERSION.fullmatch(version):
+            return False
+        part = None
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            handle, part = tempfile.mkstemp(dir=folder)
+            with os.fdopen(handle, "wb") as target, archive.open("rb") as source:
+                shutil.copyfileobj(source, target)
+            os.replace(part, folder / f"{version}.zip")
+        except OSError:
+            if part is not None:
+                Path(part).unlink(missing_ok=True)
+            return False
+        return True
+
     def _only(self, theme_id: str, *versions: str | None) -> None:
-        for path in (self._copies / theme_id).glob("*.zip"):
+        folder = self._folder(theme_id)
+        for path in folder.glob("*.zip") if folder else ():
             if path.stem not in versions:
                 path.unlink(missing_ok=True)
 
