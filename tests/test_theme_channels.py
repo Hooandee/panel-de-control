@@ -13,6 +13,7 @@ from release_signing import KEYS, signed
 from test_theme_rpc import theme_rpc
 from theme_access import AccessRecord
 from theme_channels import ThemeChannelService
+from theme_keeps import Answer, ThemeKeeps
 from theme_remote import OfficialThemeChannel, ThemeRemoteError, ThemeRemoteService, ThemeRuntimeVersions
 from theme_transport import ThemeTransportError
 
@@ -41,12 +42,15 @@ class Pages:
 
 class Connect:
     linked = True
+    unlinked = False
     reference = "a6efe63b3cb1ec9b"
 
     def __init__(self):
         self.refuse = None
         self.downloads = []
         self.answers = [False, True]
+        self.answer = None
+        self.asked = []
 
     def download(self, product, version, platform, destination, *, size, sha256):
         if self.refuse:
@@ -55,7 +59,12 @@ class Connect:
         Path(destination).write_bytes(b"zip")
 
     def access(self, product):
-        return "none" if self.refuse == "no_access" else self.refuse or "granted"
+        self.asked.append(product)
+        if self.answer:
+            return self.answer
+        if self.refuse == "unlinked":
+            raise ConnectError("unlinked")
+        return Answer("none" if self.refuse == "no_access" else self.refuse or "granted")
 
     def unlink(self):
         self.linked = False
@@ -88,6 +97,7 @@ def channels(tmp_path, monkeypatch):
         choices=ChannelChoices(tmp_path / "channels.json"),
         newest=NewestList(tmp_path / "releases.json", PAGES, KEYS),
         record=AccessRecord(tmp_path / "access.json", lambda: now[0]),
+        keeps=ThemeKeeps(tmp_path / "keeps.json", tmp_path / "copies", lambda: now[0]),
         panel_version=lambda: "0.120.0",
         installed=lambda: installed,
     )
@@ -202,7 +212,10 @@ def test_without_early_what_is_installed_stays_and_only_new_early_builds_are_ref
 
 def test_the_report_tells_what_connect_last_answered(channels) -> None:
     channels.check()
-    told = lambda: channels.diagnostics()["themes"]["both-channels"]  # noqa: E731
+
+    def told() -> dict:
+        return {key: value for key, value in channels.diagnostics()["themes"]["both-channels"].items() if key != "keeps"}
+
     assert told() == {"chosen": None, "installed": None}
     channels.choose("both-channels", "early")
     channels.install("both-channels", "1.1.0")

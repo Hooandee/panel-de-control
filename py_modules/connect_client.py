@@ -19,6 +19,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import Request
 
 from json_store import atomic_json_save
+from theme_keeps import Answer
 from theme_transport import _default_opener, _header
 
 _TIMEOUT_SECONDS = 10.0
@@ -69,6 +70,10 @@ class Sessions:
         return self.closing if token is None or token in self.closing else (*self.closing, token)
 
 
+def _builds(value: object) -> tuple[str, ...]:
+    return tuple(build for build in value if isinstance(build, str)) if isinstance(value, list) else ()
+
+
 class ConnectClient:
     def __init__(
         self,
@@ -93,6 +98,14 @@ class ConnectClient:
     def linked(self) -> bool:
         try:
             return self._session() is not None
+        except OSError:
+            return False
+
+    @property
+    def unlinked(self) -> bool:
+        """Only when there is surely no session: one that cannot be read right now is not one that is gone."""
+        try:
+            return self._session() is None
         except OSError:
             return False
 
@@ -136,12 +149,19 @@ class ConnectClient:
         self.close_pending()
         return kept
 
-    def access(self, product: str) -> str:
+    def access(self, product: str) -> Answer:
         answer = self._ask("GET", f"/v1/access?product={quote(product, safe='')}", token=self._require_session())
         access = answer.get("access")
         if access not in _ACCESS:
             raise ConnectError("unavailable")
-        return access
+        version = answer.get("version")
+        return Answer(
+            access=access,
+            installed=str(answer.get("installed", "unknown")),
+            version=version if isinstance(version, str) else None,
+            theirs=_builds(answer.get("theirs")),
+            lost=_builds(answer.get("lost")),
+        )
 
     def download(
         self, product: str, version: str, platform: str, destination: str | Path, *, size: int, sha256: str

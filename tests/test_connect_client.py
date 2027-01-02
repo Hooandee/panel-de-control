@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 
 from connect_client import ConnectClient, ConnectError, LinkCode
+from theme_keeps import Answer
 
 ANSWERS = json.loads((Path(__file__).parent.parent / "shared/contracts/channels/connect.json").read_text())["answers"]
 ORIGIN = "https://connect.test"
@@ -92,7 +93,12 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
         expected = {
             "link started": LINK, "link waiting": False, "link approved": True, "build delivered": None, "console unlinked": None,
         }
-        assert result == expected.get(answer["name"], answer.get("body", {}).get("access"))
+        if answer["name"].startswith("access "):
+            body = answer["body"]
+            expected[answer["name"]] = Answer(
+                body["access"], body["installed"], body["version"], tuple(body["theirs"]), tuple(body["lost"])
+            )
+        assert result == expected[answer["name"]]
         assert target.exists() == (answer["name"] == "build delivered")
     else:
         with pytest.raises(ConnectError) as refusal:
