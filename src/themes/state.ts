@@ -91,21 +91,27 @@ function earlyThemes(publication: ThemePublicationState): readonly PublishedEarl
     : [];
 }
 
-function earlyOnlyThemes(publication: ThemePublicationState): PublishedEarlyTheme[] {
-  const stable = usableThemes(publication);
-  const stableIds = new Set(stable.map((release) => release.catalogId));
-  const early = new Map(earlyThemes(publication).map((theme) => [theme.catalogId, theme]));
-  return [...early.values()].filter((theme) => !stableIds.has(theme.catalogId)
-    && !stable.some((release) => release.cssLoaderName === theme.release.cssLoaderName));
+interface ListedTheme {
+  release: PublishedThemeRelease;
+  earlyOnly: boolean;
 }
 
-/** Themes that only the signed list names. */
-function channelOnlyThemes(publication: ThemePublicationState, channels: ThemeChannels | null): PublishedThemeRelease[] {
-  if (!channels || (publication.status !== "published" && publication.status !== "cached")) return [];
-  const listed = [...usableThemes(publication), ...earlyOnlyThemes(publication).map((theme) => theme.release)];
-  return Object.values(channels.themes).flatMap(({ release }) => release && !listed.some((theme) => (
-    theme.catalogId === release.catalogId || theme.cssLoaderName === release.cssLoaderName
-  )) ? [release] : []);
+/**
+ * The stable catalog, then the early list, then the signed list; the first one to name a theme presents it.
+ * The signed list does not wait for the catalog: its themes are still offered, and turned off, while that one fails.
+ */
+function listedThemes(publication: ThemePublicationState, channels: ThemeChannels | null): ListedTheme[] {
+  const listed: ListedTheme[] = usableThemes(publication).map((release) => ({ release, earlyOnly: false }));
+  const add = (release: PublishedThemeRelease, earlyOnly: boolean) => {
+    if (!listed.some((theme) => theme.release.catalogId === release.catalogId || theme.release.cssLoaderName === release.cssLoaderName)) {
+      listed.push({ release, earlyOnly });
+    }
+  };
+  earlyThemes(publication).forEach((theme) => add(theme.release, true));
+  Object.values(channels?.themes ?? {}).forEach(({ release, versions }) => {
+    if (release) add(release, versions.stable === undefined);
+  });
+  return listed;
 }
 
 /** Catalog group of the on-screen keyboard themes: listed under Keyboards, and only one of them is on at a time. */
@@ -120,11 +126,7 @@ export function managedThemeReleases(
   publication: ThemePublicationState,
   channels: ThemeChannels | null,
 ): readonly PublishedThemeRelease[] {
-  return [
-    ...usableThemes(publication),
-    ...earlyOnlyThemes(publication).map((theme) => theme.release),
-    ...channelOnlyThemes(publication, channels),
-  ];
+  return listedThemes(publication, channels).map(({ release }) => release);
 }
 
 /**
@@ -189,16 +191,7 @@ export function deriveThemeCards(
     ? new Map(snapshot.themes.map((theme) => [theme.name, theme]))
     : new Map<string, CssLoaderTheme>();
   const early = new Map(earlyThemes(publication).map((theme) => [theme.catalogId, theme]));
-  const stable = usableThemes(publication);
-  const earlyOnly = earlyOnlyThemes(publication);
-  return [
-    ...stable.map((release) => ({ release, earlyOnly: false })),
-    ...earlyOnly.map((theme) => ({ release: theme.release, earlyOnly: true })),
-    ...channelOnlyThemes(publication, channels).map((release) => ({
-      release,
-      earlyOnly: channels?.themes[release.catalogId]?.versions.stable === undefined,
-    })),
-  ].map(({ release, earlyOnly: onlyEarly }) => {
+  return listedThemes(publication, channels).map(({ release, earlyOnly: onlyEarly }) => {
     const cssLoaderTheme = installed.get(release.cssLoaderName);
     const earlyTheme = early.get(release.catalogId);
     const offer = channels?.themes[release.catalogId];

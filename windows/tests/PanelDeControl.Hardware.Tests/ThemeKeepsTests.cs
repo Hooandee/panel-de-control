@@ -33,6 +33,20 @@ public sealed partial class ThemeChannelServiceTests
     }
 
     [Fact]
+    public async Task AKeptBuildThatNeedsANewerPanelIsRefusedAlsoWithoutAConnection()
+    {
+        var service = await WithFirstBuild();
+        await Told(service, "none", "keeps", "0.1.0", new[] { "0.1.0" });
+        service.Uninstall(OnlyName);
+        pages.Releases = null;
+        panelVersion = "0.0.1.0";
+
+        var refusal = await Assert.ThrowsAsync<ThemeInstallException>(() => service.InstallAsync(OnlyId, "0.1.0", default));
+
+        Assert.Equal("incompatible_panel", refusal.Code);
+    }
+
+    [Fact]
     public async Task ADamagedCopyIsAskedForAgain()
     {
         var service = await WithFirstBuild();

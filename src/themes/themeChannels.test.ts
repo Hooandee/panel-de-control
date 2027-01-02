@@ -108,22 +108,52 @@ describe("theme channels", () => {
     expect(client.getSnapshot().channels).not.toBeNull();
   });
 
+  it("still offers what the signed list names while the catalog cannot be read", () => {
+    const theme = { cssLoaderName: "A Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible" };
+    const failed: ThemePublicationState = { status: "temporarily-unavailable", code: "offline", retryable: true };
+    expect(deriveThemeCards(failed, ready("1.0.0"), channels({ theme }))).toMatchObject([
+      { id: "a-theme", earlyOnly: false, updateAvailable: true, targetVersion: "1.1.0" },
+    ]);
+    const hold = { version: "1.1.0", reason: "no_access" };
+    expect(deriveThemeCards(failed, ready("1.1.0"), channels({ ...onlyEarly, theme, hold }))).toMatchObject([
+      { id: "a-theme", earlyOnly: true, active: true, channel: { hold } },
+    ]);
+  });
+
+  it("does not let a late answer bring back an older one", async () => {
+    const answers: ((value: ThemeChannels | null) => void)[] = [];
+    const client = new ThemesClient({
+      adapter: { inspect: async () => ready() },
+      channels: { check: () => new Promise((resolve) => answers.push(resolve)), review: async () => false },
+    } as unknown as ThemesDependencies);
+    const first = client.refreshChannels();
+    const second = client.refreshChannels();
+    answers[1](channels({ versions: { early: "1.2.0" }, version: "1.2.0" }));
+    await second;
+    answers[0](channels());
+    await first;
+    expect(client.getSnapshot().channels?.themes["a-theme"].version).toBe("1.2.0");
+  });
+
   it("asks again for the signed list on its own when only the catalog answered", async () => {
     vi.useFakeTimers();
     try {
       const check = vi.fn<() => Promise<ThemeChannels | null>>(async () => null);
       const published = vi.fn(async () => PUBLICATION);
+      const review = vi.fn(async () => false);
       const client = new ThemesClient({
         adapter: { inspect: async () => ready() }, installer: { pendingRecoveries: async () => [] }, activator: {},
-        publication: { check: published }, channels: { check, review: async () => false },
+        publication: { check: published }, channels: { check, review },
       } as unknown as ThemesDependencies);
       await client.refresh();
       await client.refresh();
       expect(check).toHaveBeenCalledTimes(1);
+      review.mockClear();
       check.mockResolvedValue(channels());
       vi.advanceTimersByTime(61_000);
       await client.refresh();
       await vi.waitFor(() => expect(client.getSnapshot().channels).not.toBeNull());
+      await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
       expect(published).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
