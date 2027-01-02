@@ -54,7 +54,7 @@ interface ConnectModalProps {
   link: boolean;
   onStable: boolean;
   onGranted: () => void;
-  /** The device has a session now, whatever its tier turns out to be. */
+  /** The device has a session now, or Connect has answered about it: what the screen knows is out of date. */
   onLinked: () => void;
   closeModal?: () => void;
 }
@@ -77,6 +77,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     let next: View | null;
     try {
       const access = await themeChannels.access(themeId);
+      onLinked();
       next = access === "granted" ? null
         : access === "none" ? { kind: "no_access" }
           : { kind: "refused", code: access };

@@ -77,7 +77,7 @@ describe("theme channels", () => {
       installer: { prepare, commit: async () => undefined, pendingRecoveries: async () => [] },
       activator: {},
       publication: { check: async () => PUBLICATION },
-      channels: { check, choose: vi.fn(async () => { state = channels(); }), unlink: vi.fn(async () => { state = null; }) },
+      channels: { check, review: async () => false, choose: vi.fn(async () => { state = channels(); }), unlink: vi.fn(async () => { state = null; }) },
     } as unknown as ThemesDependencies;
     const client = new ThemesClient(dependencies);
     await client.refresh();
@@ -88,5 +88,52 @@ describe("theme channels", () => {
     expect(client.getSnapshot().channels?.themes["a-theme"].action).toBe("none");
     await client.unlinkConnect();
     expect(client.getSnapshot().channels).not.toBeNull();
+  });
+
+  const onlyEarly = { versions: { early: "1.1.0" }, action: "none", version: null };
+  const device = (offer: object, review = vi.fn(async () => false)) => {
+    let enabled = true, state = channels({ ...onlyEarly, ...offer });
+    const now = (): CssLoaderReadySnapshot => ({ ...ready("1.1.0"), themes: ready("1.1.0").themes.map((theme) => ({ ...theme, enabled })) });
+    const deactivate = vi.fn(async () => { enabled = false; return now(); });
+    const activate = vi.fn(async () => { enabled = true; return now(); });
+    const client = new ThemesClient({
+      adapter: { inspect: async () => now(), requireReady: async () => now() },
+      installer: { pendingRecoveries: async () => [] },
+      activator: { activate, deactivate },
+      publication: { check: async () => PUBLICATION },
+      channels: { check: async () => state, review, choose: vi.fn(), unlink: vi.fn(async () => { state = channels({ ...onlyEarly, hold: { version: "1.1.0", reason: "unlinked" } }); }) },
+    } as unknown as ThemesDependencies);
+    return { client, activate, deactivate, answer: (next: object) => { state = channels({ ...onlyEarly, ...next }); } };
+  };
+
+  it("turns off an early build that may not stay, and does not let it be turned on", async () => {
+    const { client, activate, deactivate } = device({ hold: { version: "1.1.0", reason: "no_access" } });
+    await client.refresh();
+    await client.refresh();
+    expect(deactivate).toHaveBeenCalledOnce();
+    expect(await client.activate("a-theme")).toBe(false);
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { version: "1.0.0", reason: "no_access" }, { version: "1.1.0", reason: "something new" }])("leaves on whatever the answer is not about (%j)", async (hold) => {
+    const { client, deactivate } = device({ hold });
+    await client.refresh();
+    expect(deactivate).not.toHaveBeenCalled();
+    expect(await client.activate("a-theme")).toBe(true);
+  });
+
+  it("looks by itself and turns it off when the answer changes", async () => {
+    const review = vi.fn(async () => { machine.answer({ hold: { version: "1.1.0", reason: "no_access" } }); return true; });
+    const machine = device({}, review);
+    await machine.client.refresh();
+    await vi.waitFor(() => expect(machine.deactivate).toHaveBeenCalledOnce());
+  });
+
+  it("turns it off as soon as the device is unlinked", async () => {
+    const { client, deactivate } = device({});
+    await client.refresh();
+    expect(deactivate).not.toHaveBeenCalled();
+    await client.unlinkConnect();
+    expect(deactivate).toHaveBeenCalledOnce();
   });
 });

@@ -37,6 +37,9 @@ public sealed class ConnectClientTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
+    private static string Told(ThemeAccessAnswer answer) =>
+        string.Join("|", answer.Access, answer.Installed, answer.Version, string.Join(",", answer.Theirs), string.Join(",", answer.Lost));
+
     [Theory]
     [MemberData(nameof(AnswerNames))]
     public async Task UnderstandsEveryDocumentedAnswer(string name)
@@ -47,7 +50,7 @@ public sealed class ConnectClientTests : IDisposable
         {
             "POST /v1/links" => async () => (await connect.StartLinkAsync("Ally", default)).UserCode,
             "POST /v1/links/token" => async () => await connect.FinishLinkAsync(Link, () => true, default),
-            "GET /v1/access" => async () => await connect.AccessAsync("hooandee-gallery", default),
+            "GET /v1/access" => async () => Told(await connect.AccessAsync("hooandee-gallery", default)),
             "GET /v1/builds" => async () => await connect.DownloadAsync("hooandee-gallery", "1.0.0", "any", Build, default),
             "DELETE /v1/device" => async () =>
             {
@@ -66,7 +69,7 @@ public sealed class ConnectClientTests : IDisposable
                 "link approved" => true,
                 "build delivered" => Zip,
                 "console unlinked" => null,
-                _ => answer["body"]!["access"]!.GetValue<string>(),
+                _ => string.Join("|", new[] { "access", "installed", "version", "theirs", "lost" }.Select(field => answer["body"]![field]?.ToJsonString().Trim('"', '[', ']'))),
             };
             Assert.Equal(expected, await call());
         }

@@ -54,6 +54,7 @@ export const checkThemeEarly = callable<[force: boolean], unknown>("check_theme_
 export const prepareEarlyThemeInstall = callable<[archivePath: string, catalogId?: string], unknown>("prepare_early_theme_install");
 export const prepareChannelThemeInstall = callable<[themeId: string, expectedVersion: string], unknown>("prepare_channel_theme_install");
 export const checkThemeChannels = callable<[force: boolean], unknown>("check_theme_channels");
+export const reviewThemeAccess = callable<[], unknown>("review_theme_access");
 export const setThemeChannel = callable<[themeId: string, channel: string], unknown>("set_theme_channel");
 export const getConnectAccess = callable<[themeId: string], unknown>("get_connect_access");
 export const startConnectLink = callable<[], unknown>("start_connect_link");
