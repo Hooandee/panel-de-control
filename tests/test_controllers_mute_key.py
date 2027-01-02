@@ -1,5 +1,6 @@
 import asyncio
 import struct
+import threading
 
 from controllers import mute_key
 from test_fan_control_rpc import _make_plugin_fixture
@@ -13,23 +14,35 @@ def test_each_press_of_mute_toggles_once_and_volume_is_left_to_steam():
     pressed = []
     watch = mute_key.MuteKey(lambda: pressed.append(1))
     chord = mute_key._MuteChord()
-    for frame in (_key(113, 1), _key(113, 2), _key(113, 0), _key(115, 1), _key(115, 0), _key(113, 1), _key(113, 0)):
+    for frame in (_key(113, 1), _key(113, 2), _key(113, 0), _key(115, 1), _key(115, 0), _key(113, 1), _key(113, 0),
+                  _key(42, 1), _key(113, 1), _key(113, 0), _key(42, 0)):  # another button held as Shift
         watch._consume(chord, 1, frame)
-    assert len(pressed) == 2
+    assert len(pressed) == 3
 
 
 def test_only_game_mode_needs_help(tmp_path, monkeypatch):
-    ran = []
+    ran, stop = [], threading.Event()
     monkeypatch.setattr(mute_key, "find_session", lambda: (1000, str(tmp_path), "deck"))
     monkeypatch.setattr(mute_key, "session_command", lambda session, argv: (argv, {}, {}))
     monkeypatch.setattr(mute_key, "_loginctl", lambda *_: "")
     monkeypatch.setattr(mute_key.subprocess, "run", lambda argv, **_: ran.append(argv))
-    mute_key.toggle_mute()
+    mute_key.toggle_mute(stop)
     (tmp_path / "gamescope-0").touch()
-    mute_key.toggle_mute()
+    mute_key.toggle_mute(stop)
     (tmp_path / "wayland-0").touch()  # a game in gamescope on the desktop
-    mute_key.toggle_mute()
+    mute_key.toggle_mute(stop)
     assert ran == [["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"]]
+
+
+def test_a_press_still_looking_up_the_session_is_dropped_when_mute_is_unassigned(monkeypatch):
+    ran = []
+    watch = mute_key.MuteKey()
+    monkeypatch.setattr(mute_key, "find_session", lambda: (1000, "/run", "deck"))
+    monkeypatch.setattr(mute_key, "session_command", lambda session, argv: (argv, {}, {}))
+    monkeypatch.setattr(mute_key, "in_game_mode", lambda *_: watch.stop.set() or True)
+    monkeypatch.setattr(mute_key.subprocess, "run", lambda argv, **_: ran.append(argv))
+    watch.notify()
+    assert ran == []
 
 
 def test_the_keyboard_is_read_only_while_a_button_is_set_to_mute(tmp_path, monkeypatch):

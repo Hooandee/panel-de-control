@@ -40,11 +40,13 @@ def in_game_mode(uid: int, runtime: str) -> bool:
         path.endswith(".lock") for path in glob.glob(os.path.join(runtime, "wayland-*")))
 
 
-def toggle_mute() -> None:
+def toggle_mute(stop) -> None:
     session = find_session()
     if not session or not in_game_mode(session[0], session[1]):
         return
     cmd, env, identity = session_command(session, ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+    if stop.is_set():
+        return  # the button was given another use while the session was looked up
     try:
         subprocess.run(cmd, env=env, cwd="/", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=3, check=False, **identity)
@@ -53,17 +55,22 @@ def toggle_mute() -> None:
 
 
 class _MuteChord(Chord):
+    """Mute has no combinations: another button held as Shift or Ctrl does not stop it."""
+
     def __init__(self):
         self.mods, self.key = [], _KEY_MUTE
         self.down = set()
         self.dropped = False
 
+    def feed(self, code, value):
+        return code == self.key and value == 1
+
 
 class MuteKey(ShortcutWatch):
     """Listens only to the keyboard the remap types on, and only while a button is set to mute."""
 
-    def __init__(self, notify=toggle_mute):
-        super().__init__("Mute", notify)
+    def __init__(self, notify=None):
+        super().__init__("Mute", notify or (lambda: toggle_mute(self.stop)))
 
     def _devices(self):
         for node in glob.glob("/sys/class/input/event*"):
