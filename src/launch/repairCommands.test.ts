@@ -9,7 +9,7 @@ const env = {
   MAKO_PROFILE: "pdc-7431761298808361652",
 };
 const mako = `MAKO_CONFIG=${env.MAKO_CONFIG} MAKO_PROFILE=${env.MAKO_PROFILE}`;
-// As the editor left it in PDC-RRCG (#2041): "~/lsfg %command%" typed in the field for libraries.
+// As the editor left it : "~/lsfg %command%" typed in the field for libraries.
 const reported = `${mako} WINEDLLOVERRIDES=~/lsfg %command% ~/lsfg ${launcher} %command%`;
 
 it.each([

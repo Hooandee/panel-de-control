@@ -224,13 +224,14 @@ class InputWake:
                     return None
                 for fd in ready:
                     if fd in self._evdev and self._evdev_input(fd):
-                        if fd in self._pads:
-                            self._heard.add(self._pads[fd])
-                        return self._evdev.get(fd, "input")
-                    if fd in self._hidraw and self._hidraw_input(fd):
-                        if fd in self._pads:
-                            self._heard.add(self._pads[fd])
-                        return "Valve controller"
+                        source = self._evdev.get(fd, "input")
+                    elif fd in self._hidraw and self._hidraw_input(fd):
+                        source = "Valve controller"
+                    else:
+                        continue
+                    if fd in self._pads:
+                        self._heard.add(self._pads[fd])
+                    return source
                 if time.monotonic() >= deadline:
                     return None
                 if any(fd in self._hidraw for fd in ready):

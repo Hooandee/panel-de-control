@@ -15511,21 +15511,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._reapply_color()
         return await self._offload_call(self._color_state)
 
-    async def preview_color_preset(
-        self, key: str, scope: str, appid=None,
-        context_appid=_RPC_CONTEXT_UNSET,
-    ) -> dict:
-        self._init()
-        if not self._color_context_is_current(scope, appid, context_appid):
-            return await self._offload_call(self._color_state)
-        preset = color_presets.resolve_preset(self._device, key)
-        if key != "native" and preset is None:
-            return await self._offload_call(self._color_state)
-        profile = dict(COLOR_NATIVE) if key == "native" else preset
-        return await self.preview_calibration(
-            self._color._clean_global(profile), scope, appid, context_appid
-        )
-
     async def set_saturation(
         self, value: int, scope: str, appid=None,
         context_appid=_RPC_CONTEXT_UNSET,
@@ -15677,19 +15662,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._color.apply_preset(scope, look, appid=appid)
             self._reapply_color()
         return await self._offload_call(self._color_state)
-
-    async def preview_oled_look(
-        self, scope: str, appid=None, context_appid=_RPC_CONTEXT_UNSET
-    ) -> dict:
-        self._init()
-        if not self._color_context_is_current(scope, appid, context_appid):
-            return await self._offload_call(self._color_state)
-        look = oled_look_for(self._device)
-        if look is None:
-            return await self._offload_call(self._color_state)
-        return await self.preview_calibration(
-            self._color._clean_global(look), scope, appid, context_appid
-        )
 
     async def reset_color(
         self, scope="global", appid=None, context_appid=_RPC_CONTEXT_UNSET

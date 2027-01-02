@@ -349,9 +349,7 @@ def test_stale_game_color_mutations_cannot_change_an_inactive_profile(
         {"contrast": 40}, "game", "42", "42"
     ))
     asyncio.run(p.apply_color_preset("vivo", "game", "42", "42"))
-    asyncio.run(p.preview_color_preset("vivo", "game", "42", "42"))
     asyncio.run(p.apply_oled_look("game", "42", "42"))
-    asyncio.run(p.preview_oled_look("game", "42", "42"))
     asyncio.run(p.set_color_follow_global(False, "42", "42"))
 
     assert p._color.has_game("42") is False
@@ -390,43 +388,12 @@ def test_apply_oled_look_applies_a_vibrancy_boost(tmp_path, monkeypatch):
     assert color.applied[-1]["saturation"] == st["saturation"]
 
 
-def test_contextual_oled_look_is_previewed_before_persisting(tmp_path, monkeypatch):
-    p, _ = _make_plugin(tmp_path, monkeypatch)
-
-    st = asyncio.run(p.preview_oled_look("global", None, None))
-
-    assert st["preview"] is True and st["saturation"] > 100
-    restored, _ = _make_plugin(tmp_path, monkeypatch)
-    assert asyncio.run(restored.get_color_state())["saturation"] == 100
-
-
 def test_apply_color_preset_sets_full_look(tmp_path, monkeypatch):
     p, color = _make_plugin(tmp_path, monkeypatch)
     st = asyncio.run(p.apply_color_preset("cine"))
     assert st["active_preset"] == "cine"
     assert st["saturation"] != 100 and st["contrast"] != 0   # a full look, not just saturation
     assert color.applied[-1]["saturation"] == st["saturation"]
-
-
-def test_contextual_preset_is_previewed_before_persisting(tmp_path, monkeypatch):
-    p, _ = _make_plugin(tmp_path, monkeypatch)
-
-    st = asyncio.run(p.preview_color_preset("cine", "global", None, None))
-
-    assert st["preview"] is True and st["active_preset"] == "cine"
-    restored, _ = _make_plugin(tmp_path, monkeypatch)
-    assert asyncio.run(restored.get_color_state())["active_preset"] == "native"
-
-
-def test_discard_contextual_preset_restores_saved_color(tmp_path, monkeypatch):
-    p, color = _make_plugin(tmp_path, monkeypatch)
-    asyncio.run(p.set_saturation(120, "global", None))
-    asyncio.run(p.preview_color_preset("cine", "global", None, None))
-
-    st = asyncio.run(p.discard_calibration(None))
-
-    assert st["preview"] is False and st["saturation"] == 120
-    assert color.applied[-1]["saturation"] == 120
 
 
 def test_apply_native_preset_resets(tmp_path, monkeypatch):

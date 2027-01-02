@@ -328,10 +328,14 @@ function freeTextToken(written: string): string {
   return /[\s;]/.test(written) && !/["'\\]/.test(written) ? `"${written.trim()}"` : written;
 }
 
+/** What an env pill writes after its `=`. */
+const envValue = (pill: Pill, sel: string | boolean): string =>
+  pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill);
+
 /** Add an env/arg pill's tokens for the given selection value. */
 function addPill(p: Parsed, pill: Pill, sel: string | boolean): Parsed {
   if (pill.kind === "env" && pill.envName) {
-    p = setEnv(p, pill.envName, pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill));
+    p = setEnv(p, pill.envName, envValue(pill, sel));
   } else if (pill.kind === "arg") {
     const flag = pill.options ? String(sel) : pill.arg;
     if (flag) p = addArg(p, flag);
@@ -381,7 +385,7 @@ export function ownedTokens(selections: Selections, catalog: Pill[] = CATALOG): 
     const sel = selections[pill.id];
     if (!isActive(sel)) continue;
     if (pill.kind === "env" && pill.envName) {
-      out.add(envToken(pill.envName, pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill)));
+      out.add(envToken(pill.envName, envValue(pill, sel)));
     } else if (pill.kind === "wrapper" && pill.wrapper) {
       out.add(pill.wrapper);
       if (pill.wrapperEnv) out.add(envToken(pill.wrapperEnv.name, pill.wrapperEnv.value));
