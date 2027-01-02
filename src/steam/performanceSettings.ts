@@ -228,6 +228,13 @@ function matchesContext(deps: PerformanceSettingsDeps, context: PerformanceEditC
   return appid === BigInt(id) && active === (context.scope === "global" ? global : current);
 }
 
+export function acceptsValue(control: PerformanceSettingControl, value?: number | boolean): boolean {
+  if (control.kind === "action") return value === undefined;
+  if (control.kind === "toggle") return typeof value === "boolean";
+  return numeric(value) && (control.kind === "options" ? control.options.some((option) => option.value === value)
+    : value >= control.min && value <= control.max && Number.isInteger((value - control.min) / control.step));
+}
+
 export async function writePerformanceSetting(
   deps: PerformanceSettingsDeps, context: PerformanceEditContext,
   id: SteamPerformanceComponentId, value?: number | boolean,
@@ -237,11 +244,7 @@ export async function writePerformanceSetting(
     const binding = bindings(deps).find(({ control }) => control.id === id);
     if (!binding) return { status: "unavailable" };
     const control = binding.control;
-    const valid = control.kind === "action" ? value === undefined
-      : control.kind === "toggle" ? typeof value === "boolean"
-        : numeric(value) && (control.kind === "options" ? control.options.some((option) => option.value === value)
-          : value >= control.min && value <= control.max && Number.isInteger((value - control.min) / control.step));
-    if (!valid) return { status: "invalid_value" };
+    if (!acceptsValue(control, value)) return { status: "invalid_value" };
     if (control.kind !== "action" && control.value === value) return { status: "unchanged" };
     if (!matchesContext(deps, context)) return { status: "context_mismatch" };
     await binding.write(value);

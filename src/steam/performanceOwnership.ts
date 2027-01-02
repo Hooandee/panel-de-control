@@ -1,7 +1,7 @@
 import { getGamePowerOwner, updateGameSteamSetting } from "../api";
 import { readRunningGame } from "../tdp/runningGame";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
-import { readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "./performanceSettings";
+import { readPerformanceSettings, writePerformanceSetting, acceptsValue } from "./performanceSettings";
 import { readSteamPerformanceProfile, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
@@ -106,24 +106,14 @@ interface ControlTrack {
   saved: number | boolean;
   /** Read in Steam with the saved value. Only then is a later difference somebody's choice. */
   confirmed: boolean;
+  /** Writes to Steam, or saves of `chosen`, that have not landed. */
   attempts: number;
-  range: string;
   chosen?: number | boolean;
 }
 
-function rangeOf(control: PerformanceSettingControl): string {
-  if (control.kind === "options") return JSON.stringify(control.options.map((option) => option.value));
-  return control.kind === "slider" ? `${control.min}-${control.max}` : "";
-}
-
-function accepts(control: PerformanceSettingControl, value: number | boolean): boolean {
-  if (control.kind === "toggle") return typeof value === "boolean";
-  if (control.kind === "options") return control.options.some((option) => option.value === value);
-  return control.kind !== "action" && typeof value === "number" && value >= control.min && value <= control.max;
-}
-
 /**
- * Each saved value is restored when the game, its owner, its Steam profile, the screen or that saved value changes.
+ * Each saved value is restored when the game, its owner, its Steam profile, the screen or that saved value changes, and
+ * when its control comes back. Display controls are left alone outside the built-in screen.
  * Once it has been read back from Steam, a later difference is a choice made in Steam's own menu and replaces it.
  * Without that proof nothing is saved.
  */
@@ -132,7 +122,6 @@ export function startSteamPerformanceOwnership(): () => void {
   let pending = false;
   let enteredOwner: string | null = null;
   let trackedOwner: string | null = null;
-  let wasExternal: boolean | null = null;
   const tracks = new Map<string, ControlTrack>();
   const restoreAgain = () => { trackedOwner = null; tracks.clear(); };
   const deps = createPerformanceSettingsDeps();
@@ -150,59 +139,57 @@ export function startSteamPerformanceOwnership(): () => void {
       if (!sameContext() || state.context_appid !== game.appid || state.reset_pending) return;
       const ownerKey = `${game.appid}:${game.liveAppid}:${state.owner}`;
       if (state.owner === "steam") {
+        restoreAgain();
         if (enteredOwner !== ownerKey && await reapplyPowerSettings(game.appid, game.liveAppid, () => alive)) enteredOwner = ownerKey;
         return;
       }
       enteredOwner = ownerKey;
       if (state.explicit_owner !== "pdc"
-        || state.supported !== true) return;
+        || state.supported !== true) { restoreAgain(); return; }
       const profile = readSteamPerformanceProfile(game.liveAppid);
+      if (profile !== "game") restoreAgain();
       if (profile === "unknown") return;
       if (profile === "global") {
         const store = resolveSteamPerformanceStore();
         if (typeof store?.SetGameSpecificProfileEnabled !== "function") return;
-        restoreAgain();
         store.SetGameSpecificProfileEnabled(true);
         recordSteamPerformanceDiagnostic("control", { status: "profile_reapply_requested" });
         return;
       }
       if (trackedOwner !== ownerKey) { tracks.clear(); trackedOwner = ownerKey; }
       const external = deps.externalDisplay?.() ?? null;
-      if (external !== null) {
-        if (wasExternal !== null && wasExternal !== external) for (const id of DISPLAY_CONTROLS) tracks.delete(id);
-        wasExternal = external;
-      }
-      const controls = readPerformanceSettings(deps);
-      for (const [id, track] of tracks) if (!controls.some((control) => control.id === id)) delete track.chosen;
+      const controls = readPerformanceSettings(deps).filter(({ id }) => external === false || !DISPLAY_CONTROLS.has(id));
+      for (const id of tracks.keys()) if (!controls.some((control) => control.id === id)) tracks.delete(id);
       let revision = state.revision;
       for (const control of controls) {
         if (!sameContext()) return;
         const saved = state.steam_settings?.[control.id];
         if (control.kind === "action" || saved === undefined) continue;
-        const range = rangeOf(control);
         let track = tracks.get(control.id);
         if (!track || track.saved !== saved) {
-          track = { saved, confirmed: false, attempts: 0, range };
+          track = { saved, confirmed: false, attempts: 0 };
           tracks.set(control.id, track);
         }
         if (control.value === saved) {
-          Object.assign(track, { confirmed: true, range, chosen: undefined });
+          Object.assign(track, { confirmed: true, attempts: 0, chosen: undefined });
           continue;
         }
+        // Steam had to move a value the control no longer offers.
+        if (track.confirmed && !acceptsValue(control, saved)) { tracks.delete(control.id); continue; }
+        if (track.confirmed && track.chosen !== control.value) { Object.assign(track, { chosen: control.value, attempts: 0 }); continue; }
+        if (track.attempts >= RESTORE_ATTEMPTS) continue;
         if (!track.confirmed) {
-          if (track.attempts >= RESTORE_ATTEMPTS) continue;
           const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, saved);
           if (result.status === "request_sent" || result.status === "failed") track.attempts += 1;
           recordSteamPerformanceDiagnostic("control", { status: `reconcile_${result.status}`, control_id: control.id });
           continue;
         }
-        if (!accepts(control, saved) || track.range !== range || (DISPLAY_CONTROLS.has(control.id) && external !== false)) { delete track.chosen; continue; }
-        if (track.chosen !== control.value) { track.chosen = control.value; continue; }
+        track.attempts += 1;
         const result = await updateGameSteamSetting(game.appid, revision, control.id, control.value);
         recordSteamPerformanceDiagnostic("control", { status: result.ok ? "steam_choice_saved" : "steam_choice_rejected", control_id: control.id });
         if (!result.ok) continue;
         revision = result.revision;
-        tracks.set(control.id, { saved: control.value, confirmed: true, attempts: 0, range });
+        tracks.set(control.id, { saved: control.value, confirmed: true, attempts: 0 });
       }
     }).catch(() => {
       if (alive) recordSteamPerformanceDiagnostic("control", { status: "ownership_unavailable" });

@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(
 vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner, updateGameSteamSetting: mocks.save }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities, externalDisplay: mocks.external }) }));
-vi.mock("./performanceSettings", () => ({ readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
+vi.mock("./performanceSettings", async (original) => ({ ...await original<typeof import("./performanceSettings")>(), readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: () => ({ SetGameSpecificProfileEnabled: mocks.enable }) }));
 vi.mock("./performanceDiagnostics", () => ({ recordSteamPerformanceDiagnostic: mocks.diagnostic }));
 import { startSteamPerformanceOwnership, runSteamPerformanceTransaction, reapplySteamPowerSettings, reapplyResetPowerSettings } from "./performanceOwnership";
@@ -76,6 +76,15 @@ describe("persistent Steam performance ownership", () => {
       stop = startSteamPerformanceOwnership(); await flush();
       mocks.controls.mockReturnValue(rate(50, [40, 50])); await vi.advanceTimersByTimeAsync(10_000);
       expect(mocks.save).not.toHaveBeenCalled();
+      mocks.controls.mockReturnValue(rate(40)); await vi.advanceTimersByTimeAsync(2000);
+      expect(mocks.write).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "appFrameRate", 60);
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it("saves a value picked while the available ones changed", async () => {
+      stop = startSteamPerformanceOwnership(); await flush();
+      mocks.controls.mockReturnValue(rate(40, [40, 41, 60])); await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith("42", 3, "appFrameRate", 40);
+      expect(mocks.write).not.toHaveBeenCalled();
     });
     it("restores the saved value when the game starts again", async () => {
       stop = startSteamPerformanceOwnership(); await flush();
@@ -99,7 +108,7 @@ describe("persistent Steam performance ownership", () => {
     beforeEach(() => {
       steam = { appFrameRate: 60, sharpness: 2 }; saved = { ...steam }; revision = 1; readable = true; status = "request_sent";
       mocks.owner.mockImplementation(async () => ({ ...owned, owner: "pdc", revision, steam_settings: { ...saved } }));
-      mocks.controls.mockImplementation(() => !readable ? [] : Object.entries(steam).map(([id, value]) => ({ id, kind: "slider", value, min: 0, max: 240 })));
+      mocks.controls.mockImplementation(() => !readable ? [] : Object.entries(steam).map(([id, value]) => ({ id, kind: "slider", value, min: 0, max: 240, step: 1 })));
       mocks.write.mockImplementation(async (_deps, _context, id, value) => { if (status === "request_sent") steam[id] = value; return { status }; });
       mocks.save.mockImplementation(async (_appid, expected, id, value) => {
         if (expected !== revision) return { ok: false, revision };
@@ -144,6 +153,34 @@ describe("persistent Steam performance ownership", () => {
       expect(saved).toEqual({ appFrameRate: 60, sharpness: 5 }); expect(steam.appFrameRate).toBe(120);
       mocks.external.mockReturnValue(false); await ms(4000);
       expect(steam.appFrameRate).toBe(60); expect(saved.appFrameRate).toBe(60);
+    });
+    it("writes nothing to a television that shows its own value from the start", async () => {
+      await begin(); mocks.external.mockReturnValue(true); steam.appFrameRate = 120; await ms(10_000);
+      expect(mocks.write).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it.each(["profile", "owner", "control"])("restores instead of saving what Steam shows after losing the %s, with new attempts", async (lost) => {
+      await begin();
+      const owner = mocks.owner.getMockImplementation()!;
+      const lose = async () => {
+        if (lost === "profile") mocks.profile.mockReturnValue("unknown");
+        else if (lost === "owner") mocks.owner.mockResolvedValue({ ...owned, owner: "steam", explicit_owner: "steam" });
+        else readable = false;
+        await ms(2000);
+        mocks.profile.mockReturnValue("game"); mocks.owner.mockImplementation(owner); readable = true;
+      };
+      status = "failed"; steam.appFrameRate = 40; await lose(); await ms(20_000);
+      expect(mocks.write).toHaveBeenCalledTimes(5);
+      status = "request_sent"; await lose(); await ms(4000);
+      expect(steam.appFrameRate).toBe(60); expect(saved.appFrameRate).toBe(60); expect(mocks.save).not.toHaveBeenCalled();
+    });
+    it.each(["rejected", "thrown"])("stops asking for a save that never lands until another value is chosen (%s)", async (failure) => {
+      const save = mocks.save.getMockImplementation()!;
+      await begin();
+      mocks.save.mockImplementation(async () => { if (failure === "thrown") throw new Error("offline"); return { ok: false }; });
+      steam.appFrameRate = 40; await ms(40_000);
+      expect(mocks.save).toHaveBeenCalledTimes(5); expect(steam.appFrameRate).toBe(40);
+      mocks.save.mockImplementation(save); steam.appFrameRate = 50; await ms(4000);
+      expect(saved.appFrameRate).toBe(50);
     });
     it("does not save a display setting while the screen in use is unknown", async () => {
       await begin(); mocks.external.mockReturnValue(null); steam.appFrameRate = 40; await ms(10_000);
