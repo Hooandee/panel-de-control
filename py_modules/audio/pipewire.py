@@ -1036,10 +1036,14 @@ class PipeWireEq:
             configured_changed=configured_changed,
             requested=self._requested_downstream,
         )
-        if default_sink == self._label and not ports.get(chosen, {}).get("usable", True):
-            options = [self._previous_downstream, *sibling_outputs(ports, chosen)]
-            return next((name for name in options if name != chosen and ports.get(name, {}).get("usable")), chosen)
-        return chosen
+        return self._audible(chosen, ports) if default_sink == self._label else chosen
+
+    def _audible(self, sink, ports):
+        """An empty jack gives way to the output used before it, then to the others of its card."""
+        if ports.get(sink, {}).get("usable", True):
+            return sink
+        options = [self._previous_downstream, *sibling_outputs(ports, sink)]
+        return next((name for name in options if name != sink and ports.get(name, {}).get("usable")), sink)
 
     def _output_ports(self, candidates):
         ports = sink_ports(self._runner(["pactl", "list", "sinks"]))
@@ -1047,8 +1051,10 @@ class PipeWireEq:
 
     def _follow_plugged_jack(self, ports):
         """WirePlumber cannot move the default to a jack that was just plugged in while the default is the EQ."""
-        previous, self._ports_seen = self._ports_seen, ports
-        if previous is None or self._active_downstream not in ports:
+        previous = self._ports_seen
+        self._ports_seen = {**(previous or {}), **ports} or None
+        pending = ports.get(self._requested_downstream, {}).get("usable")
+        if previous is None or pending or self._active_downstream not in ports:
             return
         plugged = plugged_jack(ports, previous, self._active_downstream)
         if plugged:
@@ -2521,6 +2527,7 @@ class PipeWireEq:
                 downstream = self._orig_default
             else:
                 downstream = self._downstream_sink()
+            downstream = self._audible(downstream, self._output_ports(names))
         _pending, pending_volume = (
             self._pending_first_enable(downstream)
             if transfer_volume and downstream
@@ -2553,6 +2560,13 @@ class PipeWireEq:
                     retry_request,
                     "teardown",
                     "teardown_downstream_missing",
+                    downstream,
+                )
+            if not self._restore_previous_route_state(state, downstream):
+                return self._defer_failure(
+                    retry_request,
+                    "teardown",
+                    "teardown_previous_sink_restore_not_confirmed",
                     downstream,
                 )
             state = self._prepare_release_state(state, downstream, our_vol or "100%", our_mute, had_conf)

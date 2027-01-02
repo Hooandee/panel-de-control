@@ -5,7 +5,7 @@ default to no speaker correction. Pure classifier + an injectable reader for tes
 import re
 
 _JACK_TYPES = ("Headphones", "Headset")
-_PORT = re.compile(r"^\[Out\] ([^:]+):.*\(type: ([^,]+), priority: (\d+)\b.*?(, not available)?\)$")
+_PORT = re.compile(r"^(?:\[Out\] )?([^:]+):.*\(type: ([^,]+), priority: (\d+)\b.*?(, not available)?\)$")
 
 _HEADPHONE_HINTS = (
     "headphone",
