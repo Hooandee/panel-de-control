@@ -82,6 +82,58 @@ describe("download mode screen", () => {
   });
 
 
+  it("goes dark on the gamepad's own silence when Steam never reports idle", async () => {
+    enable(true, { input_idle_s: 12 });
+    await tick(9000);
+    expect(h.started).toBe(0);
+    h.getEcoState.mockResolvedValue(state({ input_idle_s: 31 }));
+    await tick(28000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+    h.raw();
+    expect(h.setEcoScreen).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does not go dark on an answer that left before the last press", async () => {
+    enable(true, { input_idle_s: 31 });
+    await tick(27000);
+    let answer = (_state: unknown) => {};
+    h.getEcoState.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValue(state({ input_idle_s: 1 }));
+    await tick(3000);
+    h.raw();
+    answer(state({ input_idle_s: 31 }));
+    await tick(6000);
+    expect(h.started).toBe(0);
+  });
+
+  it.each([1, null])("stays lit when the silence is over by the end of the countdown: %s", async (input_idle_s) => {
+    enable(true, { input_idle_s: 31 });
+    await tick(30000);
+    expect(h.started).toBe(1);
+    h.getEcoState.mockResolvedValue(state({ input_idle_s }));
+    await tick(20000);
+    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
+    h.steam(false);
+    await tick(3000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+  });
+
+  it("gives a full silence again whenever Steam reports somebody there", async () => {
+    enable(true, { input_idle_s: 90 });
+    await tick(27000);
+    h.steam(true);
+    await tick(28000);
+    expect(h.started).toBe(0);
+    await tick(9000);
+    expect(h.setEcoScreen).toHaveBeenCalledWith(true);
+  });
+
+  it("does not guess from silence while the gamepad cannot be heard", async () => {
+    enable(true, { input_idle_s: null });
+    await tick(90000);
+    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
+  });
+
   it("leaves download mode thirty seconds after the download that ran under it ends", async () => {
     enable();
     h.download(true);

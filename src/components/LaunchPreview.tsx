@@ -3,6 +3,7 @@ import { FC } from "react";
 import { theme } from "../theme";
 import { themeSizeOverride } from "../system/themeTokens";
 import { useI18n } from "../i18n";
+import { tokenize } from "../launch/compose";
 
 /**
  * The composed launch-options string, monospace. Our active tokens show in the
@@ -11,7 +12,7 @@ import { useI18n } from "../i18n";
  */
 export const LaunchPreview: FC<{ preview: string; owned: Set<string> }> = ({ preview, owned }) => {
   const { t } = useI18n();
-  const tokens = preview.split(/\s+/).filter(Boolean);
+  const tokens = tokenize(preview).tokens;
   return (
     <div>
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, marginBottom: theme.space.xs }}>

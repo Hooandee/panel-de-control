@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunningGame } from "./useRunningGame";
 
 const ownershipUi = vi.hoisted(() => ({ modal: null as any }));
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("@decky/ui", () => ({ Router: {}, findModuleByExport: () => undefined, findModuleExport: () => undefined }));
 vi.mock("../navigation/showModal", () => ({ showModal: (element: any) => { ownershipUi.modal = element; } }));
 let runningGame: RunningGame | null = {

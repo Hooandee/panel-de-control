@@ -38,7 +38,7 @@ const COMMAND = "%command%";
 export const SKYRIM_STEAM_APP_ID = "489830";
 export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const ENV_COMMAND = /^(?:\/(?:usr\/)?bin\/)?env$/;
+export const ENV_COMMAND = /^(?:\/(?:usr\/)?bin\/)?env$/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
 const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch):[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -46,7 +46,7 @@ const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevau
 /** Split on whitespace but keep quoted substrings and backslash-escaped characters
  *  (including escaped whitespace, e.g. `hello\ world`) intact, so a value never
  *  gets split mid-token and re-joined into a corrupt command. */
-function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
+export function tokenize(s: string): { tokens: string[]; unbalanced: boolean } {
   const tokens: string[] = [];
   let cur = "";
   let quote: string | null = null;
