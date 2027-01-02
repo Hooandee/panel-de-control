@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -146,16 +147,19 @@ class ThemeKeeps:
         asked = entry.get("asked")
         return entry.get("reason") in ("unlinked", "relink") or not isinstance(asked, int) or not 0 <= self._clock() - asked < every
 
-    def copy(self, theme_id: str, version: str, sha256: str) -> bytes | None:
+    def copy(self, theme_id: str, version: str, size: int, sha256: str) -> bytes | None:
         if not _VERSION.fullmatch(version):
             return None
         try:
             with self._folder(theme_id) as folder:
                 with os.fdopen(os.open(f"{version}.zip", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder), "rb") as stream:
-                    archive = stream.read()
+                    found = os.fstat(stream.fileno())
+                    if not stat.S_ISREG(found.st_mode) or found.st_size != size:
+                        return None
+                    archive = stream.read(size + 1)
         except OSError:
             return None
-        return archive if hashlib.sha256(archive).hexdigest() == sha256 else None
+        return archive if len(archive) == size and hashlib.sha256(archive).hexdigest() == sha256 else None
 
     @contextmanager
     def _folder(self, theme_id: str, *, create: bool = False) -> Iterator[int]:

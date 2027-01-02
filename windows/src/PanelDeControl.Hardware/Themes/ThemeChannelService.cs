@@ -223,7 +223,7 @@ public sealed class ThemeChannelService
     private async Task<byte[]> ConnectedAsync(ThemeRelease release, CancellationToken cancellationToken)
     {
         var kept = Theme(release.CatalogId) is { } product && Kept(product) == release.Version;
-        if (kept && keeps.Copy(release.CatalogId, release.Version, release.Artifact.Sha256) is { } copy)
+        if (kept && keeps.Copy(release.CatalogId, release.Version, release.Artifact.Size, release.Artifact.Sha256) is { } copy)
         {
             return copy;
         }
@@ -245,8 +245,11 @@ public sealed class ThemeChannelService
     private string? Kept(ReleaseProduct product) =>
         keeps.Version(product.Id) is { } version && product.Builds.TryGetValue(version, out var build) && !build.IsPublic ? version : null;
 
-    private byte[]? CopyOf(ReleaseProduct product, string version) =>
-        keeps.Copy(product.Id, version, product.Builds[version].Artifacts[ReleaseList.ThemePlatform].Sha256);
+    private byte[]? CopyOf(ReleaseProduct product, string version)
+    {
+        var artifact = product.Builds[version].Artifacts[ReleaseList.ThemePlatform];
+        return keeps.Copy(product.Id, version, artifact.Size, artifact.Sha256);
+    }
 
     public bool Accepts(string themeId, long size, string sha256) => newest.Readable && (Theme(themeId) is not { } product
         || product.Builds.Values.Select(build => build.Artifacts[ReleaseList.ThemePlatform]).Any(artifact => artifact.Size == size && artifact.Sha256 == sha256));

@@ -253,7 +253,8 @@ class ThemeChannelService:
         return version if version and (self._connect.linked or self._keeps.has_copy(product.id, version)) else None
 
     def _copy(self, product: Product, version: str) -> bytes | None:
-        return self._keeps.copy(product.id, version, product.builds[version].artifacts["any"].sha256)
+        artifact = product.builds[version].artifacts["any"]
+        return self._keeps.copy(product.id, version, artifact.size, artifact.sha256)
 
     def start_link(self, device_name: str) -> dict[str, object]:
         """The secret half of the code stays here; the screen only gets what the person has to see."""

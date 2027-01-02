@@ -188,7 +188,7 @@ def test_never_writes_or_deletes_outside_its_own_folder(tmp_path, theme) -> None
     keeps.delivered(theme, "0.1.0", archive)
     keeps.noted(theme, Answer("none", "stops"))
     assert [path.name for path in outside.iterdir()] == ["theirs.zip"]
-    assert keeps.copy(theme, "0.1.0", hashlib.sha256(b"zip").hexdigest()) is None
+    assert keeps.copy(theme, "0.1.0", 3, hashlib.sha256(b"zip").hexdigest()) is None
 
 
 def test_a_download_of_somebody_who_already_paid_a_month_also_needs_the_link(device) -> None:

@@ -163,11 +163,11 @@ public sealed class ThemeKeeps
             || keep.Asked is not { } asked || clock.GetUtcNow() - asked is var age && (age < TimeSpan.Zero || age >= every);
     }
 
-    public byte[]? Copy(string themeId, string version, string sha256)
+    public byte[]? Copy(string themeId, string version, long size, string sha256)
     {
         try
         {
-            return CopyPath(themeId, version) is { } copy && File.Exists(copy) && File.ReadAllBytes(copy) is var bytes
+            return CopyPath(themeId, version) is { } copy && new FileInfo(copy) is { Exists: true } file && file.Length == size && File.ReadAllBytes(copy) is var bytes
                 && Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? bytes : null;
         }
         catch (Exception exception) when (IsStorage(exception))
