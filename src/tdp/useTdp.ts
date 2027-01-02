@@ -23,6 +23,7 @@ interface AutoDraft {
   context: string | null;
   config: AutoTdpConfig;
   timer: ReturnType<typeof setTimeout> | null;
+  commit?: () => void;
   confirmed: boolean;
 }
 
@@ -98,8 +99,6 @@ export function useTdp(): TdpControl {
     });
   }, []);
   const followEpoch = useRef(0);
-  // The profile last asked for, until a fresh state tells what the machine uses. `sent`: some write left since that state.
-  const followIntent = useRef<{ appid: string; follow: boolean; sent: boolean } | null>(null);
   const reconcileAutoState = useCallback((next: TdpState, confirmed: AutoDrafts): TdpState => {
     const owner = latestOwner.current;
     let updated = owner && next.game_power_owner?.context_appid === owner.context_appid
@@ -133,7 +132,6 @@ export function useTdp(): TdpControl {
         if (!slider.busy && !commitTimerGpu.current) refresh();
         return;
       }
-      if (!slider.busy) followIntent.current = null;
       setTdp(reconcileAutoState(next, confirmed));
       setTdpSettled(true);
     }).catch(() => setTdpSettled(true));
@@ -144,10 +142,7 @@ export function useTdp(): TdpControl {
     const epoch = followEpoch.current;
     return (next: TdpState) => {
       if (epoch !== followEpoch.current || slider.busy || commitTimerGpu.current) return;
-      if (intent === editEpoch.current) {
-        followIntent.current = null;
-        setTdp(next);
-      }
+      if (intent === editEpoch.current) setTdp(next);
       else refresh();
     };
   }, [slider, setTdp, refresh]);
@@ -267,37 +262,29 @@ export function useTdp(): TdpControl {
     if (next === "global" && tdp && !tdp.follows_global && !autoDrafts.current.game) {
       autoDrafts.current.game = { context: appid ?? null, config: tdp.auto_config, timer: null, confirmed: true };
     }
-    if (next !== scope && commitTimerGpu.current) {
+    if (commitTimerGpu.current) {
       clearTimeout(commitTimerGpu.current);
       commitGpu.current();
     }
-    setView({ appid, scope: appid ? next : "global" });
-    const follow = next === "global";
-    // Steam's own game profile, and a game that has none yet, are only looked at.
-    if (!appid || tdp?.appid !== appid || !tdp.has_game_profile
-      || tdp.game_power_owner?.write_allowed === false) return;
-    const last = followIntent.current?.appid === appid ? followIntent.current : null;
-    if ((last?.follow ?? tdp.follows_global) === follow) return;
-    editEpoch.current += 1;
-    if (tdp.follows_global === follow && !last?.sent) {
-      slider.cancel("game", "follow");
-      followIntent.current = null;
-      refresh();
-      return;
+    const draft = autoDrafts.current[scope];
+    if (draft?.timer) {
+      clearTimeout(draft.timer);
+      draft.commit?.();
     }
-    const intent = { appid, follow, sent: last?.sent ?? false };
-    followIntent.current = intent;
-    const undo = () => {
-      if (followIntent.current !== intent) return;
-      followIntent.current = null;
-      setView((current) => current.appid === appid ? { appid, scope: null } : current);
-    };
-    slider.schedule("game", "follow", () => {
-      if (followIntent.current) followIntent.current.sent = true;
-      return setTdpFollowGlobal(follow, appid, appid).then(
-        (state) => { if (state.follows_global !== follow) undo(); }, undo,
-      );
-    }, refresh);
+    const chosen = { appid, scope: appid ? next : "global" };
+    setView(chosen);
+    // Without power control, with Steam's own game profile or before the game has one, they are only looked at.
+    if (!appid || tdp?.appid !== appid || !tdp.has_game_profile || tdp.tdp_control_enabled === false
+      || tdp.game_power_owner?.write_allowed === false) return;
+    const follow = next === "global";
+    if (next === scope && tdp.follows_global === follow) return;
+    editEpoch.current += 1;
+    const undo = () => setView((current) => current === chosen ? { appid, scope: null } : current);
+    slider.choose(() => setTdpFollowGlobal(follow, appid, appid).then((state) => {
+      if (state.follows_global !== follow) undo();
+      else setTdp((current) => current?.appid === appid
+        ? { ...current, follows_global: follow, auto_config: state.auto_config } : current);
+    }, undo), refresh);
   }, [appid, scope, tdp, slider, refresh]);
 
   const resolveTarget = useCallback((): {
@@ -423,8 +410,11 @@ export function useTdp(): TdpControl {
     const selected = sc === "global" ? tdp?.global_auto_config : tdp?.auto_config;
     if (!selected || !tdp) return;
     const pending = autoDrafts.current[sc];
+    const drafted = pending?.context === context ? pending.config : null;
+    // The game's own settings are not here yet: the selected ones are still the global's.
+    if (!drafted && sc === "game" && tdp.follows_global && slider.choosing) return;
     const config = {
-      ...(pending?.context === context ? pending.config : selected),
+      ...(drafted ?? selected),
       ...next,
     };
     if (next.min_tdp !== undefined && next.min_tdp > (config.max_tdp ?? tdp.auto_request_limits.max_ac)) {
@@ -448,7 +438,7 @@ export function useTdp(): TdpControl {
         : current.follows_global ? current : { ...current, auto_config: config };
     });
     if (pending?.timer) clearTimeout(pending.timer);
-    draft.timer = setTimeout(() => {
+    draft.commit = () => {
       draft.timer = null;
       setAutoTdpConfig(
         config.target_fps,
@@ -480,7 +470,8 @@ export function useTdp(): TdpControl {
         delete autoDrafts.current[sc];
         refresh();
       });
-    }, 200);
+    };
+    draft.timer = setTimeout(draft.commit, 200);
   }, [resolveTarget, refresh, tdp]);
 
   const onAutoTargetFps = useCallback(
@@ -540,6 +531,8 @@ export function useTdp(): TdpControl {
   const guardChange = useGamePowerChangeGuard(scope, appid ?? null, tdp?.game_power_owner, tdp?.steam_readback_available);
   const guard = <Args extends unknown[]>(operation: (...args: Args) => void) => guardChange((...args: Args) => {
     editEpoch.current += 1;
+    // Any edit in the game's view gives it a profile of its own.
+    if (scope === "game") setTdp((current) => current && { ...current, has_game_profile: true });
     operation(...args);
   });
   const missingSteamReadback = scope === "game" && tdp?.game_power_owner?.owner === "steam" && tdp.steam_readback_available === false;

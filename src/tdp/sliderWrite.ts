@@ -1,9 +1,10 @@
 import type { TdpScope } from "../api";
 
-type Rail = "watts" | "levels" | "follow";
+type Rail = "watts" | "levels";
+// Without a rail it is a choice of profile.
 type Edit = {
-  scope: TdpScope;
-  rail: Rail;
+  scope?: TdpScope;
+  rail?: Rail;
   timer?: ReturnType<typeof setTimeout>;
   write: () => Promise<unknown>;
   refresh?: () => void;
@@ -37,7 +38,7 @@ export function sliderWrite() {
   }
 
   function cancel(scope?: TdpScope, rail?: Rail) {
-    const matches = (edit: Edit) => (!scope || scope === edit.scope) && (!rail || rail === edit.rail);
+    const matches = (edit: Edit) => !!edit.rail && (!scope || scope === edit.scope) && (!rail || rail === edit.rail);
     if (running && matches(running)) running.refresh = undefined;
     pending = pending.filter(edit => {
       if (!matches(edit)) return true;
@@ -56,6 +57,17 @@ export function sliderWrite() {
         void drain();
       }, 200);
     },
+    /** Leaves at once, right behind every edit made before it. Only the last choice counts. */
+    choose(write: Edit["write"], refresh: () => void) {
+      pending = pending.filter((edit) => edit.rail);
+      for (const edit of pending) {
+        clearTimeout(edit.timer);
+        edit.timer = undefined;
+      }
+      pending.push({ write, refresh });
+      void drain();
+    },
+    get choosing() { return [running, ...pending].some((edit) => edit && !edit.rail); },
     cancel,
     /** The game changed: a queued edit belongs to the previous one and cannot wait its turn. */
     flush() {

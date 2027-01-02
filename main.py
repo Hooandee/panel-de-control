@@ -17628,7 +17628,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Toggle a game between its own TDP profile and following the global one,
         keeping its stored values (never deletes). Re-applies and returns full state."""
         self._init()
-        if not self._game_power_write_allowed():
+        if not self._tdp_control_on() or not self._game_power_write_allowed():
             return await self._read_tdp_state()
         if (
             context_appid is not _RPC_CONTEXT_UNSET
