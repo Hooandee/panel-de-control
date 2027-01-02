@@ -245,7 +245,7 @@ def test_force_probe_keeps_backend_when_reselection_is_unsafe(
     elif condition == "temporary":
         backend.selection_ready = lambda: True
     elif condition == "desktop":
-        plugin._desktop_power._active = True
+        plugin._desktop_power._cpu_owned = True
     else:
         def broken_release():
             raise OSError("restore failed")

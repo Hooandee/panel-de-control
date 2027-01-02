@@ -1,6 +1,7 @@
 """Capability-driven Linux cpufreq window control."""
 
 from dataclasses import dataclass
+import functools
 import glob
 import os
 import re
@@ -107,8 +108,20 @@ class NullCpuFrequency:
         }
 
 
+def _with_own_clocks(method):
+    """Run with the power regulator out of the way, or its cap would be taken for the user's."""
+    @functools.wraps(method)
+    def wrapped(self, *args, **kwargs):
+        if self.regulator is None:
+            return method(self, *args, **kwargs)
+        with self.regulator.lifted():
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
 class LinuxCpuFrequency:
     supported = True
+    regulator = None
     backend = "linux_cpufreq"
 
     def __init__(
@@ -185,6 +198,7 @@ class LinuxCpuFrequency:
             drivers <= _AMD_PSTATE_DRIVERS or drivers == {"intel_pstate"}
         )
 
+    @_with_own_clocks
     def checkpoint(self):
         if (
             self._durable_state_reason == "ownership_state_invalid"
@@ -203,6 +217,7 @@ class LinuxCpuFrequency:
             "requested": self._requested,
         }
 
+    @_with_own_clocks
     def restore_checkpoint(self, checkpoint):
         requested = checkpoint["requested"]
         if not self._replace_ownership(checkpoint["baseline"], requested):
@@ -363,7 +378,8 @@ class LinuxCpuFrequency:
         windows = [policy.read_window() for policy in self._policies]
         if any(window is None for window in windows):
             return None
-        return min(window[0] for window in windows), max(window[1] for window in windows)
+        own = self.regulator.own_max_khz() if self.regulator is not None else None
+        return min(window[0] for window in windows), own or max(window[1] for window in windows)
 
     @staticmethod
     def _target_for(policy, requested, snap=True):
@@ -588,6 +604,7 @@ class LinuxCpuFrequency:
             return "policy_topology_changed", self._aggregate_windows(windows)
         return None, self._aggregate_windows(windows)
 
+    @_with_own_clocks
     def set_window(self, minimum_khz, maximum_khz):
         requested = (minimum_khz, maximum_khz)
         self._failure_captured = False
@@ -729,6 +746,7 @@ class LinuxCpuFrequency:
             applied=applied,
         )
 
+    @_with_own_clocks
     def set_auto(self, preserve_ownership=False):
         self._failure_captured = False
         self._attempt_policies = self._policies
@@ -856,6 +874,7 @@ class LinuxCpuFrequency:
         policy_state = []
         for policy in self._policies:
             window = policy.read_window()
+            own = self.regulator.own_max_khz(policy.name) if self.regulator is not None else None
             policy_state.append({
                 "name": policy.name,
                 "cpus": list(policy.related_cpus),
@@ -865,7 +884,7 @@ class LinuxCpuFrequency:
                 "hardware_min_khz": policy.hardware_min_khz,
                 "hardware_max_khz": policy.hardware_max_khz,
                 "applied_min_khz": window[0] if window else None,
-                "applied_max_khz": window[1] if window else None,
+                "applied_max_khz": (own or window[1]) if window else None,
             })
         return {
             "supported": True,

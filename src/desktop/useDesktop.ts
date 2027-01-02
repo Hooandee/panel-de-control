@@ -94,10 +94,13 @@ export function useDesktopState(poll = false) {
       .then(refreshAfterWrite)
       .catch(() => publish({ state: snapshot.state, error: true }));
   }, []);
-  const applyLimits = useCallback((cpu: number, gpu: number) => {
-    setDesktopPowerLimits(cpu, gpu)
-      .then(refreshAfterWrite)
-      .catch(() => publish({ state: snapshot.state, error: true }));
+  const applyLimits = useCallback((cpu: number | null, gpu: number | null) => {
+    return setDesktopPowerLimits(cpu, gpu)
+      .then((result) => refreshAfterWrite().then(() => result.ok))
+      .catch(() => {
+        publish({ state: snapshot.state, error: true });
+        return false;
+      });
   }, []);
   const retryMigration = useCallback(() => {
     retryDesktopMigration()

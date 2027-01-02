@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import copy
+import functools
 import glob
 import importlib
 import inspect
@@ -140,12 +141,13 @@ from display.input_wake import InputWake
 from display.screen_sleep import ScreenSleep
 from gpu.clock import select_gpu_clock
 from gpu.profiles import GpuProfileStore
-from gpu.power_cap import AmdGpuPowerCap
+from gpu.power_cap import select_gpu_power_cap
 from power.reader import PowerReader
 from power.rapl import RaplPackagePower, package_energy_user_readable as rapl_user_readable
 from desktop.mode import (
     effective_desktop_mode,
     migrate_desktop_defaults,
+    forget_unchosen_limits,
     normalize_desktop_settings,
     recognised_desktop_migration_pending,
 )
@@ -177,6 +179,7 @@ from cpu.controls import CoreControl, SmtControl, select_boost
 from cpu.gpd_win5 import GpdWin5Cores, GpdWin5Coordinator, select_core_control
 from cpu.coordinator import CpuCoordinator, CpuCoordinatorResult
 from cpu.frequency import NullCpuFrequency, select_cpu_frequency
+from cpu.power_regulator import CpuPowerRegulator
 from cpu.profiles import CpuProfileStore
 from cpu.sleep_guard import SleepCoreGuard
 from telemetry.store import TelemetryStore
@@ -620,8 +623,9 @@ DEFAULTS = {
     "_desktop_pc_seeded": False,
     "_desktop_pc_prev_tdp_control": None,
     "desktop_power_mode": "free",
-    "desktop_cpu_w": 23,
-    "desktop_gpu_w": 80,
+    "desktop_cpu_w": None,
+    "desktop_gpu_w": None,
+    "_desktop_limits_split": False,
     "desktop_prev_tdp_control": None,
     "desktop_power_handoff": None,
     "steam_slider_loans": {},
@@ -746,6 +750,18 @@ def _power_source() -> str:
 
 def _machine_id() -> str:
     return "/".join(read_str(f"/sys/class/dmi/id/{field}") or "" for field in ("sys_vendor", "product_name", "board_name"))
+
+
+def _one_desktop_change_at_a_time(method):
+    """Turning the mode off while a limit is on its way would leave that limit behind."""
+    @functools.wraps(method)
+    async def wrapped(self, *args, **kwargs):
+        lock = getattr(self, "_desktop_change_lock", None)
+        if lock is None:
+            lock = self._desktop_change_lock = asyncio.Lock()
+        async with lock:
+            return await method(self, *args, **kwargs)
+    return wrapped
 
 
 class Plugin(AmbientRpc, HudV2Rpc):
@@ -951,15 +967,29 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._tdp_profiles.migrate_deck_ppt_stable()
             self._settings["_deck_ppt_scope_migrated"] = True
             self._store.save(self._settings)
-        self._gpu_power_cap = AmdGpuPowerCap(device_key=self._device.key)
+        self._gpu_power_cap = select_gpu_power_cap(
+            "desktop_pc" if self._device.is_generic else self._device.key)
+        if forget_unchosen_limits(
+            self._settings,
+            cpu_was_controlled=(
+                self._device.key not in ("desktop_pc", "steam_machine")
+                or self._tdp_backend.name == "intel-rapl"
+            ),
+            gpu_was_controlled=(
+                self._device.key in ("desktop_pc", "steam_machine")
+                and getattr(self._gpu_power_cap, "name", None) != "nvidia-smi"
+                and self._gpu_power_cap.supported
+            ),
+        ):
+            self._store.save(self._settings)
         self._desktop_power = DesktopPowerCoordinator(
-            self._tdp_backend,
+            self._select_desktop_cpu(),
             self._gpu_power_cap,
             DesktopCpuPolicy(),
             persisted_state=self._settings.get("desktop_power_handoff"),
             persist_state=self._persist_desktop_power_state,
             device_key=self._device.key,
-            firmware_relative=self._device.key == "desktop_pc",
+            firmware_relative=self._device.key != "steam_machine",
             legacy_device_keys=(
                 {"generic"}
                 if self._desktop_recognition_migration_pending
@@ -1160,6 +1190,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             CoreControl(read_only=True) if self._monitor_only_power_fans() else select_core_control()
         )
         self._cpu_frequency = self._build_cpu_frequency_control()
+        self._link_cpu_regulator()
         self._cpu_coordinator = self._make_cpu_coordinator()
         self._cpu_generation = 0
         self._cpu_last_result = None
@@ -3635,10 +3666,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_desktop_state(self) -> dict:
         self._init()
         await self._ensure_recognised_desktop_migration()
-        state = self._desktop_state()
+        state = await self._offload_call(self._desktop_state)
         reader = getattr(self, "_power_reader", None)
         state["telemetry"] = (
-            await self._offload_call(lambda: reader.read_desktop(self._device.key))
+            await self._offload_call(lambda: reader.read_desktop(
+                "desktop_pc" if self._device.is_generic else self._device.key))
             if state["enabled"] and reader is not None else None
         )
         cpu_info = getattr(self, "_cpu_info", None)
@@ -3651,6 +3683,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         await self._ensure_recognised_desktop_migration()
         return await self.get_desktop_state()
 
+    @_one_desktop_change_at_a_time
     async def set_desktop_mode_enabled(self, enabled: bool) -> dict:
         """Opt a generic Linux PC into the desktop topology, reversibly.
 
@@ -3664,11 +3697,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             getattr(self._device, "desktop_mode", False)
             or not getattr(self._device, "is_generic", False)
         ):
-            return self._desktop_state()
+            return await self._offload_call(self._desktop_state)
         enabled = enabled is True
         current = self._settings.get("desktop_mode_enabled") is True
         if enabled == current:
-            return self._desktop_state()
+            return await self._offload_call(self._desktop_state)
         if enabled:
             previous_settings = copy.deepcopy(self._settings)
             self._settings["desktop_prev_tdp_control"] = self._tdp_control_on()
@@ -3680,12 +3713,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             except Exception:  # noqa: BLE001
                 self._settings.clear()
                 self._settings.update(previous_settings)
-                return self._desktop_state()
+                return await self._offload_call(self._desktop_state)
             await self._offload_call(self._restore_power_handoff)
         else:
             restored = await self._offload_call(self._desktop_power.restore)
             if not restored.get("ok"):
-                return self._desktop_state()
+                return await self._offload_call(self._desktop_state)
             previous_settings = copy.deepcopy(self._settings)
             self._settings["desktop_power_mode"] = "free"
             self._settings["desktop_mode_enabled"] = False
@@ -3697,18 +3730,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     self._settings.clear()
                     self._settings.update(previous_settings)
                     self._save()
-                    return self._desktop_state()
+                    return await self._offload_call(self._desktop_state)
             else:
                 self._save()
                 await self._offload_call(self._restore_power_handoff)
+        self._desktop_power.replace_cpu_backend(await self._offload_call(self._select_desktop_cpu))
+        self._link_cpu_regulator()
         fan_reader = getattr(self, "_fan_reader", None)
         if fan_reader is not None:
             fan_reader.set_desktop(self._desktop_mode_on())
         if enabled:
-            return self._desktop_state()
+            return await self._offload_call(self._desktop_state)
         self._save()
-        return self._desktop_state()
+        return await self._offload_call(self._desktop_state)
 
+    @_one_desktop_change_at_a_time
     async def set_desktop_power_mode(self, mode: str) -> dict:
         self._init()
         await self._ensure_recognised_desktop_migration()
@@ -3735,7 +3771,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return {**result, "ok": False, "detail": "desktop handoff pending"}
         return result
 
-    async def set_desktop_power_limits(self, cpu_w: int, gpu_w: int) -> dict:
+    @_one_desktop_change_at_a_time
+    async def set_desktop_power_limits(self, cpu_w: int | None, gpu_w: int | None) -> dict:
+        """Set one limit or both. None leaves that component as it is."""
         self._init()
         await self._ensure_recognised_desktop_migration()
         if getattr(self, "_desktop_recognition_migration_pending", False):
@@ -3744,11 +3782,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if not self._desktop_mode_on():
             return {"ok": False, "mode": "free", "cpu_w": None, "gpu_w": None,
                     "detail": "desktop mode disabled"}
-        if (
-            isinstance(cpu_w, bool)
-            or not isinstance(cpu_w, int)
-            or isinstance(gpu_w, bool)
-            or not isinstance(gpu_w, int)
+        if any(
+            value is not None and (isinstance(value, bool) or not isinstance(value, int))
+            for value in (cpu_w, gpu_w)
         ):
             return {"ok": False, "mode": "free", "cpu_w": None, "gpu_w": None,
                     "detail": "invalid desktop power limits"}
@@ -3757,13 +3793,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     "detail": "desktop TDP ownership unavailable"}
         result = await self._offload_call(
             lambda: self._desktop_power.apply_custom(cpu_w, gpu_w))
-        if result.get("ok"):
-            applied_cpu = result.get("cpu_w")
-            applied_gpu = result.get("gpu_w")
-            self._settings["desktop_cpu_w"] = int(
-                cpu_w if applied_cpu is None else applied_cpu)
-            self._settings["desktop_gpu_w"] = int(
-                gpu_w if applied_gpu is None else applied_gpu)
+        if result.get("applied"):
+            was_custom = self._settings.get("desktop_power_mode") == "custom"
+            for key, component, asked in (
+                ("desktop_cpu_w", "cpu", cpu_w), ("desktop_gpu_w", "gpu", gpu_w)):
+                held = result["targets"][component]
+                if held is not None or asked is not None or not was_custom:
+                    self._settings[key] = held
             self._settings["desktop_power_mode"] = "custom"
             self._settings["tdp_control_enabled"] = False
             self._save()
@@ -3860,6 +3896,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "tdp_diagnostics": self._tdp_diagnostics(),
             "auto_tdp": auto_tdp_diagnostics,
             "lifecycle_diagnostics": self._lifecycle.diagnostics(),
+            "desktop_power": await _safe(self._offload_call(self._desktop_power.diagnostics)),
             "tdp_conflict": await _safe(self.get_tdp_conflict()),
             "fan_curve": await _safe(self.get_fan_curve_state()),
             "fan_monitor": await _safe(self.get_fan_state()),
@@ -11291,8 +11328,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         if mode == "custom":
             self._desktop_power.apply_custom(
-                self._settings.get("desktop_cpu_w", 23),
-                self._settings.get("desktop_gpu_w", 80))
+                self._settings.get("desktop_cpu_w"),
+                self._settings.get("desktop_gpu_w"))
         elif mode in ("silent", "balanced", "performance"):
             self._desktop_power.apply(mode)
 
@@ -12117,6 +12154,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
             persist_state=self._persist_cpu_frequency_state,
         )
 
+    def _select_desktop_cpu(self):
+        """The CPU route of desktop mode; the handheld one when the machine has no other."""
+        if not self._desktop_mode_on():
+            return self._tdp_backend
+        return tdp_factory.select_desktop_cpu_backend(
+            self._device, os_id=self._os_id,
+            ceiling_hint_w=handoff_cpu_ceiling_w(self._settings.get("desktop_power_handoff")),
+        ) or self._tdp_backend
+
+    def _link_cpu_regulator(self) -> None:
+        # Both move scaling_max_freq, so the user's clock range has to know about the cap.
+        backend = getattr(getattr(self, "_desktop_power", None), "cpu_backend", None)
+        control = getattr(self, "_cpu_frequency", None)
+        if getattr(control, "supported", False):
+            control.regulator = backend if isinstance(backend, CpuPowerRegulator) else None
+
     def _persist_cpu_frequency_state(self, state) -> None:
         previous = copy.deepcopy(self._settings.get("cpu_frequency_handoff"))
         self._settings["cpu_frequency_handoff"] = copy.deepcopy(state)
@@ -12163,6 +12216,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 recovered = None
             if recovered is not None and recovered.supported:
                 self._cpu_frequency = recovered
+                self._link_cpu_regulator()
                 self._cpu_recovery_reapply_pending = True
         coordinator = getattr(self, "_cpu_coordinator", None)
         controls = (self._cores, self._smt, self._boost, self._cpu_frequency)
@@ -16587,7 +16641,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 handoff,
             )
             return False
-        if not self._desktop_power.can_replace_cpu_backend():
+        if (self._desktop_power.cpu_backend is previous
+                and not self._desktop_power.can_replace_cpu_backend()):
             self._tdp_status = "unverifiable"
             self._tdp_reason = "desktop_power_owned"
             self._record_tdp_backend_transition(
@@ -16652,8 +16707,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 "supported": False,
                 "error": selection_error,
             },)
-        self._desktop_power.replace_cpu_backend(replacement)
+        if self._desktop_power.cpu_backend is previous:
+            self._desktop_power.replace_cpu_backend(replacement)
         self._tdp_backend = replacement
+        self._link_cpu_regulator()
         self._reset_power_values_on_unit_change()
         self._tdp_observation = TdpObservation(
             readable=bool(getattr(replacement, "readback", True)),
@@ -19216,6 +19273,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else self._release_cpu_controls_sync(stage)
         )
         decky.logger.info(f"Shutdown stage {stage}:cpu-handoff ok=%s", cpu_released)
+        settle = getattr(getattr(getattr(self, "_desktop_power", None), "cpu_backend", None), "settle", None)
+        if callable(settle):
+            settle()  # threads that were off are back on now
         guard = getattr(self, "_sleep_core_guard", None)
         if cpu_released and guard is not None:
             guard.remove(reload=False)

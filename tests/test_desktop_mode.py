@@ -1,5 +1,6 @@
 from desktop.mode import (
     effective_desktop_mode,
+    forget_unchosen_limits,
     migrate_desktop_defaults,
     normalize_desktop_settings,
 )
@@ -38,7 +39,7 @@ def test_corrupt_desktop_settings_fail_closed_and_clamp_numeric_values():
         "desktop_mode_enabled": False,
         "desktop_power_mode": "free",
         "desktop_cpu_w": 500,
-        "desktop_gpu_w": 80,
+        "desktop_gpu_w": None,
         "desktop_prev_tdp_control": None,
         "_desktop_defaults_migrated": False,
         "fremont_fan_handoff_pending": True,
@@ -146,3 +147,14 @@ def test_migration_does_not_clobber_a_returning_fremont_user():
     changed = migrate_desktop_defaults(settings, FREMONT)
     assert changed is False
     assert settings["desktop_power_mode"] == "performance"
+
+
+def test_a_limit_saved_for_a_component_panel_could_not_drive_is_forgotten_once():
+    settings = {"desktop_power_mode": "custom", "desktop_cpu_w": 23, "desktop_gpu_w": 180}
+
+    assert forget_unchosen_limits(settings, cpu_was_controlled=False, gpu_was_controlled=True) is True
+    assert (settings["desktop_cpu_w"], settings["desktop_gpu_w"]) == (None, 180)
+
+    settings["desktop_cpu_w"] = 65
+    assert forget_unchosen_limits(settings, cpu_was_controlled=False, gpu_was_controlled=True) is False
+    assert settings["desktop_cpu_w"] == 65

@@ -11,10 +11,12 @@ interface Props {
   min: number;
   max: number;
   step?: number;
+  /** Shown instead of the watts while nothing is limited. */
+  valueText?: string;
   onChange: (value: number) => void;
 }
 
-export const DesktopPowerSlider: FC<Props> = ({ label, value, min, max, step = 1, onChange }) => (
+export const DesktopPowerSlider: FC<Props> = ({ label, value, min, max, step = 1, valueText, onChange }) => (
   <div
     data-testid="desktop-slider-group"
     role="group"
@@ -26,7 +28,7 @@ export const DesktopPowerSlider: FC<Props> = ({ label, value, min, max, step = 1
         {label}
       </span>
       <span style={{ flexShrink: 0, color: theme.color.textPrimary, fontSize: 13, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
-        {Math.round(value)} W
+        {valueText ?? `${Math.round(value)} W`}
       </span>
     </div>
     <div

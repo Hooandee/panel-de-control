@@ -41,7 +41,13 @@ class Coordinator:
     def apply_custom(self, cpu, gpu):
         self.calls.append(("custom", cpu, gpu))
         self.mode = "custom"
-        return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu, "detail": "applied"}
+        return {"ok": True, "mode": "custom", "cpu_w": cpu, "gpu_w": gpu,
+                "targets": {"cpu": cpu, "gpu": gpu}, "detail": "applied",
+                "applied": [name for name, value in (("cpu", cpu), ("gpu", gpu)) if value is not None]}
+
+    def replace_cpu_backend(self, backend):
+        self.cpu_backend = backend
+        return True
 
     def restore(self):
         self.calls.append(("restore",))
@@ -57,6 +63,7 @@ def _plugin(device="Fremont", manual=False):
                         "desktop_cpu_w": 23, "desktop_gpu_w": 80,
                         "tdp_control_enabled": False, "desktop_prev_tdp_control": None}
     plugin._desktop_power = Coordinator()
+    plugin._select_desktop_cpu = lambda: "desktop" if plugin._desktop_mode_on() else "handheld"
     plugin._save = lambda: None
     plugin._advance_tdp_generation = lambda: None
     plugin._record_tdp_transition = lambda *_args, **_kwargs: None
@@ -119,17 +126,13 @@ def test_custom_power_persists_independent_cpu_and_gpu_values():
     assert plugin._settings["desktop_power_mode"] == "custom"
 
 
-def test_gpu_only_custom_power_does_not_cast_unavailable_cpu_watts():
+def test_moving_one_limit_never_stores_a_number_for_the_other():
     plugin = _plugin()
+    plugin._settings.update(desktop_cpu_w=None, desktop_gpu_w=None)
 
-    def gpu_only(cpu, gpu):
-        return {"ok": True, "mode": "custom", "cpu_w": None,
-                "gpu_w": gpu, "detail": "GPU only"}
+    assert asyncio.run(plugin.set_desktop_power_limits(None, 72))["ok"] is True
 
-    plugin._desktop_power.apply_custom = gpu_only
-    result = asyncio.run(plugin.set_desktop_power_limits(23, 72))
-    assert result["ok"] is True
-    assert plugin._settings["desktop_cpu_w"] == 23
+    assert plugin._settings["desktop_cpu_w"] is None
     assert plugin._settings["desktop_gpu_w"] == 72
 
 
@@ -721,3 +724,43 @@ def test_desktop_fan_mutations_are_serialized_while_hardware_apply_is_pending():
 
     asyncio.run(scenario())
 
+
+
+def test_a_limit_that_took_is_kept_even_if_the_other_one_failed():
+    plugin = _plugin()
+    plugin._ensure_desktop_tdp_ownership = lambda: True
+    plugin._desktop_power.apply_custom = lambda cpu, gpu: {
+        "ok": False, "mode": "custom", "cpu_w": cpu, "gpu_w": 110,
+        "targets": {"cpu": cpu, "gpu": None}, "applied": ["cpu"], "detail": "GPU refused"}
+
+    assert asyncio.run(plugin.set_desktop_power_limits(35, 80))["ok"] is False
+    assert (plugin._settings["desktop_power_mode"], plugin._settings["desktop_cpu_w"]) == ("custom", 35)
+
+
+def test_turning_the_mode_off_waits_for_the_limit_on_its_way():
+    plugin = _plugin(device="Unknown", manual=True)
+    order = []
+
+    async def scenario():
+        gate = asyncio.Event()
+
+        async def offload(fn):
+            await gate.wait()
+            return fn()
+
+        plugin._offload_call = offload
+        plugin._ensure_desktop_tdp_ownership = lambda: True
+        plugin._link_cpu_regulator = lambda: None
+        custom, restore = plugin._desktop_power.apply_custom, plugin._desktop_power.restore
+        plugin._desktop_power.apply_custom = lambda *a: (order.append("limit"), custom(*a))[1]
+        plugin._desktop_power.restore = lambda: (order.append("restore"), restore())[1]
+        limit = asyncio.create_task(plugin.set_desktop_power_limits(20, None))
+        await asyncio.sleep(0)
+        off = asyncio.create_task(plugin.set_desktop_mode_enabled(False))
+        await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(limit, off)
+
+    asyncio.run(scenario())
+    assert order == ["limit", "restore"]
+    assert (plugin._settings["desktop_mode_enabled"], plugin._settings["desktop_power_mode"]) == (False, "free")

@@ -1,6 +1,7 @@
 import glob
 import os
 import journal
+from gpu.nvidia_power import NvidiaPowerCap
 
 
 def _read_int(path: str):
@@ -21,8 +22,21 @@ def _write(path: str, value: int) -> bool:
         return False
 
 
+def _integrated(directory: str) -> bool:
+    """Only amdgpu APUs expose the northbridge voltage rail."""
+    try:
+        with open(os.path.join(directory, "in1_label")) as handle:
+            return handle.read().strip() == "vddnb"
+    except OSError:
+        return False
+
+
 class AmdGpuPowerCap:
     """Standard amdgpu TGP cap with exact bounds, readback and restoration."""
+
+    @property
+    def identity(self) -> str | None:
+        return self._dir and f"amdgpu:{os.path.basename(os.path.realpath(os.path.join(self._dir, 'device')))}"
 
     def __init__(self, root: str = "/", device_key: str | None = None) -> None:
         self._root = root
@@ -61,6 +75,13 @@ class AmdGpuPowerCap:
                 and os.path.realpath(device) in drm_devices
             ):
                 candidates.append(directory)
+        if self._device_key == "desktop_pc":
+            # On an integrated GPU this cap is the whole chip's power, not the graphics card's.
+            candidates = [path for path in candidates if not _integrated(path)]
+            candidates.sort(key=lambda path: (
+                _read_int(os.path.join(path, "device/boot_vga")) or 0,
+                _read_int(os.path.join(path, "power1_cap_max")) or 0), reverse=True)
+            return candidates[0] if candidates else None
         return candidates[0] if len(candidates) == 1 else None
 
     @property
@@ -122,3 +143,28 @@ class AmdGpuPowerCap:
             self._captured_uw = None
         return {"ok": ok, "applied_w": self._watts(readback),
                 "detail": "restored" if ok else "power cap restore mismatch"}
+
+
+def _shares_cpu_power(root: str) -> bool:
+    for hwmon in glob.glob(os.path.join(root, "sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(hwmon, "name")) as handle:
+                amd = handle.read().strip() == "amdgpu"
+        except OSError:
+            continue
+        if amd and (_integrated(hwmon) or not any(
+                os.path.exists(os.path.join(hwmon, leaf)) for leaf in ("power1_cap", "fan1_input"))):
+            return True
+    return False
+
+
+def select_gpu_power_cap(device_key: str | None, root: str = "/"):
+    """The graphics card's own limit, whoever makes it."""
+    amd = AmdGpuPowerCap(root=root, device_key=device_key)
+    if amd.supported or device_key != "desktop_pc":
+        return amd
+    nvidia = NvidiaPowerCap(root=root)
+    if nvidia.present:
+        return nvidia
+    amd.reason = "shared" if _shares_cpu_power(root) else "unavailable"
+    return amd

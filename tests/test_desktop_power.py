@@ -262,6 +262,7 @@ def test_restart_reuses_durable_baseline_before_reapplying_profile():
     assert first.apply("silent")["ok"] is True
     assert durable["value"]["baseline"] == {
         "cpu_w": 30,
+        "cpu_method": "cpu",
         "cpu_policy": "balanced",
         "gpu_uw": 110_000_000,
     }
@@ -430,3 +431,63 @@ def test_durable_takeover_rejects_missing_boot_identity(monkeypatch):
     assert persisted == []
     assert cpu.calls == []
     assert gpu.calls == []
+
+
+def test_moving_only_the_gpu_leaves_the_cpu_untouched_and_unowned():
+    cpu, gpu = Cpu(applied=88), Gpu()
+    saved = []
+    coordinator = DesktopPowerCoordinator(
+        cpu, gpu, persist_state=saved.append, boot_id="b", device_key="desktop_pc")
+
+    result = coordinator.apply_custom(None, 80)
+
+    assert result["ok"] is True and result["targets"] == {"cpu": None, "gpu": 80}
+    assert cpu.calls == []
+    assert saved[-1]["baseline"]["cpu_w"] is None
+    assert coordinator.restore()["ok"] is True
+    assert cpu.calls == [] and gpu.current == 110
+
+
+def test_a_second_component_is_captured_when_it_is_first_touched():
+    cpu, gpu = Cpu(applied=30), Gpu()
+    coordinator = DesktopPowerCoordinator(cpu, gpu)
+    coordinator.apply_custom(None, 80)
+
+    assert coordinator.apply_custom(20, None)["targets"] == {"cpu": 20, "gpu": 80}
+    assert coordinator.restore()["ok"] is True
+    assert (cpu.applied, gpu.current) == (30, 110)
+
+
+def test_a_failing_gpu_does_not_undo_an_independent_cpu_limit():
+    cpu, gpu = Cpu(applied=30), Gpu(fail=True)
+    coordinator = DesktopPowerCoordinator(cpu, gpu)
+
+    result = coordinator.apply_custom(20, 80)
+
+    assert result["ok"] is False
+    assert cpu.applied == 20
+    assert result["targets"] == {"cpu": 20, "gpu": None}
+
+
+def test_cpu_backend_can_be_replaced_while_only_the_gpu_is_owned():
+    coordinator = DesktopPowerCoordinator(Cpu(), Gpu())
+    coordinator.apply_custom(None, 80)
+
+    assert coordinator.replace_cpu_backend(Cpu(applied=65)) is True
+
+
+def test_a_baseline_is_never_restored_through_another_cpu_method():
+    saved = []
+    first = DesktopPowerCoordinator(
+        Cpu(applied=88), Gpu(), persist_state=saved.append, boot_id="b", device_key="d")
+    first.apply_custom(45, None)
+    other = Cpu(applied=45)
+    other.name = "other"
+
+    again = DesktopPowerCoordinator(
+        other, Gpu(), persisted_state=saved[-1], persist_state=saved.append,
+        boot_id="b", device_key="d")
+
+    assert again.restore()["ok"] is False
+    assert other.calls == []
+    assert saved[-1] is not None

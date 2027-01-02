@@ -1130,7 +1130,8 @@ def test_sysfs_snapshot_empty_root_never_raises(tmp_path):
             "amdgpu": [],
             "cpu": {"amd_pstate": None, "governors": None, "epp": None},
             "acpi_enforce_resources": None,
-            "ppfeaturemask": None,
+            "ryzen_smu": None, "nvidia": [], "nvidia_smi": False,
+                    "ppfeaturemask": None,
         },
         "ec": {
             "debugfs_present": False,

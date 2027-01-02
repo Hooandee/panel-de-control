@@ -13,8 +13,8 @@ def normalize_desktop_settings(settings: dict) -> bool:
             if settings.get("desktop_power_mode") in _POWER_MODES
             else "free"
         ),
-        "desktop_cpu_w": _bounded_int(settings.get("desktop_cpu_w"), 23, 4, 500),
-        "desktop_gpu_w": _bounded_int(settings.get("desktop_gpu_w"), 80, 1, 1000),
+        "desktop_cpu_w": _bounded_int(settings.get("desktop_cpu_w"), 4, 500),
+        "desktop_gpu_w": _bounded_int(settings.get("desktop_gpu_w"), 1, 1000),
         "desktop_prev_tdp_control": (
             settings.get("desktop_prev_tdp_control")
             if isinstance(settings.get("desktop_prev_tdp_control"), bool)
@@ -31,10 +31,23 @@ def normalize_desktop_settings(settings: dict) -> bool:
     return changed
 
 
-def _bounded_int(value, default: int, minimum: int, maximum: int) -> int:
+def _bounded_int(value, minimum: int, maximum: int) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
-        return default
+        return None
     return max(minimum, min(maximum, value))
+
+
+def forget_unchosen_limits(settings: dict, *, cpu_was_controlled: bool, gpu_was_controlled: bool) -> bool:
+    """Both limits used to be saved together, so moving one stored a made-up number for a
+    component Panel could not drive. Drop those once, or gaining support would apply them."""
+    if settings.get("_desktop_limits_split") is True:
+        return False
+    settings["_desktop_limits_split"] = True
+    if not cpu_was_controlled:
+        settings["desktop_cpu_w"] = None
+    if not gpu_was_controlled:
+        settings["desktop_gpu_w"] = None
+    return True
 
 
 def effective_desktop_mode(device, manual_enabled: bool) -> bool:

@@ -263,7 +263,7 @@ def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
     monkeypatch.setenv("DECKY_HOME", str(tmp_path / "homebrew"))
     monkeypatch.setattr(main.decky, "DECKY_USER_HOME", root, raising=False)
     for module, names in (
-        (main, ("CoreControl", "SmtControl", "DesktopCpuPolicy", "AmdGpuPowerCap", "select_boost",
+        (main, ("CoreControl", "SmtControl", "DesktopCpuPolicy", "select_gpu_power_cap", "select_boost",
                 "read_cpu_info", "read_cpu_model", "FanReader", "BatteryReader", "PowerReader",
                 "RaplPackagePower", "LifecycleManager", "select_charge_limit", "select_gpu_clock",
                 "select_cpu_frequency")),
