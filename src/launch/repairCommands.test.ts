@@ -23,6 +23,7 @@ it.each([
   ["mangohud %command% $HOME/lsfg %command%", "mangohud $HOME/lsfg %command%"],
   ["A=1 %command% A=2 mangohud %command%", "A=2 mangohud %command%"],
   ["%command% %command%", ""],
+  ["WINEDLLOVERRIDES=~/lsfg %command% %command%", "WINEDLLOVERRIDES=~/lsfg %command%"],
 ])("puts %s together around one command", (launch, expected) => {
   expect(repairCommands(launch)).toBe(expected);
 });
@@ -30,6 +31,7 @@ it.each([
 it.each([
   "gamescope -w 1280 -h 800 -- %command% gamescope -w 1920 -h 1080 -- %command%", "taskset -c 0,1 %command% taskset -c 2,3 %command%",
   "%command% -game /home/deck/mod %command%", "prog -c /a %command% prog -c /b %command%",
+  "mangohud %command% +map maps/level1.bsp %command%", "env -i LANG=es %command% mangohud %command%", "LANG=es %command% /usr/bin/env -i mangohud %command%",
   "mangohud %command%", "", 'sh -c "%command%" %command%', "%command% ; %command%", "%command% && ~/done.sh %command%", "a%command% %command%", "%command%\n%command%",
 ])("leaves %s to the user", (launch) => {
   expect(repairCommands(launch)).toBeNull();
@@ -59,6 +61,9 @@ it("turns Lossless Scaling off leaving the rest as it is", () => {
   expect(planGenerators(`LSFGVK_PROFILE=pdc-7 ${rest}`, lsfg, { parts: {} })?.value).toBe(rest);
 });
 
-it("never rewrites repeated commands that carry nothing of Panel's", () => {
-  expect(planGenerators("mangohud %command% gamemoderun %command%", null, { parts: { mako: part }, generator: "mako" })).toBeNull();
+it.each([
+  "mangohud %command% gamemoderun %command%", "TEST=pdc-42x mangohud %command% gamemoderun %command%", "TEST=pdc-42 mangohud %command% gamemoderun %command%",
+  "MAKO_PROFILE=pdc-42x mangohud %command% gamemoderun %command%",
+])("never rewrites repeated commands that carry nothing of Panel's: %s", (launch) => {
+  expect(planGenerators(launch, null, { parts: { mako: part }, generator: "mako" })).toBeNull();
 });

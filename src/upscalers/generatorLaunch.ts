@@ -1,4 +1,4 @@
-import { envToken, getEnv, parse, replaceWords, serialize, setEnv, unreadableCause, type Parsed } from "../launch/compose";
+import { envToken, getEnv, parse, replaceWords, serialize, setEnv, tokenize, unreadableCause, type Parsed } from "../launch/compose";
 import { repairCommands } from "../launch/repairCommands";
 import { LAYER_LIST, looksRunnable, planLaunchOverlay, type GeneratorOwner, type GeneratorPart, type GeneratorParts, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
@@ -123,7 +123,8 @@ function planUnreadable(launch: string, receipt: LaunchReceipt | null, next: Pic
 }
 
 /** A generator of Panel's caught between two %command% could be neither changed nor turned off. */
-const PANEL_TRACE = /=["']?pdc-\d+|\/panel-de-control\/mako\//;
+const hasPanelGenerator = (launch: string) => tokenize(launch).tokens.some((token) =>
+  /^(?:LSFGVK|MAKO)_PROFILE=(["']?)pdc-\d+\1$/.test(token) || (isPanelWrapper(token) && !token.includes("=")));
 
 function planAround(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
   const parts = next.parts ?? {};
@@ -151,7 +152,7 @@ function planAround(written: string, receipt: LaunchReceipt | null, next: Pick<L
 
 export function planGenerators(written: string, receipt: LaunchReceipt | null, next: Pick<LaunchReceipt, "parts" | "generator">, appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
   const plan = planAround(written, receipt, next, appid, restoreMissing);
-  if (plan || !PANEL_TRACE.test(written)) return plan;
+  if (plan || !hasPanelGenerator(written)) return plan;
   const repaired = repairCommands(written, appid);
   return repaired === null ? null : planAround(repaired, receipt, next, appid, restoreMissing);
 }

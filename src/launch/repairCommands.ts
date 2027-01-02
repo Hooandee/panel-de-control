@@ -1,10 +1,10 @@
 import { looksRunnable } from "../upscalers/launchOwnership";
-import { envToken, parse, serialize, tokenize } from "./compose";
+import { ENV_COMMAND, envToken, parse, serialize, tokenize } from "./compose";
 
 const COMMAND = "%command%";
 const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s;
 /** An option that may take the next word as its value. */
-const OPEN_OPTION = /^-[^=]*[^=-]$/;
+const OPEN_OPTION = /^[-+][^=]*[^=-]$/;
 const startsProgram = (word: string) => !/^[-+]/.test(word) && looksRunnable(word);
 
 /** Each program with its own options: `taskset -c 0,1` goes or stays whole. */
@@ -22,7 +22,9 @@ function programs(words: string[]): string[][] {
  *  What follows a %command% is the game's until a program or a variable starts. */
 export function repairCommands(launch: string, appid?: string): string | null {
   const pieces = launch.split(COMMAND);
-  if (pieces.length < 3 || /[\r\n]/.test(launch)) return null;
+  const written = tokenize(launch).tokens;
+  // Which side of an `env` a variable is on decides whether the game gets it.
+  if (pieces.length < 3 || /[\r\n]/.test(launch) || written.some((word) => ENV_COMMAND.test(word))) return null;
   const envs = new Map<string, string>();
   const wrappers: string[][] = [];
   const args: string[] = [];
@@ -39,7 +41,7 @@ export function repairCommands(launch: string, appid?: string): string | null {
     for (const word of tokens.slice(own)) {
       const [, name, value] = ASSIGNMENT.exec(word) ?? [];
       if (!name) words.push(word);
-      else if (!(name === "WINEDLLOVERRIDES" && /^["']?[~/]/.test(value))) {
+      else if (!(name === "WINEDLLOVERRIDES" && /^[~/]/.test(value) && written.includes(value))) {
         // The shell keeps the last one too.
         envs.delete(name);
         envs.set(name, value);
