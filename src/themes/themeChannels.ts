@@ -9,7 +9,13 @@ export interface ThemeChannelOffer {
   version: string | null;
   source: "pages" | "connect" | null;
   notes: PublishedNotes;
+  /** An early build that may not stay on, and why. Only for themes with no stable version to go back to. */
+  hold: { version: string; reason: HoldReason } | null;
+  /** The early build this person may install again without access to the newer ones. */
+  kept: string | null;
 }
+
+export type HoldReason = "no_access" | "relink" | "unlinked";
 
 /** What each theme's channel offers on this device. Null when the release list cannot be read: only the catalog counts. */
 export interface ThemeChannels {
@@ -28,6 +34,7 @@ export type ConnectAccess = "granted" | "none" | "relink" | "unverified";
 
 export interface ThemeChannelsHost {
   check(force: boolean): Promise<unknown>;
+  review(): Promise<unknown>;
   choose(themeId: string, channel: ChannelName): Promise<unknown>;
   access(themeId: string): Promise<unknown>;
   startLink(): Promise<unknown>;
@@ -45,6 +52,7 @@ export class ConnectRefusal extends Error {
 
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const ACTIONS = new Set(["none", "install", "update", "return", "needs_panel"]);
+const HOLDS = new Set(["no_access", "relink", "unlinked"]);
 const ACCESS = new Set(["granted", "none", "relink", "unverified"]);
 
 let configuredHost: ThemeChannelsHost | undefined;
@@ -68,6 +76,7 @@ function offer(value: unknown): [string, ThemeChannelOffer] | null {
   if ((channel !== "stable" && channel !== "early") || typeof (versions[channel] ?? versions.stable) !== "string") return null;
   if (Object.values(versions).some((version) => typeof version !== "string" || !VERSION.test(version))) return null;
   if (raw.action !== "none" && (typeof raw.version !== "string" || !VERSION.test(raw.version))) return null;
+  const hold = record(raw.hold);
   return [raw.catalogId, {
     channel,
     versions: versions as ThemeChannelOffer["versions"],
@@ -75,6 +84,8 @@ function offer(value: unknown): [string, ThemeChannelOffer] | null {
     version: raw.action === "none" ? null : raw.version as string,
     source: raw.source === "pages" || raw.source === "connect" ? raw.source : null,
     notes: (record(raw.notes) ?? {}) as PublishedNotes,
+    hold: typeof hold?.version === "string" && HOLDS.has(hold.reason as string) ? hold as ThemeChannelOffer["hold"] : null,
+    kept: typeof raw.kept === "string" && VERSION.test(raw.kept) ? raw.kept : null,
   }];
 }
 
@@ -102,6 +113,10 @@ export const themeChannels = {
   async check(force: boolean): Promise<ThemeChannels | null> {
     return parseThemeChannels(await configuredHost?.check(force).catch(() => null));
   },
+  /** True when what may stay on this device may have changed. */
+  async review(): Promise<boolean> {
+    return await configuredHost?.review().catch(() => false) === true;
+  },
   async choose(themeId: string, channel: ChannelName): Promise<void> {
     await answer((host) => host.choose(themeId, channel));
   },
@@ -128,4 +143,4 @@ export const themeChannels = {
   },
 };
 
-export type ThemeChannelsClient = Pick<typeof themeChannels, "check" | "choose" | "unlink">;
+export type ThemeChannelsClient = Pick<typeof themeChannels, "check" | "review" | "choose" | "unlink">;

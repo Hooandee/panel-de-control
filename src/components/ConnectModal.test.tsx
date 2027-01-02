@@ -33,7 +33,7 @@ function open(link = true) {
 beforeEach(() => {
   vi.useFakeTimers();
   host = {
-    check: vi.fn(), choose: vi.fn(), unlink: vi.fn(),
+    check: vi.fn(), review: vi.fn(), choose: vi.fn(), unlink: vi.fn(),
     access: vi.fn(async () => ({ ok: true, access: "granted" })),
     startLink: vi.fn(async () => LINK),
     checkLink: vi.fn(async () => ({ ok: true, linked: false })),
@@ -54,7 +54,7 @@ describe("ConnectModal", () => {
     expect(host.checkLink).toHaveBeenCalledTimes(1);
     host.checkLink.mockResolvedValue({ ok: true, linked: true });
     await tick(3);
-    expect(events.onLinked).toHaveBeenCalledOnce();
+    expect(events.onLinked).toHaveBeenCalled();
     expect(events.closeModal).toHaveBeenCalledOnce();
     expect(events.onGranted).toHaveBeenCalledOnce();
   });

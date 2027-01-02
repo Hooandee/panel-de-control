@@ -502,7 +502,7 @@ public sealed partial class ThemesView : UserControl
         card.Description.Visibility = card.Description.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         card.Toggle.Visibility = theme.Installed && theme.Broken is null ? Visibility.Visible : Visibility.Collapsed;
         card.Toggle.IsOn = theme.Enabled;
-        card.Toggle.IsEnabled = !operationPending;
+        card.Toggle.IsEnabled = !operationPending && (theme.Enabled || theme.Channel?.Hold is null);
         AutomationProperties.SetName(card.Toggle, card.Title.Text);
 
         // A keyboard theme's runtime lives next to a Home theme's; only two of the same kind fight.
@@ -654,7 +654,7 @@ public sealed partial class ThemesView : UserControl
         if (card.Entry.Channel is { } channel)
         {
             Task Install() => InstallVersionAsync(card, catalogId, channel.Version ?? version);
-            await (channel.NeedsAccess ? WithAccessAsync(card, Install) : Install());
+            await (channel.NeedsAccess && channel.Version != channel.KeptVersion ? WithAccessAsync(card, Install) : Install());
             return;
         }
 
