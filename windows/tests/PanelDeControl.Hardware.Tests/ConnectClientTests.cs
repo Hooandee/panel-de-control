@@ -272,6 +272,46 @@ public sealed class ConnectClientTests : IDisposable
         Assert.Equal("a6efe63b3cb1ec9b", reference);
     }
 
+    [Fact]
+    public async Task AnotherWayInWhenTheNetworkCutsOffTheFirst()
+    {
+        const string second = "https://second.test";
+        Keep(Token);
+        var clock = new Clock();
+        var server = new Server("cut", Granted(), Granted(), Granted(), Granted());
+        using var connect = new ConnectClient(Origin, Session, server, second, clock);
+        await connect.AccessAsync("a-theme", default);
+        await connect.AccessAsync("a-theme", default);
+        clock.Now += TimeSpan.FromMinutes(15);
+        await connect.AccessAsync("a-theme", default);
+        await connect.AccessAsync("a-theme", default);
+        Assert.Equal(new[] { Origin, second, second, Origin, Origin }, server.Requests.Select(request => request.Split(' ')[1].Split("/v1")[0]));
+
+        static HttpResponseMessage Granted() => Reply("{\"access\":\"granted\"}");
+    }
+
+    [Fact]
+    public async Task ARefusalIsAnAnswerAndBothWaysCutOffIsOffline()
+    {
+        Keep(Token);
+        var refused = new Server(Reply("{\"error\":\"relink\"}", 403));
+        using var answered = new ConnectClient(Origin, Session, refused, "https://second.test");
+        Assert.Equal("relink", (await Assert.ThrowsAsync<ConnectException>(() => answered.AccessAsync("a-theme", default))).Code);
+        Assert.Single(refused.Requests);
+
+        var cut = new Server("cut", "cut");
+        using var offline = new ConnectClient(Origin, Session, cut, "https://second.test");
+        Assert.Equal("offline", (await Assert.ThrowsAsync<ConnectException>(() => offline.AccessAsync("a-theme", default))).Code);
+        Assert.Equal(2, cut.Requests.Count);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     private static HttpResponseMessage Reply(string body, int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };
 
     private static HttpResponseMessage Documented(JsonNode answer)

@@ -439,6 +439,7 @@ _THEME_EARLY_CACHE_FILE = "theme-early-cache.json"
 _THEME_CHANNELS_FILE = "theme-channels.json"
 _THEME_RELEASES_FILE = "theme-releases.json"
 _CONNECT_ORIGIN = "https://connect.hooandee.dev"
+_CONNECT_SECOND_ORIGIN = "https://link.hooandee.dev"
 _CONNECT_LINK_ENDS = frozenset({"cancelled", "closed", "gone", "expired", "failed"})
 _CONNECT_SESSION_FILE = "connect-session.json"
 _THEME_ACCESS_FILE = "theme-access.json"
@@ -3077,7 +3078,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 base,
                 transport=theme_transport.ThemeHttpTransport(base, logger=decky.logger),
                 remote=self._remote_themes(),
-                connect=connect_client.ConnectClient(_CONNECT_ORIGIN, os.path.join(settings, _CONNECT_SESSION_FILE)),
+                connect=connect_client.ConnectClient(
+                    _CONNECT_ORIGIN, os.path.join(settings, _CONNECT_SESSION_FILE), second=_CONNECT_SECOND_ORIGIN,
+                ),
                 choices=release_channels.ChannelChoices(os.path.join(settings, _THEME_CHANNELS_FILE)),
                 newest=release_channels.NewestList(
                     os.path.join(settings, _THEME_RELEASES_FILE), base, release_signature.RELEASE_KEYS,

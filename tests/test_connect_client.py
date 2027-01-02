@@ -119,6 +119,29 @@ def test_a_connect_that_cannot_hear_how_it_ended_changes_nothing(session) -> Non
         assert connect.linked
 
 
+def test_another_way_in_when_the_network_cuts_off_the_first(session) -> None:
+    now, second = [0.0], "https://second.test"
+    started = reply({"deviceCode": "d", "userCode": "u", "url": f"{second}/link?code=u", "expiresIn": 600, "interval": 3}, 201)
+    granted = [reply({"access": "granted"}) for _ in range(3)]
+    server = Server(TimeoutError(), started, granted[0], granted[1], granted[2])
+    connect = ConnectClient(ORIGIN, session, second=second, opener=server, clock=lambda: now[0])
+    assert connect.start_link("Claw").url.startswith(second)
+    connect.access("a-theme")
+    now[0] += 15 * 60
+    connect.access("a-theme")
+    connect.access("a-theme")
+    assert [request.full_url.split("/v1")[0] for request in server.requests] == [ORIGIN, second, second, ORIGIN, ORIGIN]
+
+
+def test_a_refusal_is_an_answer_and_both_ways_cut_off_is_offline(session) -> None:
+    refused = Server(reply({"error": "relink"}, 403))
+    for server, code, asked in ((refused, "relink", 1), (Server(URLError("cut"), URLError("cut")), "offline", 2)):
+        connect = ConnectClient(ORIGIN, session, second="https://second.test", opener=server)
+        with pytest.raises(ConnectError) as refusal:
+            connect.access("a-theme")
+        assert (refusal.value.code, len(server.requests), connect.linked) == (code, asked, True)
+
+
 def test_the_session_is_private_and_only_travels_in_its_header(tmp_path) -> None:
     path = tmp_path / "connect.json"
     connect, server = client(path, reply({"token": TOKEN}), reply({"access": "granted"}))

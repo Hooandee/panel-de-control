@@ -23,6 +23,9 @@ from theme_keeps import Answer
 from theme_transport import _default_opener, _header
 
 _TIMEOUT_SECONDS = 10.0
+# Waiting long for an address that is cut off only delays the other one.
+_FIRST_TIMEOUT_SECONDS = 5.0
+_STAY_SECONDS = 15 * 60
 _DOWNLOAD_SECONDS = 60.0
 _CHUNK_BYTES = 64 * 1024
 _MAX_ANSWER_BYTES = 4096
@@ -74,19 +77,27 @@ def _builds(value: object) -> tuple[str, ...]:
     return tuple(build for build in value if isinstance(build, str)) if isinstance(value, list) else ()
 
 
+def _origin(address: str) -> str:
+    base = urlsplit(address)
+    if base.scheme != "https" or not base.hostname or base.path.strip("/") or base.query or base.fragment:
+        raise ValueError("Connect address must be an HTTPS origin")
+    return f"https://{base.netloc}"
+
+
 class ConnectClient:
+    """`second` is another way in to the same Connect, for networks that cut off the first one."""
+
     def __init__(
         self,
         base_url: str,
         session_path: str | Path,
         *,
+        second: str | None = None,
         opener: Any | None = None,
         clock: Callable[[], float] = time.monotonic,
     ):
-        base = urlsplit(base_url)
-        if base.scheme != "https" or not base.hostname or base.path.strip("/") or base.query or base.fragment:
-            raise ValueError("Connect address must be an HTTPS origin")
-        self._origin = f"https://{base.netloc}"
+        self._origins = (_origin(base_url), *((_origin(second),) if second else ()))
+        self._second_until: float | None = None
         self._session_path = Path(session_path)
         self._opener = opener if opener is not None else _default_opener()
         self._clock = clock
@@ -126,7 +137,7 @@ class ConnectClient:
             )
         except (KeyError, TypeError, ValueError) as error:
             raise ConnectError("unavailable") from error
-        if not link.url.startswith(f"{self._origin}/"):
+        if not link.url.startswith(tuple(f"{origin}/" for origin in self._origins)):
             raise ConnectError("unavailable")
         return link
 
@@ -301,14 +312,7 @@ class ConnectClient:
             headers["Content-Type"] = "application/json"
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
-        request = Request(self._origin + path, data=data, headers=headers, method=method)
-        try:
-            response = self._opener.open(request, timeout=_TIMEOUT_SECONDS)
-        except (OSError, http.client.HTTPException) as error:
-            # Refusals also arrive as an exception, and carry the answer. Redirects do too, and are never followed.
-            if getattr(error, "code", None) is None:
-                raise ConnectError("offline") from error
-            response = error
+        response = self._reach(path, data, headers, method)
         reference = _REFERENCE.match(_header(response, "CF-Ray") or "")
         self._answered.reference = reference.group() if reference else None
         status = int(getattr(response, "status", None) or getattr(response, "code", 0))
@@ -316,6 +320,31 @@ class ConnectClient:
             return response
         with closing(response):
             raise self._refusal(response, status, token)
+
+    def _reach(self, path: str, data: bytes | None, headers: dict[str, str], method: str) -> Any:
+        """Any answer counts, also a refusal: only an address that gives none is left for the other."""
+        staying = self._second_until is not None and self._clock() < self._second_until
+        origins = self._origins[::-1] if staying else self._origins
+        for origin in origins:
+            last = origin == origins[-1]
+            try:
+                response = self._opener.open(
+                    Request(origin + path, data=data, headers=headers, method=method),
+                    timeout=_TIMEOUT_SECONDS if last else _FIRST_TIMEOUT_SECONDS,
+                )
+            except (OSError, http.client.HTTPException) as error:
+                # Refusals also arrive as an exception, and carry the answer. Redirects do too, and are never followed.
+                if getattr(error, "code", None) is None:
+                    if last:
+                        raise ConnectError("offline") from error
+                    continue
+                response = error
+            if origin == self._origins[0]:
+                self._second_until = None
+            elif not staying:
+                self._second_until = self._clock() + _STAY_SECONDS
+            return response
+        raise ConnectError("offline")
 
     def _refusal(self, response: Any, status: int, token: str | None) -> ConnectError:
         try:

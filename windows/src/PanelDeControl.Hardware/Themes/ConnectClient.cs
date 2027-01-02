@@ -87,12 +87,18 @@ public sealed class ConnectClient : IConnectClient, IDisposable
 {
     public const string Origin = "https://connect.hooandee.dev";
 
+    /// <summary>Another way in to the same Connect, for networks that cut off the first one.</summary>
+    public const string SecondOrigin = "https://link.hooandee.dev";
+
     private const int MaximumAnswerBytes = 4096;
     private const int StorageAttempts = 5;
     private const int StorageRetryMilliseconds = 50;
     private const int DefaultRetrySeconds = 10;
     private const int MaximumRetrySeconds = 24 * 60 * 60;
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(10);
+    // Waiting long for an address that is cut off only delays the other one.
+    private static readonly TimeSpan FirstTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StayOnSecond = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
     private static readonly Regex Token = new(@"^[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
     private static readonly Regex RayId = new(@"^[0-9a-f]{16}(?=-|\z)", RegexOptions.CultureInvariant);
@@ -102,21 +108,18 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         "denied", "expired", "no_access", "relink", "unverified", "not_found", "unlinked", "too_many_requests", "daily_limit",
     };
 
-    private readonly string origin;
+    private readonly string[] origins;
+    private readonly TimeProvider clock;
+    private long secondUntil;
     private readonly string sessionPath;
     private readonly HttpClient http;
     private readonly object gate = new();
 
     /// <param name="handler">Must not follow redirects: the session would travel with them.</param>
-    public ConnectClient(string origin, string sessionPath, HttpMessageHandler? handler = null)
+    public ConnectClient(string origin, string sessionPath, HttpMessageHandler? handler = null, string? second = null, TimeProvider? clock = null)
     {
-        var address = new Uri(origin);
-        if (address.Scheme != Uri.UriSchemeHttps || address.PathAndQuery != "/" || address.Fragment.Length > 0 || address.UserInfo.Length > 0)
-        {
-            throw new ArgumentException("Connect address must be an HTTPS origin", nameof(origin));
-        }
-
-        this.origin = address.GetLeftPart(UriPartial.Authority);
+        origins = second is null ? new[] { HttpsOrigin(origin) } : new[] { HttpsOrigin(origin), HttpsOrigin(second) };
+        this.clock = clock ?? TimeProvider.System;
         this.sessionPath = sessionPath;
         http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
     }
@@ -163,7 +166,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
                 answer.GetProperty("expiresIn").GetInt32(),
                 Math.Max(1, answer.GetProperty("interval").GetInt32()),
                 Text(answer, "deviceCode"));
-            return link.Url.StartsWith(origin + "/", StringComparison.Ordinal) ? link : throw new ConnectException("unavailable");
+            return origins.Any(origin => link.Url.StartsWith(origin + "/", StringComparison.Ordinal)) ? link : throw new ConnectException("unavailable");
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -439,7 +442,67 @@ public sealed class ConnectClient : IConnectClient, IDisposable
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
-        using var request = new HttpRequestMessage(method, origin + path);
+        var response = await ReachAsync(method, path, body, token, cancellationToken).ConfigureAwait(false);
+        var ray = RayId.Match(Header(response, "CF-Ray") ?? string.Empty);
+        var found = ray.Success ? ray.Value : null;
+        answered?.Invoke(found);
+        if (response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        using (response)
+        {
+            throw await RefusalAsync(response, token, found, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Any answer counts, also a refusal: only an address that gives none is left for the other.</summary>
+    private async Task<HttpResponseMessage> ReachAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken)
+    {
+        var staying = clock.GetUtcNow().UtcTicks < Interlocked.Read(ref secondUntil);
+        var order = staying ? origins.Reverse().ToArray() : origins;
+        for (var index = 0; ; index++)
+        {
+            var last = index == order.Length - 1;
+            using var request = Ask(method, order[index] + path, body, token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(last ? AnswerTimeout : FirstTimeout);
+            try
+            {
+                var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (order[index] == origins[0])
+                {
+                    Interlocked.Exchange(ref secondUntil, 0);
+                }
+                else if (!staying)
+                {
+                    Interlocked.Exchange(ref secondUntil, (clock.GetUtcNow() + StayOnSecond).UtcTicks);
+                }
+
+                return response;
+            }
+            catch (Exception exception) when (IsOffline(exception, cancellationToken))
+            {
+                if (last)
+                {
+                    throw new ConnectException("offline", cause: exception);
+                }
+            }
+        }
+    }
+
+    private static string HttpsOrigin(string origin)
+    {
+        var address = new Uri(origin);
+        return address.Scheme == Uri.UriSchemeHttps && address.PathAndQuery == "/" && address.Fragment.Length == 0 && address.UserInfo.Length == 0
+            ? address.GetLeftPart(UriPartial.Authority)
+            : throw new ArgumentException("Connect address must be an HTTPS origin", nameof(origin));
+    }
+
+    private static HttpRequestMessage Ask(HttpMethod method, string address, object? body, string? token)
+    {
+        var request = new HttpRequestMessage(method, address);
         request.Headers.Accept.ParseAdd("application/json, application/zip");
         request.Headers.UserAgent.ParseAdd("Panel-de-Control/1 (Windows)");
         if (token is not null)
@@ -453,30 +516,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(AnswerTimeout);
-        HttpResponseMessage response;
-        try
-        {
-            response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsOffline(exception, cancellationToken))
-        {
-            throw new ConnectException("offline", cause: exception);
-        }
-
-        var ray = RayId.Match(Header(response, "CF-Ray") ?? string.Empty);
-        var found = ray.Success ? ray.Value : null;
-        answered?.Invoke(found);
-        if (response.IsSuccessStatusCode)
-        {
-            return response;
-        }
-
-        using (response)
-        {
-            throw await RefusalAsync(response, token, found, cancellationToken).ConfigureAwait(false);
-        }
+        return request;
     }
 
     private async Task<ConnectException> RefusalAsync(HttpResponseMessage response, string? token, string? found, CancellationToken cancellationToken)
