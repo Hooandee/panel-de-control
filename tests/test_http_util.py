@@ -1,6 +1,9 @@
 import contextlib
 import socket
+import threading
 import time
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -72,3 +75,27 @@ def test_refused_everywhere_reports_the_refusal(monkeypatch):
     _resolve(monkeypatch, _address("127.0.0.1", port), _address("127.0.0.1", port))
     with pytest.raises(ConnectionRefusedError):
         http_util.race_connection(("example.invalid", port), 5)
+
+
+def test_a_name_lookup_that_never_ends_stops_with_the_operation(monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(http_util.socket, "getaddrinfo", lambda *_: release.wait(10) and [])
+    request = urllib.request.Request("https://example.invalid/")
+    request.total_timeout = 0.3
+    started = time.monotonic()
+    try:
+        with pytest.raises(urllib.error.URLError) as error:
+            urllib.request.build_opener(http_util.RacingHTTPSHandler()).open(request, timeout=5)
+    finally:
+        release.set()
+    assert isinstance(error.value.reason, TimeoutError)
+    assert time.monotonic() - started < 2
+
+
+def test_a_name_that_does_not_exist_reports_it(monkeypatch):
+    def missing(*_):
+        raise socket.gaierror(socket.EAI_NONAME, "unknown")
+
+    monkeypatch.setattr(http_util.socket, "getaddrinfo", missing)
+    with pytest.raises(socket.gaierror):
+        http_util.race_connection(("example.invalid", 443), 5)

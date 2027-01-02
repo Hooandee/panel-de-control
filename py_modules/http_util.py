@@ -9,8 +9,10 @@ import os
 import selectors
 import socket
 import ssl
+import threading
 import time
 import urllib.request
+from functools import partial
 
 _CA_BUNDLES = (
     "/etc/ssl/certs/ca-certificates.crt",
@@ -33,15 +35,41 @@ def ssl_context() -> ssl.SSLContext:
 
 
 _NEXT_ADDRESS_S = 0.25
+_TOTAL_S = 30.0
 
 
-def race_connection(address: tuple[str, int], timeout: float, source_address=None) -> socket.socket:
-    """Connect to whichever of the host's addresses answers first, all of them within one timeout.
+def _resolve(host: str, port: int, timeout: float) -> list:
+    """getaddrinfo has no timeout of its own: with the name servers down it can hold the caller for a minute."""
+    outcome: dict = {}
+
+    def lookup() -> None:
+        try:
+            outcome["found"] = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        except BaseException as error:  # noqa: BLE001
+            outcome["failure"] = error
+
+    thread = threading.Thread(target=lookup, name="resolve", daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if "failure" in outcome:
+        raise outcome["failure"]
+    if "found" not in outcome:
+        raise TimeoutError("name resolution timed out")
+    return outcome["found"]
+
+
+def race_connection(
+    address: tuple[str, int], timeout: float, source_address=None, *, total: float = _TOTAL_S,
+) -> socket.socket:
+    """Connect to whichever of the host's addresses answers first, all of them within one timeout, and finding
+    those addresses and connecting within `total`.
 
     socket.create_connection waits the whole timeout for each address in turn: a host with four that
     do not answer takes four timeouts, and reports the last one's error instead of the wait."""
     host, port = address
-    pending = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    end = time.monotonic() + total
+    pending = _resolve(host, port, total)
+    timeout = min(timeout, max(end - time.monotonic(), 0.1))
     deadline = time.monotonic() + timeout
     failure: OSError | None = None
     with selectors.DefaultSelector() as selector:
@@ -83,11 +111,11 @@ def race_connection(address: tuple[str, int], timeout: float, source_address=Non
 
 
 class _RacingConnection(http.client.HTTPSConnection):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, total: float = _TOTAL_S, **kwargs):
         super().__init__(*args, **kwargs)
-        self._create_connection = race_connection
+        self._create_connection = partial(race_connection, total=total)
 
 
 class RacingHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(_RacingConnection, req, context=self._context)
+        return self.do_open(_RacingConnection, req, context=self._context, total=getattr(req, "total_timeout", _TOTAL_S))

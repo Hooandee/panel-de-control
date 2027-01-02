@@ -224,6 +224,7 @@ class ThemeHttpTransport:
         attempt = 1
         while True:
             started = float(self._clock())
+            request.total_timeout = deadline - started
             try:
                 return self._opener.open(request, timeout=min(self._connect_timeout, deadline - started))
             except HTTPError as error:
@@ -236,7 +237,7 @@ class ThemeHttpTransport:
                     attempt, failure.code, type(cause).__name__, getattr(cause, "errno", None),
                 )
                 now = float(self._clock())
-                # Name resolution has no timeout of its own: another try can take as long as this one did.
+                # A slow name lookup is not cut short: another try can take as long as this one did.
                 no_time = now + _CONNECT_RETRY_S + max(self._connect_timeout, now - started) > deadline
                 if failure.code not in ("offline", "timeout") or attempt == _CONNECT_ATTEMPTS or no_time:
                     raise failure from error
