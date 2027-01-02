@@ -1363,7 +1363,7 @@ export const de: Record<string, string> = {
   "params.malformed": "Diese Startoptionen sind bereits komplex. Sie werden unverändert angezeigt, damit nichts beschädigt wird. Bearbeite sie bei Bedarf manuell in Steam.",
   "params.invalidText": "Dieser Wert ist ungültig und wurde nicht gespeichert. Hier gehören nur Bibliotheken hin, z. B. dxgi=n,b",
   "params.repair": "Reparieren",
-  "params.repair.desc": "Der Befehl des Spiels kommt mehrfach vor. Panel kann ihn so korrigieren:",
+  "params.repair.desc": "Der Befehl des Spiels kommt mehrfach vor. So sähe er nach der Reparatur aus:",
   "params.saving": "Wird gespeichert…",
   "params.saved": "Gespeichert",
   "params.readError": "Die aktuellen Startoptionen konnten nicht gelesen werden. Schließe das Fenster und öffne es erneut.",

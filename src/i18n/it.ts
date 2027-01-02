@@ -1201,7 +1201,7 @@ export const it: Record<string, string> = {
   "params.malformed": "Questi parametri sono già complessi e vengono mostrati così come sono per non danneggiarli. Se necessario, modificali manualmente in Steam.",
   "params.invalidText": "Questo valore non è valido e non è stato salvato. Qui vanno solo librerie, ad es. dxgi=n,b",
   "params.repair": "Ripara",
-  "params.repair.desc": "Il comando del gioco è ripetuto. Panel può correggerlo così:",
+  "params.repair.desc": "Il comando del gioco è ripetuto. Ecco come risulterebbe dopo la riparazione:",
   "params.saving": "Salvataggio…",
   "params.saved": "Salvato",
   "params.readError": "Impossibile leggere i parametri attuali. Chiudi e riapri questa schermata.",

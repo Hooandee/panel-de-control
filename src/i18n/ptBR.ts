@@ -1363,7 +1363,7 @@ export const ptBR: Record<string, string> = {
   "params.malformed": "Estas opções já são complexas; são exibidas como estão para nada quebrar. Edite-as manualmente no Steam, se necessário.",
   "params.invalidText": "Esse valor não é válido e não foi salvo. Aqui só vão bibliotecas, como dxgi=n,b",
   "params.repair": "Reparar",
-  "params.repair.desc": "O comando do jogo está repetido. O Panel pode deixá-lo assim:",
+  "params.repair.desc": "O comando do jogo está repetido. Ficaria assim depois de reparado:",
   "params.saving": "Salvando…",
   "params.saved": "Salvo",
   "params.readError": "Não foi possível ler as opções atuais. Feche e abra novamente.",
