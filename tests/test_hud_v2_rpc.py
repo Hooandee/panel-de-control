@@ -3,6 +3,7 @@ import time
 import types
 
 from hud_v2.rpc import HudV2Rpc, StreamUnsupported
+from hud_v2.sampler import HudSampler
 
 
 class FakePerf:
@@ -352,6 +353,31 @@ def test_unload_cancels_the_thumbnail_warming(tmp_path):
 def test_support_state_keeps_the_last_measured_fps(tmp_path):
     host = Host(tmp_path)
     assert host._support_hud_v2_state()["lastFps"] is None
-    host._hud_v2_sampler = types.SimpleNamespace(measured={"appid": 7, "fps": 59.94, "at": time.monotonic() - 5})
+    host._hud_v2_sampler = types.SimpleNamespace(
+        measured={"appid": 7, "fps": 59.94, "at": time.monotonic() - 5}, last_values={}, last_values_at=None)
     last = host._support_hud_v2_state()["lastFps"]
     assert last["appid"] == 7 and last["fps"] == 59.9 and 5 <= last["ageS"] < 60
+
+
+def test_support_state_keeps_the_values_the_overlay_last_drew(tmp_path):
+    class Perf(FakePerf):
+        def frames_since(self, after):
+            return 10.0, [(10.0, 16_666_667)]
+
+    host = Host(tmp_path)
+    host._hud_v2_sampler = HudSampler(Perf(), lambda: 7, lambda wanted: {"vram": 1.7744, "cpu_temp": None}, lambda: 10.0)
+    host._hud_v2_sampler.snapshot({"fps", "vram", "cpu_temp"})
+    assert host._support_hud_v2_state()["lastValues"] == {"fps": 60.0, "vram": 1.8, "cpu_temp": None}
+
+
+def test_a_shortcut_recording_leaves_its_outcome_in_the_diary(tmp_path, monkeypatch):
+    entries = []
+    monkeypatch.setattr("hud_v2.rpc._diary", lambda event, **fields: entries.append((event, fields)))
+
+    def start(watch):
+        watch.sources, watch.heard = ["hidraw7"], True
+        watch.notify("Pad:L1+R1")
+
+    monkeypatch.setattr("hud_v2.rpc.ShortcutWatch.start", start)
+    assert run(Host(tmp_path).hud_v2_record_pad("start")) == "Pad:L1+R1"
+    assert entries == [("v2_pad_recording", {"outcome": "recorded", "sources": ["hidraw7"], "heard": True})]

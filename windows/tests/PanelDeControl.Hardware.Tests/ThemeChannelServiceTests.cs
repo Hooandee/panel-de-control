@@ -9,7 +9,7 @@ using Xunit;
 
 namespace PanelDeControl.Hardware.Tests;
 
-public sealed class ThemeChannelServiceTests : IDisposable
+public sealed partial class ThemeChannelServiceTests : IDisposable
 {
     private const string Id = "both-channels";
     private const string Name = "Both-Channels";
@@ -106,7 +106,7 @@ public sealed class ThemeChannelServiceTests : IDisposable
         connect.Refusal = "no_access";
         await service.Channels.AccessAsync(Id, default);
         Assert.Equal("no_access", Reported(service).Access);
-        await service.Channels.UnlinkAsync(default);
+        await service.UnlinkAsync(default);
         Assert.Equal("unlinked", Reported(service).Access);
         Assert.Null(Response(service).Releases!.Access);
     }
@@ -292,22 +292,23 @@ public sealed class ThemeChannelServiceTests : IDisposable
             new ChannelChoices(Path.Combine(root, "channels.json")),
             new NewestReleaseList(Path.Combine(root, "releases.json"), ChannelContract.Keys),
             new ThemeAccessRecord(Path.Combine(root, "access.json")),
+            new ThemeKeeps(Path.Combine(root, "keeps.json"), Path.Combine(root, "copies"), clock),
             () => panelVersion,
             () => "ROG Ally"));
 
-    private static byte[] Package(string version)
+    private static byte[] Package(string version, string id = Id, string name = Name)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var (path, content) in new[]
             {
-                ("theme.json", $$$"""{"name":"{{{Name}}}","version":"{{{version}}}","inject":{"tokens.css":["bigpicture"]}}"""),
-                ("panel-theme.json", $$$"""{"schemaVersion":2,"catalogId":"{{{Id}}}"}"""),
+                ("theme.json", $$$"""{"name":"{{{name}}}","version":"{{{version}}}","inject":{"tokens.css":["bigpicture"]}}"""),
+                ("panel-theme.json", $$$"""{"schemaVersion":2,"catalogId":"{{{id}}}"}"""),
                 ("tokens.css", ":root{--x:1}"),
             })
             {
-                using var writer = new StreamWriter(zip.CreateEntry($"{Name}/{path}").Open());
+                using var writer = new StreamWriter(zip.CreateEntry($"{name}/{path}").Open());
                 writer.Write(content);
             }
         }
@@ -349,17 +350,26 @@ public sealed class ThemeChannelServiceTests : IDisposable
 
         public string? Refusal { get; set; }
 
+        public ThemeAccessAnswer? Answer { get; set; }
+
+        public int Asked { get; private set; }
+
         public bool Linked { get; private set; } = true;
+
+        public bool Unlinked => !Linked;
 
         public Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken) =>
             Task.FromResult(new ConnectLinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret"));
 
         public Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken) => Task.FromResult(answers.Dequeue());
 
-        public Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
+        public Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
         {
             answered?.Invoke("a6efe63b3cb1ec9b");
-            return Task.FromResult(Refusal == "no_access" ? "none" : Refusal ?? "granted");
+            Asked++;
+            return Refusal is "offline" or "unlinked"
+                ? throw new ConnectException(Refusal)
+                : Task.FromResult(Answer ?? new ThemeAccessAnswer(Refusal == "no_access" ? "none" : Refusal ?? "granted", "unknown", null, Array.Empty<string>(), Array.Empty<string>()));
         }
 
         public Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken, Action<string?>? answered = null)

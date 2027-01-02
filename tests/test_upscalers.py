@@ -2954,7 +2954,7 @@ def test_loose_mod_dll_checks_the_source_before_copying(tmp_path, monkeypatch, c
     monkeypatch.setattr(user_mods.user_deps, "MAX_MEMBER", len(b"initial"))
     extract = user_mods._extract_all
 
-    def change_source(path, wanted, destination, password):
+    def change_source(path, wanted, destination, password, **limits):
         if change == "grow":
             with path.open("ab") as source:
                 source.write(b"extra")
@@ -2968,7 +2968,7 @@ def test_loose_mod_dll_checks_the_source_before_copying(tmp_path, monkeypatch, c
             path.unlink()
             os.mkfifo(path)
         try:
-            extract(path, wanted, destination, password)
+            extract(path, wanted, destination, password, **limits)
         finally:
             if change == "grow":
                 assert all(file.stat().st_size <= len(b"initial") for file in destination.iterdir())

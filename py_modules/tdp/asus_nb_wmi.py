@@ -1,6 +1,7 @@
 import os
 import time
 
+from tdp import profile_writes
 from tdp.backend import TDPBackend
 from tdp.types import RailReading, TdpLimits, TdpObservation, TdpResult
 import journal
@@ -111,9 +112,12 @@ class AsusNbWmiBackend(TDPBackend):
                 rail: max(self._rail_min(rail), min(self._fallback.default_w, self._rail_max(rail)))
                 for rail in self._rails
             }
-        failure = self._write_and_verify(targets)
+        prepared = self.prepare_rail_writes(targets)
+        if prepared is False:
+            return TdpResult(pl1, self.read_applied(), False, "platform profile not applied; no rail writes performed")
+        failure = self._write_and_verify(targets) if prepared else "platform profile unconfirmed"
         if failure is not None:
-            restored = self._restore(before)
+            restored = all([self.undo_rail_preparation(), self._restore(before)])
             detail = f"write not confirmed: {failure}"
             detail += ", rolled back" if restored else ", rollback failed"
             return TdpResult(pl1, self.read_applied(), False, detail)
@@ -133,6 +137,7 @@ class AsusNbWmiBackend(TDPBackend):
             return {"ok": False, "policy": None, "detail": "policy unreadable"}
         if not self._write(self._thermal_policy_path, policy):
             return {"ok": False, "policy": policy, "detail": "policy write failed"}
+        profile_writes.note()
         time.sleep(_POLICY_SETTLE_S)
         readback = self._read_int(self._thermal_policy_path)
         return {"ok": readback == policy, "policy": policy, "readback": readback}

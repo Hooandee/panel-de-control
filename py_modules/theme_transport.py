@@ -18,7 +18,6 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import (
-    HTTPSHandler,
     HTTPRedirectHandler,
     OpenerDirector,
     ProxyHandler,
@@ -26,11 +25,14 @@ from urllib.request import (
     build_opener,
 )
 
+from http_util import RacingHTTPSHandler
 from theme_remote_contract import normalize_pages_base_url
 
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _MAX_REDIRECTS = 3
+_CONNECT_ATTEMPTS = 3
+_CONNECT_RETRY_S = 1.0
 _MAX_METADATA_BYTES = 64 * 1024
 _MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 _SHA256 = frozenset("0123456789abcdef")
@@ -89,7 +91,7 @@ def _default_opener() -> OpenerDirector:
     context = _default_ssl_context()
     return build_opener(
         ProxyHandler({}),
-        HTTPSHandler(context=context),
+        RacingHTTPSHandler(context=context),
         _NoRedirectHandler(),
     )
 
@@ -128,6 +130,8 @@ class ThemeHttpTransport:
         opener: Any | None = None,
         logger: logging.Logger | None = None,
         clock: Any = time.monotonic,
+        sleep: Any = time.sleep,
+        stopping: Any = lambda: False,
         connect_timeout: float = 5.0,
         read_timeout: float = 10.0,
         operation_timeout: float = 30.0,
@@ -146,6 +150,8 @@ class ThemeHttpTransport:
         self._opener = opener if opener is not None else _default_opener()
         self._logger = logger or logging.getLogger(__name__)
         self._clock = clock
+        self._sleep = sleep
+        self._stopping = stopping
         self._connect_timeout = connect_timeout
         self._read_timeout = read_timeout
         self._operation_timeout = operation_timeout
@@ -190,25 +196,20 @@ class ThemeHttpTransport:
         return float(self._clock()) + self._operation_timeout
 
     def _check_deadline(self, deadline: float) -> None:
+        if self._stopping():
+            raise ThemeTransportError("lifecycle_stopping", "Theme service is stopping")
         if float(self._clock()) > deadline:
             raise ThemeTransportError("timeout", "Theme request exceeded its deadline")
 
     def _map_failure(self, error: BaseException) -> ThemeTransportError:
         if isinstance(error, ThemeTransportError):
             return error
+        if isinstance(error, URLError):
+            error = error.reason
         if isinstance(error, ssl.SSLError):
             return ThemeTransportError("tls_error", "Theme TLS verification failed")
         if isinstance(error, (TimeoutError, socket.timeout)):
             return ThemeTransportError("timeout", "Theme request timed out")
-        if isinstance(error, URLError):
-            reason = error.reason
-            if isinstance(reason, ssl.SSLError):
-                return ThemeTransportError("tls_error", "Theme TLS verification failed")
-            if isinstance(reason, (TimeoutError, socket.timeout)):
-                return ThemeTransportError("timeout", "Theme request timed out")
-            return ThemeTransportError("offline", "Theme service is unavailable")
-        if isinstance(error, OSError):
-            return ThemeTransportError("offline", "Theme service is unavailable")
         return ThemeTransportError("offline", "Theme service is unavailable")
 
     def _set_read_timeout(self, response: Any) -> None:
@@ -220,6 +221,32 @@ class ThemeHttpTransport:
             response.fp.raw._sock.settimeout(self._read_timeout)
         except (AttributeError, OSError):
             return
+
+    def _connect(self, request: Request, deadline: float) -> Any:
+        attempt = 1
+        while True:
+            started = float(self._clock())
+            request.total_timeout = deadline - started
+            try:
+                return self._opener.open(request, timeout=min(self._connect_timeout, deadline - started))
+            except HTTPError as error:
+                return error
+            except BaseException as error:
+                failure = self._map_failure(error)
+                cause = getattr(error, "reason", error)
+                self._logger.info(
+                    "Theme connection failed attempt=%d code=%s cause=%s errno=%s",
+                    attempt, failure.code, type(cause).__name__, getattr(cause, "errno", None),
+                )
+                now = float(self._clock())
+                # A slow name lookup is not cut short: another try can take as long as this one did.
+                no_time = now + _CONNECT_RETRY_S + max(self._connect_timeout, now - started) > deadline
+                if failure.code not in ("offline", "timeout") or attempt == _CONNECT_ATTEMPTS or no_time:
+                    raise failure from error
+            attempt += 1
+            self._sleep(_CONNECT_RETRY_S)
+            if self._stopping():
+                raise failure
 
     def _open_final(
         self, relative_path: str, accept: str, deadline: float, *, encoding: str = "identity",
@@ -237,12 +264,7 @@ class ThemeHttpTransport:
                 },
                 method="GET",
             )
-            try:
-                response = self._opener.open(request, timeout=self._connect_timeout)
-            except HTTPError as error:
-                response = error
-            except BaseException as error:
-                raise self._map_failure(error) from error
+            response = self._connect(request, deadline)
             status = int(getattr(response, "status", getattr(response, "code", 0)))
             if status in _REDIRECT_STATUSES:
                 location = _header(response, "Location")

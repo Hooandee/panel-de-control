@@ -82,6 +82,16 @@ describe("performance settings capability hydration", () => {
     expect(deps.steamOs()).toMatchObject({ is_vrs_available: true });
     expect(deps.display()).toMatchObject({ external: false, isVrrCapable: false });
   });
+  it.each([
+    [undefined, undefined, null], [true, undefined, false], [undefined, true, true], [true, true, true], [false, false, true], [true, false, false],
+  ])("tells an external screen apart from either source (internal %s, flag %s)", (internal, flag, expected) => {
+    const { deps, cache } = fixture();
+    if (internal !== undefined) cache.set("CSystemDisplayManagerStore/State", { displays: [{ is_primary: true, is_internal: internal }] });
+    (window as unknown as { settingsStore: unknown }).settingsStore = {
+      GetClientSetting: (name: string) => [name === "bDisplayIsExternal" ? flag : undefined, () => undefined],
+    };
+    expect(deps.externalDisplay!()).toBe(expected);
+  });
   it("preserves populated queries without requesting a capability again", async () => {
     const { deps, cache, client } = fixture();
     cache.set("GamescopeService/State", { is_app_refresh_rate_supported: false });

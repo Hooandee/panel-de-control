@@ -2044,6 +2044,14 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
     assert "gamescope-wl" in out["session_crashes"]
 
 
+def test_kernel_logs_capture_why_steams_hud_process_is_gone():
+    cmd = report_collector._KERNEL_CMDS["mangoapp"]
+    pattern = re.compile(cmd[cmd.index("--grep") + 1])
+    line = "amdgpu 0000:09:00.0: VM memory stats for proc mangoapp(2593) task mangoapp:cs0(2550) is non-zero when fini"
+    assert pattern.search(line)
+    assert "mangoapp(2593)" in kernel_logs(lambda argv: line if argv == cmd else None)["mangoapp"]
+
+
 def test_report_keeps_steam_disconnect_and_crash_before_a_forced_restart():
     def run(argv):
         if "-1" not in argv or "--grep" not in argv:

@@ -353,6 +353,14 @@ public sealed class ThemeChannel
     /// <summary>The offered build needs a linked account that includes Early.</summary>
     [DataMember(Name = "needs_access", Order = 6, EmitDefaultValue = false)]
     public bool NeedsAccess { get; set; }
+
+    /// <summary>Why the installed early build may not be on: no_access, relink or unlinked.</summary>
+    [DataMember(Name = "hold", Order = 7, EmitDefaultValue = false)]
+    public string? Hold { get; set; }
+
+    /// <summary>The early build this person may install again without access to the newer ones.</summary>
+    [DataMember(Name = "kept_version", Order = 8, EmitDefaultValue = false)]
+    public string? KeptVersion { get; set; }
 }
 
 /// <summary>What the person has to see to link this device from their phone. The secret half stays in the companion.</summary>
@@ -416,6 +424,16 @@ public sealed class ThemesAccess
 
     [DataMember(Name = "reference", Order = 7, EmitDefaultValue = false)]
     public string? Reference { get; set; }
+
+    /// <summary>keeps, while_linked or stops.</summary>
+    [DataMember(Name = "keeps", Order = 8, EmitDefaultValue = false)]
+    public string? Keeps { get; set; }
+
+    [DataMember(Name = "kept_version", Order = 9, EmitDefaultValue = false)]
+    public string? KeptVersion { get; set; }
+
+    [DataMember(Name = "lost", Order = 10, EmitDefaultValue = false)]
+    public string[]? Lost { get; set; }
 }
 
 [DataContract]

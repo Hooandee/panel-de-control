@@ -353,6 +353,16 @@ it("keeps recoverable ownership when Steam writes but every readback is unavaila
     expect(state.receipt?.pending).not.toBe(true);
   });
 
+  it("writes nothing when cancelled after noting the intent, and keeps the earlier receipt", async () => {
+    let checks = 0;
+    const result = await applyManagedLaunch("1", 1, "mako", { wrappers: ["mako-run"] }, { cancelled: () => { checks++; return !!state.receipt; } });
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeFalsy();
+    expect(checks).toBe(1);
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
+    expect(state.receipt).toMatchObject({ env: [] });
+  });
+
   it("reports pending ownership even when launch options cannot be read on retry", async () => {
     state.receipt = { version: 1, pending: true, env: [], wrappers: { before: [], applied: ["mako-run"], added: ["mako-run"] } };
     vi.mocked(readAppDetails).mockResolvedValueOnce(null);

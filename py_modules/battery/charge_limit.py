@@ -2,6 +2,7 @@ import glob
 import os
 import time
 
+from device_quirks import fixed_charge_cap
 from sysfs import read_int, read_str, write_str
 
 _SUPPLY = "sys/class/power_supply"
@@ -22,10 +23,13 @@ class ChargeLimitBackend:
     """Interface + no-op default (= the unsupported case).
 
     `adjustable` = the threshold is a settable percentage (show a slider). False
-    for fixed firmware caps that are only on/off (Lenovo conservation mode)."""
+    for fixed firmware caps that are only on/off (Lenovo conservation mode).
+
+    `fixed_percent` = where such a cap stops, when it is known. The kernel does not report it."""
 
     supported = False
     adjustable = True
+    fixed_percent = None
     name = "unsupported"
 
     def get(self):
@@ -33,6 +37,10 @@ class ChargeLimitBackend:
 
     def range(self):
         return (_MIN, _MAX)
+
+    def capping(self):
+        """Whether an on/off cap is on right now, whoever turned it on. None when it cannot be told."""
+        return None
 
     def set(self, percent):
         return False
@@ -205,6 +213,10 @@ class LenovoConservationMode(ChargeLimitBackend):
     def get(self):
         return None  # firmware-fixed threshold; percent unknown
 
+    def capping(self):
+        value = read_int(self._path) if self.supported else None
+        return None if value is None else value == 1
+
     def set(self, percent):
         if not self.supported:
             return False
@@ -216,11 +228,11 @@ class LenovoConservationMode(ChargeLimitBackend):
         return write_str(self._path, 0) and read_int(self._path) == 0
 
 
-class LenovoChargeTypes(ChargeLimitBackend):
-    """Lenovo `charge_types`: Long_Life is the firmware's fixed 80 % cap (on/off)."""
+class ChargeTypesLimit(ChargeLimitBackend):
+    """Kernel `charge_types` (Lenovo, Acer, …): Long_Life is the firmware's fixed cap (on/off)."""
 
     adjustable = False
-    name = "lenovo-charge-types"
+    name = "charge-types"
     _ON = "Long_Life"
     _OFF = "Standard"
 
@@ -236,6 +248,8 @@ class LenovoChargeTypes(ChargeLimitBackend):
     @classmethod
     def _find(cls, root):
         for d in sorted(glob.glob(os.path.join(root, _SUPPLY, "*"))):
+            if read_str(os.path.join(d, "type")) != "Battery" or read_str(os.path.join(d, "scope")) == "Device":
+                continue  # a charger, or the battery of a controller
             path = os.path.join(d, "charge_types")
             modes = {token.strip("[]") for token in (read_str(path) or "").split()}
             if {cls._ON, cls._OFF} <= modes:
@@ -263,6 +277,10 @@ class LenovoChargeTypes(ChargeLimitBackend):
     def get(self):
         return None  # firmware-fixed threshold; percent unknown
 
+    def capping(self):
+        mode = self.active()
+        return None if mode is None else mode == self._ON
+
     def _select(self, mode):
         if not self.supported:
             return False
@@ -277,6 +295,12 @@ class LenovoChargeTypes(ChargeLimitBackend):
         return self._select(self._ON)
 
     def disable(self):
+        mode = self._read()
+        if mode is None:
+            return False  # what is there now may be someone's own choice
+        if mode != self._ON:
+            self._cached = None
+            return True  # another mode, such as Fast, is someone's own choice and has no cap
         return self._select(self._OFF)
 
 
@@ -299,12 +323,14 @@ def select_charge_limit(device, root="/"):
         # mistake an accessory Deck hwmon or unrelated Lenovo ACPI node for support.
         candidates = [SysfsChargeLimit]
     elif key.startswith("legion"):
-        candidates = [SysfsChargeLimit, LenovoChargeTypes, LenovoConservationMode]
+        candidates = [SysfsChargeLimit, ChargeTypesLimit, LenovoConservationMode]
     else:
         # Unrecognised / other: probe every known interface, standard threshold first.
-        candidates = [SysfsChargeLimit, SteamDeckChargeLimit, LenovoConservationMode]
+        candidates = [SysfsChargeLimit, SteamDeckChargeLimit, ChargeTypesLimit, LenovoConservationMode]
     for candidate in candidates:
         backend = candidate(root)
         if backend.supported:
+            if not backend.adjustable:
+                backend.fixed_percent = fixed_charge_cap(device, root)
             return backend
     return NullChargeLimit()

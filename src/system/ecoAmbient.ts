@@ -18,6 +18,8 @@ const COUNTDOWN_S = 3;
 const WAKE_DEBOUNCE_MS = 150;
 // Raw input Steam never saw gets no idle signal after it: go dark again after this long.
 const RELAPSE_MS = 8000;
+// Steam can stay "active" with nobody there, and keeps a single listener for its idle signal.
+const SILENCE_S = 30;
 const AUTO_EXIT_MS = 10000;
 const INPUT_GAP_MS = 4000;
 const TIMER_LATENESS_MS = 1000;
@@ -39,6 +41,10 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let poll: ReturnType<typeof setInterval> | undefined;
 let activityTimer: ReturnType<typeof setTimeout> | undefined;
 let lastInputAt = Number.NEGATIVE_INFINITY;
+let steamActiveAt = 0;
+let rawInputAt = Number.NEGATIVE_INFINITY;
+// Going dark on the gamepad's own silence, with no word from Steam.
+let onSilence = false;
 let exitPending = false;
 let inputCount = 0;
 let maxInputGap = 0;
@@ -171,8 +177,22 @@ function setActive(next: boolean): void {
   }
   cancelCountdown = startCountdown(COUNTDOWN_S, translate("system.eco.countdown"), () => {
     cancelCountdown = null;
-    if (enabled && !active) goDark();
+    if (!enabled || active) return;
+    if (onSilence) goDarkIfStillSilent();
+    else goDark();
   });
+}
+
+const isSilent = (s: EcoState) => s.input_idle_s != null && s.input_idle_s >= SILENCE_S;
+
+function goDarkIfStillSilent(): void {
+  const e = epoch;
+  const settle = (silent: boolean) => {
+    if (!enabled || active || cancelCountdown || e !== epoch) return;
+    if (silent || !onSilence) goDark();
+    else setActive(true);
+  };
+  getEcoState().then((s) => settle(isSilent(s)), () => settle(false));
 }
 
 function armRelapse(): void {
@@ -185,6 +205,8 @@ function armRelapse(): void {
 
 function onRawInput(): void {
   if (!enabled) return;
+  rawInputAt = Date.now();
+  onSilence = false;
   recordActivity();
   if (panel) hideBlackout();
   if (active) {
@@ -197,7 +219,9 @@ function onRawInput(): void {
 }
 
 function onSteamActivity(next: boolean): void {
-  if (!next) resetActivity();
+  onSilence = false;
+  if (next) steamActiveAt = Date.now();
+  else resetActivity();
   clearTimeout(relapse);
   relapse = undefined;
   clearTimeout(debounce);
@@ -225,6 +249,9 @@ function enable(wake: number, screenOff: boolean): void {
   panel = screenOff;
   wakePct = wake;
   drivenAt = 0;
+  steamActiveAt = Date.now();
+  rawInputAt = Number.NEGATIVE_INFINITY;
+  onSilence = false;
   addEventListener(INPUT_EVENT, onRawInput);
   unsubscribe = [
     subscribeActive(onSteamActivity),
@@ -272,6 +299,13 @@ function sync(s: EcoState): void {
     return;
   }
   if (!active || cancelCountdown) return;
+  // An answer already on its way knows nothing of what was pressed since.
+  if (isSilent(s) && Date.now() - Math.max(steamActiveAt, rawInputAt) >= SILENCE_S * 1000) {
+    recordUiEvent("system", "eco_silence", { idle_s: s.input_idle_s });
+    onSilence = true;
+    setActive(false);
+    return;
+  }
   if (!panel && s.screen_off) panel = true; // panel power became available
   if (panel) {
     hideBlackout();

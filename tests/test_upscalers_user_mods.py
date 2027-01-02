@@ -3,9 +3,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
+from rar_fixture import rar5
+from test_upscalers import _service, fake_catalog, proc, steam  # noqa: F401
 from upscalers import user_mods
 
 
@@ -24,7 +27,7 @@ def test_silent_hill_rar_uses_a_capable_reader_for_both_steps(tmp_path, monkeypa
         if args[1] in ("l", "-tvf"):
             listing = f"Path = {member}\nSize = 3" if reader == "7z" else f"-rw-r--r-- 0 0 0 3 jul 2 2025 {member}"
             return subprocess.CompletedProcess(args, 0, listing.encode())
-        destination = args[4][2:] if reader == "7z" else args[-1]
+        destination = args[4][2:] if reader == "7z" else args[args.index("-C") + 1]
         target = Path(destination) / member
         target.parent.mkdir(parents=True)
         target.write_bytes(b"pak")
@@ -62,15 +65,155 @@ def test_rar_without_any_capable_tool_says_so(tmp_path, monkeypatch):
     with pytest.raises(user_mods.ModError, match="rar_unsupported"):
         user_mods._readable(archive)
     with pytest.raises(user_mods.user_deps.UserFileError, match="rar_unsupported"):
-        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+        user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out")
 
 
-def test_pinned_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
+@pytest.fixture
+def only_libarchive(monkeypatch):
+    """Bazzite: 7-Zip built without the RAR codec, no bsdtar, and the libarchive every Fedora has."""
+    deps = user_mods.user_deps
+    deps.supports_rar.cache_clear()
+    deps.has_libarchive.cache_clear()
+    monkeypatch.setattr(deps, "has_archiver", lambda tool: tool in ("7z", "python3"))
+    monkeypatch.setattr(deps, "supports_rar", lambda tool: False)
+    if not deps.has_libarchive():
+        pytest.skip("libarchive is not installed")
+    yield deps
+    deps.has_libarchive.cache_clear()
+
+
+def test_rar_opens_through_the_system_library_without_bsdtar(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    files = {"Mod ñ [1]/Content/Paks/mod_P.pak": b"pak" * 1000, "Mod ñ [1]/game.exe": b"MZ"}
+    archive.write_bytes(rar5(files))
+    wanted = {"mod.pak": "Mod ñ [1]/Content/Paks/mod_P.pak"}
+
+    assert user_mods._readable(archive) == list(files)
+    user_mods._extract_all(archive, wanted, tmp_path / "files")
+    assert (tmp_path / "files/mod.pak").read_bytes() == b"pak" * 1000
+
+    assert only_libarchive._members(archive) == [(name, len(data)) for name, data in files.items()]
+    only_libarchive._extract(archive, wanted, tmp_path / "unpacked")
+    assert (tmp_path / "unpacked/mod.pak").read_bytes() == b"pak" * 1000
+
+
+def test_rar_the_system_library_cannot_open_is_told_apart_from_a_damaged_one(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.pak": b"pak"}, dictionary=10))
+    with pytest.raises(user_mods.ModError, match="rar_unsupported"):
+        user_mods._readable(archive)
+    archive.write_bytes(rar5({"mod.pak": b"pak" * 1000})[:500])
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+
+
+def test_rar_that_holds_more_than_it_declares_stops_at_the_limit(tmp_path, only_libarchive, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.pak": b"pak" * 1_000_000}, declared=10))
+    assert user_mods._readable(archive) == ["mod.pak"]
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    for limits in ({"max_member": 1000}, {"max_member": 10**9}):
+        monkeypatch.setattr(only_libarchive, "MAX_TOTAL", 1000)
+        done = only_libarchive.run_archiver(
+            only_libarchive.extract_command("libarchive", archive, staging, ["mod.pak"], **limits), 30)
+        assert done.returncode and only_libarchive.extract_failure(done) == "too_large"
+        assert not list(staging.iterdir())
+    with pytest.raises(user_mods.ModError, match="too_large"):
+        user_mods._extract_all(archive, {"mod.pak": "mod.pak"}, tmp_path / "files", max_member=1000)
+
+
+@pytest.mark.parametrize("name", ["a\u2028b.pak", "a\u2029b.pak", "a\x85b.pak", "a\rb.pak", "a\x1cb.pak", "a\nb.pak", " a.pak", ""])
+def test_rar_name_that_breaks_the_listing_is_refused(tmp_path, only_libarchive, name):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"ok.pak": b"pak", name: b"hidden"}))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+    with pytest.raises(OSError):
+        only_libarchive._members(archive)
+
+
+def test_listing_line_that_is_not_understood_is_an_error(tmp_path, monkeypatch):
+    archive = tmp_path / "mod.rar"
+    archive.touch()
+    monkeypatch.setattr(user_mods, "archive_reader", lambda path: "bsdtar")
+    listing = b"-rw-r--r-- 0 0 0 3 jul 2 2025 ok.pak\nhidden.pak\n"
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver",
+                        lambda args, timeout: subprocess.CompletedProcess(args, 0, listing, b""))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._readable(archive)
+
+
+def test_rar_is_not_written_through_a_link_already_in_the_folder(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"Mod/mod.pak": b"pak"}))
+    staging, outside = tmp_path / "staging", tmp_path / "outside"
+    staging.mkdir()
+    outside.mkdir()
+    (staging / "Mod").symlink_to(outside)
+    done = only_libarchive.run_archiver(
+        only_libarchive.extract_command("libarchive", archive, staging, ["Mod/mod.pak"], max_member=1000), 30)
+    assert done.returncode and not list(outside.iterdir())
+
+
+def test_rar_member_outside_the_folder_is_refused(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"../escaped.pak": b"pak"}))
+    with pytest.raises(user_mods.ModError, match="unsafe_archive"):
+        user_mods._readable(archive)
+    with pytest.raises(only_libarchive.UserFileError, match="unreadable"):
+        only_libarchive._extract(archive, {"x.pak": "../escaped.pak"}, tmp_path / "a/b")
+    assert not list(tmp_path.rglob("escaped.pak"))
+
+
+def test_dependency_rar_skips_a_7zip_without_rar_support(tmp_path, monkeypatch):
     archive = tmp_path / "mod.rar"
     archive.write_bytes(b"Rar!")
     _without_rar(monkeypatch, {"7z", "bsdtar"})
-    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out", pinned=True)
+    user_mods.user_deps._extract(archive, {"mod.pak": "mod.pak"}, tmp_path / "out")
     assert (tmp_path / "out/mod.pak").read_bytes() == b"pak"
+
+
+def test_rar_member_shorter_than_declared_is_refused(tmp_path, only_libarchive):
+    archive = tmp_path / "mod.rar"
+    archive.write_bytes(rar5({"mod.exe": b"pak"}, declared=8000))
+    with pytest.raises(user_mods.ModError, match="unreadable"):
+        user_mods._extract_all(archive, {"game.exe": "mod.exe"}, tmp_path / "files")
+    assert not (tmp_path / "files/game.exe").exists()
+
+
+def test_seven_zip_unpacks_only_the_wanted_members_of_a_dependency(tmp_path, monkeypatch):
+    archive = tmp_path / "plugin.rar"
+    archive.touch()
+    member = "Plugin [1]/mod.dll"
+    commands = []
+
+    def run(args, timeout):
+        commands.append(args)
+        target = Path(next(arg for arg in args if arg.startswith("-o"))[2:]) / member
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"dll")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(user_mods.user_deps, "rar_reader", lambda: "7z")
+    monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
+    user_mods.user_deps._extract(archive, {"mod.dll": member}, tmp_path / "out")
+    assert commands[0][-4:] == ["-spd", "--", str(archive.resolve()), member]
+
+
+@pytest.mark.parametrize("digest,code", [(None, "mod_rar_unsupported"), ("0" * 64, "mod_rar_original")])
+def test_a_dependency_rar_this_system_cannot_open_says_so(steam, fake_catalog, proc, tmp_path, monkeypatch, digest, code):  # noqa: F811
+    service = _service(steam, fake_catalog, proc)
+    chosen = steam[0] / "plugin.rar"
+    chosen.touch()
+
+    def adopt(*_):
+        raise user_mods.user_deps.UserFileError("rar_unsupported")
+
+    monkeypatch.setattr(service, "_user_dependency", lambda _id: SimpleNamespace(sha256=digest))
+    monkeypatch.setattr(service.user_files, "adopt", adopt)
+    with pytest.raises(Exception, match=code):
+        service.add_user_file("10", "plugin", str(chosen))
 
 
 APPID = "1245620"

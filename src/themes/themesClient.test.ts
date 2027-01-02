@@ -817,6 +817,53 @@ describe("ThemesClient", () => {
     expect(client.getSnapshot().errorCode).toBe("verification_failed");
   });
 
+  it("keeps the reason of a failed operation through the periodic refresh, then lets it go", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const reportFailure = vi.fn();
+    const deps = dependencies({ reportFailure });
+    deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });
+    const client = new ThemesClient(deps);
+    await client.refresh();
+    await client.install("example-theme", { version: "1.2.3" });
+    now.mockReturnValue(1_010_000);
+    await client.refresh();
+    expect(client.getSnapshot()).toMatchObject({ error: "reload failed", errorCode: "unknown" });
+
+    await client.install("example-theme", { version: "1.2.3" });
+    expect(reportFailure).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(1_080_000);
+    await client.refresh();
+    expect(client.getSnapshot()).toMatchObject({ error: null, errorCode: null });
+    now.mockRestore();
+  });
+
+  it("lets go of a refresh error that replaced the operation's as soon as a refresh works", async () => {
+    const deps = dependencies();
+    const client = new ThemesClient(deps);
+    await client.refresh();
+    deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });
+    await client.install("example-theme", { version: "1.2.3" });
+    const working = deps.adapter.inspect;
+    deps.adapter.inspect = vi.fn(async () => { throw new Error("refresh failed"); });
+    await client.refresh();
+    expect(client.getSnapshot().error).not.toBe("reload failed");
+    deps.adapter.inspect = working;
+    await client.refresh();
+    expect(client.getSnapshot()).toMatchObject({ error: null, errorCode: null });
+  });
+
+  it("says which theme a failed operation was for, and no theme once a refresh error replaces it", async () => {
+    const deps = dependencies();
+    const client = new ThemesClient(deps);
+    await client.refresh();
+    deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });
+    await client.install("example-theme", { version: "1.2.3" });
+    expect(client.getSnapshot().errorThemeId).toBe("example-theme");
+    deps.adapter.inspect = vi.fn(async () => { throw new Error("refresh failed"); });
+    await client.refresh();
+    expect(client.getSnapshot().errorThemeId).toBeNull();
+  });
+
   it("keeps working when failure reporting itself fails", async () => {
     const deps = dependencies({ reportFailure: vi.fn(() => { throw new Error("rpc down"); }) });
     deps.adapter.reloadTheme = vi.fn(async () => { throw new Error("reload failed"); });

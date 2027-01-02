@@ -279,6 +279,8 @@ def test_display_hdr_needs_an_hdr_screen_with_hdr_on(monkeypatch, supports, enab
     monkeypatch.setattr(mako.os, "listdir", lambda path: ["X0", "X1"])
     monkeypatch.setattr(mako.subprocess, "run", Xprop(supports, enabled))
     assert mako.display_hdr(Path('/home/deck')) is expected
+    # Turned off, Panel may still turn it on for one game while it runs.
+    assert mako.screen_supports_hdr(Path('/home/deck')) is bool(supports)
 
 
 def test_display_hdr_probes_the_x_sockets_in_numeric_order(monkeypatch):
@@ -289,9 +291,10 @@ def test_display_hdr_probes_the_x_sockets_in_numeric_order(monkeypatch):
     assert seen == [":1", ":2", ":10"]
 
 
-def test_display_hdr_is_false_when_it_cannot_be_read(monkeypatch):
+def test_an_unreadable_screen_is_unknown_and_never_hdr(monkeypatch):
     monkeypatch.setattr(mako.os, "listdir", lambda path: (_ for _ in ()).throw(OSError()))
     assert mako.display_hdr(Path('/home/deck')) is False
+    assert mako.screen_supports_hdr(Path('/home/deck')) is None
 
 
 def test_console_state_reads_the_allowed_hdr_exposure(setup):

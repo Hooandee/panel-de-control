@@ -73,6 +73,7 @@ vi.mock("./api", () => ({
   earlyThemeArchiveFolder: vi.fn(),
   prepareChannelThemeInstall: vi.fn(async () => ({ ok: false, code: "unavailable" })),
   checkThemeChannels: vi.fn(async () => ({ ok: false, code: "unavailable" })),
+  reviewThemeAccess: vi.fn(async () => ({ ok: false, code: "unavailable" })),
   setThemeChannel: vi.fn(async () => ({ ok: false, code: "unavailable" })),
   getConnectAccess: vi.fn(async () => ({ ok: false, code: "unavailable" })),
   startConnectLink: vi.fn(async () => ({ ok: false, code: "unavailable" })),

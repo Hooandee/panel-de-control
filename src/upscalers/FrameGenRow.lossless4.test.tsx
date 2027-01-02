@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), setUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), confirmLsfgClear: vi.fn() }));
 const repair = vi.hoisted(() => ({ needsGeneratorRepair: vi.fn(), generatorInUse: vi.fn() }));
@@ -26,6 +26,7 @@ vi.mock("./parts", () => ({
 const flow = vi.hoisted(() => ({ prepareVersion: vi.fn(), moveOtherGames: vi.fn() }));
 vi.mock("./losslessSwitch", async () => ({ ...(await vi.importActual<object>("./losslessSwitch")), ...flow }));
 import { FrameGenRow } from "./FrameGenRow";
+import { keepLosslessLaunch } from "./losslessSwitch";
 
 const props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd", onOptiscaler: vi.fn() };
 const lsfg = (profiles = {}) => ({ installed: true, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lossless/lsfg-vk.dll", lsfg4: true, profiles });
@@ -248,12 +249,51 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   expect(screen.queryByRole("button", { name: "up.fg.hdr" })).toBeNull();
   view.unmount();
 
-  api.getMakoStatus.mockResolvedValue(mako({ display_hdr: true }));
+  api.getLsfgStatus.mockResolvedValue({ ...lsfg({ "1": profile }), hdr_screen: true });
   api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: false }, running: true });
   render(<FrameGenRow {...props} gameRunning />);
   fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: false }));
   expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+});
+
+it("offers the game's HDR once an HDR screen is connected with the page open", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const display = { is_enabled: true, is_hdr_capable: false };
+  let changed!: () => void;
+  vi.stubGlobal("SystemDisplayManagerStore", { GetState: async () => ({ displays: [display] }) });
+  vi.stubGlobal("SteamClient", { System: { DisplayManager: { RegisterForStateChanges: (call: () => void) => { changed = call; return {}; } } } });
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+  api.getLsfgStatus.mockImplementation(async () => ({ ...lsfg({ "1": profile }), hdr_screen: display.is_hdr_capable }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  const stop = new AbortController();
+  try {
+    keepLosslessLaunch(stop.signal);
+    render(<FrameGenRow {...props} />);
+    await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+    expect(screen.queryByRole("button", { name: "up.fg.hdr" })).toBeNull();
+    display.is_hdr_capable = true;
+    changed();
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    expect(screen.getByRole("button", { name: "up.fg.hdr" })).toBeTruthy();
+  } finally {
+    stop.abort();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the HDR row under the focus after turning HDR back on without an HDR screen", async () => {
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0", hdr: false };
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": profile }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  api.setLsfgGame.mockResolvedValue({ env: {}, profile: { ...profile, hdr: undefined } });
+  render(<FrameGenRow {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalled());
+  api.getLsfgStatus.mockResolvedValue(lsfg({ "1": { ...profile, hdr: undefined } }));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "up.fg.hdr" })).toBeTruthy();
 });
 
 it("activates before Steam has brought the DLL, whatever another tool left there (PDC-8BEF)", async () => {

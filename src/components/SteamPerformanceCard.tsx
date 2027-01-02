@@ -4,7 +4,7 @@ import { LuMonitorCog } from "react-icons/lu";
 import { getGamePowerOwner, setGamePowerOwner, updateGameSteamSetting, type GamePowerOwnerState } from "../api";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
-import { readPerformanceSettings, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
+import { keepsSetting, readPerformanceSettings, settingsToSave, writePerformanceSetting, type PerformanceSettingControl } from "../steam/performanceSettings";
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
 import { readSteamPerformanceProfile, subscribeSteamPerformanceState } from "../steam/performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "../steam/performanceDiagnostics";
@@ -18,9 +18,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { SteamPerformanceControls } from "./SteamPerformanceControls";
 
 const deps = createPerformanceSettingsDeps();
-const valuesOf = (controls: PerformanceSettingControl[]) => Object.fromEntries(
-  controls.flatMap((control) => control.kind === "action" ? [] : [[control.id, control.value]]),
-);
 
 type PendingSelection = { failed?: boolean; id: PerformanceSettingControl["id"]; value: number | boolean; deadline: number | null; stableAppid: string | null; runningGameId: number | null; scope: "global" | "game" };
 // Steam remounts QAM while a context menu is open; the selection belongs to the profile, not that mount.
@@ -147,16 +144,19 @@ export const SteamPerformanceCard: FC<{
         if (state.reason === "ownership_capability_lost") throw new Error("ownership_capability_lost");
         if (expected && state.revision !== expected.revision) throw new Error("stale_revision");
         if (state.explicit_owner !== "pdc") {
-          const claimed = await setGamePowerOwner(stableAppid!, "pdc", state.revision, valuesOf(readPerformanceSettings(deps)));
+          const claimed = await setGamePowerOwner(stableAppid!, "pdc", state.revision, settingsToSave(deps, readPerformanceSettings(deps), state.steam_settings));
           if (!claimed.ok) throw new Error(claimed.detail ?? "claim_failed");
           state = claimed;
           if (!validContext()) throw new Error("stale_context");
         }
         if (value === undefined) throw new Error("reset_requires_snapshot");
-        const saved = await updateGameSteamSetting(stableAppid!, state.revision, id, value);
-        if (!saved.ok) throw new Error(saved.detail ?? "save_failed");
-        if (!validContext()) throw new Error("stale_context");
-        setOwner(saved);
+        if (keepsSetting(deps, id)) {
+          const saved = await updateGameSteamSetting(stableAppid!, state.revision, id, value);
+          if (!saved.ok) throw new Error(saved.detail ?? "save_failed");
+          if (!validContext()) throw new Error("stale_context");
+          state = saved;
+        }
+        setOwner(state);
       }
       if (!validContext()) throw new Error("stale_context");
       const result = await writePerformanceSetting(deps, context, id, value);

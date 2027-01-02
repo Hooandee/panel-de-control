@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
+
+### Español
+
+* Mejoras en la gestión de los temas instalados.
+
+### English
+
+* Improvements to how installed themes are managed.
+
+### Italiano
+
+* Miglioramenti nella gestione dei temi installati.
+
+### Deutsch
+
+* Verbesserungen bei der Verwaltung installierter Themes.
+
+### Português (Brasil)
+
+* Melhorias no gerenciamento dos temas instalados.
+
+### Français
+
+* Améliorations de la gestion des thèmes installés.
+
 ## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
 
 ### Español

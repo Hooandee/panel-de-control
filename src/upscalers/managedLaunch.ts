@@ -26,6 +26,7 @@ export interface ManagedLaunchOptions {
   requireComplete?: boolean;
   restoreMissing?: boolean;
   beforeApply?: () => Promise<void>;
+  cancelled?: () => boolean;
   boundedRpc?: boolean;
   gePlan?: GeLaunchPlan;
   rollbackGe?: { prior: LaunchReceipt["env"]; launchUnchanged: boolean };
@@ -33,8 +34,8 @@ export interface ManagedLaunchOptions {
 
 const writing = new Set<string>();
 
-async function confirmed(liveAppid: number, value: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+export async function confirmed(liveAppid: number, value: string, attempts = 3, wanted = () => true): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts && wanted(); attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 120));
     const details = await readAppDetails(liveAppid, 400, false).catch(() => null);
     if (details?.launch === value && details.launchKnown !== false) return true;
@@ -139,7 +140,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
       shapes = { from: launchShape(details.launch, launchAppid), to: launchShape(plan.value, launchAppid) };
       const savedIntent = await rpc(setUpscalerLaunchReceipt(appid, record, intentReceipt(receipt, plan.receipt))).catch(() => false);
       if (!savedIntent) return finish(false, "intent_failed");
-      if (!await matchesInitial()) {
+      if (!await matchesInitial() || options.cancelled?.()) {
         await rpc(setUpscalerLaunchReceipt(appid, record, receipt ?? EMPTY_RECEIPT)).catch(() => false);
         return finish(false, "changed_before_write");
       }

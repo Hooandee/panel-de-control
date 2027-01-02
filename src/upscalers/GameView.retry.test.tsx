@@ -88,6 +88,8 @@ import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { assignedProton, movedToWindows, readAppDetails, setWindowsVersion } from "../launch/steamApi";
 import { cancelPendingInstall, pendingInstall } from "./pendingInstall";
 import { releasePage, showGame } from "./pageMemory";
+import { pendingGamePicks } from "./pickUserFile";
+import { forgetWatchFailure, recordWatchFailure } from "./userFileWatch";
 
 const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
 const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], job: null,
@@ -728,7 +730,8 @@ it("shows Eclipse enabled when Steam reopens the game before the archive finishe
   let finish!: () => void;
   vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
     await new Promise<void>((resolve) => { finish = resolve; });
-    return { ...detail, eclipse: { ...detail.eclipse, state: "active" } } as unknown as GameDetail;
+    state.detail = { ...detail, eclipse: { ...detail.eclipse, state: "active" } };
+    return state.detail as unknown as GameDetail;
   });
   const page = render(<GameView {...props} game={game} />);
   fireEvent.click(await screen.findByText("up.eclipse.enable"));
@@ -737,6 +740,19 @@ it("shows Eclipse enabled when Steam reopens the game before the archive finishe
   render(<GameView {...props} game={game} />);
   await act(async () => { finish(); });
   expect(await screen.findByText("up.eclipse.disable")).toBeTruthy();
+});
+
+it.each([["mod_rar_unsupported", false], ["exe_outside", true]])("reports a failed pick (%s) unless it is the refusal Eclipse already shows", async (code, shown) => {
+  state.t = (key) => key === "up.error.generic" ? key : `${key}!`;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null };
+  recordWatchFailure("777", "eclipse", "mod_rar_unsupported");
+  const pick = Promise.reject(new Error(code));
+  pick.catch(() => undefined);
+  pendingGamePicks.set("777", pick);
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText(`up.error.${code}!`) !== null).toBe(shown);
+  pendingGamePicks.delete("777");
+  forgetWatchFailure("777", "eclipse");
 });
 
 it("offers the executable picker after Steam lookup fails and preserves the page on cancel", async () => {

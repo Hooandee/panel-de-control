@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from scoped_store import ScopedProfileStore
 from display.const import NATIVE as _NATIVE
 from display.const import CALIBRATION as _CALIBRATION
@@ -51,6 +53,19 @@ class ColorStore(ScopedProfileStore):
     """Panel color settings. The WHOLE profile (saturation + calibration:
     temperature/contrast/gamma/hue/gains/vibrance + HDR mode) is per-game. See
     ScopedProfileStore for the scope contract."""
+
+    def _load(self):
+        self._saved = super()._load()
+        return deepcopy(self._saved)
+
+    def _save(self):
+        """A profile the disk did not take is not kept in memory either."""
+        try:
+            super()._save()
+        except OSError:
+            self._data = deepcopy(self._saved)
+            raise
+        self._saved = deepcopy(self._data)
 
     def _clean_global(self, raw):
         raw = raw if isinstance(raw, dict) else {}

@@ -23,6 +23,9 @@ _GO_S = {
     1: ("A", "B", "X", "Y", "L1", "L2", "R1", "R2"),
     2: ("Y1", "Y2", None, None, None, None, "View", "Menu"),
 }
+# uhid Decks InputPlumber feeds to Steam on machines without a layout above. It grabs the real pad, which then stays
+# silent for every other reader. Legion ids are left out: their own hidraw still answers, and both would fire twice.
+_INPUTPLUMBER_DECKS = {f"0003:000028DE:0000{product}" for product in ("12F0", "12FA", "12FC", "12FD")}
 _BUTTONS = {
     304: "A", 305: "B", 306: "C", 307: "X", 308: "Y", 309: "Z",
     310: "L1", 311: "R1", 312: "L2", 313: "R2", 314: "View", 315: "Menu",
@@ -39,9 +42,13 @@ def valid_pad(value):
     return len(keys) == len(set(keys)) and _NAMES.issuperset(keys)
 
 
-def _layout(node):
+def _hid_id(node):
+    lines = (node / "device/uevent").read_text().splitlines()
+    return next((line[7:] for line in lines if line.startswith("HID_ID=")), "")
+
+
+def _layout(node, hid):
     device = node / "device"
-    hid = next((line[7:] for line in (device / "uevent").read_text().splitlines() if line.startswith("HID_ID=")), "")
     interface = (device / "../bInterfaceNumber").read_text().strip()
     if interface == "02":
         if hid == "0003:000028DE:00001205":
@@ -55,14 +62,21 @@ def _layout(node):
 
 def pads():
     native = set()
+    virtual = []
     for node in Path("/sys/class/hidraw").glob("hidraw*"):
         try:
-            layout = _layout(node)
+            hid = _hid_id(node)
+            if hid in _INPUTPLUMBER_DECKS:
+                virtual.append("/dev/" + node.name)
+                continue
+            layout = _layout(node, hid)
             if layout:
                 native.add((node / "device").resolve().parents[1])
                 yield "/dev/" + node.name, layout
         except OSError:
             continue
+    if not native:
+        yield from ((path, _DECK) for path in virtual)
     for node in Path("/sys/class/input").glob("event*"):
         try:
             # Steam and InputPlumber may mirror the same press on a virtual Xbox pad.

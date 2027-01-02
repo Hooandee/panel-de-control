@@ -31,7 +31,8 @@ public sealed class TdpTarget
 
 public static class TdpLimitPolicy
 {
-    public const string SupportedProfileKey = "rog_xbox_ally_x";
+    public static bool SupportsProfile(string? key) =>
+        key is "rog_xbox_ally_x" or "rog_xbox_ally_x20";
 
     public static TdpTarget CreateTarget(
         DeviceProfile profile,
@@ -42,10 +43,7 @@ public static class TdpLimitPolicy
         {
             throw new ArgumentNullException(nameof(profile));
         }
-        if (!string.Equals(
-                profile.Key,
-                SupportedProfileKey,
-                StringComparison.Ordinal))
+        if (!SupportsProfile(profile.Key))
         {
             throw new NotSupportedException(
                 $"TDP writes are not enabled for {profile.Key}.");

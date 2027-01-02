@@ -56,13 +56,16 @@ public interface IConnectClient
 {
     bool Linked { get; }
 
+    /// <summary>Only when there is surely no session: one that cannot be read right now is not one that is gone.</summary>
+    bool Unlinked { get; }
+
     Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken);
 
     /// <summary>False while the person has not answered on their phone.</summary>
     Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken);
 
     /// <param name="answered">Gets what finds the request in Connect's log.</param>
-    Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null);
+    Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null);
 
     /// <summary>The bytes of the build, only when they are exactly the published ones.</summary>
     /// <param name="answered">Gets what finds the request in Connect's log.</param>
@@ -131,6 +134,21 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         }
     }
 
+    public bool Unlinked
+    {
+        get
+        {
+            try
+            {
+                return Session() is null;
+            }
+            catch (Exception exception) when (IsStorage(exception))
+            {
+                return false;
+            }
+        }
+    }
+
     public async Task<ConnectLinkCode> StartLinkAsync(string deviceName, CancellationToken cancellationToken)
     {
         var answer = await AskAsync(HttpMethod.Post, "/v1/links", new { name = deviceName }, Session(), cancellationToken).ConfigureAwait(false);
@@ -177,11 +195,18 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         return kept;
     }
 
-    public async Task<string> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
+    public async Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
         var answer = await AskAsync(HttpMethod.Get, "/v1/access?product=" + Uri.EscapeDataString(product), null, RequireSession(), cancellationToken, answered).ConfigureAwait(false);
-        return TextOrNull(answer, "access") is { } access && AccessAnswers.Contains(access) ? access : throw new ConnectException("unavailable");
+        return TextOrNull(answer, "access") is { } access && AccessAnswers.Contains(access)
+            ? new ThemeAccessAnswer(access, TextOrNull(answer, "installed") ?? "unknown", TextOrNull(answer, "version"), Texts(answer, "theirs"), Texts(answer, "lost"))
+            : throw new ConnectException("unavailable");
     }
+
+    private static string[] Texts(JsonElement answer, string field) =>
+        answer.TryGetProperty(field, out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToArray()
+            : Array.Empty<string>();
 
     public async Task<byte[]> DownloadAsync(string product, string version, string platform, ReleaseArtifact artifact, CancellationToken cancellationToken, Action<string?>? answered = null)
     {
