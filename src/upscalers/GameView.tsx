@@ -328,7 +328,9 @@ export const GameView: FC<{
       try {
         picked = await pendingGamePicks.get(appid) ?? null;
       } catch (error) {
-        if (mounted.current && !watchFailure(appid, "eclipse")) setMessage(errorText(t, upscalerErrorCode(error)));
+        const code = upscalerErrorCode(error);
+        // The Eclipse card already shows its own refusal.
+        if (mounted.current && code !== watchFailure(appid, "eclipse")) setMessage(errorText(t, code));
       }
       const hint = !picked && game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
       const next = picked ?? await getUpscalersGame(appid, hint);
