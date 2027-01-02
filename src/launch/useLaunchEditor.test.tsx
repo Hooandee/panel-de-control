@@ -83,6 +83,42 @@ describe("useLaunchEditor autosave / flush", () => {
     expect(result.current.status).toBe("saved");
   });
 
+  it("says saved only once Steam gives the options back", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    vi.mocked(writeLaunchOptions).mockReturnValueOnce(true);
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    expect(result.current.status).toBe("saving");
+    currentLaunch = "mangohud %command%";
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(result.current.status).toBe("saved");
+  });
+
+  it("shows an error when Steam never keeps the options", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    vi.mocked(writeLaunchOptions).mockReturnValueOnce(true);
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(result.current.status).toBe("error");
+  });
+
+  it("does not let an older save answer for the one being typed", async () => {
+    const { result } = renderHook(() => useLaunchEditor(GAME));
+    await settleBaseline();
+    vi.mocked(writeLaunchOptions).mockReturnValueOnce(true);
+    act(() => result.current.set("mangohud", true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(550); });
+    act(() => result.current.set("gamemode", true));
+    currentLaunch = "mangohud %command%";
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(result.current.status).toBe("saving");
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(result.current.status).toBe("saved");
+    expect(writes).toHaveLength(1);
+  });
+
   it("counts as used only what was saved", async () => {
     const { result } = renderHook(() => useLaunchEditor(GAME));
     await settleBaseline();

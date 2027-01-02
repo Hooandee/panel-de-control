@@ -10,6 +10,9 @@ import { repairCommands } from "./repairCommands";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
 import { confirmed } from "../upscalers/managedLaunch";
 
+/** About 5 seconds: a busy Steam takes a while to give back what it was just sent. */
+const CONFIRM_ATTEMPTS = 10;
+
 export type SaveStatus = "saving" | "saved" | "error" | null;
 
 export interface LaunchEditor {
@@ -51,6 +54,8 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   const savedFlash = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Flushed on unmount so closing before the debounce fires doesn't drop the change.
   const pending = useRef<string | null>(null);
+  /** The save Steam has not given back yet. */
+  const confirming = useRef<object | null>(null);
   // The catalog `selections` was read with: rebuilding with another one drops the pills it did not know.
   const derivedWith = useRef(catalog);
 
@@ -59,6 +64,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     setBaseline(null);
     setError(false);
     setStatus(null);
+    confirming.current = null;
     bumped.current = new Set();
     readAppDetails(game.liveAppid, 5000, false).then((d) => {
       if (cancelled) return;
@@ -139,15 +145,16 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     setSelections((s) => updateSelection(s, id, value, catalog));
   }, [catalog]);
 
-  // Debounced autosave. Baseline/usage/"saved" adopted ONLY on a successful write;
-  // a missing/throwing setter surfaces as "error", never a fake "Saved".
+  // Debounced autosave. Baseline and usage are adopted once written; "saved" only when Steam gives the same
+  // options back. A missing/throwing setter surfaces as "error", never a fake "Saved".
   useEffect(() => {
     // Recomputed every render so the unmount flush never writes a stale value.
     pending.current = pendingSave({ loaded: !!baseline, malformed: !!baseline?.malformed, dirty, preview: game.isNonSteam ? shortcutLaunch(preview) : preview });
     if (pending.current === null) {
-      setStatus((current) => current === "saving" ? null : current);
+      if (!confirming.current) setStatus((current) => current === "saving" ? null : current);
       return;
     }
+    confirming.current = null;
     setStatus("saving");
     const target = pending.current;
     const id = setTimeout(() => {
@@ -169,9 +176,14 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
         });
         bumpLaunchUsage(fresh).catch(() => {});
       }
-      setStatus("saved");
-      if (savedFlash.current) clearTimeout(savedFlash.current);
-      savedFlash.current = setTimeout(() => setStatus(null), 1500);
+      const save = confirming.current = {};
+      void confirmed(appid, target, CONFIRM_ATTEMPTS).then((ok) => {
+        if (confirming.current !== save) return;
+        confirming.current = null;
+        setStatus(ok ? "saved" : "error");
+        if (savedFlash.current) clearTimeout(savedFlash.current);
+        if (ok) savedFlash.current = setTimeout(() => setStatus(null), 1500);
+      });
     }, 500);
     return () => clearTimeout(id);
   }, [preview, dirty, baseline, valid, game.stableKey, game.liveAppid, game.isNonSteam, launchAppid]);
@@ -179,6 +191,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
   // Flush a pending change on unmount (closed before the debounce fired).
   useEffect(
     () => () => {
+      confirming.current = null;
       if (savedFlash.current) clearTimeout(savedFlash.current);
       if (pending.current !== null && !writeLaunchOptions(game.liveAppid, pending.current, game.isNonSteam, true)) {
         toaster.toast({ title: game.name, body: translate("params.saveError") });
