@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import theme_packages
+from battery.charge_limit import ChargeLimitBackend
 
 
 def test_reported_claw_fan_sample_keeps_both_rpms_with_temperatures(tmp_path, monkeypatch):
@@ -1201,7 +1202,7 @@ def test_battery_state_reads_charge_limit_sysfs_off_the_loop_thread(tmp_path, mo
     p, _ = _make_plugin(tmp_path, monkeypatch)
     seen = []
 
-    class _RecordingChargeLimit:
+    class _RecordingChargeLimit(ChargeLimitBackend):
         supported = True
         adjustable = False
         name = "charge-types"
@@ -1238,7 +1239,7 @@ def test_battery_state_does_not_use_the_serial_apply_executor(tmp_path, monkeypa
     p, _ = _make_plugin(tmp_path, monkeypatch)
     names = []
 
-    class _Slow:
+    class _Slow(ChargeLimitBackend):
         supported = True
         adjustable = False
         name = "charge-types"

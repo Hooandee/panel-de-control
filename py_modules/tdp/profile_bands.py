@@ -100,7 +100,7 @@ class BandedProfile:
 
 
 class _BandedProfileMixin:
-    def __init__(self, *args, banded_profile, auto_tdp_allowed=True, **kwargs):
+    def __init__(self, *args, banded_profile, auto_tdp_allowed, **kwargs):
         super().__init__(*args, **kwargs)
         self._banded = banded_profile
         self._giving_power_back = self._steady_band = self._band_moved = False

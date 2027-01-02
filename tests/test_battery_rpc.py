@@ -15,6 +15,7 @@ import types
 import pytest
 
 from battery.charge_limit import (
+    ChargeLimitBackend,
     ChargeTypesLimit,
     LenovoConservationMode,
     NullChargeLimit,
@@ -103,7 +104,7 @@ def test_unconfirmed_qcom_limit_can_be_cleared_after_control_disappears(tmp_path
     assert p._charge_limit_state()["applied_percent"] == 75
 
 
-class _FakeChargeLimit:
+class _FakeChargeLimit(ChargeLimitBackend):
     adjustable = True
     name = "fake"
 

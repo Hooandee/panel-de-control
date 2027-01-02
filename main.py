@@ -4394,21 +4394,27 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if scope is None:
             return await self._offload_call(
                 lambda: self._controller_backend.get_config(self._current_appid))
-        cfg = await self._offload_call(
+        return await self._change_remap(
             lambda: self._controller_backend.set_button(source, targets, scope, appid))
+
+    async def _change_remap(self, change):
+        cfg = await self._offload_call(change)
         self._last_controller_overrides = self._controller_backend.effective_overrides(
             self._current_appid)
         self._sync_mute_key()
         return cfg
 
-    async def _edit_deck_paddles(self, scope, appid, **edit):
-        backend = self._controller_backend
+    async def _change_deck_paddles(self, change, allowed):
         cfg = await self._offload_controller_action_call(
-            lambda: backend.edit(self._current_appid, scope, appid, **edit)
-            if self._module_enabled("mandos") and scope in ("global", "game")
-            else backend.get_config(self._current_appid))
+            lambda: change() if self._module_enabled("mandos") and allowed()
+            else self._controller_backend.get_config(self._current_appid))
         self._sync_mute_key()
         return cfg
+
+    async def _edit_deck_paddles(self, scope, appid, **edit):
+        return await self._change_deck_paddles(
+            lambda: self._controller_backend.edit(self._current_appid, scope, appid, **edit),
+            lambda: scope in ("global", "game"))
 
     def _sync_mute_key(self) -> None:
         watch = self._mute_key
@@ -4428,12 +4434,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         none, then re-applies the now-effective profile (InputPlumber only)."""
         self._init()
         if isinstance(self._controller_backend, controller_factory.DeckBackend):
-            cfg = await self._offload_controller_action_call(
-                lambda: self._controller_backend.follow(str(appid), bool(follow))
-                if self._module_enabled("mandos") and appid is not None and str(appid) == self._current_appid
-                else self._controller_backend.get_config(self._current_appid))
-            self._sync_mute_key()
-            return cfg
+            return await self._change_deck_paddles(
+                lambda: self._controller_backend.follow(str(appid), bool(follow)),
+                lambda: appid is not None and str(appid) == self._current_appid)
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
@@ -4486,12 +4489,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if scope is None:
             return await self._offload_call(
                 lambda: self._controller_backend.get_config(self._current_appid))
-        cfg = await self._offload_call(
+        return await self._change_remap(
             lambda: self._controller_backend.reset(scope, appid))
-        self._last_controller_overrides = self._controller_backend.effective_overrides(
-            self._current_appid)
-        self._sync_mute_key()
-        return cfg
 
     def _sync_deck_paddles(self):
         backend = self._controller_backend
@@ -10611,7 +10610,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     separators=(",", ":"),
                 ),
             )
-        if method == NUDGE and not getattr(self._tdp_backend, "ignores_watts", False):
+        if method == NUDGE and not self._tdp_backend.ignores_watts:
             nudged = nudged_target(
                 targets.target,
                 rail_bounds(command.safe_bounds, observation),
@@ -12109,11 +12108,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         managed = self._module_enabled("chargeLimit") and supported
         enabled = bool(self._settings.get("charge_limit_enabled", False))
         if managed and not enabled and not self._charge_limit.adjustable:
-            capping = getattr(self._charge_limit, "capping", None)
-            enabled = bool(capping()) if callable(capping) else False
+            enabled = bool(self._charge_limit.capping())
         percent = (
             int(self._settings.get("charge_limit_percent", 80))
-            if self._charge_limit.adjustable else getattr(self._charge_limit, "fixed_percent", None)
+            if self._charge_limit.adjustable else self._charge_limit.fixed_percent
         )
         applied_percent = None
         if managed and enabled:
