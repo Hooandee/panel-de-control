@@ -126,7 +126,7 @@ def _error(call):
 
 def _locate(spec, name, members):
     original = user_deps._members
-    user_deps._members = lambda _path: list(members)
+    user_deps._members = lambda _path: [(member, 1) for member in members]
     try:
         return _error(lambda: [[dest, member] for dest, member in user_deps._locate(spec, Path(name)).items()])
     finally:

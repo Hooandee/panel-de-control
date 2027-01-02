@@ -66,3 +66,13 @@ it("a repair in the background leaves alone a game already working by then", asy
   await saveMakoProfile("1", 1, "stored", false, { refresh: true, consent: null });
   expect(api.setMakoGame).not.toHaveBeenCalled();
 });
+
+it.each([["status", 0], ["profile", 1]])("leaves the launch options alone when the refresh is cancelled during the %s step", async (step, saves) => {
+  let cancelled = false;
+  const stored = { profiles: { "1": previous }, broken: ["1"] };
+  api.getMakoStatus.mockImplementation(async () => { cancelled ||= step === "status"; return stored; });
+  api.setMakoGame.mockImplementation(async () => { cancelled = true; return { profile: previous, env: {}, wrappers: [] }; });
+  api.applyManagedLaunch.mockImplementation(async (...args) => ({ ok: !args[4].cancelled?.(), preserved: { env: [], wrappers: [] } }));
+  await expect(saveMakoProfile("1", 1, "stored", false, { refresh: true, cancelled: () => cancelled })).rejects.toThrow("launch_failed");
+  expect(api.applyManagedLaunch).toHaveBeenCalledTimes(saves);
+});

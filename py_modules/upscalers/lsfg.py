@@ -23,6 +23,7 @@ import shlex
 import stat
 import struct
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import device_tree
@@ -45,9 +46,12 @@ DLL_MAX_BYTES = 64 * 1024 * 1024
 PRIVATE = "share/panel-de-control/lsfg-vk"
 CONFIG = f".local/{PRIVATE}/conf.toml"
 LAYER_NAME = "VK_LAYER_PDC_lossless"
+# The loader keeps the first layer of each name it reads, even when its library is for the other architecture and fails.
+LAYER_NAME_X86 = f"{LAYER_NAME}_x86"
 # Where each file of the lsfg-vk archive goes. The loader only looks for manifests in its own folder.
 INSTALLED = {name: f"{PRIVATE}/{Path(name).name}" if name.startswith("lib/")
              else name.replace("VkLayer_LSFGVK_frame_generation", "VkLayer_PDC_lossless") for name in LAYER_FILES}
+X86_MANIFEST = next(name for name in LAYER_FILES if name.endswith(".x86.json"))
 MULTIPLIERS = (2, 3, 4, 5, 6)
 # lsfg-vk rejects a flow_scale outside 0.25-1.0 (lsfg-vk-config/src/config.cpp); its own default is 1.0.
 FLOW_SCALE_MIN = 0.25
@@ -64,7 +68,7 @@ SAVED_LIMIT = 200
 # screen (DXVK_HDR=1), whose frames would then show washed out: the two always go together.
 LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0", "DXVK_HDR": "0"}
 # NonSteamLaunchers writes ENABLE_GAMESCOPE_WSI=0 inside GE-Proton, after the launch options. Vulkan's loader takes this one first.
-# With gamescope's layer, Mesa 26 drops every generated frame unless they are shown in turn.
+# With gamescope's layer, Mesa 26 drops every generated frame unless they are shown in turn, which holds back a game the GPU can barely run.
 HDR_ENV = {"ENABLE_GAMESCOPE_WSI": "1", "MESA_VK_WSI_PRESENT_MODE": "fifo",
            "VK_LOADER_LAYERS_ENABLE": "VK_LAYER_FROG_gamescope_wsi_x86_64,VK_LAYER_FROG_gamescope_wsi_x86,VK_LAYER_FROG_gamescope_wsi"}
 DISPLAY_ENV = LAUNCH_ENV.keys() | HDR_ENV.keys()
@@ -162,6 +166,8 @@ class Lsfg(SharedLayer):
         self.exchange: dict = {}
         self._digests: dict = {}
         self.sandbox_errors: dict[str, str] = {}
+        # Whether the screen in use can show HDR; None when it can't be known.
+        self.screen_hdr: Callable[[], bool | None] = lambda: None
 
     # ---- state -------------------------------------------------------------------------------
     def _manifest(self) -> dict:
@@ -350,7 +356,7 @@ class Lsfg(SharedLayer):
                     library = self.local / INSTALLED["lib/" + Path(layer["library_path"]).name]
                 except (ValueError, KeyError, TypeError):
                     raise LsfgError("lsfg_archive") from None
-                layer.update(name=LAYER_NAME, library_path=str(library), enable_environment={"PDC_LOSSLESS": "1"},
+                layer.update(name=LAYER_NAME_X86 if name == X86_MANIFEST else LAYER_NAME, library_path=str(library), enable_environment={"PDC_LOSSLESS": "1"},
                              disable_environment={"PDC_LOSSLESS_OFF": "1"})
                 content = json.dumps(manifest, indent=2).encode()
             contents[name] = content
@@ -420,12 +426,37 @@ class Lsfg(SharedLayer):
                 self.install(self.local, data.get("version") or "")
                 data = {**self._manifest(), "shared_version": data.get("version")}
                 self._save(data)
+            self._rename_x86(data)
             if (data.get("native") if self.arm else data["private"]) and self._config_outdated(data):
                 self._write_config(data)
             else:
                 self._write_sandboxes(data)
         except (OSError, LsfgError):
             pass  # tried again on the next read
+
+    def _rename_x86(self, data: dict) -> None:
+        """Panel 0.121.0 gave both architectures the same layer name."""
+        path = self.local / INSTALLED[X86_MANIFEST]
+        digest = data["private"].get(X86_MANIFEST)
+        content = self._read(path) if digest else None
+        if content is None:
+            return
+        try:
+            manifest = json.loads(content)
+            if manifest["layer"]["name"] not in (LAYER_NAME, LAYER_NAME_X86):
+                return
+            manifest["layer"]["name"] = LAYER_NAME
+        except (ValueError, KeyError, TypeError):
+            return
+        # Also when it was renamed already and only the record of it is missing.
+        if hashlib.sha256(json.dumps(manifest, indent=2).encode()).hexdigest() != digest:
+            return
+        manifest["layer"]["name"] = LAYER_NAME_X86
+        renamed = json.dumps(manifest, indent=2).encode()
+        if content != renamed:
+            self._write_bytes(path, renamed)
+        data["private"][X86_MANIFEST] = hashlib.sha256(renamed).hexdigest()
+        self._save(data)
 
     # ---- Flatpak launchers -------------------------------------------------------------------
     def set_flatpak(self, appid: str, app: str | None) -> None:
@@ -538,7 +569,7 @@ class Lsfg(SharedLayer):
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
 
     # ---- per-game profiles -------------------------------------------------------------------
-    def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None) -> dict:
+    def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None, written: dict | None = None) -> dict:
         """Returns the environment the game's launch options must carry (empty when it is off)."""
         with self._lock:
             # Turning a game off never needs the layer: refusing it would leave Panel's launch options behind.
@@ -594,16 +625,20 @@ class Lsfg(SharedLayer):
                     self._put_back({self.manifest_path: before})
                     raise LsfgError(getattr(error, "code", "lsfg_write_failed")) from error
             profile = data["profiles"].get(appid)
-            env = self.launch_env(appid, profile) if profile else {}
-            return {"env": env, "profile": data["profiles"].get(appid)}
+        # Out of the lock: reading the screen may take seconds.
+        return {"env": self.launch_env(appid, profile, written) if profile else {}, "profile": profile}
 
-    def launch_env(self, appid: str, profile: dict) -> dict:
+    def launch_env(self, appid: str, profile: dict, written: dict | None = None) -> dict:
+        """`written` is what the game launches with now: on a screen that can't be read it keeps its way of showing frames."""
         app = self._manifest()["flatpaks"].get(appid)
         config = shlex.quote(str(self._sandbox_config(app) if app else self.config_path))
         if self.arm:
             return {**LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid), "LSFG_CONFIG": config}
         # Another tool's lsfg-vk, of either generation, loads in every game: two would both generate frames.
-        display = LAUNCH_ENV if profile.get("hdr") is False else HDR_ENV
+        hdr = profile.get("hdr") is not False and self.screen_hdr()
+        if hdr is None:
+            hdr = not LAUNCH_ENV.items() <= (written or {}).items()
+        display = HDR_ENV if hdr else LAUNCH_ENV
         return {**display, "PDC_LOSSLESS": "1", "DISABLE_LSFGVK": "1", "DISABLE_LSFG": "1",
                 "LSFGVK_PROFILE": profile_name(appid), "LSFGVK_CONFIG": config}
 

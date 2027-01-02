@@ -86,7 +86,7 @@ import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls, setWindowsProbe, stopPendingInstalls } from "./upscalers/pendingInstall";
 import { windowsState } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
-import { refreshLosslessLaunch } from "./upscalers/losslessSwitch";
+import { keepLosslessLaunch } from "./upscalers/losslessSwitch";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
 import { hydratePrefs, onPrefsHealed, prefsHydrated, readString, writeString } from "./system/pdcStorage";
@@ -343,7 +343,7 @@ export default definePlugin(() => {
   }));
   const standardLifecycle = new AbortController();
   startAutoRepair(standardLifecycle.signal);
-  void refreshLosslessLaunch(standardLifecycle.signal);
+  keepLosslessLaunch(standardLifecycle.signal);
   const releaseArtworkHost = configureArtworkHost({ read: getDuoArtwork, write: setDuoArtwork });
   const releaseVidaArtworkHost = vidaArtwork.configureHost({
     read: () => getThemeArtwork("vida"),

@@ -100,6 +100,7 @@ export const FrameGenRow: FC<{
   const [busy, setBusy] = useState(false);
   const restartCheck = useRef<{ before: Partial<MakoProfile> | null; saved: Partial<MakoProfile> | null } | null>(null);
   const restartToken = useRef(0);
+  const hdrRow = useRef("");
   const gameRunningNow = useRef(gameRunning);
   gameRunningNow.current = gameRunning;
   useEffect(() => () => { restartToken.current += 1; }, []);
@@ -137,12 +138,23 @@ export const FrameGenRow: FC<{
     setMako(null);
     getLsfgStatus().then((next) => { if (alive) setStatus(next); }).catch(() => {});
     const reload = () => { void getMakoStatus(appid).then((next) => { if (alive) setMako(next); }).catch(() => {}); };
+    const reloadScreen = () => {
+      void getLsfgStatus(true).then((next) => { if (alive) setStatus(next); }).catch(() => {});
+      reload();
+    };
     reload();
     window.addEventListener("pdc-mako-changed", reload);
-    return () => { alive = false; window.removeEventListener("pdc-mako-changed", reload); };
+    window.addEventListener("pdc-screen-changed", reloadScreen);
+    return () => {
+      alive = false;
+      window.removeEventListener("pdc-mako-changed", reload);
+      window.removeEventListener("pdc-screen-changed", reloadScreen);
+    };
   }, [appid]);
 
   const profile = status?.profiles[appid] ?? null;
+  // Once shown the HDR row stays while the page is open: a row that leaves takes the gamepad focus with it.
+  if (status?.hdr_screen || profile?.hdr === false) hdrRow.current = appid;
   const storedMako = mako?.profiles[appid] ?? null;
   const makoNames = { mako: `${makoName(4, mako?.version)} Lossless`, mako5: makoName(5, mako?.v5?.version), lsfg4: LOSSLESS4 } as const;
   const makoProfile = storedMako?.enabled === false ? null : storedMako;
@@ -581,7 +593,7 @@ export const FrameGenRow: FC<{
             {/* LSFG 4.0 has no light variant. */}
             {!isLossless4 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />}
-            {(!!mako?.display_hdr || profile.hdr === false) && !status?.arm && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
+            {hdrRow.current === appid && !status?.arm && <ListRow label={t("up.fg.hdr")} caption={t("up.fg.hdrHint")} on={profile.hdr !== false} disabled={blocked || lsfgNeedsRepair}
               onPress={() => void run(() => saveLsfg({ ...profile, hdr: profile.hdr === false }))} />}
           </ListCard>
         )}

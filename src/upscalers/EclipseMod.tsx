@@ -6,7 +6,7 @@ import { modErrorKey, upscalerErrorCode } from "./errorCode";
 import { pendingGamePicks, pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
-import { cancelUserFileWatch, canRetryEclipse, downloadEclipse, forgetWatchFailure, onUserFileWatch, retryEclipse, watchFailure, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, canRetryEclipse, downloadEclipse, forgetWatchFailure, onUserFileWatch, recordWatchFailure, retryEclipse, watchFailure, watchingFor } from "./userFileWatch";
 
 export function EclipseMod({ appid, mod, disabled, onDetail }: {
   appid: string; mod: NonNullable<GameDetail["eclipse"]>; disabled: boolean; onDetail: (next: GameDetail) => void;
@@ -36,6 +36,7 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     if (pendingGamePicks.has(appid)) return;
     setBusy(true);
     setError(null);
+    recordWatchFailure(appid, "eclipse", null);
     if (watchingFor(appid, "eclipse")) cancelUserFileWatch();
     const selection = action === "pick" ? pick() : action === "retry" ? retryEclipse(appid) : changeEclipse(appid, action);
     pendingGamePicks.set(appid, selection);
@@ -50,7 +51,10 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
       setExpanded(false);
     } catch (failure) {
       if (action === "download") setExpanded(true);
-      setError(upscalerErrorCode(failure));
+      const code = upscalerErrorCode(failure);
+      // The file picker closes the QAM: this card may be gone by now, and the next one reads it from there.
+      recordWatchFailure(appid, "eclipse", code);
+      setError(code);
     } finally {
       pendingGamePicks.delete(appid);
       setBusy(false);

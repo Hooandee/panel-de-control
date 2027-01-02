@@ -45,9 +45,10 @@ def test_remote_service_uses_the_fixed_pages_channel_and_dedicated_cache(
     captured = {}
 
     class Transport:
-        def __init__(self, pages_base_url, *, logger):
+        def __init__(self, pages_base_url, *, logger, stopping):
             assert logger is fake.logger
             captured["transport_url"] = pages_base_url
+            captured["stopping"] = stopping
 
     class Service:
         def __init__(self, channel, **options):
@@ -60,6 +61,9 @@ def test_remote_service_uses_the_fixed_pages_channel_and_dedicated_cache(
     plugin._new_theme_remote_service()
 
     assert captured["transport_url"] == "https://hooandee.github.io/panel-de-control"
+    assert captured["stopping"]() is False
+    plugin._theme_accepting_work = False
+    assert captured["stopping"]() is True
     assert captured["channel"] == main.theme_remote.OfficialThemeChannel(
         pages_base_url="https://hooandee.github.io/panel-de-control",
         catalog_path="themes/v1/catalog.json",

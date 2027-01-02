@@ -161,6 +161,8 @@ export interface ThemesClientSnapshot {
   recoveryKeptCurrent: boolean;
   error: string | null;
   errorCode: string | null;
+  /** The theme whose operation failed; unset when the error is not about one theme. */
+  errorThemeId?: string | null;
   sectionHandoff: SectionHandoffNotice | null;
   publication: ThemePublicationState;
   channels: ThemeChannels | null;
@@ -174,6 +176,7 @@ const BLOCKING_RECOVERY_CODES = new Set([
 const ANSWERED_CSS_LOADER_CODES = new Set(["mutation_failed", "verification_failed"]);
 const MAX_INSTALL_RECONCILE_FAILURES = 3;
 const CHANNELS_AFTER_CHANGE_MS = 2_000;
+const OPERATION_ERROR_MS = 60_000;
 
 let productionDependencies: ThemesDependencies | undefined;
 let failureReporter: ((failure: ThemeFailureReport) => unknown) | undefined;
@@ -314,6 +317,7 @@ export class ThemesClient {
   private publicationResolvedAtMs: number | undefined;
   private installReconcileFailures = 0;
   private pendingSectionHandoff: SectionHandoffNotice | null = null;
+  private operationErrorUntil = 0;
   private lastReportedFailure: string | null = null;
   private quietWrite: Promise<void> | null = null;
 
@@ -398,6 +402,7 @@ export class ThemesClient {
       }
     } catch (inspectionError) {
       if (request === this.requestSequence) {
+        this.operationErrorUntil = 0;
         this.update({
           snapshot: {
             status: "error",
@@ -408,7 +413,7 @@ export class ThemesClient {
             ? this.current.recoveryBlocked
             : this.current.recoveryBlocked || blocksThemeRecovery(recoveryError),
           ...(recoveryError === undefined
-            ? { error: errorMessage(inspectionError), errorCode: errorCode(inspectionError) }
+            ? { error: errorMessage(inspectionError), errorCode: errorCode(inspectionError), errorThemeId: null }
             : this.failurePatch("recovering", recoveryError)),
         });
       }
@@ -1046,6 +1051,7 @@ export class ThemesClient {
     this.operationLocked = true;
     const request = ++this.requestSequence;
     this.pendingSectionHandoff = null;
+    this.operationErrorUntil = 0;
     this.update({
       loading: false,
       operation,
@@ -1090,8 +1096,10 @@ export class ThemesClient {
           ...(operation.kind === "installing" && this.recoveryChecked && reconciled.status === "ready"
             ? { runtimeInstallHold: null } : {}),
           recoveryBlocked: this.current.recoveryBlocked || blocksThemeRecovery(operationError),
-          ...this.failurePatch(operation.kind, operationError),
+          ...this.failurePatch(operation.kind, operationError,
+            !blocksThemeRecovery(operationError) && "themeId" in operation ? operation.themeId : null),
         });
+        this.operationErrorUntil = blocksThemeRecovery(operationError) ? 0 : Date.now() + OPERATION_ERROR_MS;
       }
       observe?.(false);
       trackThemeResult(operation, false, consent);
@@ -1105,13 +1113,17 @@ export class ThemesClient {
   private failurePatch(
     operation: ThemesOperation["kind"],
     error: unknown,
-  ): Pick<ThemesClientSnapshot, "error" | "errorCode"> {
+    errorThemeId: string | null = null,
+  ): Partial<Pick<ThemesClientSnapshot, "error" | "errorCode" | "errorThemeId">> {
     if (error === undefined) {
       this.lastReportedFailure = null;
+      // The periodic refresh succeeds right after a failed operation and must not take its reason off the screen.
+      if (Date.now() < this.operationErrorUntil) return {};
       return { error: null, errorCode: null };
     }
+    this.operationErrorUntil = 0;
     this.report(operation, error);
-    return { error: errorMessage(error), errorCode: errorCode(error) };
+    return { error: errorMessage(error), errorCode: errorCode(error), errorThemeId };
   }
 
   private rejectUnknownTheme(operation: ThemesOperation["kind"], themeId: string): Promise<boolean> {

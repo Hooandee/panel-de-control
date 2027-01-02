@@ -29,7 +29,7 @@ def _shared(name: str) -> dict:
 
 
 MAX_FILES = 400
-MAX_TOTAL = 2 * 1024 * 1024 * 1024
+MAX_TOTAL = user_deps.MAX_TOTAL
 PREVIEW = 8
 # Where to get the mod a game's wiki entry asks for, when it is a free download (shared with the Windows port).
 DOWNLOADS = _shared("user_mods.json")
@@ -260,7 +260,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
     reader = archive_reader(path)
-    if reader != "bsdtar":
+    if not user_deps.reads_like_bsdtar(reader):
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
         result = user_deps.run_archiver([reader, "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
@@ -280,17 +280,18 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
             encrypted |= fields.get("Encrypted") == "+"
             entries.append((fields["Path"], int(fields.get("Size") or 0)))
         return entries, encrypted
-    result = user_deps.run_archiver(["bsdtar", "-tvf", str(path.resolve())], 60)
+    result = user_deps.run_archiver([reader, "-tvf", str(path.resolve())], 60)
     if result.returncode != 0:
+        if user_deps.unsupported_dictionary(result):
+            raise ModError("rar_unsupported")
         raise ModError("unreadable")
     entries = []
-    for line in result.stdout.decode("utf-8", "replace").splitlines():
-        fields = line.split(None, 8)
-        if len(fields) < 9 or fields[0].startswith("d"):
+    for kind, size, name in user_deps.tar_listing(result.stdout):
+        if kind == "d":
             continue
-        if not fields[0].startswith("-"):
+        if kind != "-":
             raise ModError("unsafe_archive")
-        entries.append((fields[8], int(fields[4])))
+        entries.append((name, size))
     # bsdtar can't tell encryption apart in a listing; extracting then fails and says so.
     return entries, False
 
@@ -354,7 +355,8 @@ def _copy_loose_dll(path: Path, destination: Path) -> None:
         raise ModError("unreadable") from None
 
 
-def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None) -> None:
+def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None,
+                 *, max_member: int = 1024**3) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         target, = wanted
@@ -375,11 +377,8 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        reader = archive_reader(path)
-        if reader != "bsdtar":
-            command = [reader, "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
-        else:
-            command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
+        command = user_deps.extract_command(archive_reader(path), path, staging, wanted.values(),
+                                            max_member=max_member, password=password or "")
         try:
             done = user_deps.run_archiver(command, 600)
         except subprocess.TimeoutExpired:
@@ -388,7 +387,7 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
             said = (done.stdout + done.stderr).decode("utf-8", "replace").lower()
             if "wrong password" in said or "encrypted" in said:
                 raise ModError("password_wrong" if password else "password")
-            raise ModError("unreadable")
+            raise ModError(user_deps.extract_failure(done))
         if any(found.is_symlink() for found in staging.rglob("*")):
             raise ModError("unsafe_archive")
         for target, member in wanted.items():
@@ -505,7 +504,7 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=self.root, prefix=f".{appid}-"))
         try:
-            _extract_all(path, wanted, staging / "files", password)
+            _extract_all(path, wanted, staging / "files", password, max_member=user_deps.MAX_MEMBER)
             (staging / "meta.json").write_text(json.dumps({
                 "filename": path.name, "files": sorted(wanted), "target": relative, "id": f"{path.name}@{time.time_ns()}",
                 "verbs": prefix_verbs(staging / "files", wanted),

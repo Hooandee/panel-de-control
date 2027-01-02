@@ -4,14 +4,16 @@ import {
 } from "../api";
 import { shortcutLaunch } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
+import { watchScreenHdr } from "../steam/screenHdr";
 import type { Consent } from "../system/productAnalytics";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { transitionFrameGen } from "./frameGenTransition";
 import { isLosslessBranch, queueLosslessUpdate, readLosslessBranch, steamOnline, switchLosslessBranch, type LosslessBranch } from "./losslessBranch";
-import { applyManagedLaunch } from "./managedLaunch";
+import { applyManagedLaunch, confirmed } from "./managedLaunch";
 import { saveLosslessProfile, withLosslessLaunch } from "./losslessProfile";
 import { saveMakoProfile } from "./makoProfile";
+import { withUpscalerRpcDeadline } from "./rpcDeadline";
 
 /**
  * Every option that reads the user's Lossless Scaling needs its `lsfg-vk` beta: Lossless Scaling 4 and 3.1 (lsfg-vk,
@@ -203,18 +205,22 @@ async function moveGame(appid: string, to: "lsfg4" | "mako4", lsfg: LsfgStatus, 
 }
 
 const REFRESH_MS = 60_000;
+// After a game closes the next one may start at once.
+const GAME_MS = 5000;
 const REFRESH_TRIES = 5;
 
 /** An earlier Panel left shortcuts starting with %command% after turning a generator off, and Steam doesn't start them. */
 async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<boolean> {
   let left = false;
-  for (const appid of appids.filter(isNonSteamId)) {
+  // A Mako profile whose game is unknown is listed by its 64-bit launch identity, which is nobody's id in Steam.
+  for (const appid of appids.filter((id) => isNonSteamId(id) && Number(id) <= 0xffffffff)) {
+    if (signal.aborted) return false;
     await withLosslessLaunch(appid, async () => {
-      const details = await readAppDetails(Number(appid)).catch(() => null);
+      const details = await readAppDetails(Number(appid), 1200, false).catch(() => null);
       if (signal.aborted || gameRunning() || !details || details.launchKnown === false) { left = true; return; }
       const launch = shortcutLaunch(details.launch);
       if (launch === details.launch) return;
-      const ok = writeLaunchOptions(Number(appid), launch, true, true);
+      const ok = writeLaunchOptions(Number(appid), launch, true, true) && await confirmed(Number(appid), launch);
       recordUiEvent("upscalers", "shortcut_unblocked", { appid }, ok);
       if (!ok) left = true;
     });
@@ -222,16 +228,22 @@ async function unblockShortcuts(appids: string[], signal: AbortSignal): Promise<
   return !left;
 }
 
+// Saving the profile puts its files back, so a game cut short before its launch options no longer counts as broken.
+const unfinishedMako = new Set<string>();
+
 /** Games on Mako whose launch options point to files that are gone: without their launcher they don't even start. */
 async function repairMakoGames(signal: AbortSignal, done: Set<string>): Promise<boolean> {
-  const status = await getMakoStatus().catch(() => null);
-  if (!status) return false;
-  let left = !await unblockShortcuts(Object.keys(status.profiles), signal);
-  for (const key of status.broken ?? []) {
+  const status = await withUpscalerRpcDeadline(getMakoStatus()).catch(() => null);
+  if (!status || signal.aborted) return false;
+  let left = !await unblockShortcuts(Object.keys(status.profiles).map((key) => status.profile_games?.[key] ?? key), signal);
+  for (const key of new Set([...status.broken ?? [], ...unfinishedMako])) {
     const appid = status.profile_games?.[key];
     if (!appid || !status.profiles[key] || done.has(`mako:${appid}`)) continue;
     if (signal.aborted || gameRunning()) return false;
-    const ok = await saveMakoProfile(appid, Number(appid), "stored", isNonSteamId(appid), { restoreMissing: true, refresh: true, consent: null }).then(() => true, () => false);
+    const ok = await saveMakoProfile(appid, Number(appid), "stored", isNonSteamId(appid), {
+      restoreMissing: true, refresh: true, unfinished: unfinishedMako.has(key), consent: null, cancelled: () => signal.aborted || gameRunning(),
+    }).then(() => true, () => false);
+    if (ok) unfinishedMako.delete(key); else unfinishedMako.add(key);
     recordUiEvent("upscalers", "mako_launch_refreshed", { appid }, ok);
     if (ok) done.add(`mako:${appid}`); else left = true;
   }
@@ -247,36 +259,58 @@ export async function refreshLosslessLaunch(signal: AbortSignal): Promise<void> 
   for (let tries = 0; tries < REFRESH_TRIES && !signal.aborted;) {
     if (!gameRunning()) {
       tries++;
-      let status = await getLsfgStatus().catch(() => null);
+      let status = await withUpscalerRpcDeadline(getLsfgStatus(true)).catch(() => null);
       let left = !status || !await unblockShortcuts(Object.keys(status.saved_profiles ?? {}), signal);
-      if (status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
+      if (!signal.aborted && !gameRunning() && status && !status.installed && !status.unavailable && Object.keys(status.profiles).length) {
         // Another tool took the shared layer an earlier Panel used: its games get Panel's own.
         const repaired = await installLsfg().then((next) => next.installed, () => false);
         recordUiEvent("upscalers", "lsfg_repaired", { games: Object.keys(status.profiles).length }, repaired);
-        status = repaired ? await getLsfgStatus().catch(() => null) : status;
-        left = !repaired || !status;
+        status = repaired ? await withUpscalerRpcDeadline(getLsfgStatus()).catch(() => null) : status;
+        left ||= !repaired || !status;
       }
-      for (const appid of Object.keys(status?.outdated_launch ?? {})) {
-        if (done.has(appid)) continue;
+      // Nobody could tell which screen this is: its games may need another way of showing frames.
+      if (status?.hdr_screen === null) left = true;
+      for (const [appid, listed] of Object.entries(status?.outdated_launch ?? {})) {
+        if (done.has(appid + JSON.stringify(listed))) continue;
         // Read again: an earlier game took a moment, and this one may have been changed meanwhile.
         const result = await withLosslessLaunch(appid, async () => {
-          const env = (await getLsfgStatus().catch(() => null))?.outdated_launch?.[appid];
+          const env = (await withUpscalerRpcDeadline(getLsfgStatus()).catch(() => null))?.outdated_launch?.[appid];
           if (!env || signal.aborted || gameRunning()) return null;
           const off = !Object.keys(env).length;
-          return applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true });
+          const applied = await applyManagedLaunch(appid, Number(appid), "lsfg", { env }, { isNonSteam: isNonSteamId(appid), requireComplete: !off, restoring: off, refresh: true, boundedRpc: true, cancelled: () => signal.aborted || gameRunning() });
+          if (applied.ok) done.add(appid + JSON.stringify(env));
+          return applied;
         });
         if (signal.aborted) return;
-        if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid }, result.ok);
-        if (result?.ok) done.add(appid); else left = true;
+        if (result) recordUiEvent("upscalers", "lsfg_launch_refreshed", { appid, hdr_screen: status?.hdr_screen ?? null }, result.ok);
+        if (!result?.ok) left = true;
       }
       if (await repairMakoGames(signal, done) && !left) return;
     }
     if (signal.aborted) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, REFRESH_MS);
-      signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      const wake = () => { clearTimeout(timer); signal.removeEventListener("abort", wake); resolve(); };
+      const timer = setTimeout(wake, gameRunning() ? GAME_MS : REFRESH_MS);
+      signal.addEventListener("abort", wake);
     });
   }
+}
+
+/** Refreshes them when Panel starts and when the screen in use becomes one with or without HDR, which decides how a game shows its frames. */
+export function keepLosslessLaunch(signal: AbortSignal): void {
+  let current = new AbortController();
+  let running: Promise<void> = Promise.resolve();
+  const start = () => {
+    current.abort();
+    const { signal: own } = current = new AbortController();
+    running = running.then(() => refreshLosslessLaunch(own)).catch(() => undefined);
+  };
+  signal.addEventListener("abort", () => current.abort(), { once: true });
+  start();
+  watchScreenHdr(signal, () => {
+    start();
+    window.dispatchEvent(new Event("pdc-screen-changed"));
+  });
 }
 
 /** Where the games on Lossless Scaling 4 through Mako go: lsfg-vk, or Mako 4.6 when Panel's lsfg-vk can't run it. */

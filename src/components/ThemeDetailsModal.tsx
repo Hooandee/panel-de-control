@@ -635,7 +635,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
               </div>
             ) : null}
 
-            {controller.error ? (
+            {controller.error && (!controller.errorThemeId || controller.errorThemeId === card.id) ? (
               <div data-pdc-theme-status-surface="true" role="alert" style={STATUS_SURFACE}>
                 <div data-pdc-theme-warning>{t(controller.recoveryBlocked
                   ? "themes.recovery.blocked"

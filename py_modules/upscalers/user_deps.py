@@ -20,8 +20,14 @@ from .assets import sha256
 ARCHIVES = (".zip", ".7z", ".rar")
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_MEMBER = 256 * 1024 * 1024
+MAX_TOTAL = 2 * 1024 * 1024 * 1024
+# No member Panel unpacks may be larger: 7-Zip and bsdtar take no limit of their own.
+MAX_WRITTEN = 1024 * 1024 * 1024
 MAX_SCANNED = 200
 MAX_CANDIDATES = 5
+# The system library behind bsdtar, for distributions that ship it without the command.
+LIBARCHIVE = "libarchive"
+_LIBARCHIVE_CLI = str(Path(__file__).with_name("libarchive_cli.py"))
 # Nexus names downloads `<name>-<mod id>-<version with dashes>-<unix time>.<ext>`.
 _NEXUS = re.compile(r"-\d+-(\d+(?:-\d+){1,3})-\d{1,12}\.[A-Za-z0-9]+$")
 _DOTTED = re.compile(r"(?<![\d.])v?(\d+\.\d+(?:\.\d+){0,2})(?![\d.])")
@@ -73,8 +79,53 @@ def rar_archiver() -> str | None:
     return None
 
 
+@lru_cache(maxsize=1)
+def has_libarchive() -> bool:
+    try:
+        return has_archiver("python3") and run_archiver([LIBARCHIVE], 10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def rar_reader() -> str | None:
-    return rar_archiver() or ("bsdtar" if has_archiver("bsdtar") else None)
+    return rar_archiver() or ("bsdtar" if has_archiver("bsdtar") else LIBARCHIVE if has_libarchive() else None)
+
+
+def _reader(path: Path) -> str:
+    if path.suffix.lower() != ".rar":
+        return _archiver()
+    reader = rar_reader()
+    if reader is None:
+        raise UserFileError("rar_unsupported")
+    return reader
+
+
+def reads_like_bsdtar(reader: str) -> bool:
+    return reader in ("bsdtar", LIBARCHIVE)
+
+
+def unsupported_dictionary(result: subprocess.CompletedProcess) -> bool:
+    """libarchive refuses RAR files packed with a dictionary over 64 MB; only 7-Zip opens those."""
+    return b"dictionary size is not supported" in result.stderr
+
+
+def extract_command(reader: str, path: Path, staging: Path, members, *, max_member: int, password: str = "") -> list[str]:
+    """Only the members the caller has checked, never the whole archive."""
+    if reader == LIBARCHIVE:
+        return [reader, "-xf", str(path.resolve()), "-C", str(staging),
+                "--max-member", str(max_member), "--max-total", str(MAX_TOTAL), "--", *members]
+    if reader != "bsdtar":
+        # -p always, even empty: an encrypted archive otherwise waits for a password.
+        return [reader, "x", "-y", f"-p{password}", f"-o{staging}", "-spd", "--", str(path.resolve()), *members]
+    # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
+    patterns = [re.sub(r"([][*?\\])", r"\\\1", member) for member in members]
+    return [reader, "-xf", str(path.resolve()), "-C", str(staging), "--", *patterns]
+
+
+def extract_failure(result: subprocess.CompletedProcess) -> str:
+    if b"member too large" in result.stderr:
+        return "too_large"
+    return "rar_unsupported" if unsupported_dictionary(result) else "unreadable"
 
 
 def _archiver() -> str:
@@ -88,28 +139,46 @@ def _archiver() -> str:
 
 def run_archiver(arguments: list[str], timeout: int) -> subprocess.CompletedProcess:
     """The archive tool by its full path, without Decky's bundled libraries."""
-    return subprocess.run([resolve_bin(arguments[0]), *arguments[1:]], capture_output=True, timeout=timeout,
-                          check=False, env=clean_env(), stdin=subprocess.DEVNULL)
+    tool = [resolve_bin("python3"), "-I", _LIBARCHIVE_CLI] if arguments[0] == LIBARCHIVE else [resolve_bin(arguments[0])]
+    if "x" in arguments[1:2] or "-xf" in arguments[1:2]:
+        # What a member unpacks to can differ from what the archive declares. ulimit counts blocks of 512 bytes.
+        tool = ["/bin/sh", "-c", f'ulimit -f {MAX_WRITTEN // 512}; exec "$@"', "sh", *tool]
+    return subprocess.run([*tool, *arguments[1:]], capture_output=True, timeout=timeout,
+                          check=False, env={**clean_env(), "LC_ALL": "C.UTF-8"}, stdin=subprocess.DEVNULL)
 
 
-def _members(path: Path) -> list[str]:
+def tar_listing(output: bytes) -> list[tuple[str, int, str]]:
+    """(type, size, name) for each line of bsdtar's `-tvf`."""
+    rows = []
+    for line in filter(None, output.decode("utf-8", "replace").split("\n")):
+        fields = line.split(None, 8)
+        if len(fields) < 9 or not fields[4].isdecimal():
+            raise ValueError("unreadable listing")
+        rows.append((fields[0][0], int(fields[4]), fields[8]))
+    return rows
+
+
+def _members(path: Path) -> list[tuple[str, int]]:
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
-            return [info.filename for info in archive.infolist() if not info.is_dir()]
-    if _archiver() == "7z":
-        result = run_archiver(["7z", "l", "-slt", "-ba", str(path.resolve())], 60)
+            return [(info.filename, info.file_size) for info in archive.infolist() if not info.is_dir()]
+    reader = _reader(path)
+    if not reads_like_bsdtar(reader):
+        result = run_archiver([reader, "l", "-slt", "-ba", str(path.resolve())], 60)
         if result.returncode != 0:
             raise OSError("unreadable archive")
         members = []
         for block in result.stdout.decode("utf-8", "replace").replace("\r", "").split("\n\n"):
             fields = dict(line.split(" = ", 1) for line in block.splitlines() if " = " in line)
             if fields.get("Path") and fields.get("Folder") != "+" and not fields.get("Attributes", "").startswith("D"):
-                members.append(fields["Path"])
+                members.append((fields["Path"], int(fields.get("Size") or 0)))
         return members
-    result = run_archiver(["bsdtar", "-tf", str(path.resolve())], 60)
+    result = run_archiver([reader, "-tvf", str(path.resolve())], 60)
     if result.returncode != 0:
+        if unsupported_dictionary(result):
+            raise UserFileError("rar_unsupported")
         raise OSError("unreadable archive")
-    return [line for line in result.stdout.decode("utf-8", "replace").splitlines() if line and not line.endswith("/")]
+    return [(name, size) for kind, size, name in tar_listing(result.stdout) if kind == "-"]
 
 
 def _unsafe(member: str) -> bool:
@@ -126,22 +195,24 @@ def _locate(dependency, path: Path) -> dict[str, str]:
             raise UserFileError("missing_files")
         return {wanted[path.name.casefold()]: path.name}
     members = _members(path)
-    if any(_unsafe(member) for member in members):
+    if any(_unsafe(member) for member, _ in members):
         raise UserFileError("unsafe_archive")
     found: dict[str, str] = {}
-    for member in members:
+    for member, size in members:
         path_name = member.replace("\\", "/")
         name = (path_name if dependency.sha256 else PurePosixPath(path_name).name).casefold()
         if name in wanted:
             if wanted[name] in found:
                 raise UserFileError("ambiguous_files")
+            if size > MAX_MEMBER:
+                raise UserFileError("too_large")
             found[wanted[name]] = member
     if len(found) != len(wanted):
         raise UserFileError("missing_files")
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False, max_member: int = MAX_MEMBER) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, max_member: int = MAX_MEMBER) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
@@ -158,22 +229,10 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        reader = rar_reader() if pinned and path.suffix.lower() == ".rar" else _archiver()
-        if reader is None:
-            raise UserFileError("rar_unsupported")
-        if reader != "bsdtar":
-            command = [reader, "x", "-y", f"-o{staging}"]
-            if pinned:
-                command += ["-spd", "--", str(path.resolve()), *members.values()]
-            else:
-                command.append(str(path.resolve()))
-        else:
-            # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
-            patterns = [re.sub(r"([][*?\\])", r"\\\1", member) for member in members.values()]
-            command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging), "--", *patterns]
+        command = extract_command(_reader(path), path, staging, members.values(), max_member=max_member)
         result = run_archiver(command, 300)
         if result.returncode != 0:
-            raise UserFileError("unreadable")
+            raise UserFileError(extract_failure(result))
         for wanted, member in members.items():
             source = staging / member
             if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(staging.resolve()):
@@ -257,8 +316,15 @@ def _inspect_cached(dependency, path: Path) -> dict:
     return _INSPECTED[key]
 
 
+def _named_like(dependency, name: str) -> bool:
+    """Whether a download is the dependency's without opening it: Nexus puts the mod's id in every name."""
+    mod = re.search(r"/mods/(\d+)", dependency.page_url or "")
+    return name == dependency.filename or bool(mod and re.search(rf"[- ]{mod[1]}[- ]", name))
+
+
 def candidates(dependency, folders) -> list[dict]:
-    """Downloads that carry what the dependency asks for, newest first."""
+    """Downloads that carry what the dependency asks for, newest first, and then its RAR files this system can't open:
+    adding one of those is what tells the user."""
     files: list[tuple[float, Path]] = []
     for folder in folders:
         try:
@@ -269,14 +335,16 @@ def candidates(dependency, folders) -> list[dict]:
                         files.append((stat.st_mtime, Path(entry.path)))
         except OSError:
             continue
-    found = []
+    found, unsupported = [], []
     for _, path in sorted(files, key=lambda item: (item[1].name != dependency.filename, -item[0]))[:MAX_SCANNED]:
         checked = _inspect_cached(dependency, path)
         if checked["ok"]:
             found.append({"path": str(path), "filename": path.name, "version": checked["version"]})
             if len(found) >= MAX_CANDIDATES:
                 break
-    return found
+        elif checked["reason"] == "rar_unsupported" and (dependency.sha256 or _named_like(dependency, path.name)):
+            unsupported.append({"path": str(path), "filename": path.name, "version": _filename_version(path.name)})
+    return [*found, *unsupported][:MAX_CANDIDATES]
 
 
 def _state(dependency, version: str | None) -> str:
@@ -336,7 +404,7 @@ class Store:
                     while remaining and (block := downloaded.read(min(remaining, 1024 * 1024))):
                         copy.write(block)
                         remaining -= len(block)
-            _extract(source, _readable(dependency, source), staging / "files", pinned=bool(dependency.sha256))
+            _extract(source, _readable(dependency, source), staging / "files")
             if source != path:
                 source.unlink()
             version = _version(dependency, path, staging / "files")

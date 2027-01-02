@@ -306,6 +306,9 @@ class UpscalerService:
         self._mako_starts: dict[str, tuple] = {}
         self._mesa_masked: frozenset | None = None
         self.mako = mako.Mako(home, Path(state_dir))
+        self.lsfg.screen_hdr = self._screen_supports_hdr
+        self._screen_seen: tuple[float, bool | None] = (float("-inf"), None)
+        self._screen_lock = threading.Lock()
         self._session_wall: dict[str, deque] = {}
         self._correction_starts: dict[str, deque] = {}
         self._helix_fg_logs = helixsr_fg.RuntimeLogs()
@@ -1421,6 +1424,8 @@ class UpscalerService:
         except user_mods.ModError as error:
             if error.code in ("game_running", "updating"):
                 raise UpscalerError(error.code) from None
+            if error.code == "rar_unsupported" and "sha256" in eclipse.CATALOG[appid]:
+                raise UpscalerError("mod_rar_original") from None
             raise UpscalerError(f"mod_{error.code}") from None
         finally:
             with self._lock:
@@ -1580,6 +1585,8 @@ class UpscalerService:
         try:
             self.user_files.adopt(dependency, resolved)
         except user_deps.UserFileError as error:
+            if error.code == "rar_unsupported":
+                raise UpscalerError("mod_rar_original" if dependency.sha256 else "mod_rar_unsupported") from None
             raise UpscalerError("user_file_wrong" if error.code in ("missing_files", "ambiguous_files")
                                 else "user_file_unreadable") from None
         return self.game(appid)
@@ -4672,7 +4679,11 @@ class UpscalerService:
                 if installed and installed.flatpak:
                     self.lsfg.set_flatpak(appid, installed.flatpak)
 
-    def lsfg_status(self) -> dict:
+    def lsfg_status(self, fresh: bool = False) -> dict:
+        if fresh:
+            # Behind a read already under way, which may still be of the screen before this one.
+            with self._screen_lock:
+                self._screen_seen = (float("-inf"), None)
         status = self.lsfg.status()
         self._record_lsfg_flatpaks(status)
         outdated = self._lsfg_outdated_launch(status)
@@ -4682,13 +4693,27 @@ class UpscalerService:
             except (OSError, lsfg.LsfgError) as error:
                 if self.logger:
                     self.logger.warning(f"lsfg-vk shared files not removed: {type(error).__name__}")
-        return {**status, "outdated_launch": outdated}
+        return {**status, "outdated_launch": outdated, "hdr_screen": self.lsfg.screen_hdr() if status["profiles"] and not status["arm"] else False}
+
+    def _screen_supports_hdr(self) -> bool | None:
+        # The overlay asks all the time while a game runs, when nothing acts on the answer.
+        keep = 60 if self.engine_game_running() else mako.HDR_CACHE_S
+        with self._screen_lock:
+            at, value = self._screen_seen
+            if time.monotonic() - at > keep:
+                value = mako.screen_supports_hdr(self.home)
+                self._screen_seen = (time.monotonic(), value)
+            return value
 
     def _launch_receipt(self, appid: str, owner: str) -> tuple[dict, dict[str, str]]:
         try:
             shared = self.get_launch_receipt(appid, "generator")
             if shared is not None:
-                return shared, shared.get("parts", {}).get(owner, {}).get("env", {})
+                written = shared.get("parts", {}).get(owner, {}).get("env", {})
+                if shared.get("pending"):
+                    # Cut before Steam's answer: what was being written is only in the variables, not in any part.
+                    written = {**written, **{row["name"]: row["applied"] for row in shared["env"]}}
+                return shared, written
             receipt = self.get_launch_receipt(appid, owner) or {}
         except UpscalerError:
             return {}, {}
@@ -4706,7 +4731,7 @@ class UpscalerService:
         config = "LSFG_CONFIG" if status["arm"] else "LSFGVK_CONFIG"
         for appid, profile in status["profiles"].items():
             receipt, written = self._launch_receipt(appid, "lsfg")
-            env = self.lsfg.launch_env(appid, profile)
+            env = self.lsfg.launch_env(appid, profile, written)
             if profile_vars & written.keys() and (receipt.get("pending") or written.get(config) != env[config]
                                                   or any(written.get(name) != env.get(name) for name in lsfg.DISPLAY_ENV)):
                 outdated[appid] = env
@@ -4769,7 +4794,7 @@ class UpscalerService:
         try:
             if config is not None:
                 self.lsfg.set_flatpak(appid, installed.flatpak)
-            result = self.lsfg.set_game(appid, installed.name, config, exe)
+            result = self.lsfg.set_game(appid, installed.name, config, exe, self._launch_receipt(appid, "lsfg")[1])
         except lsfg.LsfgError as error:
             raise UpscalerError(error.code) from None
         # lsfg-vk reloads its config live: only a game started without this profile needs a restart.
@@ -5245,6 +5270,7 @@ class UpscalerService:
         mako_status = self.mako.status()
         return {
             "gpu": self.gpu,
+            "hdr_screen": self._screen_supports_hdr(),
             "mako": {key: mako_status[key] for key in ("installed", "ready", "reason", "v5", "profiles", "foreign_hdr", "foreign_hdr_source", "display_hdr")
                      if key in mako_status} | {"launcher_conf": self.mako.launcher_summary(), "hdr_option": self.mako.hdr_summary()},
             "installs": {
