@@ -356,7 +356,7 @@ public sealed class ThemeService
         var group = GroupOf(name);
         var exclusive = group is null
             ? new HashSet<string>()
-            : library.Themes.Select(candidate => candidate.Name)
+            : settings.Read().Select(setting => setting.Name)
                 .Where(candidate => candidate != name && GroupOf(candidate) == group)
                 .ToHashSet(StringComparer.Ordinal);
 

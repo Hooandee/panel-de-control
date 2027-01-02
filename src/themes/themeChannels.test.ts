@@ -108,6 +108,28 @@ describe("theme channels", () => {
     expect(client.getSnapshot().channels).not.toBeNull();
   });
 
+  it("asks again for the signed list on its own when only the catalog answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const check = vi.fn<() => Promise<ThemeChannels | null>>(async () => null);
+      const published = vi.fn(async () => PUBLICATION);
+      const client = new ThemesClient({
+        adapter: { inspect: async () => ready() }, installer: { pendingRecoveries: async () => [] }, activator: {},
+        publication: { check: published }, channels: { check, review: async () => false },
+      } as unknown as ThemesDependencies);
+      await client.refresh();
+      await client.refresh();
+      expect(check).toHaveBeenCalledTimes(1);
+      check.mockResolvedValue(channels());
+      vi.advanceTimersByTime(61_000);
+      await client.refresh();
+      await vi.waitFor(() => expect(client.getSnapshot().channels).not.toBeNull());
+      expect(published).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   const onlyEarly = { versions: { early: "1.1.0" }, action: "none", version: null };
   const device = (offer: object, review = vi.fn(async () => false)) => {
     let enabled = true, state = channels({ ...onlyEarly, ...offer });

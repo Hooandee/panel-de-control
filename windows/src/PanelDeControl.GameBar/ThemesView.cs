@@ -137,10 +137,11 @@ public sealed partial class ThemesView : UserControl
                 UpdateCard(cards[theme.Name], theme);
             }
 
-            emptyText.Text = installed.Length == 0
-                ? response.CatalogError is null ? Localized("ThemesCatalogLoading") : Localized("ThemesCatalogUnavailable")
-                : string.Empty;
-            emptyText.Visibility = installed.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // The signed list can still bring some themes while the catalog cannot be read.
+            var incomplete = response.CatalogError is not null && !response.Themes.Any(theme => theme.PublishedVersion is not null && theme.Channel is null);
+            emptyText.Text = incomplete ? Localized("ThemesCatalogUnavailable")
+                : installed.Length == 0 ? Localized("ThemesCatalogLoading") : string.Empty;
+            emptyText.Visibility = incomplete || installed.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {

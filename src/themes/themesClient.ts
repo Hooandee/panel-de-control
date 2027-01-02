@@ -176,6 +176,7 @@ const BLOCKING_RECOVERY_CODES = new Set([
 const ANSWERED_CSS_LOADER_CODES = new Set(["mutation_failed", "verification_failed"]);
 const MAX_INSTALL_RECONCILE_FAILURES = 3;
 const CHANNELS_AFTER_CHANGE_MS = 2_000;
+const CHANNELS_RETRY_MS = 60_000;
 const OPERATION_ERROR_MS = 60_000;
 
 let productionDependencies: ThemesDependencies | undefined;
@@ -315,6 +316,7 @@ export class ThemesClient {
   private publicationRequestSequence = 0;
   private publicationPromise: Promise<void> | null = null;
   private publicationResolvedAtMs: number | undefined;
+  private channelsAskedAtMs = 0;
   private installReconcileFailures = 0;
   private pendingSectionHandoff: SectionHandoffNotice | null = null;
   private operationErrorUntil = 0;
@@ -373,6 +375,7 @@ export class ThemesClient {
     }
     this.activeRefreshes += 1;
     this.startPublicationCheck(false);
+    this.retryChannels();
     const request = ++this.requestSequence;
     let recoveryError: unknown;
     let recoveryLockReleased = false;
@@ -501,8 +504,16 @@ export class ThemesClient {
     return this.runInstall(themeId, card, { kind: "early-archive", catalogId: card.release.catalogId, archivePath }, null, consent);
   };
 
+  /** The catalog may have answered while the signed list did not, and some themes are only in that one. */
+  private retryChannels(): void {
+    if (this.current.channels || this.publicationPromise || !this.dependencies.channels) return;
+    if (Date.now() - this.channelsAskedAtMs < CHANNELS_RETRY_MS) return;
+    void this.refreshChannels().catch(() => undefined);
+  }
+
   /** Null keeps the last answer: a check that fails must not take the channel away from the screen. */
   refreshChannels = async (force = false): Promise<void> => {
+    this.channelsAskedAtMs = Date.now();
     const channels = await this.dependencies.channels?.check(force);
     if (!channels) return;
     this.update({ channels });
