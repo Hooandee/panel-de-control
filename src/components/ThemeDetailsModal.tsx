@@ -672,7 +672,7 @@ export function ThemeDetailsModal({ themeId, resume, closeModal }: ThemeDetailsM
               </div>
             ) : null}
 
-            {card.release.compatibility !== "compatible" && !(channel && cssReady) ? (
+            {card.release.compatibility !== "compatible" && !(channel?.action === "needs_panel" && cssReady) ? (
               <div data-pdc-theme-status-surface="true" style={STATUS_SURFACE}>
                 <div data-pdc-theme-warning>{t(`themes.remote.${card.release.compatibility}`)}</div>
               </div>

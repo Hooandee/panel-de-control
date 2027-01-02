@@ -120,6 +120,24 @@ describe("theme channels", () => {
     ]);
   });
 
+  it("still knows what a signed theme excludes while the catalog is asked for again", async () => {
+    const other = { ...RELEASE, catalogId: "other", cssLoaderName: "Other", exclusiveGroup: "home" };
+    const theme = { cssLoaderName: "A Theme", displayName: TEXT, description: TEXT, author: "A", tags: [], compatibility: "compatible", exclusiveGroup: "home" };
+    const activate = vi.fn(async () => ready("1.1.0"));
+    const publication = vi.fn<() => Promise<ThemePublicationState>>(async () => ({ ...PUBLICATION, themes: [other] }) as ThemePublicationState);
+    const client = new ThemesClient({
+      adapter: { inspect: async () => ready("1.1.0"), requireReady: async () => ready("1.1.0") }, installer: { pendingRecoveries: async () => [] },
+      activator: { activate }, publication: { check: publication }, channels: { check: async () => channels({ ...onlyEarly, theme }), review: async () => false },
+    } as unknown as ThemesDependencies);
+    await client.refresh();
+    await vi.waitFor(() => expect(client.getSnapshot().publication.status).toBe("published"));
+    publication.mockResolvedValue({ status: "temporarily-unavailable", code: "offline", retryable: true });
+    await client.refreshPublication();
+    expect(client.getSnapshot().publication.status).toBe("temporarily-unavailable");
+    await client.activate("a-theme");
+    expect(activate).toHaveBeenCalledWith("a-theme", expect.arrayContaining([expect.objectContaining({ catalogId: "other", exclusiveGroup: "home" })]));
+  });
+
   it("does not let a late answer bring back an older one", async () => {
     const answers: ((value: ThemeChannels | null) => void)[] = [];
     const client = new ThemesClient({

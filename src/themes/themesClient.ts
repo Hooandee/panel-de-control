@@ -316,6 +316,8 @@ export class ThemesClient {
   private publicationRequestSequence = 0;
   private publicationPromise: Promise<void> | null = null;
   private publicationResolvedAtMs: number | undefined;
+  /** The last catalog that could be read: which themes exclude each other is still known while it is asked for again. */
+  private knownPublication: ThemePublicationState | null = null;
   private channelsAskedAtMs = 0;
   private channelsRequestSequence = 0;
   private channelsAnswered = 0;
@@ -959,7 +961,7 @@ export class ThemesClient {
   }
 
   private managedThemes(): readonly PublishedThemeRelease[] {
-    return managedThemeReleases(this.current.publication, this.current.channels);
+    return managedThemeReleases(this.knownPublication ?? this.current.publication, this.current.channels);
   }
 
   private publishSnapshot(request: number, snapshot: CssLoaderSnapshot, installed = false): void {
@@ -1162,6 +1164,7 @@ export class ThemesClient {
 
   private update(patch: Partial<ThemesClientSnapshot>): void {
     this.current = { ...this.current, ...patch };
+    if (patch.publication?.status === "published" || patch.publication?.status === "cached") this.knownPublication = patch.publication;
     this.subscriptions.forEach(({ listener }) => listener());
   }
 }
