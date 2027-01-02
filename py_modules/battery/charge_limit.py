@@ -295,6 +295,9 @@ class ChargeTypesLimit(ChargeLimitBackend):
         return self._select(self._ON)
 
     def disable(self):
+        if self._read() not in (None, self._ON):
+            self._cached = None
+            return True  # another mode, such as Fast, is someone's own choice and has no cap
         return self._select(self._OFF)
 
 

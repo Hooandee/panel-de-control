@@ -11714,8 +11714,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         action, requested, operation = self._charge_limit_operation_for(
             backend
         )
-        if action == "disable" and not backend.adjustable and not self._settings.get("charge_limit_off_pending"):
-            return  # Panel did not turn it on: it is the system's or the BIOS's own choice.
+        if not backend.adjustable and (
+            (action == "disable" and not self._settings.get("charge_limit_off_pending"))
+            or (action == "set" and self._settings.get("charge_limit_chosen") is False
+                and not self._charge_limit_full_once_restore_pending())
+        ):
+            return  # Nobody chose it in Panel: it is the system's or the BIOS's own choice.
         self._apply_charge_limit_operation(
             action,
             requested,
@@ -12110,8 +12114,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         supported = bool(self._charge_limit.supported)
         managed = self._module_enabled("chargeLimit") and supported
         enabled = bool(self._settings.get("charge_limit_enabled", False))
-        if managed and not enabled and not self._charge_limit.adjustable:
-            enabled = bool(self._charge_limit.capping())
+        full_charge_once_active = self._charge_limit_full_once_active()
+        if managed and not self._charge_limit.adjustable and not full_charge_once_active:
+            capping = self._charge_limit.capping()
+            enabled = enabled if capping is None else capping
         percent = (
             int(self._settings.get("charge_limit_percent", 80))
             if self._charge_limit.adjustable else self._charge_limit.fixed_percent
@@ -12121,7 +12127,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             actual = self._charge_limit.get()
             if actual is not None:
                 applied_percent = actual
-        full_charge_once_active = self._charge_limit_full_once_active()
         firmware_mode = getattr(self._charge_limit, "active", None)
         return {
             "backend": getattr(self._charge_limit, "name", "unsupported"),
@@ -12142,7 +12147,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             ),
             "reconciliation": dict(self._charge_limit_reconciliation),
             "full_charge_once": {
-                "available": self._charge_limit_full_once_available(),
+                "available": enabled and self._charge_limit_full_once_available(),
                 "active": full_charge_once_active,
                 "status": (
                     getattr(

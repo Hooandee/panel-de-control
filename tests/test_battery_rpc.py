@@ -2157,3 +2157,58 @@ def test_a_fixed_limit_that_could_not_be_turned_off_is_retried_after_a_restart(t
     later._apply_charge_limit()
     assert node.read_text() in ("Standard", "0")
     assert later._charge_limit_state()["enabled"] is False
+
+
+def test_a_fixed_limit_the_firmware_rejects_is_not_shown_as_on(tmp_path, monkeypatch):
+    backend, _node = _fixed_backend(tmp_path, "charge_types", "off")
+    monkeypatch.setattr("battery.charge_limit.write_str", lambda _path, _value: True)
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+
+    state = asyncio.run(p.set_charge_limit(True, None))
+    assert state["last_apply"]["ok"] is False
+    assert state["enabled"] is False and not state["full_charge_once"]["available"]
+
+
+def test_a_fixed_limit_lifted_for_one_full_charge_still_shows_as_on(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "conservation", "off")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    asyncio.run(p.set_charge_limit(True, None))
+
+    state = asyncio.run(p.set_charge_limit_full_once(True))
+    assert node.read_text() == "0"
+    assert state["enabled"] and state["full_charge_once"]["active"]
+
+
+def test_a_limit_turned_off_elsewhere_meanwhile_is_not_written_again(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend, "disable", lambda: False)
+        asyncio.run(p.set_charge_limit(False, None))
+
+    node.write_text("[Fast] Standard Long_Life")
+    p._apply_charge_limit()
+    assert node.read_text() == "[Fast] Standard Long_Life"
+    assert p._settings["charge_limit_off_pending"] is False
+
+
+@pytest.mark.parametrize(("chosen", "written"), ((False, False), (None, True), (True, True)))
+def test_a_limit_only_adopted_from_the_system_does_not_turn_a_fixed_one_on(tmp_path, monkeypatch, chosen, written):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "fast")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings.update(charge_limit_enabled=True, charge_limit_chosen=chosen)
+    p._apply_charge_limit()
+    assert (node.read_text() == "Long_Life") is written
+
+
+def test_an_adopted_fixed_limit_comes_back_after_the_full_charge(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "conservation", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings.update(charge_limit_enabled=True, charge_limit_chosen=False)
+    asyncio.run(p.set_charge_limit_full_once(True))
+    assert node.read_text() == "0"
+
+    asyncio.run(p._finish_charge_limit_full_once("test"))
+    assert node.read_text() == "1"
