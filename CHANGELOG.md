@@ -2,10 +2,29 @@
 
 ## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
 
+### Español
 
-### Features
+* Mejoras en la gestión de los temas instalados.
 
-* **themes:** early-only themes follow who may use them ([#2078](https://github.com/Hooandee/panel-de-control/issues/2078)) ([95453e2](https://github.com/Hooandee/panel-de-control/commit/95453e2c35ce28e0b094b8e2fc7479fbf81598cc))
+### English
+
+* Improvements to how installed themes are managed.
+
+### Italiano
+
+* Miglioramenti nella gestione dei temi installati.
+
+### Deutsch
+
+* Verbesserungen bei der Verwaltung installierter Themes.
+
+### Português (Brasil)
+
+* Melhorias no gerenciamento dos temas instalados.
+
+### Français
+
+* Améliorations de la gestion des thèmes installés.
 
 ## [0.122.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.121.0...panel-de-control-v0.122.0) (2027-01-01)
 
