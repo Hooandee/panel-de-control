@@ -2562,6 +2562,13 @@ class PipeWireEq:
                     "teardown_downstream_missing",
                     downstream,
                 )
+            if our_vol is None and state is not None:
+                our_vol = state["volume"]
+            if our_vol is None:
+                # Nothing proves the level: the output's own one may be the 100% it is held at under the EQ.
+                return self._defer_failure(
+                    retry_request, "teardown", "teardown_volume_not_confirmed", downstream,
+                )
             if not self._restore_previous_route_state(state, downstream):
                 return self._defer_failure(
                     retry_request,
@@ -2569,12 +2576,12 @@ class PipeWireEq:
                     "teardown_previous_sink_restore_not_confirmed",
                     downstream,
                 )
-            state = self._prepare_release_state(state, downstream, our_vol or "100%", our_mute, had_conf)
+            state = self._prepare_release_state(state, downstream, our_vol, our_mute, had_conf)
             if state is None:
                 return self._defer_failure(
                     retry_request, "marker", "teardown_marker_write_failed", downstream
                 )
-            if not self._transfer_volume(downstream, our_vol or "100%", state):
+            if not self._transfer_volume(downstream, our_vol, state):
                 return self._defer_failure(
                     retry_request,
                     "teardown",

@@ -514,6 +514,31 @@ def test_turning_the_eq_off_after_unplugging_leaves_sound_and_the_jack_as_it_was
     assert fake._volumes["alsa_jack"] == "40%"
 
 
+@pytest.mark.parametrize("recorded", [True, False])
+def test_an_unreadable_eq_volume_never_turns_the_speaker_all_the_way_up(tmp_path, recorded):
+    fake, eq = _jack_eq(tmp_path)
+    fake._volumes["alsa_jack"] = "40%"
+    fake.usable["alsa_jack"] = True
+    assert eq.ensure_sink([0] * 10) is True
+    fake.usable["alsa_jack"] = False
+    eq = _make_eq(tmp_path, fake, conf_exists=True)
+    if not recorded:
+        Path(eq._pending_path()).write_text("{")
+    chosen, fake._volume_channels["X EQ"] = fake._volume_channels["X EQ"], ("unreadable",)
+    fake.calls.clear()
+
+    assert eq.teardown() is recorded
+    assert ["pactl", "set-sink-volume", "alsa_speaker", "100%"] not in fake.calls
+    if recorded:
+        assert fake._default == "alsa_speaker" and fake._volumes["alsa_speaker"] == "40%"
+        return
+    assert fake._default == "X EQ"
+    fake._volume_channels["X EQ"] = chosen
+    eq._clear_retry()
+    assert eq.teardown() is True
+    assert fake._default == "alsa_speaker" and fake._volumes["alsa_speaker"] == "40%"
+
+
 def test_an_output_plugged_outside_the_jack_does_not_take_the_eq(tmp_path):
     fake, eq = _jack_eq(tmp_path)
     fake.usable["alsa_hdmi"] = True
