@@ -20,7 +20,7 @@ namespace PanelDeControl.GameBar;
 /// Temas on Windows: the official catalog, install and update, on/off and every option of the
 /// theme, with the state Steam reads back.
 /// </summary>
-public sealed class ThemesView : UserControl
+public sealed partial class ThemesView : UserControl
 {
     private static readonly ResourceLoader Strings = ResourceLoader.GetForViewIndependentUse();
 
@@ -68,11 +68,12 @@ public sealed class ThemesView : UserControl
         root.Children.Add(themeList);
         root.Children.Add(emptyText);
         Content = root;
+        Unloaded += (_, _) => accessRequest = null;
     }
 
     public async Task RefreshAsync()
     {
-        if (refreshing || operationPending)
+        if (refreshing || operationPending || linkCheck is not null)
         {
             return;
         }
@@ -81,7 +82,7 @@ public sealed class ThemesView : UserControl
         try
         {
             var response = await client.GetAsync();
-            if (!operationPending)
+            if (!operationPending && linkCheck is null)
             {
                 Apply(response, null);
             }
@@ -105,12 +106,12 @@ public sealed class ThemesView : UserControl
                 .Where(theme => theme.Installed || theme.PublishedVersion is not null || theme.EarlyVersion is not null)
                 .OrderBy(theme => theme.Keyboard)
                 .ToArray();
-            var signature = string.Join("|", installed.Select(theme =>
-                $"{theme.Name}:{theme.InstalledVersion}:{theme.PublishedVersion}:{theme.Broken}:{string.Join(",", (theme.Options ?? new ThemeOption[0]).Select(option => option.Name + "=" + option.Values.Length))}"));
+            var signature = string.Join("|", installed.Select(CardSignature));
             if (signature != structure)
             {
                 structure = signature;
                 themeList.Children.Clear();
+                var previous = new Dictionary<string, ThemeCard>(cards, StringComparer.Ordinal);
                 cards.Clear();
                 var keyboardsHeaded = false;
                 foreach (var theme in installed)
@@ -121,7 +122,8 @@ public sealed class ThemesView : UserControl
                         themeList.Children.Add(KeyboardsHeading());
                     }
 
-                    var card = BuildCard(theme);
+                    // A card that did not change keeps what it was asking.
+                    var card = previous.TryGetValue(theme.Name, out var same) && same.Signature == CardSignature(theme) ? same : BuildCard(theme);
                     cards[theme.Name] = card;
                     themeList.Children.Add(card.Root);
                 }
@@ -142,6 +144,9 @@ public sealed class ThemesView : UserControl
             applying = false;
         }
     }
+
+    private static string CardSignature(ThemeEntry theme) =>
+        $"{theme.Name}:{theme.InstalledVersion}:{theme.Broken}:{string.Join(",", (theme.Options ?? new ThemeOption[0]).Select(option => option.Name + "=" + option.Values.Length))}";
 
     private void ApplyConnection(ThemesResponse response, string? operationError)
     {
@@ -310,7 +315,7 @@ public sealed class ThemesView : UserControl
 
     private ThemeCard BuildCard(ThemeEntry theme)
     {
-        var card = new ThemeCard(theme.Name);
+        var card = new ThemeCard(theme.Name) { Signature = CardSignature(theme) };
         card.Title.Style = Components.Style("PdcTitleStyle");
         card.Description.Style = Components.Style("PdcMutedStyle");
         card.Description.TextWrapping = TextWrapping.WrapWholeWords;
@@ -353,6 +358,7 @@ public sealed class ThemesView : UserControl
         card.Options.Spacing = 14;
         card.Options.Margin = new Thickness(0, 8, 0, 4);
         BuildRemoval(card);
+        BuildChannel(card);
 
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -376,7 +382,7 @@ public sealed class ThemesView : UserControl
         card.Root.Style = Components.Style("PdcCardStyle");
         var content = new StackPanel
         {
-            Children = { header, card.Description, card.State, card.Action, card.EarlyAction, card.OptionsButton, card.Options, card.RemoveButton, card.RemoveConfirm },
+            Children = { header, card.Description, card.State, card.Action, card.EarlyAction, card.Channel.Root, card.OptionsButton, card.Options, card.RemoveButton, card.RemoveConfirm },
         };
         if (BuildCover(theme.Name) is { } cover)
         {
@@ -496,7 +502,7 @@ public sealed class ThemesView : UserControl
         card.Description.Visibility = card.Description.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         card.Toggle.Visibility = theme.Installed && theme.Broken is null ? Visibility.Visible : Visibility.Collapsed;
         card.Toggle.IsOn = theme.Enabled;
-        card.Toggle.IsEnabled = !operationPending;
+        card.Toggle.IsEnabled = !operationPending && (theme.Enabled || theme.Channel?.Hold is null);
         AutomationProperties.SetName(card.Toggle, card.Title.Text);
 
         // A keyboard theme's runtime lives next to a Home theme's; only two of the same kind fight.
@@ -505,8 +511,18 @@ public sealed class ThemesView : UserControl
         card.State.Text = state;
         card.State.Foreground = Resource<Brush>(brush);
 
+        UpdateChannel(card, theme);
         string? action = null;
-        if (theme.Broken is not null || !theme.Installed)
+        if (theme.Channel is { } channel)
+        {
+            action = channel.Action switch
+            {
+                "install" => string.Format(Localized("ThemesInstallAction"), channel.Version),
+                "update" => string.Format(Localized("ThemesUpdateAction"), channel.Version),
+                _ => null,
+            };
+        }
+        else if (theme.Broken is not null || !theme.Installed)
         {
             action = theme.PublishedVersion is null ? null : string.Format(Localized("ThemesInstallAction"), theme.PublishedVersion);
         }
@@ -581,7 +597,9 @@ public sealed class ThemesView : UserControl
         }
 
         var version = string.Format(Localized("ThemesVersion"), theme.InstalledVersion);
-        if (theme.EarlyVersion is not null && theme.PublishedVersion is null)
+        if (theme.Channel is { } channel
+            ? theme.InstalledVersion == channel.EarlyVersion && channel.EarlyVersion != channel.StableVersion
+            : theme.EarlyVersion is not null && theme.PublishedVersion is null)
         {
             version = $"{Localized("ThemesEarlyTag")} · {version}";
         }
@@ -630,6 +648,13 @@ public sealed class ThemesView : UserControl
     {
         if (applying || card.Entry?.CatalogId is not { } catalogId || card.Entry.PublishedVersion is not { } version)
         {
+            return;
+        }
+
+        if (card.Entry.Channel is { } channel)
+        {
+            Task Install() => InstallVersionAsync(card, catalogId, channel.Version ?? version);
+            await (channel.NeedsAccess && channel.Version != channel.KeptVersion ? WithAccessAsync(card, Install) : Install());
             return;
         }
 
@@ -751,7 +776,12 @@ public sealed class ThemesView : UserControl
     {
         "artifact_hash_mismatch" or "artifact_size_mismatch" or "invalid_archive" or "unsafe_archive" or "invalid_package" or "identity_mismatch" =>
             Localized("ThemesErrorPackage"),
-        "catalog_unavailable" or "publication_changed" => Localized("ThemesErrorCatalog"),
+        "catalog_unavailable" or "catalog_invalid" or "publication_changed" or "not_found" => Localized("ThemesErrorCatalog"),
+        "mismatch" => Localized("ThemesErrorPackage"),
+        "incompatible_panel" => Localized("ThemesNeedsPanel"),
+        "no_access" => Localized("ThemesConnectNoAccessTitle"),
+        "relink" or "unlinked" => Localized("ThemesErrorRelink"),
+        "offline" or "unavailable" or "unverified" or "daily_limit" or "too_many_requests" => RefusalText(code),
         "early_archive_unpublished" or "unknown_theme" => Localized("ThemesErrorEarlyUnpublished"),
         "themes_timeout" or "themes_response_unavailable" => Localized("ThemesErrorTimeout"),
         _ => Localized("ThemesErrorGeneric"),
@@ -782,7 +812,11 @@ public sealed class ThemesView : UserControl
 
         public string Name { get; }
 
+        public string Signature { get; set; } = string.Empty;
+
         public ThemeEntry? Entry { get; set; }
+
+        public ChannelSection Channel { get; } = new();
 
         public bool Installing { get; set; }
 

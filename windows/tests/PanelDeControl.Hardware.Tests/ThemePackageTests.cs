@@ -420,6 +420,8 @@ public sealed class ThemePackageTests : IDisposable
 
         public Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken) => Task.FromResult(Encoding.UTF8.GetBytes(early));
 
+        public Task<byte[]> ReleasesAsync(CancellationToken cancellationToken) => throw new HttpRequestException("no releases");
+
         public Task<byte[]> ArtifactAsync(ThemeRelease release, CancellationToken cancellationToken) => throw new HttpRequestException("no artifacts");
     }
 
@@ -428,6 +430,8 @@ public sealed class ThemePackageTests : IDisposable
         public Task<byte[]> CatalogAsync(CancellationToken cancellationToken) => throw new HttpRequestException("offline");
 
         public Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken) => throw new HttpRequestException("offline");
+
+        public Task<byte[]> ReleasesAsync(CancellationToken cancellationToken) => throw new HttpRequestException("offline");
 
         public Task<byte[]> ArtifactAsync(ThemeRelease release, CancellationToken cancellationToken) => throw new HttpRequestException("offline");
     }

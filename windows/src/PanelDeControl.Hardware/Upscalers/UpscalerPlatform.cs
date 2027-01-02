@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -225,6 +226,11 @@ public sealed class SteamGames
         ? xbox().FirstOrDefault(app => app.AppId == appId)
         : SteamLibrary.FindInstalled(fileSystem, Libraries(), appId)
           ?? (uint.TryParse(appId, out var id) && id >= 0x80000000 ? Shortcuts().FirstOrDefault(app => app.AppId == appId) : null);
+
+    /// <summary>The app behind Steam's RunningAppID, which keeps only the low 24 bits of a shortcut's id.</summary>
+    public SteamApp? FindRunning(uint runningAppId) =>
+        Find(runningAppId.ToString(CultureInfo.InvariantCulture))
+            ?? Shortcuts().FirstOrDefault(app => (uint.Parse(app.AppId, CultureInfo.InvariantCulture) & 0xFFFFFF) == runningAppId);
 
     /// <summary>Installed games only, as on Linux: whatever Steam files as a tool (runtimes, redistributables) is left out.</summary>
     public IReadOnlyList<SteamApp> All()

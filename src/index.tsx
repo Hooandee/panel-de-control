@@ -15,7 +15,16 @@ import {
   acknowledgeThemeActivation,
   acknowledgeThemeInstallRollback,
   beginThemeActivation,
+  cancelConnectLink,
+  checkConnectLink,
+  checkThemeChannels,
+  reviewThemeAccess,
   checkThemeEarly,
+  getConnectAccess,
+  prepareChannelThemeInstall,
+  setThemeChannel,
+  startConnectLink,
+  unlinkConnect,
   earlyThemeArchiveFolder,
   checkThemeReleases,
   acknowledgeThemeClassMapReload,
@@ -77,6 +86,7 @@ import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls, setWindowsProbe, stopPendingInstalls } from "./upscalers/pendingInstall";
 import { windowsState } from "./upscalers/windowsVersion";
 import { startAutoRepair } from "./upscalers/autoRepair";
+import { keepLosslessLaunch } from "./upscalers/losslessSwitch";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
 import { hydratePrefs, onPrefsHealed, prefsHydrated, readString, writeString } from "./system/pdcStorage";
@@ -115,6 +125,7 @@ import {
   createProductionThemesDependencies,
 } from "./themes/themesClient";
 import { configureThemeEarlyCheckHost, configureThemePublicationCheckHost } from "./themes/remotePublicationClient";
+import { configureThemeChannelsHost } from "./themes/themeChannels";
 import { configureThemeInteractionJournal } from "./themes/themeInteractionJournal";
 import { configureThemeHealthHost } from "./themes/themeCleanupHost";
 import { getThemesClient } from "./themes/useThemes";
@@ -183,6 +194,7 @@ export default definePlugin(() => {
   const releaseThemeInstallHost = configurePanelThemeInstallHost({
     prepareRemote: prepareRemoteThemeInstall,
     prepareEarly: prepareEarlyThemeInstall,
+    prepareChannel: prepareChannelThemeInstall,
     commit: commitThemeInstall,
     discard: discardThemeExtensionReceipt,
     rollback: rollbackThemeInstall,
@@ -201,6 +213,16 @@ export default definePlugin(() => {
   });
   const releaseThemePublicationHost = configureThemePublicationCheckHost(checkThemeReleases);
   const releaseThemeEarlyHost = configureThemeEarlyCheckHost(checkThemeEarly);
+  const releaseThemeChannelsHost = configureThemeChannelsHost({
+    check: checkThemeChannels,
+    review: reviewThemeAccess,
+    choose: setThemeChannel,
+    access: getConnectAccess,
+    startLink: startConnectLink,
+    checkLink: checkConnectLink,
+    cancelLink: cancelConnectLink,
+    unlink: unlinkConnect,
+  });
   const releaseEarlyArchivePicker = configureEarlyArchivePicker(async () => {
     try {
       const picked = await openFilePicker(0 /* FileSelectionType.FILE */, await earlyThemeArchiveFolder(), true, true, undefined, ["zip"]);
@@ -321,6 +343,7 @@ export default definePlugin(() => {
   }));
   const standardLifecycle = new AbortController();
   startAutoRepair(standardLifecycle.signal);
+  keepLosslessLaunch(standardLifecycle.signal);
   const releaseArtworkHost = configureArtworkHost({ read: getDuoArtwork, write: setDuoArtwork });
   const releaseVidaArtworkHost = vidaArtwork.configureHost({
     read: () => getThemeArtwork("vida"),
@@ -478,6 +501,7 @@ export default definePlugin(() => {
       releaseThemeActivationJournalHost();
       releaseThemePublicationHost();
       releaseThemeEarlyHost();
+      releaseThemeChannelsHost();
       releaseEarlyArchivePicker();
       releaseThemeHealthHost();
       releaseThemeExtensionHost();

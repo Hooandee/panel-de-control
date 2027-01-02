@@ -10,8 +10,10 @@ import {
   frequentPills,
   pillVisible,
   selectionForPill,
+  splitSelections,
   updateSelection,
   LaunchTools,
+  Pill,
 } from "./catalog";
 
 const TOOLS: LaunchTools = {
@@ -23,6 +25,14 @@ it.each(["env -i", "env -i -u DISPLAY", "env -i --unset=DISPLAY --", "gamemoderu
   const baseline = parse(`OUTER=1 ${env} FOO=bar mangohud --dlsym %command%`);
   const selections = { ...detectSelections(baseline), mangohud: false, noVideo: true };
   expect(buildLaunchOptions(baseline, selections)).toBe(`OUTER=1 ${env} FOO=bar %command% -novid`);
+});
+
+it("leaves out the change that can't be read back together with the others", () => {
+  const command: Pill = { ...CATALOG.find(({ id }) => id === "noVideo")!, id: "custom:old", arg: "%command%" };
+  const catalog = [...CATALOG, command];
+  const { valid, rejected } = splitSelections(parse(""), { mangohud: true, [command.id]: true }, catalog);
+  expect(rejected).toEqual({ [command.id]: true });
+  expect(buildLaunchOptions(parse(""), valid, catalog)).toBe("mangohud %command%");
 });
 
 describe("detectSelections", () => {

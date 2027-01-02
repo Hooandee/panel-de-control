@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import theme_packages
+from battery.charge_limit import ChargeLimitBackend
 
 
 def test_reported_claw_fan_sample_keeps_both_rpms_with_temperatures(tmp_path, monkeypatch):
@@ -934,6 +935,9 @@ class _SlowBackend:
     def read_profile(self):
         return None
 
+    def targets_unmet(self, targets):
+        return False
+
     def read_applied(self):
         return self._applied
 
@@ -1201,10 +1205,10 @@ def test_battery_state_reads_charge_limit_sysfs_off_the_loop_thread(tmp_path, mo
     p, _ = _make_plugin(tmp_path, monkeypatch)
     seen = []
 
-    class _RecordingChargeLimit:
+    class _RecordingChargeLimit(ChargeLimitBackend):
         supported = True
         adjustable = False
-        name = "lenovo-charge-types"
+        name = "charge-types"
 
         def range(self):
             return (80, 80)
@@ -1238,10 +1242,10 @@ def test_battery_state_does_not_use_the_serial_apply_executor(tmp_path, monkeypa
     p, _ = _make_plugin(tmp_path, monkeypatch)
     names = []
 
-    class _Slow:
+    class _Slow(ChargeLimitBackend):
         supported = True
         adjustable = False
-        name = "lenovo-charge-types"
+        name = "charge-types"
 
         def range(self):
             return (80, 80)
@@ -1265,3 +1269,24 @@ def test_battery_state_does_not_use_the_serial_apply_executor(tmp_path, monkeypa
 
     asyncio.run(p.get_battery_state())
     assert names and not (set(names) & ex_threads), "slow sysfs read queued on the serial executor"
+
+
+def test_theme_shutdown_does_not_wait_for_a_worker_held_by_the_network(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    main = importlib.import_module("main")
+    monkeypatch.setattr(main, "_THEME_SHUTDOWN_TIMEOUT_S", 0.03, raising=False)
+    recovered = []
+    monkeypatch.setattr(main.theme_packages, "recover_theme_transactions",
+                        lambda _root, *, receipts_path: recovered.append(True) or [])
+    release = threading.Event()
+    p._theme_executor = executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    executor.submit(release.wait, 5)
+    closing = threading.Thread(target=p._finish_theme_shutdown_sync)
+    closing.start()
+    closing.join(timeout=2)
+    held = closing.is_alive()
+    release.set()
+    closing.join()
+    executor.shutdown(wait=True)
+    assert not held
+    assert recovered == []

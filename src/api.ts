@@ -52,6 +52,15 @@ export const prepareRemoteThemeInstall = callable<[
 export const checkThemeReleases = callable<[force: boolean], unknown>("check_theme_releases");
 export const checkThemeEarly = callable<[force: boolean], unknown>("check_theme_early");
 export const prepareEarlyThemeInstall = callable<[archivePath: string, catalogId?: string], unknown>("prepare_early_theme_install");
+export const prepareChannelThemeInstall = callable<[themeId: string, expectedVersion: string], unknown>("prepare_channel_theme_install");
+export const checkThemeChannels = callable<[force: boolean], unknown>("check_theme_channels");
+export const reviewThemeAccess = callable<[], unknown>("review_theme_access");
+export const setThemeChannel = callable<[themeId: string, channel: string], unknown>("set_theme_channel");
+export const getConnectAccess = callable<[themeId: string], unknown>("get_connect_access");
+export const startConnectLink = callable<[], unknown>("start_connect_link");
+export const checkConnectLink = callable<[], unknown>("check_connect_link");
+export const cancelConnectLink = callable<[], unknown>("cancel_connect_link");
+export const unlinkConnect = callable<[], unknown>("unlink_connect");
 export const earlyThemeArchiveFolder = callable<[], string>("early_theme_archive_folder");
 export const listThemeExtensions = callable<[], unknown>("list_theme_extensions");
 export const getThemeHealth = callable<[], unknown>("get_theme_health");
@@ -917,7 +926,8 @@ export interface ChargeLimit {
   adjustable: boolean;
   managed: boolean;
   enabled: boolean;
-  percent: number;
+  // null = a fixed firmware cap whose stopping point is not known
+  percent: number | null;
   applied_percent: number | null;
   min: number;
   max: number;
@@ -936,7 +946,7 @@ export interface BatteryState {
 
 export const getBatteryState = callable<[], BatteryState>("get_battery_state");
 export const setChargeLimit =
-  callable<[enabled: boolean, percent: number], ChargeLimit>("set_charge_limit");
+  callable<[enabled: boolean, percent: number | null], ChargeLimit>("set_charge_limit");
 export const setChargeLimitFullOnce =
   callable<[enabled: boolean], ChargeLimit>("set_charge_limit_full_once");
 
@@ -1021,6 +1031,8 @@ export interface EcoState {
   // gamescope can switch the internal panel off (otherwise: black layer + minimum brightness).
   screen_off: boolean;
   screen_asleep: boolean;
+  // Seconds without raw input; null while the backend cannot hear the gamepad.
+  input_idle_s?: number | null;
 }
 
 export interface EcoScreenResult {
@@ -1150,14 +1162,9 @@ export const setCalibration =
 export const discardCalibration =
   callable<[contextAppid: string | null], ColorState>("discard_calibration");
 export const applyOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_oled_look");
-export const previewOledLook = callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_oled_look");
-export const resetColor =
-  callable<[scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("reset_color");
 // Apply a balanced full-color look to a scope ("native" = back to the panel's own look).
 export const applyColorPreset =
   callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("apply_color_preset");
-export const previewColorPreset =
-  callable<[key: string, scope: Scope, appid: string | null, contextAppid: string | null], ColorState>("preview_color_preset");
 
 // ---- Night mode (scheduled warm shift) ------------------------------------
 export interface NightState {
@@ -1643,24 +1650,22 @@ export const getUpscalerLive = callable<[appid: string], {
 }>("get_upscaler_live");
 /** The frame generation model an lsfg-vk profile runs; profiles saved before lsfg-vk 2.1 ran LSFG 3.1. */
 export type LsfgModel = "lsfg-4.0" | "lsfg-3.1";
-export interface LsfgProfile { name: string; multiplier: 2 | 3 | 4 | 5 | 6; flow_scale: number; flow_manual?: boolean; manual_scale?: number | null; performance: boolean; model?: LsfgModel }
+export interface LsfgProfile { name: string; multiplier: 2 | 3 | 4 | 5 | 6; flow_scale: number; flow_manual?: boolean; manual_scale?: number | null; performance: boolean; model?: LsfgModel; /** Whether the game may show its HDR; on unless it says otherwise. */ hdr?: boolean }
 export interface EngineUpdate { state: "current" | "available" | "updated" | "deferred" | "failed" | "unmanaged"; version: string; available?: string; blocker?: string; code?: string }
 export const refreshFrameGenEngine = callable<[engine: "mako" | "mako5" | "lsfg", apply?: boolean], EngineUpdate>("refresh_framegen_engine");
-export interface LsfgStatus { arm?: boolean; unavailable?: string | null; version?: string | null; installed: boolean; foreign: boolean; foreign_backup?: boolean; cleared?: string[]; pending_clear?: string[]; lossless: boolean; dll: string | null; /** lsfg-vk.dll carries LSFG 4.0. */ lsfg4?: boolean; profiles: Record<string, LsfgProfile>; saved_profiles?: Record<string, LsfgProfile> }
-export const confirmLsfgClear = callable<[appid: string], boolean>("confirm_lsfg_clear");
-export const adoptForeignLsfg = callable<[], LsfgStatus>("adopt_foreign_lsfg");
+export interface LsfgStatus { /** Whether the screen in use can show HDR; null when it can't be read. */ hdr_screen?: boolean | null; arm?: boolean; unavailable?: string | null; version?: string | null; installed: boolean; foreign_backup?: boolean; cleared?: string[]; pending_clear?: string[]; lossless: boolean; dll: string | null; /** lsfg-vk.dll carries LSFG 4.0. */ lsfg4?: boolean; profiles: Record<string, LsfgProfile>; saved_profiles?: Record<string, LsfgProfile>; /** Games whose launch options an earlier Panel wrote, with the variables they need now. */ outdated_launch?: Record<string, Record<string, string>> }
 export const restoreForeignLsfg = callable<[], LsfgStatus>("restore_foreign_lsfg");
 export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] }>("adopt_foreign_upscaler");
 export const removeExternalUpscalerMod = callable<[appid: string, modId: string], { id: string; removed: string[] }>("remove_external_upscaler_mod");
 export const restoreExternalUpscalerMod = callable<[appid: string, copy: string], { id: string }>("restore_external_upscaler_mod");
 export const restoreForeignUpscaler = callable<[appid: string], { restored: string[] }>("restore_foreign_upscaler");
-export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
+export const getLsfgStatus = callable<[fresh?: boolean], LsfgStatus>("get_lsfg_status");
 export const installLsfg = callable<[], LsfgStatus>("install_lsfg");
 /** `running`: a process already carries this game's profile, so lsfg-vk picks the change up without a restart. */
 export const setLsfgGame = callable<[appid: string, config: Partial<LsfgProfile> | null], { env: Record<string, string>; profile: LsfgProfile | null; running?: boolean }>("set_lsfg_game");
 export type MakoFgMode = "quality" | "balanced" | "performance" | "extra-performance";
 export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; lsfg4?: boolean; fg_mode?: MakoFgMode; flow_scale?: number; scaling_enabled?: boolean; scaling_factor?: number; scaling_sharpness?: number; shaders_enabled?: boolean; shader_effect?: "vibrance" | "clarity" | "sepia" | "monochrome"; hdr?: boolean; name?: string; mode: "fixed" | "adaptive"; multiplier: 2 | 3 | 4 | 5; target_fps: number; max_multiplier: 2 | 3 | 4 | 5; flow: "quality" | "balanced" | "performance" | "fastest" | "manual"; performance: boolean }
-export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null; lsfg4?: Lossless4Readiness }; profiles: Record<string, MakoProfile>; lsfg4_games?: string[]; mako4_games?: string[]; /** Scaling-only games an earlier Panel saved with launch options that shut lsfg-vk out. */ lossless_blocked?: string[]; /** Mako 4.6 can still read LSFG 3.1 from the installed Lossless.dll; only when asked for. */ dll_compatible?: boolean | null }
+export interface MakoStatus { /** Games whose launch options point to something that is no longer there. */ broken?: string[]; profile_games?: Record<string, string>; scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; v5?: { installed: boolean; ready: boolean; shaders_ready?: boolean; reason: string | null; version: string | null; lsfg4?: Lossless4Readiness }; profiles: Record<string, MakoProfile>; lsfg4_games?: string[]; mako4_games?: string[]; /** Scaling-only games an earlier Panel saved with launch options that shut lsfg-vk out. */ lossless_blocked?: string[]; /** Mako 4.6 can still read LSFG 3.1 from the installed Lossless.dll; only when asked for. */ dll_compatible?: boolean | null }
 /** Whether the user's Lossless.dll carries LSFG 4.0 for the installed MAKO 5 line; only filled when asked for. */
 export interface Lossless4Readiness { ready: boolean; reason: "mako_arch" | "mako_not_installed" | "mako_update" | "mako_dll_missing" | "mako_lsfg4_unavailable" | "mako_unchecked" | null; branch_advice: string | null }
 /** `check` inspects Lossless.dll for one line: "lsfg4" (LSFG 4.0 on Mako 5) or "mako4" (Mako 4.6). */
@@ -1678,7 +1683,7 @@ export type UpscalerKey = "menu" | "fg" | "fps" | "fps_style";
 export const pressUpscalerKey = callable<[appid: string, action: UpscalerKey], { pressed: string }>("press_upscaler_key");
 export const captureUpscalerFrame = callable<[appid: string], import("./upscalers/CompareView").Shot>("capture_upscaler_frame");
 export const verifyUpscaler = callable<[appid: string], VerifyResult>("verify_upscaler");
-export const getUpscalersJob = callable<[], UpscalerJob | null>("get_upscalers_job");
+export const getUpscalersJob = callable<[jobId?: string], UpscalerJob | null>("get_upscalers_job");
 export const cancelUpscalersJob = callable<[], UpscalerJob | null>("cancel_upscalers_job");
 // A theme's menus over the running game freeze it meanwhile (py_modules/game_freeze.py).
 export const pauseThemeGame = callable<[appid: string, ms: number], boolean>("pause_theme_game");

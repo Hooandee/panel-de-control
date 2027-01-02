@@ -633,3 +633,21 @@ def test_report_says_a_standalone_mod_is_offered_on_a_newer_game_build(tmp_path,
     monkeypatch.setattr(service, "_find", lambda *_args: game)
     assert service.diagnose("1790600")["standalone_mod"] == {
         "state": "off", "game_newer_than_tested": True, "tested_build": "26908194"}
+
+
+def test_a_pinned_rar_this_system_cannot_open_asks_for_a_reader_not_for_another_archive(tmp_path, monkeypatch):
+    from upscalers.service import UpscalerError, UpscalerService
+    appid = "3751260"
+    home = tmp_path / "home"
+    exe = home / "game" / eclipse.CATALOG[appid]["anchor"]
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"steam")
+    archive = home / "mod.rar"
+    archive.write_bytes(b"Rar!")
+    monkeypatch.setitem(eclipse.CATALOG[appid], "sha256", eclipse.sha256(archive))
+    monkeypatch.setattr(eclipse.user_deps, "rar_reader", lambda: None)
+    service = UpscalerService(str(home), str(tmp_path / "state"), "rdna3", proc=str(tmp_path / "proc"))
+    monkeypatch.setattr(service, "_find", lambda *_: games.Installed(appid, "", home / "game", 4, build_id="26580083"))
+    with pytest.raises(UpscalerError) as error:
+        service.set_eclipse(appid, str(archive))
+    assert error.value.code == "mod_rar_original"

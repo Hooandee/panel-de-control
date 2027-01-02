@@ -3,11 +3,11 @@ import { FC } from "react";
 import { LuCheck } from "react-icons/lu";
 
 import { SheetActions, SheetButton, Sheet } from "../../../components/editor";
-import { gameName, type InstalledGame } from "../../../ambient/steam/librarySources";
+import type { InstalledGame } from "../../../ambient/steam/librarySources";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { THUMB_WIDTH, type HudShot } from "../../steam/screenshots";
-import { useGameArt } from "./gameArt";
+import { backgroundGameName, useGameArt } from "./gameArt";
 import { MAX_LIBRARY, backdrop, resolveBackground, useShot, type BgChoice, type Resolved } from "./previewBackground";
 
 const COLUMNS = 3;
@@ -18,7 +18,7 @@ const SKELETON = { background: `linear-gradient(135deg, ${theme.ev.surfaceRaised
 
 function useBgArt(source: Resolved): { url: string | null; loading: boolean } {
   const shot = useShot(source.kind === "shot" ? source.id : null, THUMB_WIDTH);
-  const art = useGameArt(source.kind === "art" ? source.appid : null);
+  const art = useGameArt(source.kind === "art" ? source.appid : null, THUMB_WIDTH);
   if (source.kind === "shot") return shot;
   if (source.kind === "art") return { url: art.url, loading: !art.settled };
   return { url: null, loading: false };
@@ -32,7 +32,7 @@ export const BgThumb: FC<{ source: Resolved; width: number; height: number }> = 
 
 export const bgName = (source: Resolved, t: (key: string) => string): string => {
   if (source.kind === "dark" || source.kind === "bright") return t(`hud2.editor.scene.${source.kind}`);
-  return gameName(source.appid) || `#${source.appid}`;
+  return backgroundGameName(source.appid) || `#${source.appid}`;
 };
 
 type BackgroundItem = { source: Resolved; choice: BgChoice };

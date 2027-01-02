@@ -68,7 +68,8 @@ _CONTROLLER_ENUM_PATHS = frozenset({
 })
 # A bare process name such as PlayRDR2.exe can look like a serial.
 _PROCESS_NAME_PATHS = frozenset(
-    ("journal", entries, key, "names") for entries in ("recent", "older") for key in ("process", "process_last")
+    ("journal", entries, key, names) for entries in ("recent", "older") for key in ("process", "process_last")
+    for names in ("names", "shortcut_names")
 )
 _PROCESS_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,32}")
 # Identifiers that can appear inside free text (log lines, dmesg/journal output).
@@ -766,6 +767,11 @@ _KERNEL_CMDS = {
     # A Steam/gamescope crash shows in the plugin log only as "CEF has disconnected".
     "session_crashes": ["/usr/bin/journalctl", "-b", *_SESSION_CRASH_ARGS],
     "previous_boot_session_crashes": ["/usr/bin/journalctl", "-b", "-1", *_SESSION_CRASH_ARGS],
+    # Steam's own HUD is drawn by this process: without it the level reads on and nothing shows.
+    "mangoapp": [
+        "/usr/bin/journalctl", "-b", "-t", "systemd", "-t", "systemd-coredump", "-t", "kernel",
+        "-t", "mangoapp", "-t", "gamescope-session", "--grep", "mangoapp|mangohud", "-n", "40", "--no-pager",
+    ],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [
         "/usr/bin/journalctl", "-b", "-1", "-t", "earlyoom", "-n", "30", "--no-pager",

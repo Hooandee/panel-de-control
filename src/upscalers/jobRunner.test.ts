@@ -3,7 +3,7 @@ import type { LaunchReceipt } from "./launchOwnership";
 import { applyAnalyticsPreference, startProductAnalytics, type ProductEvent } from "../system/productAnalytics";
 import { setUiEventSink } from "../system/uiEvents";
 
-vi.mock("./scalerTransition", () => ({ prepareScalerTransition: vi.fn(async () => null) }));
+vi.mock("./scalerTransition", async () => ({ ...(await vi.importActual<object>("./scalerTransition")), prepareScalerTransition: vi.fn(async () => null) }));
 const state = { launch: "", job: null as unknown, receipt: null as LaunchReceipt | null };
 vi.mock("../api", () => ({
   getUpscalersGame: vi.fn(async () => ({})),
@@ -120,6 +120,18 @@ describe("jobRunner", () => {
     expect(outcome).toBe("done");
     expect(updates.find((update) => update.finished)?.job).toMatchObject({ id, state: "done" });
     stop();
+  });
+
+  it("stops waiting for a manual job nobody knows about any more", async () => {
+    vi.useFakeTimers();
+    const manual: UpscalerJob = { id: "manual-gone", appid: "1", kind: "uninstall", state: "running",
+      phase: "download", done: 0, total: 1, error: null };
+    state.job = null;
+    trackJob(manual, game);
+    const completion = expect(waitForJobCompletion(manual.id)).rejects.toThrow("job_replaced");
+    await vi.advanceTimersByTimeAsync(1000);
+    await completion;
+    expect(getUpscalersJob).toHaveBeenCalledWith(manual.id);
   });
 
   it("lets a later manual status read finish while an earlier read is hanging", async () => {

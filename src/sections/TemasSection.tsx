@@ -60,9 +60,11 @@ function ThemeCards({ controller, cards }: { controller: ThemesController; cards
   );
 }
 
-function OperationError({ controller }: { controller: ThemesController }) {
+function OperationError({ controller, cards }: { controller: ThemesController; cards: readonly ThemeCardModel[] }) {
   const { t } = useI18n();
   if (!controller.error) return null;
+  const failed = (card: ThemeCardModel) => card.id === controller.errorThemeId;
+  if (!controller.recoveryBlocked && controller.cards.some(failed) && !cards.some(failed)) return null;
   return (
     <div role="alert" style={{ ...theme.card, padding: theme.space.md, color: theme.color.warn }}>
       {t(controller.recoveryBlocked ? "themes.recovery.blocked" : "themes.operation.failed")}
@@ -80,7 +82,7 @@ function KeyboardThemes({ controller, cards }: { controller: ThemesController; c
   if (cards.length === 0) return <ComingSoonCard image={keyboardsPreview} keyPrefix="themes.keyboards" />;
   return (
     <>
-      <OperationError controller={controller} />
+      <OperationError controller={controller} cards={cards} />
       <ThemeCards controller={controller} cards={cards} />
     </>
   );
@@ -164,7 +166,7 @@ function SystemThemes({ controller, cards }: { controller: ThemesController; car
       </div>
     ) : null}
 
-    <OperationError controller={controller} />
+    <OperationError controller={controller} cards={cards} />
 
     <ThemeCards controller={controller} cards={cards} />
 

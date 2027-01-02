@@ -15,6 +15,9 @@ import types
 import pytest
 
 from battery.charge_limit import (
+    ChargeLimitBackend,
+    ChargeTypesLimit,
+    LenovoConservationMode,
     NullChargeLimit,
     SteamDeckChargeLimit,
     SysfsChargeLimit,
@@ -101,7 +104,7 @@ def test_unconfirmed_qcom_limit_can_be_cleared_after_control_disappears(tmp_path
     assert p._charge_limit_state()["applied_percent"] == 75
 
 
-class _FakeChargeLimit:
+class _FakeChargeLimit(ChargeLimitBackend):
     adjustable = True
     name = "fake"
 
@@ -2069,3 +2072,168 @@ def test_on_off_backend_never_flags_the_stored_percent(tmp_path, monkeypatch):
     p._apply_charge_limit()
 
     assert len(_transition_logs(p)) == count
+
+
+def test_a_fixed_cap_of_unknown_percentage_is_not_given_one(tmp_path, monkeypatch):
+    backend = _FixedChargeLimit()
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+
+    state = asyncio.run(p.set_charge_limit(True, None))
+    assert state["enabled"] and state["percent"] is None and state["applied_percent"] is None
+    assert backend.conservation_enabled and state["full_charge_once"]["available"]
+
+    backend.fixed_percent = 80
+    assert p._charge_limit_state()["percent"] == 80
+
+
+def _fixed_backend(tmp_path, kind, mode):
+    root = tmp_path / "fixed"
+    if kind == "charge_types":
+        node = root / "sys/class/power_supply/BAT1/charge_types"
+        node.parent.mkdir(parents=True, exist_ok=True)
+        (node.parent / "type").write_text("Battery")
+        node.write_text({"on": "Fast Standard [Long_Life]", "off": "Fast [Standard] Long_Life", "fast": "[Fast] Standard Long_Life"}[mode])
+        return ChargeTypesLimit(str(root)), node
+    node = root / "sys/bus/acpi/devices/VPC2004:00/conservation_mode"
+    node.parent.mkdir(parents=True, exist_ok=True)
+    node.write_text("1" if mode == "on" else "0")
+    return LenovoConservationMode(str(root)), node
+
+
+_FIXED = (("charge_types", "on"), ("charge_types", "fast"), ("conservation", "on"))
+
+
+@pytest.mark.parametrize(("kind", "mode"), _FIXED)
+def test_a_fixed_limit_never_chosen_in_panel_is_left_as_found(tmp_path, monkeypatch, kind, mode):
+    backend, node = _fixed_backend(tmp_path, kind, mode)
+    found = node.read_text()
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+
+    p._apply_charge_limit()
+    p._reapply_all()
+
+    assert node.read_text() == found
+    state = p._charge_limit_state()
+    assert state["enabled"] is (mode == "on")
+    assert state["percent"] is None and not state["full_charge_once"]["available"]
+
+
+@pytest.mark.parametrize("kind", ("charge_types", "conservation"))
+def test_turning_a_fixed_limit_off_in_panel_is_written_once(tmp_path, monkeypatch, kind):
+    off, on = ("Standard", "Long_Life") if kind == "charge_types" else ("0", "1")
+    backend, node = _fixed_backend(tmp_path, kind, "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+
+    assert asyncio.run(p.set_charge_limit(False, None))["enabled"] is False
+    assert node.read_text() == off
+
+    node.write_text("Standard [Long_Life]" if kind == "charge_types" else on)  # chosen later outside Panel
+    later = _make_plugin(tmp_path, monkeypatch, charge_limit=_reread(backend, tmp_path))
+    later._init()
+    later._apply_charge_limit()
+    assert node.read_text() in ("Standard [Long_Life]", on)
+    assert later._charge_limit_state()["enabled"] is True
+
+
+def _reread(backend, tmp_path):
+    return type(backend)(str(tmp_path / "fixed"))
+
+
+@pytest.mark.parametrize("kind", ("charge_types", "conservation"))
+def test_a_fixed_limit_that_could_not_be_turned_off_is_retried_after_a_restart(tmp_path, monkeypatch, kind):
+    backend, node = _fixed_backend(tmp_path, kind, "off")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    asyncio.run(p.set_charge_limit(True, None))
+    assert node.read_text() in ("Long_Life", "1")
+
+    monkeypatch.setattr(backend, "disable", lambda: False)
+    assert asyncio.run(p.set_charge_limit(False, None))["enabled"] is True  # what the firmware still does
+
+    if kind == "charge_types":
+        node.write_text("Fast Standard [Long_Life]")  # the kernel lists every mode
+    later = _make_plugin(tmp_path, monkeypatch, charge_limit=_reread(backend, tmp_path))
+    later._init()
+    later._apply_charge_limit()
+    assert node.read_text() in ("Standard", "0")
+    assert later._charge_limit_state()["enabled"] is False
+
+
+def test_a_fixed_limit_the_firmware_rejects_is_not_shown_as_on(tmp_path, monkeypatch):
+    backend, _node = _fixed_backend(tmp_path, "charge_types", "off")
+    monkeypatch.setattr("battery.charge_limit.write_str", lambda _path, _value: True)
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+
+    state = asyncio.run(p.set_charge_limit(True, None))
+    assert state["last_apply"]["ok"] is False
+    assert state["enabled"] is False and not state["full_charge_once"]["available"]
+
+
+def test_a_fixed_limit_lifted_for_one_full_charge_still_shows_as_on(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "conservation", "off")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    asyncio.run(p.set_charge_limit(True, None))
+
+    state = asyncio.run(p.set_charge_limit_full_once(True))
+    assert node.read_text() == "0"
+    assert state["enabled"] and state["full_charge_once"]["active"]
+
+
+def test_a_limit_turned_off_elsewhere_meanwhile_is_not_written_again(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend, "disable", lambda: False)
+        asyncio.run(p.set_charge_limit(False, None))
+
+    node.write_text("[Fast] Standard Long_Life")
+    p._apply_charge_limit()
+    assert node.read_text() == "[Fast] Standard Long_Life"
+    assert p._settings["charge_limit_off_pending"] is False
+
+
+@pytest.mark.parametrize(("chosen", "written"), ((False, False), (None, True), (True, True)))
+def test_a_limit_only_adopted_from_the_system_does_not_turn_a_fixed_one_on(tmp_path, monkeypatch, chosen, written):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "fast")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings.update(charge_limit_enabled=True, charge_limit_chosen=chosen)
+    p._apply_charge_limit()
+    assert (node.read_text() == "Long_Life") is written
+
+
+def test_an_adopted_fixed_limit_comes_back_after_the_full_charge(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "conservation", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings.update(charge_limit_enabled=True, charge_limit_chosen=False)
+    asyncio.run(p.set_charge_limit_full_once(True))
+    assert node.read_text() == "0"
+
+    asyncio.run(p._finish_charge_limit_full_once("test"))
+    assert node.read_text() == "1"
+
+
+def test_a_pending_turn_off_waits_while_the_charge_mode_cannot_be_read(tmp_path, monkeypatch):
+    backend, node = _fixed_backend(tmp_path, "charge_types", "on")
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend, "disable", lambda: False)
+        asyncio.run(p.set_charge_limit(False, None))
+
+    node.write_text("[Fast] Standard Long_Life")
+    with monkeypatch.context() as unreadable:
+        unreadable.setattr("battery.charge_limit.read_str", lambda _path: None)
+        p._apply_charge_limit()
+    assert node.read_text() == "[Fast] Standard Long_Life"
+    assert p._settings["charge_limit_off_pending"] is True
+
+
+def test_a_fixed_limit_keeps_the_percentage_chosen_for_an_adjustable_one(tmp_path, monkeypatch):
+    backend, _node = _fixed_backend(tmp_path, "charge_types", "off")
+    backend.fixed_percent = 80
+    p = _make_plugin(tmp_path, monkeypatch, charge_limit=backend)
+    p._init()
+    p._settings["charge_limit_percent"] = 65
+    asyncio.run(p.set_charge_limit(True, 80))
+    assert p._settings["charge_limit_percent"] == 65

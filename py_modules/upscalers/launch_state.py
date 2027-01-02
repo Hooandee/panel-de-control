@@ -10,7 +10,9 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 MAX_BYTES = 64 * 1024
-OWNERS = {"lsfg", "mako", "upscaler", "eclipse"}
+GENERATORS = {"lsfg", "mako"}
+# "generator" is the one record Lossless Scaling and Mako share; an earlier Panel kept one for each.
+OWNERS = {*GENERATORS, "generator", "upscaler", "eclipse"}
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 _APPID = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
 
@@ -19,8 +21,19 @@ def _text(value, limit):
     return isinstance(value, str) and len(value) <= limit and not any(c in value for c in "\0\r\n")
 
 
+def _valid_parts(receipt):
+    parts, generator = receipt.get("parts", {}), receipt.get("generator")
+    if not isinstance(parts, dict) or set(parts) - GENERATORS or (generator is not None and (not isinstance(generator, str) or generator not in parts)):
+        return False
+    return all(isinstance(part, dict) and set(part) == {"env", "wrappers", "generates"} and type(part["generates"]) is bool
+               and isinstance(part["env"], dict) and len(part["env"]) <= 32
+               and all(isinstance(name, str) and _NAME.fullmatch(name) and _text(value, 8192) for name, value in part["env"].items())
+               and isinstance(part["wrappers"], list) and len(part["wrappers"]) <= 8 and all(_text(token, 512) for token in part["wrappers"])
+               for part in parts.values())
+
+
 def validate(receipt):
-    if not isinstance(receipt, dict) or set(receipt) - {"pending", "recipe"} != {"version", "env", "wrappers"} or type(receipt["version"]) is not int or receipt["version"] != 1:
+    if not isinstance(receipt, dict) or set(receipt) - {"pending", "recipe", "parts", "generator"} != {"version", "env", "wrappers"} or type(receipt["version"]) is not int or receipt["version"] != 1:
         raise ValueError("launch_receipt_invalid")
     if "recipe" in receipt:
         recipe = receipt["recipe"]
@@ -29,6 +42,8 @@ def validate(receipt):
                 or not isinstance(recipe["overrides"], list) or len(recipe["overrides"]) > 2
                 or any(item not in ("dxgi=n,b", "dinput8=n,b", "d3d9=n,b") for item in recipe["overrides"])):
             raise ValueError("launch_receipt_invalid")
+    if not _valid_parts(receipt):
+        raise ValueError("launch_receipt_invalid")
     if "pending" in receipt and type(receipt["pending"]) is not bool:
         raise ValueError("launch_receipt_invalid")
     env, wrappers = receipt["env"], receipt["wrappers"]
@@ -80,6 +95,16 @@ class LaunchReceipts:
                 return validate(json.loads(data))
             except (OSError, ValueError, UnicodeError, RecursionError):
                 return None
+
+    def changed(self, appid) -> float:
+        """When Panel last wrote launch options for the game, 0 if never."""
+        times = [0.0]
+        for owner in OWNERS:
+            try:
+                times.append(self._path(appid, owner).lstat().st_mtime)
+            except (OSError, ValueError):
+                continue
+        return max(times)
 
     def set(self, appid, owner, receipt):
         with self._lock:

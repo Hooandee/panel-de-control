@@ -128,3 +128,27 @@ it("does not turn off spatial Mako to carry out an automatic reinstall", async (
   expect(saveMakoProfile).not.toHaveBeenCalled();
   expect(scalerSwitching(game.appid)).toBe(false);
 });
+
+it("leaves the launch options and Mako with the new upscaler when the rollback had to keep it", async () => {
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: null, recovery: false, previous_mako: previous, ge_transition: { requested: [] },
+    launch_receipt: { version: 1, env: [{ name: "PROTON_FSR4_UPGRADE", before: null, applied: "1" }], wrappers: { before: [], applied: [], added: [] } } });
+  const change = await prepareScalerTransition(game, "installed");
+  vi.mocked(saveMakoProfile).mockClear();
+  api.finishScalerTransition.mockResolvedValueOnce({ kept_current: true });
+  await change!.finish(false);
+  expect(applyManagedLaunch).not.toHaveBeenCalled();
+  expect(saveMakoProfile).not.toHaveBeenCalled();
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+  expect(scalerSwitching("1")).toBe(false);
+});
+
+it.each([
+  ["launch options only the user can edit", () => vi.mocked(applyManagedLaunch).mockResolvedValue({ ok: false, settled: true, preserved: { env: [], wrappers: [] } })],
+  ["a Mako profile that can't come back", () => vi.mocked(saveMakoProfile).mockRejectedValue(new Error("launch_failed"))],
+])("lets the game go after an interrupted change despite %s", async (_name, broken) => {
+  broken();
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", recovery: true, previous_mako: previous });
+  api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: [] }).mockResolvedValue(null);
+  await expect(prepareScalerTransition(game, "mako")).rejects.toThrow("transition_recovered");
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+});

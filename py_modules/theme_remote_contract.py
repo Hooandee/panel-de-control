@@ -213,8 +213,8 @@ def _reject_escaped_sensitive_strings(value: str) -> None:
         index = end
 
 
-def _decode_json(payload: bytes, label: str) -> object:
-    if not isinstance(payload, bytes) or not payload or len(payload) > _MAX_METADATA_BYTES:
+def _decode_json(payload: bytes, label: str, maximum: int = _MAX_METADATA_BYTES) -> object:
+    if not isinstance(payload, bytes) or not payload or len(payload) > maximum:
         _fail(f"{label} size is invalid")
     try:
         decoded = payload.decode("utf-8", errors="strict")
@@ -222,7 +222,7 @@ def _decode_json(payload: bytes, label: str) -> object:
         return json.loads(decoded, object_pairs_hook=_unique_object)
     except ThemeContractError:
         raise
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (ValueError, RecursionError) as error:
         raise ThemeContractError(f"{label} is invalid JSON") from error
 
 

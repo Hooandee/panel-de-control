@@ -169,6 +169,10 @@ export class HudRuntime {
     return this.saving;
   }
 
+  whenSaved(): Promise<void> {
+    return this.saving ?? Promise.resolve();
+  }
+
   private async flush(): Promise<void> {
     while (this.pending) {
       const next = this.pending;

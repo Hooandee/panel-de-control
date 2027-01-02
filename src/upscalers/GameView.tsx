@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactN
 import { LuArrowLeftRight, LuInfo, LuCircleCheck, LuCircleDashed, LuTriangleAlert } from "react-icons/lu";
 
 import {
-  cancelUpscalersJob, configureUpscaler, getUpscalersGame, getUpscalerLaunchReceipt,
-  refreshUpscalerWiki, setUpscalersExe, uninstallUpscaler, verifyUpscaler, adoptForeignUpscaler, restoreForeignUpscaler,
+  cancelUpscalersJob, configureUpscaler, getUpscalersGame,
+  refreshUpscalerWiki, setUpscalersExe, uninstallUpscaler, verifyUpscaler, restoreForeignUpscaler,
 } from "../api";
 import { CompactBackAction } from "../components/CompactBackAction";
 import { recordUiEvent } from "../system/uiEvents";
@@ -18,7 +18,6 @@ import { readShortcutHint } from "./shortcutHint";
 import { useI18n } from "../i18n";
 import type { GameEntry } from "../launch/steamApi";
 import { activeDisplayResolution } from "../steam/performanceSettingsRuntime";
-import { hasMakoLeftover } from "./makoLeftover";
 import { assignedProton, changeTestedProton, movedToWindows, readAppDetails, type AppDetails } from "../launch/steamApi";
 import { getEnv, parse } from "../launch/compose";
 import { CATALOG, pillVisible } from "../launch/catalog";
@@ -59,9 +58,8 @@ import { UserFiles } from "./UserFiles";
 import { EclipseMod } from "./EclipseMod";
 import { MhguRecomp, mhguStatusLine } from "./MhguRecomp";
 import { recoverEclipse, standaloneName } from "./eclipseLaunch";
-import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction } from "./userFileWatch";
+import { markPendingReinstall, onUserFileWatch, takePendingReinstall, updateImportAction, watchFailure } from "./userFileWatch";
 import { ExternalMods } from "./ExternalMods";
-import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
 } from "./parts";
@@ -89,6 +87,8 @@ function jobErrorText(t: Translate, job: UpscalerJob): string {
     : errorText(t, job.error);
   return job.detail && job.error?.startsWith("helixsr") ? `${text} (${job.detail})` : text;
 }
+
+const OPEN_GAME: ReadonlySet<string> = new Set(["running"]);
 
 export const GameView: FC<{
   game: GameEntry;
@@ -145,7 +145,7 @@ export const GameView: FC<{
       if (!alive) return;
       const installed = !!status.profiles[appid]?.scaling_enabled;
       setSpatialInstalled(installed);
-      setMakoAvailable(status.supported && !status.foreign && status.reason !== "mako_identity_ambiguous");
+      setMakoAvailable(status.supported);
       if (initial && spatialSelected.current === undefined) setSpatial(installed);
     }).catch(() => {}); };
     const changed = () => refresh();
@@ -170,16 +170,16 @@ export const GameView: FC<{
     let generation = 0;
     const refresh = () => {
       const current = ++generation;
-      void Promise.all([activeDisplayResolution(), readAppDetails(game.liveAppid), getUpscalerLaunchReceipt(appid, "mako")])
-        .then(([output, app, receipt]) => {
-          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt, steamAppid) ? output : null);
+      void Promise.all([activeDisplayResolution(), readAppDetails(game.liveAppid)])
+        .then(([output, app]) => {
+          if (current === generation) setSpatialOutput(app ? output : null);
         }).catch(() => { if (current === generation) setSpatialOutput(null); });
     };
     refresh();
     window.addEventListener("resize", refresh);
     window.addEventListener("pdc-mako-changed", refresh);
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
-  }, [checkSpatial, appid, game.liveAppid, steamAppid]);
+  }, [checkSpatial, appid, game.liveAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
   const keepPreferred = !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only";
   const { build: preferred, model: testedModel } = (!keepPreferred && skyrimInitialBuild(detail, appid, overview))
@@ -241,7 +241,6 @@ export const GameView: FC<{
   const [verifying, setVerifying] = useState(false);
   const [confirmAntiCheat, setConfirmAntiCheat] = useState(false);
   const [foreignBusy, setForeignBusy] = useState(false);
-  const foreignPending = useRef(false);
   const [compat, setCompat] = useState<string | null>(null);
   const [compatPriority, setCompatPriority] = useState<number>();
   const [protonBusy, setProtonBusy] = useState(false);
@@ -329,7 +328,9 @@ export const GameView: FC<{
       try {
         picked = await pendingGamePicks.get(appid) ?? null;
       } catch (error) {
-        if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+        const code = upscalerErrorCode(error);
+        // The Eclipse card already shows its own refusal.
+        if (mounted.current && code !== watchFailure(appid, "eclipse")) setMessage(errorText(t, code));
       }
       const hint = !picked && game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
       const next = picked ?? await getUpscalersGame(appid, hint);
@@ -391,7 +392,10 @@ export const GameView: FC<{
       return;
     }
     takeJobNotice(appid);
-    if (next.state === "error") {
+    const request = next.state === "error" && OPEN_GAME.has(next.error ?? "") && !pendingInstall(appid) ? readInstallRequest(appid, next.id) : null;
+    if (request) {
+      queueForGameExit({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, request);
+    } else if (next.state === "error") {
       setMessage(jobErrorText(t, next));
     } else if (notice) {
       setMessage(t(notice.key, notice.params));
@@ -415,7 +419,7 @@ export const GameView: FC<{
       setJob(started);
       trackJob(started, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam, consent });
     } catch (error) {
-      if (upscalerErrorCode(error) === "ge_upgrade_cancelled") return;
+      if (["ge_upgrade_cancelled", "queued"].includes(upscalerErrorCode(error))) return;
       recordUiEvent("upscalers", "action_error", { appid, code: upscalerErrorCode(error) }, false);
       setMessage(errorText(t, upscalerErrorCode(error)));
       if (["transition_failed_clean", "transition_restore_failed"].includes(upscalerErrorCode(error))) { void load(); onChanged(); }
@@ -486,7 +490,16 @@ export const GameView: FC<{
       onEscKeypress={() => resolve(false)}
     />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
   });
-  const interactiveInstall = (next: UpscalerChoice, consent = analyticsConsent()) => startInstallJob({ ...jobGame, consent }, next, confirmGeTakeover);
+  const interactiveInstall = async (next: UpscalerChoice, consent = analyticsConsent()) => {
+    try {
+      return await startInstallJob({ ...jobGame, consent, retryable: OPEN_GAME }, next, confirmGeTakeover);
+    } catch (error) {
+      if (!OPEN_GAME.has(upscalerErrorCode(error))) throw error;
+      // Steam already says it closed, but something of the game is still there: it goes in as soon as it leaves.
+      queueForGameExit({ ...jobGame, consent }, next);
+      throw new Error("queued");
+    }
+  };
   const checkGe = async <T,>(next: UpscalerChoice, check: Promise<T>, consent = analyticsConsent()): Promise<T> => {
     try {
       return await check;
@@ -518,38 +531,6 @@ export const GameView: FC<{
     return start(request
       ? () => interactiveInstall(request)
       : installSelected);
-  };
-  const adoptAndInstall = async () => {
-    const consent = analyticsConsent();
-    if (foreignPending.current || running || gameRunning || !selected?.available
-      || !detail?.analysis.target || detail.updating || buildBlocker(selected, detail.analysis.inputs, protonEnv)
-      || (antiCheatApplies && !antiCheatAccepted)) return;
-    foreignPending.current = true;
-    setForeignBusy(true);
-    try {
-      const next = selectedInstallChoice();
-      let approved: Awaited<ReturnType<typeof preflightGe>>;
-      await replaceForeignInstallation(async () => {
-        if (!detail.launcher) approved = await checkGe(next, preflightGe(jobGame, next, confirmGeTakeover));
-        await adoptForeignUpscaler(appid);
-      }, async () => {
-        try {
-          return await startInstallJob({ ...jobGame, consent }, next, undefined, approved);
-        } catch (error) {
-          const code = upscalerErrorCode(error);
-          if (["ge_upgrade_conflict", "ge_upgrade_unreadable", "skyrim_dependencies", "mod_launch_conflict"].includes(code)) {
-            await restoreForeignUpscaler(appid);
-          }
-          throw error;
-        }
-      }, start, async () => {
-        await load();
-        onChanged();
-      });
-    } finally {
-      foreignPending.current = false;
-      if (mounted.current) setForeignBusy(false);
-    }
   };
 
   const apply = async (consent = analyticsConsent()) => {
@@ -748,12 +729,15 @@ export const GameView: FC<{
 
   const foreignAction = async (action: (id: string) => Promise<unknown>) => {
     setMessage(null);
+    setForeignBusy(true);
     try {
       await action(appid);
       await load();
       onChanged();
     } catch (error) {
       setMessage(errorText(t, upscalerErrorCode(error)));
+    } finally {
+      if (mounted.current) setForeignBusy(false);
     }
   };
 
@@ -827,7 +811,7 @@ export const GameView: FC<{
   const fallback = (playing ? live.fallback : status === "active" ? facts?.fallback : null) ?? null;
   const render = facts?.resolution?.render[1] ?? null;
   const output = facts?.resolution?.output[1] ?? null;
-  const blocked = switchingScaler || foreignBusy || !detail?.analysis.target || !!detail.updating || (detail.analysis.foreign && !install)
+  const blocked = switchingScaler || foreignBusy || !detail?.analysis.target || !!detail.updating || externalHelix
     || (antiCheatApplies && !antiCheatAccepted);
   const inputs = solution?.inputs ?? detail?.analysis.inputs ?? {};
   const blockedBuilds = builds.filter((b) => b.available && b.supported && buildBlocker(b, inputs, protonEnv));
@@ -853,7 +837,7 @@ export const GameView: FC<{
   const finishImport = (next: GameDetail) => {
     if (install || next.install || blocked || gameRunning || running || !optiscalerRecipe || !selected?.available
       || !selected.supported || buildBlocker(selected, inputs, protonEnv) || !next.analysis.target
-      || next.updating || next.analysis.foreign || pendingInstall(appid) || next.skyrim_upscaling?.install_ready === false
+      || next.updating || next.analysis.foreign_identity?.engine === "helixsr" || pendingInstall(appid) || next.skyrim_upscaling?.install_ready === false
       || next.recipe_info?.user_files?.some(file => file.state !== "ready")) return;
     const request = selectedInstallChoice();
     if (appid === "2186680") request.quality = null;
@@ -1062,9 +1046,6 @@ export const GameView: FC<{
       {!ownRecipe && <>
       {detail && !detail.native && (
         <>
-          {detail.analysis.foreign && detail.analysis.foreign_identity?.engine !== "helixsr" && !install && (
-            <Row><ActionButton label={t("up.foreign.adopt")} busy={foreignBusy} disabled={running || gameRunning || !selected?.available || !detail.analysis.target || !!detail.updating || !!buildBlocker(selected, detail.analysis.inputs, protonEnv) || (antiCheatApplies && !antiCheatAccepted)} onPress={() => void adoptAndInstall()} /></Row>
-          )}
           {!detail.analysis.target && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.error.no_exe")}</Notice>}
           {detail.updating && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(detail.updating === "running" ? "up.error.updating" : "up.error.update_pending")}</Notice>}
           {detail.analysis.target && !enhancedGraphics && uses.length === 0 && !solution?.input_reconciled && !detail.recipe_info?.needs.includes("mod") && !detail.recipe_info?.user_files?.length && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.detect.noinputs")}</Notice>}
@@ -1103,7 +1084,7 @@ export const GameView: FC<{
 
       {detail && spatial && <MakoScaling key={appid} appid={appid} liveAppid={game.liveAppid} isNonSteam={game.isNonSteam}
         testedResolution={tested?.mode === "mako" ? tested.render?.join(" × ") : undefined}
-        disabled={running || foreignBusy || gameRunning || switchingScaler || !!detail.updating} gameRunning={gameRunning} mixed={!install && detail.analysis.foreign} onChanged={() => { void load(); onChanged(); }} />}
+        disabled={running || foreignBusy || gameRunning || switchingScaler || !!detail.updating} gameRunning={gameRunning} mixed={externalHelix} onChanged={() => { void load(); onChanged(); }} />}
 
       {detail && !pendingModel && !spatial && !detail.native && !externalHelix && !replacesFsr && qualityMode.mode !== "game" && (
         <>

@@ -60,6 +60,9 @@ public sealed class GameBarFocusReturner
 
     public GameBarForeground Foreground { get; } = new();
 
+    /// <summary>Whether the widget last reported Game Bar open.</summary>
+    internal volatile bool GameBarOpen;
+
     public ForegroundKind ForegroundBeforeGameBar() => Foreground.BeforeGameBar(Classify(GetForegroundWindow()));
 
     /// <summary>
@@ -200,11 +203,20 @@ public sealed class GameBarFocusReturner
     }
 
     /// <summary>Asks Windows for the foreground with a synthetic Alt, which counts as the last input it requires.</summary>
-    private static void AskForeground(IntPtr window)
+    internal static void AskForeground(IntPtr window)
     {
         keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
         keybd_event(VkMenu, 0, KeyEventKeyUp, UIntPtr.Zero);
         SetForegroundWindow(window);
+    }
+
+    /// <summary>Win+G closes an open Game Bar and opens a closed one: only for when it is known to be open.</summary>
+    internal static void CloseGameBar()
+    {
+        keybd_event(VkLeftWindows, 0, 0, UIntPtr.Zero);
+        keybd_event(VkG, 0, 0, UIntPtr.Zero);
+        keybd_event(VkG, 0, KeyEventKeyUp, UIntPtr.Zero);
+        keybd_event(VkLeftWindows, 0, KeyEventKeyUp, UIntPtr.Zero);
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -492,6 +504,8 @@ public sealed class GameBarFocusReturner
     private const uint MonitorDefaultToNearest = 2;
     private const int RestoreAttempts = 3;
     private const byte VkMenu = 0x12;
+    private const byte VkLeftWindows = 0x5B;
+    private const byte VkG = 0x47;
     private const uint KeyEventKeyUp = 0x0002;
 
     [DllImport("user32.dll")]

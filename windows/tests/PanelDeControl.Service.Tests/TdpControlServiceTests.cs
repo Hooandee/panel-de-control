@@ -29,6 +29,22 @@ public sealed class TdpControlServiceTests
     }
 
     [Fact]
+    public void HudStopsReportingAppliedWattsWhenFirmwareChangesOneLimit()
+    {
+        var transport = new FakeTransport();
+        var control = Create(transport: transport);
+        control.EnableExperimental();
+        Assert.Null(control.ReadAppliedWatts());
+        Assert.Empty(transport.Reads);
+        control.Set(25);
+        Assert.Equal(25, control.ReadAppliedWatts());
+        transport.ReadValues[AsusTdpRegister.Pl1Spl] = 15;
+        Assert.Null(control.ReadAppliedWatts());
+        transport.ReadValues[AsusTdpRegister.Pl1Spl] = 25;
+        Assert.Null(control.ReadAppliedWatts());
+    }
+
+    [Fact]
     public void BatterySetClampsEveryRegisterToTheCatalogCeiling()
     {
         var power = new FakePowerSource(AcPowerState.Battery);

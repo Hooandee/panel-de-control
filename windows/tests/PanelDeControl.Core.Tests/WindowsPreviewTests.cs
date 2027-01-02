@@ -11,13 +11,13 @@ public sealed class WindowsPreviewTests
     {
         var visible = WindowsPreview.VisibleSections(SectionCatalog.All);
 
-        Assert.Equal(new[] { "power", "system", "fans", "upscalers", "themes", "settings" }, visible.Select(section => section.Id));
+        Assert.Equal(new[] { "power", "system", "fans", "hud", "upscalers", "themes", "settings" }, visible.Select(section => section.Id));
         Assert.All(visible, section => Assert.All(WindowsPreview.VisibleBlocks(section), block => Assert.Equal(BlockState.Available, block.State)));
         Assert.DoesNotContain(WindowsPreview.VisibleBlocks(SectionCatalog.Find("power")), block => block.Id == "autoTdp");
     }
 
     [Fact]
-    public void OnlyThemesAndUpscalersChangeTheMachineWhileDiagnosticsReportsAndUpdatesStayUsable()
+    public void OnlyThemesAndUpscalersChangeTheMachineWhileSettingsAndHudStayUsable()
     {
         foreach (var id in new[] { "themes", "upscalers" })
         {
@@ -29,11 +29,14 @@ public sealed class WindowsPreviewTests
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "diagnostics")));
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "reports")));
         Assert.False(WindowsPreview.IsReadOnly(settings, settings.Blocks.Single(block => block.Id == "updates")));
+        var hud = SectionCatalog.Find("hud");
+        Assert.False(WindowsPreview.IsReadOnly(hud, hud.Blocks.Single(block => block.Id == "overlay")));
 
         Assert.All(
             SectionCatalog.All.Where(section => section.Id is not ("themes" or "upscalers")),
             section => Assert.All(
-                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates" or "analytics")),
+                section.Blocks.Where(block => !(section.Id == "settings" && block.Id is "diagnostics" or "reports" or "updates" or "analytics")
+                    && !(section.Id == "hud" && block.Id == "overlay")),
                 block => Assert.True(WindowsPreview.IsReadOnly(section, block))));
     }
 }

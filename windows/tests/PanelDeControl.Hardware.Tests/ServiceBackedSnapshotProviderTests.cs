@@ -23,6 +23,16 @@ public sealed class ServiceBackedSnapshotProviderTests
     }
 
     [Fact]
+    public void ServicePowerIsValidatedAsPowerInsteadOfLoad()
+    {
+        var provider = Provider(
+            Local(TelemetryReading.Unavailable("cpu.package_power", "CPU", "W", ReadingStatus.Unavailable, "sensor_not_found")),
+            Received(Now, TelemetryReading.Available("cpu.package_power", "CPU", 150, "W", "service/lhm")));
+
+        Assert.Equal(150, Single(provider.Capture(), "cpu.package_power").Value);
+    }
+
+    [Fact]
     public void StaleServiceSnapshotIsIgnored()
     {
         var provider = Provider(

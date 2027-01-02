@@ -65,6 +65,10 @@ describe("validateCustomVar duplicate detection", () => {
 });
 
 describe("validateCustomVar rejects unescapable values (would corrupt the command)", () => {
+  it("keeps the game's own command out of a variable", () => {
+    expect(validateCustomVar(arg({ arg: "%command%" }))).toBe("unsafe");
+    expect(validateCustomVar(env({ envValue: "%command%" }))).toBe("unsafe");
+  });
   it("rejects a space in an env value", () => {
     expect(validateCustomVar(env({ envValue: "hello world" }))).toBe("unsafe");
   });

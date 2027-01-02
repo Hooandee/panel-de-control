@@ -36,6 +36,7 @@ public sealed class LibreHardwareReader : IHardwareReader, IDisposable
         {
             IsCpuEnabled = true,
             IsGpuEnabled = true,
+            IsBatteryEnabled = true,
         };
         opened.Open();
         return opened;

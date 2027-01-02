@@ -59,6 +59,13 @@ def test_a_numbered_fsr2_without_error_is_a_fallback_for_another_reason(tmp_path
         'requested': 'FSR 4', 'observed': 'FSR 3.1.4', 'reason': 'fsr3_active'}
 
 
+def test_enshrouded_falling_back_to_fsr22_by_id_is_a_fallback(tmp_path):
+    from test_upscalers_log_parity import VULKAN_FSR22_ID
+    (tmp_path / logread.LOG_NAME).write_text(VULKAN_FSR22_ID)
+    assert logread.fallback({'engine': 'optiscaler', 'build': 'fsr-4.1.1'}, logread.read(tmp_path)) == {
+        'requested': 'FSR 4', 'observed': 'FSR 2.2', 'reason': 'backend_changed'}
+
+
 def test_dll_and_proton_installs_are_never_judged_from_a_log(tmp_path):
     (tmp_path / logread.LOG_NAME).write_text(FALLBACK_LOG)
     facts = logread.read(tmp_path)

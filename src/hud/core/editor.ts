@@ -52,12 +52,6 @@ export function deleteLayout(settings: HudSettings, id: string): HudSettings {
   return { ...settings, layouts, active: settings.active === id ? `gallery:${DEFAULT_GALLERY}` : settings.active };
 }
 
-export function renameLayout(settings: HudSettings, id: string, name: string): HudSettings {
-  const layout = settings.layouts[id];
-  if (!layout) return settings;
-  return { ...settings, layouts: { ...settings.layouts, [id]: { ...layout, name: name.trim().slice(0, MAX_NAME) || layout.name } } };
-}
-
 function freeSpot(pieces: HudPiece[]): { x: number; y: number } {
   for (const y of FREE_ROWS) {
     for (const x of FREE_COLUMNS) {

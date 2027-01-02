@@ -540,6 +540,23 @@ def test_selector_counts_unmounted_libraries_holding_the_games(tmp_path, steam_i
     assert inventory["complete"] is False
 
 
+def test_selector_does_not_ask_to_mount_a_library_that_hides_no_game(tmp_path, steam_install):
+    """PDC-KZ3P: an old SD card entry without games asked for a drive to be mounted on every visit."""
+    from upscalers import games
+
+    service, apps = steam_install
+    _install(apps)
+    here = f'"0" {{ "path" "{apps.parent}" }}'
+    old, card = tmp_path / "old", tmp_path / "card"
+    _write_index(apps, f'{here} "1" {{ "path" "{old}" "apps" {{ }} }}')
+    assert "unavailable_libraries" not in games.selector_installs(service.home)
+    # Moved to this device since: the card no longer hides it.
+    _write_index(apps, f'{here} "1" {{ "path" "{old}" "apps" {{ "{APPID}" "1" }} }}')
+    assert "unavailable_libraries" not in games.selector_installs(service.home, (str(old),))
+    _write_index(apps, f'{here} "1" {{ "path" "{old}" "apps" {{ }} }} "2" {{ "path" "{card}" "apps" {{ "954740" "1" }} }}')
+    assert games.selector_installs(service.home)["unavailable_libraries"] == 1
+
+
 def test_report_says_why_a_library_is_offline_and_whether_it_hides_games(tmp_path, steam_install):
     """PDC-FGHU: one of three libraries was out of reach and the report could not tell a stale entry from a lost card."""
     service, apps = steam_install
@@ -605,3 +622,24 @@ def test_a_windows_game_is_recognised_without_opening_the_files_beside_its_exe(t
 
     assert games.linux_build(tmp_path) is False
     assert opened == []
+
+
+def test_a_listing_cut_short_still_counts_the_library_that_hides_games(tmp_path, steam_install, monkeypatch):
+    from upscalers import games
+
+    service, apps = steam_install
+    _install(apps)
+    second = tmp_path / "second"
+    _install(second / "steamapps")
+    _write_index(apps, f'"0" {{ "path" "{tmp_path / "card"}" "apps" {{ "954740" "1" }} }} "1" {{ "path" "{second}" }}'
+                       f' "2" {{ "path" "{tmp_path / "old"}" "apps" {{ }} }} "3" {{ "path" "{tmp_path / "older"}" "apps" {{ }} }}')
+    scandir, scanned = games.os.scandir, []
+
+    def scan(path):
+        scanned.append(Path(path))
+        return scandir(path)
+
+    monkeypatch.setattr(games.os, "scandir", scan)
+    monkeypatch.setattr(games.time, "monotonic", lambda: 100.0 if second / "steamapps" in scanned else 0.0)
+    inventory = games.selector_installs(service.home)
+    assert (inventory["complete"], inventory["unavailable_libraries"]) == (False, 1)

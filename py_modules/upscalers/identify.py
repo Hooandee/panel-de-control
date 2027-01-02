@@ -22,12 +22,17 @@ INI_LIMIT = 64 * 1024
 SEARCH_URL = "https://store.steampowered.com/api/storesearch/?l=english&cc=US&term="
 SEARCH_TIMEOUT_S = 6
 MATCH_RATIO = 0.6
+MATCHER = 2  # raise it when best_match changes, so remembered store matches are looked up again
 
 _BRACKETS = re.compile(r"[\[\(\{][^\]\)\}]*[\]\)\}]")
 _RELEASE_TAGS = re.compile(
     r"\b(?:fitgirl|dodi|elamigos|kaos|xatab|codex|skidrow|plaza|empress|rune|tenoke|flt|razor1911|"
     r"cpy|hoodlum|reloaded|prophet|darksiders|gog|repack|multi\d*|eng|portable|cracked|crack|"
     r"build\s*\d+|update\s*\d+|v\d+(?:[._]\d+)*[a-z]?|\d+(?:\.\d+){2,})\b",
+    re.I,
+)
+_EDITION = re.compile(
+    r"\W+(?:(?:the\s+)?(?:ultimate|complete|definitive|enhanced|deluxe|gold|standard|legacy|game of the year)\s+edition|goty(?:\s+edition)?)\W*$",
     re.I,
 )
 _SEPARATORS = re.compile(r"[_.\-+]+")
@@ -103,9 +108,13 @@ def store_search(term: str, opener=urllib.request.urlopen) -> list[dict]:
 
 
 def best_match(term: str, items: list[dict]) -> dict | None:
-    scored = [(difflib.SequenceMatcher(None, _normal(term), _normal(i["name"])).ratio(), i) for i in items]
-    scored.sort(key=lambda pair: -pair[0])
-    return scored[0][1] if scored and scored[0][0] >= MATCH_RATIO else None
+    def alike(one: str, other: str) -> float:
+        return difflib.SequenceMatcher(None, _normal(one), _normal(other)).ratio()
+
+    # The full name decides between a game and an edition the store sells apart.
+    scored = [(alike(_EDITION.sub("", term), _EDITION.sub("", i["name"])), alike(term, i["name"]), i) for i in items]
+    best = max(scored, key=lambda match: match[:2], default=None)
+    return best[2] if best and best[0] >= MATCH_RATIO else None
 
 
 def identify(shortcut_name: str | None, root: Path, exe: Path | None, search=store_search) -> dict:
@@ -116,8 +125,12 @@ def identify(shortcut_name: str | None, root: Path, exe: Path | None, search=sto
     for name, origin in candidates[:3]:
         match = best_match(name, search(name))
         if match:
-            return {"steam_appid": match["id"], "name": match["name"], "source": f"store:{origin}", "query": name}
+            return {"steam_appid": match["id"], "name": match["name"], "source": f"store:{origin}", "query": name, "matcher": MATCHER}
     return {"steam_appid": None, "name": candidates[0][0] if candidates else shortcut_name, "source": "unknown"}
+
+
+def outdated(identity: dict) -> bool:
+    return str(identity.get("source", "")).startswith("store:") and identity.get("matcher") != MATCHER
 
 
 def from_override(appid: int, name: str) -> dict:

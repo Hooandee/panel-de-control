@@ -216,7 +216,7 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
   );
 };
 
-export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> = ({ runtime, onUseClassic }) => {
+export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic?: () => void }> = ({ runtime, onUseClassic }) => {
   const { t, lang } = useI18n();
   const view = useHudView(runtime);
   const [graceOver, setGraceOver] = useState(false);
@@ -283,9 +283,9 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   if (!state || !settings || !layout) return null;
   const { capabilities } = state;
   const save = (patch: Partial<typeof settings>) => void runtime.save({ ...settings, ...patch });
-  const drawable = canDrawOverGames();
+  const drawable = !!onUseClassic && canDrawOverGames();
   const globalsMissing = drawable && graceOver && !view.overlayMounted;
-  const steamHudOn = settings.enabled && steamOverlay.diagnostics().master_enabled === true;
+  const steamHudOn = !!onUseClassic && settings.enabled && steamOverlay.diagnostics().master_enabled === true;
   const own = Object.values(settings.layouts);
   const full = own.length >= MAX_LAYOUTS;
   const active = settings.layouts[settings.active];
@@ -339,7 +339,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
 
   return (
     <>
-      {(!drawable || globalsMissing) && (
+      {onUseClassic && (!drawable || globalsMissing) && (
         <PanelSectionRow>
           <NoticeRow tone="warn" action={{ label: t("hud2.useClassic"), onPress: onUseClassic }}>{t(drawable ? "hud2.noGlobals" : "hud2.noOverlay")}</NoticeRow>
         </PanelSectionRow>

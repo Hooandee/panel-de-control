@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addPiece, deleteLayout, duplicatePiece, forkGallery, movePiece, movesWith, newLayout,
-  removePiece, renameLayout, reorder, setAnchor, setMode, setShape, setStyle,
+  removePiece, reorder, setAnchor, setMode, setShape, setStyle,
 } from "./editor";
 import { GALLERY } from "./gallery";
 import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
@@ -45,11 +45,6 @@ describe("HUD editor operations", () => {
     const after = deleteLayout(made.settings, made.layoutId);
     expect(after.layouts[made.layoutId]).toBeUndefined();
     expect(after.active).toBe("gallery:nitido");
-  });
-
-  it("renames within the length limit", () => {
-    const made = newLayout(settings(), "Mío")!;
-    expect(renameLayout(made.settings, made.layoutId, "  " + "x".repeat(60)).layouts[made.layoutId].name).toHaveLength(40);
   });
 
   it("in free mode new pieces land on free spots and borrow the last piece's look", () => {

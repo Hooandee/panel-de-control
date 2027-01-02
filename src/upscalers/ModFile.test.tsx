@@ -317,3 +317,20 @@ it("says the download never arrived once the wait runs out", async () => {
   expect(screen.getByText("up.error.watch_expired")).toBeTruthy();
   expect(screen.getByText("up.userFile.download")).toBeTruthy();
 });
+
+it("keeps the reason an Eclipse archive was refused when the picker closed the panel", async () => {
+  const { openFilePicker } = await import("@decky/api");
+  const { setEclipseMod } = await import("../api");
+  const mod = { state: "off" as const, older: false, url: "https://www.nexusmods.com/silenthill2/mods/372?tab=files&file_id=1270" };
+  const props = { appid: "2124490", mod, disabled: false, onDetail: vi.fn() };
+  let choose: (file: unknown) => void = () => undefined;
+  vi.mocked(openFilePicker).mockReturnValueOnce(new Promise((resolve) => { choose = resolve; }) as never);
+  vi.mocked(setEclipseMod).mockRejectedValueOnce(new Error("mod_rar_unsupported"));
+  const first = render(<EclipseMod {...props} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  first.unmount();
+  await act(async () => { choose({ realpath: "/home/deck/Downloads/mod.rar" }); });
+  render(<EclipseMod {...props} />);
+  expect(screen.getByText("up.error.mod_rar_unsupported")).toBeTruthy();
+});

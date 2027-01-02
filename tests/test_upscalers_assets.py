@@ -272,7 +272,8 @@ def test_a_tarball_that_leaves_its_folder_is_rejected(tmp_path, name):
 def test_lossless_installs_over_an_unpack_that_only_peeled_the_compression(tmp_path, monkeypatch):
     from upscalers import catalog, lsfg
     from upscalers.service import UpscalerService
-    asset, payload = _tarball(tmp_path, {name: name.encode() for name in lsfg.LAYER_FILES})
+    asset, payload = _tarball(tmp_path, {name: b'{"layer": {"library_path": "../../../lib/liblsfg-vk-layer.so"}}' if name.endswith('.json') else name.encode()
+                                         for name in lsfg.LAYER_FILES})
     asset = Asset(catalog.LSFG_ARCHIVE, asset.filename, asset.sha256, asset.size, asset.urls, archive=True)
     monkeypatch.setitem(catalog.ASSETS, catalog.LSFG_ARCHIVE, asset)
     (tmp_path / "home").mkdir()

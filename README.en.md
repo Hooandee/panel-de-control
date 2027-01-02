@@ -127,8 +127,9 @@ replaced if you have left them unchanged.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
+On an HDR screen, games keep their HDR with any frame generator. If you prefer SDR, turn off “HDR” on the game's page.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
-If you switch back to another tool's configuration, Panel saves your Lossless Scaling settings and restores them as you reactivate each game.
+Panel uses its own copy of Lossless Scaling and leaves other tools' configuration alone. It also works with Heroic and Lutris games. If another tool changes the launch options, Panel puts them back when you open the game's page.
 
 On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Monster Hunter: World and Digimon Story Time Stranger. In Digimon, change quality with **Home → DigimonDLSS → Mode**. In Elden Ring, import the [ERSS 6.2.0 archive](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) to use FSR and frame generation offline. Press **F1** to open its settings.
 
@@ -222,6 +223,12 @@ Panel itself. Keyboard themes style Steam’s on-screen keyboard. Windows keeps 
 The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+The installer includes PawnIO to read processor sensors.
+
+In **HUD**, enable the overlay and open the editor to pick a template, change its style or create
+your own design. You can hide it during a game with a keyboard or controller shortcut. FPS,
+frame time and 1% lows use the game's DXGI presentations. Use borderless mode to see the HUD
+in full screen.
 
 In **Settings → Updates**, you can read the release notes and install the latest version without
 losing your settings. Daily checks are optional. You decide when to install.
@@ -235,7 +242,7 @@ I test everything on the machines I have at home: **Steam Deck LCD and OLED, ROG
 ROG Xbox Ally X, Legion Go, Legion Go S, Legion Go 2 and MSI Claw 8 AI+**, and on ARM, **AYN Thor,
 AYN Odin 3, AYN Odin 2 Portal, Retroid Pocket 5, Retroid Pocket Nova and Anbernic RG Cube**.
 
-Many more have received support too: OneXFly Apex, GPD Win 5, GPD Win Max 3, GPD Win 4, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 7 AI+, MSI Claw A1M, MSI Claw 8 EX AI+,
+Many more have received support too: OneXFly Apex, GPD Win 5, GPD Win Max 3, GPD Win 4, GPD Win Mini, AOKZOE A1X, ROG Xbox Ally X20, MSI Claw A8, MSI Claw 7 AI+, MSI Claw A1M, MSI Claw 8 EX AI+, Acer Predator Atlas 8,
 OneXPlayer X2 Mini Pro and quite a few others, even desktop PCs, the Steam Machine and the PS5 running Linux. If
 your device isn't on the list, Panel looks at what it can control on it and shows you that.
 

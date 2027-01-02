@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { CssLoaderReadySnapshot } from "./cssLoaderAdapter";
+import type { PublishedThemeRelease, ThemePublicationState } from "./remotePublication";
+import { deriveThemeCards } from "./state";
+import { parseThemeChannels, type ThemeChannels } from "./themeChannels";
+import { ThemesClient, type ThemesDependencies } from "./themesClient";
+
+const TEXT = { es: "Tema", en: "Theme", it: "Tema" };
+const RELEASE: PublishedThemeRelease = {
+  catalogId: "a-theme", cssLoaderName: "A Theme", publishedVersion: "1.0.0", displayName: TEXT,
+  description: TEXT, author: "A", tags: [], notes: {}, compatibility: "compatible",
+};
+const PUBLICATION: ThemePublicationState = { status: "published", checkedAt: 1, themes: [RELEASE] };
+const OFFER = {
+  catalogId: "a-theme", channel: "early", versions: { stable: "1.0.0", early: "1.1.0" },
+  action: "update", version: "1.1.0", source: "connect", notes: TEXT,
+};
+const channels = (patch: object = {}) => parseThemeChannels({ status: "published", linked: true, themes: [{ ...OFFER, ...patch }] })!;
+const ready = (version?: string): CssLoaderReadySnapshot => ({
+  status: "ready",
+  themes: version ? [{ id: "A Theme", name: "A Theme", displayName: "A Theme", version, author: "A", enabled: true, patches: [] }] : [],
+});
+const card = (version: string | undefined, state: ThemeChannels | null) => deriveThemeCards(PUBLICATION, ready(version), state)[0];
+
+describe("theme channels", () => {
+  it("offers the early build in place of the catalog's", () => {
+    expect(card("1.0.0", channels())).toMatchObject({
+      updateAvailable: true, targetVersion: "1.1.0", early: { version: "1.1.0" }, channel: { channel: "early", linked: true },
+    });
+  });
+
+  it("keeps using the catalog and the early list for what the signed list does not name", () => {
+    expect(card("0.9.0", null)).toMatchObject({ targetVersion: "1.0.0", updateAvailable: true });
+    expect(card("0.9.0", null).channel).toBeUndefined();
+    expect(card("0.9.0", { linked: false, themes: {} })).toMatchObject({ targetVersion: "1.0.0", updateAvailable: true });
+  });
+
+  it("serves stable to whoever chose early while there is no early build", () => {
+    const waiting = card("0.9.0", channels({ versions: { stable: "1.0.0" }, version: "1.0.0", source: "pages" }));
+    expect(waiting).toMatchObject({ updateAvailable: true, targetVersion: "1.0.0", release: { publishedVersion: "1.0.0" } });
+    expect(waiting.early).toBeUndefined();
+  });
+
+  it("drops an offer that no longer matches what is installed", () => {
+    expect(card("1.1.0", channels()).updateAvailable).toBe(false);
+    expect(card(undefined, channels()).targetVersion).toBeUndefined();
+    expect(card("1.0.0", channels({ action: "install" })).targetVersion).toBeUndefined();
+  });
+
+  it("does not present going back to stable as an update", () => {
+    const back = card("1.1.0", channels({ channel: "stable", action: "return", version: "1.0.0", source: "pages" }));
+    expect(back).toMatchObject({ updateAvailable: false, targetVersion: "1.0.0", installable: true });
+  });
+
+  it("loses the early badge once the build is stable", () => {
+    expect(card("1.1.0", channels({ versions: { stable: "1.1.0", early: "1.1.0" }, action: "none", version: null })).early).toBeUndefined();
+  });
+
+  it("leaves out anything it cannot trust", () => {
+    for (const patch of [{ action: "delete" }, { channel: "beta" }, { versions: {} }, { version: "../1" }]) {
+      expect(channels(patch).themes).toEqual({});
+    }
+    expect(parseThemeChannels({ status: "unavailable", code: "offline" })).toBeNull();
+  });
+
+  it("installs from the chosen channel, refreshes the offer and survives a failed check", async () => {
+    let installed = "1.0.0";
+    let state: ThemeChannels | null = channels({ channel: "stable", action: "none", version: null });
+    const check = vi.fn(async () => state);
+    const prepare = vi.fn(async () => ({ themeId: "a-theme", themeName: "A Theme", version: "1.1.0", transaction: "t" }));
+    const dependencies = {
+      adapter: {
+        inspect: async () => ready(installed), requireReady: async () => ready(installed),
+        reloadTheme: async () => { installed = "1.1.0"; state = channels({ action: "none", version: null }); return ready(installed); },
+      },
+      installer: { prepare, commit: async () => undefined, pendingRecoveries: async () => [] },
+      activator: {},
+      publication: { check: async () => PUBLICATION },
+      channels: { check, review: async () => false, choose: vi.fn(async () => { state = channels(); }), unlink: vi.fn(async () => { state = null; }) },
+    } as unknown as ThemesDependencies;
+    const client = new ThemesClient(dependencies);
+    await client.refresh();
+    await client.refreshPublication();
+    await client.chooseChannel("a-theme", "early");
+    await expect(client.install("a-theme", { version: "1.1.0" })).resolves.toBe(true);
+    expect(prepare).toHaveBeenCalledWith({ kind: "channel", catalogId: "a-theme", expectedVersion: "1.1.0" });
+    expect(client.getSnapshot().channels?.themes["a-theme"].action).toBe("none");
+    await client.unlinkConnect();
+    expect(client.getSnapshot().channels).not.toBeNull();
+  });
+
+  const onlyEarly = { versions: { early: "1.1.0" }, action: "none", version: null };
+  const device = (offer: object, review = vi.fn(async () => false)) => {
+    let enabled = true, state = channels({ ...onlyEarly, ...offer });
+    const now = (): CssLoaderReadySnapshot => ({ ...ready("1.1.0"), themes: ready("1.1.0").themes.map((theme) => ({ ...theme, enabled })) });
+    const deactivate = vi.fn(async () => { enabled = false; return now(); });
+    const activate = vi.fn(async () => { enabled = true; return now(); });
+    const client = new ThemesClient({
+      adapter: { inspect: async () => now(), requireReady: async () => now() },
+      installer: { pendingRecoveries: async () => [] },
+      activator: { activate, deactivate },
+      publication: { check: async () => PUBLICATION },
+      channels: { check: async () => state, review, choose: vi.fn(), unlink: vi.fn(async () => { state = channels({ ...onlyEarly, hold: { version: "1.1.0", reason: "unlinked" } }); }) },
+    } as unknown as ThemesDependencies);
+    return { client, activate, deactivate, answer: (next: object) => { state = channels({ ...onlyEarly, ...next }); } };
+  };
+
+  it("turns off an early build that may not stay, and does not let it be turned on", async () => {
+    const { client, activate, deactivate } = device({ hold: { version: "1.1.0", reason: "no_access" } });
+    await client.refresh();
+    await client.refresh();
+    expect(deactivate).toHaveBeenCalledOnce();
+    expect(await client.activate("a-theme")).toBe(false);
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { version: "1.0.0", reason: "no_access" }, { version: "1.1.0", reason: "something new" }])("leaves on whatever the answer is not about (%j)", async (hold) => {
+    const { client, deactivate } = device({ hold });
+    await client.refresh();
+    expect(deactivate).not.toHaveBeenCalled();
+    expect(await client.activate("a-theme")).toBe(true);
+  });
+
+  it("looks by itself and turns it off when the answer changes", async () => {
+    const review = vi.fn(async () => { machine.answer({ hold: { version: "1.1.0", reason: "no_access" } }); return true; });
+    const machine = device({}, review);
+    await machine.client.refresh();
+    await vi.waitFor(() => expect(machine.deactivate).toHaveBeenCalledOnce());
+  });
+
+  it("turns it off as soon as the device is unlinked", async () => {
+    const { client, deactivate } = device({});
+    await client.refresh();
+    expect(deactivate).not.toHaveBeenCalled();
+    await client.unlinkConnect();
+    expect(deactivate).toHaveBeenCalledOnce();
+  });
+});

@@ -2,9 +2,9 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-# Decky's frozen Python omits these on some releases (Steam Deck LCD, Decky 3.2.x): importing
+# Decky's frozen Python omits these, some of them only on some releases (Steam Deck LCD, Decky 3.2.x): importing
 # them keeps the whole backend from starting.
-MISSING_ON_DECKY = ("http.server", "socketserver", "xmlrpc", "wsgiref")
+MISSING_ON_DECKY = ("http.server", "socketserver", "xmlrpc", "wsgiref", "xml.etree", "xml.dom")
 
 
 def test_backend_avoids_modules_missing_from_deckys_python():

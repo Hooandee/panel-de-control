@@ -23,7 +23,7 @@ export function isCustomPillId(id: string): boolean {
 
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Chars that would break the composed command (split tokens / change shell meaning).
-const UNSAFE_RE = /[\s"'\\`$;&|<>()]/;
+const UNSAFE_RE = /[\s"'\\`$;&|<>()]|%command%/;
 
 /** The token a def owns: the env NAME, or the arg flag. */
 export function customVarToken(def: CustomVarDef): string {

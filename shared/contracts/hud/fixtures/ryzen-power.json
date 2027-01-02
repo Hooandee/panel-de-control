@@ -1,0 +1,6 @@
+{
+  "source": "https://github.com/FlyGoat/RyzenAdj/pull/403",
+  "version": "005D000B",
+  "fields": [43.0, 7.670, 43.0, 12.116, 33.0, 7.992],
+  "limits": { "stapm": 43, "fast": 43, "slow": 33 }
+}

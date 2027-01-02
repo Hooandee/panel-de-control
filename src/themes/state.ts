@@ -1,4 +1,5 @@
 import type { CssLoaderSnapshot, CssLoaderTheme } from "./cssLoaderTypes";
+import type { ThemeChannelOffer, ThemeChannels } from "./themeChannels";
 import type { PublishedEarlyTheme, PublishedThemeRelease, ThemePublicationState } from "./remotePublication";
 
 export interface ThemeCardModel {
@@ -24,6 +25,8 @@ export interface ThemeCardModel {
    * "no update" means "not checked", never "up to date".
    */
   offline?: boolean;
+  /** Set when the signed list names this theme: what to install then comes from its channel, not from the catalog. */
+  channel?: ThemeChannelOffer & { linked: boolean };
 }
 
 interface SemanticVersion {
@@ -56,7 +59,7 @@ function compareIdentifier(left: string, right: string): number {
   return left.localeCompare(right, "en");
 }
 
-function compareVersions(leftValue: string, rightValue: string): number | null {
+export function compareVersions(leftValue: string, rightValue: string): number | null {
   const left = parseSemanticVersion(leftValue);
   const right = parseSemanticVersion(rightValue);
   if (!left || !right) return null;
@@ -125,9 +128,46 @@ function earlyUpdateAvailable(
   return comparison !== null && comparison < 0;
 }
 
+const CHANNEL_RELATION = { install: "not-installed", update: "update-available", return: "local-newer", needs_panel: "unknown", none: "current" } as const;
+
+function channelCard(
+  release: PublishedThemeRelease,
+  installed: CssLoaderTheme | undefined,
+  offer: ThemeChannelOffer,
+  linked: boolean,
+  earlyOnly: boolean,
+  offline: boolean,
+): ThemeCardModel {
+  // The offer was worked out a moment ago: it does not apply to a theme installed or removed since.
+  const current = offer.action === "none" || offer.action === "needs_panel" || (offer.action === "install") === !installed;
+  const action = current && offer.version !== installed?.version ? offer.action : "none";
+  const { stable, early } = offer.versions;
+  return {
+    id: release.catalogId,
+    release: {
+      ...release,
+      publishedVersion: (offer.versions[offer.channel] ?? stable)!,
+      notes: offer.notes,
+    },
+    installed: installed !== undefined,
+    active: installed?.enabled ?? false,
+    installable: action !== "needs_panel",
+    versionRelation: installed ? CHANNEL_RELATION[action] : "not-installed",
+    updateAvailable: action === "update",
+    ...(installed ? { installedVersion: installed.version, cssLoaderTheme: installed } : {}),
+    ...(offer.version && action !== "none" && action !== "needs_panel" ? { targetVersion: offer.version } : {}),
+    ...(early && early !== stable ? { early: { version: early, installable: action !== "needs_panel" } } : {}),
+    earlyOnly,
+    earlyUpdateAvailable: action === "update" && offer.channel === "early" && early !== stable,
+    offline,
+    channel: { ...offer, action, linked, hold: offer.hold && offer.hold.version === installed?.version ? offer.hold : null },
+  };
+}
+
 export function deriveThemeCards(
   publication: ThemePublicationState,
   snapshot: CssLoaderSnapshot,
+  channels: ThemeChannels | null = null,
 ): ThemeCardModel[] {
   const installed = snapshot.status === "ready"
     ? new Map(snapshot.themes.map((theme) => [theme.name, theme]))
@@ -141,6 +181,8 @@ export function deriveThemeCards(
   ].map(({ release, earlyOnly: onlyEarly }) => {
     const cssLoaderTheme = installed.get(release.cssLoaderName);
     const earlyTheme = early.get(release.catalogId);
+    const offer = channels?.themes[release.catalogId];
+    if (offer && channels) return channelCard(release, cssLoaderTheme, offer, channels.linked, onlyEarly, publication.status === "cached");
     const installable = !onlyEarly && release.compatibility === "compatible";
     const targetVersion = installable ? release.publishedVersion : undefined;
     const comparison = cssLoaderTheme && targetVersion

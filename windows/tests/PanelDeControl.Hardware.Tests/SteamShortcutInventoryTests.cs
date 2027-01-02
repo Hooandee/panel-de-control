@@ -22,6 +22,18 @@ public sealed class SteamShortcutInventoryTests
     }
 
     [Fact]
+    public void ARunningShortcutIsFoundByTheTruncatedIdSteamPublishes()
+    {
+        var files = new MemoryWindowsFiles();
+        files.Add(@"C:\Steam\userdata\12\config\shortcuts.vdf", Shortcut(4058597676, "Juego externo", @"C:\Games\Juego\juego.exe"));
+        files.Add(@"C:\Games\Juego\juego.exe", new byte[] { 1 });
+        var games = new SteamGames(files, () => new[] { @"C:\Steam" });
+
+        Assert.Equal("4058597676", games.FindRunning(15288620)!.AppId);
+        Assert.Null(games.FindRunning(15288621));
+    }
+
+    [Fact]
     public void ShortcutsUseOnlyTheActiveProfileAndNeverTargetSteamOrAStore()
     {
         var files = new MemoryWindowsFiles();

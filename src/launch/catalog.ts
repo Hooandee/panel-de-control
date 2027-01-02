@@ -20,6 +20,7 @@ import {
   removeArg,
   serialize,
   envToken,
+  parse,
 } from "./compose";
 import { GpuGen } from "./proton";
 import { isCustomPillId } from "./customVars";
@@ -252,7 +253,7 @@ export function updateSelection(
 // mangohud wraps lsfg wraps the game. Newly-enabled wrappers are added in this order.
 const WRAPPER_PRECEDENCE: Record<string, number> = { gamemoderun: 0, mangohud: 1, "~/lsfg": 2, "~/.local/bin/mako-run": 3 };
 
-function isActive(sel: string | boolean | undefined): boolean {
+export function isActive(sel: string | boolean | undefined): boolean {
   return sel !== undefined && sel !== false && sel !== AMBIGUOUS;
 }
 
@@ -309,10 +310,25 @@ function stripPill(p: Parsed, pill: Pill): Parsed {
   return p;
 }
 
+/** What was typed in a free-text pill, without the quotes around it. */
+export const freeTextValue = (written: string): string => written.replace(/^(["'])(.*)\1$/s, "$2");
+
+/** A list of libraries as Wine reads it: `dxgi=n,b;d3d12=n`, or one that adds to a variable. */
+const DLL_LIST = /^(?:[\w.*+=,;\s-]|\$\w+|\$\{\w+\})*$/;
+
+/** As the shell needs it: in quotes when it carries spaces or `;`. */
+function freeTextToken(written: string): string {
+  return /[\s;]/.test(written) && !/["'\\]/.test(written) ? `"${written.trim()}"` : written;
+}
+
+/** What an env pill writes after its `=`. */
+const envValue = (pill: Pill, sel: string | boolean): string =>
+  pill.freeText ? freeTextToken(String(sel)) : ownsVar(pill) ? String(sel) : fixedEnvValue(pill);
+
 /** Add an env/arg pill's tokens for the given selection value. */
 function addPill(p: Parsed, pill: Pill, sel: string | boolean): Parsed {
   if (pill.kind === "env" && pill.envName) {
-    p = setEnv(p, pill.envName, ownsVar(pill) ? String(sel) : fixedEnvValue(pill));
+    p = setEnv(p, pill.envName, envValue(pill, sel));
   } else if (pill.kind === "arg") {
     const flag = pill.options ? String(sel) : pill.arg;
     if (flag) p = addArg(p, flag);
@@ -362,7 +378,7 @@ export function ownedTokens(selections: Selections, catalog: Pill[] = CATALOG): 
     const sel = selections[pill.id];
     if (!isActive(sel)) continue;
     if (pill.kind === "env" && pill.envName) {
-      out.add(envToken(pill.envName, ownsVar(pill) ? String(sel) : fixedEnvValue(pill)));
+      out.add(envToken(pill.envName, envValue(pill, sel)));
     } else if (pill.kind === "wrapper" && pill.wrapper) {
       out.add(pill.wrapper);
       if (pill.wrapperEnv) out.add(envToken(pill.wrapperEnv.name, pill.wrapperEnv.value));
@@ -426,6 +442,26 @@ export function buildLaunchOptions(
     p = addPill(p, pill, sel);
   }
   return serialize(p);
+}
+
+/** The selections to write, and the ones left out because the options could not be read back with them, or carry more
+ *  than their own value: what Steam has for those stays meanwhile. */
+export function splitSelections(baseline: Parsed, selections: Selections, catalog: Pill[] = CATALOG, appid?: string): { valid: Selections; rejected: Selections } {
+  const original = detectSelections(baseline, catalog);
+  const added = catalog.filter(({ id }) => isActive(selections[id]) && selections[id] !== original[id]);
+  let valid = { ...selections };
+  for (const { id } of added) {
+    if (original[id] === undefined) delete valid[id];
+    else valid[id] = original[id];
+  }
+  const rejected: Selections = {};
+  for (const { id, freeText } of added) {
+    const next = { ...valid, [id]: selections[id] };
+    if ((!freeText || DLL_LIST.test(freeTextValue(String(selections[id]))))
+      && !parse(buildLaunchOptions(baseline, next, catalog), appid).malformed) valid = next;
+    else rejected[id] = selections[id];
+  }
+  return { valid, rejected };
 }
 
 /** The row's long-help i18n key (explicit helpKey, else descKey with .desc→.help). */

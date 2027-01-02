@@ -7,6 +7,7 @@ import type { GpuClockState } from "../api";
 import type { RunningGame } from "../tdp/useRunningGame";
 
 const ownershipUi = vi.hoisted(() => ({ modal: null as any }));
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("@decky/ui", () => ({ Router: {}, findModuleByExport: () => undefined, findModuleExport: () => undefined }));
 vi.mock("../navigation/showModal", () => ({ showModal: (element: any) => { ownershipUi.modal = element; } }));
 let runningGame: RunningGame | null = { appid: "42", liveAppid: 42, name: "Game" };

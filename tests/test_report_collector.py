@@ -2044,6 +2044,14 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
     assert "gamescope-wl" in out["session_crashes"]
 
 
+def test_kernel_logs_capture_why_steams_hud_process_is_gone():
+    cmd = report_collector._KERNEL_CMDS["mangoapp"]
+    pattern = re.compile(cmd[cmd.index("--grep") + 1])
+    line = "amdgpu 0000:09:00.0: VM memory stats for proc mangoapp(2593) task mangoapp:cs0(2550) is non-zero when fini"
+    assert pattern.search(line)
+    assert "mangoapp(2593)" in kernel_logs(lambda argv: line if argv == cmd else None)["mangoapp"]
+
+
 def test_report_keeps_steam_disconnect_and_crash_before_a_forced_restart():
     def run(argv):
         if "-1" not in argv or "--grep" not in argv:
@@ -2065,7 +2073,7 @@ def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     session = {"t": 1796792620.0, "l": "I", "s": "upscalers", "m": "game_session", "appid": "1174180",
                "process": [{"at": 20, "reaper": True, "processes": 28,
                             "names": ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]}],
-               "process_last": {"at": 80, "names": ["PlayRDR2.exe", "rockstarservice"]},
+               "process_last": {"at": 80, "names": ["PlayRDR2.exe", "rockstarservice"], "shortcut_names": ["PlayRDR2.exe"]},
                "note": "unit 8C2AB9F01D"}
     bundle = {"journal": {"recent": [session], "older": [session]},
               "state": {"names": ["PlayRDR2.exe"]}}
@@ -2073,6 +2081,7 @@ def test_game_session_process_names_survive_redaction_and_nothing_else_does():
     for entries in (out["journal"]["recent"], out["journal"]["older"]):
         assert entries[0]["process"][0]["names"] == ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]
         assert entries[0]["process_last"]["names"] == ["PlayRDR2.exe", "rockstarservice"]
+        assert entries[0]["process_last"]["shortcut_names"] == ["PlayRDR2.exe"]
         assert entries[0]["note"] == "unit [serial]"
     assert out["state"]["names"] == ["[serial].exe"]
     leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}

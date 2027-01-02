@@ -9,6 +9,9 @@ public interface IThemeCatalogSource
 
     Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken);
 
+    /// <summary>The signed list with every release of each product.</summary>
+    Task<byte[]> ReleasesAsync(CancellationToken cancellationToken);
+
     Task<byte[]> ArtifactAsync(ThemeRelease release, CancellationToken cancellationToken);
 }
 
@@ -21,6 +24,9 @@ public sealed class OfficialThemeCatalogSource : IThemeCatalogSource, IDisposabl
 
     public async Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken) =>
         await ReadBoundedAsync(ThemeCatalog.EarlyCatalogUrl, ThemeCatalog.MaximumMetadataBytes, cancellationToken).ConfigureAwait(false);
+
+    public async Task<byte[]> ReleasesAsync(CancellationToken cancellationToken) =>
+        await ReadBoundedAsync(ThemeCatalog.ReleasesUrl, ReleaseList.MaximumSignedBytes, cancellationToken).ConfigureAwait(false);
 
     public async Task<byte[]> ArtifactAsync(ThemeRelease release, CancellationToken cancellationToken) =>
         await ReadBoundedAsync(ThemeCatalog.ArtifactUrl(release.CatalogId, release.Version), release.Artifact.Size, cancellationToken).ConfigureAwait(false);
@@ -66,6 +72,7 @@ public sealed record ThemeCatalogState(IReadOnlyList<ThemeRelease> Releases, str
 public sealed class ThemeService
 {
     private static readonly TimeSpan CatalogFreshness = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ReviewEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CatalogRetry = TimeSpan.FromMinutes(1);
 
     private readonly string libraryRoot;
@@ -80,8 +87,14 @@ public sealed class ThemeService
 
     /// <param name="earlyImportRoot">The only folder an early archive is read from: the package's
     /// temporary folder, where the widget copies the zip chosen in its file picker.</param>
-    public ThemeService(string libraryRoot, IThemeCatalogSource channel, ISteamInstallation steam, string earlyImportRoot)
+    public ThemeService(
+        string libraryRoot,
+        IThemeCatalogSource channel,
+        ISteamInstallation steam,
+        string earlyImportRoot,
+        ThemeChannelService? channels = null)
     {
+        Channels = channels;
         this.earlyImportRoot = Path.GetFullPath(earlyImportRoot);
         this.libraryRoot = libraryRoot;
         this.channel = channel;
@@ -93,12 +106,22 @@ public sealed class ThemeService
 
     public ThemeCatalogState Catalog => catalog;
 
+    /// <summary>Stable and Early. Null where only the stable catalog exists.</summary>
+    public ThemeChannelService? Channels { get; }
+
     public ThemeLibrarySnapshot Library() => ThemeLibrary.Scan(libraryRoot);
 
     public IReadOnlyList<ThemeSetting> Settings() => settings.Read();
 
     public async Task<ThemeCatalogState> RefreshCatalogAsync(bool force, CancellationToken cancellationToken)
     {
+        if (Channels is not null)
+        {
+            await Channels.RefreshAsync(force, cancellationToken).ConfigureAwait(false);
+            Channels.KeepChannels(InstalledVersion);
+            TurnOffHeld();
+        }
+
         var freshness = catalog.ErrorCode is null ? CatalogFreshness : CatalogRetry;
         if (!force && catalog.CheckedAt is { } checkedAt && DateTimeOffset.UtcNow - checkedAt < freshness)
         {
@@ -187,11 +210,14 @@ public sealed class ThemeService
                 ?? throw new ThemeInstallException("unknown_theme", "Theme has no published early");
             var artifact = release.Artifacts.FirstOrDefault(candidate => candidate.Size == bytes.LongLength && candidate.Sha256 == sha)
                 ?? throw new ThemeInstallException("early_archive_unpublished", "The chosen archive is not a published early");
+            if (Channels is not null && !Channels.Accepts(catalogId, artifact.Size, artifact.Sha256))
+            {
+                throw new ThemeInstallException("early_archive_unpublished", "The chosen archive is not in the signed list");
+            }
+
             var installed = installer.Install(release.AsRelease(artifact), bytes);
             MirrorAssets(installed);
-            settings.Update(themes => themes.Any(theme => theme.Name == installed.Name)
-                ? themes
-                : themes.Append(new ThemeSetting(installed.Name, false, new Dictionary<string, string>())).ToArray());
+            RememberInstalled(installed.Name);
             CompanionLog.Write("themes.install_early", $"{catalogId} {artifact.Version}");
         }
         finally
@@ -217,20 +243,12 @@ public sealed class ThemeService
         await operations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var current = await RefreshCatalogAsync(force: true, cancellationToken).ConfigureAwait(false);
-            var release = current.Releases.FirstOrDefault(candidate => candidate.CatalogId == catalogId)
-                ?? throw new ThemeInstallException("unknown_theme", "Theme is not in the official catalog");
-            if (release.Version != version)
-            {
-                throw new ThemeInstallException("publication_changed", "Published version changed");
-            }
-
-            var archive = await channel.ArtifactAsync(release, cancellationToken).ConfigureAwait(false);
+            var (release, archive) = Channels?.Lists(catalogId) == true
+                ? await DownloadOfferedAsync(Channels, catalogId, version, cancellationToken).ConfigureAwait(false)
+                : await DownloadPublishedAsync(catalogId, version, cancellationToken).ConfigureAwait(false);
             var installed = installer.Install(release, archive);
             MirrorAssets(installed);
-            settings.Update(themes => themes.Any(theme => theme.Name == installed.Name)
-                ? themes
-                : themes.Append(new ThemeSetting(installed.Name, false, new Dictionary<string, string>())).ToArray());
+            RememberInstalled(installed.Name);
             CompanionLog.Write("themes.install", $"{catalogId} {version}");
         }
         finally
@@ -239,11 +257,98 @@ public sealed class ThemeService
         }
     }
 
+    private void RememberInstalled(string name)
+    {
+        try
+        {
+            settings.Update(themes => themes.Any(theme => theme.Name == name)
+                ? themes
+                : themes.Append(new ThemeSetting(name, false, new Dictionary<string, string>())).ToArray());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The theme is already in place, and one without settings reads as turned off.
+            CompanionLog.Write("themes.install_settings", exception.GetType().Name);
+        }
+    }
+
+    private async Task<(ThemeRelease Release, byte[] Archive)> DownloadOfferedAsync(
+        ThemeChannelService channels,
+        string catalogId,
+        string version,
+        CancellationToken cancellationToken)
+    {
+        var (release, early) = await channels.OfferedAsync(catalogId, version, InstalledVersion, cancellationToken).ConfigureAwait(false);
+        return (release, await channels.DownloadAsync(release, early, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<(ThemeRelease Release, byte[] Archive)> DownloadPublishedAsync(string catalogId, string version, CancellationToken cancellationToken)
+    {
+        var current = await RefreshCatalogAsync(force: true, cancellationToken).ConfigureAwait(false);
+        var release = current.Releases.FirstOrDefault(candidate => candidate.CatalogId == catalogId)
+            ?? throw new ThemeInstallException("unknown_theme", "Theme is not in the official catalog");
+        if (release.Version != version || Channels?.Lists(catalogId) == true)
+        {
+            throw new ThemeInstallException("publication_changed", "Published version changed");
+        }
+
+        return (release, await channel.ArtifactAsync(release, cancellationToken).ConfigureAwait(false));
+    }
+
+    private string? InstalledVersion(string name) =>
+        Library().Themes.FirstOrDefault(theme => theme.Name == name)?.Manifest.Version;
+
+    /// <summary>Panel may run for days without anybody opening it: what may stay on is looked at anyway.</summary>
+    public async Task RunReviewAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            TurnOffHeld();
+            await RefreshCatalogAsync(force: false, cancellationToken).ConfigureAwait(false);
+            if (Channels is not null)
+            {
+                await Channels.ReviewAsync(InstalledVersion, cancellationToken).ConfigureAwait(false);
+            }
+
+            TurnOffHeld();
+            await Task.Delay(ReviewEvery, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task UnlinkAsync(CancellationToken cancellationToken)
+    {
+        await (Channels?.UnlinkAsync(InstalledVersion, cancellationToken) ?? Task.CompletedTask).ConfigureAwait(false);
+        TurnOffHeld();
+    }
+
+    /// <summary>An early build whose owner no longer has it stays installed, but not on.</summary>
+    public void TurnOffHeld()
+    {
+        foreach (var theme in Library().Themes)
+        {
+            if (Held(theme) is { } reason && settings.Read().Any(setting => setting.Name == theme.Name && setting.Enabled))
+            {
+                SetEnabled(theme.Name, false);
+                CompanionLog.Write("themes.held", $"{theme.Name} {reason}");
+            }
+        }
+    }
+
+    private string? Held(InstalledTheme theme) => theme.Marker?.CatalogIdentity is { } id
+        && Channels?.Theme(id) is { } product && product.CssLoaderName == theme.Name
+            ? Channels.Describe(product, theme.Manifest.Version).Hold
+            : null;
+
     public void SetEnabled(string name, bool enabled)
     {
         var library = Library();
         var theme = library.Themes.FirstOrDefault(candidate => candidate.Name == name)
             ?? throw new ThemeInstallException("not_installed", "Theme is not installed");
+        if (enabled && Held(theme) is { } reason)
+        {
+            throw new ThemeInstallException(reason, "This early build may not be turned on");
+        }
+
         var group = catalog.Releases.FirstOrDefault(release => release.CssLoaderName == name)?.ExclusiveGroup;
         var exclusive = group is null
             ? new HashSet<string>()

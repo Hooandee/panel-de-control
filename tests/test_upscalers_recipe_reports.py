@@ -129,3 +129,17 @@ def test_shader_launch_diagnostics_omit_private_path():
     result = diagnostics.launch_diagnostics('ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE=/private/game/vkBasalt.conf %command%')
     assert result['framegen_env'] == {'ENABLE_VKBASALT': '1', 'VKBASALT_CONFIG_FILE': 'set'}
     assert 'private' not in str(result)
+
+
+def test_report_2030_tells_how_a_shortcut_is_launched(tmp_path, monkeypatch):
+    saved = '%command% run com.heroicgameslauncher.hgl --no-gui "heroic://launch?appName=Calluna&runner=legendary"'
+    monkeypatch.setattr(games, 'steam_roots', lambda home: [tmp_path])
+    path = tmp_path / 'userdata/1/config/shortcuts.vdf'
+    path.parent.mkdir(parents=True)
+    path.touch()
+    monkeypatch.setattr(games, '_shortcut_index', lambda path: {'3776406476': [{'launchoptions': saved}]})
+    launch = diagnostics._steam_config(str(tmp_path), '3776406476')['launch_diagnostics']
+    assert launch['command_first'] is True and launch['omitted_count'] == 4
+    assert 'Calluna' not in json.dumps(launch)
+    assert diagnostics.launch_diagnostics(saved.removeprefix('%command% '))['command_first'] is False
+    assert diagnostics._steam_config(str(tmp_path), '1') == {}
