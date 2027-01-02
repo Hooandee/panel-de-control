@@ -1,7 +1,9 @@
+import { toaster } from "@decky/api";
 import { getGamePowerOwner, updateGameSteamSetting } from "../api";
+import { translate } from "../i18n";
 import { readRunningGame } from "../tdp/runningGame";
 import { createPerformanceSettingsDeps } from "./performanceSettingsRuntime";
-import { readPerformanceSettings, writePerformanceSetting, acceptsValue } from "./performanceSettings";
+import { acceptsValue, keepsSetting, readPerformanceSettings, writePerformanceSetting } from "./performanceSettings";
 import { readSteamPerformanceProfile, resolveSteamPerformanceStore } from "./performanceRuntime";
 import { recordSteamPerformanceDiagnostic } from "./performanceDiagnostics";
 
@@ -99,8 +101,7 @@ export async function reapplySteamPowerSettings(stableAppid: string, liveAppid: 
 }
 
 const RESTORE_ATTEMPTS = 5;
-/** Steam keeps these per screen, or changes them when another one is plugged in. */
-const DISPLAY_CONTROLS = new Set<string>(["legacyFrameRate", "refreshRate", "appFrameRate", "disableFrameLimit", "vrr"]);
+const RESTORE_PAUSE_MS = 60_000;
 
 interface ControlTrack {
   saved: number | boolean;
@@ -108,8 +109,16 @@ interface ControlTrack {
   confirmed: boolean;
   /** Writes to Steam, or saves of `chosen`, that have not landed. */
   attempts: number;
+  /** When the last of them went out: after a pause there is another round. */
+  tried?: number;
   chosen?: number | boolean;
+  /** The player already knows `chosen` could not be saved. */
+  warned?: boolean;
 }
+
+const tracks = new Map<string, ControlTrack>();
+/** What was read before no longer proves that Steam has the saved values: they have to be read again. */
+export function forgetSteamReadings(): void { tracks.clear(); }
 
 /**
  * Each saved value is restored when the game, its owner, its Steam profile, the screen or that saved value changes, and
@@ -122,8 +131,8 @@ export function startSteamPerformanceOwnership(): () => void {
   let pending = false;
   let enteredOwner: string | null = null;
   let trackedOwner: string | null = null;
-  const tracks = new Map<string, ControlTrack>();
-  const restoreAgain = () => { trackedOwner = null; tracks.clear(); };
+  const restoreAgain = () => { trackedOwner = null; forgetSteamReadings(); };
+  restoreAgain();
   const deps = createPerformanceSettingsDeps();
   const reconcile = () => {
     if (!alive || pending) return;
@@ -135,8 +144,8 @@ export function startSteamPerformanceOwnership(): () => void {
         const current = readRunningGame();
         return alive && current?.appid === game.appid && current.liveAppid === game.liveAppid;
       };
-      const state = await getGamePowerOwner();
-      if (!sameContext() || state.context_appid !== game.appid || state.reset_pending) return;
+      const state = await getGamePowerOwner().catch((error) => { restoreAgain(); throw error; });
+      if (!sameContext() || state.context_appid !== game.appid || state.reset_pending) { restoreAgain(); return; }
       const ownerKey = `${game.appid}:${game.liveAppid}:${state.owner}`;
       if (state.owner === "steam") {
         restoreAgain();
@@ -157,12 +166,13 @@ export function startSteamPerformanceOwnership(): () => void {
         return;
       }
       if (trackedOwner !== ownerKey) { tracks.clear(); trackedOwner = ownerKey; }
-      const external = deps.externalDisplay?.() ?? null;
-      const controls = readPerformanceSettings(deps).filter(({ id }) => external === false || !DISPLAY_CONTROLS.has(id));
+      const controls = readPerformanceSettings(deps).filter(({ id }) => keepsSetting(deps, id));
       for (const id of tracks.keys()) if (!controls.some((control) => control.id === id)) tracks.delete(id);
       let revision = state.revision;
       for (const control of controls) {
         if (!sameContext()) return;
+        // Another screen may have been plugged in during the previous write.
+        if (!keepsSetting(deps, control.id)) { tracks.delete(control.id); continue; }
         const saved = state.steam_settings?.[control.id];
         if (control.kind === "action" || saved === undefined) continue;
         let track = tracks.get(control.id);
@@ -176,8 +186,12 @@ export function startSteamPerformanceOwnership(): () => void {
         }
         // Steam had to move a value the control no longer offers.
         if (track.confirmed && !acceptsValue(control, saved)) { tracks.delete(control.id); continue; }
-        if (track.confirmed && track.chosen !== control.value) { Object.assign(track, { chosen: control.value, attempts: 0 }); continue; }
-        if (track.attempts >= RESTORE_ATTEMPTS) continue;
+        if (track.confirmed && track.chosen !== control.value) { Object.assign(track, { chosen: control.value, attempts: 0, warned: false }); continue; }
+        if (track.attempts >= RESTORE_ATTEMPTS) {
+          if (Date.now() - track.tried! < RESTORE_PAUSE_MS) continue;
+          track.attempts = 0;
+        }
+        track.tried = Date.now();
         if (!track.confirmed) {
           const result = await writePerformanceSetting(deps, { scope: "game", runningGameId: game.liveAppid }, control.id, saved);
           if (result.status === "request_sent" || result.status === "failed") track.attempts += 1;
@@ -187,7 +201,15 @@ export function startSteamPerformanceOwnership(): () => void {
         track.attempts += 1;
         const result = await updateGameSteamSetting(game.appid, revision, control.id, control.value);
         recordSteamPerformanceDiagnostic("control", { status: result.ok ? "steam_choice_saved" : "steam_choice_rejected", control_id: control.id });
-        if (!result.ok) continue;
+        if (!result.ok) {
+          // Something else was saved first: with its revision this one goes in.
+          if (result.detail === "stale_revision") { track.attempts -= 1; revision = result.revision; }
+          else if (result.detail === "steam_setting_save_failed" && track.attempts >= RESTORE_ATTEMPTS && !track.warned) {
+            track.warned = true;
+            toaster.toast({ title: translate("steam.performance.title"), body: translate("steam.performance.writeFailed") });
+          }
+          continue;
+        }
         revision = result.revision;
         tracks.set(control.id, { saved: control.value, confirmed: true, attempts: 0 });
       }

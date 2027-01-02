@@ -207,6 +207,23 @@ export function readPerformanceSettings(deps: PerformanceSettingsDeps): Performa
   try { return bindings(deps).map(({ control }) => control); } catch { return []; }
 }
 
+/** Steam keeps these per screen, or changes them when another one is plugged in. */
+const DISPLAY_CONTROLS = new Set<string>(["legacyFrameRate", "refreshRate", "appFrameRate", "disableFrameLimit", "vrr"]);
+
+/** Saved values are the built-in screen's: a display control of another one, or of a screen Steam doesn't name, is neither
+ *  saved nor restored. */
+export function keepsSetting(deps: PerformanceSettingsDeps, id: string): boolean {
+  return !DISPLAY_CONTROLS.has(id) || deps.externalDisplay?.() === false;
+}
+
+/** The values to save for a game, with the built-in screen's as they were when another one is in use. */
+export function settingsToSave(deps: PerformanceSettingsDeps, controls: PerformanceSettingControl[], saved: Record<string, number | boolean> = {}): Record<string, number | boolean> {
+  return Object.fromEntries([
+    ...Object.entries(saved).filter(([id]) => !keepsSetting(deps, id)),
+    ...controls.flatMap((control): [string, number | boolean][] => control.kind === "action" || !keepsSetting(deps, control.id) ? [] : [[control.id, control.value]]),
+  ]);
+}
+
 const profileId = (value: unknown): bigint | null => {
   if (typeof value !== "string" && typeof value !== "number") return null;
   if (typeof value === "number" && !Number.isSafeInteger(value)) return null;

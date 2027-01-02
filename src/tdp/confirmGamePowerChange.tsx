@@ -3,7 +3,7 @@ import { getGamePowerOwner, setGamePowerOwner, type GamePowerOwnerState, type Td
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { translate } from "../i18n";
 import { showModal } from "../navigation/showModal";
-import { readPerformanceSettings } from "../steam/performanceSettings";
+import { readPerformanceSettings, settingsToSave } from "../steam/performanceSettings";
 import { createPerformanceSettingsDeps } from "../steam/performanceSettingsRuntime";
 import { readSteamPerformanceProfile } from "../steam/performanceRuntime";
 import { runSteamPerformanceTransaction } from "../steam/performanceOwnership";
@@ -58,8 +58,8 @@ export function confirmGamePowerChange({ scope, appid, owner, isCurrent, apply, 
         const profile = readSteamPerformanceProfile(game!.liveAppid);
         if (profile === "unknown" || (owner.steam_profile === "active" && profile !== "game")
           || (owner.steam_profile === "inactive" && profile !== "global")) throw new Error("stale_profile");
-        const snapshot = Object.fromEntries(readPerformanceSettings(createPerformanceSettingsDeps())
-          .flatMap((control) => control.kind === "action" ? [] : [[control.id, control.value]]));
+        const deps = createPerformanceSettingsDeps();
+        const snapshot = settingsToSave(deps, readPerformanceSettings(deps), next.steam_settings);
         const claimed = await setGamePowerOwner(appid, "pdc", next.revision, snapshot);
         if (!claimed.ok || !current()) throw new Error("claim_failed");
         apply();

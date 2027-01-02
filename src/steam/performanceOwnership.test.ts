@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), save: vi.fn(), external: vi.fn() }));
+const mocks = vi.hoisted(() => ({ owner: vi.fn(), game: vi.fn(), profile: vi.fn(), controls: vi.fn(), write: vi.fn(), enable: vi.fn(), diagnostic: vi.fn(), capabilities: vi.fn(), save: vi.fn(), external: vi.fn(), toast: vi.fn() }));
+vi.mock("@decky/api", () => ({ toaster: { toast: mocks.toast } }));
+vi.mock("../i18n", () => ({ translate: (key: string) => key }));
 vi.mock("../api", () => ({ getGamePowerOwner: mocks.owner, updateGameSteamSetting: mocks.save }));
 vi.mock("../tdp/runningGame", () => ({ readRunningGame: mocks.game }));
 vi.mock("./performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({ steamOs: mocks.capabilities, externalDisplay: mocks.external }) }));
 vi.mock("./performanceSettings", async (original) => ({ ...await original<typeof import("./performanceSettings")>(), readPerformanceSettings: mocks.controls, writePerformanceSetting: mocks.write }));
 vi.mock("./performanceRuntime", () => ({ readSteamPerformanceProfile: mocks.profile, resolveSteamPerformanceStore: () => ({ SetGameSpecificProfileEnabled: mocks.enable }) }));
 vi.mock("./performanceDiagnostics", () => ({ recordSteamPerformanceDiagnostic: mocks.diagnostic }));
-import { startSteamPerformanceOwnership, runSteamPerformanceTransaction, reapplySteamPowerSettings, reapplyResetPowerSettings } from "./performanceOwnership";
+import { forgetSteamReadings, startSteamPerformanceOwnership, runSteamPerformanceTransaction, reapplySteamPowerSettings, reapplyResetPowerSettings } from "./performanceOwnership";
 const game = { appid: "42", liveAppid: 42, name: "Game" };
 const owned = { supported: true, context_appid: "42", explicit_owner: "pdc", steam_settings: { sharpness: 4, vrr: true } };
 async function flush() { for (let i = 0; i < 15; i++) await Promise.resolve(); }
@@ -181,6 +183,50 @@ describe("persistent Steam performance ownership", () => {
       expect(mocks.save).toHaveBeenCalledTimes(5); expect(steam.appFrameRate).toBe(40);
       mocks.save.mockImplementation(save); steam.appFrameRate = 50; await ms(4000);
       expect(saved.appFrameRate).toBe(50);
+    });
+    it.each(["context", "reset", "offline", "Panel reset"])("restores instead of saving what Steam shows after the backend comes back from: %s", async (lost) => {
+      await begin();
+      const owner = mocks.owner.getMockImplementation()!;
+      if (lost === "Panel reset") forgetSteamReadings();
+      else mocks.owner.mockImplementation(async () => {
+        if (lost === "offline") throw new Error("offline");
+        return { ...await owner(), ...(lost === "context" ? { context_appid: null } : { reset_pending: true }) };
+      });
+      steam.appFrameRate = 40;
+      if (lost !== "Panel reset") await ms(2000);
+      mocks.owner.mockImplementation(owner); await ms(6000);
+      expect(mocks.save).not.toHaveBeenCalled(); expect(steam.appFrameRate).toBe(60);
+    });
+    it("stops writing display settings once a television is plugged in halfway", async () => {
+      steam = { appFrameRate: 30, refreshRate: 90, sharpness: 5 }; saved = { appFrameRate: 60, refreshRate: 60, sharpness: 2 };
+      const write = mocks.write.getMockImplementation()!;
+      mocks.write.mockImplementation(async (...args) => { mocks.external.mockReturnValue(true); return write(...args); });
+      await begin(); await ms(4000);
+      expect(mocks.write.mock.calls.map(([, , id]) => id)).toEqual(["appFrameRate", "sharpness"]);
+    });
+    it("tries again a while after Steam ignored every write", async () => {
+      const write = mocks.write.getMockImplementation()!;
+      mocks.write.mockResolvedValue({ status: "request_sent" });
+      steam.appFrameRate = 30; await begin(); await ms(20_000);
+      mocks.write.mockImplementation(write); await ms(60_000);
+      expect(steam.appFrameRate).toBe(60); expect(mocks.write).toHaveBeenCalledTimes(6);
+    });
+    it("tells the player once when a choice can't be written to disk, and saves it when it can", async () => {
+      const save = mocks.save.getMockImplementation()!;
+      await begin();
+      mocks.save.mockResolvedValue({ ok: false, detail: "steam_setting_save_failed", revision });
+      steam.appFrameRate = 40; await ms(150_000);
+      expect(mocks.toast).toHaveBeenCalledOnce();
+      mocks.save.mockImplementation(save); await ms(70_000);
+      expect(saved.appFrameRate).toBe(40);
+    });
+    it("keeps a choice going while others keep saving first", async () => {
+      const save = mocks.save.getMockImplementation()!;
+      await begin();
+      mocks.save.mockImplementation(async () => ({ ok: false, detail: "stale_revision", revision }));
+      steam.appFrameRate = 40; await ms(20_000);
+      mocks.save.mockImplementation(save); await ms(4000);
+      expect(saved.appFrameRate).toBe(40); expect(mocks.toast).not.toHaveBeenCalled();
     });
     it("does not save a display setting while the screen in use is unknown", async () => {
       await begin(); mocks.external.mockReturnValue(null); steam.appFrameRate = 40; await ms(10_000);
