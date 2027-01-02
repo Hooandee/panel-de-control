@@ -8,7 +8,9 @@ public sealed class FixtureCatalogTests
     private static readonly HashSet<string> ExpectedFiles = new(StringComparer.Ordinal)
     {
         "auto_tdp.json",
+        "color_look.json",
         "fan_suggestions.json",
+        "night_schedule.json",
         "tdp_learned_band.json",
         "telemetry_learning.json",
         "windows_tdp.json",

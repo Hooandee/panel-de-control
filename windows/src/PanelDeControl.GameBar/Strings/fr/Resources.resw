@@ -302,7 +302,7 @@
   <data name="NavLaunch" xml:space="preserve"><value>Paramètres</value></data>
   <data name="NavLaunchDesc" xml:space="preserve"><value>Lancement et compatibilité des jeux.</value></data>
   <data name="NavCleaner" xml:space="preserve"><value>Nettoyage</value></data>
-  <data name="NavCleanerDesc" xml:space="preserve"><value>Analyse et libère l'espace occupé par Steam.</value></data>
+  <data name="NavCleanerDesc" xml:space="preserve"><value>Libérez l'espace que les jeux utilisent pour leurs caches.</value></data>
   <data name="NavThemes" xml:space="preserve"><value>Thèmes</value></data>
   <data name="NavThemesDesc" xml:space="preserve"><value>Apparence du Centre de contrôle.</value></data>
   <data name="NavSettings" xml:space="preserve"><value>Paramètres</value></data>
@@ -330,13 +330,13 @@
   <data name="BlockRgbTitle" xml:space="preserve"><value>Éclairage RGB</value></data>
   <data name="BlockRgbDesc" xml:space="preserve"><value>Couleur et effets lumineux des manettes.</value></data>
   <data name="BlockOledTitle" xml:space="preserve"><value>Rendu OLED</value></data>
-  <data name="BlockOledDesc" xml:space="preserve"><value>Noirs plus profonds et couleurs plus vives.</value></data>
+  <data name="BlockOledDesc" xml:space="preserve"><value>Rapproche les couleurs de votre écran de celles d'un OLED (plus vives et plus profondes). L'écran ne change pas, seul le rendu des couleurs est ajusté.</value></data>
   <data name="BlockColorTitle" xml:space="preserve"><value>Couleur</value></data>
   <data name="BlockColorDesc" xml:space="preserve"><value>Calibrage et ambiances de couleur.</value></data>
   <data name="BlockHdrTitle" xml:space="preserve"><value>HDR</value></data>
-  <data name="BlockHdrDesc" xml:space="preserve"><value>Active et ajuste le HDR.</value></data>
+  <data name="BlockHdrDesc" xml:space="preserve"><value>Plus de luminosité et de couleurs dans les jeux et vidéos compatibles. Ce mode s'applique à tout l'écran.</value></data>
   <data name="BlockNightTitle" xml:space="preserve"><value>Mode nuit</value></data>
-  <data name="BlockNightDesc" xml:space="preserve"><value>Lumière plus chaude pour reposer les yeux.</value></data>
+  <data name="BlockNightDesc" xml:space="preserve"><value>Réchauffe l'écran pour reposer vos yeux le soir. S'ajoute à vos couleurs sans les modifier.</value></data>
   <data name="BlockFanRpmTitle" xml:space="preserve"><value>Ventilateurs</value></data>
   <data name="BlockFanRpmDesc" xml:space="preserve"><value>Vitesse de chaque ventilateur.</value></data>
   <data name="BlockTempsTitle" xml:space="preserve"><value>Températures</value></data>
@@ -361,8 +361,8 @@
   <data name="BlockHudOverlayDesc" xml:space="preserve"><value>FPS, températures et consommation par-dessus le jeu.</value></data>
   <data name="BlockLaunchOptionsTitle" xml:space="preserve"><value>Options de lancement</value></data>
   <data name="BlockLaunchOptionsDesc" xml:space="preserve"><value>Options de démarrage par jeu.</value></data>
-  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Cache de Steam</value></data>
-  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Analyse et vide le cache des shaders.</value></data>
+  <data name="BlockSteamCacheTitle" xml:space="preserve"><value>Shader Cache</value></data>
+  <data name="BlockSteamCacheDesc" xml:space="preserve"><value>Les jeux le remplissent pendant que vous jouez. Si vous le nettoyez, il se recrée et le prochain chargement peut être plus long.</value></data>
   <data name="BlockAccentTitle" xml:space="preserve"><value>Couleur d'accent</value></data>
   <data name="BlockAccentDesc" xml:space="preserve"><value>La couleur qui habille toute l'interface.</value></data>
   <data name="BlockDiagnosticsTitle" xml:space="preserve"><value>Diagnostic</value></data>
@@ -728,4 +728,54 @@
   <data name="AnalyticsDisable" xml:space="preserve"><value>Désactiver les statistiques et enregistrer</value></data>
   <data name="AnalyticsError" xml:space="preserve"><value>Impossible d’enregistrer la modification. Réessayez.</value></data>
   <data name="AnalyticsReadError" xml:space="preserve"><value>Impossible de lire la préférence. Rouvrez les paramètres.</value></data>
+  <data name="DisplayApply" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="DisplayNative" xml:space="preserve"><value>Natif</value></data>
+  <data name="DisplaySaturation" xml:space="preserve"><value>Saturation</value></data>
+  <data name="DisplayLookCine" xml:space="preserve"><value>Cinéma</value></data>
+  <data name="DisplayLookVivo" xml:space="preserve"><value>Vif</value></data>
+  <data name="DisplayLookComodo" xml:space="preserve"><value>Confort</value></data>
+  <data name="DisplayAdvanced" xml:space="preserve"><value>Avancé</value></data>
+  <data name="DisplayTemperature" xml:space="preserve"><value>Température</value></data>
+  <data name="DisplayContrast" xml:space="preserve"><value>Contraste</value></data>
+  <data name="DisplayHue" xml:space="preserve"><value>Teinte</value></data>
+  <data name="DisplayBlack" xml:space="preserve"><value>Niveau de noir</value></data>
+  <data name="DisplayRed" xml:space="preserve"><value>Rouge</value></data>
+  <data name="DisplayGreen" xml:space="preserve"><value>Vert</value></data>
+  <data name="DisplayBlue" xml:space="preserve"><value>Bleu</value></data>
+  <data name="DisplayUnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
+  <data name="DisplayUnsavedDesc" xml:space="preserve"><value>Elles seront annulées dans {0}s si vous ne les enregistrez pas.</value></data>
+  <data name="DisplaySave" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="DisplayDiscard" xml:space="preserve"><value>Annuler les modifications</value></data>
+  <data name="NightWarmth" xml:space="preserve"><value>Intensité</value></data>
+  <data name="NightSchedule" xml:space="preserve"><value>Programmer</value></data>
+  <data name="NightStart" xml:space="preserve"><value>Début</value></data>
+  <data name="NightEnd" xml:space="preserve"><value>Fin</value></data>
+  <data name="NightOnNow" xml:space="preserve"><value>Actif en ce moment</value></data>
+  <data name="NightOffNow" xml:space="preserve"><value>En attente (hors plage horaire)</value></data>
+  <data name="HdrNone" xml:space="preserve"><value>Aucun écran connecté ne prend en charge le HDR.</value></data>
+  <data name="HdrHeldBack" xml:space="preserve"><value>Le HDR est activé, mais Windows ne l'affiche pas sur cet écran.</value></data>
+  <data name="HdrUnnamed" xml:space="preserve"><value>Écran</value></data>
+  <data name="DisplayUnavailable" xml:space="preserve"><value>Impossible de lire l'écran pour le moment.</value></data>
+  <data name="DisplayColorScope" xml:space="preserve"><value>S'applique à tous les écrans.</value></data>
+  <data name="DisplayNotApplied" xml:space="preserve"><value>Windows n'a pas appliqué la modification.</value></data>
+  <data name="NightEarlier" xml:space="preserve"><value>{0} : plus tôt</value></data>
+  <data name="NightLater" xml:space="preserve"><value>{0} : plus tard</value></data>
+  <data name="DisplayColorHeld" xml:space="preserve"><value>Une autre application a mis son propre filtre de couleur. Le vôtre revient quand elle le retire.</value></data>
+  <data name="CleanerClean" xml:space="preserve"><value>Nettoyer</value></data>
+  <data name="CleanerCleanName" xml:space="preserve"><value>Nettoyer {0}</value></data>
+  <data name="CleanerCleaning" xml:space="preserve"><value>Nettoyage…</value></data>
+  <data name="CleanerScanning" xml:space="preserve"><value>Calcul en cours…</value></data>
+  <data name="CleanerDriver" xml:space="preserve"><value>Pilote {0}, tous les jeux</value></data>
+  <data name="CleanerDirectX" xml:space="preserve"><value>DirectX, tous les jeux</value></data>
+  <data name="CleanerUnknownGame" xml:space="preserve"><value>Autres jeux</value></data>
+  <data name="CleanerEmpty" xml:space="preserve"><value>Il n'y a rien à nettoyer.</value></data>
+  <data name="CleanerFreed" xml:space="preserve"><value>{0} libérés.</value></data>
+  <data name="CleanerKept" xml:space="preserve"><value>{0} libérés. Une partie est encore utilisée par une autre application.</value></data>
+  <data name="CleanerGameRunning" xml:space="preserve"><value>Fermez le jeu pour nettoyer.</value></data>
+  <data name="CleanerUnavailable" xml:space="preserve"><value>Impossible de vérifier pour le moment.</value></data>
+  <data name="CleanerCancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="CleanerConfirmTitle" xml:space="preserve"><value>Nettoyer {0} ?</value></data>
+  <data name="CleanerConfirmDesc" xml:space="preserve"><value>Cela libère {0}. La première fois que vous ouvrez chaque jeu, il peut mettre plus de temps à charger ou saccader un moment.</value></data>
+  <data name="CleanerListChanged" xml:space="preserve"><value>La liste a changé et rien n'a été nettoyé. Choisissez à nouveau.</value></data>
+  <data name="CleanerUnfinished" xml:space="preserve"><value>{0} libérés. Il en reste une partie : nettoyez à nouveau pour terminer.</value></data>
 </root>

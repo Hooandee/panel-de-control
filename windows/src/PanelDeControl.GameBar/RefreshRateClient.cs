@@ -18,9 +18,9 @@ public sealed class RefreshRateClient
         return SendAsync(RefreshRateRequest.Get());
     }
 
-    public Task<RefreshRateResponse> SetAsync(int requestedHertz)
+    public Task<RefreshRateResponse> SetAsync(int requestedHertz, string? screen)
     {
-        return SendAsync(RefreshRateRequest.Set(requestedHertz));
+        return SendAsync(RefreshRateRequest.Set(requestedHertz, screen));
     }
 
     private static async Task<RefreshRateResponse> SendAsync(

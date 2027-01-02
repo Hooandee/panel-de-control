@@ -41,13 +41,29 @@ public sealed class VolumeControlPipeServerTests
         var serverTask = server.RunOnceAsync(timeout.Token);
         var response = await RequestAsync(
             pipeName,
-            VolumeControlRequest.Set(0.70),
+            VolumeControlRequest.Set(0.70, "speakers"),
             timeout.Token);
         await serverTask;
 
         Assert.Equal(ControlStatus.Applied, response.Status);
         Assert.Equal(0.70, response.RequestedLevel);
         Assert.Equal(0.70, response.ObservedLevel);
+    }
+
+    [Fact]
+    public async Task AWriteThatDoesNotSayWhichOutputItIsForIsRefused()
+    {
+        var pipeName = $"pvc-{Guid.NewGuid():N}";
+        var controller = new CountingVolumeController();
+        var server = new VolumeControlPipeServer(pipeName, controller, CreateTestPipe);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var serverTask = server.RunOnceAsync(timeout.Token);
+        var response = await RequestAsync(pipeName, VolumeControlRequest.SetMute(true), timeout.Token);
+        await serverTask;
+
+        Assert.Equal("audio_endpoint_unknown", response.ErrorCode);
+        Assert.Equal(0, controller.SetMuteCount);
     }
 
     [Fact]
@@ -64,7 +80,7 @@ public sealed class VolumeControlPipeServerTests
         var serverTask = server.RunOnceAsync(timeout.Token);
         var response = await RequestAsync(
             pipeName,
-            VolumeControlRequest.SetMute(true),
+            VolumeControlRequest.SetMute(true, "speakers"),
             timeout.Token);
         await serverTask;
 
@@ -211,7 +227,7 @@ public sealed class VolumeControlPipeServerTests
         var serverTask = server.RunOnceAsync(timeout.Token);
         var response = await RequestAsync(
             pipeName,
-            VolumeControlRequest.Set(0.75),
+            VolumeControlRequest.Set(0.75, "speakers"),
             timeout.Token);
         await serverTask;
 
@@ -238,7 +254,7 @@ public sealed class VolumeControlPipeServerTests
         var serverTask = server.RunOnceAsync(timeout.Token);
         var response = await RequestAsync(
             pipeName,
-            VolumeControlRequest.SetMute(true),
+            VolumeControlRequest.SetMute(true, "speakers"),
             timeout.Token);
         await serverTask;
 
@@ -265,14 +281,14 @@ public sealed class VolumeControlPipeServerTests
         var firstServerTask = server.RunOnceAsync(timeout.Token);
         var firstResponse = await RequestAsync(
             pipeName,
-            VolumeControlRequest.SetMute(true),
+            VolumeControlRequest.SetMute(true, "speakers"),
             timeout.Token);
         await firstServerTask;
 
         var secondServerTask = server.RunOnceAsync(timeout.Token);
         var secondResponse = await RequestAsync(
             pipeName,
-            VolumeControlRequest.SetMute(false),
+            VolumeControlRequest.SetMute(false, "speakers"),
             timeout.Token);
         await secondServerTask;
 
@@ -335,7 +351,7 @@ public sealed class VolumeControlPipeServerTests
             };
             await writer.WriteLineAsync(
                 VolumeControlWireCodec.SerializeRequest(
-                    VolumeControlRequest.Set(0.80)));
+                    VolumeControlRequest.Set(0.80, "speakers")));
             Assert.True(controller.WaitUntilEntered(TimeSpan.FromSeconds(5)));
         }
 
@@ -402,13 +418,13 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(level, muted);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             level = requestedLevel;
             return VolumeControlResponse.Applied(requestedLevel, level);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             muted = requestedMuted;
             return VolumeControlResponse.MuteApplied(requestedMuted, muted);
@@ -431,13 +447,13 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(0.50, false);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             SetCount++;
             return VolumeControlResponse.Applied(requestedLevel, requestedLevel);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             SetMuteCount++;
             Muted = requestedMuted;
@@ -452,12 +468,12 @@ public sealed class VolumeControlPipeServerTests
             throw new InvalidOperationException("private endpoint identifier");
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             throw new InvalidOperationException("private endpoint identifier");
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             throw new InvalidOperationException("private endpoint identifier");
         }
@@ -484,7 +500,7 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Available(0.50, false);
         }
 
-        public VolumeControlResponse Set(double requestedLevel)
+        public VolumeControlResponse Set(double requestedLevel, string? endpoint = null)
         {
             SetCount++;
             entered.Set();
@@ -492,7 +508,7 @@ public sealed class VolumeControlPipeServerTests
             return VolumeControlResponse.Applied(requestedLevel, requestedLevel);
         }
 
-        public VolumeControlResponse SetMute(bool requestedMuted)
+        public VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null)
         {
             SetMuteCount++;
             entered.Set();

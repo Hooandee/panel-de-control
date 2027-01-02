@@ -58,7 +58,7 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Applied, response.Status);
         Assert.Equal(25, response.TargetWatts);
         Assert.Equal(25, response.AppliedWatts);
-        Assert.Equal(readsBeforeSet + 1, power.ReadCount);
+        Assert.Equal(readsBeforeSet + ExpectedRegisters.Count() + 2, power.ReadCount);
         Assert.Equal(
             ExpectedRegisters.Select(register => (register, 25)),
             transport.Writes);
@@ -132,7 +132,6 @@ public sealed class TdpControlServiceTests
         Assert.Equal("firmware_rejected", response.ErrorCode);
         Assert.Null(response.AppliedWatts);
         Assert.Single(transport.Writes);
-        Assert.Empty(transport.Reads);
     }
 
     [Theory]
@@ -143,6 +142,7 @@ public sealed class TdpControlServiceTests
         int attemptedWrites)
     {
         var transport = new FakeTransport();
+        transport.ReadResults[AsusTdpRegister.Fppt] = AsusTdpReadResult.Unavailable;
         transport.WriteResults[rejectedRegister] = AsusTdpWriteResult.Rejected;
         var control = Create(transport: transport);
         control.EnableExperimental();
@@ -156,7 +156,101 @@ public sealed class TdpControlServiceTests
         Assert.Null(response.AppliedWatts);
         Assert.Equal(ExpectedRegisters.Take(attemptedWrites),
             transport.Writes.Select(write => write.Register));
-        Assert.Empty(transport.Reads);
+    }
+
+    [Fact]
+    public void ARejectedLimitPutsTheOthersBack()
+    {
+        var transport = new FakeTransport { Remembers = true };
+        foreach (var (register, watts) in new[] { (AsusTdpRegister.Pl1Spl, 15), (AsusTdpRegister.Sppt, 18), (AsusTdpRegister.Fppt, 20) })
+        {
+            transport.ReadValues[register] = watts;
+        }
+
+        transport.WriteResults[AsusTdpRegister.Fppt] = AsusTdpWriteResult.Rejected;
+        var control = Create(transport: transport);
+        control.EnableExperimental();
+
+        var response = control.Set(25);
+
+        Assert.Equal(ControlStatus.Rejected, response.Status);
+        Assert.Equal(new[] { 15, 18, 20 }, ExpectedRegisters.Select(register => transport.ReadValues[register]));
+    }
+
+    [Fact]
+    public void ChargerLimitsAreNotPutBackOnBattery()
+    {
+        var power = new FakePowerSource(AcPowerState.External);
+        var transport = new FakeTransport { Remembers = true };
+        foreach (var register in ExpectedRegisters)
+        {
+            transport.ReadValues[register] = 35;
+        }
+
+        transport.WriteResults[AsusTdpRegister.Sppt] = AsusTdpWriteResult.Rejected;
+        transport.OnWrite = () =>
+        {
+            if (transport.Writes.Any(write => write.Register == AsusTdpRegister.Sppt))
+            {
+                power.State = AcPowerState.Battery;
+            }
+        };
+        var control = Create(power: power, transport: transport);
+        control.EnableExperimental();
+
+        var response = control.Set(20);
+
+        Assert.Equal("firmware_partially_applied", response.ErrorCode);
+        Assert.DoesNotContain(transport.Writes, write => write.Watts == 35);
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+    }
+
+    [Theory]
+    [InlineData(AsusTdpRegister.Pl1Spl, 1)]
+    [InlineData(AsusTdpRegister.Fppt, 3)]
+    public void UnpluggingDuringAChangeIsNeverShownAsApplied(AsusTdpRegister unpluggedAt, int writes)
+    {
+        var power = new FakePowerSource(AcPowerState.External);
+        var transport = new FakeTransport { Remembers = true };
+        transport.OnWrite = () =>
+        {
+            if (transport.Writes[^1].Register == unpluggedAt)
+            {
+                power.State = AcPowerState.Battery;
+            }
+        };
+        var control = Create(power: power, transport: transport);
+        control.EnableExperimental();
+
+        var response = control.Set(35);
+
+        Assert.Equal(("power_source_changed", 25, writes), (response.ErrorCode, response.MaximumWatts, transport.Writes.Count));
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+        Assert.Null(control.ReadAppliedWatts());
+
+        Assert.Equal(20, control.Set(20).AppliedWatts);
+        Assert.Equal(20, control.ReadAppliedWatts());
+        Assert.Equal(20, control.Get().AppliedWatts);
+    }
+
+    [Fact]
+    public void WattsAreOnlyShownAsAppliedWhileTheFirmwareStillHoldsThem()
+    {
+        var power = new FakePowerSource(AcPowerState.External);
+        var transport = new FakeTransport { Remembers = true };
+        var control = Create(power: power, transport: transport);
+        control.EnableExperimental();
+        control.Set(35);
+        Assert.Equal(35, control.Get().AppliedWatts);
+
+        power.State = AcPowerState.Battery;
+        Assert.Equal(ControlStatus.Available, control.Get().Status);
+
+        power.State = AcPowerState.External;
+        transport.ReadValues[AsusTdpRegister.Fppt] = 30;
+        Assert.Equal(ControlStatus.Unverifiable, control.Get().Status);
+        transport.ReadValues[AsusTdpRegister.Fppt] = 35;
+        Assert.Equal(35, control.Get().AppliedWatts);
     }
 
     [Theory]
@@ -225,7 +319,7 @@ public sealed class TdpControlServiceTests
     }
 
     [Fact]
-    public void FirmwareFailureStopsBeforeWritingTheRemainingRails()
+    public void FirmwareFailurePutsBackTheTouchedRailsAndSkipsTheRest()
     {
         var transport = new FakeTransport();
         transport.WriteResults[AsusTdpRegister.Sppt] =
@@ -238,9 +332,8 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Unverifiable, response.Status);
         Assert.Equal("firmware_io_failed", response.ErrorCode);
         Assert.Equal(
-            ExpectedRegisters.Take(2),
+            ExpectedRegisters.Take(2).Concat(ExpectedRegisters.Take(2)),
             transport.Writes.Select(write => write.Register));
-        Assert.Empty(transport.Reads);
     }
 
     [Fact]
@@ -256,7 +349,7 @@ public sealed class TdpControlServiceTests
         Assert.Equal(ControlStatus.Unverifiable, response.Status);
         Assert.Equal("readback_mismatch", response.ErrorCode);
         Assert.Null(response.AppliedWatts);
-        Assert.Equal(ExpectedRegisters, transport.Reads);
+        Assert.Equal(ExpectedRegisters.Concat(ExpectedRegisters), transport.Reads);
     }
 
     [Fact]
@@ -414,6 +507,10 @@ public sealed class TdpControlServiceTests
 
     private sealed class FakeTransport : IAsusTdpTransport
     {
+        public Action? OnWrite { get; set; }
+
+        public bool Remembers { get; init; }
+
         public AsusTdpWriteResult WriteResult { get; set; } =
             AsusTdpWriteResult.Accepted;
 
@@ -433,6 +530,12 @@ public sealed class TdpControlServiceTests
         public AsusTdpWriteResult Write(AsusTdpRegister register, int watts)
         {
             Writes.Add((register, watts));
+            OnWrite?.Invoke();
+            if (Remembers && !WriteResults.ContainsKey(register))
+            {
+                ReadValues[register] = watts;
+            }
+
             return WriteResults.TryGetValue(register, out var result)
                 ? result
                 : WriteResult;

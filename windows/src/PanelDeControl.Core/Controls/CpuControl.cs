@@ -27,9 +27,10 @@ public sealed class CpuControlRequest
     {
     }
 
-    private CpuControlRequest(CpuControlOperation operation, bool? boostEnabled, int? maximumStatePercent)
+    private CpuControlRequest(CpuControlOperation operation, bool? boostEnabled, int? maximumStatePercent, string? profile = null)
     {
         Operation = operation;
+        Profile = profile;
         BoostEnabled = boostEnabled;
         MaximumStatePercent = maximumStatePercent;
     }
@@ -43,18 +44,22 @@ public sealed class CpuControlRequest
     [DataMember(Name = "maximum_state_percent", Order = 3, EmitDefaultValue = false)]
     public int? MaximumStatePercent { get; private set; }
 
+    /// <summary>The power plan and source the person was looking at; the write is refused when another one is in use.</summary>
+    [DataMember(Name = "profile", Order = 4, EmitDefaultValue = false)]
+    public string? Profile { get; private set; }
+
     public static CpuControlRequest Get() => new(CpuControlOperation.Get, null, null);
 
-    public static CpuControlRequest SetBoost(bool enabled) => new(CpuControlOperation.SetBoost, enabled, null);
+    public static CpuControlRequest SetBoost(bool enabled, string? profile = null) => new(CpuControlOperation.SetBoost, enabled, null, profile);
 
-    public static CpuControlRequest SetMaximumState(int percent)
+    public static CpuControlRequest SetMaximumState(int percent, string? profile = null)
     {
         if (!IsState(percent))
         {
             throw new ArgumentOutOfRangeException(nameof(percent));
         }
 
-        return new CpuControlRequest(CpuControlOperation.SetMaximumState, null, percent);
+        return new CpuControlRequest(CpuControlOperation.SetMaximumState, null, percent, profile);
     }
 
     public static bool IsState(int percent) => percent >= LowestStatePercent && percent <= HighestStatePercent;
@@ -83,8 +88,9 @@ public sealed class CpuControlResponse
     {
     }
 
-    private CpuControlResponse(ControlStatus status, bool? boostEnabled, int? maximumStatePercent, string? errorCode)
+    private CpuControlResponse(ControlStatus status, bool? boostEnabled, int? maximumStatePercent, string? errorCode, string? profile = null)
     {
+        Profile = profile;
         Status = status;
         BoostEnabled = boostEnabled;
         MaximumStatePercent = maximumStatePercent;
@@ -103,14 +109,17 @@ public sealed class CpuControlResponse
     [DataMember(Name = "error_code", Order = 4, EmitDefaultValue = false)]
     public string? ErrorCode { get; private set; }
 
-    public static CpuControlResponse Available(bool boostEnabled, int maximumStatePercent) =>
-        new(ControlStatus.Available, boostEnabled, maximumStatePercent, null);
+    [DataMember(Name = "profile", Order = 5, EmitDefaultValue = false)]
+    public string? Profile { get; private set; }
 
-    public static CpuControlResponse Applied(bool boostEnabled, int maximumStatePercent) =>
-        new(ControlStatus.Applied, boostEnabled, maximumStatePercent, null);
+    public static CpuControlResponse Available(bool boostEnabled, int maximumStatePercent, string? profile = null) =>
+        new(ControlStatus.Available, boostEnabled, maximumStatePercent, null, profile);
 
-    public static CpuControlResponse Unverifiable(bool? boostEnabled, int? maximumStatePercent, string errorCode) =>
-        new(ControlStatus.Unverifiable, boostEnabled, maximumStatePercent, errorCode);
+    public static CpuControlResponse Applied(bool boostEnabled, int maximumStatePercent, string? profile = null) =>
+        new(ControlStatus.Applied, boostEnabled, maximumStatePercent, null, profile);
+
+    public static CpuControlResponse Unverifiable(bool? boostEnabled, int? maximumStatePercent, string errorCode, string? profile = null) =>
+        new(ControlStatus.Unverifiable, boostEnabled, maximumStatePercent, errorCode, profile);
 
     public static CpuControlResponse PermissionRequired(string errorCode) =>
         new(ControlStatus.PermissionRequired, null, null, errorCode);

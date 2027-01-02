@@ -12,7 +12,8 @@ public readonly record struct NativeBatteryState(
     bool Charging,
     bool Discharging,
     int RateMilliwatts,
-    uint EstimatedSeconds);
+    uint EstimatedSeconds,
+    bool OnExternalPower = false);
 
 public readonly record struct NativePowerModes(Guid? Actual, Guid? Effective);
 
@@ -60,7 +61,7 @@ public sealed class PowerStatusReader : IPowerStatusReader
         }
 
         var draw = !battery.Discharging
-            ? TelemetryReading.Unavailable("power.draw", "Consumo", "W", ReadingStatus.Unavailable, "power_draw_on_ac")
+            ? TelemetryReading.Unavailable("power.draw", "Consumo", "W", ReadingStatus.Unavailable, battery.OnExternalPower ? "power_draw_on_ac" : "power_draw_pending")
             : battery.RateMilliwatts < 0 && SensorPlausibility.IsPlausible(SensorKind.Power, battery.RateMilliwatts / -1000.0)
                 ? TelemetryReading.Available("power.draw", "Consumo", Math.Round(battery.RateMilliwatts / -1000.0, 1), "W", source)
                 : TelemetryReading.Unavailable("power.draw", "Consumo", "W", ReadingStatus.Unavailable, "power_draw_pending");
@@ -107,7 +108,7 @@ public sealed class PowerStatusReader : IPowerStatusReader
                 return null;
             }
 
-            return new NativeBatteryState(state.BatteryPresent, state.Charging, state.Discharging, state.Rate, state.EstimatedTime);
+            return new NativeBatteryState(state.BatteryPresent, state.Charging, state.Discharging, state.Rate, state.EstimatedTime, state.AcOnLine);
         }
         catch (DllNotFoundException)
         {

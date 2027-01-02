@@ -19,7 +19,7 @@ public sealed class TdpPresentationStateTests
     }
 
     [Fact]
-    public void PendingSelectionAndFailedWritesPreserveOnlyTheLastConfirmedValue()
+    public void AFailedWriteLeavesNoConfirmedValue()
     {
         var state = new TdpPresentationState();
         state.Observe(TdpControlResponse.Applied(true, 25, 25, 25,
@@ -32,11 +32,11 @@ public sealed class TdpPresentationStateTests
         state.Observe(TdpControlResponse.Unverifiable(true, 30, 30,
             7, 35, new[] { 13, 17, 25, 30 }, true, "firmware_partially_applied"));
         Assert.Equal(30, state.SelectedWatts);
-        Assert.Equal(25, state.AppliedWatts);
+        Assert.Null(state.AppliedWatts);
         state.Observe(TdpControlResponse.Rejected(true, 31, 31,
             7, 35, new[] { 13, 17, 25, 30 }, true, "firmware_rejected"));
         Assert.Equal(31, state.SelectedWatts);
-        Assert.Equal(25, state.AppliedWatts);
+        Assert.Null(state.AppliedWatts);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class TdpPresentationStateTests
             new[] { 13, 17, 25 }, false));
 
         Assert.Equal(25, state.SelectedWatts);
-        Assert.Equal(35, state.AppliedWatts);
+        Assert.Null(state.AppliedWatts);
     }
 
     [Fact]

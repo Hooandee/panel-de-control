@@ -26,8 +26,9 @@ public sealed class RefreshRateRequest
     {
     }
 
-    private RefreshRateRequest(RefreshRateOperation operation, int? requestedHertz)
+    private RefreshRateRequest(RefreshRateOperation operation, int? requestedHertz, string? screen = null)
     {
+        Screen = screen;
         Operation = operation;
         RequestedHertz = requestedHertz;
     }
@@ -38,16 +39,20 @@ public sealed class RefreshRateRequest
     [DataMember(Name = "requested_hz", Order = 2, EmitDefaultValue = false)]
     public int? RequestedHertz { get; private set; }
 
+    /// <summary>The screen the person was looking at; the change is refused when another one is the main one now.</summary>
+    [DataMember(Name = "screen", Order = 3, EmitDefaultValue = false)]
+    public string? Screen { get; private set; }
+
     public static RefreshRateRequest Get() => new(RefreshRateOperation.Get, null);
 
-    public static RefreshRateRequest Set(int requestedHertz)
+    public static RefreshRateRequest Set(int requestedHertz, string? screen = null)
     {
         if (!IsPlausible(requestedHertz))
         {
             throw new ArgumentOutOfRangeException(nameof(requestedHertz));
         }
 
-        return new RefreshRateRequest(RefreshRateOperation.Set, requestedHertz);
+        return new RefreshRateRequest(RefreshRateOperation.Set, requestedHertz, screen);
     }
 
     public static bool IsPlausible(int hertz) => hertz >= MinimumHertz && hertz <= MaximumHertz;
@@ -102,6 +107,15 @@ public sealed class RefreshRateResponse
 
     [DataMember(Name = "error_code", Order = 5, EmitDefaultValue = false)]
     public string? ErrorCode { get; private set; }
+
+    [DataMember(Name = "screen", Order = 6, EmitDefaultValue = false)]
+    public string? Screen { get; private set; }
+
+    public RefreshRateResponse On(string? screen)
+    {
+        Screen = screen;
+        return this;
+    }
 
     public IReadOnlyList<int> Supported => SupportedHertz ?? Array.Empty<int>();
 

@@ -33,6 +33,51 @@ public sealed class CpuControllerTests
     }
 
     [Fact]
+    public void BatteryAndChargerKeepTheirOwnBoostAcrossARestart()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "pdc-cpu-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(folder, "boost");
+        var settings = new FakeSettings(boostMode: 3, maximum: 100);
+        settings.BoostModes[true] = 2;
+        try
+        {
+            new CpuController(settings, path).SetBoost(false);
+            Assert.Equal(2u, settings.BoostModes[true]);
+
+            settings.Charger = true;
+            new CpuController(settings, path).SetBoost(false);
+            new CpuController(settings, path).SetMaximumState(70);
+            settings.Charger = false;
+            Assert.Equal(ControlStatus.Applied, new CpuController(settings, path).SetBoost(true).Status);
+
+            Assert.Equal(3u, settings.BoostModes[false]);
+            Assert.Equal(0u, settings.BoostModes[true]);
+            Assert.Equal(100u, settings.Maximums[false]);
+            Assert.Equal(70u, settings.Maximums[true]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AChoiceMadeForAnotherPowerSourceOrPlanIsNotWritten()
+    {
+        var settings = new FakeSettings(boostMode: 2, maximum: 100) { Charger = true };
+        var controller = new CpuController(settings);
+        var seen = controller.Get().Profile;
+
+        settings.Charger = false;
+        Assert.Equal("cpu_profile_changed", controller.SetMaximumState(70, seen).ErrorCode);
+        settings.Charger = true;
+        settings.Scheme = Guid.NewGuid();
+        Assert.Equal("cpu_profile_changed", controller.SetBoost(false, seen).ErrorCode);
+
+        Assert.Equal(0, settings.Writes);
+    }
+
+    [Fact]
     public void WriteThatDoesNotStickIsUnverifiable()
     {
         var settings = new FakeSettings(boostMode: 2, maximum: 100) { Sticks = false };
@@ -100,13 +145,19 @@ public sealed class CpuControllerTests
     {
         public FakeSettings(uint boostMode, uint maximum)
         {
-            BoostMode = boostMode;
-            Maximum = maximum;
+            BoostModes = new() { [false] = boostMode, [true] = boostMode };
+            Maximums = new() { [false] = maximum, [true] = maximum };
         }
 
-        public uint BoostMode { get; private set; }
+        public Guid Scheme { get; set; } = new("381b4222-f694-41f0-9685-ff5bb260df2e");
 
-        public uint Maximum { get; private set; }
+        public bool Charger { get; set; }
+
+        public Dictionary<bool, uint> BoostModes { get; }
+
+        public Dictionary<bool, uint> Maximums { get; }
+
+        public uint BoostMode => BoostModes[Charger];
 
         public bool Sticks { get; init; } = true;
 
@@ -117,10 +168,10 @@ public sealed class CpuControllerTests
         public ProcessorPowerState? ReadActive(out bool accessDenied)
         {
             accessDenied = false;
-            return new ProcessorPowerState(BoostMode, Maximum);
+            return new ProcessorPowerState(BoostModes[Charger], Maximums[Charger], Charger, Scheme);
         }
 
-        public PowerSettingsWrite Write(uint? boostMode, uint? maximumStatePercent)
+        public PowerSettingsWrite Write(ProcessorPowerState target, uint? boostMode, uint? maximumStatePercent)
         {
             Writes++;
             if (DenyWrites)
@@ -130,8 +181,8 @@ public sealed class CpuControllerTests
 
             if (Sticks)
             {
-                BoostMode = boostMode ?? BoostMode;
-                Maximum = maximumStatePercent ?? Maximum;
+                BoostModes[target.OnExternalPower] = boostMode ?? BoostModes[target.OnExternalPower];
+                Maximums[target.OnExternalPower] = maximumStatePercent ?? Maximums[target.OnExternalPower];
             }
 
             return PowerSettingsWrite.Applied;

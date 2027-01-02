@@ -25,8 +25,10 @@ public sealed class VolumeControlRequest
     private VolumeControlRequest(
         VolumeControlOperation operation,
         double? requestedLevel,
-        bool? requestedMuted)
+        bool? requestedMuted,
+        string? endpoint = null)
     {
+        Endpoint = endpoint;
         Operation = operation;
         RequestedLevel = requestedLevel;
         RequestedMuted = requestedMuted;
@@ -41,27 +43,31 @@ public sealed class VolumeControlRequest
     [DataMember(Name = "requested_muted", Order = 3, EmitDefaultValue = false)]
     public bool? RequestedMuted { get; private set; }
 
+    [DataMember(Name = "endpoint", Order = 4, EmitDefaultValue = false)]
+    public string? Endpoint { get; private set; }
+
     public static VolumeControlRequest Get()
     {
         return new VolumeControlRequest(VolumeControlOperation.Get, null, null);
     }
 
-    public static VolumeControlRequest Set(double requestedLevel)
+    public static VolumeControlRequest Set(double requestedLevel, string? endpoint = null)
     {
         if (!IsValidLevel(requestedLevel))
         {
             throw new ArgumentOutOfRangeException(nameof(requestedLevel));
         }
 
-        return new VolumeControlRequest(VolumeControlOperation.Set, requestedLevel, null);
+        return new VolumeControlRequest(VolumeControlOperation.Set, requestedLevel, null, endpoint);
     }
 
-    public static VolumeControlRequest SetMute(bool requestedMuted)
+    public static VolumeControlRequest SetMute(bool requestedMuted, string? endpoint = null)
     {
         return new VolumeControlRequest(
             VolumeControlOperation.SetMute,
             null,
-            requestedMuted);
+            requestedMuted,
+            endpoint);
     }
 
     internal void Validate()

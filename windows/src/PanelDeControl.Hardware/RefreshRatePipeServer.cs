@@ -175,7 +175,8 @@ public sealed class RefreshRatePipeServer
             return request.Operation switch
             {
                 RefreshRateOperation.Get => controller.Get(),
-                RefreshRateOperation.Set => controller.Set(request.RequestedHertz!.Value),
+                RefreshRateOperation.Set when request.Screen is null => RefreshRateResponse.Rejected("refresh_screen_unknown"),
+                RefreshRateOperation.Set => controller.Set(request.RequestedHertz!.Value, request.Screen),
                 _ => RefreshRateResponse.Rejected("unsupported_control_operation"),
             };
         }

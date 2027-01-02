@@ -75,10 +75,10 @@ public static class SectionCatalog
         }),
         new SectionDefinition("display", "Display", 0xFFA05F79, "", new[]
         {
-            new BlockDefinition("oled", "BlockOled", ""),
-            new BlockDefinition("color", "BlockColor", ""),
-            new BlockDefinition("hdr", "BlockHdr", ""),
-            new BlockDefinition("night", "BlockNight", ""),
+            new BlockDefinition("oled", "BlockOled", "", implementedOnWindows: true),
+            new BlockDefinition("color", "BlockColor", "", implementedOnWindows: true),
+            new BlockDefinition("hdr", "BlockHdr", "", implementedOnWindows: true),
+            new BlockDefinition("night", "BlockNight", "", implementedOnWindows: true),
         }),
         new SectionDefinition("fans", "Fans", 0xFF39796E, "", new[]
         {
@@ -111,7 +111,7 @@ public static class SectionCatalog
         }),
         new SectionDefinition("cleaner", "Cleaner", 0xFF507E86, "", new[]
         {
-            new BlockDefinition("steamCache", "BlockSteamCache", ""),
+            new BlockDefinition("steamCache", "BlockSteamCache", "", implementedOnWindows: true),
         }),
         new SectionDefinition("themes", "Themes", 0xFF925783, "", new[]
         {

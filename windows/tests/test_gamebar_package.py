@@ -505,11 +505,11 @@ class GameBarProjectTests(unittest.TestCase):
         code = VOLUME_CLIENT.read_text(encoding="utf-8")
 
         self.assertIn(
-            "public Task<VolumeControlResponse> SetMuteAsync(bool requestedMuted)",
+            "public Task<VolumeControlResponse> SetMuteAsync(bool requestedMuted, string? endpoint)",
             code,
         )
         self.assertIn(
-            "SendAsync(VolumeControlRequest.SetMute(requestedMuted))",
+            "SendAsync(VolumeControlRequest.SetMute(requestedMuted, endpoint))",
             code,
         )
         write_started = code.index("requestWriteStarted = true;")

@@ -18,14 +18,14 @@ public sealed class VolumeControlClient
         return SendAsync(VolumeControlRequest.Get());
     }
 
-    public Task<VolumeControlResponse> SetAsync(double requestedLevel)
+    public Task<VolumeControlResponse> SetAsync(double requestedLevel, string? endpoint)
     {
-        return SendAsync(VolumeControlRequest.Set(requestedLevel));
+        return SendAsync(VolumeControlRequest.Set(requestedLevel, endpoint));
     }
 
-    public Task<VolumeControlResponse> SetMuteAsync(bool requestedMuted)
+    public Task<VolumeControlResponse> SetMuteAsync(bool requestedMuted, string? endpoint)
     {
-        return SendAsync(VolumeControlRequest.SetMute(requestedMuted));
+        return SendAsync(VolumeControlRequest.SetMute(requestedMuted, endpoint));
     }
 
     private static async Task<VolumeControlResponse> SendAsync(

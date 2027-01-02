@@ -1,5 +1,8 @@
 using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
 using PanelDeControl.Core.Upscalers;
+using PanelDeControl.Hardware.Cleaner;
+using PanelDeControl.Hardware.Display;
 using PanelDeControl.Hardware.Hud;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
@@ -69,12 +72,19 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateControl);
             var cpuServer = new CpuControlPipeServer(
                 CpuControlPipeServer.PackagedPipeName,
-                new CpuController(new ActiveSchemeProcessorPowerSettings()),
+                new CpuController(new ActiveSchemeProcessorPowerSettings(), Path.Combine(PanelData.Folder("cpu"), "boost")),
                 PackageNamedPipeServerFactory.CreateControl);
             var tdpServer = new TdpControlPipeServer(
                 TdpControlPipeServer.PackagedPipeName,
                 new ServiceTdpClient(),
                 new PackagedWidgetClientValidator(),
+                PackageNamedPipeServerFactory.CreateControl);
+
+            using var screenColor = new MagnificationColorEffect();
+            var displayService = new DisplayService(new WindowsHdrScreens(), screenColor, Path.Combine(PanelData.Folder("display"), "settings.json"), () => DateTime.Now, oledPanel: new DeviceIdentityReader(DeviceCatalogResource.TryLoad()).Read().Profile?.HasOledPanel == true);
+            var displayServer = new DisplayPipeServer(
+                DisplayPipeServer.PackagedPipeName,
+                displayService,
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var steamDevTools = new SteamDevTools();
@@ -122,6 +132,15 @@ public static class Program
             var xboxInventory = new XboxGameInventory(PhysicalFileSystem.Instance);
             _ = xboxInventory.WarmUp();
             var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All, steamRoots.ActiveProfile);
+            var cleanerServer = new CleanerPipeServer(
+                CleanerPipeServer.PackagedPipeName,
+                new CacheCleanerService(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
+                    upscalerGames.Libraries,
+                    upscalerGames.Find,
+                    () => OperatingSystem.IsWindows() && (steam.GameRunning || XboxGameRunning(xboxInventory.All(), runningImages))),
+                PackageNamedPipeServerFactory.CreateControl);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
                 upscalerData,
@@ -219,6 +238,9 @@ public static class Program
                 SuperviseAsync("brightness", () => brightnessServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("tdp", () => tdpServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("refresh", () => refreshServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("display", () => displayServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("cleaner", () => cleanerServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("display.keep", () => displayService.RunAsync(token), token),
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("updates", () => updatesServer.RunUntilCancelledAsync(token), token),
@@ -253,6 +275,18 @@ public static class Program
 
     // One broken pipe or idle snapshot server must not take the whole companion down: it also keeps
     // Steam themed while Game Bar is closed, so every server restarts on its own.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool XboxGameRunning(IReadOnlyList<SteamApp> games, Func<IReadOnlyList<string>> runningImages)
+    {
+        if (games.Count == 0)
+        {
+            return false;
+        }
+
+        var images = runningImages();
+        return games.Any(game => GameGuards.IsRunningUnder(game.Root, images));
+    }
+
     private static async Task SuperviseAsync(string name, Func<Task> run, CancellationToken cancellationToken)
     {
         var failures = 0;

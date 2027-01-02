@@ -47,6 +47,16 @@ public sealed class SteamInstallation : ISteamInstallation
 
     public bool IsRunning => Process.GetProcessesByName("steam").Length > 0;
 
+    /// <summary>Steam writes here the game it has open and puts it back to zero when the game closes.</summary>
+    public bool GameRunning
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            return IsRunning && key?.GetValue("RunningAppID") is int id && id != 0;
+        }
+    }
+
     public void EnableDebugging()
     {
         var path = SteamPath ?? throw new InvalidOperationException("Steam is not installed");

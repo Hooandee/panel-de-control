@@ -47,6 +47,8 @@ public interface IAudioEndpointVolumeProvider
 
 public interface IAudioEndpointVolumeSession : IDisposable
 {
+    string? Id { get; }
+
     double GetMasterVolumeLevel();
 
     void SetMasterVolumeLevel(double requestedLevel);
@@ -60,9 +62,10 @@ public interface ISystemVolumeController
 {
     VolumeControlResponse Get();
 
-    VolumeControlResponse Set(double requestedLevel);
+    /// <param name="endpoint">The output the person was looking at; if it is no longer the default one, nothing is written.</param>
+    VolumeControlResponse Set(double requestedLevel, string? endpoint = null);
 
-    VolumeControlResponse SetMute(bool requestedMuted);
+    VolumeControlResponse SetMute(bool requestedMuted, string? endpoint = null);
 }
 
 public sealed record DisplayBrightnessCapability(

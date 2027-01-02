@@ -71,6 +71,8 @@ public sealed class CoreAudioEndpointVolumeProvider : IAudioEndpointVolumeProvid
             this.endpointDevice = endpointDevice;
         }
 
+        public string? Id => endpointDevice is { } device && device.GetId(out var id) >= 0 ? id : null;
+
         public double GetMasterVolumeLevel()
         {
             var volume = endpointVolume ?? throw new ObjectDisposedException(

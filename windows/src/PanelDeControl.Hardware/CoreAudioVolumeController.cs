@@ -21,7 +21,8 @@ public sealed class CoreAudioVolumeController : ISystemVolumeController
             using var endpoint = endpointProvider.OpenDefaultRenderEndpoint();
             return VolumeControlResponse.Available(
                 endpoint.GetMasterVolumeLevel(),
-                endpoint.GetMute());
+                endpoint.GetMute(),
+                endpoint.Id);
         }
         catch (COMException exception) when (exception.HResult == HResultEndpointNotFound)
         {
@@ -37,7 +38,7 @@ public sealed class CoreAudioVolumeController : ISystemVolumeController
         }
     }
 
-    public VolumeControlResponse Set(double requestedLevel)
+    public VolumeControlResponse Set(double requestedLevel, string? expected = null)
     {
         if (double.IsNaN(requestedLevel) ||
             double.IsInfinity(requestedLevel) ||
@@ -67,6 +68,11 @@ public sealed class CoreAudioVolumeController : ISystemVolumeController
 
         using (endpoint)
         {
+            if (expected is not null && endpoint.Id != expected)
+            {
+                return VolumeControlResponse.Rejected("audio_endpoint_changed");
+            }
+
             try
             {
                 endpoint.SetMasterVolumeLevel(requestedLevel);
@@ -84,7 +90,7 @@ public sealed class CoreAudioVolumeController : ISystemVolumeController
         }
     }
 
-    public VolumeControlResponse SetMute(bool requestedMuted)
+    public VolumeControlResponse SetMute(bool requestedMuted, string? expected = null)
     {
         IAudioEndpointVolumeSession endpoint;
         try
@@ -106,6 +112,11 @@ public sealed class CoreAudioVolumeController : ISystemVolumeController
 
         using (endpoint)
         {
+            if (expected is not null && endpoint.Id != expected)
+            {
+                return VolumeControlResponse.Rejected("audio_endpoint_changed");
+            }
+
             try
             {
                 endpoint.SetMute(requestedMuted);

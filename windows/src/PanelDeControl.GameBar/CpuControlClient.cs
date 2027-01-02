@@ -18,14 +18,14 @@ public sealed class CpuControlClient
         return SendAsync(CpuControlRequest.Get());
     }
 
-    public Task<CpuControlResponse> SetBoostAsync(bool enabled)
+    public Task<CpuControlResponse> SetBoostAsync(bool enabled, string? profile)
     {
-        return SendAsync(CpuControlRequest.SetBoost(enabled));
+        return SendAsync(CpuControlRequest.SetBoost(enabled, profile));
     }
 
-    public Task<CpuControlResponse> SetMaximumStateAsync(int percent)
+    public Task<CpuControlResponse> SetMaximumStateAsync(int percent, string? profile)
     {
-        return SendAsync(CpuControlRequest.SetMaximumState(percent));
+        return SendAsync(CpuControlRequest.SetMaximumState(percent, profile));
     }
 
     private static async Task<CpuControlResponse> SendAsync(

@@ -38,6 +38,7 @@ def _profile(profile):
         "vendor": profile.vendor,
         "chip": profile.chip,
         "experimental": profile.experimental,
+        "panel": profile.panel,
         "match_names": list(profile.match_names),
         "dmi_matches": [
             {

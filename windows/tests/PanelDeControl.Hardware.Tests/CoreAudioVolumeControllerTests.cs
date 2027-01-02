@@ -51,6 +51,17 @@ public sealed class CoreAudioVolumeControllerTests
     }
 
     [Fact]
+    public void AValueChosenForAnotherOutputIsNotWritten()
+    {
+        var controller = new CoreAudioVolumeController(new FixedEndpointProvider(0.30));
+
+        Assert.Equal("speakers", controller.Get().Endpoint);
+        Assert.Equal("audio_endpoint_changed", controller.Set(0.55, "headphones").ErrorCode);
+        Assert.Equal("audio_endpoint_changed", controller.SetMute(true, "headphones").ErrorCode);
+        Assert.Equal(ControlStatus.Applied, controller.Set(0.55, "speakers").Status);
+    }
+
+    [Fact]
     public void SetReportsUnverifiableWhenTheEndpointReadbackDoesNotMatch()
     {
         var controller = new CoreAudioVolumeController(
@@ -333,6 +344,8 @@ public sealed class CoreAudioVolumeControllerTests
 
     private sealed class FixedEndpointSession : IAudioEndpointVolumeSession
     {
+        public string? Id => "speakers";
+
         private double level;
         private bool muted;
         private readonly double? forcedReadback;

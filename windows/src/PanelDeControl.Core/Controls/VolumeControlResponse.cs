@@ -43,6 +43,9 @@ public sealed class VolumeControlResponse
     [DataMember(Name = "error_code", Order = 6, EmitDefaultValue = false)]
     public string? ErrorCode { get; private set; }
 
+    [DataMember(Name = "endpoint", Order = 7, EmitDefaultValue = false)]
+    public string? Endpoint { get; private set; }
+
     public static VolumeControlResponse Applied(
         double requestedLevel,
         double observedLevel)
@@ -58,7 +61,8 @@ public sealed class VolumeControlResponse
 
     public static VolumeControlResponse Available(
         double observedLevel,
-        bool observedMuted)
+        bool observedMuted,
+        string? endpoint = null)
     {
         return new VolumeControlResponse(
             ControlStatus.Available,
@@ -66,7 +70,10 @@ public sealed class VolumeControlResponse
             RequireLevel(observedLevel, nameof(observedLevel)),
             null,
             observedMuted,
-            null);
+            null)
+        {
+            Endpoint = endpoint,
+        };
     }
 
     public static VolumeControlResponse Unavailable(string errorCode)

@@ -20,7 +20,7 @@ public sealed class EnergyReadingTests
     [Fact]
     public void OnTheChargerTheDrawIsNotMeasured()
     {
-        var readings = PowerStatusReader.MapEnergy(new NativeBatteryState(true, true, false, 25000, uint.MaxValue));
+        var readings = PowerStatusReader.MapEnergy(new NativeBatteryState(true, true, false, 25000, uint.MaxValue, OnExternalPower: true));
 
         var draw = Reading(readings, "power.draw");
         Assert.Null(draw.Value);
@@ -40,6 +40,14 @@ public sealed class EnergyReadingTests
 
         Assert.Equal(1, Reading(readings, "battery.charging").Value);
         Assert.Null(Reading(readings, "battery.charge_power").Value);
+    }
+
+    [Fact]
+    public void AnIdleBatteryIsNotTakenAsACharger()
+    {
+        var draw = Reading(PowerStatusReader.MapEnergy(new NativeBatteryState(true, false, false, 0, 0)), "power.draw");
+
+        Assert.Equal("power_draw_pending", draw.ErrorCode);
     }
 
     [Fact]

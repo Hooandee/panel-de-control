@@ -175,10 +175,15 @@ public sealed class VolumeControlPipeServer
             return request.Operation switch
             {
                 VolumeControlOperation.Get => volumeController.Get(),
+                // Without knowing which output the person was looking at, the write could land on another one.
+                VolumeControlOperation.Set or VolumeControlOperation.SetMute when request.Endpoint is null =>
+                    VolumeControlResponse.Rejected("audio_endpoint_unknown"),
                 VolumeControlOperation.Set => volumeController.Set(
-                    request.RequestedLevel!.Value),
+                    request.RequestedLevel!.Value,
+                    request.Endpoint),
                 VolumeControlOperation.SetMute => volumeController.SetMute(
-                    request.RequestedMuted!.Value),
+                    request.RequestedMuted!.Value,
+                    request.Endpoint),
                 _ => VolumeControlResponse.Rejected(
                     "unsupported_control_operation"),
             };

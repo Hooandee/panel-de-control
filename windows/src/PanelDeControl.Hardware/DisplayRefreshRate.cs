@@ -12,18 +12,21 @@ public enum DisplayModeChange
 
 public interface IDisplayModeProvider
 {
-    int? CurrentRefreshRate();
+    /// <summary>The device name of the main screen; every other call names the screen it is about.</summary>
+    string? MainScreen();
 
-    IReadOnlyList<int> SupportedRefreshRates();
+    int? CurrentRefreshRate(string screen);
 
-    DisplayModeChange SetRefreshRate(int hertz);
+    IReadOnlyList<int> SupportedRefreshRates(string screen);
+
+    DisplayModeChange SetRefreshRate(string screen, int hertz);
 }
 
 public interface IRefreshRateController
 {
     RefreshRateResponse Get();
 
-    RefreshRateResponse Set(int hertz);
+    RefreshRateResponse Set(int hertz, string? screen = null);
 }
 
 public sealed class RefreshRateController : IRefreshRateController
@@ -37,35 +40,46 @@ public sealed class RefreshRateController : IRefreshRateController
 
     public RefreshRateResponse Get()
     {
-        var supported = Plausible(provider.SupportedRefreshRates());
-        return provider.CurrentRefreshRate() is int current && RefreshRateRequest.IsPlausible(current)
-            ? RefreshRateResponse.Available(current, supported)
+        return provider.MainScreen() is { } screen
+            && provider.CurrentRefreshRate(screen) is int current
+            && RefreshRateRequest.IsPlausible(current)
+            ? RefreshRateResponse.Available(current, Plausible(provider.SupportedRefreshRates(screen))).On(screen)
             : RefreshRateResponse.Unavailable("display_mode_unreadable");
     }
 
-    public RefreshRateResponse Set(int hertz)
+    public RefreshRateResponse Set(int hertz, string? screen = null)
     {
-        var supported = Plausible(provider.SupportedRefreshRates());
-        var before = provider.CurrentRefreshRate();
+        if (provider.MainScreen() is not { } main)
+        {
+            return RefreshRateResponse.Unavailable("display_mode_unreadable");
+        }
+
+        var supported = Plausible(provider.SupportedRefreshRates(main));
+        var before = Readable(provider.CurrentRefreshRate(main));
+        if (screen is not null && screen != main)
+        {
+            return RefreshRateResponse.Rejected("refresh_screen_changed", supported, before).On(main);
+        }
+
         if (!supported.Contains(hertz))
         {
-            return RefreshRateResponse.Rejected("refresh_rate_not_supported", supported, Readable(before));
+            return RefreshRateResponse.Rejected("refresh_rate_not_supported", supported, before).On(main);
         }
 
-        var change = provider.SetRefreshRate(hertz);
-        var observed = Readable(provider.CurrentRefreshRate());
+        var change = provider.SetRefreshRate(main, hertz);
+        var observed = Readable(provider.CurrentRefreshRate(main));
         if (change == DisplayModeChange.Rejected)
         {
-            return RefreshRateResponse.Rejected("display_mode_rejected", supported, observed);
+            return RefreshRateResponse.Rejected("display_mode_rejected", supported, observed).On(main);
         }
 
-        return observed == hertz
+        return (observed == hertz
             ? RefreshRateResponse.Applied(hertz, hertz, supported)
             : RefreshRateResponse.Unverifiable(
                 hertz,
                 observed,
                 supported,
-                change == DisplayModeChange.Failed ? "display_mode_failed" : "refresh_rate_mismatch");
+                change == DisplayModeChange.Failed ? "display_mode_failed" : "refresh_rate_mismatch")).On(main);
     }
 
     private static int[] Plausible(IEnumerable<int> rates) =>
@@ -83,24 +97,31 @@ public sealed class PrimaryDisplayModeProvider : IDisplayModeProvider
     private const int DisplayChangeBadMode = -2;
     private const uint UpdateRegistry = 0x00000001;
     private const uint FieldDisplayFrequency = 0x00400000;
+    private const uint PrimaryMonitor = 1;
 
-    public int? CurrentRefreshRate()
+    public string? MainScreen()
     {
-        var mode = NewMode();
-        return EnumDisplaySettings(null, EnumCurrentSettings, ref mode) ? (int)mode.dmDisplayFrequency : null;
+        var info = new MonitorInfo { cbSize = (uint)Marshal.SizeOf<MonitorInfo>() };
+        return GetMonitorInfo(MonitorFromPoint(0, PrimaryMonitor), ref info) ? info.szDevice : null;
     }
 
-    public IReadOnlyList<int> SupportedRefreshRates()
+    public int? CurrentRefreshRate(string screen)
+    {
+        var mode = NewMode();
+        return EnumDisplaySettings(screen, EnumCurrentSettings, ref mode) ? (int)mode.dmDisplayFrequency : null;
+    }
+
+    public IReadOnlyList<int> SupportedRefreshRates(string screen)
     {
         var current = NewMode();
-        if (!EnumDisplaySettings(null, EnumCurrentSettings, ref current))
+        if (!EnumDisplaySettings(screen, EnumCurrentSettings, ref current))
         {
             return Array.Empty<int>();
         }
 
         var rates = new SortedSet<int>();
         var candidate = NewMode();
-        for (var index = 0; EnumDisplaySettings(null, index, ref candidate); index++)
+        for (var index = 0; EnumDisplaySettings(screen, index, ref candidate); index++)
         {
             if (candidate.dmPelsWidth == current.dmPelsWidth &&
                 candidate.dmPelsHeight == current.dmPelsHeight &&
@@ -115,17 +136,17 @@ public sealed class PrimaryDisplayModeProvider : IDisplayModeProvider
         return rates.ToArray();
     }
 
-    public DisplayModeChange SetRefreshRate(int hertz)
+    public DisplayModeChange SetRefreshRate(string screen, int hertz)
     {
         var mode = NewMode();
-        if (!EnumDisplaySettings(null, EnumCurrentSettings, ref mode))
+        if (!EnumDisplaySettings(screen, EnumCurrentSettings, ref mode))
         {
             return DisplayModeChange.Failed;
         }
 
         mode.dmDisplayFrequency = (uint)hertz;
         mode.dmFields = FieldDisplayFrequency;
-        var result = ChangeDisplaySettingsEx(null, ref mode, IntPtr.Zero, UpdateRegistry, IntPtr.Zero);
+        var result = ChangeDisplaySettingsEx(screen, ref mode, IntPtr.Zero, UpdateRegistry, IntPtr.Zero);
         return result switch
         {
             DisplayChangeSuccessful or DisplayChangeRestart => DisplayModeChange.Applied,
@@ -173,6 +194,31 @@ public sealed class PrimaryDisplayModeProvider : IDisplayModeProvider
         public uint dmPanningWidth;
         public uint dmPanningHeight;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public uint cbSize;
+        public int monitorLeft;
+        public int monitorTop;
+        public int monitorRight;
+        public int monitorBottom;
+        public int workLeft;
+        public int workTop;
+        public int workRight;
+        public int workBottom;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string szDevice;
+    }
+
+    // POINT travels by value as one 64-bit argument.
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr MonitorFromPoint(long point, uint fallback);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -183,12 +183,6 @@
                                 StrokeStartLineCap="Round"
                                 StrokeEndLineCap="Round" />
                             <Path
-                                x:Name="BoostArc"
-                                Stroke="{StaticResource PdcBoostBrush}"
-                                StrokeThickness="{StaticResource PdcArcThickness}"
-                                StrokeStartLineCap="Round"
-                                StrokeEndLineCap="Round" />
-                            <Path
                                 x:Name="PowerArcShine"
                                 Stroke="{StaticResource PdcKnobBrush}"
                                 StrokeThickness="1.2"

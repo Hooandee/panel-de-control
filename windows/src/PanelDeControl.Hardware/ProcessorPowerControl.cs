@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using PanelDeControl.Core.Controls;
 
@@ -12,11 +13,20 @@ public enum PowerSettingsWrite
 
 public readonly struct ProcessorPowerState
 {
-    public ProcessorPowerState(uint boostMode, uint maximumStatePercent)
+    public ProcessorPowerState(uint boostMode, uint maximumStatePercent, bool onExternalPower, Guid scheme)
     {
+        Scheme = scheme;
         BoostMode = boostMode;
         MaximumStatePercent = maximumStatePercent;
+        OnExternalPower = onExternalPower;
     }
+
+    public bool OnExternalPower { get; }
+
+    public Guid Scheme { get; }
+
+    /// <summary>Windows keeps separate values for each power plan, on battery and on the charger.</summary>
+    public string Profile => $"{Scheme:N}.{(OnExternalPower ? "charger" : "battery")}";
 
     public uint BoostMode { get; }
 
@@ -27,30 +37,35 @@ public interface IProcessorPowerSettings
 {
     ProcessorPowerState? ReadActive(out bool accessDenied);
 
-    PowerSettingsWrite Write(uint? boostMode, uint? maximumStatePercent);
+    /// <summary>Windows keeps one value on battery and another on the charger; only the one <paramref name="target"/> was read from is written.</summary>
+    PowerSettingsWrite Write(ProcessorPowerState target, uint? boostMode, uint? maximumStatePercent);
 }
 
 public interface ICpuController
 {
     CpuControlResponse Get();
 
-    CpuControlResponse SetBoost(bool enabled);
+    CpuControlResponse SetBoost(bool enabled, string? profile = null);
 
-    CpuControlResponse SetMaximumState(int percent);
+    CpuControlResponse SetMaximumState(int percent, string? profile = null);
 }
 
 public sealed class CpuController : ICpuController
 {
     private const uint BoostDisabled = 0;
     private const uint BoostAggressive = 2;
+    private const uint HighestBoostMode = 6;
 
     private readonly object gate = new();
     private readonly IProcessorPowerSettings settings;
-    private uint? lastEnabledBoostMode;
+    private readonly string? boostModePath;
+    private readonly Dictionary<string, uint> enabledBoostModes = new();
 
-    public CpuController(IProcessorPowerSettings settings)
+    /// <param name="boostModePath">Remembers which kind of boost to bring back after it was turned off.</param>
+    public CpuController(IProcessorPowerSettings settings, string? boostModePath = null)
     {
         this.settings = settings;
+        this.boostModePath = boostModePath;
     }
 
     public CpuControlResponse Get()
@@ -61,7 +76,7 @@ public sealed class CpuController : ICpuController
         }
     }
 
-    public CpuControlResponse SetBoost(bool enabled)
+    public CpuControlResponse SetBoost(bool enabled, string? profile = null)
     {
         lock (gate)
         {
@@ -71,17 +86,29 @@ public sealed class CpuController : ICpuController
                 return failure;
             }
 
-            if (before!.Value.BoostMode != BoostDisabled)
+            var current = before!.Value;
+            if (profile is not null && profile != current.Profile)
             {
-                lastEnabledBoostMode = before.Value.BoostMode;
+                return CpuControlResponse.Rejected("cpu_profile_changed");
             }
 
-            var mode = enabled ? lastEnabledBoostMode ?? BoostAggressive : BoostDisabled;
-            return Verify(settings.Write(mode, null), state => (state.BoostMode != BoostDisabled) == enabled);
+            var alreadyThere = (current.BoostMode != BoostDisabled) == enabled;
+            if (alreadyThere)
+            {
+                return CpuControlResponse.Applied(enabled, (int)current.MaximumStatePercent, current.Profile);
+            }
+
+            if (!enabled)
+            {
+                RememberBoostMode(current.Profile, current.BoostMode);
+            }
+
+            var mode = enabled ? EnabledBoostMode(current.Profile) : BoostDisabled;
+            return Verify(settings.Write(current, mode, null), state => state.Profile == current.Profile && state.BoostMode == mode);
         }
     }
 
-    public CpuControlResponse SetMaximumState(int percent)
+    public CpuControlResponse SetMaximumState(int percent, string? profile = null)
     {
         if (!CpuControlRequest.IsState(percent))
         {
@@ -90,9 +117,63 @@ public sealed class CpuController : ICpuController
 
         lock (gate)
         {
-            return Verify(settings.Write(null, (uint)percent), state => state.MaximumStatePercent == percent);
+            var failure = Read(out var before);
+            if (failure is not null && failure.ErrorCode != "power_settings_implausible")
+            {
+                return failure;
+            }
+
+            var current = before!.Value;
+            if (profile is not null && profile != current.Profile)
+            {
+                return CpuControlResponse.Rejected("cpu_profile_changed");
+            }
+
+            return Verify(settings.Write(current, null, (uint)percent), state => state.Profile == current.Profile && state.MaximumStatePercent == percent);
         }
     }
+
+    private uint EnabledBoostMode(string profile)
+    {
+        if (enabledBoostModes.TryGetValue(profile, out var mode))
+        {
+            return mode;
+        }
+
+        try
+        {
+            return boostModePath is not null &&
+                uint.TryParse(File.ReadAllText(BoostModeFile(profile)), NumberStyles.None, CultureInfo.InvariantCulture, out mode) &&
+                mode is > BoostDisabled and <= HighestBoostMode
+                ? mode
+                : BoostAggressive;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return BoostAggressive;
+        }
+    }
+
+    private void RememberBoostMode(string profile, uint mode)
+    {
+        enabledBoostModes[profile] = mode;
+        if (boostModePath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(boostModePath)!);
+            File.WriteAllText(BoostModeFile(profile), mode.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            CompanionLog.Write("cpu.boost", exception.GetType().Name);
+        }
+    }
+
+    private string BoostModeFile(string profile) => $"{boostModePath}.{profile}";
 
     private CpuControlResponse Verify(PowerSettingsWrite write, Func<ProcessorPowerState, bool> matches)
     {
@@ -110,13 +191,14 @@ public sealed class CpuController : ICpuController
         var state = after!.Value;
         if (write == PowerSettingsWrite.Applied && matches(state))
         {
-            return CpuControlResponse.Applied(state.BoostMode != BoostDisabled, (int)state.MaximumStatePercent);
+            return CpuControlResponse.Applied(state.BoostMode != BoostDisabled, (int)state.MaximumStatePercent, state.Profile);
         }
 
         return CpuControlResponse.Unverifiable(
             state.BoostMode != BoostDisabled,
             (int)state.MaximumStatePercent,
-            write == PowerSettingsWrite.Failed ? "power_settings_write_failed" : "power_settings_mismatch");
+            write == PowerSettingsWrite.Failed ? "power_settings_write_failed" : "power_settings_mismatch",
+            state.Profile);
     }
 
     private CpuControlResponse? Read(out ProcessorPowerState? state)
@@ -146,7 +228,7 @@ public sealed class CpuController : ICpuController
     }
 
     private static CpuControlResponse Available(ProcessorPowerState state) =>
-        CpuControlResponse.Available(state.BoostMode != BoostDisabled, (int)state.MaximumStatePercent);
+        CpuControlResponse.Available(state.BoostMode != BoostDisabled, (int)state.MaximumStatePercent, state.Profile);
 
 }
 
@@ -167,18 +249,24 @@ public sealed class ActiveSchemeProcessorPowerSettings : IProcessorPowerSettings
             return null;
         }
 
-        var onExternalPower = GetSystemPowerStatus(out var status) && status.AcLineStatus == 1;
+        // Windows can also answer that it does not know; guessing would change the values of the other source.
+        if (!GetSystemPowerStatus(out var status) || status.AcLineStatus > 1)
+        {
+            return null;
+        }
+
+        var onExternalPower = status.AcLineStatus == 1;
         var boost = ReadIndex(scheme, BoostModeSetting, onExternalPower, out var boostResult);
         var maximum = ReadIndex(scheme, MaximumStateSetting, onExternalPower, out var maximumResult);
         accessDenied = boostResult == ErrorAccessDenied || maximumResult == ErrorAccessDenied;
         return boost.HasValue && maximum.HasValue
-            ? new ProcessorPowerState(boost.Value, maximum.Value)
+            ? new ProcessorPowerState(boost.Value, maximum.Value, onExternalPower, scheme)
             : null;
     }
 
-    public PowerSettingsWrite Write(uint? boostMode, uint? maximumStatePercent)
+    public PowerSettingsWrite Write(ProcessorPowerState target, uint? boostMode, uint? maximumStatePercent)
     {
-        if (!OperatingSystem.IsWindows() || !TryGetActiveScheme(out var scheme))
+        if (!OperatingSystem.IsWindows() || !TryGetActiveScheme(out var scheme) || scheme != target.Scheme)
         {
             return PowerSettingsWrite.Failed;
         }
@@ -186,12 +274,12 @@ public sealed class ActiveSchemeProcessorPowerSettings : IProcessorPowerSettings
         var results = new List<uint>();
         if (boostMode is uint mode)
         {
-            results.Add(WriteBoth(scheme, BoostModeSetting, mode));
+            results.Add(WriteIndex(scheme, BoostModeSetting, target.OnExternalPower, mode));
         }
 
         if (maximumStatePercent is uint percent)
         {
-            results.Add(WriteBoth(scheme, MaximumStateSetting, percent));
+            results.Add(WriteIndex(scheme, MaximumStateSetting, target.OnExternalPower, percent));
         }
 
         if (results.Contains(ErrorAccessDenied))
@@ -199,16 +287,17 @@ public sealed class ActiveSchemeProcessorPowerSettings : IProcessorPowerSettings
             return PowerSettingsWrite.AccessDenied;
         }
 
-        var applied = results.All(result => result == ErrorSuccess) && PowerSetActiveScheme(IntPtr.Zero, ref scheme) == ErrorSuccess;
+        var applied = results.All(result => result == ErrorSuccess) &&
+            TryGetActiveScheme(out var still) && still == scheme && PowerSetActiveScheme(IntPtr.Zero, ref scheme) == ErrorSuccess;
         return applied ? PowerSettingsWrite.Applied : PowerSettingsWrite.Failed;
     }
 
-    private static uint WriteBoth(Guid scheme, Guid setting, uint value)
+    private static uint WriteIndex(Guid scheme, Guid setting, bool onExternalPower, uint value)
     {
         var subgroup = ProcessorSubgroup;
-        var ac = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, value);
-        var dc = PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, value);
-        return ac != ErrorSuccess ? ac : dc;
+        return onExternalPower
+            ? PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, value)
+            : PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, value);
     }
 
     private static uint? ReadIndex(Guid scheme, Guid setting, bool onExternalPower, out uint result)
