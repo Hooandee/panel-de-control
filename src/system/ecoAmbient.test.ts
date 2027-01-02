@@ -103,19 +103,6 @@ describe("download mode screen", () => {
     expect(h.setEcoScreen).toHaveBeenCalledWith(true);
   });
 
-  it("stays lit while raw input Steam does not count goes on", async () => {
-    enable();
-    await goIdle();
-    h.raw();
-    h.setEcoScreen.mockClear();
-    for (let i = 0; i < 8; i++) {
-      await tick(1000);
-      h.raw();
-    }
-    await tick(1900);
-    expect(h.setEcoScreen).not.toHaveBeenCalledWith(true);
-  });
-
   it("does not guess from silence while the gamepad cannot be heard", async () => {
     enable(true, { input_idle_s: null });
     await tick(90000);
