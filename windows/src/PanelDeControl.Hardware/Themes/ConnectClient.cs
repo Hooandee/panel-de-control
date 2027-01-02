@@ -64,6 +64,9 @@ public interface IConnectClient
     /// <summary>False while the person has not answered on their phone.</summary>
     Task<bool> FinishLinkAsync(ConnectLinkCode link, Func<bool> wanted, CancellationToken cancellationToken);
 
+    /// <summary>Tells why this device stopped waiting. A Connect that cannot be reached changes nothing.</summary>
+    Task EndLinkAsync(ConnectLinkCode link, string reason);
+
     /// <param name="answered">Gets what finds the request in Connect's log.</param>
     Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null);
 
@@ -193,6 +196,17 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         });
         await ClosePendingAsync(cancellationToken).ConfigureAwait(false);
         return kept;
+    }
+
+    public async Task EndLinkAsync(ConnectLinkCode link, string reason)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, "/v1/links/end", new { deviceCode = link.DeviceCode, reason }, null, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (ConnectException)
+        {
+        }
     }
 
     public async Task<ThemeAccessAnswer> AccessAsync(string product, CancellationToken cancellationToken, Action<string?>? answered = null)

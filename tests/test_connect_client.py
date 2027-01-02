@@ -84,6 +84,7 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
     call = {
         "POST /v1/links": lambda: connect.start_link("Steam Deck"),
         "POST /v1/links/token": lambda: connect.finish_link(LINK),
+        "POST /v1/links/end": lambda: connect.end_link(LINK, "cancelled"),
         "GET /v1/access": lambda: connect.access("hooandee-gallery"),
         "GET /v1/builds": lambda: connect.download("hooandee-gallery", "1.0.0", "any", target, **BUILD),
         "DELETE /v1/device": connect.unlink,
@@ -91,7 +92,7 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
     if answer["status"] < 400:
         result = call()
         expected = {
-            "link started": LINK, "link waiting": False, "link approved": True, "build delivered": None, "console unlinked": None,
+            "link started": LINK, "link waiting": False, "link approved": True, "build delivered": None, "console unlinked": None, "link ended": None,
         }
         if answer["name"].startswith("access "):
             body = answer["body"]
@@ -108,6 +109,14 @@ def test_understands_every_documented_answer(session, tmp_path, answer) -> None:
         assert refusal.value.retry_after == answer.get("retryAfter")
         assert not target.exists()
     assert connect.linked == (answer["console"] != "forget_session")
+
+
+def test_a_connect_that_cannot_hear_how_it_ended_changes_nothing(session) -> None:
+    for answer in (URLError("offline"), Response(b"", 404)):
+        connect, server = client(session, answer)
+        connect.end_link(LINK, "closed")
+        assert json.loads(server.requests[0].data) == {"deviceCode": "device-secret", "reason": "closed"}
+        assert connect.linked
 
 
 def test_the_session_is_private_and_only_travels_in_its_header(tmp_path) -> None:

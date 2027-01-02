@@ -47,7 +47,7 @@ public sealed class ThemesClient
 
     public Task<ThemesResponse> CheckLinkAsync() => SendAsync(ThemesRequest.CheckLink());
 
-    public Task<ThemesResponse> CancelLinkAsync() => SendAsync(ThemesRequest.CancelLink());
+    public Task<ThemesResponse> CancelLinkAsync(string reason) => SendAsync(ThemesRequest.CancelLink(reason));
 
     public Task<ThemesResponse> UnlinkAsync() => SendAsync(ThemesRequest.Unlink());
 

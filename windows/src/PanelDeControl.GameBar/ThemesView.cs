@@ -68,7 +68,7 @@ public sealed partial class ThemesView : UserControl
         root.Children.Add(themeList);
         root.Children.Add(emptyText);
         Content = root;
-        Unloaded += (_, _) => accessRequest = null;
+        Unloaded += (_, _) => LeaveAccess();
     }
 
     public async Task RefreshAsync()

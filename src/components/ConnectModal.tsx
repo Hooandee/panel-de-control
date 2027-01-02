@@ -5,7 +5,7 @@ import { LuLock } from "react-icons/lu";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme, themed } from "../theme";
-import { type ConnectLink, ConnectRefusal, themeChannels } from "../themes/themeChannels";
+import { type ConnectLink, ConnectRefusal, type LinkEnd, themeChannels } from "../themes/themeChannels";
 import { FocusRoot } from "./FocusRoot";
 import { QrCode } from "./QrCode";
 
@@ -67,6 +67,11 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
   const [checking, setChecking] = useState(false);
   const [linked, setLinked] = useState(!link);
   const mounted = useRef(true);
+  const leaving = useRef<LinkEnd>("gone");
+  const leave = (how: LinkEnd) => () => {
+    leaving.current = how;
+    closeModal?.();
+  };
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -114,6 +119,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
         }
       } catch (error) {
         if (!isPause(error)) {
+          void themeChannels.cancelLink(error instanceof ConnectRefusal && error.code === "expired" ? "expired" : "failed");
           if (live) setView({ kind: "refused", code: error instanceof ConnectRefusal ? error.code : "unavailable" });
           return;
         }
@@ -123,7 +129,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     };
     setView({ kind: "starting" });
     themeChannels.startLink().then((current) => {
-      if (!live) return;
+      if (!live) return void themeChannels.cancelLink(leaving.current);
       setNow(Date.now());
       const endsAt = Date.now() + current.expiresIn * 1000;
       setView({ kind: "code", link: current, endsAt });
@@ -134,7 +140,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     return () => {
       live = false;
       clearTimeout(timer);
-      void themeChannels.cancelLink();
+      void themeChannels.cancelLink(leaving.current);
     };
   }, [attempt]);
 
@@ -143,7 +149,10 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
     if (showing === null) return undefined;
     const timer = setInterval(() => {
       setNow(Date.now());
-      if (Date.now() >= showing) setView({ kind: "refused", code: "expired" });
+      if (Date.now() >= showing) {
+        void themeChannels.cancelLink("expired");
+        setView({ kind: "refused", code: "expired" });
+      }
     }, 1000);
     return () => clearInterval(timer);
   }, [showing]);
@@ -151,11 +160,14 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
   const seconds = showing === null ? 0 : Math.max(0, Math.ceil((showing - now) / 1000));
   const muted = { color: theme.color.textMuted, lineHeight: 1.45 };
   return (
-    <ModalRoot bAllowFullSize onCancel={closeModal} onEscKeypress={closeModal}>
+    <ModalRoot bAllowFullSize onCancel={leave("closed")} onEscKeypress={leave("closed")}>
       <FocusRoot>
         {view.kind === "code" ? (
           <div data-pdc-connect="code" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 44, minHeight: QR_SIZE, padding: `${theme.space.lg}px 0`, color: theme.color.textPrimary }}>
-            <QrCode text={view.link.url} size={QR_SIZE} />
+            <div style={{ flexShrink: 0, textAlign: "center" }}>
+              <QrCode text={view.link.url} size={QR_SIZE} />
+              <div style={{ ...muted, marginTop: theme.space.sm }}>{new URL(view.link.url).host}</div>
+            </div>
             <div style={{ minWidth: 0, maxWidth: 400 }}>
               <h2 style={TITLE_STYLE}>{t("themes.connect.title")}</h2>
               <ol style={{ listStyle: "none", margin: `${theme.space.lg}px 0`, padding: 0, display: "grid", gap: theme.space.md }}>
@@ -167,7 +179,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
                 <Step number={3}>{t("themes.connect.step.login")}</Step>
               </ol>
               <Focusable flow-children="column">
-                <DialogButton onClick={closeModal}>{t("themes.install.confirm.cancel")}</DialogButton>
+                <DialogButton onClick={leave("cancelled")}>{t("themes.install.confirm.cancel")}</DialogButton>
               </Focusable>
               <div style={{ ...muted, marginTop: theme.space.sm, fontVariantNumeric: "tabular-nums" }}>
                 {t("themes.connect.waiting", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
@@ -187,7 +199,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, clo
                   {t(linked ? "themes.connect.retry" : "themes.connect.again")}
                 </DialogButton>
               ) : null}
-              <DialogButton onClick={closeModal}>
+              <DialogButton onClick={leave("cancelled")}>
                 {t(view.kind === "starting" ? "themes.install.confirm.cancel" : view.kind === "no_access" && onStable ? "themes.connect.stay" : "themes.connect.close")}
               </DialogButton>
               {view.kind === "no_access" ? (

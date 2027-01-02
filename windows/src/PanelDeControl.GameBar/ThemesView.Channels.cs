@@ -400,7 +400,7 @@ public sealed partial class ThemesView
         var response = await SendAsync(() => client.StartLinkAsync());
         if (accessRequest != request)
         {
-            _ = client.CancelLinkAsync();
+            _ = client.CancelLinkAsync(request.End);
             return;
         }
 
@@ -419,6 +419,7 @@ public sealed partial class ThemesView
             var left = endsAt - DateTimeOffset.UtcNow;
             if (left <= TimeSpan.Zero)
             {
+                _ = client.CancelLinkAsync(ThemesLinkEnd.Expired);
                 ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
                 return;
             }
@@ -442,6 +443,7 @@ public sealed partial class ThemesView
                 // A pause that asks to wait is not the end of the link: the next question just comes later.
                 if (answer.Status == ThemesResponseStatus.Rejected && answer.ErrorCode is not ("offline" or "unavailable" or "too_many_requests"))
                 {
+                    _ = client.CancelLinkAsync(answer.ErrorCode == "expired" ? ThemesLinkEnd.Expired : ThemesLinkEnd.Failed);
                     ShowMessage(request, "ThemesConnectTitle", RefusalText(answer.ErrorCode));
                     return;
                 }
@@ -476,14 +478,25 @@ public sealed partial class ThemesView
     private void CancelAccess(AccessRequest request)
     {
         var card = request.Card;
+        request.End = ThemesLinkEnd.Cancelled;
         CloseAccess(request);
         FocusChannel(card, card.Entry?.Channel?.Current);
 
         // Anything still being asked notices on its own that nobody is waiting for it.
         if (!request.Linked && !operationPending)
         {
-            _ = SendAsync(() => client.CancelLinkAsync());
+            _ = SendAsync(() => client.CancelLinkAsync(request.End));
         }
+    }
+
+    private void LeaveAccess()
+    {
+        if (accessRequest is { Linked: false } request)
+        {
+            _ = client.CancelLinkAsync(request.End);
+        }
+
+        accessRequest = null;
     }
 
     private void CloseAccess(AccessRequest request)
@@ -522,6 +535,7 @@ public sealed partial class ThemesView
             AccessTitle("ThemesConnectTitle"),
             AccessText("1. " + Localized("ThemesConnectStepScan")),
             Qr(link.Qr),
+            new TextBlock { Style = Components.Style("PdcMutedStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = link.Address ?? string.Empty },
             AccessText("2. " + Localized("ThemesConnectStepCode")),
             new TextBlock { Style = Components.Style("PdcValueMediumStyle"), HorizontalAlignment = HorizontalAlignment.Center, Text = link.UserCode },
             AccessText("3. " + Localized("ThemesConnectStepLogin")),
@@ -615,6 +629,8 @@ public sealed partial class ThemesView
         public ThemeCard Card { get; }
 
         public string CatalogId { get; }
+
+        public string End { get; set; } = ThemesLinkEnd.Gone;
 
         public Func<Task> Granted { get; }
 

@@ -186,7 +186,7 @@ public sealed class ThemesRequest
 
     public static ThemesRequest CheckLink() => new(ThemesOperation.CheckLink);
 
-    public static ThemesRequest CancelLink() => new(ThemesOperation.CancelLink);
+    public static ThemesRequest CancelLink(string reason) => new(ThemesOperation.CancelLink, value: reason);
 
     public static ThemesRequest Unlink() => new(ThemesOperation.Unlink);
 
@@ -219,8 +219,9 @@ public sealed class ThemesRequest
         {
             ThemesOperation.Get or ThemesOperation.RefreshCatalog or ThemesOperation.EnableSteamDebugging or ThemesOperation.RestartSteam
                 or ThemesOperation.SteamHome or ThemesOperation.GameBarShown
-                or ThemesOperation.StartLink or ThemesOperation.CheckLink or ThemesOperation.CancelLink or ThemesOperation.Unlink =>
+                or ThemesOperation.StartLink or ThemesOperation.CheckLink or ThemesOperation.Unlink =>
                 Absent(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
+            ThemesOperation.CancelLink => ThemesLinkEnd.Known(Value) && Absent(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option),
             ThemesOperation.GameBarHidden => ShownMilliseconds is not null && Absent(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option),
             ThemesOperation.Install => Present(CatalogId) && Present(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
             ThemesOperation.CheckAccess => Present(CatalogId) && Absent(Version) && Absent(Name) && Enabled is null && Absent(Option) && Absent(Value),
@@ -379,6 +380,25 @@ public sealed class ThemesLink
 
     [DataMember(Name = "interval", Order = 4, IsRequired = true)]
     public int Interval { get; set; }
+
+    /// <summary>What to type by hand when the QR code cannot be scanned.</summary>
+    [DataMember(Name = "address", Order = 5, EmitDefaultValue = false)]
+    public string? Address { get; set; }
+}
+
+/// <summary>Why this device stopped waiting for the phone, as Connect knows it.</summary>
+public static class ThemesLinkEnd
+{
+    public const string Cancelled = "cancelled";
+
+    /// <summary>The screen went away with nobody closing it.</summary>
+    public const string Gone = "gone";
+
+    public const string Expired = "expired";
+
+    public const string Failed = "failed";
+
+    public static bool Known(string? reason) => reason is Cancelled or Gone or Expired or Failed;
 }
 
 /// <summary>For reports: how the signed release list is doing on this device.</summary>

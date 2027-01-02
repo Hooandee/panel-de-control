@@ -439,6 +439,7 @@ _THEME_EARLY_CACHE_FILE = "theme-early-cache.json"
 _THEME_CHANNELS_FILE = "theme-channels.json"
 _THEME_RELEASES_FILE = "theme-releases.json"
 _CONNECT_ORIGIN = "https://connect.hooandee.dev"
+_CONNECT_LINK_ENDS = frozenset({"cancelled", "closed", "gone", "expired", "failed"})
 _CONNECT_SESSION_FILE = "connect-session.json"
 _THEME_ACCESS_FILE = "theme-access.json"
 _THEME_KEEPS_FILE = "theme-keeps.json"
@@ -3177,8 +3178,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def check_connect_link(self) -> dict:
         return await self._connect_call("link", lambda channels: {"linked": channels.finish_link()})
 
-    async def cancel_connect_link(self) -> dict:
-        return await self._connect_call("link", lambda channels: channels.cancel_link())
+    async def cancel_connect_link(self, reason: str = "gone") -> dict:
+        reason = reason if reason in _CONNECT_LINK_ENDS else "gone"
+
+        def cancel(channels):
+            ended = channels.cancel_link(reason)
+            if ended is not None:
+                decky.logger.info("Connect link ended (%s after %s s, %s checks)", ended["reason"], ended["seconds"], ended["checks"])
+            return {"linked": False}
+
+        return await self._connect_call("link", cancel)
 
     async def unlink_connect(self) -> dict:
         return await self._connect_call("unlink", lambda channels: channels.unlink())

@@ -149,6 +149,13 @@ class ConnectClient:
         self.close_pending()
         return kept
 
+    def end_link(self, link: LinkCode, reason: str) -> None:
+        """Tells why this console stopped waiting. Nobody waits for it, and a Connect that cannot be reached changes nothing."""
+        try:
+            self._send("POST", "/v1/links/end", body={"deviceCode": link.device_code, "reason": reason}).close()
+        except ConnectError:
+            pass
+
     def access(self, product: str) -> Answer:
         answer = self._ask("GET", f"/v1/access?product={quote(product, safe='')}", token=self._require_session())
         access = answer.get("access")

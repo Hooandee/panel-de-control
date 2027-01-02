@@ -50,6 +50,11 @@ public sealed class ConnectClientTests : IDisposable
         {
             "POST /v1/links" => async () => (await connect.StartLinkAsync("Ally", default)).UserCode,
             "POST /v1/links/token" => async () => await connect.FinishLinkAsync(Link, () => true, default),
+            "POST /v1/links/end" => async () =>
+            {
+                await connect.EndLinkAsync(Link, "cancelled");
+                return null;
+            },
             "GET /v1/access" => async () => Told(await connect.AccessAsync("hooandee-gallery", default)),
             "GET /v1/builds" => async () => await connect.DownloadAsync("hooandee-gallery", "1.0.0", "any", Build, default),
             "DELETE /v1/device" => async () =>
@@ -68,7 +73,7 @@ public sealed class ConnectClientTests : IDisposable
                 "link waiting" => false,
                 "link approved" => true,
                 "build delivered" => Zip,
-                "console unlinked" => null,
+                "link ended" or "console unlinked" => null,
                 _ => string.Join("|", new[] { "access", "installed", "version", "theirs", "lost" }.Select(field => answer["body"]![field]?.ToJsonString().Trim('"', '[', ']'))),
             };
             Assert.Equal(expected, await call());

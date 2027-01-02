@@ -48,6 +48,7 @@ describe("ConnectModal", () => {
     const events = open();
     await tick(0);
     expect(screen.getByRole("img", { name: LINK.url })).toBeTruthy();
+    expect(screen.getByText("connect.test")).toBeTruthy();
     expect(screen.getByText("BCDF-GHJK")).toBeTruthy();
     expect(screen.getByText("themes.connect.waiting 10:00")).toBeTruthy();
     await tick(3);
@@ -124,6 +125,7 @@ describe("ConnectModal", () => {
     const asked = host.checkLink.mock.calls.length;
     await tick(60);
     expect(host.checkLink).toHaveBeenCalledTimes(asked);
+    expect(host.cancelLink.mock.calls[0]).toEqual(["expired"]);
   });
 
   it("stops asking once it is closed", async () => {
@@ -132,7 +134,21 @@ describe("ConnectModal", () => {
     cleanup();
     await tick(60);
     expect(host.checkLink).not.toHaveBeenCalled();
-    expect(host.cancelLink).toHaveBeenCalledOnce();
+    expect(host.cancelLink.mock.calls).toEqual([["gone"]]);
+  });
+
+  it("tells its button from a window that went away, also before there is a code", async () => {
+    let answer = (_link: typeof LINK) => {};
+    host.startLink.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const events = open();
+    await tick(0);
+    fireEvent.click(screen.getByText("themes.install.confirm.cancel"));
+    expect(events.closeModal).toHaveBeenCalledOnce();
+    cleanup();
+    answer(LINK);
+    await tick(60);
+    expect(host.cancelLink.mock.calls.slice(-1)).toEqual([["cancelled"]]);
+    expect(host.checkLink).not.toHaveBeenCalled();
   });
 });
 

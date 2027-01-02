@@ -73,6 +73,7 @@ public sealed class ThemesController : IThemesController
                         Qr = QrCode.Rows(link.Url),
                         ExpiresIn = link.ExpiresIn,
                         Interval = link.Interval,
+                        Address = new Uri(link.Url).Authority,
                     });
                 }
                 case ThemesOperation.CheckLink:
@@ -86,7 +87,11 @@ public sealed class ThemesController : IThemesController
                     return Response(engine.Status, response => response.LinkApproved = approved);
                 }
                 case ThemesOperation.CancelLink:
-                    Channels.CancelLink();
+                    if (Channels.CancelLink(request.Value!) is { } ended)
+                    {
+                        CompanionLog.Write("connect.link", ended);
+                    }
+
                     return Response(engine.Status);
                 case ThemesOperation.Unlink:
                     await service.UnlinkAsync(cancellationToken).ConfigureAwait(false);

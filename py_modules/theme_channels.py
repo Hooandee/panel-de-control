@@ -75,6 +75,8 @@ class ThemeChannelService:
         self._failed_at: float | None = None
         self._failure: str | None = None
         self._link: LinkCode | None = None
+        self._link_at = 0.0
+        self._link_checks = 0
 
     def check(self, force: bool = False) -> dict[str, object]:
         """Until a first signed list is seen, Panel keeps working from the stable catalog alone."""
@@ -260,12 +262,13 @@ class ThemeChannelService:
         """The secret half of the code stays here; the screen only gets what the person has to see."""
         link = self._connect.start_link(device_name)
         with self._lock:
-            self._link = link
+            self._link, self._link_at, self._link_checks = link, self._clock(), 0
         return {"userCode": link.user_code, "url": link.url, "expiresIn": link.expires_in, "interval": link.interval}
 
     def finish_link(self) -> bool:
         with self._lock:
             link = self._link
+            self._link_checks += 1
         if link is None:
             raise ConnectError("expired")
         done = self._connect.finish_link(link, lambda: self._link is link)
@@ -275,9 +278,15 @@ class ThemeChannelService:
                     self._link = None
         return done
 
-    def cancel_link(self) -> None:
+    def cancel_link(self, reason: str) -> dict[str, object] | None:
+        """How the wait ended, the first time it is told. None when nothing was waiting."""
         with self._lock:
-            self._link = None
+            link, self._link = self._link, None
+            ended = {"reason": reason, "seconds": round(self._clock() - self._link_at), "checks": self._link_checks}
+        if link is None:
+            return None
+        self._connect.end_link(link, reason)
+        return ended
 
     def close_pending(self) -> None:
         self._connect.close_pending()

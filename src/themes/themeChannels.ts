@@ -32,6 +32,9 @@ export interface ConnectLink {
 
 export type ConnectAccess = "granted" | "none" | "relink" | "unverified";
 
+/** Why this console stopped waiting. `cancelled`: its button. `closed`: left with Back. `gone`: the window went away with nobody closing it. */
+export type LinkEnd = "cancelled" | "closed" | "gone" | "expired" | "failed";
+
 export interface ThemeChannelsHost {
   check(force: boolean): Promise<unknown>;
   review(): Promise<unknown>;
@@ -39,7 +42,7 @@ export interface ThemeChannelsHost {
   access(themeId: string): Promise<unknown>;
   startLink(): Promise<unknown>;
   checkLink(): Promise<unknown>;
-  cancelLink(): Promise<unknown>;
+  cancelLink(reason: LinkEnd): Promise<unknown>;
   unlink(): Promise<unknown>;
 }
 
@@ -135,8 +138,8 @@ export const themeChannels = {
   async checkLink(): Promise<boolean> {
     return (await answer((host) => host.checkLink())).linked === true;
   },
-  async cancelLink(): Promise<void> {
-    await answer((host) => host.cancelLink()).catch(() => undefined);
+  async cancelLink(reason: LinkEnd): Promise<void> {
+    await answer((host) => host.cancelLink(reason)).catch(() => undefined);
   },
   async unlink(): Promise<void> {
     await answer((host) => host.unlink());

@@ -78,6 +78,9 @@ class Connect:
     def start_link(self, name):
         return LinkCode("BCDF-GHJK", "https://connect.test/link", 600, 3, "device-secret")
 
+    def end_link(self, link, reason):
+        self.ended = [*getattr(self, "ended", []), reason]
+
     def finish_link(self, link, wanted):
         assert link.device_code == "device-secret"
         return self.answers.pop(0) and wanted()
@@ -329,6 +332,16 @@ def test_the_link_secret_never_reaches_the_screen(channels) -> None:
     with pytest.raises(ConnectError) as refusal:
         channels.finish_link()
     assert refusal.value.code == "expired"
+
+
+def test_how_the_wait_ended_is_told_once(channels) -> None:
+    channels._clock = lambda: channels.now[0]
+    channels.start_link("Steam Deck")
+    channels.now[0] += 2
+    channels.finish_link()
+    assert channels.cancel_link("closed") == {"reason": "closed", "seconds": 2, "checks": 1}
+    assert channels.cancel_link("gone") is None
+    assert channels.server.ended == ["closed"]
 
 
 def test_rpcs_report_the_reason_and_remember_the_early_install(theme_rpc) -> None:

@@ -33,6 +33,8 @@ public sealed class ThemeChannelService
     private DateTimeOffset? readAt;
     private string? failure;
     private ConnectLinkCode? link;
+    private long linkStarted;
+    private int linkChecks;
 
     public ThemeChannelService(
         IThemeCatalogSource pages,
@@ -276,6 +278,8 @@ public sealed class ThemeChannelService
     public async Task<ConnectLinkCode> StartLinkAsync(CancellationToken cancellationToken)
     {
         var started = await connect.StartLinkAsync(deviceName() ?? "Panel de Control (Windows)", cancellationToken).ConfigureAwait(false);
+        linkStarted = clock.GetTimestamp();
+        Volatile.Write(ref linkChecks, 0);
         Volatile.Write(ref link, started);
         return started;
     }
@@ -283,6 +287,7 @@ public sealed class ThemeChannelService
     public async Task<bool> FinishLinkAsync(CancellationToken cancellationToken)
     {
         var current = Volatile.Read(ref link) ?? throw new ConnectException("expired");
+        Interlocked.Increment(ref linkChecks);
         var done = await connect.FinishLinkAsync(current, () => ReferenceEquals(Volatile.Read(ref link), current), cancellationToken).ConfigureAwait(false);
         if (done)
         {
@@ -292,7 +297,17 @@ public sealed class ThemeChannelService
         return done;
     }
 
-    public void CancelLink() => Volatile.Write(ref link, null);
+    /// <summary>How the wait ended, for the log, the first time it is told. Nobody waits for Connect to hear it.</summary>
+    public string? CancelLink(string reason)
+    {
+        if (Interlocked.Exchange(ref link, null) is not { } ended)
+        {
+            return null;
+        }
+
+        _ = connect.EndLinkAsync(ended, reason);
+        return $"{reason} after {(int)clock.GetElapsedTime(linkStarted).TotalSeconds} s, {Volatile.Read(ref linkChecks)} checks";
+    }
 
     public async Task UnlinkAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken)
     {
