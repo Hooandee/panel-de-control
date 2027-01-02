@@ -11,6 +11,7 @@ import { FocusRoot } from "./FocusRoot";
 import { QrCode } from "./QrCode";
 
 const QR_SIZE = 264;
+const WINDOW_CLOSES_MS = 300;
 const KNOWN_REFUSALS = new Set(["denied", "expired", "offline", "daily_limit", "unverified"]);
 
 export function connectRefusalKey(code: string): string {
@@ -75,8 +76,11 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
   const useBrowser = (current: ConnectLink, endsAt: number) => {
     handedOver.current = true;
     closeModal?.();
-    browser.leave();
-    linkInBrowser(current, endsAt, browser.back);
+    // Steam only closes the window that is on top, so the one below waits its turn.
+    setTimeout(() => {
+      browser.leave();
+      linkInBrowser(current, endsAt, browser.back);
+    }, WINDOW_CLOSES_MS);
   };
   useEffect(() => {
     mounted.current = true;

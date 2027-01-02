@@ -160,6 +160,7 @@ describe("signing in on the console itself", () => {
     await tick(0);
     fireEvent.click(screen.getByText("themes.connect.browser"));
     cleanup();
+    await tick(1);
     return events;
   };
 
