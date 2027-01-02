@@ -1,5 +1,6 @@
 import os
 
+from sysfs import write_str
 from tdp import profile_writes
 
 
@@ -21,6 +22,12 @@ class DesktopCpuPolicy:
         except OSError:
             return None
 
+    def _write(self, mode):
+        written = write_str(self._profile, mode)
+        if written:
+            profile_writes.note()
+        return written
+
     @property
     def supported(self) -> bool:
         choices = set((self._read(self._choices) or "").split())
@@ -35,11 +42,7 @@ class DesktopCpuPolicy:
         before = self.state()
         if self._original is None:
             self._original = before
-        try:
-            with open(self._profile, "w") as handle:
-                handle.write(mode)
-            profile_writes.note()
-        except OSError:
+        if not self._write(mode):
             return {"ok": False, "applied": self.state(), "detail": "CPU platform profile write failed"}
         applied = self.state()
         return {"ok": applied == mode, "applied": applied,
@@ -53,11 +56,7 @@ class DesktopCpuPolicy:
         if target not in choices:
             return {"ok": False, "applied": self.state(),
                     "detail": "CPU platform profile restore target invalid"}
-        try:
-            with open(self._profile, "w") as handle:
-                handle.write(target)
-            profile_writes.note()
-        except OSError:
+        if not self._write(target):
             return {"ok": False, "applied": self.state(), "detail": "CPU platform profile restore failed"}
         applied = self.state()
         ok = applied == target

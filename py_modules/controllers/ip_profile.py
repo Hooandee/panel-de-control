@@ -90,18 +90,10 @@ DEVICE_BUTTON_VARIANTS = {
         [("LeftPaddle1", "Y1"), ("LeftPaddle2", "Y2"), ("RightPaddle1", "Y3"),
          ("RightStickTouch", "M2"), ("RightPaddle2", "M3")],
     ],
-    "rog_xbox_ally": [
+    **dict.fromkeys(("rog_xbox_ally", "rog_xbox_ally_x", "rog_xbox_ally_x20"), [
         [("LeftPaddle2", "M2"), ("RightPaddle2", "M1")],
         [("LeftPaddle1", "M2"), ("RightPaddle1", "M1")],
-    ],
-    "rog_xbox_ally_x": [
-        [("LeftPaddle2", "M2"), ("RightPaddle2", "M1")],
-        [("LeftPaddle1", "M2"), ("RightPaddle1", "M1")],
-    ],
-    "rog_xbox_ally_x20": [
-        [("LeftPaddle2", "M2"), ("RightPaddle2", "M1")],
-        [("LeftPaddle1", "M2"), ("RightPaddle1", "M1")],
-    ],
+    ]),
 }
 
 # Gamepad buttons offered as remap targets (what an extra button can become).
