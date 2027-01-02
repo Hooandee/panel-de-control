@@ -28,6 +28,7 @@ import { FocusRoot } from "./FocusRoot";
 import { EarlyBadge, FIT_HEIGHT_COVER_STYLE } from "./ThemeCard";
 import { connectRefusalKey, withEarlyAccess } from "./ConnectModal";
 import { ThemeChannelSection } from "./ThemeChannelSection";
+import { ThemeHoldNotice } from "./ThemeHoldNotice";
 import { ThemePatchControl } from "./ThemePatchControl";
 
 interface ThemeDetailsModalProps {
@@ -399,7 +400,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   const cssReady = controller.snapshot.status === "ready";
   const operationBusy = controller.operation !== null;
   const actionsBlocked = operationBusy || controller.recoveryBlocked || !cssReady;
-  const activationBlocked = actionsBlocked
+  const activationBlocked = actionsBlocked || (!card.active && Boolean(card.channel?.hold))
     || (!card.active && card.release.compatibility !== "compatible");
   const installing = controller.operation?.kind === "installing" && controller.operation.themeId === card.id;
   const uninstalling = controller.operation?.kind === "uninstalling" && controller.operation.themeId === card.id;
@@ -463,7 +464,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
   };
   const installOffer = (version: string) => {
     const install = () => controller.install(card.id, { version });
-    if (channel?.source === "connect") void runChannel(() => withEarly(install));
+    if (channel?.source === "connect" && version !== channel.kept) void runChannel(() => withEarly(install));
     else void install();
   };
   const activeUninstallConfirmation = pendingConfirmation?.kind === "uninstall"
@@ -716,6 +717,17 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                   </ButtonItem>
                 </div>
               </div>
+            ) : null}
+            {channel && cssReady ? (
+              <ThemeHoldNotice
+                channel={channel}
+                installedVersion={card.installedVersion}
+                targetVersion={card.targetVersion}
+                surfaceStyle={STATUS_SURFACE}
+                disabled={actionsBlocked || channelBusy}
+                onLink={() => void runChannel(() => withEarly(() => controller.refreshChannels()))}
+                onInstall={(version) => void controller.install(card.id, { version })}
+              />
             ) : null}
             {channel && cssReady ? (
               <ThemeChannelSection

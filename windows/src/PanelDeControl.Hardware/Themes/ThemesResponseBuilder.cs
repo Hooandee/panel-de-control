@@ -106,6 +106,9 @@ public static class ThemesResponseBuilder
             Confirmed = theme.Answer?.Confirmed,
             Changed = theme.Answer?.Changed,
             Reference = theme.Answer?.Reference,
+            Keeps = theme.Keep?.Installed,
+            KeptVersion = theme.Keep?.Version,
+            Lost = theme.Keep?.Lost is { Length: > 0 } lost ? lost : null,
         })
         .ToArray();
 
@@ -125,6 +128,8 @@ public static class ThemesResponseBuilder
             Action = state.Offer.Action,
             Version = state.Offer.Build?.Version,
             NeedsAccess = state.Offer.Source == "connect",
+            Hold = state.Hold,
+            KeptVersion = state.Kept,
         };
     }
 

@@ -87,6 +87,24 @@ public sealed partial class ThemesView
         section.Choosing.Children.Add(section.ReturnAction);
         section.Choosing.Children.Add(account);
 
+        foreach (var text in new[] { section.HoldTitle, section.HoldDetail })
+        {
+            text.TextWrapping = TextWrapping.WrapWholeWords;
+            section.Hold.Children.Add(text);
+        }
+
+        section.HoldTitle.Style = Components.Style("PdcTitleStyle");
+        section.HoldTitle.Text = Localized("ThemesHoldTitle");
+        section.HoldDetail.Style = Components.Style("PdcMutedStyle");
+        section.HoldInstall.Style = Components.Style("PdcPrimaryButtonStyle");
+        section.HoldInstall.Click += (_, _) => _ = InstallKeptAsync(card);
+        section.HoldRetry.Style = Components.Style("PdcActionButtonStyle");
+        section.HoldRetry.Click += (_, _) => _ = WithAccessAsync(card, () => Task.CompletedTask);
+        section.Hold.Children.Add(section.HoldInstall);
+        section.Hold.Children.Add(section.HoldRetry);
+        section.Hold.Spacing = 8;
+        section.Choosing.Children.Insert(0, section.Hold);
+
         section.Access.Spacing = 10;
         section.Root.Child = new StackPanel { Children = { section.Choosing, section.Return, section.Access } };
     }
@@ -107,6 +125,7 @@ public sealed partial class ThemesView
         section.Return.Visibility = Shown(!asking && section.ConfirmingReturn);
         section.Choosing.Visibility = Shown(!asking && !section.ConfirmingReturn);
 
+        UpdateHold(section, theme, channel);
         section.ChoicesFrame.Visibility = Shown(channel.StableVersion is not null);
         section.Stable.Content = $"{Localized("ThemesChannelStable")} {channel.StableVersion}";
         section.Early.Content = $"{Localized("ThemesChannelEarly")} {channel.EarlyVersion}";
@@ -120,6 +139,30 @@ public sealed partial class ThemesView
         section.Account.Text = Localized(linked ? "ThemesChannelLinked" : "ThemesChannelDesc");
         section.Unlink.Visibility = Shown(linked);
         section.ReturnReady.Visibility = section.ReturnAction.Visibility = Shown(channel.Action == "return");
+    }
+
+    /// <summary>Why an early build is off and how to have it back, or the one this person can still install.</summary>
+    private static void UpdateHold(ChannelSection section, ThemeEntry theme, ThemeChannel channel)
+    {
+        var held = channel.Hold is not null;
+        var kept = channel.KeptVersion is { } version && version != theme.InstalledVersion && (held || (!theme.Installed && version != channel.Version));
+        section.Hold.Visibility = Shown(held || kept);
+        section.HoldTitle.Visibility = section.HoldRetry.Visibility = Shown(held);
+        section.HoldDetail.Text = Localized(!held ? "ThemesHoldKept" : channel.Hold == "no_access" ? "ThemesHoldNoAccess" : "ThemesHoldLink");
+        section.HoldInstall.Visibility = Shown(kept);
+        section.HoldInstall.Content = string.Format(Localized("ThemesHoldInstall"), channel.KeptVersion);
+        section.HoldRetry.Content = Localized(channel.Hold == "no_access" ? "ThemesConnectRetry" : "ThemesConnectTitle");
+    }
+
+    private async Task InstallKeptAsync(ThemeCard card)
+    {
+        if (operationPending || card.Entry is not { CatalogId: { } catalogId, Channel.KeptVersion: { } version })
+        {
+            return;
+        }
+
+        await InstallVersionAsync(card, catalogId, version);
+        FocusChannel(card, card.Entry?.Channel?.Current);
     }
 
     private async Task PickChannelAsync(ThemeCard card, string next)
@@ -615,5 +658,15 @@ public sealed partial class ThemesView
         public bool ConfirmingReturn { get; set; }
 
         public StackPanel Access { get; } = new();
+
+        public StackPanel Hold { get; } = new();
+
+        public TextBlock HoldTitle { get; } = new();
+
+        public TextBlock HoldDetail { get; } = new();
+
+        public Button HoldInstall { get; } = new();
+
+        public Button HoldRetry { get; } = new();
     }
 }

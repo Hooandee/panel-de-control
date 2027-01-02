@@ -57,6 +57,7 @@ import connect_client
 import release_channels
 import release_signature
 import theme_access
+import theme_keeps
 import theme_activation
 import theme_channels
 import theme_class_translation
@@ -431,6 +432,8 @@ _THEME_RELEASES_FILE = "theme-releases.json"
 _CONNECT_ORIGIN = "https://connect.hooandee.dev"
 _CONNECT_SESSION_FILE = "connect-session.json"
 _THEME_ACCESS_FILE = "theme-access.json"
+_THEME_KEEPS_FILE = "theme-keeps.json"
+_THEME_COPIES_DIR = "theme-copies"
 _THEME_EXTENSION_RECEIPTS_FILE = "theme-extension-receipts.json"
 _THEME_STORAGE_DIR = "theme-storage"
 _THEME_EARLY_INSTALLS_FILE = "theme-early-installs.json"
@@ -3060,6 +3063,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     os.path.join(settings, _THEME_RELEASES_FILE), base, release_signature.RELEASE_KEYS,
                 ),
                 record=theme_access.AccessRecord(os.path.join(settings, _THEME_ACCESS_FILE)),
+                keeps=theme_keeps.ThemeKeeps(os.path.join(settings, _THEME_KEEPS_FILE), os.path.join(settings, _THEME_COPIES_DIR)),
                 panel_version=read_version,
                 installed=self._installed_theme_versions,
             )
@@ -3092,6 +3096,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if executor is not None:
             executor.submit(self._theme_channels().close_pending)
         return answer
+
+    async def review_theme_access(self) -> bool:
+        """Whether the early builds on this device may stay. True when the answer may have changed."""
+        self._init()
+        try:
+            return await self._offload_channel_call(lambda: self._theme_channels().review())
+        except Exception as error:  # noqa: BLE001
+            decky.logger.error("Theme access review failed: %s", type(error).__name__)
+            return False
 
     async def set_theme_channel(self, theme_id: str, channel: str) -> dict:
         self._init()
@@ -3133,7 +3146,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return {"ok": False, "code": "install_failed"}
 
     async def get_connect_access(self, theme_id: str) -> dict:
-        return await self._connect_call("access", lambda channels: {"access": channels.access(str(theme_id))})
+        if not isinstance(theme_id, str) or _SAFE_THEME_ID.fullmatch(theme_id) is None:
+            return {"ok": False, "code": "unsupported_theme"}
+        return await self._connect_call("access", lambda channels: {"access": channels.access(theme_id)})
 
     async def start_connect_link(self) -> dict:
         self._init()

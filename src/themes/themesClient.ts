@@ -430,12 +430,13 @@ export class ThemesClient {
         this.update({ refreshing: false });
       }
     }
+    await this.turnOffHeld();
   };
 
   activate = (themeId: string): Promise<boolean> => {
     const themes = this.managedThemes();
     const target = themes.find((theme) => theme.catalogId === themeId);
-    if (this.current.snapshot.status !== "ready" || target?.compatibility !== "compatible") {
+    if (this.current.snapshot.status !== "ready" || target?.compatibility !== "compatible" || this.card(themeId)?.channel?.hold) {
       return Promise.resolve(false);
     }
     return this.mutate(
@@ -470,21 +471,21 @@ export class ThemesClient {
   ): Promise<boolean> => {
     const card = deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
       .find((candidate) => candidate.id === themeId);
-    if (this.current.snapshot.status !== "ready" || !card?.targetVersion || !card.installable) {
-      return Promise.resolve(false);
-    }
-    if (confirmation && confirmation.version !== card.targetVersion) return Promise.resolve(false);
+    const version = card?.channel?.kept && confirmation?.version === card.channel.kept ? card.channel.kept
+      : card?.installable ? card.targetVersion : undefined;
+    if (this.current.snapshot.status !== "ready" || !card || !version) return Promise.resolve(false);
+    if (confirmation && confirmation.version !== version) return Promise.resolve(false);
     const source: ThemeInstallRequest = card.channel ? {
       kind: "channel",
       catalogId: card.release.catalogId,
-      expectedVersion: card.targetVersion,
+      expectedVersion: version,
     } : {
       kind: "official-remote",
       channelId: "panel-pages-v1",
       catalogId: card.release.catalogId,
-      expectedVersion: card.targetVersion,
+      expectedVersion: version,
     };
-    return this.runInstall(themeId, card, source, card.targetVersion);
+    return this.runInstall(themeId, card, source, version);
   };
 
   /** Installs an early access zip the user picks; the backend accepts only a published early build. */
@@ -503,7 +504,26 @@ export class ThemesClient {
   /** Null keeps the last answer: a check that fails must not take the channel away from the screen. */
   refreshChannels = async (force = false): Promise<void> => {
     const channels = await this.dependencies.channels?.check(force);
-    if (channels) this.update({ channels });
+    if (!channels) return;
+    this.update({ channels });
+    await this.turnOffHeld();
+  };
+
+  private card(themeId: string): ThemeCardModel | undefined {
+    return deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
+      .find((candidate) => candidate.id === themeId);
+  }
+
+  /** An early build whose owner no longer has it stays installed, but not on. Busy now: the next refresh does it. */
+  private async turnOffHeld(): Promise<void> {
+    if (this.operationLocked) return;
+    const held = deriveThemeCards(this.current.publication, this.current.snapshot, this.current.channels)
+      .find((card) => card.active && card.channel?.hold);
+    if (held) await this.deactivate(held.id);
+  }
+
+  private reviewAccess = async (): Promise<void> => {
+    if (await this.dependencies.channels?.review()) await this.refreshChannels();
   };
 
   chooseChannel = async (themeId: string, channel: ChannelName): Promise<void> => {
@@ -650,6 +670,7 @@ export class ThemesClient {
         this.publicationResolvedAtMs = Date.now();
         this.update({ publication });
       }
+      void this.reviewAccess().catch(() => undefined);
     }).catch(() => {
       if (request === this.publicationRequestSequence) {
         this.publicationResolvedAtMs = Date.now();

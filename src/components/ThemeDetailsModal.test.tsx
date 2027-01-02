@@ -129,7 +129,7 @@ describe("ThemeDetailsModal", () => {
     return installedController({
       cards: [{
         ...base.cards[0], installedVersion, early: { version: "1.1.0", installable: true },
-        channel: { channel: "early", versions: { stable: "1.0.0", early: "1.1.0" }, action: "none", version: null, source: null, notes: {}, linked: true, ...offer },
+        channel: { channel: "early", versions: { stable: "1.0.0", early: "1.1.0" }, action: "none", version: null, source: null, notes: {}, linked: true, hold: null, kept: null, ...offer },
       }],
     });
   };
@@ -163,6 +163,23 @@ describe("ThemeDetailsModal", () => {
     await act(async () => { fireEvent.click(screen.getByText("themes.channel.stable")); });
     expect(mocks.controller.chooseChannel).toHaveBeenCalledWith("example-theme", "stable");
     expect(mocks.controller.install).not.toHaveBeenCalled();
+  });
+
+  it("says why an early build is off and installs the one that is theirs without asking for access", async () => {
+    mocks.controller = inChannel({ versions: { early: "1.1.0" }, hold: { version: "1.1.0", reason: "no_access" }, kept: "1.0.0" });
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    expect(screen.getByText("themes.hold.noAccess")).toBeTruthy();
+    expect((screen.getByText("themes.action.activate").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByText(/^themes\.hold\.install/)); });
+    expect(mocks.controller.install).toHaveBeenCalledWith("example-theme", { version: "1.0.0" });
+    expect(mocks.showModal).not.toHaveBeenCalled();
+  });
+
+  it("asks to link again when that is what is missing", async () => {
+    mocks.controller = inChannel({ versions: { early: "1.1.0" }, linked: false, hold: { version: "1.1.0", reason: "unlinked" } });
+    render(<ThemeDetailsModal themeId="example-theme" />);
+    await act(async () => { fireEvent.click(screen.getByText("themes.connect.title")); });
+    expect(mocks.showModal).toHaveBeenCalledOnce();
   });
 
   it("asks to link before entering early, without changing the channel", async () => {
