@@ -71,6 +71,13 @@ _CUSTOM_LOAD_S = 0.15
 _LEGACY_PLACEHOLDER_W = 5
 
 
+def find_profile_dir(root, name):
+    for d in sorted(glob.glob(os.path.join(root, _PP_BASE, "*"))) if name else ():
+        if read_str(os.path.join(d, "name")) == name:
+            return d
+    return None
+
+
 class FirmwareAttrBackend(TDPBackend):
     """TDP via kernel firmware-attributes. Covers ASUS (asus-armoury), Lenovo
     (lenovo-wmi-other), MSI (msi-wmi-platform): ppt_pl1_spl/ppt_pl2_sppt/ppt_pl3_fppt
@@ -947,13 +954,7 @@ class FirmwareAttrBackend(TDPBackend):
         return dict(self._selection_failure)
 
     def _find_profile_dir(self):
-        if not self._profile_name:
-            return None
-        base = os.path.join(self._root, _PP_BASE)
-        for d in sorted(glob.glob(os.path.join(base, "*"))):
-            if read_str(os.path.join(d, "name")) == self._profile_name:
-                return d
-        return None
+        return find_profile_dir(self._root, self._profile_name)
 
     def factory_power(self):
         if not self._keeps_watts_across_boots:
@@ -1145,7 +1146,7 @@ class FirmwareAttrBackend(TDPBackend):
                 "transaction safety lock unavailable; no writes performed",
             )
         self._runtime_lock_payload = lock_payload
-        if not self.prepare_rail_writes():
+        if not self.prepare_rail_writes(targets):
             return self._leave_as_it_is(pl1, "platform profile not applied; no rail writes performed")
 
         failed = []
@@ -1262,6 +1263,8 @@ class FirmwareAttrBackend(TDPBackend):
             ):
                 # Back to the range asus-armoury accepts, so the retry still applies.
                 self._low_rails_refused = True
+            if not self.undo_rail_preparation():
+                problems.append("platform profile not put back")
             rollback_ok, rollback_problems = self._rollback_transaction(
                 surfaces,
                 snapshot,

@@ -1,4 +1,5 @@
 import os
+import shutil
 
 import pytest
 
@@ -86,6 +87,7 @@ def test_xbox_ally_x20_legacy_fallback_keeps_firmware_rail_minimums(tmp_path):
     _rc74xa(root)
     _mk_armoury_without_limits(root)
     _mk_legacy(root)
+    _mk_asus_wmi_profile(root)
 
     backend = _select(root)
     result = backend.set_levels(17, 17, 17, ac=False)
@@ -120,6 +122,7 @@ def test_xbox_ally_x20_legacy_fallback_lifts_low_requests_to_minimums(tmp_path):
     _rc74xa(root)
     _mk_armoury_without_limits(root)
     _mk_legacy(root)
+    _mk_asus_wmi_profile(root)
 
     backend = _select(root)
 
@@ -361,10 +364,7 @@ def x20(tmp_path, monkeypatch):
 )
 def test_x20_profile_follows_the_requested_watts(x20, armoury, choices, watts, expected):
     if not armoury:
-        for attr in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
-            for name in ("current_value", "min_value", "max_value"):
-                os.unlink(os.path.join(x20, _ARMOURY, attr, name))
-        _mk_armoury_without_limits(x20)
+        _without_armoury_limits(x20)
     path = _mk_asus_wmi_profile(x20, choices.split()[0], choices)
     backend = _select(x20)
     levels = build_targets(
@@ -385,16 +385,95 @@ def test_x20_boost_above_its_minimum_lifts_the_profile(x20):
     assert _read(path) == "performance"
 
 
-@pytest.mark.parametrize("give_back", ("disown", "release"))
-def test_x20_profile_goes_back_when_panel_lets_go(x20, give_back):
+@pytest.mark.parametrize(("let_go", "left"), (("release", "balanced"), ("disown", "low-power")))
+def test_x20_profile_goes_back_on_release_and_stays_when_disowned(x20, let_go, left):
     path = _mk_asus_wmi_profile(x20)
     backend = _select(x20)
     backend.set_tdp(25, ac=False)
     backend.set_tdp(10, ac=False)
     assert _read(path) == "low-power"
 
-    assert getattr(backend, give_back)() is True
+    assert getattr(backend, let_go)() is True
+    assert _read(path) == left
+    assert _select(x20).release() is True
+    assert _read(path) == left
+
+
+def _without_armoury_limits(root):
+    for attr in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"):
+        for name in ("current_value", "min_value", "max_value"):
+            os.unlink(os.path.join(root, _ARMOURY, attr, name))
+    _mk_armoury_without_limits(root)
+
+
+@pytest.mark.parametrize(("bios", "honoured"), (("303", False), ("304", True)))
+def test_x20_watts_without_a_profile_to_move_count_only_where_the_bios_honours_them(x20, bios, honoured):
+    shutil.rmtree(os.path.join(x20, "sys/class/platform-profile"))
+    with open(os.path.join(x20, "sys/class/dmi/id/bios_version"), "w") as handle:
+        handle.write(f"RC74XA.{bios}")
+    backend = _select(x20)
+    assert backend.set_tdp(7, ac=False).ok is honoured
+
+    path = _mk_asus_wmi_profile(x20)  # the driver loaded after Panel
+    assert backend.set_tdp(7, ac=False).ok is True
+    assert _read(path) == "low-power"
+
+
+@pytest.mark.parametrize("armoury", (True, False))
+def test_x20_refused_watts_are_rolled_back_after_the_profile(x20, monkeypatch, armoury):
+    if not armoury:
+        _without_armoury_limits(x20)
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    assert backend.set_tdp(15, ac=False).ok is True
+    before = _read_legacy(x20)
+    move, write = backend._banded._write, backend._write
+
+    def firmware_reloads_its_limits(profile):
+        moved = move(profile)
+        _mk_legacy(x20)
+        return moved
+
+    def refuse(target, value):
+        if value == 25:
+            backend._last_write_error = "EIO"
+            return False
+        return write(target, value)
+
+    monkeypatch.setattr(backend._banded, "_write", firmware_reloads_its_limits)
+    monkeypatch.setattr(backend, "_write", refuse)
+    assert backend.set_tdp(25, ac=False).ok is False
     assert _read(path) == "balanced"
+    assert _read_legacy(x20) == before
+
+
+def test_x20_refused_watts_keep_the_profile_someone_picked_meanwhile(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+
+    def pick_and_refuse(_target, _value):
+        with open(path, "w") as handle:
+            handle.write("performance")
+        backend._last_write_error = "EIO"
+        return False
+
+    monkeypatch.setattr(backend, "_write", pick_and_refuse)
+    assert backend.set_tdp(17, ac=False).ok is False
+    assert _read(path) == "performance"
+
+
+def test_x20_profile_panel_failed_to_set_is_not_its_own(x20, monkeypatch):
+    path = _mk_asus_wmi_profile(x20)
+    backend = _select(x20)
+    backend.set_tdp(25, ac=False)
+    with monkeypatch.context() as broken:
+        broken.setattr(backend._banded, "_write", lambda _value: False)
+        assert backend.set_tdp(10, ac=False).ok is False
+    with open(path, "w") as handle:
+        handle.write("low-power")
+
+    assert _select(x20).release() is True
+    assert _read(path) == "low-power"
 
 
 def test_x20_profile_is_back_before_the_machine_watts_are(x20, monkeypatch):

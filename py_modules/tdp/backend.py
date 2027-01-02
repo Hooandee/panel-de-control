@@ -101,8 +101,12 @@ class TDPBackend(ABC):
         """Write the power the machine had, which can be above what Panel offers."""
         return self.apply_targets(targets, ac)
 
-    def prepare_rail_writes(self) -> bool:
+    def prepare_rail_writes(self, targets: dict[str, int]) -> bool:
         """Called once nothing else stops the watts from being written. False calls the write off."""
+        return True
+
+    def undo_rail_preparation(self) -> bool:
+        """Called when the watts were refused, before the earlier ones are written back."""
         return True
 
     def profile_choices(self) -> list:
