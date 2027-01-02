@@ -6612,13 +6612,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return
         if own:
             decky.logger.info("Fan curve dropped by Panel's own profile change: writing it again")
-            self._fan_curve_owed = not self._reapply_fans_sync()
+            self._reapply_fans_sync()
             return
         again = now - self._fan_curve_restored_at < _FAN_CURVE_LOST_AGAIN_S
         self._fan_curve_wait_s = min(self._fan_curve_wait_s * 2, _FAN_CURVE_MAX_WAIT_S) if again else _FAN_CURVE_WAIT_S
         self._fan_curve_restored_at, self._fan_curve_retry_at = now, now + self._fan_curve_wait_s
-        decky.logger.info("Fan curve dropped by the firmware: writing it again (next check in %ss)", self._fan_curve_wait_s)
-        self._fan_curve_owed = not self._reapply_fans_sync()
+        decky.logger.info("Fan curve not in place: writing it again (next check in %ss)", self._fan_curve_wait_s)
+        self._reapply_fans_sync()
 
     def _after_fan_reapply(self) -> None:
         self._ensure_fan_loop()
@@ -6709,6 +6709,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     if not self._arm_fremont_fan_handoff_marker():
                         self._log_fan_transition(mode, ok=False, detail="handoff_marker")
                         return False
+                    self._fan_curve_owed = True
                     res = self._fan_ctrl.apply_curve_all(points)
             elif preset == "auto" or not profile["points"]:
                 mode = "auto"
@@ -6719,11 +6720,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if not self._arm_fremont_fan_handoff_marker():
                     self._log_fan_transition(mode, ok=False, detail="handoff_marker")
                     return False
+                self._fan_curve_owed = True
                 res = self._fan_ctrl.apply_curve_all(points)
             # A malformed response (None / {} / no "ok") is not success, so reset_ok
             # can't ride a bad re-apply.
             confirmed = bool(res.get("ok")) if isinstance(res, dict) else False
             self._fan_apply_confirmed = confirmed
+            self._fan_curve_owed = points is not None and not confirmed
             self._log_fan_transition(
                 mode,
                 ok=confirmed,
@@ -6752,9 +6755,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             by_channel = None
         else:
             mode = "split_curve"
+            self._fan_curve_owed = True
             res = self._fan_ctrl.apply_curves(by_channel)
         confirmed = bool(res.get("ok")) if isinstance(res, dict) else False
         self._fan_apply_confirmed = confirmed
+        self._fan_curve_owed = by_channel is not None and not confirmed
         self._log_fan_transition(
             mode,
             ok=confirmed,

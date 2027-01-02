@@ -970,3 +970,23 @@ def test_the_curve_is_left_to_the_firmware_while_one_of_its_modes_is_on(tmp_path
     plugin._settings["firmware_mode"] = "custom"
     plugin._restore_lost_fan_curve(now=101.0)
     assert _r(chip, "pwm1_enable") == "1"
+
+
+def test_a_split_curve_refused_when_first_applied_is_tried_again(tmp_path, monkeypatch):
+    from test_fan_control import _make_asus_chip, _r
+
+    chip = _make_asus_chip(str(tmp_path / "root"))
+    backend = AsusFanCurveBackend(str(tmp_path / "root"))
+    plugin = _make_plugin_fixture(tmp_path, monkeypatch, backend)()
+    plugin._init()
+    points = [[40, 45], [45, 75], [50, 105], [60, 145], [70, 185], [80, 220], [85, 245], [90, 255]]
+    monkeypatch.setattr(plugin._fan_curves, "effective", lambda _appid: {
+        "split": True, "split_preset": "custom", "points_by_channel": {"cpu": points, "gpu": points},
+    })
+    with monkeypatch.context() as failing:
+        failing.setattr(backend, "_table_matches", lambda _index, _points: False)
+        assert not plugin._reapply_fans_sync()
+    assert _r(chip, "pwm1_enable") == "2"
+
+    plugin._restore_lost_fan_curve(now=100.0)
+    assert (_r(chip, "pwm1_enable"), _r(chip, "pwm2_enable")) == ("1", "1")
