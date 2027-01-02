@@ -1,5 +1,200 @@
 # Changelog
 
+## [0.124.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.123.0...panel-de-control-v0.124.0) (2027-01-02)
+
+### Español
+
+* Panel de Control ya reconoce la ROG Xbox Ally X20 y maneja su TDP, también en Windows. Para usar el Auto TDP necesitas una BIOS más nueva que la 303, porque con las anteriores la máquina no hace caso a los vatios.
+* La Acer Predator Atlas 8 también entra en la lista, de momento como experimental. Tienes TDP y límite de carga. Los ventiladores y los botones extra tendrán que esperar a que Linux los soporte.
+* Lossless Scaling vuelve a rendir como antes en pantallas sin HDR. Desde la 0.121.0 le quitaba FPS al juego cuando la gráfica iba al límite. Si ya lo usabas, no tienes que tocar nada.
+* Si conectas la consola a una tele con HDR, o vuelves a una pantalla sin él, los juegos con Lossless Scaling se ajustan solos. Y el interruptor de HDR sale en la página del juego siempre que la pantalla lo admita.
+* Lossless Scaling ya funciona en programas que abres fuera de Steam en equipos donde no llegaba a cargar.
+* Muchos mods en RAR que antes no se podían abrir ahora se instalan sin problema. Si el archivo está dañado o tu equipo no puede con él, te dice por qué en vez de dejarlo a medias.
+* Cuando Eclipse no acepta un archivo, el motivo se queda en pantalla para que puedas leerlo.
+* Si eliges Global con un juego abierto, el juego pasa al TDP global de verdad. Antes solo cambiaba lo que veías. El perfil del juego no se borra y vuelve en cuanto eliges Juego.
+* Si cambias los vatios y enseguida pasas de Global a Juego o sales de la sección, el cambio ya no se pierde.
+* En las consolas ASUS, tu curva de ventilador se mantiene aunque cambie el perfil de energía. Y si pones el ventilador al 100 %, gira desde el principio en vez de quedarse parado hasta que la consola se calienta.
+* El límite de carga aparece en más equipos. Si el tuyo no indica en qué porcentaje se para, también te lo dice.
+* Panel de Control respeta el límite de carga que hayas puesto desde otro programa. Y si lo activas y cierras la sección al momento, se queda activado.
+* Si asignas un botón a silenciar, ya funciona en el modo juego. Antes no hacía nada.
+* Puedes grabar el atajo del HUD en consolas donde antes no detectaba ningún botón.
+* La VRAM del HUD ya cuadra en gráficas integradas, porque suma la memoria que comparten con el sistema.
+* Si los parámetros de lanzamiento tienen el comando del juego repetido, verás un botón Reparar que te enseña cómo van a quedar. Por culpa de eso, algunos juegos no dejaban cambiar ni quitar Mako o Lossless Scaling.
+* El editor de parámetros ya no pisa lo que cambies en Steam mientras lo tienes abierto. Además, guarda aunque lo cierres enseguida y solo dice que ha guardado cuando es verdad.
+* Si escribes algo que no es una librería en el campo de librerías, te avisa y guarda todo lo demás.
+* El aspecto OLED, los ajustes de color predefinidos y el modo nativo se quedan puestos al elegirlos. Antes se quitaban solos a los 15 segundos.
+* Si cambias el límite de FPS desde el menú de Steam, se queda como lo dejas. Antes volvía al valor anterior en un par de segundos.
+* Los FPS, los Hz y el VRR que usas en la pantalla de la consola ya no se mezclan con los de la tele o el monitor.
+* El Modo Descarga apaga la pantalla también cuando Steam no se entera de que has dejado la consola quieta. Si mueves el ratón, cuenta como que sigues ahí.
+* Con el ecualizador puesto, el sonido ya no se queda en la salida de auriculares si no hay nada conectado. Al enchufarlos pasa a ellos, y al quitarlos vuelve a donde estaba.
+* Cada salida de sonido recupera su volumen al quitar el ecualizador, sin subidas de golpe al 100 %.
+* Las descargas de temas aguantan mejor cuando falla parte de la conexión con el servidor. Y si no hay internet, te enteras en segundos en vez de esperar varios minutos.
+* Si un tema no se puede instalar o actualizar, el error se queda el tiempo suficiente para leerlo.
+* Vincular tu cuenta funciona en más redes y móviles. Si el móvil te da problemas, ahora puedes entrar desde la propia consola.
+* Los temas que solo están en Early ya aparecen en la lista. Y Crossbar estrena portada y descripción.
+* Los temas van más fluidos al abrir una colección, la página de un juego o los Ajustes de Steam en Linux. Se nota más en los temas grandes.
+
+### English
+
+* Panel de Control now recognizes the ROG Xbox Ally X20 and manages its TDP, on Windows too. To use Auto TDP you need a BIOS newer than 303, because with older ones the device ignores the watts.
+* The Acer Predator Atlas 8 joins the list as well, as experimental for now. You get TDP and charge limit. Fans and extra buttons will have to wait until Linux supports them.
+* Lossless Scaling performs like it used to on screens without HDR. Since 0.121.0 it was taking FPS away from the game when the GPU was at its limit. If you were already using it, there is nothing to change.
+* If you connect the console to an HDR TV, or go back to a screen without it, games with Lossless Scaling adjust on their own. And the HDR switch shows up on the game's page whenever the screen supports it.
+* Lossless Scaling now works in programs you open outside Steam on devices where it did not load.
+* Many RAR mods that could not be opened before now install fine. If the file is damaged or your device cannot handle it, you are told why instead of being left with half a mod.
+* When Eclipse does not accept a file, the reason stays on screen so you can read it.
+* If you choose Global with a game open, the game really moves to the global TDP. Before, only what you saw changed. The game's profile is not deleted and comes back as soon as you choose Game.
+* If you change the watts and right away switch between Global and Game or leave the section, the change is no longer lost.
+* On ASUS handhelds, your fan curve stays in place even if the power profile changes. And if you set the fan to 100%, it spins from the start instead of sitting still until the console warms up.
+* The charge limit shows up on more devices. If yours does not say at what percentage it stops, you are told that too.
+* Panel de Control respects a charge limit you set from another program. And if you turn it on and close the section right away, it stays on.
+* If you assign a button to mute, it now works in game mode. Before, it did nothing.
+* You can record the HUD shortcut on consoles where no button was detected before.
+* The HUD's VRAM figure now adds up on integrated graphics, because it includes the memory they share with the system.
+* If a game's launch options have its command repeated, you will see a Repair button that shows you how they will look. Because of that, some games would not let you change or remove Mako or Lossless Scaling.
+* The launch options editor no longer overwrites what you change in Steam while you have it open. It also saves even if you close it right away, and only says it has saved when it really has.
+* If you type something that is not a library in the libraries field, it warns you and saves everything else.
+* The OLED look, the color presets and the native mode stay on when you pick them. Before, they went away on their own after 15 seconds.
+* If you change the FPS limit from Steam's menu, it stays the way you leave it. Before, it went back to the old value within a couple of seconds.
+* The FPS, Hz and VRR you use on the console's screen no longer get mixed up with those of your TV or monitor.
+* Download Mode also turns the screen off when Steam does not notice you have left the console alone. If you move the mouse, it knows you are still there.
+* With the equalizer on, sound no longer stays on the headphone output when nothing is connected. Plug them in and it moves to them, unplug them and it goes back to where it was.
+* Each sound output gets its own volume back when you turn the equalizer off, with no sudden jumps to 100%.
+* Theme downloads hold up better when part of the connection to the server fails. And if you have no internet, you find out in seconds instead of waiting several minutes.
+* If a theme cannot be installed or updated, the error stays long enough to read it.
+* Linking your account works on more networks and phones. If your phone gives you trouble, you can now sign in on the console itself.
+* Themes that are only in Early now show up in the list. And Crossbar gets its own cover and description.
+* Themes run more smoothly when you open a collection, a game's page or Steam's Settings on Linux. You will notice it most with large themes.
+
+### Italiano
+
+* Panel de Control ora riconosce la ROG Xbox Ally X20 e ne gestisce il TDP, anche su Windows. Per usare l'Auto TDP serve un BIOS più recente del 303, perché con quelli precedenti la console ignora i watt.
+* Entra nella lista anche la Acer Predator Atlas 8, per ora come sperimentale. Hai TDP e limite di carica. Per le ventole e i pulsanti extra bisogna aspettare che Linux li supporti.
+* Lossless Scaling torna a rendere come prima sugli schermi senza HDR. Dalla 0.121.0 toglieva FPS al gioco quando la scheda grafica era al limite. Se lo usavi già, non devi toccare nulla.
+* Se colleghi la console a una TV con HDR, o torni a uno schermo che non ce l'ha, i giochi con Lossless Scaling si adattano da soli. E l'interruttore HDR appare nella pagina del gioco ogni volta che lo schermo lo supporta.
+* Lossless Scaling ora funziona nei programmi che apri fuori da Steam sui dispositivi dove non si caricava.
+* Molte mod in RAR che prima non si aprivano ora si installano senza problemi. Se il file è danneggiato o il tuo dispositivo non riesce a gestirlo, ti dice perché invece di lasciarlo a metà.
+* Quando Eclipse non accetta un file, il motivo resta sullo schermo così puoi leggerlo.
+* Se scegli Globale con un gioco aperto, il gioco passa davvero al TDP globale. Prima cambiava solo quello che vedevi. Il profilo del gioco non si cancella e torna appena scegli Gioco.
+* Se cambi i watt e subito dopo passi da Globale a Gioco o esci dalla sezione, la modifica non si perde più.
+* Sulle console ASUS, la tua curva delle ventole resta al suo posto anche se cambia il profilo energetico. E se metti la ventola al 100%, gira da subito invece di restare ferma finché la console non si scalda.
+* Il limite di carica appare su più dispositivi. Se il tuo non indica a quale percentuale si ferma, ti viene detto.
+* Panel de Control rispetta il limite di carica impostato da un altro programma. E se lo attivi e chiudi subito la sezione, resta attivo.
+* Se assegni un pulsante per silenziare l'audio, ora funziona in modalità gioco. Prima non faceva nulla.
+* Puoi registrare la scorciatoia dell'HUD su console dove prima non veniva rilevato nessun pulsante.
+* La VRAM dell'HUD ora torna anche con la grafica integrata, perché include la memoria condivisa con il sistema.
+* Se i parametri di avvio hanno il comando del gioco ripetuto, trovi un pulsante Ripara che ti mostra come resteranno. Per colpa di questo, alcuni giochi non lasciavano cambiare né togliere Mako o Lossless Scaling.
+* L'editor dei parametri non sovrascrive più quello che cambi in Steam mentre è aperto. Inoltre salva anche se lo chiudi subito, e dice di aver salvato solo quando è vero.
+* Se scrivi qualcosa che non è una libreria nel campo delle librerie, ti avvisa e salva tutto il resto.
+* L'aspetto OLED, le impostazioni di colore predefinite e la modalità nativa restano attivi quando li scegli. Prima sparivano da soli dopo 15 secondi.
+* Se cambi il limite di FPS dal menu di Steam, resta come lo lasci. Prima tornava al valore precedente in un paio di secondi.
+* Gli FPS, gli Hz e il VRR che usi sullo schermo della console non si mescolano più con quelli della TV o del monitor.
+* La Modalità download spegne lo schermo anche quando Steam non si accorge che hai lasciato ferma la console. Se muovi il mouse, capisce che sei ancora lì.
+* Con l'equalizzatore attivo, l'audio non resta più sull'uscita delle cuffie se non c'è nulla di collegato. Quando le colleghi passa a loro, e quando le togli torna dov'era.
+* Ogni uscita audio riprende il suo volume quando togli l'equalizzatore, senza salti improvvisi al 100%.
+* I download dei temi reggono meglio quando una parte della connessione al server non funziona. E se non hai internet, lo scopri in pochi secondi invece di aspettare diversi minuti.
+* Se un tema non si può installare o aggiornare, l'errore resta abbastanza a lungo da poterlo leggere.
+* Collegare il tuo account funziona su più reti e telefoni. Se il telefono ti dà problemi, ora puoi accedere direttamente dalla console.
+* I temi disponibili solo in Early ora compaiono nell'elenco. E Crossbar ha la sua copertina e la sua descrizione.
+* I temi sono più fluidi quando apri una raccolta, la pagina di un gioco o le Impostazioni di Steam su Linux. Si nota di più con i temi grandi.
+
+### Deutsch
+
+* Panel de Control erkennt jetzt das ROG Xbox Ally X20 und steuert seine TDP, auch unter Windows. Für Auto-TDP brauchst du ein neueres BIOS als 303, denn mit älteren ignoriert das Gerät die Watt.
+* Auch das Acer Predator Atlas 8 ist jetzt dabei, vorerst experimentell. Du bekommst TDP und Ladelimit. Lüfter und Zusatztasten müssen warten, bis Linux sie unterstützt.
+* Lossless Scaling läuft auf Bildschirmen ohne HDR wieder so gut wie früher. Seit 0.121.0 kostete es das Spiel FPS, wenn die Grafikeinheit am Limit war. Wenn du es schon genutzt hast, musst du nichts ändern.
+* Wenn du die Konsole an einen HDR-Fernseher anschließt oder zu einem Bildschirm ohne HDR zurückkehrst, stellen sich Spiele mit Lossless Scaling von selbst um. Und der HDR-Schalter erscheint auf der Seite des Spiels, sobald der Bildschirm es kann.
+* Lossless Scaling funktioniert jetzt auch in Programmen, die du außerhalb von Steam öffnest, auf Geräten, auf denen es bisher nicht geladen wurde.
+* Viele RAR-Mods, die sich vorher nicht öffnen ließen, werden jetzt problemlos installiert. Ist die Datei beschädigt oder kommt dein Gerät nicht damit klar, erfährst du den Grund, statt mit einer halben Mod dazustehen.
+* Wenn Eclipse eine Datei nicht annimmt, bleibt der Grund auf dem Bildschirm, damit du ihn lesen kannst.
+* Wählst du bei geöffnetem Spiel Global, wechselt das Spiel wirklich zur globalen TDP. Vorher änderte sich nur die Anzeige. Das Profil des Spiels wird nicht gelöscht und ist wieder da, sobald du Spiel wählst.
+* Wenn du die Watt änderst und gleich danach zwischen Global und Spiel wechselst oder den Bereich verlässt, geht die Änderung nicht mehr verloren.
+* Auf ASUS-Konsolen bleibt deine Lüfterkurve erhalten, auch wenn sich das Energieprofil ändert. Und wenn du den Lüfter auf 100 % stellst, dreht er sofort, statt stillzustehen, bis die Konsole warm wird.
+* Das Ladelimit erscheint auf mehr Geräten. Wenn deins nicht angibt, bei wie viel Prozent es stoppt, wirst du auch darauf hingewiesen.
+* Panel de Control respektiert ein Ladelimit, das du mit einem anderen Programm gesetzt hast. Und wenn du es einschaltest und den Bereich sofort schließt, bleibt es an.
+* Wenn du eine Taste zum Stummschalten belegst, funktioniert sie jetzt auch im Spielmodus. Vorher passierte nichts.
+* Du kannst den HUD-Kurzbefehl auf Konsolen aufnehmen, auf denen vorher keine Taste erkannt wurde.
+* Die VRAM-Anzeige im HUD stimmt jetzt auch bei integrierter Grafik, weil sie den mit dem System geteilten Speicher mitzählt.
+* Wenn in den Startoptionen der Befehl des Spiels mehrfach vorkommt, siehst du eine Taste Reparieren, die dir zeigt, wie sie danach aussehen. Deswegen ließen sich Mako oder Lossless Scaling bei manchen Spielen weder ändern noch entfernen.
+* Der Editor für Startoptionen überschreibt nicht mehr, was du währenddessen in Steam änderst. Außerdem speichert er auch, wenn du ihn sofort schließt, und meldet das Speichern nur, wenn es wirklich geklappt hat.
+* Wenn du im Feld für Bibliotheken etwas anderes eingibst, bekommst du einen Hinweis und alles andere wird gespeichert.
+* Der OLED-Look, die Farbvorlagen und der native Modus bleiben an, wenn du sie auswählst. Vorher verschwanden sie nach 15 Sekunden von selbst.
+* Wenn du das FPS-Limit im Steam-Menü änderst, bleibt es so, wie du es einstellst. Vorher sprang es nach ein paar Sekunden zurück.
+* FPS, Hz und VRR für den Bildschirm der Konsole vermischen sich nicht mehr mit denen deines Fernsehers oder Monitors.
+* Der Downloadmodus schaltet den Bildschirm auch dann aus, wenn Steam nicht merkt, dass du die Konsole weggelegt hast. Bewegst du die Maus, weiß er, dass du noch da bist.
+* Bei aktivem Equalizer bleibt der Ton nicht mehr auf dem Kopfhörerausgang, wenn nichts angeschlossen ist. Steckst du Kopfhörer ein, wechselt er dorthin, ziehst du sie ab, geht er zurück.
+* Jeder Audioausgang bekommt seine eigene Lautstärke zurück, wenn du den Equalizer ausschaltest, ohne plötzliche Sprünge auf 100 %.
+* Theme-Downloads kommen besser damit klar, wenn ein Teil der Verbindung zum Server ausfällt. Und ohne Internet erfährst du es in Sekunden, statt mehrere Minuten zu warten.
+* Wenn sich ein Theme nicht installieren oder aktualisieren lässt, bleibt der Fehler lange genug stehen, um ihn zu lesen.
+* Das Verknüpfen deines Kontos klappt in mehr Netzen und auf mehr Handys. Wenn das Handy Probleme macht, kannst du dich jetzt direkt auf der Konsole anmelden.
+* Themes, die es nur in Early gibt, erscheinen jetzt in der Liste. Und Crossbar bekommt ein eigenes Titelbild und eine Beschreibung.
+* Themes laufen flüssiger, wenn du unter Linux eine Sammlung, eine Spielseite oder die Steam-Einstellungen öffnest. Am meisten merkst du es bei großen Themes.
+
+### Português (Brasil)
+
+* O Panel de Control já reconhece a ROG Xbox Ally X20 e controla o TDP dela, também no Windows. Para usar o Auto TDP você precisa de uma BIOS mais nova que a 303, porque com as anteriores o aparelho ignora os watts.
+* A Acer Predator Atlas 8 também entra na lista, por enquanto como experimental. Você tem TDP e limite de carga. As ventoinhas e os botões extras vão ter que esperar o suporte do Linux.
+* O Lossless Scaling volta a render como antes em telas sem HDR. Desde a 0.121.0 ele tirava FPS do jogo quando a placa de vídeo estava no limite. Se você já usava, não precisa mexer em nada.
+* Se você conecta o console a uma TV com HDR, ou volta para uma tela sem ele, os jogos com Lossless Scaling se ajustam sozinhos. E o botão de HDR aparece na página do jogo sempre que a tela for compatível.
+* O Lossless Scaling agora funciona em programas que você abre fora do Steam em aparelhos onde ele não carregava.
+* Muitos mods em RAR que antes não abriam agora são instalados sem problema. Se o arquivo estiver danificado ou o seu aparelho não der conta dele, você fica sabendo o motivo em vez de ficar com um mod pela metade.
+* Quando o Eclipse não aceita um arquivo, o motivo fica na tela para você poder ler.
+* Se você escolhe Global com um jogo aberto, o jogo passa de verdade para o TDP global. Antes só mudava o que você via. O perfil do jogo não é apagado e volta assim que você escolhe Jogo.
+* Se você muda os watts e logo em seguida troca entre Global e Jogo ou sai da seção, a mudança não se perde mais.
+* Nos consoles ASUS, a sua curva das ventoinhas continua valendo mesmo que o perfil de energia mude. E se você coloca a ventoinha em 100%, ela gira desde o começo em vez de ficar parada até o console esquentar.
+* O limite de carga aparece em mais aparelhos. Se o seu não informa em que porcentagem ele para, você também é avisado.
+* O Panel de Control respeita o limite de carga que você definiu em outro programa. E se você o ativa e fecha a seção na hora, ele continua ativado.
+* Se você configura um botão para silenciar, ele agora funciona no modo jogo. Antes não fazia nada.
+* Você pode gravar o atalho do HUD em consoles onde antes nenhum botão era detectado.
+* A VRAM do HUD agora bate em placas integradas, porque soma a memória que elas compartilham com o sistema.
+* Se as opções de inicialização têm o comando do jogo repetido, você vê um botão Reparar que mostra como elas vão ficar. Por causa disso, alguns jogos não deixavam mudar nem remover o Mako ou o Lossless Scaling.
+* O editor de opções de inicialização não passa mais por cima do que você muda no Steam enquanto ele está aberto. Além disso, salva mesmo que você feche logo em seguida e só diz que salvou quando é verdade.
+* Se você digita algo que não é uma biblioteca no campo de bibliotecas, ele avisa e salva todo o resto.
+* O visual OLED, as predefinições de cor e o modo nativo continuam ativos quando você os escolhe. Antes sumiam sozinhos depois de 15 segundos.
+* Se você muda o limite de FPS no menu do Steam, ele fica do jeito que você deixou. Antes voltava ao valor anterior em poucos segundos.
+* Os valores de FPS, Hz e VRR que você usa na tela do console não se misturam mais com os da TV ou do monitor.
+* O Modo de download desliga a tela também quando o Steam não percebe que você largou o console. Se você mexe o mouse, ele entende que você ainda está ali.
+* Com o equalizador ligado, o som não fica mais na saída de fones se não há nada conectado. Ao conectar os fones ele passa para eles, e ao tirar volta para onde estava.
+* Cada saída de som recupera o próprio volume quando você desliga o equalizador, sem saltos repentinos para 100%.
+* Os downloads de temas aguentam melhor quando parte da conexão com o servidor falha. E se você está sem internet, fica sabendo em segundos em vez de esperar vários minutos.
+* Se um tema não pode ser instalado ou atualizado, o erro fica na tela tempo suficiente para ler.
+* Vincular sua conta funciona em mais redes e celulares. Se o celular der problema, agora você pode entrar pelo próprio console.
+* Os temas que só estão no Early agora aparecem na lista. E o Crossbar ganha capa e descrição próprias.
+* Os temas ficam mais fluidos quando você abre uma coleção, a página de um jogo ou as Configurações do Steam no Linux. Dá para notar mais nos temas grandes.
+
+### Français
+
+* Panel de Control reconnaît maintenant la ROG Xbox Ally X20 et gère son TDP, aussi sous Windows. Pour utiliser l'Auto TDP, il te faut un BIOS plus récent que le 303, car avec les précédents la console ignore les watts.
+* L'Acer Predator Atlas 8 rejoint aussi la liste, pour l'instant à titre expérimental. Tu as le TDP et la limite de charge. Pour les ventilateurs et les boutons supplémentaires, il faudra attendre que Linux les prenne en charge.
+* Lossless Scaling retrouve ses performances d'avant sur les écrans sans HDR. Depuis la 0.121.0, il faisait perdre des FPS au jeu quand la carte graphique était à sa limite. Si tu l'utilisais déjà, tu n'as rien à changer.
+* Si tu branches la console sur une télé HDR, ou si tu reviens à un écran sans HDR, les jeux avec Lossless Scaling s'adaptent tout seuls. Et l'interrupteur HDR apparaît sur la page du jeu dès que l'écran le permet.
+* Lossless Scaling fonctionne maintenant dans les programmes que tu ouvres en dehors de Steam, sur des appareils où il ne se chargeait pas.
+* Beaucoup de mods en RAR impossibles à ouvrir jusqu'ici s'installent maintenant sans problème. Si le fichier est abîmé ou si ton appareil ne peut pas le lire, tu sais pourquoi au lieu de te retrouver avec un mod à moitié installé.
+* Quand Eclipse n'accepte pas un fichier, la raison reste à l'écran pour que tu puisses la lire.
+* Si tu choisis Global avec un jeu ouvert, le jeu passe vraiment au TDP global. Avant, seul l'affichage changeait. Le profil du jeu n'est pas effacé et revient dès que tu choisis Jeu.
+* Si tu changes les watts et que tu passes aussitôt de Global à Jeu ou que tu quittes la section, le changement n'est plus perdu.
+* Sur les consoles ASUS, ta courbe de ventilateur reste en place même si le profil d'énergie change. Et si tu mets le ventilateur à 100 %, il tourne tout de suite au lieu de rester arrêté jusqu'à ce que la console chauffe.
+* La limite de charge apparaît sur plus d'appareils. Si le tien n'indique pas à quel pourcentage il s'arrête, on te le dit aussi.
+* Panel de Control respecte la limite de charge que tu as définie avec un autre programme. Et si tu l'actives puis fermes la section aussitôt, elle reste activée.
+* Si tu attribues un bouton pour couper le son, il fonctionne maintenant en mode jeu. Avant, il ne faisait rien.
+* Tu peux enregistrer le raccourci du HUD sur des consoles où aucun bouton n'était détecté.
+* La VRAM affichée par le HUD est maintenant juste avec une puce graphique intégrée, car elle compte la mémoire partagée avec le système.
+* Si les options de lancement répètent la commande du jeu, tu vois un bouton Réparer qui te montre ce qu'elles vont devenir. À cause de ça, certains jeux ne laissaient ni changer ni retirer Mako ou Lossless Scaling.
+* L'éditeur d'options de lancement n'écrase plus ce que tu changes dans Steam pendant qu'il est ouvert. En plus, il enregistre même si tu le fermes aussitôt, et ne dit qu'il a enregistré que quand c'est vrai.
+* Si tu écris autre chose qu'une bibliothèque dans le champ des bibliothèques, il te prévient et enregistre tout le reste.
+* Le rendu OLED, les préréglages de couleur et le mode natif restent actifs quand tu les choisis. Avant, ils disparaissaient tout seuls au bout de 15 secondes.
+* Si tu changes la limite de FPS depuis le menu de Steam, elle reste comme tu l'as laissée. Avant, elle revenait à l'ancienne valeur en quelques secondes.
+* Les FPS, les Hz et le VRR que tu utilises sur l'écran de la console ne se mélangent plus avec ceux de la télé ou du moniteur.
+* Le Mode téléchargement éteint aussi l'écran quand Steam ne remarque pas que tu as posé la console. Si tu bouges la souris, il comprend que tu es encore là.
+* Avec l'égaliseur activé, le son ne reste plus sur la sortie casque si rien n'est branché. Quand tu branches un casque, il passe dessus, et quand tu le débranches, il revient où il était.
+* Chaque sortie audio retrouve son propre volume quand tu désactives l'égaliseur, sans montée soudaine à 100 %.
+* Les téléchargements de thèmes résistent mieux quand une partie de la connexion au serveur ne répond pas. Et si tu n'as pas internet, tu le sais en quelques secondes au lieu d'attendre plusieurs minutes.
+* Si un thème ne peut pas être installé ou mis à jour, l'erreur reste affichée assez longtemps pour être lue.
+* Associer votre compte fonctionne sur plus de réseaux et de téléphones. Si le téléphone pose problème, vous pouvez maintenant vous connecter depuis la console.
+* Les thèmes disponibles seulement en Early apparaissent maintenant dans la liste. Et Crossbar a sa propre couverture et sa description.
+* Les thèmes sont plus fluides quand tu ouvres une collection, la page d'un jeu ou les Paramètres de Steam sous Linux. Ça se remarque surtout avec les gros thèmes.
+
+
 ## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
 
 ### Español
