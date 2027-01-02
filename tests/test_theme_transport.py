@@ -365,3 +365,16 @@ def test_an_attempt_never_waits_past_the_deadline_of_the_operation() -> None:
     )
     transport(opener, clock=lambda: next(now)).fetch_catalog()
     assert [timeout for _, timeout in opener.requests] == [5.0, 2.0]
+
+
+@pytest.mark.parametrize("first", (
+    FakeResponse(b""),
+    FakeResponse(status=302, location=f"{PAGES_BASE}/themes/v1/catalog.json"),
+))
+def test_a_stopping_plugin_asks_for_nothing_after_an_answer(first) -> None:
+    opener = FakeOpener(first, FakeResponse(b'{"schemaVersion":1,"themes":[]}'))
+    client = transport(opener, stopping=lambda: bool(opener.requests))
+    with pytest.raises(ThemeTransportError) as error:
+        client.fetch_catalog()
+    assert error.value.code == "lifecycle_stopping"
+    assert len(opener.requests) == 1

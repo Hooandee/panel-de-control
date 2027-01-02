@@ -18,6 +18,7 @@ from concurrent.futures import (
     CancelledError as FutureCancelledError,
     ThreadPoolExecutor,
     TimeoutError as FutureTimeoutError,
+    wait as wait_futures,
 )
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -352,6 +353,7 @@ _UNDONE_RETRY_S = 5.0
 _UNDONE_RETRY_MAX_S = 300.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
+_THEME_SHUTDOWN_TIMEOUT_S = 2.0
 _SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
 bytecode_cache.keep_main(sys._getframe().f_code, __file__)
 _DECKY_SOCKET_GUARD = decky_socket_guard.install(log=decky.logger)
@@ -19301,23 +19303,33 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 receipts_path=self._theme_receipts_path(),
             )
 
+        stuck = False
         try:
-            recovered = executor.submit(recover).result() if executor is not None else recover()
+            if executor is None:
+                recovered = recover()
+            else:
+                pending = executor.submit(recover)
+                wait_futures([pending], timeout=_THEME_SHUTDOWN_TIMEOUT_S)
+                # Still queued: the worker waits for the network, and the next start rolls back what is left.
+                stuck = pending.cancel()
+                recovered = [] if stuck else pending.result()
+                if stuck:
+                    decky.logger.warning("Theme worker still busy: pending rollback left for the next start")
             if recovered:
                 decky.logger.warning("Rolled back %s pending theme transaction(s)", len(recovered))
         except Exception as error:  # noqa: BLE001
             decky.logger.error("Pending theme rollback failed: %s", error)
         finally:
-            self._shutdown_theme_executor()
+            self._shutdown_theme_executor(wait=not stuck)
 
-    def _shutdown_theme_executor(self) -> None:
+    def _shutdown_theme_executor(self, wait: bool = True) -> None:
         channels = getattr(self, "_theme_channel_executor", None)
         if channels is not None:
             channels.shutdown(wait=False, cancel_futures=True)
             self._theme_channel_executor = None
         ex = getattr(self, "_theme_executor", None)
         if ex is not None:
-            ex.shutdown(wait=True)
+            ex.shutdown(wait=wait)
             self._theme_executor = None
 
     def _shutdown_hardware(self, stage: str) -> None:

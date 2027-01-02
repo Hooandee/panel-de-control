@@ -196,6 +196,8 @@ class ThemeHttpTransport:
         return float(self._clock()) + self._operation_timeout
 
     def _check_deadline(self, deadline: float) -> None:
+        if self._stopping():
+            raise ThemeTransportError("lifecycle_stopping", "Theme service is stopping")
         if float(self._clock()) > deadline:
             raise ThemeTransportError("timeout", "Theme request exceeded its deadline")
 
