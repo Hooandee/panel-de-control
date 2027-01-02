@@ -123,7 +123,7 @@ def test_another_way_in_when_the_network_cuts_off_the_first(session) -> None:
     now, second = [0.0], "https://second.test"
     started = reply({"deviceCode": "d", "userCode": "u", "url": f"{second}/link?code=u", "expiresIn": 600, "interval": 3}, 201)
     granted = [reply({"access": "granted"}) for _ in range(3)]
-    server = Server(TimeoutError(), started, granted[0], granted[1], granted[2])
+    server = Server(URLError(TimeoutError()), started, granted[0], granted[1], granted[2])
     connect = ConnectClient(ORIGIN, session, second=second, opener=server, clock=lambda: now[0])
     assert connect.start_link("Claw").url.startswith(second)
     connect.access("a-theme")
@@ -133,9 +133,25 @@ def test_another_way_in_when_the_network_cuts_off_the_first(session) -> None:
     assert [request.full_url.split("/v1")[0] for request in server.requests] == [ORIGIN, second, second, ORIGIN, ORIGIN]
 
 
+def test_the_phone_gets_the_address_that_works_on_every_network(session) -> None:
+    second = "https://second.test"
+    for page, shown in ((Response(b""), second), (URLError("down"), ORIGIN), (Response(b"", 503), ORIGIN)):
+        server = Server(reply({"deviceCode": "d", "userCode": "u", "url": f"{ORIGIN}/link?code=u", "expiresIn": 600, "interval": 3}, 201), page)
+        link = ConnectClient(ORIGIN, session, second=second, opener=server).start_link("Claw")
+        assert link.url == f"{shown}/link?code=u"
+        assert server.requests[1].get_header("Authorization") is None
+
+
 def test_a_refusal_is_an_answer_and_both_ways_cut_off_is_offline(session) -> None:
-    refused = Server(reply({"error": "relink"}, 403))
-    for server, code, asked in ((refused, "relink", 1), (Server(URLError("cut"), URLError("cut")), "offline", 2)):
+    json_answer = {"Content_Type": "application/json"}
+    somebody_else = Response(b"<html>", 503, {"Content-Type": "text/html"})
+    for server, code, asked in (
+        (Server(reply({"error": "relink"}, 403, **json_answer)), "relink", 1),
+        (Server(URLError("cut"), URLError("cut")), "offline", 2),
+        # Halfway through an answer: asking again elsewhere could do the same work twice.
+        (Server(TimeoutError()), "offline", 1),
+        (Server(somebody_else, reply({"error": "relink"}, 403, **json_answer)), "relink", 2),
+    ):
         connect = ConnectClient(ORIGIN, session, second="https://second.test", opener=server)
         with pytest.raises(ConnectError) as refusal:
             connect.access("a-theme")

@@ -5,7 +5,7 @@ import { LuLock } from "react-icons/lu";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme, themed } from "../theme";
-import { isPause, linkInBrowser, refusalEnd, stopBrowserLink } from "../themes/browserLink";
+import { isPause, linkInBrowser, refusalEnd, stopBrowserLink, waitUntil } from "../themes/browserLink";
 import { type ConnectLink, ConnectRefusal, type LinkEnd, themeChannels } from "../themes/themeChannels";
 import { FocusRoot } from "./FocusRoot";
 import { QrCode } from "./QrCode";
@@ -54,8 +54,9 @@ interface ConnectModalProps {
   onGranted: () => void;
   /** The device has a session now, or Connect has answered about it: what the screen knows is out of date. */
   onLinked: () => void;
-  /** Steam's browser opens under every window: `leave` closes the one below this, `back` opens it again once linked. */
-  browser: { leave: () => void; back: () => void };
+  /** Steam's browser opens under every window: `leave` closes the one below this, `back` opens it again to go on from
+   * there once linked, or to say what went wrong. */
+  browser: { leave: () => void; back: (refusal?: string) => void };
   closeModal?: () => void;
 }
 
@@ -117,7 +118,8 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async (current: ConnectLink, endsAt: number) => {
-      if (Date.now() >= endsAt) return;
+      // Once more when time runs out: it may have been approved while the console slept.
+      const last = Date.now() >= endsAt;
       let wait = current.interval;
       try {
         if (await themeChannels.checkLink()) {
@@ -135,7 +137,11 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
         }
         wait = Math.max(wait, error.retryAfter ?? 0);
       }
-      if (live) timer = setTimeout(() => void ask(current, endsAt), wait * 1000);
+      if (!live) return;
+      if (last) {
+        void themeChannels.cancelLink("expired");
+        setView({ kind: "refused", code: "expired" });
+      } else timer = setTimeout(() => void ask(current, endsAt), waitUntil(endsAt, wait));
     };
     setView({ kind: "starting" });
     stopBrowserLink();
@@ -158,13 +164,7 @@ export function ConnectModal({ themeId, link, onStable, onGranted, onLinked, bro
   const showing = view.kind === "code" ? view.endsAt : null;
   useEffect(() => {
     if (showing === null) return undefined;
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      if (Date.now() >= showing) {
-        void themeChannels.cancelLink("expired");
-        setView({ kind: "refused", code: "expired" });
-      }
-    }, 1000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [showing]);
 

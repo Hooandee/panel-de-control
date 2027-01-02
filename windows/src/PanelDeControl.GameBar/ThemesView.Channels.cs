@@ -417,15 +417,11 @@ public sealed partial class ThemesView
         while (accessRequest == request)
         {
             var left = endsAt - DateTimeOffset.UtcNow;
-            if (left <= TimeSpan.Zero)
-            {
-                _ = client.CancelLinkAsync(ThemesLinkEnd.Expired);
-                ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
-                return;
-            }
-
+            var last = left <= TimeSpan.Zero;
+            left = last ? TimeSpan.Zero : left;
             waiting.Text = string.Format(Localized("ThemesConnectWaiting"), $"{(int)left.TotalMinutes}:{left.Seconds:00}");
-            if (DateTimeOffset.UtcNow >= askAt && !operationPending)
+            // Once more when time runs out: it may have been approved while this device slept.
+            if ((last || DateTimeOffset.UtcNow >= askAt) && !operationPending)
             {
                 var answer = await CheckLinkAsync();
                 if (accessRequest != request)
@@ -445,6 +441,13 @@ public sealed partial class ThemesView
                 {
                     _ = client.CancelLinkAsync(answer.ErrorCode == "expired" ? ThemesLinkEnd.Expired : ThemesLinkEnd.Failed);
                     ShowMessage(request, "ThemesConnectTitle", RefusalText(answer.ErrorCode));
+                    return;
+                }
+
+                if (last)
+                {
+                    _ = client.CancelLinkAsync(ThemesLinkEnd.Expired);
+                    ShowMessage(request, "ThemesConnectTitle", RefusalText("expired"));
                     return;
                 }
 
@@ -553,12 +556,10 @@ public sealed partial class ThemesView
     {
         try
         {
-            if (HideOverlay is { } hide)
+            if (await Windows.System.Launcher.LaunchUriAsync(page) && HideOverlay is { } hide)
             {
                 await hide();
             }
-
-            await Windows.System.Launcher.LaunchUriAsync(page);
         }
         catch (Exception)
         {

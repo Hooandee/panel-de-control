@@ -130,6 +130,15 @@ describe("ConnectModal", () => {
     expect(host.cancelLink.mock.calls[0]).toEqual(["expired"]);
   });
 
+  it("still continues when it was approved while the console slept", async () => {
+    const events = open();
+    await tick(0);
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    vi.setSystemTime(Date.now() + 3600_000);
+    await tick(3);
+    expect(events.onGranted).toHaveBeenCalledOnce();
+  });
+
   it("stops asking once it is closed", async () => {
     open();
     await tick(0);
@@ -172,9 +181,24 @@ describe("signing in on the console itself", () => {
     expect(browser.back).not.toHaveBeenCalled();
     host.checkLink.mockResolvedValue({ ok: true, linked: true });
     await tick(60);
-    expect(browser.back).toHaveBeenCalledOnce();
+    expect(browser.back.mock.calls).toEqual([[]]);
     expect(host.startLink).toHaveBeenCalledOnce();
     expect(host.cancelLink).not.toHaveBeenCalled();
+  });
+
+  it("comes back to say why when it is refused", async () => {
+    const { browser } = await openBrowser();
+    host.checkLink.mockResolvedValue({ ok: false, code: "denied", retryAfter: null });
+    await tick(3);
+    expect(browser.back.mock.calls).toEqual([["denied"]]);
+  });
+
+  it("asks once more when it wakes up after the time ran out", async () => {
+    const { browser } = await openBrowser();
+    host.checkLink.mockResolvedValue({ ok: true, linked: true });
+    vi.setSystemTime(Date.now() + 3600_000);
+    await tick(3);
+    expect(browser.back.mock.calls).toEqual([[]]);
   });
 
   it("survives a cut and ends when the code runs out", async () => {

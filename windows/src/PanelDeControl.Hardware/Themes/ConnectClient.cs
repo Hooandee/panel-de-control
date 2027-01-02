@@ -97,7 +97,8 @@ public sealed class ConnectClient : IConnectClient, IDisposable
     private const int MaximumRetrySeconds = 24 * 60 * 60;
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(10);
     // Waiting long for an address that is cut off only delays the other one.
-    private static readonly TimeSpan FirstTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan StayOnSecond = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
     private static readonly Regex Token = new(@"^[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
@@ -121,7 +122,7 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         origins = second is null ? new[] { HttpsOrigin(origin) } : new[] { HttpsOrigin(origin), HttpsOrigin(second) };
         this.clock = clock ?? TimeProvider.System;
         this.sessionPath = sessionPath;
-        http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
+        http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = ConnectTimeout }) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public bool Linked
@@ -160,13 +161,18 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         var answer = await AskAsync(HttpMethod.Post, "/v1/links", new { name = deviceName }, Session(), cancellationToken).ConfigureAwait(false);
         try
         {
-            var link = new ConnectLinkCode(
+            var url = Text(answer, "url");
+            if (!origins.Any(origin => url.StartsWith(origin + "/", StringComparison.Ordinal)))
+            {
+                throw new ConnectException("unavailable");
+            }
+
+            return new ConnectLinkCode(
                 Text(answer, "userCode"),
-                Text(answer, "url"),
+                await ForPhoneAsync(url, cancellationToken).ConfigureAwait(false),
                 answer.GetProperty("expiresIn").GetInt32(),
                 Math.Max(1, answer.GetProperty("interval").GetInt32()),
                 Text(answer, "deviceCode"));
-            return origins.Any(origin => link.Url.StartsWith(origin + "/", StringComparison.Ordinal)) ? link : throw new ConnectException("unavailable");
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -457,7 +463,32 @@ public sealed class ConnectClient : IConnectClient, IDisposable
         }
     }
 
-    /// <summary>Any answer counts, also a refusal: only an address that gives none is left for the other.</summary>
+    /// <summary>The phone may be on a network that cuts off the first address while this device is not: the second serves both.</summary>
+    private async Task<string> ForPhoneAsync(string url, CancellationToken cancellationToken)
+    {
+        if (origins.Length == 1 || !url.StartsWith(origins[0] + "/", StringComparison.Ordinal))
+        {
+            return url;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ProbeTimeout);
+        try
+        {
+            using var request = Ask(HttpMethod.Get, origins[1] + "/link", null, null);
+            using var page = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            return page.StatusCode == HttpStatusCode.OK ? origins[1] + url[origins[0].Length..] : url;
+        }
+        catch (Exception exception) when (IsOffline(exception, cancellationToken))
+        {
+            return url;
+        }
+    }
+
+    /// <summary>
+    /// Any answer of Connect counts, also a refusal: only an address that cannot be reached, or where something else answers
+    /// for it, is left for the other. One that is slow to answer is not: it may be halfway through the work.
+    /// </summary>
     private async Task<HttpResponseMessage> ReachAsync(HttpMethod method, string path, object? body, string? token, CancellationToken cancellationToken)
     {
         var staying = clock.GetUtcNow().UtcTicks < Interlocked.Read(ref secondUntil);
@@ -467,10 +498,21 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             var last = index == order.Length - 1;
             using var request = Ask(method, order[index] + path, body, token);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(last ? AnswerTimeout : FirstTimeout);
+            timeout.CancelAfter(AnswerTimeout);
             try
             {
                 var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (!FromConnect(response))
+                {
+                    if (last)
+                    {
+                        return response;
+                    }
+
+                    response.Dispose();
+                    continue;
+                }
+
                 if (order[index] == origins[0])
                 {
                     Interlocked.Exchange(ref secondUntil, 0);
@@ -484,13 +526,16 @@ public sealed class ConnectClient : IConnectClient, IDisposable
             }
             catch (Exception exception) when (IsOffline(exception, cancellationToken))
             {
-                if (last)
+                if (last || timeout.IsCancellationRequested)
                 {
                     throw new ConnectException("offline", cause: exception);
                 }
             }
         }
     }
+
+    private static bool FromConnect(HttpResponseMessage response) =>
+        (int)response.StatusCode < 400 || response.Content.Headers.ContentType?.MediaType == "application/json";
 
     private static string HttpsOrigin(string origin)
     {

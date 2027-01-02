@@ -294,15 +294,31 @@ public sealed class ConnectClientTests : IDisposable
     public async Task ARefusalIsAnAnswerAndBothWaysCutOffIsOffline()
     {
         Keep(Token);
-        var refused = new Server(Reply("{\"error\":\"relink\"}", 403));
+        var refused = new Server(Refused());
         using var answered = new ConnectClient(Origin, Session, refused, "https://second.test");
         Assert.Equal("relink", (await Assert.ThrowsAsync<ConnectException>(() => answered.AccessAsync("a-theme", default))).Code);
         Assert.Single(refused.Requests);
+
+        var somebodyElse = new Server(Reply("<html>", 503), Refused());
+        using var moved = new ConnectClient(Origin, Session, somebodyElse, "https://second.test");
+        Assert.Equal("relink", (await Assert.ThrowsAsync<ConnectException>(() => moved.AccessAsync("a-theme", default))).Code);
 
         var cut = new Server("cut", "cut");
         using var offline = new ConnectClient(Origin, Session, cut, "https://second.test");
         Assert.Equal("offline", (await Assert.ThrowsAsync<ConnectException>(() => offline.AccessAsync("a-theme", default))).Code);
         Assert.Equal(2, cut.Requests.Count);
+
+        static HttpResponseMessage Refused() => new(HttpStatusCode.Forbidden) { Content = new StringContent("{\"error\":\"relink\"}", Encoding.UTF8, "application/json") };
+    }
+
+    [Theory]
+    [InlineData(200, "https://second.test")]
+    [InlineData(503, Origin)]
+    public async Task ThePhoneGetsTheAddressThatWorksOnEveryNetwork(int page, string shown)
+    {
+        var started = "{\"deviceCode\":\"d\",\"userCode\":\"u\",\"url\":\"" + Origin + "/link?code=u\",\"expiresIn\":600,\"interval\":3}";
+        using var connect = new ConnectClient(Origin, Session, new Server(Reply(started, 201), Reply(string.Empty, page)), "https://second.test");
+        Assert.Equal(shown + "/link?code=u", (await connect.StartLinkAsync("Claw", default)).Url);
     }
 
     private sealed class Clock : TimeProvider

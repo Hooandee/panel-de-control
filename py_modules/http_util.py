@@ -115,6 +115,11 @@ class _RacingConnection(http.client.HTTPSConnection):
         super().__init__(*args, **kwargs)
         self._create_connection = partial(race_connection, total=total)
 
+    def connect(self) -> None:
+        super().connect()
+        # `total` is for getting there: whoever answers still has the whole timeout.
+        self.sock.settimeout(self.timeout)
+
 
 class RacingHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
