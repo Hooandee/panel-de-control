@@ -12,7 +12,7 @@ const TRIES = 5;
 async function screenSupportsHdr(): Promise<boolean | null> {
   const displays = (await (window as unknown as SteamDisplays).SystemDisplayManagerStore?.GetState?.())?.displays;
   const screen = displays?.find((item) => item.is_primary && item.is_enabled) ?? displays?.find((item) => item.is_enabled);
-  return screen ? !!screen.is_hdr_capable : null;
+  return screen?.is_hdr_capable ?? null;
 }
 
 /** Calls back each time the screen in use changes between one that can show HDR and one that can't. */

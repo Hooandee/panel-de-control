@@ -26,6 +26,7 @@ vi.mock("./parts", () => ({
 const flow = vi.hoisted(() => ({ prepareVersion: vi.fn(), moveOtherGames: vi.fn() }));
 vi.mock("./losslessSwitch", async () => ({ ...(await vi.importActual<object>("./losslessSwitch")), ...flow }));
 import { FrameGenRow } from "./FrameGenRow";
+import { keepLosslessLaunch } from "./losslessSwitch";
 
 const props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd", onOptiscaler: vi.fn() };
 const lsfg = (profiles = {}) => ({ installed: true, lossless: true, version: "lsfg-vk-2.1.0", dll: "/lossless/lsfg-vk.dll", lsfg4: true, profiles });
@@ -254,6 +255,32 @@ it("offers the game's HDR only on an HDR screen, and a running game has to resta
   fireEvent.click(await screen.findByRole("button", { name: "up.fg.hdr" }));
   await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", { ...profile, hdr: false }));
   expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+});
+
+it("offers the game's HDR once an HDR screen is connected with the page open", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const display = { is_enabled: true, is_hdr_capable: false };
+  let changed!: () => void;
+  vi.stubGlobal("SystemDisplayManagerStore", { GetState: async () => ({ displays: [display] }) });
+  vi.stubGlobal("SteamClient", { System: { DisplayManager: { RegisterForStateChanges: (call: () => void) => { changed = call; return {}; } } } });
+  const profile = { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true, model: "lsfg-4.0" };
+  api.getLsfgStatus.mockImplementation(async () => ({ ...lsfg({ "1": profile }), hdr_screen: display.is_hdr_capable }));
+  api.getMakoStatus.mockResolvedValue(mako());
+  const stop = new AbortController();
+  try {
+    keepLosslessLaunch(stop.signal);
+    render(<FrameGenRow {...props} />);
+    await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+    expect(screen.queryByRole("button", { name: "up.fg.hdr" })).toBeNull();
+    display.is_hdr_capable = true;
+    changed();
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    expect(screen.getByRole("button", { name: "up.fg.hdr" })).toBeTruthy();
+  } finally {
+    stop.abort();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("keeps the HDR row under the focus after turning HDR back on without an HDR screen", async () => {

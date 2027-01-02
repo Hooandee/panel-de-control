@@ -138,9 +138,18 @@ export const FrameGenRow: FC<{
     setMako(null);
     getLsfgStatus().then((next) => { if (alive) setStatus(next); }).catch(() => {});
     const reload = () => { void getMakoStatus(appid).then((next) => { if (alive) setMako(next); }).catch(() => {}); };
+    const reloadScreen = () => {
+      void getLsfgStatus(true).then((next) => { if (alive) setStatus(next); }).catch(() => {});
+      reload();
+    };
     reload();
     window.addEventListener("pdc-mako-changed", reload);
-    return () => { alive = false; window.removeEventListener("pdc-mako-changed", reload); };
+    window.addEventListener("pdc-screen-changed", reloadScreen);
+    return () => {
+      alive = false;
+      window.removeEventListener("pdc-mako-changed", reload);
+      window.removeEventListener("pdc-screen-changed", reloadScreen);
+    };
   }, [appid]);
 
   const profile = status?.profiles[appid] ?? null;

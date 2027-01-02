@@ -5,7 +5,7 @@ const api = vi.hoisted(() => ({ getLsfgStatus: vi.fn(), getMakoStatus: vi.fn(), 
 vi.mock("../api", () => api);
 const branch = vi.hoisted(() => ({ readLosslessBranch: vi.fn(), switchLosslessBranch: vi.fn(), steamOnline: vi.fn(), queueLosslessUpdate: vi.fn() }));
 vi.mock("./losslessBranch", async () => ({ ...(await vi.importActual<object>("./losslessBranch")), ...branch }));
-const launch = vi.hoisted(() => ({ applyManagedLaunch: vi.fn() }));
+const launch = vi.hoisted(() => ({ applyManagedLaunch: vi.fn(), confirmed: vi.fn() }));
 vi.mock("./managedLaunch", () => launch);
 const steam = vi.hoisted(() => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../launch/steamApi", () => steam);
@@ -35,6 +35,7 @@ beforeEach(() => {
   branch.steamOnline.mockReturnValue(true);
   branch.queueLosslessUpdate.mockReturnValue(true);
   launch.applyManagedLaunch.mockResolvedValue({ ok: true, preserved: { env: [], wrappers: [] } });
+  launch.confirmed.mockResolvedValue(true);
   api.setLsfgGame.mockResolvedValue({ env: {}, profile: null });
   api.getLsfgStatus.mockResolvedValue(lsfg());
   api.getMakoStatus.mockResolvedValue(mako());
@@ -406,7 +407,7 @@ it("cancels a write that is already on its way when the refresh is cancelled or 
 it("looks for a Mako shortcut by its own id, not by its profile's", async () => {
   api.getMakoStatus.mockResolvedValue(mako({ profile_games: { "12345678901234567890": "3776406476" }, profiles: { "12345678901234567890": mako4 } }));
   await refreshLosslessLaunch(new AbortController().signal);
-  expect(steam.readAppDetails).toHaveBeenCalledWith(3776406476);
+  expect(steam.readAppDetails).toHaveBeenCalledWith(3776406476, 1200, false);
 });
 
 it("refreshes on the first screen it can read when an earlier read failed", async () => {
@@ -420,6 +421,99 @@ it("refreshes on the first screen it can read when an earlier read failed", asyn
   await vi.advanceTimersByTimeAsync(6000);
   expect(api.getLsfgStatus.mock.calls.length).toBeGreaterThan(reads);
   expect(api.getLsfgStatus).toHaveBeenLastCalledWith(true);
+  stop.abort();
+  vi.unstubAllGlobals();
+});
+
+it("never writes launch options Steam only has in its cache", async () => {
+  steam.readAppDetails.mockImplementation(async (_appid: number, _timeout?: number, cache = true) => cache ? { launch: "%command% -old" } : null);
+  steam.writeLaunchOptions.mockReturnValue(true);
+  api.getLsfgStatus.mockResolvedValue(lsfg({ saved_profiles: { "3000000000": {} as LsfgProfile } }));
+  const stop = new AbortController();
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(steam.writeLaunchOptions).not.toHaveBeenCalled();
+  stop.abort();
+});
+
+it("comes back to a shortcut it could not read after repairing the layer", async () => {
+  const profile = {} as LsfgProfile;
+  api.getLsfgStatus.mockResolvedValueOnce(lsfg({ installed: false, profiles: { "1": profile }, saved_profiles: { "3000000000": profile } }))
+    .mockResolvedValue(lsfg({ saved_profiles: { "3000000000": profile } }));
+  api.installLsfg.mockResolvedValue(lsfg());
+  steam.readAppDetails.mockResolvedValueOnce(null).mockResolvedValue({ launch: "%command% run app" });
+  steam.writeLaunchOptions.mockReturnValue(true);
+  const refreshed = refreshLosslessLaunch(new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await refreshed;
+  expect(steam.writeLaunchOptions).toHaveBeenCalledExactlyOnceWith(3000000000, "run app", true, true);
+});
+
+it("asks Steam for nothing by a launch identity whose game is unknown", async () => {
+  api.getMakoStatus.mockResolvedValue(mako({ profiles: { "12345678901234567890": mako4 } }));
+  await refreshLosslessLaunch(new AbortController().signal);
+  expect(steam.readAppDetails).not.toHaveBeenCalled();
+});
+
+it("does not replace the layer under a game that has just started", async () => {
+  api.getLsfgStatus.mockResolvedValue(lsfg({ installed: false, profiles: { "1": {} as LsfgProfile }, saved_profiles: { "3000000000": {} as LsfgProfile } }));
+  steam.readAppDetails.mockImplementation(async () => { vi.stubGlobal("SteamUIStore", { MainRunningAppID: 7 }); return { launch: "" }; });
+  const stop = new AbortController();
+  void refreshLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(api.installLsfg).not.toHaveBeenCalled();
+  stop.abort();
+  vi.unstubAllGlobals();
+});
+
+it("finishes a Mako game cut short after its files were put back", async () => {
+  const key = "12345678901234567890", game = "3776406476";
+  const broken = mako({ broken: [key], profile_games: { [key]: game }, profiles: { [key]: mako4 } });
+  api.getMakoStatus.mockResolvedValueOnce(broken).mockResolvedValue({ ...broken, broken: [] });
+  profiles.saveMakoProfile.mockRejectedValueOnce(new Error("launch_failed")).mockResolvedValue(mako4);
+  const refreshed = refreshLosslessLaunch(new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(120_000);
+  await refreshed;
+  expect(profiles.saveMakoProfile).toHaveBeenCalledTimes(2);
+  expect(profiles.saveMakoProfile).toHaveBeenLastCalledWith(game, Number(game), "stored", true, expect.objectContaining({ unfinished: true }));
+});
+
+const connectScreens = (display: object) => {
+  let changed!: () => void;
+  vi.stubGlobal("SystemDisplayManagerStore", { GetState: async () => ({ displays: [display] }) });
+  vi.stubGlobal("SteamClient", { System: { DisplayManager: { RegisterForStateChanges: (call: () => void) => { changed = call; return {}; } } } });
+  return () => changed();
+};
+
+it("looks at a new screen even while an earlier question never gets its answer", async () => {
+  const display = { is_primary: true, is_enabled: true, is_hdr_capable: false };
+  const changed = connectScreens(display);
+  const env = { ENABLE_GAMESCOPE_WSI: "1" };
+  api.getLsfgStatus.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(lsfg({ outdated_launch: { "1": env } }));
+  const stop = new AbortController();
+  keepLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  display.is_hdr_capable = true;
+  changed();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(launch.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "lsfg", { env }, expect.anything());
+  stop.abort();
+  vi.unstubAllGlobals();
+});
+
+it("asks again when Steam does not say yet whether a new screen has HDR", async () => {
+  const display: { is_enabled: boolean; is_hdr_capable?: boolean } = { is_enabled: true, is_hdr_capable: false };
+  const changed = connectScreens(display);
+  const stop = new AbortController();
+  keepLosslessLaunch(stop.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  const reads = api.getLsfgStatus.mock.calls.length;
+  delete display.is_hdr_capable;
+  changed();
+  await vi.advanceTimersByTimeAsync(7000);
+  display.is_hdr_capable = true;
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(api.getLsfgStatus.mock.calls.length).toBeGreaterThan(reads);
   stop.abort();
   vi.unstubAllGlobals();
 });

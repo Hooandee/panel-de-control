@@ -308,6 +308,7 @@ class UpscalerService:
         self.mako = mako.Mako(home, Path(state_dir))
         self.lsfg.screen_hdr = self._screen_supports_hdr
         self._screen_seen: tuple[float, bool | None] = (float("-inf"), None)
+        self._screen_lock = threading.Lock()
         self._session_wall: dict[str, deque] = {}
         self._correction_starts: dict[str, deque] = {}
         self._helix_fg_logs = helixsr_fg.RuntimeLogs()
@@ -4680,7 +4681,9 @@ class UpscalerService:
 
     def lsfg_status(self, fresh: bool = False) -> dict:
         if fresh:
-            self._screen_seen = (float("-inf"), None)
+            # Behind a read already under way, which may still be of the screen before this one.
+            with self._screen_lock:
+                self._screen_seen = (float("-inf"), None)
         status = self.lsfg.status()
         self._record_lsfg_flatpaks(status)
         outdated = self._lsfg_outdated_launch(status)
@@ -4693,18 +4696,24 @@ class UpscalerService:
         return {**status, "outdated_launch": outdated, "hdr_screen": self.lsfg.screen_hdr() if status["profiles"] and not status["arm"] else False}
 
     def _screen_supports_hdr(self) -> bool | None:
-        at, value = self._screen_seen
         # The overlay asks all the time while a game runs, when nothing acts on the answer.
-        if time.monotonic() - at > (60 if self.engine_game_running() else mako.HDR_CACHE_S):
-            value = mako.screen_supports_hdr(self.home)
-            self._screen_seen = (time.monotonic(), value)
-        return value
+        keep = 60 if self.engine_game_running() else mako.HDR_CACHE_S
+        with self._screen_lock:
+            at, value = self._screen_seen
+            if time.monotonic() - at > keep:
+                value = mako.screen_supports_hdr(self.home)
+                self._screen_seen = (time.monotonic(), value)
+            return value
 
     def _launch_receipt(self, appid: str, owner: str) -> tuple[dict, dict[str, str]]:
         try:
             shared = self.get_launch_receipt(appid, "generator")
             if shared is not None:
-                return shared, shared.get("parts", {}).get(owner, {}).get("env", {})
+                written = shared.get("parts", {}).get(owner, {}).get("env", {})
+                if shared.get("pending"):
+                    # Cut before Steam's answer: what was being written is only in the variables, not in any part.
+                    written = {**written, **{row["name"]: row["applied"] for row in shared["env"]}}
+                return shared, written
             receipt = self.get_launch_receipt(appid, owner) or {}
         except UpscalerError:
             return {}, {}

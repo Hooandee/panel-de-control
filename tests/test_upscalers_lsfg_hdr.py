@@ -147,3 +147,42 @@ def test_status_names_the_games_left_with_options_for_a_profile_that_is_gone(ste
     assert service.lsfg_status()["outdated_launch"] == {APPID: {}}
     service.set_launch_receipt(APPID, "lsfg", _receipt())
     assert service.lsfg_status()["outdated_launch"] == {}
+
+
+def test_a_read_from_before_the_screen_change_does_not_answer_the_refresh(steam, fake_catalog, proc, tmp_path, screen, monkeypatch):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    service.lsfg_game(APPID, {"multiplier": 2})
+    monkeypatch.setattr(mako, "HDR_CACHE_S", 60)
+    service._screen_seen = (float("-inf"), None)
+    reading, release = threading.Event(), threading.Event()
+
+    def read(_home):
+        if reading.is_set():
+            return True
+        reading.set()
+        release.wait(5)
+        return False
+
+    monkeypatch.setattr(mako, "screen_supports_hdr", read)
+    earlier = threading.Thread(target=service._screen_supports_hdr)
+    earlier.start()
+    assert reading.wait(5)
+    status = service.lsfg.status
+
+    def status_while_the_earlier_read_ends():
+        release.set()
+        earlier.join()
+        return status()
+
+    monkeypatch.setattr(service.lsfg, "status", status_while_the_earlier_read_ends)
+    threading.Timer(0.2, release.set).start()
+    assert service.lsfg_status(True)["hdr_screen"] is True
+
+
+def test_a_first_activation_cut_before_its_record_is_finished(steam, fake_catalog, proc, tmp_path, screen):
+    service = _service(steam, fake_catalog, proc)
+    service.lsfg.install(_lsfg_bundle(tmp_path / "bundle"), "lsfg-vk-2.1.0")
+    env = service.lsfg_game(APPID, {"multiplier": 2})["env"]
+    service.set_launch_receipt(APPID, "generator", {**_written(env), "pending": True})
+    assert service.lsfg_status()["outdated_launch"] == {APPID: env}
