@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.124.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.123.0...panel-de-control-v0.124.0) (2027-01-02)
+
+
+### Features
+
+* make account linking work on more phones and networks ([#2082](https://github.com/Hooandee/panel-de-control/issues/2082)) ([5cd3aec](https://github.com/Hooandee/panel-de-control/commit/5cd3aec46653c87036e7df611712200ea45439e6))
+* support the ROG Xbox Ally X20 and Acer Predator Atlas 8, and fix power, fans and HUD reports ([#2070](https://github.com/Hooandee/panel-de-control/issues/2070)) ([f82b590](https://github.com/Hooandee/panel-de-control/commit/f82b5904695d1059cb25973a939b59805d300bd6))
+* **themes:** present Crossbar in the theme catalog ([#2042](https://github.com/Hooandee/panel-de-control/issues/2042)) ([36137cd](https://github.com/Hooandee/panel-de-control/commit/36137cd7801b1eb038ac447dde25687341944386))
+
+
+### Bug Fixes
+
+* keep the launch options, look, frame limit and sound output that were chosen ([#2071](https://github.com/Hooandee/panel-de-control/issues/2071)) ([181a760](https://github.com/Hooandee/panel-de-control/commit/181a760f5a87006773c0ad28f4da2366741d6297))
+* **themes:** list themes that only the signed release list names ([#2086](https://github.com/Hooandee/panel-de-control/issues/2086)) ([6068476](https://github.com/Hooandee/panel-de-control/commit/606847689f3602b25be8ecada0182277276ed186))
+* **upscalers:** raise Lossless Scaling FPS and accept RAR mods where 7-Zip cannot read them ([#2069](https://github.com/Hooandee/panel-de-control/issues/2069)) ([9b68f3a](https://github.com/Hooandee/panel-de-control/commit/9b68f3a7d6517a3e7be503f834ee4914b3caf33c))
+
+
+### Performance Improvements
+
+* **themes:** write theme selectors so Chromium can index them ([#1933](https://github.com/Hooandee/panel-de-control/issues/1933)) ([ae29dc6](https://github.com/Hooandee/panel-de-control/commit/ae29dc6cebd4585d9ccad08eb306edd5ea7c339c))
+
 ## [0.123.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.122.0...panel-de-control-v0.123.0) (2027-01-02)
 
 ### Español
