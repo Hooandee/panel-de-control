@@ -89,9 +89,8 @@ public sealed class ThemesController : IThemesController
                     Channels.CancelLink();
                     return Response(engine.Status);
                 case ThemesOperation.Unlink:
-                    await Channels.UnlinkAsync(cancellationToken).ConfigureAwait(false);
+                    await service.UnlinkAsync(cancellationToken).ConfigureAwait(false);
                     CompanionLog.Write("connect.unlink", "done");
-                    service.TurnOffHeld();
                     return Response(engine.Status);
                 case ThemesOperation.SetEnabled:
                     service.SetEnabled(request.Name!, request.Enabled!.Value);

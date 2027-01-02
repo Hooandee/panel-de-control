@@ -92,7 +92,7 @@ public sealed partial class ThemeChannelServiceTests
         var service = await WithFirstBuild();
         if (here)
         {
-            await service.Channels!.UnlinkAsync(default);
+            await service.UnlinkAsync(default);
             service.TurnOffHeld();
         }
         else
@@ -113,12 +113,60 @@ public sealed partial class ThemeChannelServiceTests
         await Told(service, "granted", "keeps", "0.2.0", new[] { "0.1.0" });
         Assert.Equal((null, "0.2.0", true), Held(service));
 
-        await service.Channels!.UnlinkAsync(default);
+        await service.UnlinkAsync(default);
         service.TurnOffHeld();
         Assert.Equal(("unlinked", "0.1.0", false), Held(service));
         pages.Releases = null;
         await service.InstallAsync(OnlyId, "0.1.0", default);
         Assert.Null(Held(service).Hold);
+    }
+
+    [Fact]
+    public async Task ADownloadOfSomebodyWhoAlreadyPaidAMonthAlsoNeedsTheLink()
+    {
+        connect.Answer = new ThemeAccessAnswer("granted", "keeps", null, Array.Empty<string>(), Array.Empty<string>());
+        var service = Service();
+        var later = await WithFirstBuild(service);
+        await later.Channels!.AccessAsync(OnlyId, default);
+        await later.InstallAsync(OnlyId, "0.2.0", default);
+        await later.UnlinkAsync(default);
+        Assert.Equal(("unlinked", null, false), Held(later));
+    }
+
+    [Fact]
+    public async Task LinkingAnotherAccountDoesNotTakeWhatWasTheirs()
+    {
+        var service = await WithFirstBuild();
+        await Told(service, "none", "keeps", "0.1.0", new[] { "0.1.0" });
+        await Told(service, "none", "stops", null);
+        Assert.Equal((null, "0.1.0", true), Held(service));
+        await Told(service, "none", "stops", null, lost: new[] { "0.1.0" });
+        Assert.Equal(("no_access", null, false), Held(service));
+    }
+
+    [Theory]
+    [InlineData("none", "stops", "no_access")]
+    [InlineData("none", "keeps", "no_access")]
+    [InlineData("granted", "while_linked", null)]
+    [InlineData("unverified", "unknown", null)]
+    public async Task ACopyOfSomebodyElsesIsOnOnlyForWhoMayHaveIt(string access, string installed, string? hold)
+    {
+        var service = await WithFirstBuild();
+        File.Delete(Path.Combine(root, "keeps.json"));
+        Assert.Null(Held(service).Hold);
+
+        await Told(service, access, installed, null);
+        Assert.Equal((hold, hold is null), (Held(service).Hold, Held(service).Enabled));
+    }
+
+    [Fact]
+    public async Task ACopyOfSomebodyElsesNeedsTheLink()
+    {
+        var service = await WithFirstBuild();
+        await connect.UnlinkAsync(default);
+        File.Delete(Path.Combine(root, "keeps.json"));
+        await Review(service);
+        Assert.Equal(("unlinked", null, false), Held(service));
     }
 
     [Fact]
@@ -131,7 +179,7 @@ public sealed partial class ThemeChannelServiceTests
         service.SetEnabled(Name, true);
         connect.Answer = new ThemeAccessAnswer("none", "stops", null, Array.Empty<string>(), new[] { "1.1.0" });
         await service.Channels.AccessAsync(Id, default);
-        await service.Channels.UnlinkAsync(default);
+        await service.UnlinkAsync(default);
         service.TurnOffHeld();
 
         Assert.True(Entry(service).Enabled);
@@ -152,7 +200,7 @@ public sealed partial class ThemeChannelServiceTests
     }
 
     /// <summary>Downloaded and on, and then a newer build is published.</summary>
-    private async Task<ThemeService> WithFirstBuild()
+    private async Task<ThemeService> WithFirstBuild(ThemeService? given = null)
     {
         foreach (var release in ChannelContract.Product(list, OnlyId)["releases"]!.AsArray())
         {
@@ -163,7 +211,7 @@ public sealed partial class ThemeChannelServiceTests
             connect.Archives[version] = archive;
         }
 
-        var service = Service();
+        var service = given ?? Service();
         await PublishOnly(service, "0.1.0");
         await service.InstallAsync(OnlyId, "0.1.0", default);
         service.SetEnabled(OnlyName, true);

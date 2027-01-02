@@ -140,11 +140,11 @@ public sealed class ThemeChannelService
         product.Channels.GetValueOrDefault(ReleaseChannels.Early),
         ReleaseChannels.Resolve(product, choices.Get(product.Id), installed, PanelMeets),
         // With a stable version to go back to there is nothing to turn off.
-        product.Channels.ContainsKey(ReleaseChannels.Stable) ? null : keeps.Hold(product.Id, installed),
-        Kept(product));
+        product.Channels.ContainsKey(ReleaseChannels.Stable) ? null : keeps.Hold(product.Id, installed, connect.Unlinked),
+        Kept(product) is { } kept && (connect.Linked || keeps.HasCopy(product.Id, kept)) ? kept : null);
 
     /// <summary>Asks about the early builds that have no stable one to go back to.</summary>
-    public async Task ReviewAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken)
+    public async Task ReviewAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken, bool now = false)
     {
         if (connect.Unlinked)
         {
@@ -154,7 +154,7 @@ public sealed class ThemeChannelService
 
         foreach (var product in (newest.Known?.Products.Keys ?? Enumerable.Empty<string>()).Select(Theme).OfType<ReleaseProduct>())
         {
-            if (product.Channels.ContainsKey(ReleaseChannels.Stable) || installedVersion(product.CssLoaderName!) is null || !keeps.Due(product.Id, Review))
+            if (product.Channels.ContainsKey(ReleaseChannels.Stable) || installedVersion(product.CssLoaderName!) is null || !(now || keeps.Due(product.Id, Review)))
             {
                 continue;
             }
@@ -291,8 +291,10 @@ public sealed class ThemeChannelService
 
     public void CancelLink() => Volatile.Write(ref link, null);
 
-    public async Task UnlinkAsync(CancellationToken cancellationToken)
+    public async Task UnlinkAsync(Func<string, string?> installedVersion, CancellationToken cancellationToken)
     {
+        // The month may have been completed since the last answer, and nobody can ask afterwards.
+        await ReviewAsync(installedVersion, cancellationToken, now: true).ConfigureAwait(false);
         await connect.UnlinkAsync(cancellationToken).ConfigureAwait(false);
         record.Unlinked();
         keeps.Unlinked();

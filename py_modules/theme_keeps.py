@@ -7,10 +7,10 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +23,8 @@ STOPS = "stops"
 _ANSWERS = frozenset({KEEPS, WHILE_LINKED, STOPS})
 # Both become part of a path that root writes to and deletes from.
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
+_PART = "new.part"
+_DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _MAX_DELIVERED = 20
 _MAX_STATE_BYTES = 64 * 1024
 
@@ -84,15 +86,23 @@ class ThemeKeeps:
     def noted(self, theme_id: str, answer: Answer) -> None:
         if answer.installed not in _ANSWERS:
             return
-        stops = answer.installed == STOPS
         with self._lock:
-            reason = ("relink" if answer.access == "relink" else "no_access") if stops or answer.lost else None
+            entry = self._entry(theme_id)
+            # Another account may be linked now: only having given it back takes away what was theirs for good.
+            before = [build for build in entry.get("theirs", []) if build not in (*answer.theirs, *answer.lost)]
+            theirs = [*answer.theirs, *before]
+            lost = list(answer.lost)
+            if answer.installed == STOPS and theirs:
+                lost += [build for build in entry.get("delivered", []) if build not in (*theirs, *lost)]
+            stops = answer.installed == STOPS
+            version = answer.version or next(iter(theirs), None)
             self._change(
-                theme_id, installed=answer.installed, version=answer.version, theirs=list(answer.theirs),
-                lost=list(answer.lost), reason=reason, asked=int(self._clock()),
+                theme_id, installed=KEEPS if theirs else answer.installed, version=version, theirs=theirs, lost=lost,
+                reason=("relink" if answer.access == "relink" else "no_access") if stops or lost else None,
+                granted=answer.access == "granted", asked=int(self._clock()),
             )
-            if stops or answer.lost:
-                self._only(theme_id, *(() if stops else (answer.version, *answer.theirs)))
+            if stops or lost:
+                self._only(theme_id, version, *theirs)
 
     def unlinked(self) -> None:
         """Whatever is not theirs for good needs the link."""
@@ -100,16 +110,21 @@ class ThemeKeeps:
             for theme_id, entry in self._load().items():
                 theirs = entry.get("theirs", [])
                 if entry.get("installed") == WHILE_LINKED:
-                    self._change(theme_id, installed=STOPS, reason="unlinked")
-                elif entry.get("installed") == KEEPS and theirs:
+                    self._change(theme_id, installed=STOPS, reason="unlinked", granted=False)
+                elif entry.get("installed") == KEEPS:
                     lost = [build for build in entry.get("delivered", []) if build not in theirs]
-                    self._change(theme_id, version=theirs[0], lost=lost, reason=entry.get("reason") or "unlinked")
+                    self._change(theme_id, version=next(iter(theirs), None), lost=lost, reason=entry.get("reason") or "unlinked", granted=False)
 
-    def hold(self, theme_id: str, installed: str | None) -> str | None:
-        """Why the installed build may not be on, or None. Only for builds that came from Connect."""
+    def hold(self, theme_id: str, installed: str | None, *, unlinked: bool) -> str | None:
+        """Why the installed build may not be on, or None."""
         entry = self._entry(theme_id)
-        if installed is None or installed not in entry.get("delivered", []):
+        if installed is None:
             return None
+        if installed not in entry.get("delivered", []):
+            # Copied from somewhere else: it needs somebody here who may have it. Until Connect has answered, nobody knows.
+            if entry.get("granted") or installed in (self.version(theme_id), *entry.get("theirs", [])):
+                return None
+            return "unlinked" if unlinked else (entry.get("reason") or "no_access") if "asked" in entry else None
         if entry.get("installed") == STOPS or installed in entry.get("lost", []):
             return entry.get("reason") or "no_access"
         return None
@@ -119,51 +134,69 @@ class ThemeKeeps:
         entry = self._entry(theme_id)
         return entry.get("version") if entry.get("installed") in (KEEPS, WHILE_LINKED) else None
 
+    def has_copy(self, theme_id: str, version: str) -> bool:
+        try:
+            with self._folder(theme_id) as folder:
+                return f"{version}.zip" in os.listdir(folder)
+        except OSError:
+            return False
+
     def due(self, theme_id: str, every: float) -> bool:
         entry = self._entry(theme_id)
         asked = entry.get("asked")
         return entry.get("reason") in ("unlinked", "relink") or not isinstance(asked, int) or not 0 <= self._clock() - asked < every
 
-    def copy(self, theme_id: str, version: str, sha256: str) -> Path | None:
-        folder = self._folder(theme_id)
-        if folder is None or not _VERSION.fullmatch(version):
+    def copy(self, theme_id: str, version: str, sha256: str) -> bytes | None:
+        if not _VERSION.fullmatch(version):
             return None
-        path = folder / f"{version}.zip"
         try:
-            with path.open("rb") as stream:
-                return path if hashlib.file_digest(stream, "sha256").hexdigest() == sha256 else None
+            with self._folder(theme_id) as folder:
+                with os.fdopen(os.open(f"{version}.zip", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder), "rb") as stream:
+                    archive = stream.read()
         except OSError:
             return None
+        return archive if hashlib.sha256(archive).hexdigest() == sha256 else None
 
-    def _folder(self, theme_id: str) -> Path | None:
-        """None for anything that would leave the folder of copies."""
-        folder = self._copies / theme_id
-        if not _SAFE_CATALOG_ID.fullmatch(theme_id) or self._copies.is_symlink() or folder.is_symlink():
-            return None
-        return folder
+    @contextmanager
+    def _folder(self, theme_id: str, *, create: bool = False) -> Iterator[int]:
+        """Held open while it is used: its owner can swap it for a link, and root must not follow it."""
+        if not _SAFE_CATALOG_ID.fullmatch(theme_id):
+            raise FileNotFoundError(theme_id)
+        if create:
+            self._copies.mkdir(exist_ok=True)
+        root = os.open(self._copies, _DIRECTORY)
+        try:
+            if create:
+                with suppress(FileExistsError):
+                    os.mkdir(theme_id, dir_fd=root)
+            folder = os.open(theme_id, _DIRECTORY, dir_fd=root)
+        finally:
+            os.close(root)
+        try:
+            yield folder
+        finally:
+            os.close(folder)
 
     def _store(self, theme_id: str, version: str, archive: Path) -> bool:
-        folder = self._folder(theme_id)
-        if folder is None or not _VERSION.fullmatch(version):
+        if not _VERSION.fullmatch(version):
             return False
-        part = None
         try:
-            folder.mkdir(parents=True, exist_ok=True)
-            handle, part = tempfile.mkstemp(dir=folder)
-            with os.fdopen(handle, "wb") as target, archive.open("rb") as source:
-                shutil.copyfileobj(source, target)
-            os.replace(part, folder / f"{version}.zip")
+            with self._folder(theme_id, create=True) as folder:
+                with suppress(FileNotFoundError):
+                    os.unlink(_PART, dir_fd=folder)
+                part = os.open(_PART, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+                with os.fdopen(part, "wb") as target, archive.open("rb") as source:
+                    shutil.copyfileobj(source, target)
+                os.replace(_PART, f"{version}.zip", src_dir_fd=folder, dst_dir_fd=folder)
         except OSError:
-            if part is not None:
-                Path(part).unlink(missing_ok=True)
             return False
         return True
 
     def _only(self, theme_id: str, *versions: str | None) -> None:
-        folder = self._folder(theme_id)
-        for path in folder.glob("*.zip") if folder else ():
-            if path.stem not in versions:
-                path.unlink(missing_ok=True)
+        with suppress(OSError), self._folder(theme_id) as folder:
+            for name in os.listdir(folder):
+                if name.removesuffix(".zip") not in versions:
+                    os.unlink(name, dir_fd=folder)
 
     def diagnostics(self) -> Mapping[str, dict]:
         return {

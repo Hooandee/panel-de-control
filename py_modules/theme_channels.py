@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -154,7 +153,7 @@ class ThemeChannelService:
 
         return self._noted(theme_id, ask)
 
-    def review(self) -> bool:
+    def review(self, *, now: bool = False) -> bool:
         """Asks about the early builds that have no stable one to go back to. True when something may have changed."""
         known = self._newest.get()
         if known is None:
@@ -165,7 +164,7 @@ class ThemeChannelService:
         installed, asked = self._installed(), False
         for product in _themes(known).values():
             version = installed.get(product.css_loader_name or "")
-            if STABLE in product.channels or version is None or not self._keeps.due(product.id, _REVIEW_SECONDS):
+            if STABLE in product.channels or version is None or not (now or self._keeps.due(product.id, _REVIEW_SECONDS)):
                 continue
             try:
                 self.access(product.id)
@@ -222,7 +221,7 @@ class ThemeChannelService:
                         path, archive, expected_size=artifact.size, expected_sha256=artifact.sha256
                     )
                 elif build.version == self._kept(product) and (copy := self._copy(product, build.version)) is not None:
-                    shutil.copyfile(copy, archive)
+                    archive.write_bytes(copy)
                 else:
                     self._connected_download(product, build, archive)
             except (ThemeTransportError, ConnectError) as error:
@@ -249,7 +248,11 @@ class ThemeChannelService:
         version = self._keeps.version(product.id)
         return version if version in product.builds and not product.builds[version].public else None
 
-    def _copy(self, product: Product, version: str) -> Path | None:
+    def _offered_again(self, product: Product) -> str | None:
+        version = self._kept(product)
+        return version if version and (self._connect.linked or self._keeps.has_copy(product.id, version)) else None
+
+    def _copy(self, product: Product, version: str) -> bytes | None:
         return self._keeps.copy(product.id, version, product.builds[version].artifacts["any"].sha256)
 
     def start_link(self, device_name: str) -> dict[str, object]:
@@ -279,6 +282,8 @@ class ThemeChannelService:
         self._connect.close_pending()
 
     def unlink(self) -> None:
+        # The month may have been completed since the last answer, and nobody can ask afterwards.
+        self.review(now=True)
         self._connect.unlink()
         self._record.unlinked()
         self._keeps.unlinked()
@@ -307,7 +312,7 @@ class ThemeChannelService:
 
     def _hold(self, product: Product, version: str | None) -> dict[str, str] | None:
         """With a stable version to go back to there is nothing to turn off."""
-        reason = None if STABLE in product.channels else self._keeps.hold(product.id, version)
+        reason = None if STABLE in product.channels else self._keeps.hold(product.id, version, unlinked=self._connect.unlinked)
         return {"version": version, "reason": reason} if version and reason else None
 
     def _offer(self, product: Product, installed: Mapping[str, str]) -> Offer:
@@ -329,6 +334,6 @@ class ThemeChannelService:
             "version": offer.build.version if offer.build else None,
             "source": offer.source,
             "notes": dict(published.notes),
-            "kept": self._kept(product),
+            "kept": self._offered_again(product),
             "hold": self._hold(product, installed.get(product.css_loader_name or "")),
         }

@@ -122,6 +122,7 @@ def test_nothing_is_turned_off_offline(device) -> None:
 def test_unlinking_in_the_first_month_turns_it_off_until_linked_again(device) -> None:
     device.unlink()
     assert device.held() == "unlinked"
+    device.server.linked = True
     device.told("granted", "while_linked", "0.1.0")
     assert device.held() is None
 
@@ -129,7 +130,7 @@ def test_unlinking_in_the_first_month_turns_it_off_until_linked_again(device) ->
 @pytest.mark.parametrize("how", ["session_gone", "removed_by_connect"])
 def test_losing_the_session_any_other_way_is_the_same(device, how) -> None:
     if how == "session_gone":
-        device.server.unlinked = True
+        device.server.linked = False
     else:
         device.server.refuse = "unlinked"
     device.now[0] += 7 * HOUR
@@ -165,15 +166,6 @@ def test_a_theme_with_a_stable_version_is_never_turned_off(device) -> None:
     assert device.held("both-channels") is None
 
 
-def test_a_build_connect_did_not_deliver_is_left_alone(channels) -> None:  # noqa: F811
-    channels.present[name_of(ONLY)] = "0.2.0"
-    channels.check()
-    channels.server.answer = Answer("none", "stops")
-    channels.now[0] += 7 * HOUR
-    channels.review()
-    assert channels.of(ONLY)["hold"] is None
-
-
 def test_asks_a_few_times_a_day_and_an_old_server_changes_nothing(device) -> None:
     device.told("none", "keeps", "0.1.0")
     device.server.asked.clear()
@@ -197,3 +189,84 @@ def test_never_writes_or_deletes_outside_its_own_folder(tmp_path, theme) -> None
     keeps.noted(theme, Answer("none", "stops"))
     assert [path.name for path in outside.iterdir()] == ["theirs.zip"]
     assert keeps.copy(theme, "0.1.0", hashlib.sha256(b"zip").hexdigest()) is None
+
+
+def test_a_download_of_somebody_who_already_paid_a_month_also_needs_the_link(device) -> None:
+    device.server.answer = Answer("granted", "keeps")
+    device.access(ONLY)
+    device.put("0.2.0")
+    device.unlink()
+    assert (device.held(), device.of(ONLY)["kept"]) == ("unlinked", None)
+
+
+def test_linking_another_account_does_not_take_what_was_theirs(device) -> None:
+    device.told("none", "keeps", "0.1.0")
+    device.told("none", "stops")
+    assert (device.held(), device.of(ONLY)["kept"]) == (None, "0.1.0")
+    device.put("0.2.0")
+    device.told("none", "stops")
+    assert (device.held(), device.of(ONLY)["kept"]) == ("no_access", "0.1.0")
+    device.told("none", "stops", None, "0.1.0")
+    assert device.of(ONLY)["kept"] is None
+
+
+def test_a_month_completed_since_the_last_answer_counts_when_unlinking(device) -> None:
+    device.told("granted", "while_linked", "0.1.0")
+    device.server.answer = Answer("granted", "keeps", "0.1.0", ("0.1.0",))
+    device.unlink()
+    assert device.held() is None
+
+
+def test_does_not_offer_again_what_could_not_be_installed(device, tmp_path) -> None:
+    device.told("none", "keeps", "0.1.0")
+    (tmp_path / "copies" / ONLY / "0.1.0.zip").unlink()
+    device.present.clear()
+    assert device.of(ONLY)["kept"] == "0.1.0"
+    device.unlink()
+    device.server.linked = False
+    assert device.of(ONLY)["kept"] is None
+
+
+def _copied_from_a_friend(device) -> None:
+    device.now[0] += 7 * HOUR
+    device.present[name_of(ONLY)] = "0.2.0"
+
+
+def test_a_copy_of_somebody_elses_needs_the_link(device) -> None:
+    device.unlink()
+    device.server.linked = False
+    _copied_from_a_friend(device)
+    assert device.held() == "unlinked"
+
+
+@pytest.mark.parametrize(("access", "installed", "held"), [
+    ("none", "stops", "no_access"), ("none", "keeps", "no_access"), ("granted", "while_linked", None), ("unverified", "unknown", None),
+])
+def test_a_copy_of_somebody_elses_is_on_only_for_who_may_have_it(device, access, installed, held) -> None:
+    _copied_from_a_friend(device)
+    device.told(access, installed, "0.1.0" if installed == "keeps" else None)
+    assert device.held() == held
+
+
+def test_a_copy_waits_for_the_connection_and_is_looked_at_then(device) -> None:
+    _copied_from_a_friend(device)
+    device.server.refuse = "offline"
+    device.review()
+    assert device.held() is None
+    device.server.refuse = None
+    device.told("none", "stops")
+    assert device.held() == "no_access"
+
+
+def test_never_writes_or_deletes_through_a_link(device, tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "9.9.9.zip").write_bytes(b"mine")
+    folder = tmp_path / "copies" / ONLY
+    for copy in folder.iterdir():
+        copy.unlink()
+    folder.rmdir()
+    folder.symlink_to(outside)
+    device.put("0.2.0")
+    device.told("none", "stops", None, "0.2.0")
+    assert [path.name for path in outside.iterdir()] == ["9.9.9.zip"]

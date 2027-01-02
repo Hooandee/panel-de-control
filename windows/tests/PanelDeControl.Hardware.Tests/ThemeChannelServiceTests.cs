@@ -106,7 +106,7 @@ public sealed partial class ThemeChannelServiceTests : IDisposable
         connect.Refusal = "no_access";
         await service.Channels.AccessAsync(Id, default);
         Assert.Equal("no_access", Reported(service).Access);
-        await service.Channels.UnlinkAsync(default);
+        await service.UnlinkAsync(default);
         Assert.Equal("unlinked", Reported(service).Access);
         Assert.Null(Response(service).Releases!.Access);
     }

@@ -42,7 +42,6 @@ class Pages:
 
 class Connect:
     linked = True
-    unlinked = False
     reference = "a6efe63b3cb1ec9b"
 
     def __init__(self):
@@ -65,6 +64,10 @@ class Connect:
         if self.refuse == "unlinked":
             raise ConnectError("unlinked")
         return Answer("none" if self.refuse == "no_access" else self.refuse or "granted")
+
+    @property
+    def unlinked(self):
+        return not self.linked
 
     def unlink(self):
         self.linked = False

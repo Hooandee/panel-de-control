@@ -315,6 +315,12 @@ public sealed class ThemeService
         }
     }
 
+    public async Task UnlinkAsync(CancellationToken cancellationToken)
+    {
+        await (Channels?.UnlinkAsync(InstalledVersion, cancellationToken) ?? Task.CompletedTask).ConfigureAwait(false);
+        TurnOffHeld();
+    }
+
     /// <summary>An early build whose owner no longer has it stays installed, but not on.</summary>
     public void TurnOffHeld()
     {

@@ -17,10 +17,12 @@ public sealed record ThemeKeep
 
     public string[] Lost { get; init; } = Array.Empty<string>();
 
-    /// <summary>The builds that came from Connect: no other is ever turned off.</summary>
+    /// <summary>The builds that came from Connect to this device.</summary>
     public string[] Delivered { get; init; } = Array.Empty<string>();
 
     public string? Reason { get; init; }
+
+    public bool Granted { get; init; }
 
     public DateTimeOffset? Asked { get; init; }
 }
@@ -78,18 +80,26 @@ public sealed class ThemeKeeps
         var stops = answer.Installed == Stops;
         lock (gate)
         {
-            Save(themeId, Entry(themeId) with
+            var keep = Entry(themeId);
+            // Another account may be linked now: only having given it back takes away what was theirs for good.
+            var theirs = answer.Theirs.Concat(keep.Theirs.Except(answer.Lost)).Distinct(StringComparer.Ordinal).ToArray();
+            var lost = stops && theirs.Length > 0
+                ? answer.Lost.Concat(keep.Delivered.Except(theirs)).Distinct(StringComparer.Ordinal).ToArray()
+                : answer.Lost.ToArray();
+            var version = answer.Version ?? theirs.FirstOrDefault();
+            Save(themeId, keep with
             {
-                Installed = answer.Installed,
-                Version = answer.Version,
-                Theirs = answer.Theirs.ToArray(),
-                Lost = answer.Lost.ToArray(),
-                Reason = !stops && answer.Lost.Count == 0 ? null : answer.Access == "relink" ? "relink" : "no_access",
+                Installed = theirs.Length > 0 ? ForGood : answer.Installed,
+                Version = version,
+                Theirs = theirs,
+                Lost = lost,
+                Reason = !stops && lost.Length == 0 ? null : answer.Access == "relink" ? "relink" : "no_access",
+                Granted = answer.Access == "granted",
                 Asked = clock.GetUtcNow(),
             });
-            if (stops || answer.Lost.Count > 0)
+            if (stops || lost.Length > 0)
             {
-                KeepOnly(themeId, stops ? Array.Empty<string>() : answer.Theirs.Append(answer.Version ?? string.Empty));
+                KeepOnly(themeId, theirs.Append(version ?? string.Empty));
             }
         }
     }
@@ -103,15 +113,16 @@ public sealed class ThemeKeeps
             {
                 if (keep.Installed == WhileLinked)
                 {
-                    Save(theme, keep with { Installed = Stops, Reason = "unlinked" });
+                    Save(theme, keep with { Installed = Stops, Reason = "unlinked", Granted = false });
                 }
-                else if (keep.Installed == ForGood && keep.Theirs.Length > 0)
+                else if (keep.Installed == ForGood)
                 {
                     Save(theme, keep with
                     {
-                        Version = keep.Theirs[0],
+                        Version = keep.Theirs.FirstOrDefault(),
                         Lost = keep.Delivered.Except(keep.Theirs).ToArray(),
                         Reason = keep.Reason ?? "unlinked",
+                        Granted = false,
                     });
                 }
             }
@@ -119,16 +130,31 @@ public sealed class ThemeKeeps
     }
 
     /// <summary>Why the installed build may not be on, or null.</summary>
-    public string? Hold(string themeId, string? installed)
+    public string? Hold(string themeId, string? installed, bool unlinked)
     {
         var keep = Entry(themeId);
-        return installed is not null && keep.Delivered.Contains(installed) && (keep.Installed == Stops || keep.Lost.Contains(installed))
+        if (installed is null)
+        {
+            return null;
+        }
+
+        if (!keep.Delivered.Contains(installed))
+        {
+            // Copied from somewhere else: it needs somebody here who may have it. Until Connect has answered, nobody knows.
+            return keep.Granted || keep.Theirs.Contains(installed) || Version(themeId) == installed ? null
+                : unlinked ? "unlinked"
+                : keep.Asked is null ? null : keep.Reason ?? "no_access";
+        }
+
+        return (keep.Installed == Stops || keep.Lost.Contains(installed))
             ? keep.Reason ?? "no_access"
             : null;
     }
 
     /// <summary>The build that can be installed again without access to the new ones.</summary>
     public string? Version(string themeId) => Entry(themeId) is { Installed: ForGood or WhileLinked } keep ? keep.Version : null;
+
+    public bool HasCopy(string themeId, string version) => CopyPath(themeId, version) is { } copy && File.Exists(copy);
 
     public bool Due(string themeId, TimeSpan every)
     {
