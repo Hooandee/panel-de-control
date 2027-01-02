@@ -180,6 +180,8 @@ def test_without_bsdtar_the_archive_is_read_with_7z(tmp_path, monkeypatch):
     commands = []
 
     def run(command, **kwargs):
+        if command[0] == "/bin/sh":
+            command = command[4:]
         commands.append(command[:2])
         if command[1] == "l":
             listing = "Path = Plugin\nFolder = +\n\nPath = Plugin/PDPerfPlugin.dll\nFolder = -\nSize = 8\n\n"
@@ -206,3 +208,43 @@ def test_archive_tools_are_found_with_deckys_minimal_path(monkeypatch):
     user_deps.run_archiver(["bsdtar", "-tf", "/x.7z"], 60)
     assert calls[0][0][0] == "/usr/bin/bsdtar"
     assert "LD_LIBRARY_PATH" not in calls[0][1]["env"] or calls[0][1]["env"]["LD_LIBRARY_PATH"] != "/tmp/_MEI"
+
+
+def test_a_member_too_large_for_the_dependency_is_never_unpacked(tmp_path, monkeypatch):
+    archive = tmp_path / "UpscalerBasePlugin-502-1-1-2-1.rar"
+    archive.write_bytes(b"Rar!")
+    monkeypatch.setattr(user_deps, "rar_reader", lambda: "7z")
+    commands = []
+
+    def run(command, timeout):
+        commands.append(command[1])
+        listing = f"Path = PDPerfPlugin.dll\nFolder = -\nSize = {3 * 1024 ** 3}\n\n"
+        return subprocess.CompletedProcess(command, 0, listing.encode(), b"")
+
+    monkeypatch.setattr(user_deps, "run_archiver", run)
+    assert user_deps.inspect(PLUGIN, archive)["reason"] == "too_large"
+    assert commands == ["l"]
+
+
+def test_unpacking_stops_at_the_limit_whatever_the_archive_declares(tmp_path, monkeypatch):
+    import tarfile
+    source = tmp_path / "PDPerfPlugin.dll"
+    source.write_bytes(b"MZ" * 100_000)
+    archive = tmp_path / "plugin.7z"
+    with tarfile.open(archive, "w") as tar:
+        tar.add(source, arcname=source.name)
+    monkeypatch.setattr(user_deps, "MAX_WRITTEN", 10 * 1024, raising=False)
+    out = tmp_path / "out"
+    out.mkdir()
+    done = user_deps.run_archiver(
+        user_deps.extract_command(user_deps._archiver(), archive, out, [source.name], max_member=user_deps.MAX_MEMBER), 30)
+    assert done.returncode
+    assert sum(path.stat().st_size for path in out.iterdir()) <= 20 * 1024
+
+
+def test_a_download_this_system_cannot_open_is_still_offered_when_its_name_gives_it_away(tmp_path, monkeypatch):
+    monkeypatch.setattr(user_deps, "rar_reader", lambda: None)
+    ours = tmp_path / "UpscalerBasePlugin-502-1-1-2-1.rar"
+    for path in (ours, tmp_path / "Another-77-1-0-1.rar"):
+        path.write_bytes(b"Rar!")
+    assert [found["filename"] for found in user_deps.candidates(PLUGIN, [tmp_path])] == [ours.name]

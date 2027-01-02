@@ -825,6 +825,7 @@ export const ptBR: Record<string, string> = {
   "up.error.watch_expired": "Nenhum arquivo chegou em Downloads em 15 minutos. Baixe de novo ou escolha o arquivo",
   "up.error.mod_unreadable": "Não foi possível ler esse arquivo",
   "up.error.mod_rar_unsupported": "Este aparelho não consegue abrir este RAR. Extraia-o e use um .zip ou .7z",
+  "up.error.mod_rar_original": "Para abrir este RAR, este aparelho precisa do 7-Zip com suporte a RAR. Guarde o arquivo original: recompactado, ele não funciona",
   "up.error.user_file_wrong": "Esse arquivo não é o que este jogo precisa",
   "up.error.user_file_unreadable": "Não foi possível ler esse arquivo",
   "up.error.invalid_exe": "Esse arquivo não é um .exe deste jogo",

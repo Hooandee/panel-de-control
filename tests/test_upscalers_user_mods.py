@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -91,7 +92,7 @@ def test_rar_opens_through_the_system_library_without_bsdtar(tmp_path, only_liba
     user_mods._extract_all(archive, wanted, tmp_path / "files")
     assert (tmp_path / "files/mod.pak").read_bytes() == b"pak" * 1000
 
-    assert only_libarchive._members(archive) == list(files)
+    assert only_libarchive._members(archive) == [(name, len(data)) for name, data in files.items()]
     only_libarchive._extract(archive, wanted, tmp_path / "unpacked")
     assert (tmp_path / "unpacked/mod.pak").read_bytes() == b"pak" * 1000
 
@@ -200,7 +201,8 @@ def test_seven_zip_unpacks_only_the_wanted_members_of_a_dependency(tmp_path, mon
     assert commands[0][-4:] == ["-spd", "--", str(archive.resolve()), member]
 
 
-def test_a_dependency_rar_this_system_cannot_open_says_so(steam, fake_catalog, proc, tmp_path, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("digest,code", [(None, "mod_rar_unsupported"), ("0" * 64, "mod_rar_original")])
+def test_a_dependency_rar_this_system_cannot_open_says_so(steam, fake_catalog, proc, tmp_path, monkeypatch, digest, code):  # noqa: F811
     service = _service(steam, fake_catalog, proc)
     chosen = steam[0] / "plugin.rar"
     chosen.touch()
@@ -208,9 +210,9 @@ def test_a_dependency_rar_this_system_cannot_open_says_so(steam, fake_catalog, p
     def adopt(*_):
         raise user_mods.user_deps.UserFileError("rar_unsupported")
 
-    monkeypatch.setattr(service, "_user_dependency", lambda _id: None)
+    monkeypatch.setattr(service, "_user_dependency", lambda _id: SimpleNamespace(sha256=digest))
     monkeypatch.setattr(service.user_files, "adopt", adopt)
-    with pytest.raises(Exception, match="mod_rar_unsupported"):
+    with pytest.raises(Exception, match=code):
         service.add_user_file("10", "plugin", str(chosen))
 
 

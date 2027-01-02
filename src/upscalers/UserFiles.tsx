@@ -7,12 +7,12 @@ import { upscalerErrorCode } from "./errorCode";
 import { pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, UserFile, UserFileCandidate } from "./types";
-import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor, type AfterImport } from "./userFileWatch";
+import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWatch, reportFileFailure, watchFailure, watchingFor, type AfterImport } from "./userFileWatch";
 
 
 const shortPage = (url: string) => url.replace(/^https:\/\/(www\.)?/, "");
 
-const failureKey = (code: string) => ["user_file_wrong", "watch_expired", "mod_rar_unsupported"].includes(code) ? `up.error.${code}` : "up.error.user_file_unreadable";
+const failureKey = (code: string) => ["busy", "user_file_wrong", "watch_expired", "mod_rar_unsupported", "mod_rar_original"].includes(code) ? `up.error.${code}` : "up.error.user_file_unreadable";
 
 /** Files only the user can download, right under the upscaler: what is missing, which version is in, and where the
  *  file already in Downloads can be picked up with one press. */
@@ -64,7 +64,8 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
       onDetail(await action());
     } catch (failure) {
       const code = upscalerErrorCode(failure);
-      setError(t(code === "busy" ? "up.error.busy" : failureKey(code)));
+      setError(t(failureKey(code)));
+      reportFileFailure(appid, file.id, code);
     } finally {
       setBusy(false);
     }

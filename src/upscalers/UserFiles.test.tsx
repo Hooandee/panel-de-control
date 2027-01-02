@@ -105,3 +105,15 @@ it("still says the download never arrived when the card comes back after Steam's
     vi.useRealTimers();
   }
 });
+
+it("tells the card that came back while the chosen file was still being read", async () => {
+  let refuse!: (error: Error) => void;
+  picker.openFilePicker.mockResolvedValue({ realpath: "/home/deck/Downloads/pd.rar" });
+  api.addUpscalerUserFile.mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+  const first = render(<UserFiles appid="777" files={[missing]} onDetail={() => {}} />);
+  await act(async () => fireEvent.click(screen.getByText(/up.userFile.choose/)));
+  first.unmount();
+  await act(async () => { render(<UserFiles appid="777" files={[missing]} onDetail={() => {}} />); });
+  await act(async () => refuse(new Error("mod_rar_unsupported")));
+  expect(screen.getByText("up.error.mod_rar_unsupported")).toBeTruthy();
+});

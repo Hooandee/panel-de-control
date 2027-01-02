@@ -825,6 +825,7 @@ export const it: Record<string, string> = {
   "up.error.watch_expired": "Nessun file è arrivato in Download in 15 minuti. Scaricalo di nuovo o scegli il file",
   "up.error.mod_unreadable": "Impossibile leggere il file",
   "up.error.mod_rar_unsupported": "Questo dispositivo non può aprire questo RAR. Estrailo e usa un file .zip o .7z",
+  "up.error.mod_rar_original": "Per aprire questo RAR serve 7-Zip con supporto RAR su questo dispositivo. Conserva il file originale: ricompresso non funziona",
   "up.error.user_file_wrong": "Quel file non è quello che serve a questo gioco",
   "up.error.user_file_unreadable": "Non è stato possibile leggere quel file",
   "up.error.invalid_exe": "Quel file non è un .exe di questo gioco",

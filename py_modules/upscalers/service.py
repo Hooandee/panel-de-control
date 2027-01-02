@@ -1423,6 +1423,8 @@ class UpscalerService:
         except user_mods.ModError as error:
             if error.code in ("game_running", "updating"):
                 raise UpscalerError(error.code) from None
+            if error.code == "rar_unsupported" and "sha256" in eclipse.CATALOG[appid]:
+                raise UpscalerError("mod_rar_original") from None
             raise UpscalerError(f"mod_{error.code}") from None
         finally:
             with self._lock:
@@ -1583,7 +1585,7 @@ class UpscalerService:
             self.user_files.adopt(dependency, resolved)
         except user_deps.UserFileError as error:
             if error.code == "rar_unsupported":
-                raise UpscalerError("mod_rar_unsupported") from None
+                raise UpscalerError("mod_rar_original" if dependency.sha256 else "mod_rar_unsupported") from None
             raise UpscalerError("user_file_wrong" if error.code in ("missing_files", "ambiguous_files")
                                 else "user_file_unreadable") from None
         return self.game(appid)

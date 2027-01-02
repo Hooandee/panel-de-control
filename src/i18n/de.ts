@@ -825,6 +825,7 @@ export const de: Record<string, string> = {
   "up.error.watch_expired": "In 15 Minuten ist keine Datei in Downloads angekommen. Lade sie erneut herunter oder wähle die Datei aus",
   "up.error.mod_unreadable": "Diese Datei kann nicht gelesen werden",
   "up.error.mod_rar_unsupported": "Dieses Gerät kann dieses RAR nicht öffnen. Entpacke es und nutze eine .zip- oder .7z-Datei",
+  "up.error.mod_rar_original": "Zum Öffnen dieses RAR braucht dieses Gerät 7-Zip mit RAR-Unterstützung. Nutze die Originaldatei: neu gepackt funktioniert sie nicht",
   "up.error.user_file_wrong": "Diese Datei ist nicht die, die dieses Spiel braucht",
   "up.error.user_file_unreadable": "Diese Datei konnte nicht gelesen werden",
   "up.error.invalid_exe": "Diese Datei ist keine .exe dieses Spiels",

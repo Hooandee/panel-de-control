@@ -286,15 +286,12 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
             raise ModError("rar_unsupported")
         raise ModError("unreadable")
     entries = []
-    for line in filter(None, result.stdout.decode("utf-8", "replace").split("\n")):
-        fields = line.split(None, 8)
-        if len(fields) < 9 or not fields[4].isdecimal():
-            raise ModError("unreadable")
-        if fields[0].startswith("d"):
+    for kind, size, name in user_deps.tar_listing(result.stdout):
+        if kind == "d":
             continue
-        if not fields[0].startswith("-"):
+        if kind != "-":
             raise ModError("unsafe_archive")
-        entries.append((fields[8], int(fields[4])))
+        entries.append((name, size))
     # bsdtar can't tell encryption apart in a listing; extracting then fails and says so.
     return entries, False
 

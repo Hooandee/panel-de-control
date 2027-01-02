@@ -105,6 +105,11 @@ export async function retryEclipse(appid: string): Promise<GameDetail | null> {
 
 export const forgetWatchFailure = (appid: string, dependency: string): void => { failures.delete(`${appid}:${dependency}`); };
 
+/** A file picked by hand closes the QAM too: its refusal has to reach the card that comes back. */
+export function reportFileFailure(appid: string, dependency: string, code: string): void {
+  emit({ type: "failed", appid, dependency, code });
+}
+
 function emit(event: UserFileWatchEvent, download?: Found): void {
   const key = watchKey(event);
   if (event.type === "failed") failures.set(key, { code: event.code, download });
