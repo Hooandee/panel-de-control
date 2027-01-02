@@ -495,7 +495,29 @@ public sealed partial class ThemesView
 
         if (!request.Linked)
         {
-            _ = operationPending ? client.CancelLinkAsync(request.End) : SendAsync(() => client.CancelLinkAsync(request.End));
+            _ = CancelLinkAsync(request);
+        }
+    }
+
+    private async Task CancelLinkAsync(AccessRequest request)
+    {
+        while (operationPending)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+
+        if (accessRequest is not null)
+        {
+            return;
+        }
+
+        var underWay = linkCheck;
+        await SendAsync(() => client.CancelLinkAsync(request.End));
+
+        // The question that was under way may have brought the approval of what was just cancelled.
+        if (underWay is not null && (await underWay).LinkApproved)
+        {
+            await SendAsync(() => client.UnlinkAsync());
         }
     }
 
